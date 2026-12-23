@@ -71,6 +71,12 @@ public class PageConversionWorker(
     public const int MaxQueueAttempts = 5;
 
     internal TimeSpan BusyRetry { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How long a pass waits before it looks again at the files someone is reading. Longer than
+    /// <see cref="DeferredCollect.Quiet"/>, so the memory of the pass is handed back during the wait.
+    /// </summary>
+    internal TimeSpan ReadingRetry { get; set; } = TimeSpan.FromMinutes(5);
     internal TimeSpan FailedRetry { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan LowDiskRetry = TimeSpan.FromMinutes(10);
 
@@ -265,13 +271,9 @@ public class PageConversionWorker(
                     collect.Worked();
                 }
 
-                if (await StateAsync(stoppingToken) == PageConversionPassState.Running)
+                if (await ContinuePassAsync(collect, stoppingToken))
                 {
-                    collect.Worked();
-                    if (await RunPassAsync(stoppingToken))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
                 collect.Idle();
@@ -306,8 +308,7 @@ public class PageConversionWorker(
             next = _queueHeldUntil;
         }
 
-        // A paused pass still holds its files here, and nothing would ever move their retry on.
-        if (_beingRead is { } reading && reading.Generation == Volatile.Read(ref _generation) && reading.RetryAt < next)
+        if (_beingRead is { } reading && reading.RetryAt < next)
         {
             next = reading.RetryAt;
         }
@@ -321,6 +322,31 @@ public class PageConversionWorker(
         {
             _queueNextRetry = retryAt;
         }
+    }
+
+    /// <summary>One turn of the pass if it is running. True when the loop should come straight back.</summary>
+    internal async Task<bool> ContinuePassAsync(DeferredCollect collect, CancellationToken ct)
+    {
+        if (await StateAsync(ct) != PageConversionPassState.Running)
+        {
+            // A paused pass would otherwise leave a retry behind that is always due, and the loop would never sleep.
+            _beingRead = null;
+            return false;
+        }
+
+        var waiting = _beingRead is not null;
+        if (!waiting)
+        {
+            collect.Worked();
+        }
+
+        var again = await RunPassAsync(ct);
+        if (waiting && _beingRead is null)
+        {
+            collect.Worked();
+        }
+
+        return again;
     }
 
     /// <summary>
@@ -388,7 +414,7 @@ public class PageConversionWorker(
                 {
                     if (reading.Count > 0)
                     {
-                        _beingRead = (generation, reading, DateTime.UtcNow + BusyRetry);
+                        _beingRead = (generation, reading, DateTime.UtcNow + ReadingRetry);
                         return false;
                     }
 

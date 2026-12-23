@@ -140,11 +140,6 @@ public class PageConversionService(
             return new FileConversion(FileConversionStatus.Hardlinked);
         }
 
-        if (archives.ReadWithin(path, ReadingQuiet))
-        {
-            return new FileConversion(FileConversionStatus.Busy, Reading: true);
-        }
-
         if (await BusyAsync(file, queued, ct))
         {
             return new FileConversion(FileConversionStatus.Busy);
@@ -167,6 +162,12 @@ public class PageConversionService(
         if (await CleanupDueAsync(file, cache, ct))
         {
             return new FileConversion(FileConversionStatus.Unchanged);
+        }
+
+        // Only now, or a file the plan leaves alone would keep a pass waiting for its reader.
+        if (archives.ReadWithin(path, ReadingQuiet))
+        {
+            return new FileConversion(FileConversionStatus.Busy, Reading: true);
         }
 
         // A pass reads each file end to end once and never again soon, so whatever it leaves as it was goes
@@ -294,6 +295,11 @@ public class PageConversionService(
                 RaiseRestoreFailed(current, chapterId, trashRelative!, swap == SwapResult.OriginalInTrash);
             }
 
+            if (swap == SwapResult.BeingRead)
+            {
+                return new FileConversion(FileConversionStatus.Busy, Reading: true);
+            }
+
             if (swap != SwapResult.Swapped)
             {
                 LeaveCold();
@@ -410,6 +416,9 @@ public class PageConversionService(
         Swapped,
         LeftAsItWas,
 
+        /// <summary>As <see cref="LeftAsItWas"/>, because someone opened the file while its trash copy was made.</summary>
+        BeingRead,
+
         /// <summary>The failed rename changed the library file and the original could not be put back; it stays in the trash.</summary>
         OriginalInTrash,
 
@@ -517,6 +526,13 @@ public class PageConversionService(
             TryDelete(trash);
             logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", path);
             return SwapResult.LeftAsItWas;
+        }
+
+        // Without hardlinks the copy above can take seconds on a NAS.
+        if (archives.ReadWithin(path, ReadingQuiet))
+        {
+            TryDelete(trash);
+            return SwapResult.BeingRead;
         }
 
         try

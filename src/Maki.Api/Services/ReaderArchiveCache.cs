@@ -227,6 +227,12 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     }
 
     /// <summary>
+    /// Counts the file as read for <see cref="ReadWithin"/> when a reader got one of its enhanced pages,
+    /// which come from the upscale cache without opening it.
+    /// </summary>
+    public void EnhancedPageServed(string absolutePath) => MarkRead(absolutePath, forReader: false);
+
+    /// <summary>
     /// Whether any reader (the web reader, OPDS, Komga, the upscale queue) was served a page of the file
     /// within <paramref name="window"/>. Page requests are the only reading signal every client sends.
     /// </summary>
