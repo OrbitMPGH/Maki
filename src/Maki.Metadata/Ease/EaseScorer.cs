@@ -220,7 +220,8 @@ public static class EaseScorer
     /// Turns the weight sums in <paramref name="scores"/> into
     /// <c>(1 - share) · weights / unit + share · factors / unit</c>, each half's unit being the mean of
     /// its best <see cref="EaseTuning.FactorNormTitles"/> titles that may be shown. Every title with a
-    /// factor is scored, not only the ones a seed's weights reach. Leaves the sums as they are when no
+    /// factor is scored, not only the ones a seed's weights reach, and a title in no weight row takes
+    /// <see cref="EaseTuning.FactorStandIn"/> of its factor score as its weight half. Leaves the sums as they are when no
     /// seed has a factor or the factors point at nothing that may be shown.
     /// </summary>
     private static void MixFactors(
@@ -302,6 +303,20 @@ public static class EaseScorer
             return;
         }
 
+        var plain = tuning.FactorFit && weightUnit > 0 ? new List<double>() : null;
+        if (plain is not null)
+        {
+            for (var item = 0; item < table.ItemCount; item++)
+            {
+                if (Has(bits, item))
+                {
+                    plain.Add(scores.Get(item));
+                }
+            }
+
+            plain.Sort((a, b) => b.CompareTo(a));
+        }
+
         eligible = bits;
         var share = Math.Min(1, tuning.FactorShare);
         var weightScale = weightUnit > 0 ? (1 - share) / weightUnit : 0;
@@ -312,12 +327,35 @@ public static class EaseScorer
         }
 
         var factorScale = share / factorUnit;
+        // With no weight score anywhere the factors already speak for every title alike.
+        var standIn = weightUnit > 0 ? factorScale + ((1 - share) * tuning.FactorStandIn / factorUnit) : factorScale;
         for (var row = 0; row < factors.Count; row++)
         {
             var item = factors.ItemAt(row);
-            if (!seeds.Contains(table.ItemIdAt(item)))
+            var id = table.ItemIdAt(item);
+            if (!seeds.Contains(id))
             {
-                scores.Add(item, dense.Get(row) * factorScale);
+                var weighted = table.IsTarget(item) || table.TryGetSeed(id, out _);
+                scores.Add(item, dense.Get(row) * (weighted ? factorScale : standIn));
+            }
+        }
+
+        if (plain is not null)
+        {
+            var order = new List<int>();
+            for (var item = 0; item < table.ItemCount; item++)
+            {
+                if (Has(bits, item))
+                {
+                    order.Add(item);
+                }
+            }
+
+            order.Sort((a, b) => scores.Get(b) != scores.Get(a) ? scores.Get(b).CompareTo(scores.Get(a)) : a.CompareTo(b));
+            var fitted = order.Select((item, i) => (item, plain[i])).ToList();
+            foreach (var (item, value) in fitted)
+            {
+                scores.Set(item, value);
             }
         }
     }

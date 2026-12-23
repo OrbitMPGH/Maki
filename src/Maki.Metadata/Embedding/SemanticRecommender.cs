@@ -1264,6 +1264,7 @@ public class SemanticRecommender(
             // The channel's own table, null when no seed produced EASE scores: the training export
             // marks has_ease from the same table, so a shelf the channel skipped reads as no EASE here too.
             EaseTable = easeScores.Table,
+            EaseTuning = _easeTuning,
         };
 
         if (poolRows.Count >= PoolParallelThreshold)
@@ -2086,6 +2087,7 @@ public class SemanticRecommender(
         public required RankerModel? Ranker { get; init; }
         public required RankerRequestContext RankerContext { get; init; }
         public required EaseTable? EaseTable { get; init; }
+        public required EaseTuning EaseTuning { get; init; }
 
         /// <returns>
         /// False when the cosine floor drops the row; <see cref="PoolRowScore.CrowdFloored"/> then
@@ -2183,7 +2185,7 @@ public class SemanticRecommender(
             if (Ranker is not null)
             {
                 Span<float> rankerFeatures = stackalloc float[RankerFeatureSchema.FeatureCount];
-                var hasEase = EaseTable is not null && EaseTable.TryGetItem(seriesId, out _);
+                var hasEase = EaseTable is not null && EaseTable.Covers(seriesId, EaseTuning);
                 var candYear = index.YearAt(row);
                 RankerContext.FillFeatures(
                     rankerFeatures,

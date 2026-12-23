@@ -151,8 +151,11 @@ public sealed class EaseFactorTests : IDisposable
         var weight = model.ToDictionary(r => r.Id, r => Weights().Where(w => w.Target == r.Id).Sum(w => seeds.GetValueOrDefault(w.Seed) * w.Weight));
         var shown = model.Select(r => r.Id).Where(id => !seeds.ContainsKey(id) && (eligible is null || eligible(id))).ToList();
         double Unit(Dictionary<long, double> s) => shown.Select(id => Math.Max(0, s[id])).OrderDescending().Take(titles).Sum() / titles;
-        var mixed = model.Where(r => !seeds.ContainsKey(r.Id))
-            .ToDictionary(r => r.Id, r => ((1 - share) * weight[r.Id] / Unit(weight)) + (share * factor[r.Id] / Unit(factor)));
+        bool InTable(long id) => Weights().Any(w => w.Seed == id || w.Target == id);
+        var mixed = model.Where(r => !seeds.ContainsKey(r.Id)).ToDictionary(
+            r => r.Id,
+            r => ((1 - share) * (InTable(r.Id) ? weight[r.Id] / Unit(weight) : 0.75 * factor[r.Id] / Unit(factor)))
+                + (share * factor[r.Id] / Unit(factor)));
         var best = shown.Max(id => mixed[id]);
 
         using var scores = EaseScorer.ScorePaged(table, [101, 102], seeds, tuning, eligible);
@@ -212,6 +215,43 @@ public sealed class EaseFactorTests : IDisposable
                 .SequenceEqual(y!.Where(kv => kv.Key != 131).OrderByDescending(kv => kv.Value).Select(kv => kv.Key));
 
         public int GetHashCode(Dictionary<long, double> obj) => 0;
+    }
+
+    [Fact]
+    public void A_title_in_no_weight_row_takes_a_discounted_factor_score_for_its_missing_half()
+    {
+        const double share = 0.6;
+        const double standIn = 0.5;
+        var model = Model();
+        var table = Table(model);
+        var seeds = new Dictionary<long, double> { [101] = 1.5, [102] = 0.5 };
+        var tuning = EaseTuning.Default with { FactorShare = share, FactorNormTitles = 3, FactorStandIn = standIn };
+
+        using var with = EaseScorer.ScorePaged(table, [101, 102], seeds, tuning);
+        using var without = EaseScorer.ScorePaged(table, [101, 102], seeds, tuning with { FactorStandIn = 0 });
+        double At(Embedding.PagedScoreBuffer scores, long id) => table.TryGetItem(id, out var item) ? scores.Get(item) : 0;
+
+        // 103 is only ever a seed and 110 only a target, so both are in the table. 120 is in neither column.
+        var plain = At(with, 110) / At(without, 110);
+        Assert.Equal(plain, At(with, 103) / At(without, 103), 1e-6);
+        Assert.Equal(plain * (share + ((1 - share) * standIn)) / share, At(with, 120) / At(without, 120), 1e-6);
+
+        Assert.True(table.Covers(110, tuning) && table.Covers(120, tuning));
+        Assert.True(table.Covers(110, tuning with { FactorShare = 0 }));
+        Assert.False(table.Covers(120, tuning with { FactorShare = 0 }));
+        Assert.False(table.Covers(9_999, tuning));
+    }
+
+    [Fact]
+    public void Without_any_weight_score_the_factors_treat_every_title_alike()
+    {
+        var table = Table(Model());
+        var tuning = EaseTuning.Default with { FactorShare = 0.6 };
+
+        // 130 has a vector and no weights, so no title has a weight score to be short of.
+        Assert.Equal(
+            EaseScorer.Score(table, [130, 131], null, tuning with { FactorStandIn = 0 }),
+            EaseScorer.Score(table, [130, 131], null, tuning));
     }
 
     [Fact]

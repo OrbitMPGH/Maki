@@ -52,4 +52,12 @@ public sealed record EaseTuning
     /// <see cref="FactorShare"/> does not depend on one runaway best title.
     /// </summary>
     public int FactorNormTitles { get; init; } = 40;
+
+    public bool FactorFit { get; init; }
+
+    /// <summary>
+    /// The factor file may hold more titles than the weights do. A title in no weight row has no
+    /// weight score, so its factor score, discounted by this, stands in for one.
+    /// </summary>
+    public double FactorStandIn { get; init; } = 0.75;
 }

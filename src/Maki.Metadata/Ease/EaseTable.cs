@@ -37,6 +37,7 @@ public sealed class EaseTable
     private readonly DateTime? _generatedAt;
     private readonly bool _completionOnly;
     private readonly EaseFactors? _factors;
+    private readonly ulong[]? _targeted;
 
     private EaseTable(
         Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
@@ -53,6 +54,24 @@ public sealed class EaseTable
         _generatedAt = generatedAt;
         _completionOnly = completionOnly;
         _factors = factors;
+        if (factors is not null)
+        {
+            _targeted = new ulong[(items.Length + 63) >> 6];
+            if (isNarrow)
+            {
+                foreach (var item in narrow.Span)
+                {
+                    _targeted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+            else
+            {
+                foreach (var item in wide.Span)
+                {
+                    _targeted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+        }
     }
 
     /// <summary>Seeds that carry at least one weight.</summary>
@@ -92,6 +111,13 @@ public sealed class EaseTable
         item = _items.Span.BinarySearch(id);
         return item >= 0;
     }
+
+    /// <summary>True when some seed weighs the item. Without factors every item is one; with them the file may hold more titles.</summary>
+    internal bool IsTarget(int item) => _targeted is null || (_targeted[item >> 6] & (1UL << (item & 63))) != 0;
+
+    /// <summary>Whether the channel can say anything about a title: the weights reach it, or the factors do and are in use.</summary>
+    internal bool Covers(long id, EaseTuning tuning) =>
+        TryGetItem(id, out var item) && (IsTarget(item) || tuning.FactorShare > 0);
 
     public bool TryGetSeed(long id, out int seed)
     {

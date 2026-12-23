@@ -7138,7 +7138,7 @@ file static class Judgements
 /// <para>
 /// <c>easepath</c> names an EASE table (<c>distribution/build-ease-table.py</c>) and <c>easeweight</c>
 /// sets its coefficient; <c>easenegative</c>, <c>easeminseeds</c>, <c>easemaxinjected</c> and <c>easemininjected</c> are
-/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c> and <c>factornorm</c> for the factor
+/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c>, <c>factornorm</c> and <c>factorstandin</c> for the factor
 /// model in the same file. The channel ships at weight 1 on personal recommendations,
 /// so every variant runs it from the installed table (or <c>--ease</c>) unless it says otherwise;
 /// <c>noease</c> is the baseline it has to be read against, and the three <c>rail*</c> shorthands
@@ -7686,6 +7686,14 @@ file static class Variants
             else if (key == "factorshare")
             {
                 ease = ease with { FactorShare = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "factorstandin")
+            {
+                ease = ease with { FactorStandIn = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "factorfit")
+            {
+                ease = ease with { FactorFit = bool.Parse(value) };
             }
             else if (key == "factornorm")
             {
