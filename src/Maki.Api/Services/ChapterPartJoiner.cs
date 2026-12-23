@@ -159,7 +159,7 @@ public sealed class ChapterPartJoiner(
             {
                 foreach (var name in CbzReader.PageNames(archive))
                 {
-                    pages.Add(Path.Combine(dir, $"{pages.Count:D5}{Path.GetExtension(name)}"));
+                    pages.Add(Path.Combine(dir, $"{pages.Count:D5}.page"));
                     archive.GetEntry(name)!.ExtractToFile(pages[^1]);
                 }
             }
