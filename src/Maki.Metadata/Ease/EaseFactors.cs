@@ -374,15 +374,14 @@ internal sealed class EaseFactors(
     {
         var dims = Dimensions;
         shelf = shelf[..dims];
-        var largest = MathF.Abs(TensorPrimitives.MaxMagnitude(shelf));
-        if (!(largest > 0))
+        // Whole numbers throughout, so the shelf is rounded as finely as a sum of all products allows.
+        var unit = MathF.Abs(TensorPrimitives.MaxMagnitude(shelf)) / Math.Min(short.MaxValue, int.MaxValue / (128 * dims));
+        if (!(unit > 0))
         {
             scores.Clear();
             return;
         }
 
-        // Whole numbers throughout, so the shelf is rounded as finely as a sum of all products allows.
-        var unit = largest / Math.Min(short.MaxValue, int.MaxValue / (128 * dims));
         Span<short> query = stackalloc short[dims];
         for (var i = 0; i < dims; i++)
         {
