@@ -286,6 +286,43 @@ internal static class SnapshotFile
     }
 
     /// <summary>
+    /// A downloaded artifact through <paramref name="load"/>, or null when it cannot be used. Only bad
+    /// content is deleted, so the next install repairs it. A file that could not be read just now may be
+    /// fine, and one whose layout this build does not know (<paramref name="layoutIsKnown"/>) is still of
+    /// use to the build that wrote it until an install replaces it.
+    /// </summary>
+    public static T? LoadDurable<T>(string path, string name, ILogger logger, Func<T?> load, Func<bool> layoutIsKnown) where T : class
+    {
+        try
+        {
+            if (load() is { } loaded)
+            {
+                return loaded;
+            }
+
+            if (!layoutIsKnown())
+            {
+                logger.LogWarning("Durable {Name} at {Path} has a layout this build does not know; waiting for the next install to replace it", name, path);
+                return null;
+            }
+
+            logger.LogWarning("Durable {Name} at {Path} is damaged; deleting so next install repairs it", name, path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path} for now; keeping it", name, path);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path}; deleting so next install repairs it", name, path);
+        }
+
+        TryDelete(path);
+        return null;
+    }
+
+    /// <summary>
     /// Whether <paramref name="path"/> starts as a file written under <paramref name="magic"/> and
     /// <paramref name="key"/>, and with <paramref name="whole"/> also ends as one. Reads a few bytes, so
     /// damage in the middle only shows in <see cref="Load"/>.

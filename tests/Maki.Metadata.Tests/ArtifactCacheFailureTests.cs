@@ -63,10 +63,12 @@ public class ArtifactCacheFailureTests : IDisposable
         Assert.True(memo.ShouldSkip(path));
         now += TimeSpan.FromSeconds(2);
         Assert.False(memo.ShouldSkip(path));
+        Assert.True(memo.LastLoadFailed(path));
 
         memo.Record(memo.Observe(path));
         memo.Clear();
         Assert.False(memo.ShouldSkip(path));
+        Assert.False(memo.LastLoadFailed(path));
     }
 
     [Fact]

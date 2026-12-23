@@ -1298,8 +1298,10 @@ public class CompactGraphWireTests : IDisposable
         Assert.Null(DurableEmbeddingBase.TryReadMeta(corruptPath));
     }
 
-    [Fact]
-    public async Task CorruptDurableFile_DeletedOnFailedLoadAndRepairedByInstaller_AndNewerLegacyNotShadowed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CorruptDurableFile_IsRepairedByInstaller_AndNewerLegacyNotShadowed(bool knownLayout)
     {
         var dir = Path.Combine(_dir, "corrupt-and-downgrade");
         Directory.CreateDirectory(dir);
@@ -1311,10 +1313,21 @@ public class CompactGraphWireTests : IDisposable
         var liveDb = Path.Combine(dir, "coread-edges.db");
         var cache = new CoReadCache(new CoReadOptions(liveDb, dir), NullLogger<CoReadCache>.Instance);
 
-        // Corrupt durable file -> Load deletes it, HasArtifact becomes false, installer repairs even without force.
-        File.WriteAllBytes(cache.DurablePath, Encoding.ASCII.GetBytes("corrupt-durable-bytes"));
+        // Load deletes a corrupt file only when its layout is known. HasArtifact is false for both, so the
+        // installer repairs them even without force.
+        using (var writer = new BinaryWriter(File.Create(cache.DurablePath)))
+        {
+            if (knownLayout)
+            {
+                writer.Write(CoReadCache.SnapshotMagic);
+                writer.Write(CompactGraphWire.DurableSnapshotKey);
+            }
+
+            writer.Write(Encoding.ASCII.GetBytes("corrupt-durable-bytes"));
+        }
+
         Assert.Null(await cache.GetAsync());
-        Assert.False(File.Exists(cache.DurablePath));
+        Assert.Equal(!knownLayout, File.Exists(cache.DurablePath));
         Assert.False(cache.HasArtifact);
 
         var settings = new FakeAppSettings();
@@ -1352,6 +1365,119 @@ public class CompactGraphWireTests : IDisposable
         var loaded = await freshCache.GetAsync();
         Assert.NotNull(loaded);
         Assert.Equal(1500, loaded!.EdgeCount / 2);
+    }
+
+    [Theory]
+    [InlineData("coread")]
+    [InlineData("votes")]
+    [InlineData("cohorts")]
+    public async Task ADownloadedFileThatCannotBeReadForAMoment_IsKeptAndUsedLater(string which)
+    {
+        var (path, _, open) = await PlaceDurableAsync(which);
+        var before = await File.ReadAllBytesAsync(path);
+        var failed = open();
+        Assert.True(failed.HasArtifact());
+        // Stops readers and not a deletion: on Windows an unshared file could not be deleted either.
+        var share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.Null(await failed.Load());
+        }
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+        // If no later try has worked by then, the next install replaces the file.
+        Assert.False(failed.HasArtifact());
+        // The failed read is remembered for some minutes, by the cache that made it.
+        var later = open();
+        Assert.True(later.HasArtifact());
+        Assert.NotNull(await later.Load());
+    }
+
+    [Theory]
+    [InlineData("coread", "layout")]
+    [InlineData("coread", "cut short")]
+    [InlineData("coread", "damaged")]
+    [InlineData("votes", "layout")]
+    [InlineData("votes", "cut short")]
+    [InlineData("votes", "damaged")]
+    [InlineData("cohorts", "layout")]
+    [InlineData("cohorts", "cut short")]
+    [InlineData("cohorts", "damaged")]
+    public async Task ADownloadedFileThisBuildCannotUse_CountsAsMissing_AndOnlyADamagedOneIsDeleted(string which, string what)
+    {
+        var (path, header, open) = await PlaceDurableAsync(which);
+        var file = await File.ReadAllBytesAsync(path);
+        switch (what)
+        {
+            case "layout":
+                file[7] = (byte)'9';
+                break;
+            case "cut short":
+                file = file[..^20];
+                break;
+            default:
+                // The first count of the body.
+                file.AsSpan(header, sizeof(int)).Fill(0xFF);
+                break;
+        }
+
+        await File.WriteAllBytesAsync(path, file);
+
+        // Only the content of a damaged file gives it away, so that one is found out by loading it.
+        Assert.Equal(what == "damaged", open().HasArtifact());
+        Assert.Null(await open().Load());
+        Assert.Equal(what == "layout", File.Exists(path));
+        Assert.False(open().HasArtifact());
+    }
+
+    /// <summary>
+    /// An installed durable file of one crowd artifact: its path, the length of its header, and how to
+    /// open a cache over it that has not read it yet.
+    /// </summary>
+    private async Task<(string Path, int Header, Func<(Func<bool> HasArtifact, Func<Task<object?>> Load)> Open)> PlaceDurableAsync(string which)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, $"{which}-{Guid.NewGuid():N}")).FullName;
+        var source = Path.Combine(dir, "source.db");
+        var wire = Path.Combine(dir, "source.mkbin");
+        var staged = Path.Combine(dir, "staged");
+        var live = Path.Combine(dir, "live.db");
+        var header = sizeof(ulong) + 1 + Encoding.UTF8.GetByteCount(CompactGraphWire.DurableSnapshotKey);
+        switch (which)
+        {
+            case "coread":
+                CoReadCache CoRead() => new(new CoReadOptions(live, dir), NullLogger<CoReadCache>.Instance);
+                SeedCoreadDb(source, pairCount: 1200);
+                CompactGraphWire.EncodeCoreadFromSqlite(source, wire);
+                CompactGraphWire.DecodeCoreadToDurable(wire, staged, CoReadCache.SnapshotMagic, maxSupportedFormatVersion: 1, minPairs: 100, advertisedPairs: 1200);
+                await CoRead().SwapDurableAsync(staged);
+                return (CoRead().DurablePath, header, () =>
+                {
+                    var cache = CoRead();
+                    return (() => cache.HasArtifact, async () => await cache.GetAsync());
+                });
+            case "votes":
+                RecoGraphCache Votes() => new(new RecoGraphOptions(live, dir), NullLogger<RecoGraphCache>.Instance);
+                SeedRecoDb(source, pairCount: 1200);
+                CompactGraphWire.EncodeRecoFromSqlite(source, wire);
+                CompactGraphWire.DecodeRecoToDurable(wire, staged, RecoGraphCache.SnapshotMagic, maxSupportedFormatVersion: 1, minPairs: 100, advertisedPairs: 1200);
+                await Votes().SwapDurableAsync(staged);
+                return (Votes().DurablePath, header, () =>
+                {
+                    var cache = Votes();
+                    return (() => cache.HasArtifact, async () => await cache.GetAsync());
+                });
+            default:
+                ReaderCohortCache Cohorts() => new(new ReaderCohortOptions(live, dir), NullLogger<ReaderCohortCache>.Instance);
+                var rows = SeedCohortsDb(source, seriesCount: 150, cohortCount: 6, wideCounts: false);
+                CompactGraphWire.EncodeCohortsFromSqlite(source, wire);
+                CompactGraphWire.DecodeCohortsToDurable(wire, staged, ReaderCohortCache.SnapshotMagic, maxSupportedFormatVersion: 1, minCohortItems: 50, advertisedCohortItems: rows);
+                await Cohorts().SwapDurableAsync(staged);
+                return (Cohorts().DurablePath, header, () =>
+                {
+                    var cache = Cohorts();
+                    return (() => cache.HasArtifact, async () => await cache.GetAsync());
+                });
+        }
     }
 
     private static void SeedItemVectorsDb(string path, int itemCount, int dimensions, float scaleOffset)

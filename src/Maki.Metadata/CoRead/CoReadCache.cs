@@ -74,8 +74,16 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     /// </summary>
     internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkpairs");
 
-    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
-    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout, cut short or not readable at the last try counts as missing, so the
+    /// installer fetches a readable one instead of calling it current.
+    /// </summary>
+    public bool HasArtifact =>
+        (DurableLayoutIsKnown(whole: true) && !_failed.LastLoadFailed(DurablePath)) || File.Exists(options.DatabasePath);
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole);
 
     internal const ulong SnapshotMagic = 0x3144414552434B4D; // "MKCREAD1"
 
@@ -292,24 +300,20 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
         var started = DateTime.UtcNow;
         if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
-            try
+            var durable = SnapshotFile.LoadDurable(
+                DurablePath,
+                "co-read graph",
+                logger,
+                () => SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, PairGraphIndex.ReadFrom),
+                () => DurableLayoutIsKnown(whole: false));
+            if (durable is not null)
             {
-                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, PairGraphIndex.ReadFrom) is { } durable)
-                {
-                    logger.LogInformation(
-                        "Loaded durable co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
-                        durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
-                    return durable;
-                }
-
-                logger.LogWarning("Durable co-read graph at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not read durable co-read graph at {Path}; deleting so next install repairs it", DurablePath);
+                logger.LogInformation(
+                    "Loaded durable co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
+                    durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                return durable;
             }
 
-            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

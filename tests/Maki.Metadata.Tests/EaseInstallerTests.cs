@@ -338,6 +338,14 @@ public class EaseInstallerTests : IDisposable
         Assert.Equal(WeightsOnlyFile, await File.ReadAllBytesAsync(cache.DurablePath));
         // The failed read is remembered for some minutes, by the cache that made it.
         Assert.NotNull(await Cache().GetAsync());
+
+        // The job replaces the file when that cache has not managed to read it since.
+        Publish(Build());
+        Assert.False(cache.HasArtifact);
+        var result = await Installer(cache).InstallAsync();
+        Assert.True(result.Installed, result.Reason);
+        Assert.True(cache.HasArtifact);
+        Assert.NotNull(await cache.GetAsync());
     }
 
     /// <summary>An installed file as new as anything published, so only its readability can cause a download.</summary>
