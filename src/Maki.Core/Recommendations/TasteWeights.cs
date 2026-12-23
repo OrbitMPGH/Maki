@@ -275,7 +275,7 @@ public static class TasteWeights
             var weight = weights.GetValueOrDefault(id, Neutral);
             var age = released.TryGetValue(id, out var year) ? Math.Max(0, today.Year - year) : tuning.ShelfUnknownReleaseYears;
             before += weight;
-            after += shared[id] = weight / (tuning.ShelfReleaseOffsetYears + age);
+            after += shared[id] = weight * Math.Pow(tuning.ShelfReleaseOffsetYears + age, -tuning.ShelfReleasePower);
         }
 
         if (after <= 0)

@@ -783,8 +783,9 @@ public sealed class MangaListSignalTests : IDisposable
         var snapshot = await SnapshotAsync();
         var shelf = snapshot.Effective.ShelfWeights!;
 
-        Assert.InRange(shelf[1] / shelf[2], 9, 11); // imported on one day
-        Assert.InRange(shelf[30] / shelf[31], 9, 11); // marked as read
+        // (2 / 20) to the power of -0.4 is 2.5.
+        Assert.InRange(shelf[1] / shelf[2], 2.3, 2.7); // imported on one day
+        Assert.InRange(shelf[30] / shelf[31], 2.3, 2.7); // marked as read
         Assert.DoesNotContain(1L, snapshot.Effective.Weights.Keys);
         Assert.Equal(snapshot.Effective.Weights[30], snapshot.Effective.Weights[31]);
     }

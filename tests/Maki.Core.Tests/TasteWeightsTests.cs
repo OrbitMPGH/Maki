@@ -280,6 +280,8 @@ public class TasteWeightsTests
         Assert.Equal(weights, TasteWeights.ForShelf(weights, new Dictionary<long, SeriesReadSignal>(), Today, Tuning with { ShelfHalfLifeDays = 180 }));
     }
 
+    private static double ByRelease(int years) => Math.Pow(2 + years, -0.4);
+
     [Fact]
     public void Undated_reads_share_their_weight_by_release_year()
     {
@@ -296,8 +298,8 @@ public class TasteWeightsTests
         Assert.Equal(plain[1], shelf[1]);
         Assert.Equal(plain[2], shelf[2]);
         Assert.Equal(plain[3] + plain[4] + plain[5], shelf[3] + shelf[4] + shelf[5], 3);
-        Assert.Equal(4, shelf[3] / shelf[4], 1); // 1/2 against 1/8
-        Assert.Equal(8.5, shelf[3] / shelf[5], 1); // 1/2 against 1/17
+        Assert.Equal(ByRelease(0) / ByRelease(6), shelf[3] / shelf[4], 1);
+        Assert.Equal(ByRelease(0) / ByRelease(15), shelf[3] / shelf[5], 1);
     }
 
     [Fact]
@@ -310,7 +312,7 @@ public class TasteWeightsTests
         var shelf = TasteWeights.ForShelf(weights, signals, Today, Tuning,
             released: new Dictionary<long, int> { [1] = Today.Year - 1, [2] = Today.Year - 10, [3] = 1980 });
 
-        Assert.Equal(4, shelf[1] / shelf[2], 1);
+        Assert.Equal(ByRelease(1) / ByRelease(10), shelf[1] / shelf[2], 1);
         Assert.Equal(2.4, shelf[1] + shelf[2], 2);
         Assert.Equal(1.5, shelf[3]); // unread
     }
@@ -326,7 +328,7 @@ public class TasteWeightsTests
         var shelf = TasteWeights.FadeUnread(new Dictionary<long, double>(), added, Now, Today, Tuning, released);
         var alike = TasteWeights.FadeUnread(new Dictionary<long, double>(), added, Now, Today, Tuning);
 
-        Assert.Equal(5.5, shelf[10] / shelf[9], 0); // 1/2 against 1/11
+        Assert.Equal(ByRelease(0) / ByRelease(9), shelf[10] / shelf[9], 1);
         Assert.Equal(Enumerable.Range(1, 20).Sum(i => alike[i]), Enumerable.Range(1, 20).Sum(i => shelf[i]), 1);
         Assert.DoesNotContain(100L, shelf.Keys); // two adds are not an import
 

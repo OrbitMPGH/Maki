@@ -1575,7 +1575,7 @@ if (requestsJsonlPath is not null && variants.Any(v => v.ScoreWeights))
     return 2;
 }
 
-foreach (var v in variants.Where(v => v.DateWeights is not null))
+foreach (var v in variants.Where(v => v.DateWeights is { ReleaseAge: false } || (v.DateWeights is not null && requestsJsonlPath is not null)))
 {
     if (requestsJsonlPath is null || requests.Any(r => r.SeedDates is null))
     {
@@ -2479,8 +2479,12 @@ IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request reques
         return variant.ScoreWeights ? request.Scores : null;
     }
 
+    // A reader without dates is a shelf of undated reads, so a page-share table can be built from pages with the release rule.
+    var undatedShelf = request.SeedDates is null && dating.ReleaseAge;
+    var cutoff = undatedShelf ? DateOnly.FromDateTime(DateTime.UtcNow) : request.Cutoff!.Value;
     var weights = dating.Weigh(
-        request.User, request.SeedDates!, request.Cutoff!.Value, request.Unread, request.Tracker, request.Undated, request.UnreadAdded, request.Ratings,
+        request.User, undatedShelf ? request.Seeds.ToDictionary(id => id, _ => cutoff) : request.SeedDates!, cutoff, request.Unread, request.Tracker,
+        undatedShelf ? request.Seeds.ToHashSet() : request.Undated, request.UnreadAdded, request.Ratings,
         dating.ReleaseAge ? ReleaseYears(request.Seeds) : null);
     foreach (var id in request.Rereads.Where(weights.ContainsKey))
     {
@@ -7887,7 +7891,8 @@ file sealed record Variant(
 /// counts (every read counts as finished) and the add weight of a series added and read in the last weeks.
 /// <c>unreadflat</c>, <c>unreadcap</c> (all unread seeds together, against the read ones), <c>ratingpower</c> and
 /// <c>undatedscale</c> are rules the app does not have. <c>releaseage=true</c> lets the release year stand in where a date says
-/// nothing: undated reads, and unread titles of a day with <c>importsize</c> or more adds. <c>releaseoffset</c> replaces the shipped offset.
+/// nothing: undated reads, and unread titles of a day with <c>importsize</c> or more adds. <c>releaseoffset</c> and
+/// <c>releasepower</c> replace the shipped values.
 /// </para>
 /// <para>
 /// On requests from <c>eval-temporal.py states</c>, <c>dropavoid</c> avoids the titles dropped early without a score at that
@@ -7947,6 +7952,7 @@ file sealed record SeedDating
             "ratingpower" => dating with { RatingPower = Number() },
             "releaseage" => dating with { ReleaseAge = bool.Parse(value) },
             "releaseoffset" => dating with { App = dating.App with { ShelfReleaseOffsetYears = Number() } },
+            "releasepower" => dating with { App = dating.App with { ShelfReleasePower = Number() } },
             "importsize" => dating with { App = dating.App with { ShelfImportSize = int.Parse(value, CultureInfo.InvariantCulture) } },
             "dropavoid" => dating with { DropAvoid = Number() },
             "dropevery" => dating with { EveryDrop = bool.Parse(value) },
@@ -8001,7 +8007,8 @@ file sealed record SeedDating
 
             if (ReleaseAge)
             {
-                label.Append(CultureInfo.InvariantCulture, $",releaseage:offset={App.ShelfReleaseOffsetYears},import={App.ShelfImportSize}");
+                label.Append(CultureInfo.InvariantCulture, $",releaseage:offset={App.ShelfReleaseOffsetYears},power={App.ShelfReleasePower}");
+                label.Append(CultureInfo.InvariantCulture, $",import={App.ShelfImportSize}");
             }
 
             if (DropAvoid > 0)

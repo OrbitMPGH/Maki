@@ -157,7 +157,7 @@ The `full` live rows with other ratings, same tables. 314 readers.
 
 ## Release years where a date says nothing
 
-A read marked in bulk has no date, and a folder scanned in one go gives every title the same add date. Until now those titles all steered alike. Now they share what they weigh together by 1 / (2 + years since release):
+A read marked in bulk has no date, and a folder scanned in one go gives every title the same add date. Until now those titles all steered alike. Now they share what they weigh together by (2 + years since release)^-0.4:
 
 - Undated reads, in `TasteWeights.ForShelf`. Next to dated reads they keep their tenth as a group. In a library without any read date they keep the whole read weight.
 - Unread titles of a day with 20 or more unread adds (`ShelfImportSize`), in `TasteWeights.FadeUnread`. The group keeps what the fade leaves it.
@@ -165,7 +165,7 @@ A read marked in bulk has no date, and a folder scanned in one go gives every ti
 
 The year is `Series.Year`, already on the row the snapshot reads. For titles only a tracker list has it comes with the catalogue read that checks their content rating. No query was added. Whole calendar years are used, because the weights are in a cache key and should not change every day. An unknown year counts as 15 years. That hardly matters: 15 of 373,000 seeds lack one.
 
-Against the fade alone, both with the momentum table and its page-share table. The import rows are the whole `full` shelf as unread titles added on one day, without ratings (`lane-seeds/derive_folder.py`).
+The first round used the power 1, so 1 / (2 + years). The power became 0.4 on the factor model, see below. This round is against the fade alone, both with the ranker, the momentum table and its page-share table. The import rows are the whole `full` shelf as unread titles added on one day, without ratings (`lane-seeds/derive_folder.py`).
 
 | rows | fade alone | startN@40 | first ten | no shared franchise or creator | out for a year | `passed` | overlap, before and change |
 |---|---|---|---|---|---|---|---|
@@ -192,10 +192,46 @@ Undated reads alone, without the import rule:
 - **A library without useful dates gains on every cutoff**, about 70% live and 25% yearly on the lead figure, and its pages hold fewer famous titles (`passed`).
 - **Overlap rises beyond the usual limit of 0.3 points live on both of those shapes.** Live, the undated library ends at 1.05 points, close to the 1.02 of the same readers with dates, and the import at 1.23. Yearly they end at 1.18 and 1.25, above the 0.92 with dates. Pages drawn to newer titles have more in common with each other.
 - Libraries with dates stay level. Nothing on them falls clearly.
-- The offset of 2 years was chosen in the table stand-in (1 / (2 + a), 1 / (3 + a) and halving every 2 to 12 years, all better than alike weights) and not swept again in the engine. The import size of 20 was not swept: 7 to 9% of the unread titles in these lists sit on such a day.
+- The offset of 2 years and the power 1 of this round were chosen in the table stand-in (1 / (2 + a), 1 / (3 + a) and halving every 2 to 12 years, all better than alike weights). The import size of 20 was not swept: 7 to 9% of the unread titles in these lists sit on such a day.
 - `.simulated` library: 38 of its 126 titles came in on one day. 4 of the first ten titles change, 6 of 20 and 8 of 40. The large genres stay (Shounen 27 to 30, Romance 25 to 24), manga against manhwa goes from 24/16 to 22/18.
 
-Harness: `releaseage=true` next to `apprule=true`, with `releaseoffset` and `importsize`. Without it the pages are the same to the byte.
+### On the factor model
+
+The same rows with the blend, the factor table and its page-share table (`v25-factor-model.md`): `easepath=m2.db,easeweight=16`, no ranker. Against the app's rule before the fade. The limit was an upper bound of +0.30 points of overlap on every shape.
+
+Live, choosing the form:
+
+| form | import, startN@40 | import, overlap | `nodates`, startN@40 | `nodates`, overlap |
+|---|---|---|---|---|
+| 1 / (2 + years) | +0.0172 | +0.60 [+0.48, +0.74] | +0.0129 | +0.45 [+0.34, +0.58] |
+| 1 / (4 + years) | +0.0126 | +0.43 [+0.34, +0.54] | +0.0123 | +0.31 [+0.23, +0.41] |
+| 1 / (8 + years) | +0.0076 | +0.31 [+0.24, +0.38] | +0.0091 | +0.20 [+0.14, +0.27] |
+| power 0.75 | +0.0130 | +0.43 [+0.34, +0.54] | +0.0123 | +0.31 [+0.22, +0.40] |
+| power 0.5 | +0.0095 | +0.29 [+0.22, +0.36] | +0.0085 | +0.18 [+0.12, +0.26] |
+| power 0.45 | +0.0085 | +0.25 [+0.19, +0.31] | +0.0082 | +0.15 [+0.09, +0.22] |
+| **power 0.4** | +0.0082 [+0.0041, +0.0125] | +0.22 [+0.17, +0.28] | +0.0082 [+0.0045, +0.0123] | +0.13 [+0.07, +0.19] |
+| half spread evenly | +0.0104 | +0.32 [+0.25, +0.41] | +0.0104 | +0.22 [+0.14, +0.30] |
+| 65% spread evenly | +0.0083 | +0.22 [+0.17, +0.28] | +0.0072 | +0.14 [+0.08, +0.20] |
+
+A page-share table built from pages with the release rule, or from both kinds of pages, moved overlap by 0.01 points or less. A page-share weight of 6 instead of 4 took 0.02 off. Neither was kept.
+
+Fade and release year (power 0.4) together:
+
+| rows | before | startN@40 | first ten | `passed` | overlap |
+|---|---|---|---|---|---|
+| import, live | 0.0427 | +0.0082 [+0.0041, +0.0125] | +3.2 [+1.3, +5.4] | -1.5 | +0.22 [+0.17, +0.28] |
+| import, 2024, 2026 | 0.0624 | +0.0101 [+0.0074, +0.0128] | +4.5 [+2.4, +6.8] | -1.2 | +0.11 [+0.07, +0.14] |
+| `nodates`, live | 0.0425 | +0.0082 [+0.0045, +0.0123] | +1.9 [-0.3, +4.5] | -1.3 | +0.13 [+0.07, +0.19] |
+| `nodates`, 2024, 2026 | 0.0619 | +0.0121 [+0.0091, +0.0153] | +4.1 [+1.9, +6.4] | -0.7 | +0.07 [+0.03, +0.11] |
+| `small`, live | 0.0545 | +0.0051 [+0.0010, +0.0093] | +3.8 [+1.3, +6.7] | -0.9 | +0.04 [-0.04, +0.13] |
+| `small`, 2024, 2026 | 0.0958 | +0.0077 [+0.0046, +0.0110] | +2.6 [+0.5, +4.8] | -1.1 | -0.00 [-0.05, +0.05] |
+| `full`, live | 0.0711 | **-0.0025 [-0.0058, +0.0001]** | -1.9 [-3.8, -0.3] | +0.0 | +0.01 [-0.03, +0.05] |
+| `full`, yearly | 0.0967 | +0.0028 [+0.0016, +0.0040] | +0.5 [-0.6, +1.5] | -0.2 | +0.01 [-0.01, +0.03] |
+
+- **The fade loses on live `full` with the blend**: -0.0035 [-0.0069, -0.0006] alone, where it had +0.0008 with the ranker. All five yearly cutoffs together gain +0.0029 [+0.0017, +0.0040]. Three of the 314 readers make up almost two thirds of the live loss. A half-life of 365 days (-0.0023) or a floor of 0.5 (-0.0030) does not remove it.
+- **Real undated reads show no gain.** On the `full` rows where at least 30% of the reads have no date, the release year changes startN@40 by -0.0001 [-0.0017, +0.0013] against the fade (361 rows of 148 readers, live and yearly). Next to dated reads the undated ones hold a tenth of their weight, so there is little to move. Only 10 rows have 80% or more undated and none is wholly undated. The gain on `nodates` is therefore only shown on readers whose dates were hidden.
+
+Harness: `releaseage=true` next to `apprule=true`, with `releaseoffset`, `releasepower` and `importsize`. Without it the pages are the same to the byte.
 
 ## Limits
 

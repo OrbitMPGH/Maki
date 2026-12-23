@@ -138,10 +138,16 @@ public sealed record TasteTuning(
 
     /// <summary>
     /// Where a date says nothing about the reader (a read without one, or a day on which a whole folder was
-    /// imported), a series weighs 1 / (this + years since it was released). Lower favours new series more,
-    /// 0 or less turns it off. See distribution/history/v23-unread-seeds.md.
+    /// imported), a series weighs (this + years since it was released) to the power of
+    /// -<see cref="ShelfReleasePower"/>. Lower favours new series more, 0 or less turns it off. See distribution/history/v23-unread-seeds.md.
     /// </summary>
     public double ShelfReleaseOffsetYears { get; init; } = 2;
+
+    /// <summary>
+    /// How strongly the release year counts. Higher gains more and makes the pages of different readers more
+    /// alike: 0.5 went past the limit for that on an imported library.
+    /// </summary>
+    public double ShelfReleasePower { get; init; } = 0.4;
 
     /// <summary>The age in years of a series whose release year is unknown.</summary>
     public int ShelfUnknownReleaseYears { get; init; } = 15;
