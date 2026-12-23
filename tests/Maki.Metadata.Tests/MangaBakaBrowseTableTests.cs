@@ -271,10 +271,15 @@ public class MangaBakaBrowseTableTests : IDisposable
         Assert.NotEqual(stored[1], stored[80000]);
         Assert.DoesNotContain(70000L, stored.Keys);
 
-        // One row names the relation, and both ids find it.
+        Assert.Equal("12-70000 70000-12", Alternatives(conn));
+    }
+
+    /// <summary>The stored pairs. One row names the relation of <see cref="SeedFranchises"/>, and both ids find it.</summary>
+    private static object? Alternatives(SqliteConnection conn)
+    {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT group_concat(id || '-' || other, ' ') FROM (SELECT * FROM {FranchiseGraph.AlternativeTableName} ORDER BY id)";
-        Assert.Equal("12-70000 70000-12", cmd.ExecuteScalar());
+        return cmd.ExecuteScalar();
     }
 
     [Fact]
@@ -298,7 +303,15 @@ public class MangaBakaBrowseTableTests : IDisposable
         using var columns = check.CreateCommand();
         columns.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{MangaBakaDumpService.BrowseTableName}') WHERE name IN ('authors', 'publishers', 'popularity_global_current')";
         Assert.Equal(3L, columns.ExecuteScalar());
+        Assert.Equal("12-70000 70000-12", Alternatives(check));
         Assert.False(await service.EnsureBrowseIndexesAsync());
+
+        // Alone, the alternatives are not worth reading the whole dump again.
+        columns.CommandText = $"DROP TABLE {FranchiseGraph.AlternativeTableName}";
+        columns.ExecuteNonQuery();
+        Assert.False(await service.EnsureBrowseIndexesAsync());
+        columns.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE name = '{FranchiseGraph.AlternativeTableName}'";
+        Assert.Equal(0L, columns.ExecuteScalar());
     }
 
     private static List<string> Dump(SqliteConnection conn)

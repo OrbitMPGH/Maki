@@ -94,8 +94,8 @@ public static class FranchiseGraph
     /// <summary>
     /// Every <c>alternative</c> relation as a pair of ids, stored both ways round whichever row names it.
     /// Written with <see cref="TableName"/>, so <see cref="MangaBakaLocalStore.GetOwnedEditionIdsAsync"/>
-    /// reads the few related rows instead of all of them. Only a new dump adds it: an installed one
-    /// without it is not rewritten for this.
+    /// reads the few related rows instead of all of them. An installed dump that lacks only this one is
+    /// not rewritten for it; the next dump brings it.
     /// </summary>
     public const string AlternativeTableName = "maki_alternative";
 
@@ -207,9 +207,9 @@ public static class FranchiseGraph
     public sealed class Builder
     {
         private readonly UnionFind _union = new();
-        private readonly List<(long From, long To)> _alternatives = [];
+        private readonly PagedList<(long From, long To)> _alternatives = new();
 
-        internal IReadOnlyList<(long From, long To)> Alternatives => _alternatives;
+        internal PagedList<(long From, long To)> Alternatives => _alternatives;
 
         public void Add(SqliteCommand edges)
         {
