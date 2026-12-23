@@ -58,6 +58,12 @@ public static class CompactGraphWire
     public const int CurrentWireVersion = 1;
 
     /// <summary>
+    /// The wire version of an EASE table that carries factors. A build that knows only version 1 takes
+    /// the SQLite archive instead, whose factor table it never looks at.
+    /// </summary>
+    public const int EaseFactorWireVersion = 2;
+
+    /// <summary>
     /// Stable snapshot header key for durable files decoded from the wire format. Unlike disposable
     /// local caches (which embed <see cref="SnapshotFile.BuildIdentity"/>), durable files survive
     /// app upgrades until their own layout version changes.
@@ -472,8 +478,11 @@ public static class CompactGraphWire
         writer.Write(WireTrailer);
     }
 
-    /// <summary>Encodes a validated <c>ease-table.db</c> export into bit-exact fp32 directed wire form.</summary>
-    public static void EncodeEaseFromSqlite(string sqlitePath, string outWirePath)
+    /// <summary>
+    /// Encodes a validated <c>ease-table.db</c> export into bit-exact fp32 directed wire form and returns
+    /// the wire version it used: <see cref="EaseFactorWireVersion"/> when the export has factors.
+    /// </summary>
+    public static int EncodeEaseFromSqlite(string sqlitePath, string outWirePath)
     {
         using var conn = OpenReadOnly(sqlitePath);
         ArtifactChecks.RefusePerUserTables(conn, "builder's");
@@ -500,6 +509,12 @@ public static class CompactGraphWire
         using var counts = new NativeList<int>(16_384);
         using var rawTargets = new NativeList<int>(131_072);
         using var rawWeights = new NativeList<float>(131_072);
+        using var factors = EaseFactorRows.Read(conn);
+        foreach (var id in factors is null ? [] : factors.Ids)
+        {
+            itemMap.GetOrAddDense(id, out _);
+            rawItems.Add(id);
+        }
 
         long lastSeed = 0;
         long lastTarget = 0;
@@ -605,10 +620,11 @@ public static class CompactGraphWire
             }
         }
 
+        var wireVersion = factors is null ? CurrentWireVersion : EaseFactorWireVersion;
         using var fs = new FileStream(outWirePath, FileMode.Create, FileAccess.Write, FileShare.None, StreamBufferSize);
         using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false);
         WriteHeader(writer, new WireHeader(
-            CompactArtifactKind.Ease, CurrentWireVersion, formatVersion, generatedAt,
+            CompactArtifactKind.Ease, wireVersion, formatVersion, generatedAt,
             trainingFold, reserveSpec, bundleVersion, statuses, ""));
         writer.Write(seedCount);
         writer.Write(itemCount);
@@ -627,7 +643,70 @@ public static class CompactGraphWire
         }
 
         WriteTransposedFloat(writer, rawWeights.AsSpan());
+        if (factors is not null)
+        {
+            WriteFactors(writer, factors);
+        }
+
         writer.Write(WireTrailer);
+        return wireVersion;
+    }
+
+    /// <summary>
+    /// One line on the factors in an <c>ease-table.db</c>, for the packer. Throws
+    /// <see cref="InvalidDataException"/> when a row or a setting is damaged.
+    /// </summary>
+    public static string DescribeEaseFactors(string sqlitePath)
+    {
+        using var conn = OpenReadOnly(sqlitePath);
+        using var factors = EaseFactorRows.Read(conn);
+        return factors is null
+            ? "none"
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{factors.Count} titles, {factors.Settings.Dimensions} dims, unobserved {factors.Settings.Unobserved}, ridge {factors.Settings.Ridge}");
+    }
+
+    private static void WriteFactors(BinaryWriter writer, EaseFactorRows factors)
+    {
+        factors.Settings.WriteTo(writer);
+        writer.Write(factors.Count);
+        WriteDeltaIds(writer, factors.Ids);
+        WriteTransposedFloat(writer, factors.Gains);
+        WriteTransposedHalf(writer, factors.Vectors);
+    }
+
+    /// <summary>The factor section of an EASE wire file, with every row checked as it would be in the SQLite form.</summary>
+    private static EaseFactorRows ReadFactors(BinaryReader reader, int maxRows)
+    {
+        var settings = EaseFactorSettings.ReadFrom(reader);
+        var rows = new EaseFactorRows(settings);
+        try
+        {
+            var count = ReadBoundedInt(reader, 1, maxRows, "factorCount");
+            var values = checked(count * settings.Dimensions);
+            using var idsBuf = NativeBuffer.Alloc((long)count * sizeof(long));
+            using var gainsBuf = NativeBuffer.Alloc((long)count * sizeof(float));
+            using var vectorsBuf = NativeBuffer.Alloc((long)values * sizeof(short));
+            var ids = idsBuf.AsSpan<long>(count);
+            var gains = gainsBuf.AsSpan<float>(count);
+            var vectors = vectorsBuf.AsSpan<Half>(values);
+            ReadDeltaIds(reader, ids);
+            ReadTransposedFloat(reader, gains);
+            ReadTransposedHalf(reader, vectors);
+            for (var i = 0; i < count; i++)
+            {
+                rows.Add(ids[i], gains[i], vectors.Slice(i * settings.Dimensions, settings.Dimensions));
+            }
+
+            rows.RequireComplete();
+            return rows;
+        }
+        catch
+        {
+            rows.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Encodes a validated <c>reader-cohorts.db</c> export into bit-exact wire form.</summary>
@@ -1196,7 +1275,8 @@ public static class CompactGraphWire
     {
         using var fs = new FileStream(wirePath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.SequentialScan);
         using var reader = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
-        var header = ReadAndValidateHeader(reader, CompactArtifactKind.Ease, maxSupportedFormatVersion, "EASE table");
+        var header = ReadAndValidateHeader(
+            reader, CompactArtifactKind.Ease, maxSupportedFormatVersion, "EASE table", EaseFactorWireVersion);
         if (string.IsNullOrWhiteSpace(header.TrainingFold))
         {
             throw new InvalidOperationException("downloaded table does not say which readers it was trained on");
@@ -1255,6 +1335,7 @@ public static class CompactGraphWire
         }
 
         ReadTransposedFloat(reader, weights);
+        using var factors = header.WireVersion >= EaseFactorWireVersion ? ReadFactors(reader, itemCount) : null;
         RequireTrailerAndEof(reader);
 
         offsets[0] = 0;
@@ -1320,6 +1401,8 @@ public static class CompactGraphWire
             writer.Write(header.GeneratedAt?.ToBinary() ?? 0L);
             writer.Write(header.GeneratedAt.HasValue);
             writer.Write(ArtifactChecks.IsCompletionOnlyStatuses(header.Extra1));
+            writer.Write(factors is not null);
+            factors?.WriteTo(writer, items);
             durable.Finish();
         }
 
@@ -2531,7 +2614,8 @@ public static class CompactGraphWire
     }
 
     private static WireHeader ReadAndValidateHeader(
-        BinaryReader reader, CompactArtifactKind expectedKind, int maxSupportedFormatVersion, string what)
+        BinaryReader reader, CompactArtifactKind expectedKind, int maxSupportedFormatVersion, string what,
+        int maxWireVersion = CurrentWireVersion)
     {
         if (reader.BaseStream.Length < 32 || reader.ReadUInt64() != WireMagic)
         {
@@ -2545,10 +2629,10 @@ public static class CompactGraphWire
         }
 
         var wireVersion = reader.ReadByte();
-        if (wireVersion < 1 || wireVersion > CurrentWireVersion)
+        if (wireVersion < 1 || wireVersion > maxWireVersion)
         {
             throw new InvalidOperationException(
-                $"downloaded {what} uses wire version {wireVersion}, but this build supports up to {CurrentWireVersion}");
+                $"downloaded {what} uses wire version {wireVersion}, but this build supports up to {maxWireVersion}");
         }
 
         var flags = reader.ReadUInt16();

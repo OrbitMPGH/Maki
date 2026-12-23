@@ -187,6 +187,43 @@ public class EaseInstallerTests : IDisposable
         Assert.Contains("'weight'", Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(path)).Message);
     }
 
+    private const string FactorTable = """
+        CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL);
+        INSERT INTO factor VALUES (1, 1.0, x'003C0000'), (1000000, 0.5, x'0000003C'), (2000000, 2.0, x'003C003C');
+        INSERT INTO meta VALUES ('factorDims', '2'), ('factorUnobserved', '0.1'), ('factorRidge', '0.003'),
+            ('factorTrainItems', '3'), ('factorSeedScale', '1');
+        """;
+
+    [Fact]
+    public async Task ATableWithFactors_InstallsWithThem()
+    {
+        Publish(Build(extraTable: FactorTable));
+        var cache = Cache();
+
+        var result = await Installer(cache).InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(result.Installed, result.Reason);
+        var table = (await cache.GetAsync())!;
+        Assert.Equal(3, table.Factors!.Count);
+        Assert.Equal(EaseInstaller.MinWeights, table.WeightCount);
+    }
+
+    [Theory]
+    [InlineData("UPDATE factor SET vec = x'003C' WHERE item_id = 1", "2 bytes")]
+    [InlineData("UPDATE factor SET vec = x'007C0000' WHERE item_id = 1", "non-finite")]
+    [InlineData("DELETE FROM factor WHERE item_id = 1", "trained on 3")]
+    [InlineData("DELETE FROM meta WHERE key = 'factorUnobserved'", "settings")]
+    public async Task ATableWithDamagedFactors_IsRefused(string damage, string says)
+    {
+        Publish(Build(extraTable: FactorTable + damage));
+
+        var result = await Installer().InstallAsync(ct: CancellationToken.None);
+
+        Assert.False(result.Installed);
+        Assert.Contains(says, result.Reason);
+        Assert.False(File.Exists(_tablePath));
+    }
+
     private EaseCache Cache() => new(new EaseOptions(_tablePath, _dir), NullLogger<EaseCache>.Instance);
 
     private EaseInstaller Installer(EaseCache? cache = null) => new(
