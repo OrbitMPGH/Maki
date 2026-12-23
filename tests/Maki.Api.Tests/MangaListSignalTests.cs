@@ -892,6 +892,49 @@ public sealed class MangaListSignalTests : IDisposable
     }
 
     [Fact]
+    public async Task Imported_read_marks_do_not_date_an_unread_title()
+    {
+        Library(1, addedDaysAgo: 0);
+        var imported = Library(2, addedDaysAgo: 2000);
+        using (var db = _db.NewContext())
+        {
+            var chapter = new Chapter { SeriesId = imported, Number = 1 };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = UserId, SeriesId = imported, ChapterId = chapter.Id,
+                Completed = true, BulkMarked = true, External = true, UpdatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+            var state = db.UserSeriesStates.IgnoreQueryFilters().Single(u => u.UserId == UserId && u.SeriesId == imported);
+            Assert.Equal((ReadingStatus.Reading, false), (state.Status, state.StatusAuto));
+        }
+
+        Assert.InRange((await ShelfAsync())(2), 0.09, 0.12);
+    }
+
+    [Fact]
+    public async Task Any_number_of_unread_titles_fits_in_the_progress_query()
+    {
+        Library(1);
+        using (var db = _db.NewContext())
+        {
+            // One more than SQLite takes as parameters of one statement, copied in SQL because EF needs seconds for it.
+            var rest = string.Join(", ", db.Model.FindEntityType(typeof(Series))!.GetProperties().Select(p => p.GetColumnName())
+                .Except(["Id", "MangaBakaId", "FolderName"]).Select(c => $"\"{c}\""));
+            var sql = $"""
+                WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 32767)
+                INSERT INTO "Series" ("MangaBakaId", "FolderName", {rest})
+                SELECT i, 'Title ' || i, {rest} FROM n, "Series" WHERE "MangaBakaId" = 1
+                """;
+            Assert.Equal(32_766, await db.Database.ExecuteSqlRawAsync(sql));
+        }
+
+        Assert.NotNull((await SnapshotAsync()).Effective.ShelfWeights);
+    }
+
+    [Fact]
     public async Task A_title_dated_in_the_future_does_not_age_the_rest()
     {
         Library(1, addedDaysAgo: -2000);

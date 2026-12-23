@@ -553,7 +553,12 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             .ToList();
         var opened = behavioural ? await OpenedAsync(db, scope.UserId, [.. unread.Select(r => r.SeriesId)], ct) : [];
         var waiting = unread.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Max(r =>
-            new[] { r.AddedAt ?? r.LibraryAdded, r.StatusSetAt, opened.TryGetValue(r.SeriesId, out var at) ? at : null }.Max()!.Value));
+        {
+            // Read marks brought in all at once also set the series to Reading that day.
+            var onlyBulk = opened.TryGetValue(r.SeriesId, out var at) && at is null;
+            var chosen = onlyBulk && r.UserStatus == ReadingStatus.Reading ? null : r.StatusSetAt;
+            return new[] { r.AddedAt ?? r.LibraryAdded, chosen, at }.Max()!.Value;
+        }));
 
         Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere)
         {
@@ -835,15 +840,16 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
     /// <summary>
     /// When the reader was last in each of <paramref name="seriesIds"/>, for the ones with progress that is no
-    /// reading signal: a chapter left halfway, or one marked read without a file.
+    /// reading signal: a chapter left halfway, or one marked read without a file. Null where all of it was marked in
+    /// bulk, as an import does, which says nothing about when.
     /// </summary>
-    private static Task<Dictionary<int, DateTime>> OpenedAsync(
+    private static Task<Dictionary<int, DateTime?>> OpenedAsync(
         MakiDbContext db, int userId, IReadOnlyList<int> seriesIds, CancellationToken ct) =>
         db.ChapterProgress.IgnoreQueryFilters()
-            .Where(p => p.UserId == userId && seriesIds.Contains(p.SeriesId) &&
+            .Where(p => p.UserId == userId && EF.Parameter(seriesIds).Contains(p.SeriesId) &&
                 p.UnreadAt == null && !p.Watched && (p.Completed || p.PageIndex > 0))
             .GroupBy(p => p.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
+            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.BulkMarked ? (DateTime?)null : p.UpdatedAt) })
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
 
     private static bool TouchedByReader(SeedRow r, IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries) =>
