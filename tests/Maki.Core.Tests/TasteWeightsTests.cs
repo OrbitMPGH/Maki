@@ -369,6 +369,16 @@ public class TasteWeightsTests
     }
 
     [Fact]
+    public void A_date_in_the_future_does_not_age_unread_series()
+    {
+        (long, DateTime)[] added = [(2, Now), (3, Now.AddDays(-180))];
+        var expected = Waiting([], Now, added);
+
+        Assert.Equal(expected, Waiting([], Now.AddYears(5), added));
+        Assert.Equal(expected, Waiting([], Now, [.. added, (4, Now.AddYears(5))]));
+    }
+
+    [Fact]
     public void Unread_series_keep_their_weight_when_the_fade_or_the_weighting_is_off()
     {
         var weights = new Dictionary<long, double> { [1] = 1.2 };

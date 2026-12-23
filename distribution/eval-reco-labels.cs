@@ -7909,7 +7909,7 @@ file sealed record Variant(
 /// <para>
 /// <c>apprule=true</c> adds the rest of the app's rule to <c>dateshelf</c>, for requests that carry <c>unread_added</c> and
 /// <c>ratings</c>: an unread seed starts at the weight of a personal add and then fades (<c>unreadhalf</c>, <c>unreadfloor</c>
-/// replace the shipped half-life and floor), a rated one gets its rating's weight, and a rating of 4 or less takes the title out of
+/// replace the shipped half-life and floor), a rated one, read or not, gets its rating's weight, and a rating of 4 or less takes the title out of
 /// the seeds and avoids it. Without it every unread seed weighs 1 and ratings are ignored. Not modelled either way: chapter
 /// counts (every read counts as finished) and the add weight of a series added and read in the last weeks.
 /// <c>unreadflat</c>, <c>unreadcap</c> (all unread seeds together, against the read ones), <c>ratingpower</c> and
@@ -8106,6 +8106,7 @@ file sealed record SeedDating
                 Finished(undated.Contains(kv.Key) || Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
             var weights = signals.ToDictionary(kv => kv.Key, kv => TasteWeights.Weight(kv.Value, cutoff, App));
             HashSet<long>? rated = null;
+            var waiting = unreadAdded;
             if (AppRule)
             {
                 // SeedWeightService.Weigh, with the shipped blend that lets the rating win.
@@ -8118,28 +8119,32 @@ file sealed record SeedDating
                         : TasteWeights.Blend(rating / 5.0, weights[id], App);
                 }
 
-                foreach (var (id, added) in unreadAdded)
+                foreach (var (id, added) in unreadAdded.Where(a => !RatedLow(ratings, a.Key)))
                 {
-                    weights[id] = UnreadFlat * RecommendationFeedbackPolicy.AddedWeight(added, cutoff.ToDateTime(TimeOnly.MinValue));
+                    weights[id] = ratings.TryGetValue(id, out var score)
+                        ? AppRating(score) / 5.0
+                        : UnreadFlat * RecommendationFeedbackPolicy.AddedWeight(added, cutoff.ToDateTime(TimeOnly.MinValue));
                 }
 
-                weights = TasteWeights.FadeUnread(weights, unreadAdded, signals.Values.Max(s => s.LastReadAt), cutoff, App, released);
+                waiting = unreadAdded.Where(a => !ratings.ContainsKey(a.Key)).ToDictionary(a => a.Key, a => a.Value);
+                weights = TasteWeights.FadeUnread(weights, waiting, signals.Values.Max(s => s.LastReadAt), cutoff, App, released);
             }
 
             double? total = Cap
                 ? TasteWeights.ReadTotal(
                     weights.Where(w => signals.ContainsKey(w.Key) && !tracker.Contains(w.Key)).Sum(w => w.Value),
-                    weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value), unread.Count, App)
+                    weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value),
+                    unread.Sum(id => weights.GetValueOrDefault(id, AppRule ? 0 : TasteWeights.Neutral)), App)
                 : null;
             var shelf = TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
                 rated, total, Cap ? App.ShelfMaxShare : MaxShare, released);
             var reads = signals.Keys.Sum(id => shelf[id]);
-            var waiting = AppRule ? unreadAdded.Keys.Sum(id => shelf[id]) : 0;
-            if (UnreadCap > 0 && reads > 0 && waiting > UnreadCap * reads)
+            var unreadTotal = AppRule ? waiting.Keys.Sum(id => shelf[id]) : 0;
+            if (UnreadCap > 0 && reads > 0 && unreadTotal > UnreadCap * reads)
             {
-                foreach (var id in unreadAdded.Keys)
+                foreach (var id in waiting.Keys)
                 {
-                    shelf[id] *= UnreadCap * reads / waiting;
+                    shelf[id] *= UnreadCap * reads / unreadTotal;
                 }
             }
 

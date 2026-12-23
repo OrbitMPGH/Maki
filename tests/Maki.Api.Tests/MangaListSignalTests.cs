@@ -131,12 +131,49 @@ public sealed class MangaListSignalTests : IDisposable
         db.SaveChanges();
     }
 
-    private async Task<SeedSnapshot> SnapshotAsync(MangaBakaLocalStore? catalogue = null, string ceiling = "erotica")
+    private async Task<SeedSnapshot> SnapshotAsync(MangaBakaLocalStore? catalogue = null, string ceiling = "erotica", int userId = UserId)
     {
-        using var db = _db.NewContext(UserId);
+        using var db = _db.NewContext(userId);
         return await new SeedWeightService(
                 new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings(), catalogue)
-            .SnapshotAsync(db, new TestCurrentUser(UserId, maxContentRating: ceiling));
+            .SnapshotAsync(db, new TestCurrentUser(userId, maxContentRating: ceiling));
+    }
+
+    /// <summary>The whole-shelf weight of each library title, 1 where it has none of its own.</summary>
+    private async Task<Func<long, double>> ShelfAsync(int userId = UserId)
+    {
+        var shelf = (await SnapshotAsync(userId: userId)).Effective.ShelfWeights!;
+        return id => shelf.GetValueOrDefault(id, TasteWeights.Neutral);
+    }
+
+    private void State(int seriesId, int userId = UserId, int? addedDaysAgo = null, int? statusDaysAgo = null, bool auto = false)
+    {
+        using var db = _db.NewContext();
+        db.UserSeriesStates.Add(new UserSeriesState
+        {
+            UserId = userId, SeriesId = seriesId, StatusAuto = auto,
+            AddedToLibraryAtUtc = addedDaysAgo is { } a ? DateTime.UtcNow.AddDays(-a) : null,
+            StatusChangedAt = statusDaysAgo is { } s ? DateTime.UtcNow.AddDays(-s) : null,
+        });
+        db.SaveChanges();
+    }
+
+    /// <summary>Progress in a chapter without a file. Moved in directly, so the title's status stays as it was.</summary>
+    private void Opened(int seriesId, int daysAgo, Action<ChapterProgress>? configure = null, int userId = UserId)
+    {
+        using var db = _db.NewContext();
+        using var moving = db.MovingReads();
+        var chapter = new Chapter { SeriesId = seriesId, Number = 1 };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        var progress = new ChapterProgress
+        {
+            UserId = userId, SeriesId = seriesId, ChapterId = chapter.Id, PageIndex = 5, PageCount = 60,
+            UpdatedAt = DateTime.UtcNow.AddDays(-daysAgo),
+        };
+        configure?.Invoke(progress);
+        db.ChapterProgress.Add(progress);
+        db.SaveChanges();
     }
 
     private static RemoteListEntry Entry(long aniListId, ScrobbleStatus status = ScrobbleStatus.Completed, int? finishedDaysAgo = null,
@@ -767,6 +804,144 @@ public sealed class MangaListSignalTests : IDisposable
         // Rows with chosen seeds and the charts read these.
         Assert.DoesNotContain(2L, snapshot.Effective.Weights.Keys);
         Assert.DoesNotContain(2L, snapshot.Observed.Weights.Keys);
+    }
+
+    [Fact]
+    public async Task An_unread_title_goes_by_the_readers_own_add_before_the_librarys()
+    {
+        State(Library(1, addedDaysAgo: 2000), addedDaysAgo: 1);
+        State(Library(2, addedDaysAgo: 0), addedDaysAgo: 2000);
+
+        var weight = await ShelfAsync();
+
+        Assert.True(weight(1) > 1.4); // with the extra weight of a recent add
+        Assert.InRange(weight(2), 0.09, 0.12);
+    }
+
+    [Fact]
+    public async Task Each_reader_of_a_shared_title_has_their_own_date()
+    {
+        var other = _db.SeedUser("other");
+        Library(1, addedDaysAgo: 0);
+        var shared = Library(2, addedDaysAgo: 2000);
+        State(shared, addedDaysAgo: 2000);
+        State(shared, other, addedDaysAgo: 0);
+        var chosen = Library(3, addedDaysAgo: 2000);
+        State(chosen, addedDaysAgo: 2000);
+        State(chosen, other, statusDaysAgo: 0);
+        State(Library(4), addedDaysAgo: 0);
+
+        var (mine, theirs) = (await ShelfAsync(), await ShelfAsync(other));
+
+        Assert.InRange(mine(2), 0.09, 0.12);
+        Assert.InRange(mine(3), 0.09, 0.12);
+        Assert.True(theirs(2) > 1.4);
+        Assert.Equal(1.0, theirs(3));
+    }
+
+    [Fact]
+    public async Task Of_two_copies_of_a_title_the_newer_add_counts()
+    {
+        Library(1, addedDaysAgo: 2000);
+        _db.SeedSeries("Second copy", configure: s =>
+        {
+            s.MangaBakaId = 1;
+            s.Added = DateTime.UtcNow;
+        });
+        Library(2, addedDaysAgo: 2000);
+
+        var weight = await ShelfAsync();
+
+        Assert.Equal(1.0, weight(1));
+        Assert.InRange(weight(2), 0.09, 0.12);
+    }
+
+    [Fact]
+    public async Task A_status_the_reader_set_dates_an_unread_title_and_an_automatic_one_does_not()
+    {
+        Library(1, addedDaysAgo: 0);
+        State(Library(2, addedDaysAgo: 2000), statusDaysAgo: 0);
+        State(Library(3, addedDaysAgo: 2000), statusDaysAgo: 0, auto: true);
+        State(Library(4, addedDaysAgo: 0), statusDaysAgo: 2000); // the add is the later one
+
+        var weight = await ShelfAsync();
+
+        Assert.Equal(1.0, weight(2));
+        Assert.InRange(weight(3), 0.09, 0.12);
+        Assert.Equal(1.0, weight(4));
+    }
+
+    [Fact]
+    public async Task An_opened_title_without_a_finished_chapter_goes_by_when_it_was_last_open()
+    {
+        Library(1, addedDaysAgo: 0);
+        Opened(Library(2, addedDaysAgo: 2000), 0);
+        Opened(Library(3, addedDaysAgo: 2000), 0, p => p.Completed = true); // marked read, no file
+        Opened(Library(4, addedDaysAgo: 2000), 180);
+        Opened(Library(5, addedDaysAgo: 2000), 0, p => (p.Completed, p.Watched) = (true, true));
+        Opened(Library(6, addedDaysAgo: 2000), 0, p => p.UnreadAt = DateTime.UtcNow);
+        Opened(Library(7, addedDaysAgo: 2000), 0, p => p.PageIndex = 0);
+        Opened(Library(8, addedDaysAgo: 2000), 0, userId: _db.SeedUser("other", configure: u => u.Disabled = true));
+
+        var weight = await ShelfAsync();
+
+        Assert.Equal(1.0, weight(2));
+        Assert.Equal(1.0, weight(3));
+        Assert.InRange(weight(4), 0.54, 0.56);
+        Assert.All([5, 6, 7, 8], id => Assert.InRange(weight(id), 0.09, 0.12));
+    }
+
+    [Fact]
+    public async Task A_title_dated_in_the_future_does_not_age_the_rest()
+    {
+        Library(1, addedDaysAgo: -2000);
+        Library(2, addedDaysAgo: 0);
+        Library(3, addedDaysAgo: 180);
+
+        var weight = await ShelfAsync();
+
+        Assert.Equal(1.0, weight(1));
+        Assert.Equal(1.0, weight(2));
+        Assert.InRange(weight(3), 0.54, 0.56);
+    }
+
+    [Fact]
+    public async Task A_fresh_date_on_a_list_ages_unread_library_titles()
+    {
+        OptIn();
+        Library(1, addedDaysAgo: 180);
+        Assert.Equal(1.0, (await ShelfAsync())(1));
+
+        Row(1000, daysAgo: 0);
+
+        Assert.InRange((await ShelfAsync())(1), 0.54, 0.56);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_change_of_only_the_year_or_the_add_date_changes_the_fingerprint(bool year)
+    {
+        Library(1, addedDaysAgo: 0);
+        Library(2, addedDaysAgo: 400);
+        Library(3, readChapters: 5, bulkMarked: true, year: 2000);
+        Library(4, readChapters: 5, bulkMarked: true, year: 2000);
+        var before = (await SnapshotAsync()).Fingerprint();
+        using (var db = _db.NewContext())
+        {
+            if (year)
+            {
+                db.Series.Single(s => s.MangaBakaId == 3).Year = Today.Year;
+            }
+            else
+            {
+                db.Series.Single(s => s.MangaBakaId == 2).Added = DateTime.UtcNow.AddDays(-100);
+            }
+
+            db.SaveChanges();
+        }
+
+        Assert.NotEqual(before, (await SnapshotAsync()).Fingerprint());
     }
 
     [Fact]

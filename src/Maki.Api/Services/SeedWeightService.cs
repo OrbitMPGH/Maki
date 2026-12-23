@@ -308,6 +308,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                         u.AddedToLibraryAtUtc,
                         u.Status,
                         u.StatusChangedAt,
+                        u.StatusAuto,
                     })
                     .FirstOrDefault(),
                 s.Status,
@@ -343,7 +344,8 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 r.UserState?.Status ?? ReadingStatus.PlanToRead,
                 r.UserState is not null &&
                     (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null),
-                r.Year))
+                r.Year,
+                r.UserState is { StatusAuto: false } own ? own.StatusChangedAt : null))
             .ToList();
         var observedIds = observedRows.Select(r => r.Id).Distinct().ToList();
 
@@ -542,12 +544,16 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
         }
 
-        // When each title nobody has opened was added: by the reader, or for an older or shared one by anybody.
-        // A rating or a thumbs up is an opinion, so those titles do not fade.
-        var waiting = positiveRows.GroupBy(r => r.Id)
-            .Where(g => !rated.Contains(g.Key) && !liked.Contains(g.Key)
-                && !(effectiveSignals.TryGetValue(g.Key, out var signal) && signal.HasReading))
-            .ToDictionary(g => g.Key, g => g.Max(r => r.AddedAt ?? r.LibraryAdded));
+        // The last thing the reader did with each title they have not read a chapter of: added it (for an older or
+        // shared one, the day anybody did), chose a status or got part of the way into a chapter. A rating or a
+        // thumbs up is an opinion, so those titles do not fade.
+        var unread = positiveRows
+            .Where(r => !rated.Contains(r.Id) && !liked.Contains(r.Id)
+                && !(effectiveSignals.TryGetValue(r.Id, out var signal) && signal.HasReading))
+            .ToList();
+        var opened = behavioural ? await OpenedAsync(db, scope.UserId, [.. unread.Select(r => r.SeriesId)], ct) : [];
+        var waiting = unread.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Max(r =>
+            new[] { r.AddedAt ?? r.LibraryAdded, r.StatusSetAt, opened.TryGetValue(r.SeriesId, out var at) ? at : null }.Max()!.Value));
 
         Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere)
         {
@@ -827,6 +833,19 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         return seedWeights;
     }
 
+    /// <summary>
+    /// When the reader was last in each of <paramref name="seriesIds"/>, for the ones with progress that is no
+    /// reading signal: a chapter left halfway, or one marked read without a file.
+    /// </summary>
+    private static Task<Dictionary<int, DateTime>> OpenedAsync(
+        MakiDbContext db, int userId, IReadOnlyList<int> seriesIds, CancellationToken ct) =>
+        db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId && seriesIds.Contains(p.SeriesId) &&
+                p.UnreadAt == null && !p.Watched && (p.Completed || p.PageIndex > 0))
+            .GroupBy(p => p.SeriesId)
+            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
+            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+
     private static bool TouchedByReader(SeedRow r, IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries) =>
         r.AddedAt is not null
         || r.Rating is not null
@@ -842,7 +861,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     private sealed record SeedRow(
         int SeriesId, long Id, double? Rating, DateTime? AddedAt, DateTime LibraryAdded, double? Provisional = null, bool Completed = false,
         int? TotalChapters = null, ReadingStatus UserStatus = ReadingStatus.PlanToRead,
-        bool HasPersonalStatus = false, int? Year = null);
+        bool HasPersonalStatus = false, int? Year = null, DateTime? StatusSetAt = null);
 
     /// <summary>
     /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, with release years, or null

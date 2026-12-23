@@ -209,7 +209,7 @@ public static class TasteWeights
     }
 
     /// <summary>
-    /// <paramref name="weights"/> with the series nobody has opened faded by the time since they were added, for
+    /// <paramref name="weights"/> with the series no chapter was read of faded by the time since they were added, for
     /// <see cref="ForShelf"/>. Ages count from the newest read or add, so nothing moves while nothing is read or added.
     /// <para>
     /// The day of an import says when a folder was scanned, not when the reader got interested, so its titles
@@ -217,7 +217,7 @@ public static class TasteWeights
     /// </para>
     /// </summary>
     /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
-    /// <param name="added">When each series that is only waiting to be read was added.</param>
+    /// <param name="added">When each series that is only waiting to be read was added, or last chosen or opened.</param>
     /// <param name="newestRead">The last read of any seed.</param>
     /// <param name="released">Release years. Null leaves the titles of an import alike.</param>
     public static Dictionary<long, double> FadeUnread(
@@ -232,6 +232,9 @@ public static class TasteWeights
 
         var newest = added.Values.Max();
         newest = newestRead > newest ? newestRead.Value : newest;
+        // A wrong clock can date a title in the future, which must not age the rest.
+        var tomorrow = today.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        newest = newest < tomorrow ? newest : tomorrow.AddTicks(-1);
         var floor = Math.Clamp(tuning.ShelfUnreadFloor, 0, 1);
         // The ones added on the newest day keep their weight, and neutral needs no entry.
         foreach (var (id, at) in added.Where(a => a.Value.Date < newest.Date))

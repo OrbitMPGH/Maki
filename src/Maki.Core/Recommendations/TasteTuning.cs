@@ -44,7 +44,9 @@ namespace Maki.Core.Recommendations;
 /// </param>
 /// <param name="MaxWeight">
 /// Ceiling. Kept just under the 2.0 that a 10/10 rating produces (<c>rating / 5.0</c>) so an explicit
-/// rating always outranks anything inferred, on the scale as well as by the blend rule.
+/// rating always outranks anything inferred, on the scale as well as by the blend rule. That holds for the plain
+/// weights only: on whole-shelf requests dated ratings age like reads, and a new unread title of an import can
+/// weigh more than a 10. A limit there lost, see distribution/history/v23-unread-seeds.md.
 /// </param>
 /// <param name="NeutralSignal">
 /// The signal value that maps to weight 1.0, i.e. today's behaviour. Below it a series is weighted

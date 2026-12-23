@@ -201,12 +201,15 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                     ? read.LastReadAt is not { } last ? "undated"
                         : (newestRead!.Value - last).TotalDays >= TasteTuning.Default.ShelfHalfLifeDays ? "old" : null
                     : null;
-                return new { x.Id, x.Title, Weight = steers, Source = source, Value = value, Aged = aged };
+                // A series still waiting to be read steers less with time. That says nothing about the reader's taste,
+                // and there can be hundreds, so none takes a place among the damped ones.
+                var waits = weight >= 1.0 && !(signals.TryGetValue(x.Id, out var own) && own.HasReading);
+                return new { x.Id, x.Title, Weight = steers, Source = source, Value = value, Aged = aged, Waits = waits };
             })
             .ToList();
 
         var heavy = rows.Where(r => r.Weight > 1.0).OrderByDescending(r => r.Weight).ThenBy(r => r.Id).Take(SteeringHeavy);
-        var light = rows.Where(r => r.Weight < 1.0).OrderBy(r => r.Weight).ThenBy(r => r.Id).Take(SteeringLight);
+        var light = rows.Where(r => r.Weight < 1.0 && !r.Waits).OrderBy(r => r.Weight).ThenBy(r => r.Id).Take(SteeringLight);
         return [.. heavy.Concat(light).Select(r => (object)new
         {
             mangaBakaId = r.Id,
