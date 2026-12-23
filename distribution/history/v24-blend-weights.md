@@ -19,11 +19,11 @@ One seed never gets the channel (`EaseTuning.MinSeeds` 2). The row values apply 
 
 ## Why seeds a reader picked stay at 1
 
-Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests, nDCG@40) show the price. The page-share weight is 4 unless a row says otherwise. The last release and the momentum table use the last release's page-share table, the arms with factors the new one:
+Someone who picks three titles asks for titles like them. The table answers something else: what readers of those three went on to read. MangaUpdates' human recommendations for three seeds (400 tuning requests, nDCG@40) show the price. The page-share weight is 4 unless a row says otherwise. "Old engine" is `dev` before the new table, which no release carries either. It and the momentum table use its page-share table, the arms with factors the new one:
 
 | arm | share 0.65 | share 0.85 |
 |---|---|---|
-| last release | 0.173 | |
+| old engine | 0.173 | |
 | momentum table, no factors, weight 1 | 0.175 | |
 | with factors, **weight 1** | 0.174 | 0.173 |
 | weight 2 | 0.169 | 0.166 |
@@ -33,17 +33,17 @@ Someone who picks three titles asks for titles like them. The table answers some
 | `RecentRow` as it ships (4, page-share weight 20) | | 0.146 |
 | `SeriesRail`, for scale | 0.198 | |
 
-**Seeds picked by hand are level with the last release:** +0.0005 [-0.0022, +0.0034]. Weight 4 loses 0.0150 [0.0095, 0.0205] at share 0.65.
+**Seeds picked by hand are level with the old engine:** +0.0005 [-0.0022, +0.0034]. Weight 4 loses 0.0150 [0.0095, 0.0205] at share 0.65.
 
 Recent activity, the weekly focus and Side interests make no such promise. They show what to read next, and there the starts decide. Weight 8 finds about 0.004 more there than 4 and costs more likeness again (0.142 against 0.155), so the rows stop at 4.
 
 ## Seeds a reader picked: share and page-share weight
 
-Reader table weight 1, new page-share table. Human pairs as above, with the top 1k share of the first ten in points. Such requests are not in the benchmark, so for starts the seeds of Recent activity and the weekly focus stand in for them, read as a plain rail of 40 titles without relations. Differences there are against the last release's weights and page-share table on the momentum table.
+Reader table weight 1, new page-share table. Human pairs as above, with the top 1k share of the first ten in points. Such requests are not in the benchmark, so for starts the seeds of Recent activity and the weekly focus stand in for them, read as a plain rail of 40 titles without relations. Differences there are against the old engine's weights and page-share table on the momentum table.
 
 | share, page-share weight | human pairs | top 1k, first ten | startN, recent / weekly | top 1k, recent / weekly | overlap, recent / weekly |
 |---|---|---|---|---|---|
-| last release (human pairs), momentum table (the rest) | 0.173 | 13% | 0.0655 / 0.0465 | 31.8% / 35.6% | 1.19 / 2.26 |
+| old engine (human pairs), momentum table (the rest) | 0.173 | 13% | 0.0655 / 0.0465 | 31.8% / 35.6% | 1.19 / 2.26 |
 | **0.65, 4** | 0.174 | 13% | +0.0020 / +0.0014 | +0.77 / +1.44 | +0.14 / +0.38 |
 | 0.85, 4 | 0.173 | 13% | +0.0031 / +0.0017 | +0.89 / +1.71 | +0.14 / +0.40 |
 | 0.65, 8 | 0.168 | 12% | +0.0006 / +0.0005 | -1.57 / -1.03 | +0.02 / +0.14 |
@@ -53,22 +53,22 @@ Reader table weight 1, new page-share table. Human pairs as above, with the top 
 | 0.65, 16 | 0.160 | 10% | -0.0022 / -0.0019 | -5.66 / -5.56 | -0.10 / -0.18 |
 | 0.85, 16 | 0.160 | 10% | -0.0010 / -0.0014 | -5.61 / -5.34 | -0.09 / -0.16 |
 
-The rule asked for human pairs within 0.002 of the last release, top 1k and overlap not above it (upper ends +0.5 and +0.05 points) and starts not below. **No setting meets it.** At 4 fame and overlap are over on the stand-in requests. At 8 the human pairs are 0.005 down and the weekly overlap is still over. So the page-share weight stays at 4. The shares are level on human pairs (0.85 against 0.65: -0.0011 [-0.0028, +0.0006]). 0.65 adds slightly fewer famous titles, needs no value of its own and is the one that ships.
+The rule asked for human pairs within 0.002 of the old engine, top 1k and overlap not above it (upper ends +0.5 and +0.05 points) and starts not below. **No setting meets it.** At 4 fame and overlap are over on the stand-in requests. At 8 the human pairs are 0.005 down and the weekly overlap is still over. So the page-share weight stays at 4. The shares are level on human pairs (0.85 against 0.65: -0.0011 [-0.0028, +0.0006]). 0.65 adds slightly fewer famous titles, needs no value of its own and is the one that ships.
 
-A page-share table with both kinds of hubs was tried for these requests: for each title the larger share of the last release's table and the new one. It can only raise a title's penalty, and it is worse than the new table alone. All at share 0.65:
+A page-share table with both kinds of hubs was tried for these requests: for each title the larger share of the old engine's table and the new one. It can only raise a title's penalty, and it is worse than the new table alone. All at share 0.65:
 
-| page-share table | human pairs | against the last release |
+| page-share table | human pairs | against the old engine |
 |---|---|---|
 | **new** | 0.174 | +0.0005 [-0.0022, +0.0034] |
-| last release's | 0.172 | -0.0007 [-0.0033, +0.0019] |
+| old engine's | 0.172 | -0.0007 [-0.0033, +0.0019] |
 | larger share of the two | 0.171 | -0.0020 [-0.0046, +0.0007] |
 | no penalty | 0.179 | |
 
 The larger-of-two table is 0.0025 [0.0014, 0.0038] below the new one. It was not run on whole shelves or on the rows.
 
-On the human-pair requests themselves the share of famous titles (12% of 40, 13% of ten) and overlap (0.7%) are those of the last release. The rise shows only on the stand-in requests.
+On the human-pair requests themselves the share of famous titles (12% of 40, 13% of ten) and overlap (0.7%) are those of the old engine. The rise shows only on the stand-in requests.
 
-Two errors in earlier versions of this record: they quoted the harness's R@20 column (0.144) as nDCG@40, and then took 0.182 as the last release. That run had no page-share table at all, so the loss of 0.0087 it reported came mostly from comparing a penalty with none.
+Two errors in earlier versions of this record: they quoted the harness's R@20 column (0.144) as nDCG@40, and then took 0.182 as the old engine. That run had no page-share table at all, so the loss of 0.0087 it reported came mostly from comparing a penalty with none.
 
 ## Rows
 
@@ -136,7 +136,7 @@ Momentum table (`c1.db`), no ranker, weight 8 against 1. `passed` and overlap in
 | 2024 `full` | 0.0751 | +0.0152 [+0.0099, +0.0207] | +0.0251 | +0.0081 | -1.39 | -0.09 [-0.17, -0.01] |
 
 - Weight 16 breaks the overlap limit of +0.3 points: upper ends +0.41 on `full`, +0.35 on `small`, +0.34 on `reads`.
-- On the table of the last release 8 still gains on live `full` (+0.0101 [+0.0029, +0.0180]) and 2026 (+0.0140), and is level on 2024 (+0.0032 [-0.0016, +0.0082]).
+- On the old reader table (without momentum) 8 still gains on live `full` (+0.0101 [+0.0029, +0.0180]) and 2026 (+0.0140), and is level on 2024 (+0.0032 [-0.0016, +0.0082]).
 - The other channels' weights were tried in a replay of dumped pools and came out nearly flat, so they stay.
 
 ## Whole shelf, table with factors

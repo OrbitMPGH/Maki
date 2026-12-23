@@ -29,8 +29,12 @@ How the vectors are made (`build-ease-table.py --factors 128`, iALS after Rendle
 
 - **Whole-shelf pages weigh the reader table 16 when its factors took part and 8 when it has none** (`EmbeddingMath.Weights.PersonalShelf`, `EaseWithFactors` and `Ease`). At 16 without factors, overlap breaks its limit.
 - **Those pages use the blend and not the installed ranker.** Four rankers refitted on the mixed score (offline replay, `lane-ranker/FACTOR-RANKER.md`) gained nothing on live reading, the best by +0.0018 [-0.0035, +0.0069]. Two of them, with extra inputs, gained on yearly reading (up to +0.0075 [+0.0035, +0.0114]), where the crowd files have seen some of the answers. `SemanticRecommender.RankerBeatsBlend` is the one place that decides, before the ranker file is read, and a request that does not need the ranker drops a loaded one. `RecommenderTuning.RankerWithFactors` (harness key `rankerwithfactors`) lets a later ranker run.
-- The ranker stays where the factors had no part: a table without them, damaged factors, `recommendations.ease` off, a shelf with no title the table knows. Those pages are byte for byte what they were, side-taste lanes included.
-- **The weight falls when the table knows little of the shelf.** The best score is always 1, so one known title used to decide the page of a thousand unknown ones. Below a quarter of the shelf, by seed weight, the weight falls in a straight line to 0 (`EaseTuning.FullCoverage`). On the benchmark's live rows this touches 2 of 314 `full` shelves and 4 of 314 `small` ones; the others are byte for byte the pages of the frozen arm. The confirm look was taken without this rule.
+- The ranker stays where the factors had no part: a table without them, damaged factors, `recommendations.ease` off, a shelf the table knows less than a quarter of. Those pages are byte for byte what they were, side-taste lanes included, which read the weights alone.
+- **The factors take part once the table knows a quarter of the shelf**, by seed weight (`EaseTuning.FullCoverage`, harness key `fullcoverage`). A seed counts when it has weights or a vector. The best score is always 1, so one known title used to decide the page of a thousand unknown ones. Below the limit the weights score alone and an installed ranker orders the page.
+- **An install without a ranker** still has the weight of 8 there. Below a quarter it falls in a straight line to 0, and only seeds with weights count.
+- A side taste's lane is measured the same way on its own seeds.
+- On the benchmark's live rows, against the frozen arm of the confirm look, 2 of 314 `full` shelves and 2 of 314 `small` ones are under the limit. Their pages are byte for byte the shipped ranker's pages. Starts found on those four go from 2 to 1. On 3 more `small` shelves a lane is under the limit, which changes 5 titles and no start. All other pages are byte for byte the same. The confirm look was taken without this rule.
+- **An install that has no ranker file goes from weight 1 to 8 on upgrade**, before it gets a new table. v24 measured that step on the old reader table with the old page-share table: a gain on live `full` (+0.0101 [+0.0029, +0.0180]) and 2026 (+0.0140), level on 2024 (+0.0032 [-0.0016, +0.0082]). The other shelves were not measured on that pair, and neither were the published files themselves, only builds of the same recipe without the graded readers.
 
 ## Confirm look
 
@@ -49,7 +53,7 @@ The arm is the whole-shelf blend at EASE weight 16 with a page-share table built
 | `nodates` | live | +0.0037 [-0.0002, +0.0078] | +2.0 | +0.076 | +0.0068 | +0.0043 | -2.3 | -0.06 |
 | `nodates` | yearly | +0.0059 [+0.0044, +0.0075] | +2.1 | +0.120 | +0.0091 | +0.0056 | -1.1 | -0.03 |
 
-Against the engine of the last release (old table, shipped ranker), not part of the rule:
+Not part of the rule: against the engine on `dev` before this stack, which is the old reader table with the tree ranker ("before" in the rest of this file). v0.41.0 is older and was not measured.
 
 | shelf | set | startN@40 | first ten | starts found in 40 | passed | overlap |
 |---|---|---|---|---|---|---|
@@ -70,7 +74,7 @@ Tuning readers, live `full`, first 20:
 
 | | page | what readers start |
 |---|---|---|
-| still running | 57% (last release 27%, table without factors and the ranker 47%) | 55% |
+| still running | 57% (before 27%, table without factors and the ranker 47%) | 55% |
 | manhwa | 36% | 33% |
 | romance | 60% | 56% |
 
@@ -78,17 +82,17 @@ Tuning readers, live `full`, first 20:
 
 ## Does the gain hold
 
-Tuning readers, the confirm look's arm on live `full` pages (`lane-lead/robust.txt`), against the last release (old table, shipped ranker) and the momentum table under the same ranker.
+Tuning readers, the confirm look's arm on live `full` pages (`lane-lead/robust.txt`), against the engine before and the momentum table under the same ranker.
 
 It does not fade in the 12 weeks after the crowd lists were fetched. Starts found in 40 per 100 starts of the window:
 
 | weeks | 1 to 2 | 3 to 4 | 5 to 6 | 7 to 8 | 9 to 12 |
 |---|---|---|---|---|---|
-| last release | 5.7 | 6.3 | 5.5 | 6.6 | 5.4 |
+| before | 5.7 | 6.3 | 5.5 | 6.6 | 5.4 |
 | momentum table | 6.1 | 8.1 | 6.5 | 8.5 | 6.8 |
 | with factors | 8.6 | 8.2 | 9.1 | 9.5 | 8.7 |
 
-startN@40 against the last release, by the median age of what the reader starts:
+startN@40 against before, by the median age of what the reader starts:
 
 | age | shelves | gain |
 |---|---|---|
@@ -97,20 +101,20 @@ startN@40 against the last release, by the median age of what the reader starts:
 | 3 to 6 | 94 | +0.034 [+0.018, +0.051] |
 | over 6 | 83 | +0.007 [-0.005, +0.020] |
 
-Readers of old titles gain least, and for them the gain is not certain. Every group by the shelf's age, share of manhwa, share of undated reads and size gains against the last release (+0.017 to +0.036, all intervals above 0). Against the momentum table, shelves of mostly new titles are level (-0.0005 [-0.0222, +0.0174]).
+Readers of old titles gain least, and for them the gain is not certain. Every group by the shelf's age, share of manhwa, share of undated reads and size gains against before (+0.017 to +0.036, all intervals above 0). Against the momentum table, shelves of mostly new titles are level (-0.0005 [-0.0222, +0.0174]).
 
 The older next-read test, 1,000 tuning shelves each:
 
-| | last release | momentum table | with factors |
+| | before | momentum table | with factors |
 |---|---|---|---|
 | in progress, readN@40 | 0.169 | 0.175 | 0.190 |
 | finished, readN@40 | 0.229 | 0.224 | 0.224 |
 | in progress, unfamiliar titles only | 0.135 | 0.142 | 0.163 |
 | finished, unfamiliar titles only | 0.089 | 0.091 | 0.105 |
 
-On finished shelves the whole score stays 0.005 below the last release.
+On finished shelves the whole score stays 0.005 lower than before.
 
-Side tastes (`eval-breadth.py`, last release against factors): recall of next reads from a second taste rises 12.5% on shelves in progress and 2.9% on finished ones. Turning the side-taste lanes off gains 0.001 to 0.002, but second tastes missing from the page go from 5.7% to 9.7%, so the lanes stay on.
+Side tastes (`eval-breadth.py`, before against factors): recall of next reads from a second taste rises 12.5% on shelves in progress and 2.9% on finished ones. Turning the side-taste lanes off gains 0.001 to 0.002, but second tastes missing from the page go from 5.7% to 9.7%, so the lanes stay on.
 
 ## Result in the engine, tuning readers
 
@@ -211,7 +215,7 @@ More damping lowers overlap and `passed`, and costs accuracy from 0.4 on (yearly
 
 ## More titles than the table
 
-47% of live starts are outside the table's 20,000 titles. Wider factors alone change nothing, because such a title competes with half a score. With the factor score standing in for the missing one, those titles take slots from titles inside, and the trade pays. It is also what makes pages differ more between readers.
+47% of live starts (1,696 of 3,587) are outside the table's 20,000 titles. The table below counts only starts of titles that the weights or the factors know, which leaves 851 of 2,742 outside. Wider factors alone change nothing, because such a title competes with half a score. With the factor score standing in for the missing one, those titles take slots from titles inside, and the trade pays. It is also what makes pages differ more between readers.
 
 | first 40, table alone to final mix | live slots | live starts found | yearly slots | yearly starts found |
 |---|---|---|---|---|
@@ -355,9 +359,9 @@ dotnet run -c Release distribution/pack-ranker.cs -- build --model $model --page
 ./distribution/publish-graph.ps1 -Graph ranker -ArtifactsDir "$out\publish"
 ```
 
-Check that the `ease` run prints `factors    : 40000 titles` and `momentum   : 0.1`. `factors    : none` means the table was built without them, and every install would keep the ranker. Publish all four together.
+Check that the `ease` run prints `factors    : 40000 titles` and `momentum   : 0.1`. `factors    : none` means the table was built without them, and every install would keep the ranker. Publish all four together. Run the script from code that has the factor model: the packer from before it writes a compact download without factors, and an app that takes that file has none.
 
-The build takes about 135 seconds and 2.1 GB in the main process on 14 threads; the file grows from 37.9 to 49.1 MB. The weights are byte for byte those of the build without `--factors`, two builds give the same vectors, and the thread count does not change them. A benchmark build adds `--fold-out 0/4 --exclude-reserve default`, which holds the factors to the same readers.
+The build takes about 135 seconds and 2.1 GB in the main process on 14 threads; the file grows from 39.8 to 51.5 MB. The weights are byte for byte those of the build without `--factors`, two builds give the same vectors, and the thread count does not change them. A benchmark build adds `--fold-out 0/4 --exclude-reserve default`, which holds the factors to the same readers.
 
 ## Not checked
 

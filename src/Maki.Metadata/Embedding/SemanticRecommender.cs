@@ -995,9 +995,14 @@ public class SemanticRecommender(
         using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(
                 index, seedIds, seedWeights,
-                w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare } : _easeTuning,
+                // The shipped ranker's lanes were graded on the weights alone, like the page they join.
+                shared.Ranked && !_tuning.RankerWithFactors ? _easeTuning with { FactorShare = 0 }
+                    : w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare }
+                    : _easeTuning,
                 channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
+        // What the channel could speak about in this request: titles with only a vector count when the factors took part.
+        var easeTuning = easeScores.UsesFactors ? _easeTuning : _easeTuning with { FactorShare = 0 };
         w = w with
         {
             Ease = easeScores.HasScores
@@ -1283,7 +1288,7 @@ public class SemanticRecommender(
             // The channel's own table, null when no seed produced EASE scores: the training export
             // marks has_ease from the same table, so a shelf the channel skipped reads as no EASE here too.
             EaseTable = easeScores.Table,
-            EaseTuning = _easeTuning,
+            EaseTuning = easeTuning,
         };
 
         if (poolRows.Count >= PoolParallelThreshold)
@@ -1351,7 +1356,7 @@ public class SemanticRecommender(
                         featureChunks[chunk][offset] = BuildCandidateFeatures(
                             index, cand, result,
                             RouteOf(poolIndex, pooledCount, injectedCount, coReadInjectedCount, tasteInjectedCount),
-                            easeScores.Table, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates);
+                            easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates);
                     }
 
                     keptWord |= 1UL << (poolIndex - start);
@@ -1424,7 +1429,7 @@ public class SemanticRecommender(
                 features?.Add(BuildCandidateFeatures(
                     index, candidate, result,
                     RouteOf(poolIndex, pooled.Count, injected.Count, coReadInjected.Count, tasteInjected.Count),
-                    easeScores.Table, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates));
+                    easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates));
                 scored.Add(candidate);
             }
         }
@@ -1990,6 +1995,7 @@ public class SemanticRecommender(
         PoolRowScore result,
         int route,
         EaseTable? easeTable,
+        EaseTuning easeTuning,
         PairGraphIndex? coReadGraph,
         PairGraphIndex? voteGraph,
         bool cold)
@@ -2005,7 +2011,7 @@ public class SemanticRecommender(
             avail |= EmbeddingMath.AvailTaste;
         }
 
-        if (easeTable is not null && easeTable.TryGetItem(result.SeriesId, out _))
+        if (easeTable is not null && easeTable.Covers(result.SeriesId, easeTuning))
         {
             avail |= EmbeddingMath.AvailEase;
         }
@@ -4391,7 +4397,7 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
-        EaseTuning tuning,
+        EaseTuning easeTuning,
         Func<long, bool>? isEligible,
         ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
@@ -4403,7 +4409,7 @@ public class SemanticRecommender(
         }
 
         var shelf = new EaseShelf();
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, tuning, isEligible, rawMax, ct, shelf);
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, easeTuning, isEligible, rawMax, ct, shelf);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();

@@ -46,16 +46,21 @@ public sealed record EaseTuning
     public double Weight { get; init; } = 1;
 
     /// <summary>
-    /// Share of a shelf, by seed weight, the table has to know before a request gets the full
-    /// coefficient its weights ask for. Below it the coefficient falls in a straight line to 0: the best
-    /// score is always 1, so one known title would decide the page of a thousand unknown ones.
-    /// <see cref="Weight"/> is too small for that and is never scaled.
+    /// Share of a shelf, by seed weight, the table has to know: the best score is always 1, so one known
+    /// title would decide the page of a thousand unknown ones. It sets two things.
+    /// <list type="bullet">
+    /// <item>The factors take part from here up, counting seeds with weights or a vector. Below it the
+    /// weights score alone and an installed ranker orders the page.</item>
+    /// <item>Without the factors, a coefficient the request's weights ask for falls in a straight line to
+    /// 0 below it, counting only seeds with weights. <see cref="Weight"/> is too small to need that and is
+    /// never scaled.</item>
+    /// </list>
     /// </summary>
     public double FullCoverage { get; init; } = 0.25;
 
     /// <summary>
     /// The coefficient of a request whose weights ask for <paramref name="requested"/> (0 for none of
-    /// their own) and whose shelf the table knows <paramref name="covered"/> of.
+    /// their own) and of whose shelf <paramref name="covered"/> is known (<see cref="EaseShelf.Covered"/>).
     /// </summary>
     public double WeightFor(double requested, double covered) =>
         Weight <= 0 || requested <= 0 ? Weight

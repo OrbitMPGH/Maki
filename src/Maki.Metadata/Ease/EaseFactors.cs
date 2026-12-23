@@ -46,8 +46,8 @@ internal readonly record struct EaseFactorSettings(
 /// </summary>
 internal sealed class EaseFactorRows : IDisposable
 {
-    private readonly NativeList<long> _ids = new(16_384);
-    private readonly NativeList<float> _gains = new(16_384);
+    private readonly NativeList<long> _ids;
+    private readonly NativeList<float> _gains;
     private readonly NativeList<Half> _vectors;
 
     public EaseFactorRows(EaseFactorSettings settings, int expectedRows = 0)
@@ -58,6 +58,8 @@ internal sealed class EaseFactorRows : IDisposable
         }
 
         Settings = settings;
+        _ids = new NativeList<long>(16_384);
+        _gains = new NativeList<float>(16_384);
         _vectors = new NativeList<Half>(Math.Clamp(expectedRows, 256, 100_000) * settings.Dimensions);
     }
 
@@ -126,9 +128,10 @@ internal sealed class EaseFactorRows : IDisposable
             }
         }
 
-        var rows = new EaseFactorRows(ReadSettings(conn));
+        EaseFactorRows? rows = null;
         try
         {
+            rows = new EaseFactorRows(ReadSettings(conn));
             var dims = rows.Settings.Dimensions;
             Span<Half> vector = stackalloc Half[dims];
             using var query = RawSql.Prepare(conn.Handle, "SELECT item_id, gain, vec FROM factor ORDER BY item_id");
@@ -154,9 +157,15 @@ internal sealed class EaseFactorRows : IDisposable
             rows.RequireComplete();
             return rows;
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == raw.SQLITE_ERROR)
+        {
+            // A column or the meta table is missing, which is a damaged file and not a failed read.
+            rows?.Dispose();
+            throw new InvalidDataException($"the factor table cannot be read ({ex.Message})", ex);
+        }
         catch
         {
-            rows.Dispose();
+            rows?.Dispose();
             throw;
         }
     }
@@ -165,7 +174,7 @@ internal sealed class EaseFactorRows : IDisposable
     {
         var meta = new Dictionary<string, string>();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT key, value FROM meta WHERE key LIKE 'factor%'";
+        cmd.CommandText = "SELECT key, value FROM meta WHERE key LIKE 'factor%' AND value IS NOT NULL";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
