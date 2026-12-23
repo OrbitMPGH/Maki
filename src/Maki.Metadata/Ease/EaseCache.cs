@@ -44,15 +44,26 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    internal const ulong SnapshotMagic = 0x3345534145434B4D; // "MKCEASE3"
+    internal const ulong SnapshotMagic = 0x3445534145434B4D; // "MKCEASE4"
+
+    /// <summary>The layout before the factors. Every install updating from it has one, so it stays readable.</summary>
+    internal const ulong WeightsOnlyMagic = 0x3345534145434B4D; // "MKCEASE3"
 
     public string DatabasePath => options.DatabasePath;
 
     /// <summary>Durable, independently versioned memory-mapped table decoded from the compact wire artifact.</summary>
     internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkweights");
 
-    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
-    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout or cut short counts as missing, so the installer fetches a readable one
+    /// instead of calling it current.
+    /// </summary>
+    public bool HasArtifact => DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath);
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole)
+        || SnapshotFile.HasHeader(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, whole);
 
     /// <summary>Whether the table is currently in memory, for the memory diagnostics.</summary>
     public bool IsLoaded => Volatile.Read(ref _table) is not null;
@@ -267,9 +278,14 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         var started = DateTime.UtcNow;
         if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
+            // Only bad content is deleted. A file that could not be read just now may be fine, and one in
+            // another build's layout is still of use to that build until an install replaces it.
+            var keep = false;
             try
             {
-                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom) is { } durable)
+                var durable = SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadFrom)
+                    ?? SnapshotFile.Load(DurablePath, WeightsOnlyMagic, CompactGraphWire.DurableSnapshotKey, EaseTable.ReadWeightsOnlyFrom);
+                if (durable is not null)
                 {
                     logger.LogInformation(
                         "Loaded durable readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
@@ -277,14 +293,28 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return durable;
                 }
 
-                logger.LogWarning("Durable readers-also-finished table at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
+                keep = !DurableLayoutIsKnown(whole: false);
+                logger.LogWarning(
+                    keep
+                        ? "Durable readers-also-finished table at {Path} has a layout this build does not know; waiting for the next install to replace it"
+                        : "Durable readers-also-finished table at {Path} is damaged; deleting so next install repairs it",
+                    DurablePath);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
+            {
+                keep = true;
+                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path} for now; keeping it", DurablePath);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}; deleting so next install repairs it", DurablePath);
             }
 
-            SnapshotFile.TryDelete(DurablePath);
+            if (!keep)
+            {
+                SnapshotFile.TryDelete(DurablePath);
+            }
+
             if (!File.Exists(options.DatabasePath))
             {
                 return null;
@@ -370,9 +400,10 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             conn.Open();
             var fileLength = new FileInfo(options.DatabasePath).Length;
             var (generatedAt, expectedWeights, expectedItems, completionOnly) = ReadMeta(conn);
+            using var factors = ReadFactors(conn);
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
-                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly);
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly, factors);
             if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);
@@ -415,7 +446,8 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var (generatedAt, _, _, completionOnly) = ReadMeta(conn);
-            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly);
+            using var factors = ReadFactors(conn);
+            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly, factors);
             if (table.Count == 0)
             {
                 return null;
@@ -435,6 +467,23 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             // Every row was read; the snapshot serves reloads until the artifact is replaced.
             PageCache.DropAfterScan(options.DatabasePath);
+        }
+    }
+
+    /// <summary>
+    /// The file's factor rows, or null without any. A damaged factor table costs the factors, not the
+    /// weights beside it; the installer refuses such a file, so this one was put here by hand.
+    /// </summary>
+    private EaseFactorRows? ReadFactors(SqliteConnection conn)
+    {
+        try
+        {
+            return EaseFactorRows.Read(conn);
+        }
+        catch (InvalidDataException ex)
+        {
+            logger.LogWarning(ex, "Ignoring the damaged factor rows in {Path}; the weights are used alone", options.DatabasePath);
+            return null;
         }
     }
 

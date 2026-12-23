@@ -1156,9 +1156,11 @@ public static class EmbeddingMath
         // first configuration in three phases inside that band. See distribution/history,
         // "v5.2: negative signals, neutralized", including what it does NOT do.
         double Avoid = 12.0,
-        // The EASE item-item channel (Maki.Metadata.Ease). Set from EaseTuning.Weight only when its
-        // table returned evidence, like Graph and CoRead, so it is 0 here and 4 on a request that has it.
+        // The EASE item-item channel (Maki.Metadata.Ease). 0 takes EaseTuning.Weight. Either way it
+        // only counts on a request its table returned evidence for, like Graph and CoRead.
         double Ease = 0.0,
+        // The same when the table's factor model took part in the request.
+        double EaseWithFactors = 0.0,
         // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
         bool? NormalizeEligible = null)
     {
@@ -1168,7 +1170,8 @@ public static class EmbeddingMath
         /// <summary>
         /// Wave 2 breadth-balanced personal-shelf blend (Genre 0.45, Tag 1.45, Author 0.60, Quality 0,
         /// Taste 2.30, eligible-only channel normalization). Explicit so the personal Recommended tab
-        /// and series rail stay decoupled.
+        /// and series rail stay decoupled. Ease 8 is from v24: above it the page gains little and
+        /// repeats more across readers. With the factor model it does not, so the weight doubles (v25).
         /// </summary>
         public static Weights PersonalShelf { get; } = new(
             Genre: 0.45,
@@ -1176,7 +1179,15 @@ public static class EmbeddingMath
             Author: 0.60,
             Quality: 0.0,
             Taste: 2.30,
+            Ease: 8.0,
+            EaseWithFactors: 16.0,
             NormalizeEligible: true);
+
+        /// <summary>
+        /// <see cref="PersonalShelf"/> for a row made from chosen seeds (Side interests). It keeps
+        /// EaseTuning.Weight: from 2 up the row shows more famous titles than its rule allows (v24).
+        /// </summary>
+        public static Weights PersonalShelfRow { get; } = PersonalShelf with { Ease = 0.0, EaseWithFactors = 0.0 };
     }
 
     /// <summary>

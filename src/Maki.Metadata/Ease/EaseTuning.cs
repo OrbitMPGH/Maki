@@ -12,12 +12,33 @@ public sealed record EaseTuning
 
     /// <summary>
     /// The channel's coefficient in <c>EmbeddingMath.HybridScore</c>, against a score whose best
-    /// candidate is 1. 0 switches the channel off entirely. Ships at 1 under the v8 tuning: 4 gains the
-    /// most on held-out Completed lists but fills a romance-heavy page with long webtoons, and 1 keeps
-    /// about half of that gain while matching 4 on install-like shelves (<c>distribution/history</c>,
-    /// "v8: EASE at weight 1").
+    /// candidate is 1, for requests whose weights name none of their own: rows made from chosen seeds.
+    /// 0 switches the channel off everywhere. Whole-shelf requests run at
+    /// <c>EmbeddingMath.Weights.PersonalShelf</c>'s own (<c>distribution/history/v24-blend-weights.md</c>).
     /// </summary>
     public double Weight { get; init; } = 1;
+
+    /// <summary>
+    /// Share of a shelf, by seed weight, the table has to know: the best score is always 1, so one known
+    /// title would decide the page of a thousand unknown ones. It sets two things.
+    /// <list type="bullet">
+    /// <item>The factors take part from here up, counting seeds with weights or a vector. Below it the
+    /// weights score alone and an installed ranker orders the page.</item>
+    /// <item>Without the factors, a coefficient the request's weights ask for falls in a straight line to
+    /// 0 below it, counting only seeds with weights. <see cref="Weight"/> is too small to need that and is
+    /// never scaled.</item>
+    /// </list>
+    /// </summary>
+    public double FullCoverage { get; init; } = 0.25;
+
+    /// <summary>
+    /// The coefficient of a request whose weights ask for <paramref name="requested"/> (0 for none of
+    /// their own) and of whose shelf <paramref name="covered"/> is known (<see cref="EaseShelf.Covered"/>).
+    /// </summary>
+    public double WeightFor(double requested, double covered) =>
+        Weight <= 0 || requested <= 0 ? Weight
+        : FullCoverage > 0 ? requested * Math.Min(1, covered / FullCoverage)
+        : requested;
 
     /// <summary>
     /// Seeds a request needs before the channel runs. From one seed it gains nothing on
@@ -40,4 +61,29 @@ public sealed record EaseTuning
     /// unaffected: a pooled row keeps its full term however small.
     /// </summary>
     public double MinInjectedScore { get; init; } = 0.6;
+
+    /// <summary>
+    /// How much of the score comes from the factor model in the same file (<see cref="EaseFactors"/>),
+    /// from 0 (the weights alone) to 1. A file without factors scores from the weights whatever this says.
+    /// </summary>
+    public double FactorShare { get; init; } = 0.65;
+
+    /// <summary>
+    /// Titles whose mean score is the unit each half is measured in before they are mixed, so
+    /// <see cref="FactorShare"/> does not depend on one runaway best title.
+    /// </summary>
+    public int FactorNormTitles { get; init; } = 40;
+
+    /// <summary>
+    /// Give the mixed order the spread of the weight scores: best title the best weight score, second the
+    /// second, and so on. The mix alone is so flat that <see cref="Weight"/>,
+    /// <see cref="MinInjectedScore"/> and the ranker would all read it wrongly.
+    /// </summary>
+    public bool FactorFit { get; init; } = true;
+
+    /// <summary>
+    /// The factor file may hold more titles than the weights do. A title in no weight row has no
+    /// weight score, so its factor score, discounted by this, stands in for one.
+    /// </summary>
+    public double FactorStandIn { get; init; } = 0.75;
 }

@@ -257,6 +257,37 @@ def main() -> int:
             if result.returncode != 0 or shown != [value or "none"]:
                 failures.append(f"ease-momentum: expected {value or 'none'}, got {shown}, exit {result.returncode}\n{result.stdout}")
 
+        # ease-factors: the packer takes a table with factors, says so, and refuses a damaged one
+        for damage in (None, "UPDATE factor SET vec = x'003C' WHERE item_id = 2"):
+            ease = scratch / f"ease-factors-{damage is None}.db"
+            conn = sqlite3.connect(ease)
+            conn.executescript("""
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
+                CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO weight VALUES (1, 2, 0.5), (2, 1, 0.5);
+                INSERT INTO factor VALUES (1, 1.0, x'003C0000'), (2, 1.0, x'0000003C'), (3, 0.5, x'003C003C');
+                INSERT INTO meta VALUES
+                    ('schemaVersion', '1'), ('formatVersion', '2'), ('generatedAt', '2026-12-17T00:00:00Z'),
+                    ('statuses', 'COMPLETED,CURRENT=0.5'), ('trainingFold', 'all'), ('reserveSpec', 'none'), ('trainedReaders', '5000'),
+                    ('factorDims', '2'), ('factorUnobserved', '0.1'), ('factorRidge', '0.003'), ('factorTrainItems', '3'), ('factorSeedScale', '1');
+            """)
+            if damage:
+                conn.execute(damage)
+            conn.commit()
+            conn.close()
+            out_f = scratch / f"out-ease-factors-{damage is None}"
+            result = subprocess.run(
+                ["dotnet", "run", str(TOOL), "--", "ease", str(ease), str(out_f), "1"],
+                capture_output=True, text=True, cwd=REPO)
+            if damage:
+                if result.returncode != 1 or "factor table is damaged" not in result.stdout or archive(out_f) is not None:
+                    failures.append(f"ease-factors: expected refusal, got exit {result.returncode}\n{result.stdout}")
+                continue
+            wire = json.loads((out_f / "manifest.json").read_text(encoding="utf-8"))["compact"]["wireVersion"] if result.returncode == 0 else None
+            if wire != 2 or "3 titles, 2 dims" not in result.stdout:
+                failures.append(f"ease-factors: expected wire version 2, got {wire}, exit {result.returncode}\n{result.stdout}")
+
         # status subcommand
         st_dir = scratch / "status-dir"
         st_dir.mkdir()
@@ -272,7 +303,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: clean, extra, wal-drop, reserve-refusal, released-before-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, ease-momentum, status")
+        print("ok: clean, extra, wal-drop, reserve-refusal, released-before-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, ease-momentum, ease-factors, status")
     return 1 if failures else 0
 
 

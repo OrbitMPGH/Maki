@@ -470,6 +470,13 @@ public sealed record RecommenderTuning
     public double MinReasonShare { get; init; } = 0.25;
 
     /// <summary>
+    /// Lets the ranker order a request the reader table's factor model took part in. Off, because the
+    /// shipped ranker never saw those scores and the blend does better on them. Eval key
+    /// <c>rankerwithfactors</c>. See distribution/history, "v25".
+    /// </summary>
+    public bool RankerWithFactors { get; init; }
+
+    /// <summary>
     /// Score subtracted from a pick that lands on every reader's page: this times its
     /// <see cref="PageFrequency"/> share raised to <see cref="CommonPower"/>. 0 is off; 4 ships. Only
     /// applies when a table is installed (<c>page-share.db</c>) and the caller asks for it (personal

@@ -1181,7 +1181,8 @@ static void RequireRanked(Variant variant, SemanticRecommender recommender, long
     {
         throw new InvalidOperationException(
             $"variant '{variant.Name}' asks for the ranker {variant.RankerPath}, but the engine ranked this page "
-            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath).");
+            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath), "
+            + "and rankerwithfactors=true when that table has factors.");
     }
 }
 
@@ -7138,7 +7139,8 @@ file static class Judgements
 /// <para>
 /// <c>easepath</c> names an EASE table (<c>distribution/build-ease-table.py</c>) and <c>easeweight</c>
 /// sets its coefficient; <c>easenegative</c>, <c>easeminseeds</c>, <c>easemaxinjected</c> and <c>easemininjected</c> are
-/// the rest of <see cref="EaseTuning"/>. The channel ships at weight 1 on personal recommendations,
+/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c>, <c>factornorm</c>, <c>factorstandin</c> and <c>fullcoverage</c> for the factor
+/// model in the same file. The channel ships at weight 1 on personal recommendations,
 /// so every variant runs it from the installed table (or <c>--ease</c>) unless it says otherwise;
 /// <c>noease</c> is the baseline it has to be read against, and the three <c>rail*</c> shorthands
 /// never run it, because <c>SimilarSeriesService</c> passes it off.
@@ -7652,6 +7654,11 @@ file static class Variants
             {
                 rankerPath = value;
             }
+            else if (key == "rankerwithfactors")
+            {
+                // The app drops the ranker once a table's factors took part. This grades one that keeps it.
+                recommender = recommender with { RankerWithFactors = bool.Parse(value) };
+            }
             else if (key == "rankerlanes")
             {
                 rankerOnLanes = bool.Parse(value);
@@ -7681,6 +7688,28 @@ file static class Variants
             else if (key == "easeweight")
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                // PersonalShelf carries its own coefficient, which would win over the tuning's.
+                weights = weights is null ? null : weights with { Ease = ease.Weight, EaseWithFactors = ease.Weight };
+            }
+            else if (key == "factorshare")
+            {
+                ease = ease with { FactorShare = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "factorstandin")
+            {
+                ease = ease with { FactorStandIn = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "fullcoverage")
+            {
+                ease = ease with { FullCoverage = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "factorfit")
+            {
+                ease = ease with { FactorFit = bool.Parse(value) };
+            }
+            else if (key == "factornorm")
+            {
+                ease = ease with { FactorNormTitles = int.Parse(value, CultureInfo.InvariantCulture) };
             }
             else if (key == "easenegative")
             {

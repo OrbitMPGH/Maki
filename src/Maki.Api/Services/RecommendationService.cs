@@ -765,10 +765,13 @@ public class RecommendationService(
 
                 // Automatic whole-shelf requests (empty SeedIds: Recommended tab, Discover Weekly
                 // whole-shelf ranking, unseeded custom rails) run the installed ranker, or the Wave 2
-                // PersonalShelf blend without one. Side interests asks for that blend too. The other
-                // seeded rails (recent activity, focus rails, seeded custom rails) stay on default
-                // weights: distribution/history/v15-small-rows.md and v16-side-interests.md.
-                var channelWeights = shelfWeights ? EmbeddingMath.Weights.PersonalShelf : null;
+                // PersonalShelf blend without one. Side interests asks for that blend at the EASE weight
+                // of a seeded row. The other seeded rails (recent activity, focus rails, seeded custom
+                // rails) stay on default weights: distribution/history/v15-small-rows.md,
+                // v16-side-interests.md and v24-blend-weights.md.
+                var channelWeights = !shelfWeights ? null
+                    : request.SeedIds is { Count: > 0 } ? EmbeddingMath.Weights.PersonalShelfRow
+                    : EmbeddingMath.Weights.PersonalShelf;
 
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).

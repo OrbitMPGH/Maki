@@ -187,6 +187,166 @@ public class EaseInstallerTests : IDisposable
         Assert.Contains("'weight'", Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(path)).Message);
     }
 
+    private const string FactorTable = """
+        CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL);
+        INSERT INTO factor VALUES (1, 1.0, x'003C0000'), (1000000, 0.5, x'0000003C'), (2000000, 2.0, x'003C003C');
+        INSERT INTO meta VALUES ('factorDims', '2'), ('factorUnobserved', '0.1'), ('factorRidge', '0.003'),
+            ('factorTrainItems', '3'), ('factorSeedScale', '1');
+        """;
+
+    [Fact]
+    public async Task ATableWithFactors_InstallsWithThem()
+    {
+        Publish(Build(extraTable: FactorTable));
+        var cache = Cache();
+
+        var result = await Installer(cache).InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(result.Installed, result.Reason);
+        var table = (await cache.GetAsync())!;
+        Assert.Equal(3, table.Factors!.Count);
+        Assert.Equal(EaseInstaller.MinWeights, table.WeightCount);
+    }
+
+    [Theory]
+    [InlineData("UPDATE factor SET vec = x'003C' WHERE item_id = 1", "2 bytes")]
+    [InlineData("UPDATE factor SET vec = x'007C0000' WHERE item_id = 1", "non-finite")]
+    [InlineData("DELETE FROM factor WHERE item_id = 1", "trained on 3")]
+    [InlineData("DELETE FROM meta WHERE key = 'factorUnobserved'", "settings")]
+    public async Task ATableWithDamagedFactors_IsRefused(string damage, string says)
+    {
+        Publish(Build(extraTable: FactorTable + damage));
+
+        var result = await Installer().InstallAsync(ct: CancellationToken.None);
+
+        Assert.False(result.Installed);
+        Assert.Contains(says, result.Reason);
+        Assert.False(File.Exists(_tablePath));
+    }
+
+    /// <summary>
+    /// A seven-weight table as the build before the factors wrote it ("MKCEASE3"), made with that build,
+    /// and the scores that build gave for it.
+    /// </summary>
+    private static readonly byte[] WeightsOnlyFile = Convert.FromBase64String(
+        "TUtDRUFTRTMKZHVyYWJsZTp2MQMAAAAAAAAAAAAAAABlAAAAAAAAAGYAAAAAAAAAZwAAAAAAAAAEAAAAAAAAAAAAAAADAAAABQAAAAcAAAAGAAAA"
+        + "AAAAAAAAAAAAAAAAZgAAAAAAAABuAAAAAAAAAG8AAAAAAAAAcAAAAAAAAABxAAAAAAAAAHIAAAAAAAAAAQcAAAAAAAAAAAAAAAAAAAEAAgADAAEA"
+        + "BAAAAAUABwAAAAAAAAAAAAAAAAAAAAAAzczMPs3MzL3NzEw+zczMPZqZmT4AAAA/AACAPoBhrDgLX99IAQBJRFhJRU5ELg==");
+
+    private static readonly Dictionary<long, double> WeightsOnlyScores = new()
+    {
+        [110] = 0.9000000134110451,
+        [111] = -0.20000000298023224,
+        [112] = 0.4000000059604645,
+        [113] = 0.30000001192092896,
+        [114] = 1,
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATableFromBeforeTheFactors_IsReadAndKept_WhetherAPageOrTheDailyJobComesFirst(bool jobFirst)
+    {
+        var cache = Cache();
+        await PlaceInstalledFileAsync(cache, WeightsOnlyFile);
+        Publish(Build());
+
+        if (jobFirst)
+        {
+            Assert.Equal("install.ease.current", (await Installer(cache).InstallAsync()).Reason);
+        }
+
+        var table = await cache.GetAsync();
+
+        Assert.NotNull(table);
+        Assert.False(table.CompletionOnly);
+        Assert.Null(table.Factors);
+        Assert.Equal(new DateTime(2026, 12, 21, 2, 36, 31, DateTimeKind.Utc), table.GeneratedAt);
+        var seedWeights = new Dictionary<long, double> { [101] = 1, [102] = 0.5, [103] = 2 };
+        Assert.Equal(WeightsOnlyScores, EaseScorer.Score(table, seedWeights.Keys, seedWeights, EaseTuning.Default));
+        Assert.Equal(WeightsOnlyFile, await File.ReadAllBytesAsync(cache.DurablePath));
+        Assert.Equal("install.ease.current", (await Installer(cache).InstallAsync()).Reason);
+    }
+
+    [Theory]
+    [InlineData("layout", false)]
+    [InlineData("layout", true)]
+    [InlineData("cut short", false)]
+    [InlineData("cut short", true)]
+    [InlineData("damaged inside", false)]
+    public async Task ATableThisBuildCannotRead_CountsAsMissing_AndIsFetchedAgain(string what, bool jobFirst)
+    {
+        var file = WeightsOnlyFile.ToArray();
+        switch (what)
+        {
+            case "layout":
+                file[7] = (byte)'9';
+                break;
+            case "cut short":
+                file = file[..^20];
+                break;
+            default:
+                file[20] = 200;
+                break;
+        }
+
+        var cache = Cache();
+        await PlaceInstalledFileAsync(cache, file);
+        Publish(Build());
+
+        if (!jobFirst)
+        {
+            Assert.Null(await cache.GetAsync());
+            // Another build may still read its own layout; a damaged file is no use to anyone.
+            Assert.Equal(what == "layout", File.Exists(cache.DurablePath));
+        }
+
+        Assert.False(cache.HasArtifact);
+        var result = await Installer(cache).InstallAsync();
+
+        Assert.True(result.Installed, result.Reason);
+        Assert.Equal(EaseInstaller.MinWeights, (await cache.GetAsync())!.WeightCount);
+    }
+
+    [Fact]
+    public async Task ATableInAnotherLayout_DoesNotHideADatabaseBesideIt()
+    {
+        var cache = Cache();
+        File.Copy(Build(), _tablePath);
+        var file = WeightsOnlyFile.ToArray();
+        file[7] = (byte)'9';
+        await PlaceInstalledFileAsync(cache, file);
+        File.SetLastWriteTimeUtc(cache.DurablePath, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.True(cache.HasArtifact);
+        Assert.Equal(EaseInstaller.MinWeights, (await cache.GetAsync())!.WeightCount);
+        Assert.True(File.Exists(cache.DurablePath));
+    }
+
+    [Fact]
+    public async Task ATableThatCannotBeReadForAMoment_IsKept()
+    {
+        var cache = Cache();
+        await PlaceInstalledFileAsync(cache, WeightsOnlyFile);
+        // Stops readers and not a deletion: on Windows an unshared file could not be deleted either.
+        var share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
+        using (new FileStream(cache.DurablePath, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.Null(await cache.GetAsync());
+        }
+
+        Assert.Equal(WeightsOnlyFile, await File.ReadAllBytesAsync(cache.DurablePath));
+        // The failed read is remembered for some minutes, by the cache that made it.
+        Assert.NotNull(await Cache().GetAsync());
+    }
+
+    /// <summary>An installed file as new as anything published, so only its readability can cause a download.</summary>
+    private async Task PlaceInstalledFileAsync(EaseCache cache, byte[] file)
+    {
+        await File.WriteAllBytesAsync(cache.DurablePath, file);
+        await _settings.SetAsync(SettingKeys.RecommendationsEaseGeneratedAt, DateTime.UtcNow.AddDays(1).ToString("O"));
+    }
+
     private EaseCache Cache() => new(new EaseOptions(_tablePath, _dir), NullLogger<EaseCache>.Instance);
 
     private EaseInstaller Installer(EaseCache? cache = null) => new(

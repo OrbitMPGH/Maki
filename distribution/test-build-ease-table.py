@@ -320,8 +320,100 @@ def test_momentum_scales_columns_by_reading_now():
         assert run_cli(*args, "--momentum", "-1", "--out", str(tmp / "bad.db")).returncode != 0
 
 
+def planted_lists(tmp: Path):
+    """240 readers in four groups of 12 titles each, who list half of their own group's titles and one of another's.
+    Title 48 is rare, AniList id 49 is a second entry of title 1."""
+    work, dump = tmp / "planted.db", tmp / "planted-dump.db"
+    con = sqlite3.connect(dump)
+    con.execute("CREATE TABLE series (id INTEGER, source_anilist_id INTEGER, state TEXT, type TEXT, popularity_global_current INTEGER)")
+    con.executemany("INSERT INTO series VALUES (?, ?, 'active', 'manga', ?)", [(i, i, i) for i in range(1, 49)] + [(1, 49, 1)])
+    con.commit()
+    con.close()
+    rng = np.random.default_rng(5)
+    rows = []
+    for u in range(1, 241):
+        group = u // 4 % 4  # the low two bits decide the fold
+        own = [t for t in range(1, 49) if (t - 1) // 12 == group and (t != 48 or u // 16 % 3 == 0)]
+        other = [t for t in range(1, 49) if (t - 1) // 12 != group and t != 48]
+        picks = [int(t) for t in rng.permutation(own)[:6]] + [int(rng.choice(other))]
+        rows += [(u, t, "CURRENT" if k % 3 == 0 else "COMPLETED") for k, t in enumerate(picks)]
+        rows += [(u, 49, st) for _, t, st in rows[-7:] if t == 1]
+        rows.append((u, int(rng.choice(other)), "PLANNING"))
+    con = sqlite3.connect(work)
+    con.execute("CREATE TABLE user_entry (user_id INTEGER, media_id INTEGER, status TEXT, score INTEGER DEFAULT 0)")
+    con.executemany("INSERT INTO user_entry (user_id, media_id, status) VALUES (?, ?, ?)", rows)
+    con.commit()
+    con.close()
+    return work, dump, rows
+
+
+def test_factors_recover_planted_groups():
+    """--factors writes a model whose fold-in ranks a held-out group's titles first, with the settings the app
+    needs in meta, honest folds, the same bytes on every run, and nothing at all without the option."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, dump, rows = planted_lists(tmp)
+        args = ["--work", str(work), "--dump", str(dump), "--min-reader-entries", "1", "--lam", "5", "--top", "20",
+                "--items", "40", "--momentum", "0.1", "--statuses", "COMPLETED,CURRENT=0.5",
+                "--fold-out", "0/4", "--exclude-reserve", "default"]
+        factor_args = ["--factors", "6", "--factor-epochs", "5", "--factor-unobserved", "0.2", "--factor-ridge", "0.01",
+                       "--factor-pop-damp", "0.3", "--factor-momentum", "0.05"]
+        for name, extra in (("plain", []), ("one", ["--factor-threads", "1"]), ("many", ["--factor-threads", "4"])):
+            r = run_cli(*args, *(factor_args + extra if extra else []), "--out", str(tmp / f"{name}.db"))
+            assert r.returncode == 0, r.stderr + r.stdout
+        tables = {}
+        for name in ("plain", "one", "many"):
+            con = sqlite3.connect(tmp / f"{name}.db")
+            names = {n for n, in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            factor = con.execute("SELECT item_id, gain, vec FROM factor ORDER BY item_id").fetchall() if "factor" in names else None
+            con.close()
+            tables[name] = (*read_table(tmp / f"{name}.db"), names, factor)
+        plain, one, many = tables["plain"], tables["one"], tables["many"]
+        assert plain[2] == {"weight", "meta"} and not any(k.startswith("factor") for k in plain[1])
+        assert one[0] == plain[0], "the factors must not touch the weights"
+        rest = {k: v for k, v in one[1].items() if not k.startswith("factor") and k != "generatedAt"}
+        assert rest == {k: v for k, v in plain[1].items() if k != "generatedAt"}
+        assert rest["trainingFold"] == "1,2,3" and rest["reserveSpec"] == "maki-reserve-v2:1500"
+        assert one[3] == many[3], "the thread count must not change the factors"
+
+        meta = one[1]
+        assert (meta["factorDims"], meta["factorUnobserved"], meta["factorRidge"], meta["factorSeedScale"]) == ("6", "0.2", "0.01", "1")
+        ids = np.array([i for i, _, _ in one[3]])
+        assert ids.tolist() == list(range(1, 49)) and meta["factorTrainItems"] == "48"
+        assert all(len(v) == 6 * 2 for _, _, v in one[3])
+        V = np.array([np.frombuffer(v, "<f2") for _, _, v in one[3]], np.float64)
+        gain = np.array([g for _, g, _ in one[3]])
+
+        # The gain from first principles, on the readers the build may train on.
+        mod = load_module()
+        reserve = mod.parse_reserve_spec("default")
+        kept = {(u, 1 if t == 49 else t, st) for u, t, st in rows if mod.user_fold(u, 4) != 0 and not mod.is_reserved(u, reserve)}
+        assert 100 < len({u for u, _, _ in kept}) < 200
+        count = lambda st: np.array([sum(t == i and s == st for _, t, s in kept) for i in ids], float)
+        reading, finished = count("CURRENT"), count("COMPLETED")
+        listed, ratio = reading + finished, (reading + 1) / (finished + 1)
+        in_table = {i for key in one[0] for i in key}
+        assert len(in_table) == 40 and in_table < set(ids.tolist()), "the factors must cover titles the weights leave out"
+        expected = (listed / np.median(listed)) ** -0.3 * (ratio / np.median(ratio)) ** 0.05
+        assert np.allclose(gain, expected, rtol=1e-5)
+
+        # A shelf of three titles of a group brings up the rest of that group.
+        for group in range(4):
+            shelf = np.arange(group * 12, group * 12 + 3)
+            Q = V[shelf]
+            A = 0.2 * V.T @ V + Q.T @ Q + 0.01 * (3 + 0.2 * 48) * np.eye(6)
+            score = V @ np.linalg.solve(A, Q.sum(0))
+            score[shelf] = -np.inf
+            best = np.argsort(-score)[:7]
+            assert set(best // 12) == {group}, (group, best)
+
+        for bad in (["--factors", "-1"], ["--factors", "4", "--factor-ridge", "0"], ["--factors", "4", "--factor-statuses", "NOPE"]):
+            assert run_cli(*args, *bad, "--out", str(tmp / "bad.db")).returncode != 0
+
+
 if __name__ == "__main__":
     test_asymmetric_woodbury_matches_closed_form()
     test_cli_end_to_end_options()
     test_momentum_scales_columns_by_reading_now()
-    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation, momentum")
+    test_factors_recover_planted_groups()
+    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation, momentum, factors")
