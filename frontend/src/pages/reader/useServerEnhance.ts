@@ -169,26 +169,35 @@ export function useServerEnhance(
   // What the server last heard from this chapter with nothing to queue. The first request in a
   // chapter always goes out, even an empty one: it ends the previous chapter's leftovers.
   const told = useRef<string | null>(null)
-  // The page the window last started at, when it moved there, and whether asking for it is still urgent.
+  // The page the reader last went to, when, and whether asking for it is still urgent.
   const headRef = useRef<{ scope: string; page: number; at: number; urgent: boolean } | null>(null)
+  const onScreen = pages.length > 0 ? pages[0] : null
   // On Auto the page on screen may be measured after the ones ahead, and asking for those first
   // would make it wait for one of them.
-  const head = windowKey && Number(windowKey.split(',')[0]) === pages[0] ? pages[0] : null
+  const headWanted = onScreen !== null && windowKey !== '' && Number(windowKey.split(',')[0]) === onScreen
   const placed = whole !== undefined
+  const inFlight = useRef(0)
+
+  // Pages Auto shows plain count as well, or a jump back past them would pass for one ahead.
+  useEffect(() => {
+    if (!scope || onScreen === null || !placed) return
+    const last = headRef.current?.scope === scope ? headRef.current : null
+    if (last?.page === onScreen) return
+    const at = performance.now()
+    const jumped = !last || (onScreen > last.page && at - last.at >= DEBOUNCE_MS)
+    headRef.current = { scope, page: onScreen, at, urgent: jumped && !statesRef.current.has(onScreen) }
+  }, [scope, onScreen, placed])
 
   // Re-runs on reconnect too: pushes sent while the socket was down are gone, so the window's
   // unfinished pages are asked about again.
   useEffect(() => {
-    if (!active || !scope || !model) return
-    const last = headRef.current?.scope === scope ? headRef.current : null
-    if (head !== null && placed && last?.page !== head) {
-      const at = performance.now()
-      const jumped = !last || (head > last.page && at - last.at >= DEBOUNCE_MS)
-      headRef.current = { scope, page: head, at, urgent: jumped && !statesRef.current.has(head) }
-    }
-    const urgent = head !== null && placed && headRef.current?.urgent === true
+    // Before the saved position is applied the window is a guess, and asking for it makes the server drop
+    // what it already queued for this chapter.
+    if (!active || !scope || !model || !placed) return
+    // The server keeps the request it handles last, so one still on its way must not be overtaken.
+    const urgent = headWanted && headRef.current?.urgent === true && inFlight.current === 0
     const timer = setTimeout(() => {
-      if (urgent && headRef.current) headRef.current.urgent = false
+      if (headWanted && headRef.current) headRef.current.urgent = false
       const asked = [windowKey, restKey].filter(Boolean).join(',')
       const wanted = asked ? asked.split(',').map(Number).filter((page) => !SETTLED.has(statesRef.current.get(page))) : []
       const ahead =
@@ -200,15 +209,16 @@ export function useServerEnhance(
       told.current = said
       const plain = plainKey ? plainKey.split(',').map(Number) : []
       const inWindow = windowKey ? windowKey.split(',').filter((page) => !SETTLED.has(statesRef.current.get(Number(page)))).length : 0
-      requestServerEnhance(chapterId, model, wanted, ahead, wholeOn, plain, inWindow).then(
+      inFlight.current++
+      void requestServerEnhance(chapterId, model, wanted, ahead, wholeOn, plain, inWindow).then(
         (response) => merge(scope, response.pages),
         (error: unknown) => {
           if (error instanceof ApiError && error.status === 409) refuse(scope)
         },
-      )
+      ).finally(() => inFlight.current--)
     }, urgent ? 0 : DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [active, scope, chapterId, model, head, placed, windowKey, restKey, plainKey, wholeOn, autoOn, nextChapterId, nextKey, connected, revived, merge, refuse])
+  }, [active, scope, chapterId, model, headWanted, placed, windowKey, restKey, plainKey, wholeOn, autoOn, nextChapterId, nextKey, connected, revived, merge, refuse])
 
   // Unknown (a chapter's manifest loading) keeps the last answer, so turning to the next chapter
   // does not cancel the pages already queued for it.

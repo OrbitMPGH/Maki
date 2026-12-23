@@ -99,7 +99,7 @@ describe('useServerEnhance', () => {
 
   it('does not ask for the first page before the saved position is applied', async () => {
     await show({ page: 0, placed: false })
-    await pass(100)
+    await pass(1000)
     await show({ page: 12 })
     await pass(1)
     expect(asked()).toEqual([[12, 13, 14, 15]])
@@ -116,6 +116,33 @@ describe('useServerEnhance', () => {
 
     await show({ chapter: 2, page: 0 })
     expect(cancelServerEnhance).toHaveBeenCalledTimes(1)
+  })
+
+  it('knows a jump back from a jump ahead past pages Auto shows plain', async () => {
+    const auto = { wanted: new Set([2, 10]), plain: new Set([20, 21, 22, 23]) }
+    await show({ page: 2, auto })
+    await pass(1000)
+    await show({ page: 20, auto })
+    await pass(1000)
+    const before = asked().length
+    await show({ page: 10, auto })
+    await pass(200)
+    expect(asked()).toHaveLength(before)
+    await pass(100)
+    expect(asked()).toHaveLength(before + 1)
+  })
+
+  it('does not overtake a request still on its way', async () => {
+    let answer = () => {}
+    vi.mocked(requestServerEnhance).mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pages: [] } as never))))
+    await show({ page: 0 })
+    await pass(1000)
+    await show({ page: 20 })
+    await pass(1)
+    expect(asked()).toHaveLength(1)
+    await pass(250)
+    expect(asked()).toHaveLength(2)
+    answer()
   })
 
   it('does not hurry pages Auto measured ahead of the one on screen', async () => {
