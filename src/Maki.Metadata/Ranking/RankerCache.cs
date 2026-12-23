@@ -32,6 +32,8 @@ public sealed class RankerCache(RankerOptions options, ILogger<RankerCache> logg
 
     public string DatabasePath => options.DatabasePath;
 
+    public bool IsLoaded => _bundle is not null;
+
     /// <summary>Moves on every swap and invalidation, so pools built against another bundle are keyed apart.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
@@ -41,6 +43,12 @@ public sealed class RankerCache(RankerOptions options, ILogger<RankerCache> logg
         _failed.Clear();
         Interlocked.Increment(ref _generation);
     }
+
+    /// <summary>
+    /// Lets go of the bundle without a new generation. For a request that turned out not to need it:
+    /// a reader table with factors can arrive while the ranker is loaded, and the status page loads it.
+    /// </summary>
+    public void Unload() => _bundle = null;
 
     /// <summary>Replaces the bundle file under the load lock, so a swap never races a load.</summary>
     public async Task SwapDatabaseAsync(string stagedPath, CancellationToken ct = default)

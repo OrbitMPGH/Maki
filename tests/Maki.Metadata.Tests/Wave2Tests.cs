@@ -292,7 +292,8 @@ public class Wave2Tests : SemanticRecommenderTestBase
         Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.Quality);
         Assert.Equal(2.30, EmbeddingMath.Weights.PersonalShelf.Taste);
         Assert.Equal(8.0, EmbeddingMath.Weights.PersonalShelf.Ease);
-        Assert.Equal(EmbeddingMath.Weights.PersonalShelf with { Ease = 0.0 }, EmbeddingMath.Weights.PersonalShelfRow);
+        Assert.Equal(16.0, EmbeddingMath.Weights.PersonalShelf.EaseWithFactors);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf with { Ease = 0.0, EaseWithFactors = 0.0 }, EmbeddingMath.Weights.PersonalShelfRow);
         Assert.Equal(0.0, EmbeddingMath.Weights.SeriesRail.Ease);
         Assert.True(EmbeddingMath.Weights.PersonalShelf.NormalizeEligible);
     }

@@ -3,6 +3,16 @@ using Maki.Metadata.Embedding;
 
 namespace Maki.Metadata.Ease;
 
+/// <summary>What a scoring pass learned about the shelf, for the caller that weighs the channel.</summary>
+internal sealed class EaseShelf
+{
+    /// <summary>Whether the factor model took part, which takes a table that has one and a seed it knows.</summary>
+    public bool UsesFactors { get; set; }
+
+    /// <summary>The share of the shelf, by seed weight, the table knows.</summary>
+    public double Covered { get; set; }
+}
+
 /// <summary>
 /// Turns a seed set into an EASE score per candidate. Pure arithmetic over <see cref="EaseTable"/>.
 /// </summary>
@@ -100,7 +110,8 @@ public static class EaseScorer
         EaseTuning tuning,
         Func<long, bool>? isEligible = null,
         Embedding.ChannelNormAudit.RawMax? rawMax = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        EaseShelf? shelf = null)
     {
         if (seedIds.Count == 0 || table.ItemCount == 0)
         {
@@ -111,19 +122,29 @@ public static class EaseScorer
         try
         {
             var seeds = new HashSet<long>(seedIds);
+            var mixes = Mixes(table, tuning);
+            double total = 0, covered = 0;
             foreach (var seedId in seeds)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!table.TryGetSeed(seedId, out var seed))
-                {
-                    continue;
-                }
-
                 var seedWeight = seedWeights is not null && seedWeights.TryGetValue(seedId, out var w) ? w : 1.0;
                 if (!(seedWeight > 0))
                 {
                     continue;
                 }
+
+                total += seedWeight;
+                if (!table.TryGetSeed(seedId, out var seed))
+                {
+                    if (mixes && table.TryGetItem(seedId, out var known) && table.Factors!.TryGetRow(known, out _))
+                    {
+                        covered += seedWeight;
+                    }
+
+                    continue;
+                }
+
+                covered += seedWeight;
 
                 var targets = table.TargetsAt(seed);
                 var weights = table.WeightsAt(seed);
@@ -146,9 +167,12 @@ public static class EaseScorer
 
             // One bit an item, filled by the mix so eligibility is asked once a title.
             ulong[]? eligible = null;
-            if (Mixes(table, tuning))
+            var mixed = mixes
+                && MixFactors(table, table.Factors!, scores, seeds, seedWeights, tuning, isEligible, ref eligible, ct);
+            if (shelf is not null)
             {
-                MixFactors(table, table.Factors!, scores, seeds, seedWeights, tuning, isEligible, ref eligible, ct);
+                shelf.UsesFactors = mixed;
+                shelf.Covered = total > 0 ? covered / total : 0;
             }
 
             if (scores.TouchedCount == 0)
@@ -223,9 +247,10 @@ public static class EaseScorer
     /// its best <see cref="EaseTuning.FactorNormTitles"/> titles that may be shown. Every title with a
     /// factor is scored, not only the ones a seed's weights reach, and a title in no weight row takes
     /// <see cref="EaseTuning.FactorStandIn"/> of its factor score as its weight half. Leaves the sums as
-    /// they are when no seed has a factor or the factors point at nothing that may be shown.
+    /// they are, and returns false, when no seed has a factor or the factors point at nothing that may
+    /// be shown.
     /// </summary>
-    private static void MixFactors(
+    private static bool MixFactors(
         EaseTable table,
         EaseFactors factors,
         PagedScoreBuffer scores,
@@ -250,7 +275,7 @@ public static class EaseScorer
         Span<float> shelf = stackalloc float[factors.Dimensions];
         if (!factors.TryFold(Rows(), shelf, ct))
         {
-            return;
+            return false;
         }
 
         var bits = new ulong[(table.ItemCount + 63) >> 6];
@@ -299,7 +324,7 @@ public static class EaseScorer
         var factorUnit = Unit(best, titles);
         if (!(factorUnit > 0))
         {
-            return;
+            return false;
         }
 
         // The weight scores that may be shown, best first: the values the mixed order takes below.
@@ -351,6 +376,8 @@ public static class EaseScorer
         {
             Spread(scores, spread, bits, table.ItemCount);
         }
+
+        return true;
     }
 
     /// <summary>

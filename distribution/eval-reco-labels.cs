@@ -1181,7 +1181,8 @@ static void RequireRanked(Variant variant, SemanticRecommender recommender, long
     {
         throw new InvalidOperationException(
             $"variant '{variant.Name}' asks for the ranker {variant.RankerPath}, but the engine ranked this page "
-            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath).");
+            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath), "
+            + "and rankerwithfactors=true when that table has factors.");
     }
 }
 
@@ -7653,6 +7654,11 @@ file static class Variants
             {
                 rankerPath = value;
             }
+            else if (key == "rankerwithfactors")
+            {
+                // The app drops the ranker once a table's factors took part. This grades one that keeps it.
+                recommender = recommender with { RankerWithFactors = bool.Parse(value) };
+            }
             else if (key == "rankerlanes")
             {
                 rankerOnLanes = bool.Parse(value);
@@ -7683,7 +7689,7 @@ file static class Variants
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
                 // PersonalShelf carries its own coefficient, which would win over the tuning's.
-                weights = weights is null ? null : weights with { Ease = ease.Weight };
+                weights = weights is null ? null : weights with { Ease = ease.Weight, EaseWithFactors = ease.Weight };
             }
             else if (key == "factorshare")
             {

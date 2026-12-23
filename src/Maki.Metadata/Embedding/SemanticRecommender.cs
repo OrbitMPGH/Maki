@@ -989,7 +989,12 @@ public class SemanticRecommender(
         using var easeScores = easeLive && !cold
             ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
             : EaseChannelScores.Empty;
-        w = w with { Ease = easeScores.HasScores ? _easeTuning.WeightFor(w.Ease) : 0 };
+        w = w with
+        {
+            Ease = easeScores.HasScores
+                ? _easeTuning.WeightFor(easeScores.UsesFactors ? w.EaseWithFactors : w.Ease, easeScores.Covered)
+                : 0,
+        };
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the
@@ -1171,6 +1176,13 @@ public class SemanticRecommender(
         var easeTableForRanker = easeLive && easeCache is not null
             ? (easeScores.Table ?? await easeCache.GetAsync(ct))
             : null;
+        // Decided before the bundle is read, so a file no request uses costs no memory.
+        if (useRanker && !RankerBeatsBlend(easeScores.UsesFactors))
+        {
+            useRanker = false;
+            rankerCache?.Unload();
+        }
+
         // An explicit model (the evaluation harness) wins over the installed bundle. The bundle's
         // page-share table replaces the engine's, since the penalty was fitted to the ranker's pages.
         var bundle = useRanker && ranker is null && rankerCache is not null ? await rankerCache.GetAsync(ct) : null;
@@ -4276,13 +4288,20 @@ public class SemanticRecommender(
         public void Dispose() => Scores.Dispose();
     }
 
-    private sealed class EaseChannelScores(EaseTable? table, PagedScoreBuffer scores, bool hasScores) : IDisposable
+    private sealed class EaseChannelScores(
+        EaseTable? table, PagedScoreBuffer scores, bool hasScores, bool usesFactors = false, double covered = 0) : IDisposable
     {
         public static readonly EaseChannelScores Empty = new(null, PagedScoreBuffer.Empty, false);
 
         public EaseTable? Table { get; } = table;
         public PagedScoreBuffer Scores { get; } = scores;
         public bool HasScores { get; } = hasScores;
+
+        /// <summary><see cref="EaseShelf.UsesFactors"/>.</summary>
+        public bool UsesFactors { get; } = usesFactors;
+
+        /// <summary><see cref="EaseShelf.Covered"/>.</summary>
+        public double Covered { get; } = covered;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double ScoreOf(long id) =>
@@ -4372,15 +4391,24 @@ public class SemanticRecommender(
             return EaseChannelScores.Empty;
         }
 
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax, ct);
+        var shelf = new EaseShelf();
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax, ct, shelf);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();
             return EaseChannelScores.Empty;
         }
 
-        return new EaseChannelScores(table, scores, true);
+        return new EaseChannelScores(table, scores, true, shelf.UsesFactors, shelf.Covered);
     }
+
+    /// <summary>
+    /// Whether a request that asked for the ranker gets it. The shipped model was trained on a reader
+    /// table without factors. Where they took part, the blend puts more of what readers start next on the
+    /// page, and a refit on the new scores did not beat it (<c>distribution/history/v25-factor-model.md</c>).
+    /// A ranker that does goes here.
+    /// </summary>
+    private bool RankerBeatsBlend(bool usesFactors) => !usesFactors || _tuning.RankerWithFactors;
 
     /// <summary>
     /// Gives a pick the EASE table pushed up the co-read card reason, "Readers who finished X also

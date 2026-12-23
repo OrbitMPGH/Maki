@@ -1048,6 +1048,33 @@ public class SemanticRecommenderChannelTests : SemanticRecommenderTestBase
     }
 
     [Fact]
+    public async Task OneKnownTitle_DoesNotDecideThePageOfAThousandUnknownOnes()
+    {
+        var seeds = Enumerable.Range(1_000, 1_000).Select(i => (long)i).ToArray();
+        foreach (var id in seeds)
+        {
+            Add(id, $"Seed {id}");
+        }
+
+        Add(10, "Closer by feel");
+        Add(11, "Weighted by EASE");
+        WriteDump();
+        Store().UpsertBatch([
+            .. seeds.Select(id => (id, "h", Axis(0))),
+            (10L, "h", Axis(0)),
+            (11L, "h", Nudge(Axis(0), 3, 1.5f)),
+        ]);
+        var table = WriteEase((seeds[0], 11, 0.05f));
+
+        async Task<string> Top(EaseTuning tuning) =>
+            (await Recommender(easePath: table, easeTuning: tuning)
+                .GetSimilarAsync(seeds, [], limit: 5, weights: EmbeddingMath.Weights.PersonalShelf))[0].ProviderId;
+
+        Assert.Equal("11", await Top(EaseTuning.Default with { FullCoverage = 0 }));
+        Assert.Equal("10", await Top(EaseTuning.Default));
+    }
+
+    [Fact]
     public async Task TheEaseChannel_NamesNoSeed_WhenNoSeedCarriesEnoughOfThePick()
     {
         Add(1, "Seed");
