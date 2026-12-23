@@ -339,12 +339,15 @@ internal sealed class EaseFactors(
         return true;
     }
 
-    /// <summary><c>gain · (shelf · v)</c> for every title, one per slot of <paramref name="scores"/>.</summary>
-    public void Score(ReadOnlySpan<float> shelf, Span<float> scores)
+    /// <summary>
+    /// <c>gain · (shelf · v)</c> for the titles from row <paramref name="first"/> on, one per slot of
+    /// <paramref name="scores"/>.
+    /// </summary>
+    public void Score(ReadOnlySpan<float> shelf, int first, Span<float> scores)
     {
         var dims = Dimensions;
-        var stored = vectors.Span;
-        var scale = gains.Span;
+        var stored = vectors.Span[(first * dims)..];
+        var scale = gains.Span[first..];
         Span<float> v = stackalloc float[dims];
         for (var row = 0; row < scores.Length; row++)
         {
