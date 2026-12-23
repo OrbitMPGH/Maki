@@ -6,20 +6,22 @@ Plan, scripts and grades are in `research/recommender/2026-12-23-nine-hours/` an
 
 `build-ease-table.py --momentum 0.1` multiplies each title's column by ((readers in the middle of it + 1) / (readers who finished it + 1))^0.1. The engine, the ranker and the table's size stay as they are. The page-share table is rebuilt from the new pages.
 
-Difference against the shipped engine. Live is the cutoff no crowd file has seen (316 readers), yearly the five from 2022 to 2026 (2,094 rows). First ten, `passed` and overlap in points.
+Difference against the shipped engine, on the corrected benchmark rows. Live is the cutoff no crowd file has seen (2026-09-25, 314 rows), yearly the five from 2022 to 2026 (2,088 rows). First ten, `passed` and overlap in points.
 
 | shelf | shipped startN@40 | startN@40 | no shared franchise or creator | out a year or more | a start in the first ten | `passed` | overlap |
 |---|---|---|---|---|---|---|---|
-| `full`, live | 0.0381 | +0.0160 [+0.0099, +0.0234] | +0.0144 [+0.0078, +0.0226] | +0.0148 [+0.0084, +0.0226] | +5.7 [+2.8, +8.9] | -0.7 [-1.2, -0.2] | +0.18 [+0.11, +0.24] |
-| `full`, yearly | 0.0709 | +0.0131 [+0.0108, +0.0154] | +0.0111 [+0.0092, +0.0130] | +0.0083 [+0.0061, +0.0106] | +4.2 [+2.4, +6.1] | -0.2 [-0.5, +0.1] | +0.01 [-0.01, +0.03] |
-| `small`, live | 0.0328 | +0.0075 [+0.0035, +0.0123] | +0.0074 [+0.0034, +0.0122] | +0.0058 [+0.0011, +0.0110] | +4.1 [+1.9, +6.6] | -0.3 [-0.8, +0.2] | +0.17 [+0.12, +0.22] |
-| `small`, yearly | 0.0664 | +0.0090 [+0.0071, +0.0111] | +0.0086 [+0.0071, +0.0101] | +0.0058 [+0.0039, +0.0078] | +2.9 [+1.3, +4.6] | +0.1 [-0.2, +0.3] | +0.03 [+0.01, +0.05] |
-| `reads`, live | 0.0386 | +0.0139 [+0.0078, +0.0211] | +0.0102 [+0.0045, +0.0178] | +0.0122 [+0.0060, +0.0196] | +4.7 [+2.2, +7.3] | -0.4 [-0.8, +0.0] | +0.13 [+0.07, +0.18] |
-| `reads`, yearly | 0.0730 | +0.0127 [+0.0104, +0.0150] | +0.0103 [+0.0085, +0.0121] | +0.0088 [+0.0065, +0.0112] | +4.4 [+2.7, +6.0] | +0.3 [-0.0, +0.6] | +0.02 [+0.00, +0.04] |
-| `nodates`, live | 0.0207 | +0.0106 [+0.0051, +0.0166] | +0.0100 [+0.0046, +0.0166] | +0.0098 [+0.0042, +0.0156] | +7.6 [+4.4, +11.1] | -0.9 [-1.5, -0.3] | +0.00 [-0.05, +0.06] |
-| `nodates`, yearly | 0.0505 | +0.0111 [+0.0090, +0.0133] | +0.0081 [+0.0065, +0.0098] | +0.0090 [+0.0068, +0.0113] | +6.3 [+4.3, +8.3] | -0.3 [-0.6, +0.0] | -0.03 [-0.06, -0.00] |
+| `full`, live | 0.0402 | +0.0153 [+0.0088, +0.0233] | +0.0141 [+0.0068, +0.0236] | +0.0134 [+0.0070, +0.0213] | +6.4 [+3.2, +9.6] | -0.7 [-1.2, -0.2] | +0.18 [+0.12, +0.25] |
+| `full`, yearly | 0.0724 | +0.0130 [+0.0107, +0.0153] | +0.0107 [+0.0088, +0.0126] | +0.0081 [+0.0059, +0.0103] | +4.1 [+2.4, +5.9] | -0.2 [-0.5, +0.1] | +0.01 [-0.01, +0.03] |
+| `small`, live | 0.0359 | +0.0069 [+0.0027, +0.0116] | +0.0072 [+0.0032, +0.0121] | +0.0050 [+0.0005, +0.0104] | +3.5 [+1.3, +6.1] | -0.7 [-1.1, -0.2] | +0.18 [+0.13, +0.24] |
+| `small`, yearly | 0.0677 | +0.0086 [+0.0067, +0.0107] | +0.0081 [+0.0066, +0.0097] | +0.0054 [+0.0034, +0.0075] | +3.0 [+1.3, +4.7] | +0.1 [-0.2, +0.3] | +0.04 [+0.02, +0.06] |
+| `reads`, live | 0.0403 | +0.0141 [+0.0077, +0.0220] | +0.0102 [+0.0040, +0.0175] | +0.0124 [+0.0063, +0.0200] | +3.5 [+1.3, +6.1] | -0.5 [-0.9, -0.2] | +0.14 [+0.09, +0.20] |
+| `reads`, yearly | 0.0747 | +0.0128 [+0.0105, +0.0152] | +0.0104 [+0.0087, +0.0123] | +0.0091 [+0.0067, +0.0116] | +4.8 [+3.2, +6.3] | +0.2 [-0.0, +0.5] | +0.02 [+0.00, +0.04] |
+| `nodates`, live | 0.0203 | +0.0105 [+0.0051, +0.0167] | +0.0092 [+0.0042, +0.0158] | +0.0093 [+0.0036, +0.0152] | +7.0 [+4.1, +10.2] | -0.7 [-1.3, -0.1] | +0.01 [-0.05, +0.07] |
+| `nodates`, yearly | 0.0518 | +0.0116 [+0.0094, +0.0138] | +0.0084 [+0.0066, +0.0102] | +0.0096 [+0.0074, +0.0119] | +6.5 [+4.5, +8.5] | -0.4 [-0.7, -0.0] | -0.04 [-0.07, -0.01] |
 
-Every shape gains on both. Two things to watch: overlap rises by 0.18 points on live `full`, which the gain pays for under the rule, and the upper end of `passed` reaches +0.6 points on yearly `reads`, over the 0.5 limit if that limit also holds for the cut-down shapes.
+Every shape gains on both. Overlap rises by 0.18 points on live `full`, which the gain pays for under the rule. With the old page-share table, as on an install that has only the new reader table, `full` gains +0.0142 [+0.0074, +0.0223] live and +0.0133 [+0.0110, +0.0158] yearly.
+
+The arms below were compared on the rows from before that correction (live cutoff 2026-09-22, 316 rows). On those the same candidate gained +0.0160 live and +0.0131 yearly.
 
 ## It is not momentum
 
