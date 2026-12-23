@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using Maki.Metadata.Catalogue;
+using Maki.Metadata.Embedding;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -199,11 +200,16 @@ internal sealed class EaseFactorRows : IDisposable
         using var itemBuf = NativeBuffer.Alloc((long)Count * sizeof(int));
         var itemIndexes = itemBuf.AsSpan<int>(Count);
         IndexItems(items, itemIndexes);
+        using var scaleBuf = NativeBuffer.Alloc((long)Count * sizeof(float));
+        var scales = scaleBuf.AsSpan<float>(Count);
+        using var vectorBuf = NativeBuffer.Alloc(Vectors.Length);
+        var vectors = vectorBuf.AsSpan<sbyte>(Vectors.Length);
+        Round(scales, vectors);
         var dims = Settings.Dimensions;
         using var gramBuf = NativeBuffer.Alloc((long)dims * dims * sizeof(double));
         var gram = gramBuf.AsSpan<double>(dims * dims);
-        EaseFactors.Gram(Vectors, dims, gram);
-        EaseFactors.WriteSection(writer, Settings, itemIndexes, Gains, Vectors, gram);
+        EaseFactors.Gram(scales, vectors, dims, gram);
+        EaseFactors.WriteSection(writer, Settings, itemIndexes, Gains, scales, vectors, gram);
     }
 
     /// <summary>The same rows on the heap, against the table's sorted item ids.</summary>
@@ -211,10 +217,25 @@ internal sealed class EaseFactorRows : IDisposable
     {
         var itemIndexes = new int[Count];
         IndexItems(items, itemIndexes);
+        var scales = new float[Count];
+        var vectors = new sbyte[Vectors.Length];
+        Round(scales, vectors);
         var dims = Settings.Dimensions;
         var gram = new double[dims * dims];
-        EaseFactors.Gram(Vectors, dims, gram);
-        return new EaseFactors(Settings, itemIndexes, Gains.ToArray(), Vectors.ToArray(), gram);
+        EaseFactors.Gram(scales, vectors, dims, gram);
+        return new EaseFactors(Settings, itemIndexes, Gains.ToArray(), scales, vectors, gram);
+    }
+
+    /// <summary>The vectors as int8, each with its own scale.</summary>
+    private void Round(Span<float> scales, Span<sbyte> vectors)
+    {
+        var dims = Settings.Dimensions;
+        Span<float> wide = stackalloc float[dims];
+        for (var row = 0; row < scales.Length; row++)
+        {
+            TensorPrimitives.ConvertToSingle(Vectors.Slice(row * dims, dims), wide);
+            scales[row] = EmbeddingMath.Quantize(wide, vectors.Slice(row * dims, dims));
+        }
     }
 
     private void IndexItems(ReadOnlySpan<long> items, Span<int> indexes)
@@ -240,10 +261,16 @@ internal sealed class EaseFactorRows : IDisposable
 /// on the same reading lists the weights were fitted on (<c>distribution/history/v25-factor-model.md</c>).
 /// <see cref="TryFold"/> solves for the shelf's own vector at request time and <see cref="Score"/>
 /// compares it with every title. Immutable; columns are heap arrays or slices of the mapped snapshot,
-/// as in <see cref="EaseTable"/>. Vectors stay float16, which is what the file holds.
+/// as in <see cref="EaseTable"/>. The file holds float16 vectors. Here they are int8 with a scale a
+/// title, half the size, and the pages stay the same (<c>distribution/history/v29-factor-int8.md</c>).
 /// </summary>
 internal sealed class EaseFactors(
-    EaseFactorSettings settings, Column<int> items, Column<float> gains, Column<Half> vectors, Column<double> gram)
+    EaseFactorSettings settings,
+    Column<int> items,
+    Column<float> gains,
+    Column<float> scales,
+    Column<sbyte> vectors,
+    Column<double> gram)
 {
     public EaseFactorSettings Settings { get; } = settings;
 
@@ -293,7 +320,7 @@ internal sealed class EaseFactors(
             }
 
             var v = vs.Slice(held * dims, dims);
-            Widen(stored.Slice(row * dims, dims), v);
+            Widen(stored.Slice(row * dims, dims), scales[row], v);
             total += w;
             TensorPrimitives.MultiplyAdd(v, w, b, b);
             ws[held++] = w;
@@ -346,13 +373,28 @@ internal sealed class EaseFactors(
     public void Score(ReadOnlySpan<float> shelf, int first, Span<float> scores)
     {
         var dims = Dimensions;
+        shelf = shelf[..dims];
+        var largest = MathF.Abs(TensorPrimitives.MaxMagnitude(shelf));
+        if (!(largest > 0))
+        {
+            scores.Clear();
+            return;
+        }
+
+        // Whole numbers throughout, so the shelf is rounded as finely as a sum of all products allows.
+        var unit = largest / Math.Min(short.MaxValue, int.MaxValue / (128 * dims));
+        Span<short> query = stackalloc short[dims];
+        for (var i = 0; i < dims; i++)
+        {
+            query[i] = (short)MathF.Round(shelf[i] / unit);
+        }
+
         var stored = vectors.Span[(first * dims)..];
-        var scale = gains.Span[first..];
-        Span<float> v = stackalloc float[dims];
+        var gain = gains.Span[first..];
+        var scale = scales.Span[first..];
         for (var row = 0; row < scores.Length; row++)
         {
-            TensorPrimitives.ConvertToSingle(stored.Slice(row * dims, dims), v);
-            scores[row] = scale[row] * TensorPrimitives.Dot(shelf[..dims], v);
+            scores[row] = gain[row] * EmbeddingMath.QuantizedDotShortSbyte(query, unit, stored.Slice(row * dims, dims), scale[row]);
         }
     }
 
@@ -390,22 +432,22 @@ internal sealed class EaseFactors(
         }
     }
 
-    private static void Widen(ReadOnlySpan<Half> from, Span<double> to)
+    private static void Widen(ReadOnlySpan<sbyte> from, double scale, Span<double> to)
     {
         for (var i = 0; i < from.Length; i++)
         {
-            to[i] = (double)from[i];
+            to[i] = from[i] * scale;
         }
     }
 
     /// <summary><c>V'V</c>, the full square.</summary>
-    internal static void Gram(ReadOnlySpan<Half> vectors, int dims, Span<double> gram)
+    internal static void Gram(ReadOnlySpan<float> scales, ReadOnlySpan<sbyte> vectors, int dims, Span<double> gram)
     {
         gram.Clear();
         Span<double> v = stackalloc double[dims];
-        for (var at = 0; at < vectors.Length; at += dims)
+        for (var row = 0; row < scales.Length; row++)
         {
-            Widen(vectors.Slice(at, dims), v);
+            Widen(vectors.Slice(row * dims, dims), scales[row], v);
             for (var i = 0; i < dims; i++)
             {
                 var into = gram.Slice(i * dims, i + 1);
@@ -460,15 +502,16 @@ internal sealed class EaseFactors(
     }
 
     public void WriteTo(BinaryWriter writer) =>
-        WriteSection(writer, Settings, items.Span, gains.Span, vectors.Span, gram.Span);
+        WriteSection(writer, Settings, items.Span, gains.Span, scales.Span, vectors.Span, gram.Span);
 
     internal static void WriteSection(
-        BinaryWriter writer, EaseFactorSettings settings,
-        ReadOnlySpan<int> items, ReadOnlySpan<float> gains, ReadOnlySpan<Half> vectors, ReadOnlySpan<double> gram)
+        BinaryWriter writer, EaseFactorSettings settings, ReadOnlySpan<int> items, ReadOnlySpan<float> gains,
+        ReadOnlySpan<float> scales, ReadOnlySpan<sbyte> vectors, ReadOnlySpan<double> gram)
     {
         settings.WriteTo(writer);
         SnapshotFile.WriteArray(writer, items);
         SnapshotFile.WriteArray(writer, gains);
+        SnapshotFile.WriteArray(writer, scales);
         SnapshotFile.WriteArray(writer, vectors);
         SnapshotFile.WriteArray(writer, gram);
     }
@@ -479,16 +522,18 @@ internal sealed class EaseFactors(
         var settings = EaseFactorSettings.ReadFrom(reader);
         var items = SnapshotFile.ReadArray<int>(reader);
         var gains = SnapshotFile.ReadArray<float>(reader);
-        var vectors = SnapshotFile.ReadArray<Half>(reader);
+        var scales = SnapshotFile.ReadArray<float>(reader);
+        var vectors = SnapshotFile.ReadArray<sbyte>(reader);
         var gram = SnapshotFile.ReadArray<double>(reader);
         if (!settings.IsValid
             || items.Length == 0
             || gains.Length != items.Length
+            || scales.Length != items.Length
             || vectors.Length != (long)items.Length * settings.Dimensions
             || gram.Length != settings.Dimensions * settings.Dimensions
             || !AllFinite(gains.Span)
             || !AllFinite(gram.Span)
-            || !AllFinite(vectors.Span))
+            || !AllFinite(scales.Span))
         {
             return null;
         }
@@ -504,7 +549,7 @@ internal sealed class EaseFactors(
             previous = item;
         }
 
-        return new EaseFactors(settings, items, gains, vectors, gram);
+        return new EaseFactors(settings, items, gains, scales, vectors, gram);
     }
 
     private static bool AllFinite<T>(ReadOnlySpan<T> values) where T : INumberBase<T>
@@ -512,20 +557,6 @@ internal sealed class EaseFactors(
         foreach (var value in values)
         {
             if (!T.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool AllFinite(ReadOnlySpan<Half> values)
-    {
-        // A float16 with every exponent bit set is an infinity or a NaN.
-        foreach (var bits in MemoryMarshal.Cast<Half, ushort>(values))
-        {
-            if ((bits & 0x7C00) == 0x7C00)
             {
                 return false;
             }
