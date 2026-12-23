@@ -4,7 +4,7 @@ Scripts and outputs are in `.artifacts/reco-nine/lane-seeds/` (`genre.py`, `gg.p
 
 ## Result
 
-- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it, without weights of its own there. These pages had not been measured.
+- **The engine of v21 to v29 gains behind every group of genre and tag filters**, startN@40 30 to 61% higher than before it on tuning readers, with the same weights as an unfiltered page. Two readers' pages behind the same filter also share more: up to 1.3 points on small libraries and up to 0.7 on full shelves.
 - **Not shipped: a larger factor share there** (0.85 of the reader model where whole shelves have 0.65). It failed its confirm look on one of its fourteen checks, by 0.0001. The code is on the local branch `feature/reco-filter-share`.
 
 ## Confirm look at share 0.85
@@ -24,15 +24,17 @@ Taken once, rule written before. 655 confirm readers at the unseen cutoff, 6,509
 | tags | `full` | 0.2037 | +0.0052 [-0.0035, +0.0134] | +0.8 | -0.5 | 5.22 -0.29 | the same |
 | | `small` | 0.1734 | +0.0120 [+0.0051, +0.0191] | +1.3 | -0.5 | 5.45 +0.16 | the same |
 
-The limits on `passed` and overlap hold on both shapes. No group goes down, and small libraries gain clearly. On full shelves the narrow genres kept 18% of what they showed on tuning readers (+0.0143). Shipping it for small libraries only would be a choice made on these readers, so it needs new ones.
+The limits on `passed` and overlap hold on both shapes. startN@40 goes down in no group, and small libraries gain clearly. The first-ten share is 0.8 and 0.1 points lower on full shelves for mid and wide genres, both intervals holding 0. On full shelves the narrow genres kept 18% of what they showed on tuning readers (+0.0143). Shipping it for small libraries only would be a choice made on these readers, so it needs new ones.
+
+Fifteen settings were tried on tuning readers before this one was picked. The grader also missed some Sci-Fi and tag starts (see Limits), and a miss of 0.0001 is smaller than that can move, so read it as undecided, not as proof that 0.85 does nothing. The rule was missed all the same, and there is no second look.
 
 ## How it was measured
 
-These pages had not been measured before. One row is a reader and one filter: the whole shelf as seeds, the filter on the page, and only the starts it lets through (`filter_genres` and `filter_tag` in `--requests-jsonl`). A reader without such a start is left out. Readers count alike and are resampled with all their filters together, because one start counts behind several genres. Overlap is what two readers' pages share behind the same filter. 29 filters: Romance, Action, Comedy, Fantasy, Drama and Slice of Life (wide), Psychological, Mystery, Shoujo, Horror, Tragedy, Josei, Historical and Sci-Fi (mid), Boys Love, Girls Love, Sports, Martial Arts, Thriller, Gender Bender, Suspense, Gourmet and Music (narrow), and the tags Isekai, Reincarnation, Revenge, Time Travel, Survival and Tsundere.
+No earlier record covers these pages. One row is a reader and one filter: the whole shelf as seeds, the filter on the page, and only the starts it lets through (`filter_genres` and `filter_tag` in `--requests-jsonl`). A reader without such a start is left out. Readers count alike and are resampled with all their filters together, because one start counts behind several genres. Overlap is what two readers' pages share behind the same filter. 29 filters: Romance, Action, Comedy, Fantasy, Drama and Slice of Life (wide), Psychological, Mystery, Shoujo, Horror, Tragedy, Josei, Historical and Sci-Fi (mid), Boys Love, Girls Love, Sports, Martial Arts, Thriller, Gender Bender, Suspense, Gourmet and Music (narrow), and the tags Isekai, Reincarnation, Revenge, Time Travel, Survival and Tsundere.
 
 ## The new engine against the old one
 
-Tuning readers, the unseen cutoff, held-out twin tables. `dev` before the reader model work (`0fbf4900c`) against the same work at share 0.65. First ten, `passed` and overlap in points.
+Tuning readers, the unseen cutoff, held-out twin tables. "Before" is today's harness set to the engine and files of `dev` at `0fbf4900c`, not a build of that commit. The other side is this work at share 0.65. First ten, `passed` and overlap in points.
 
 | filters | shelf | rows | before | startN@40 | a start in the first ten | `passed` | overlap |
 |---|---|---|---|---|---|---|---|
@@ -46,7 +48,9 @@ Tuning readers, the unseen cutoff, held-out twin tables. `dev` before the reader
 | | `small` | 619 | 0.1311 | +0.0392 [+0.0221, +0.0561] | +6.3 | -1.5 | 4.47 +1.21 |
 | twelve mid and narrow genres, 2024 and 2026 | `full` | 4,338 | 0.1805 | +0.0563 [+0.0479, +0.0654] | +8.5 | -1.5 | 7.57 -0.16 |
 
-On `full` every one of the 29 filters gains. On `small`, Gourmet (31 rows) is the one estimate below 0, and its interval holds 0. Pages behind a filter do get more alike on small libraries.
+On `full` the estimate of every one of the 29 filters is above 0, though the intervals of Survival (+0.0026) and Music (+0.0563) hold 0. On `small`, Gourmet (31 rows) is the one estimate below 0, and its interval holds 0.
+
+Pages behind a filter get more alike. On `small` that holds for every group. On `full` it holds for wide (+0.47 [+0.32, +0.62]), mid (+0.71 [+0.37, +1.05]) and tags (+0.42 [+0.13, +0.72]), and narrow genres are level.
 
 ## Share 0.85 against 0.65 on tuning readers
 
@@ -81,7 +85,7 @@ No interval leaves 0 and manga leans down. These filters let through a large par
 
 ### Tried and left out
 
-Narrow genres, `full`, 399 rows, against share 0.65 and reader model weight 16:
+Tuning readers, narrow genres, `full`, 399 rows, against share 0.65 and reader model weight 16:
 
 | setting | startN@40 | overlap |
 |---|---|---|
@@ -92,13 +96,23 @@ Narrow genres, `full`, 399 rows, against share 0.65 and reader model weight 16:
 | page-share penalty 8, 16 | -0.0002, -0.0003 | -0.07, -0.12 |
 | shelf titles that pass the filter count 2 times as much | -0.0061 [-0.0149, +0.0019] | +0.06 |
 | 5 times as much | -0.0156 [-0.0292, -0.0022] | -0.18 |
-| 20 times as much, share 0.85 | -0.0209 [-0.0398, -0.0027] | -0.99 |
+| 20 times as much, and share 0.85 | -0.0209 [-0.0398, -0.0027] | -0.99 |
 
-**The whole shelf says more about the next horror title than the horror on it does.** Counting the matching titles for more loses at every strength, also on top of share 0.85.
+**No strength gained.** At share 0.65, 5 times loses and the interval at 2 times holds 0. At share 0.85, only 20 times clearly loses: measured against that share without a boost, they give -0.0013 [-0.0087, +0.0064] at 2 times, -0.0083 [-0.0205, +0.0036] at 5 and -0.0352 [-0.0535, -0.0185] at 20. Wide and mid genres, tags and small libraries were not tried.
 
 ## Limits
 
 - One filter at a time, with the whole shelf as seeds. A genre together with a type or a year was not measured, and neither were rules with several terms, or custom rails and Discover Weekly with a saved filter.
+- **The grader and the engine disagree on some titles.** The grader compared names exactly, and the engine ignores case: the catalogue has 6,298 "Sci-Fi" and 4,224 "Sci-fi" titles, so 51 of the 153 Sci-Fi starts on tuning readers were not counted and 22 of 86 readers were left out. It also read tags from the catalogue's `tags`, where the engine uses the index's own `series_tags`; about 4% of the tag picks do not carry the tag in `tags`. Graded again with case ignored, without pages for the 22 readers, the mid genres on tuning readers move little:
+
+  | mid genres | shelf | recorded | case ignored |
+  |---|---|---|---|
+  | new against old | `full` | +0.0653 | +0.0645 |
+  | | `small` | +0.0594 | +0.0591 |
+  | 0.85 against 0.65 | `full` | +0.0066 [+0.0006, +0.0131] | +0.0064 [+0.0003, +0.0129] |
+  | | `small` | +0.0112 [+0.0023, +0.0214] | +0.0109 [+0.0021, +0.0210] |
+
+  Fix the tags in `genre.py` too before using it again. Case is fixed.
 - The genres are those of the catalogue today, not at the cutoff.
 - The comparison with the old engine is on tuning readers only.
 - No page was judged by a person or a model.
