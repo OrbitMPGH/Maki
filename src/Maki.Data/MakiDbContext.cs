@@ -424,9 +424,13 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
             }
 
-            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
+            if (HasSqliteProvider(optionsBuilder.Options))
             {
-                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                optionsBuilder.ReplaceService<IConcurrencyDetector, ThreadConcurrencyDetector>();
+                if (core?.MemoryCache is null)
+                {
+                    optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                }
             }
         }
     }

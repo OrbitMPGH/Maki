@@ -373,20 +373,30 @@ public class SeriesController(
     public async Task<IActionResult> Lookup(CancellationToken ct)
     {
         var titleLanguage = await TitleLanguageAsync(ct);
-        var rows = await db.Series.AsNoTracking()
-            .OrderBy(s => s.Id)
-            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles })
+        var series = db.Series.AsNoTracking().OrderBy(s => s.Id);
+        // The other titles are most of a row, and only a language preference picks from them.
+        var rows = await (LocalizedTitle.ParsePreference(titleLanguage).Count == 0
+                ? series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, null, null))
+                : series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles)))
             .ToListAsync(ct);
         return Ok(rows.Select(s => new SeriesLookupDto(
             s.Id,
             s.MangaBakaId,
             SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
             s.ArchivedAt != null,
-            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage))));
+            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles ?? [], titleLanguage))));
     }
+
+    private sealed record LookupRow(
+        int Id, int? MangaBakaId, string? CoverPath, DateTime? LastMetadataRefresh, DateTime? ArchivedAt,
+        string Title, string? OriginalTitle, List<LocalizedTitle>? AltTitles);
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await ListRowsAsync(null, ct));
+
+    /// <summary><see cref="List"/> with the new-chapter counts already being read on another context.</summary>
+    internal async Task<IActionResult> ListAsync(Task<Dictionary<int, int>> newChapters, CancellationToken ct) =>
+        Ok(await ListRowsAsync(null, ct, newChapters));
 
     /// <summary>
     /// The library list's rows for just these series, built by the same code as <see cref="List"/>
@@ -398,9 +408,10 @@ public class SeriesController(
         Ok(ids.Length == 0 ? [] : await ListRowsAsync([.. ids.Distinct()], ct));
 
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
-    private async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
+    private async Task<List<SeriesDto>> ListRowsAsync(
+        int[]? ids, CancellationToken ct, Task<Dictionary<int, int>>? newChapters = null) =>
         await LibraryListRows.BuildAsync(
-            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents);
+            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents, newChapters);
 
     /// <summary>
     /// The caller's own per-series state: their score, and their notification mode. Needed by every
@@ -976,7 +987,8 @@ public class SeriesController(
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db), ct);
+            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db),
+            _ => series.MonitorNewItems == NewChapterMonitorMode.None, ct);
         tallies.TryGetValue(id, out var counts);
         var (total, withFile, known) = (counts?.Wanted ?? 0, counts?.WithFile ?? 0, counts?.Known ?? 0);
         var active = await db.DownloadQueue

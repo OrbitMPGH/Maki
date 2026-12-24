@@ -141,8 +141,8 @@ public class HealthMatchService(MakiDbContext db)
         var chapters = (await db.Chapters.AsNoTracking().Where(c => ownerIds.Contains(c.SeriesId))
                 .Select(c => new { c.SeriesId, c.Number, c.Volume, c.ChapterFileId }).ToListAsync(ct))
             .ToLookup(c => c.SeriesId);
-        var hashes = files.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct().ToList();
-        var twinned = (await db.HealthFiles.AsNoTracking().Where(f => !f.Removed && f.ContentHash != null && hashes.Contains(f.ContentHash))
+        var hashes = files.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct().ToArray();
+        var twinned = (await db.HealthFiles.AsNoTracking().Where(f => !f.Removed && f.ContentHash != null && EF.Parameter(hashes).Contains(f.ContentHash))
                 .GroupBy(f => f.ContentHash!).Where(g => g.Count() > 1).Select(g => g.Key).ToListAsync(ct))
             .ToHashSet();
         var missingIds = await db.HealthFiles.AsNoTracking()

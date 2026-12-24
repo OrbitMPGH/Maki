@@ -199,7 +199,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
         var versions = await RecommendationFeedbackService.VersionsAsync(db, scope.UserId, ct);
         var multiUser = await SingleUserMode.EnabledAccountsAsync(db, ct) > 1;
-        var library = await db.Series
+        // With every folder allowed the visibility filter lets everything through, and without it the
+        // (MangaBakaId) index answers; with it SQLite reads every series row, five times per Discover page.
+        var library = await (db.Scope.AllRootFolders ? db.Series.IgnoreQueryFilters() : db.Series)
             .Where(s => s.MangaBakaId != null)
             .GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), MaxId = g.Max(s => s.Id) })
