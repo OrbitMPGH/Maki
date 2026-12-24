@@ -11,7 +11,8 @@ namespace Maki.Metadata;
 ///
 /// <para>
 /// A file is only ever read back under the exact key it was written with, and a key always carries
-/// <see cref="BuildIdentity"/>, so a new release never reads an older layout. Anything that does
+/// <see cref="BuildIdentity"/> or a number from <see cref="SnapshotFormats"/>, so a new release never
+/// reads an older layout. Anything that does
 /// not check out (wrong magic, wrong key, short, a missing trailer) reads as no snapshot, and the
 /// caller rebuilds over it. Written to a temporary name and moved into place, so a reader never
 /// sees half a file.

@@ -338,6 +338,61 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal(1L, Assert.Single(await Catalogued().GetNearTitleIdsAsync(query)).Key);
     }
 
+    /// <summary>More titles than one connection reads by itself, so the rest is shared between several.</summary>
+    [Theory]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(900)]
+    public async Task Near_title_lookup_finds_every_title_of_a_common_word_once_and_in_order(int count)
+    {
+        using (_db.BeginBatch())
+        {
+            for (var i = 1; i <= count; i++)
+            {
+                _db.AddSeries(i, i % 3 == 0 ? "Moon Rabbit Tales" : "Moon Rabbits");
+            }
+        }
+
+        _db.BuildSearchIndex();
+
+        var found = await Catalogued().GetNearTitleIdsAsync("moon rabbit");
+
+        Assert.Equal(Enumerable.Range(1, count).Where(i => i % 3 != 0).Select(i => (long)i), found.Keys);
+        Assert.All(found.Values, distance => Assert.Equal(1, distance));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(1001)]
+    public async Task A_shared_read_gives_every_part_its_own_stretch(int count)
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+
+        var parts = await Store.ReadInPartsAsync(first, count, (_, from, to) => new { from, to }, CancellationToken.None);
+
+        Assert.Equal(Math.Min(count, Math.Clamp(Environment.ProcessorCount, 1, 4)), parts.Count);
+        Assert.Equal(count, parts.Sum(p => p.to - p.from));
+        Assert.All(parts, p => Assert.True(p.to > p.from));
+        Assert.All(parts.Zip(parts.Skip(1)), pair => Assert.Equal(pair.First.to, pair.Second.from));
+    }
+
+    [Fact]
+    public async Task A_shared_read_stays_on_the_dump_it_began_on_when_another_is_installed()
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+        File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
+
+        var part = Assert.Single(await Store.ReadInPartsAsync(
+            first, 1000, (conn, from, to) => new { conn, from, to }, CancellationToken.None));
+
+        Assert.Same(first, part.conn);
+        Assert.Equal((0L, 1000L), (part.from, part.to));
+    }
+
     [Theory]
     [InlineData("what was I meant to call this mess")]
     [InlineData("mess this call to meant I was what that wouldn't go away")]
@@ -1405,6 +1460,32 @@ public class MangaBakaLocalStoreTests : IDisposable
 
         using var conn = _db.Open();
         MangaBakaDumpService.BuildSearchIndex(conn, withFranchiseTable: true);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(60_000)]
+    public async Task GetOwnedEditionIdsAsync_finds_the_same_however_soon_the_read_is_shared(int slowMs)
+    {
+        for (var id = 1; id <= 40; id++)
+        {
+            _db.AddSeries(id, $"Owned {id}", nativeTitle: $"題 {id}", totalChapters: "40");
+            _db.AddSeries(100 + id, $"Pilot {id}", nativeTitle: $"題 {id}", totalChapters: "1",
+                relationshipsV2: $$"""[{"to_series_id": {{id}}, "relation_type": "alternative"}]""");
+        }
+
+        var store = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), NullLogger<MangaBakaLocalStore>.Instance)
+        {
+            SlowEditionRead = TimeSpan.FromMilliseconds(slowMs),
+        };
+
+        // 500 and up are not in the dump.
+        var found = await store.GetOwnedEditionIdsAsync(
+            [.. Enumerable.Range(1, 40).Select(i => (long)i)], [.. Enumerable.Range(101, 40).Select(i => (long)i), 500, 501]);
+
+        Assert.Equal(Enumerable.Range(101, 40).Select(i => (long)i), found.Order());
     }
 
     [Fact]

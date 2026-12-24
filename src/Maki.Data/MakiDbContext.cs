@@ -409,6 +409,23 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
     }
 
+    /// <summary>
+    /// Builds EF's model into the shared cache without opening the database. Startup calls it on another
+    /// thread as early as it can: the migration check needs the model and then waits only for the rest.
+    /// </summary>
+    public static void BuildSharedModel()
+    {
+        using var db = ForModel();
+        _ = db.Model;
+    }
+
+    /// <summary>
+    /// EF keeps one set of services per set of options and compares them in order. AddDbContext puts the
+    /// core options before the provider, so this does too, or the app would build a second model.
+    /// </summary>
+    internal static MakiDbContext ForModel() => new(
+        new DbContextOptionsBuilder<MakiDbContext>().EnableSensitiveDataLogging(false).UseSqlite("Data Source=:memory:").Options);
+
     // Here rather than at the AddDbContext call so the design-time factory and every test that
     // builds its own SQLite options get the same connection pragmas and query cache as the app.
     // Non-SQLite providers or contexts with a custom InternalServiceProvider keep their own cache

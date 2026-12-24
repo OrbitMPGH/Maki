@@ -192,14 +192,16 @@ public record DiscoverSearchResponse(
 /// the caches are shared across users, keyed only by the viewer's content-rating ceiling (see
 /// <see cref="Ceiling"/>) since that is the one thing about the viewer the rails do depend on. The
 /// dump only changes on install, which re-warms them, so only an admin's refresh rebuilds a set, and
-/// other readers keep the previous one while it runs.
+/// other readers keep the previous one while it runs. A built set is also saved
+/// (<see cref="BrowseRailFile"/>), so a restart reads it back instead of scanning a cold dump.
 /// </summary>
 public class DiscoverService(
     MangaBakaLocalStore store,
     SemanticSearcher searcher,
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
-    ILogger<DiscoverService> logger)
+    ILogger<DiscoverService> logger,
+    BrowseRailFile? savedRails = null)
 {
     public const int RailSize = 40;
 
@@ -283,16 +285,44 @@ public class DiscoverService(
     // already the bottleneck.
     private static readonly int FeedScanConcurrency = Math.Min(Rails.Length, Environment.ProcessorCount);
 
-    private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt);
+    /// <param name="Stamp">What the rails were built from, when that held still during the build.</param>
+    private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt, BrowseRailStamp? Stamp);
 
-    private sealed class RailSet
+    private enum RailLoad
     {
+        /// <summary>The cached set while it is fresh.</summary>
+        Cached,
+
+        /// <summary>A set that a rebuild would not change, cached or saved; rebuilt otherwise.</summary>
+        Current,
+
+        /// <summary>Always a rebuild.</summary>
+        Rebuild,
+    }
+
+    private static readonly string BuildIdentity =
+        typeof(DiscoverService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+
+    private sealed class RailSet(string name)
+    {
+        public string Name => name;
         public SemaphoreSlim Build { get; } = new(1, 1);
         public ConcurrentDictionary<string, CachedRails> Entries { get; } = new(StringComparer.Ordinal);
     }
 
-    private readonly RailSet _feeds = new();
-    private readonly RailSet _genreFeeds = new();
+    private readonly RailSet _feeds = new("browse");
+    private readonly RailSet _genreFeeds = new("genres");
+
+    /// <summary>
+    /// Makes sure both sets for a ceiling are what a rebuild would return and stay fresh for another
+    /// <see cref="CacheFor"/>, scanning the dump only when it or the build has changed.
+    /// </summary>
+    public async Task WarmAsync(string? maxContentRating, CancellationToken ct = default)
+    {
+        await EnsureAvailableAsync(ct);
+        await LoadFeedsAsync(RailLoad.Current, maxContentRating, RailSize, ct);
+        await LoadGenreFeedsAsync(RailLoad.Current, maxContentRating, RailSize, ct);
+    }
 
     /// <param name="maxContentRating">
     /// The viewer's ceiling (<c>ICurrentUser.MaxContentRating</c>). Absent or unrecognised resolves
@@ -306,8 +336,14 @@ public class DiscoverService(
         bool refresh, string? maxContentRating, CancellationToken ct = default, int depth = RailSize)
     {
         await EnsureAvailableAsync(ct);
+        return await LoadFeedsAsync(refresh ? RailLoad.Rebuild : RailLoad.Cached, maxContentRating, depth, ct);
+    }
+
+    private Task<IReadOnlyList<DiscoverRail>> LoadFeedsAsync(
+        RailLoad load, string? maxContentRating, int depth, CancellationToken ct)
+    {
         var (ceiling, filters) = Ceiling(maxContentRating);
-        return await CachedAsync(_feeds, ceiling, refresh, depth, async () =>
+        return CachedAsync(_feeds, ceiling, load, depth, async () =>
         {
             var started = DateTime.UtcNow;
             // Bounded-concurrent, same as the genre set below: each rail is an independent query on
@@ -316,19 +352,10 @@ public class DiscoverService(
             using var gate = new SemaphoreSlim(FeedScanConcurrency);
             var tasks = Rails.Select(rail => Task.Run(async () =>
             {
-                var (feed, key, title) = rail;
                 await gate.WaitAsync(ct);
                 try
                 {
-                    var items = await store.GetBrowseAsync(
-                        feed, RefillRailSize, filters: filters, ct: ct);
-                    if (items.Count == 0)
-                    {
-                        return null;
-                    }
-
-                    var keepDescriptions = key == "trending" ? items.Count : 0;
-                    return new DiscoverRail(key, title, feed.ToString(), null, SlimForCache(items, keepDescriptions));
+                    return await BuildFeedAsync(rail, filters, ct);
                 }
                 finally
                 {
@@ -343,22 +370,55 @@ public class DiscoverService(
                 "Computed {Count} Discover rail(s) for ceiling {Ceiling} in {Elapsed:F1}s",
                 rails.Count, ceiling, (DateTime.UtcNow - started).TotalSeconds);
             return rails;
-        }, ct);
+        }, ct, async kept =>
+        {
+            var rails = new List<DiscoverRail>(Rails.Length);
+            foreach (var rail in Rails)
+            {
+                var current = rail.Feed == BrowseFeed.New
+                    ? await BuildFeedAsync(rail, filters, ct)
+                    : kept.FirstOrDefault(r => r.Key == rail.Key);
+                if (current is not null)
+                {
+                    rails.Add(current);
+                }
+            }
+
+            return rails;
+        });
+    }
+
+    private async Task<DiscoverRail?> BuildFeedAsync(
+        (BrowseFeed Feed, string Key, string Title) rail, RecommendationFilters filters, CancellationToken ct)
+    {
+        var items = await store.GetBrowseAsync(rail.Feed, RefillRailSize, filters: filters, ct: ct);
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        var keepDescriptions = rail.Key == "trending" ? items.Count : 0;
+        return new DiscoverRail(rail.Key, rail.Title, rail.Feed.ToString(), null, SlimForCache(items, keepDescriptions));
     }
 
     /// <summary>
     /// One rail set per ceiling, always built to <see cref="RefillRailSize"/> and cut to the depth
     /// asked for. A fresh entry is served without waiting; so is an expired one while another build
     /// of the same set is running, because a rebuild must not stall every reader of a shared page. A
-    /// refresh always waits its turn and rebuilds, or a warm-up after a dump install could keep the
-    /// old rails for another twelve hours.
+    /// refresh and a warm-up always wait their turn, and take the build they waited for only when it
+    /// read the dump that is there now, or the old rails could stay for another twelve hours after an
+    /// install.
     /// </summary>
+    /// <param name="forNewDay">
+    /// Turns rails built on another day into today's, or null when the day makes no difference to them.
+    /// </param>
     private async Task<IReadOnlyList<DiscoverRail>> CachedAsync(
-        RailSet set, string ceiling, bool refresh, int depth,
-        Func<Task<IReadOnlyList<DiscoverRail>>> build, CancellationToken ct)
+        RailSet set, string ceiling, RailLoad load, int depth,
+        Func<Task<IReadOnlyList<DiscoverRail>>> build, CancellationToken ct,
+        Func<IReadOnlyList<DiscoverRail>, Task<IReadOnlyList<DiscoverRail>>>? forNewDay = null)
     {
         set.Entries.TryGetValue(ceiling, out var hit);
-        if (hit is not null && !refresh && (Fresh(hit) || set.Build.CurrentCount == 0))
+        if (hit is not null && load == RailLoad.Cached && (Fresh(hit) || set.Build.CurrentCount == 0))
         {
             return Slice(hit.Rails, depth);
         }
@@ -366,15 +426,43 @@ public class DiscoverService(
         await set.Build.WaitAsync(ct);
         try
         {
+            var stamp = savedRails?.CurrentStamp(BuildIdentity);
             if (set.Entries.TryGetValue(ceiling, out var raced) && Fresh(raced)
-                && (!refresh || !ReferenceEquals(raced, hit)))
+                && (load == RailLoad.Cached
+                    || (!ReferenceEquals(raced, hit) && raced.Stamp?.Source == stamp?.Source)))
             {
                 return Slice(raced.Rails, depth);
             }
 
-            var rails = await build();
-            set.Entries[ceiling] = new CachedRails(rails, DateTime.UtcNow);
-            ScheduleScanCacheDrop();
+            var name = $"{set.Name}-{ceiling}";
+            CachedRails? kept = null;
+            if (load != RailLoad.Rebuild && stamp is not null)
+            {
+                kept = raced?.Stamp?.Source == stamp.Source ? raced : ReadSaved(name, stamp.Source);
+                if (kept is not null && (forNewDay is null || kept.Stamp!.Day == stamp.Day))
+                {
+                    set.Entries[ceiling] = kept with { GeneratedAt = DateTime.UtcNow };
+                    return Slice(kept.Rails, depth);
+                }
+            }
+
+            var rails = kept is null ? await build() : await forNewDay!(kept.Rails);
+            if (stamp is not null && stamp != savedRails!.CurrentStamp(BuildIdentity))
+            {
+                stamp = null;
+            }
+
+            set.Entries[ceiling] = new CachedRails(rails, DateTime.UtcNow, stamp);
+            if (kept is null)
+            {
+                ScheduleScanCacheDrop();
+            }
+
+            if (stamp is not null)
+            {
+                SaveRails(name, stamp, rails);
+            }
+
             return Slice(rails, depth);
         }
         finally
@@ -382,6 +470,30 @@ public class DiscoverService(
             set.Build.Release();
         }
     }
+
+    private CachedRails? ReadSaved(string name, string source) =>
+        savedRails!.TryRead(name, source) is var (day, rails)
+            ? new CachedRails(
+                rails.Select(r => new DiscoverRail(r.Key, r.Title, r.Feed, r.Genre, r.Items, TitleArgs: TitleArgsFor(r.Genre))).ToList(),
+                DateTime.UtcNow, new BrowseRailStamp(source, day))
+            : null;
+
+    private void SaveRails(string name, BrowseRailStamp stamp, IReadOnlyList<DiscoverRail> rails)
+    {
+        try
+        {
+            if (!savedRails!.Save(name, stamp, [.. rails.Select(r => new SavedBrowseRail(r.Key, r.Title, r.Feed, r.Genre, r.Items))]))
+            {
+                logger.LogWarning("The Discover rails carry a field the saved copy does not keep; they are rebuilt after a restart");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogInformation(ex, "Could not save the Discover rails");
+        }
+    }
+
+    private static object? TitleArgsFor(string? genre) => genre is null ? null : new { genre };
 
     private static bool Fresh(CachedRails entry) => DateTime.UtcNow - entry.GeneratedAt < CacheFor;
 
@@ -483,8 +595,14 @@ public class DiscoverService(
         bool refresh, string? maxContentRating, CancellationToken ct = default, int depth = RailSize)
     {
         await EnsureAvailableAsync(ct);
+        return await LoadGenreFeedsAsync(refresh ? RailLoad.Rebuild : RailLoad.Cached, maxContentRating, depth, ct);
+    }
+
+    private Task<IReadOnlyList<DiscoverRail>> LoadGenreFeedsAsync(
+        RailLoad load, string? maxContentRating, int depth, CancellationToken ct)
+    {
         var (ceiling, filters) = Ceiling(maxContentRating);
-        return await CachedAsync(_genreFeeds, ceiling, refresh, depth, async () =>
+        return CachedAsync(_genreFeeds, ceiling, load, depth, async () =>
         {
             var started = DateTime.UtcNow;
             var byGenre = await store.GetGenreBrowseBatchAsync(Genres, RefillRailSize, filters, ct);
@@ -497,7 +615,7 @@ public class DiscoverService(
                     rails.Add(new DiscoverRail(
                         $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
                         BrowseFeed.GenreSpotlight.ToString(), genre, SlimForCache(items, keepDescriptions),
-                        TitleArgs: new { genre }));
+                        TitleArgs: TitleArgsFor(genre)));
                 }
             }
 
