@@ -10231,6 +10231,22 @@ button.upscale-device:focus-visible {
   font-size: 0.875rem;
   color: var(--reader-ink-3);
 }
+.reader-end-gap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 46ch;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--reader-ink);
+}
+/* The dark theme's amber: this screen stays dark in every theme, where a light theme's --warn is too dim. */
+.reader-end-gap svg {
+  flex: none;
+  margin-top: 1px;
+  color: #d6a327;
+}
 .reader-end-complete {
   display: flex;
   flex-direction: column;

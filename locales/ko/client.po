@@ -30499,6 +30499,11 @@ msgstr "계속 읽는 중"
 msgid "Still shown in Discover rails"
 msgstr "탐색 목록에 여전히 표시됨"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Still stops when chapters in between aren't downloaded."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy

@@ -178,7 +178,8 @@ Use a scratch series here: reaching a chapter's last page marks it read and adds
 - [ ] **5.3** Leave mid-chapter and reopen: it resumes on the right page.
 - [ ] **5.4** With **Auto-advance to next chapter** off, finish the chapter. The end screen offers the next
       chapter, and the chapter now shows as read on the series page and in **Continue reading** on
-      Home. (With auto-next on, the reader goes straight into the next chapter instead, which is expected.)
+      Home. (With auto-next on, the reader goes straight into the next chapter instead, which is expected,
+      unless a chapter in between isn't downloaded.)
 - [ ] **5.5** Incognito toggle: reading with it on writes no progress.
 - [ ] **5.6** Phone width (375px): the reader and the series page are usable, nothing overflows
       sideways.

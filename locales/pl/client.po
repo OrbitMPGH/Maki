@@ -30678,6 +30678,11 @@ msgstr "Nadal czytane"
 msgid "Still shown in Discover rails"
 msgstr "Nadal pokazywane w panelach Odkrywania"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Still stops when chapters in between aren't downloaded."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy

@@ -34,6 +34,7 @@ const LazyNotesDropdown = retryableLazy(() =>
 const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
 import ChapterBanner from './ChapterBanner'
 import ChapterEnd from './ChapterEnd'
+import { skippedChapters } from './endScreen'
 import NotesMargin from './NotesMargin'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
@@ -269,6 +270,8 @@ export default function ReaderPage() {
   const [incognito, setIncognito] = useState(false)
   const [atEnd, setAtEnd] = useState(false)
   const [endChapter, setEndChapter] = useState<number | null>(null)
+  /** The end screen came up from the toolbar's next chapter button, maybe mid-chapter, so leaving it finishes nothing by itself. */
+  const [endEarly, setEndEarly] = useState(false)
   // The chapter this visit ran off the end of. Sticky, so "Stay here" and paging back cannot take
   // the completion back out of a write that has not gone out yet.
   const [finishedFor, setFinishedFor] = useState<number | null>(null)
@@ -1013,17 +1016,50 @@ export default function ReaderPage() {
   const reachEnd = useCallback(() => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
+    setEndEarly(false)
     if (manifest) setEndChapter(manifest.chapterId)
     if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking, holdingProgress])
 
+  // Chapters missing between this one and the next on disk. Running off the last page then stops at
+  // the end screen even with auto-advance on, or the reader lands two chapters on without noticing.
+  const skipsAhead = skippedChapters(manifest?.number, manifest?.nextChapterNumber) !== null
+  const advances = prefs.autoNextChapter && !skipsAhead
+
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [])
+
+  // Skipping ahead is not finishing: only leaving from the last page counts as read.
+  const leavesFinished = recordedTo >= pageCount - 1 && !holdCompletion
+
+  const openFromEnd = useCallback(
+    (target: number | null) => void goToChapter(target, !endEarly || leavesFinished),
+    [goToChapter, endEarly, leavesFinished],
+  )
+
+  /** The toolbar's next chapter button: the end screen first when it would skip chapters, from any page. */
+  const toolbarNextChapter = () => {
+    if (atEnd) {
+      if (!settling()) openFromEnd(endNextId)
+      return
+    }
+    if (!skipsAhead) {
+      void goToChapter(manifest?.nextChapterId ?? null, leavesFinished)
+      return
+    }
+    lastTransitionRef.current = Date.now()
+    // "Stay here" remounts the pages, which land on the last seek.
+    holdPlace()
+    setChrome(false)
+    setEndEarly(true)
+    setEndChapter(chapterId)
+    setAtEnd(true)
+  }
 
   const next = useCallback(() => {
     // On the end screen the forward key is the "second press" it asks for.
     if (atEnd) {
       if (settling()) return
-      if (endNextId != null) void goToChapter(endNextId, true)
+      openFromEnd(endNextId)
       return
     }
     if (splitting && half === 0 && wide[page]) {
@@ -1040,18 +1076,19 @@ export default function ReaderPage() {
       return
     }
     // Auto-advance means what it says: the page turn off the last page lands in the next chapter.
-    // With it off, an interstitial instead: the chapter ends where you asked it to, and the jump
-    // is a deliberate second press.
+    // With it off, or with chapters missing in between, an interstitial instead: the chapter ends
+    // where you asked it to, and the jump is a deliberate second press.
     if (settling()) return
-    if (prefs.autoNextChapter) void goToChapter(manifest.nextChapterId, true)
+    if (advances) void goToChapter(manifest.nextChapterId, true)
     else reachEnd()
   }, [
     atEnd,
     endNextId,
+    openFromEnd,
     spreads,
     spreadIndex,
     manifest,
-    prefs.autoNextChapter,
+    advances,
     goToChapter,
     seekToPage,
     reachEnd,
@@ -1066,13 +1103,13 @@ export default function ReaderPage() {
    *  the strip only ever has one more chapter to reach for. */
   const continuousPastEnd = useCallback(() => {
     if (settling()) return false
-    if (manifest?.nextChapterId == null || !prefs.autoNextChapter) {
+    if (manifest?.nextChapterId == null || !advances) {
       reachEnd()
       return false
     }
     void goToChapter(manifest.nextChapterId, true)
     return true
-  }, [manifest, prefs.autoNextChapter, goToChapter, reachEnd, settling])
+  }, [manifest, advances, goToChapter, reachEnd, settling])
 
   const previous = useCallback(() => {
     if (atEnd) {
@@ -1706,10 +1743,7 @@ export default function ReaderPage() {
         pageLabel={pageNumber}
         onSeek={seekToPage}
         onPrevChapter={() => void goToChapter(manifest.previousChapterId, false)}
-        // Skipping ahead is not finishing: only leaving from the last page counts as read.
-        onNextChapter={() =>
-          void goToChapter(manifest.nextChapterId, recordedTo >= manifest.pageCount - 1 && !holdCompletion)
-        }
+        onNextChapter={toolbarNextChapter}
         prefs={view}
         onPrefs={edit}
         autoLayout={autoVertical}
@@ -1848,7 +1882,7 @@ export default function ReaderPage() {
           readingCounted={readingCounted}
           rtl={prefs.direction === 'rtl'}
           leaving={!atEnd}
-          onNext={(nextId) => void goToChapter(nextId, true)}
+          onNext={openFromEnd}
           onStay={() => setAtEnd(false)}
           onOpenNotes={() => setNotesOpen(true)}
           ratingPrompt={

@@ -25364,6 +25364,11 @@ msgstr "Still going"
 msgid "Still shown in Discover rails"
 msgstr "Still shown in Discover rails"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Still stops when chapters in between aren't downloaded."
+msgstr "Still stops when chapters in between aren't downloaded."
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Stop"

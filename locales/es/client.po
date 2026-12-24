@@ -30681,6 +30681,11 @@ msgstr "En curso"
 msgid "Still shown in Discover rails"
 msgstr "Sigue apareciendo en las filas de Descubrir"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Still stops when chapters in between aren't downloaded."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
