@@ -224,6 +224,12 @@ public sealed class RecommendationServiceProfileProbe
     private static async Task RunCaseAsync(string root, string run, string dumpDir, string name,
         Dictionary<string, string> options, List<Profile> profiles, string fold, int foldIndex, int foldCount)
     {
+        if (options.ContainsKey("easeweight"))
+        {
+            throw new InvalidOperationException(
+                "Whole-shelf pages take the EASE weight from EmbeddingMath.Weights.PersonalShelf; use ease=false or easetable.");
+        }
+
         await DeleteDatabaseAsync(run);
         var table = options.TryGetValue("easetable", out var tableName)
             ? Path.Combine(root, "cfg", "ease", $"{tableName}.db")
@@ -258,8 +264,6 @@ public sealed class RecommendationServiceProfileProbe
                     CommonWeight = Num(options, "commonweight", reco.CommonWeight),
                     FameCapRatio = Num(options, "famecap", reco.FameCapRatio),
                 });
-                var ease = Maki.Metadata.Ease.EaseTuning.Default;
-                services.AddSingleton(ease with { Weight = Num(options, "easeweight", ease.Weight) });
                 services.AddSingleton(Maki.Core.Recommendations.TasteTuning.Default with
                 {
                     UnreadSeedScale = Num(options, "unreadscale", 1),

@@ -55,9 +55,17 @@ class Scoring(unittest.TestCase):
         self.assertAlmostEqual(got["start"], 1.0)
         self.assertEqual(got["shown"], [10, 11, 12, 2005, 2006, 2007])
 
-    def test_the_second_interest_is_not_graded_on_what_the_first_found(self):
-        got = sr.score("side", rows((1, [10], [10, 11, 12], {}), (1, [10, 2005], [10, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
-        self.assertAlmostEqual(got["start"], 1.0)
+    def test_showing_fewer_starts_never_scores_higher(self):
+        """The second interest can only match start 11. Showing both starts must beat showing 11 alone."""
+        fill = list(range(3000, 3018))
+        def start(first, second):
+            return sr.score("side", rows((1, [10, 11], first, {}), (1, [11], second, {})), "a", {1: []}, CAT)[1]["start"]
+        both = start([10, *fill], [2000, *range(2001, 2019), 11])
+        self.assertGreater(both, start([11, *fill], [2000, *range(2001, 2019), 11]))
+
+    def test_a_start_is_credited_once_and_stays_a_target(self):
+        got = sr.score("side", rows((1, [10], [10, 11, 12], {}), (1, [10], [10, 2005, 2006, 2007], {})), "a", {1: []}, CAT)[1]
+        self.assertAlmostEqual(got["start"], 0.5)
 
     def test_recent_is_also_graded_without_the_first_recommended_page(self):
         got = sr.score("recent", rows((1, [7, 2000], [7, 2000], {"lead": []})), "a", {1: [7]}, CAT)[1]
@@ -92,6 +100,15 @@ class Scoring(unittest.TestCase):
         self.assertEqual(both.pages["a"], [[8]])
 
 
+class CutShelves(unittest.TestCase):
+    def test_uncapped_leaves_out_cut_shelves_and_refuses_a_cohort_of_full_ones(self):
+        def shelves(*sizes):
+            return SimpleNamespace(requests=[{"user": u, "seeds": list(range(n))} for u, n in enumerate(sizes)])
+        self.assertEqual(sr.uncut(shelves(299, 300)), {0})
+        with self.assertRaises(sr.et.GradeError):
+            sr.uncut(shelves(299, 301))
+
+
 class Pairing(unittest.TestCase):
     def arms(self, gain):
         import numpy as np
@@ -118,6 +135,35 @@ class Pairing(unittest.TestCase):
         for arm in (base, cand):
             arm[0][0]["start"] = arm[1][0]["start"] = math.nan
         self.assertEqual(sr.Comparison(base, cand, reps=500).metric("start")["readers"], 599)
+
+
+class Judge(unittest.TestCase):
+    class Fixed:
+        """A comparison where every line reads the same: a small mean with a wide interval."""
+
+        def __init__(self, point):
+            self.point = point
+
+        def metric(self, name):
+            point = self.point if name in ("rare", "start10") else 0.0
+            return {"point": point, "ci95": [point - 0.005, point + 0.004], "cohorts": [point, point]}
+
+        def overlap(self):
+            return {"point": 0.0, "ci95": [0.0, 0.0], "cohorts": [0.0, 0.0]}
+
+    def passed(self, row, split, point):
+        gates, _ = sr.judge(row, split, self.Fixed(point), self.Fixed(point))
+        return {g["name"]: g["passed"] for g in gates}
+
+    def test_side_interests_reads_the_rare_line_by_its_mean_on_tuning_readers_only(self):
+        self.assertTrue(self.passed("side", "dev", 0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("side", "dev", -0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("side", "confirm", 0.001)["start, outside top 1k"])
+        self.assertFalse(self.passed("recent", "dev", 0.001)["start, outside top 1k"])
+
+    def test_only_side_interests_is_held_to_its_first_ten(self):
+        self.assertFalse(self.passed("side", "confirm", -0.001)["start, first ten"])
+        self.assertNotIn("start, first ten", self.passed("recent", "dev", 0.001))
 
 
 class Inputs(unittest.TestCase):

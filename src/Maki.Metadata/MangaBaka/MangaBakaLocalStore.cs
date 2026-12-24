@@ -1106,6 +1106,18 @@ public class MangaBakaLocalStore(
 
         var rows = new Dictionary<long, (string? Type, string Native, double? Chapters, string? RawRels)>();
         using var conn = Open();
+        // Everything below needs an alternative relation between an owned title and a candidate. Asking the
+        // small table first leaves a few rows to read instead of a thousand, 6 KB each and far apart.
+        if (FranchiseGraph.AlternativesBetween(conn, owned, candidates.Except(owned).ToHashSet()) is { } related)
+        {
+            if (related.To.Count == 0)
+            {
+                return found;
+            }
+
+            (owned, candidates) = (related.From, related.To);
+        }
+
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             "SELECT id, type, native_title, total_chapters, relationships_v2 FROM series " +

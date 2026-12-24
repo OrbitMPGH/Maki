@@ -52,14 +52,14 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
+import { cropRegion, peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
 import { useReaderBack } from './useReaderBack'
-import { useReaderGround } from './useEdgeBackground'
+import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
@@ -113,6 +113,7 @@ const CHROME_HIDE_MS = 4000
 const WIDTH_SAMPLES = 3
 const NO_PAGES: ReadonlySet<number> = new Set()
 const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
+const NO_STRIP_RANGE: { pages: number[]; beyond: number } = { pages: [], beyond: 0 }
 // A page turn this soon after moving to another chapter or the end screen is the tail of a double tap,
 // a fling or a held key, and must not carry on through the next chapter boundary.
 const CHAPTER_SETTLE_MS = 800
@@ -438,7 +439,11 @@ export default function ReaderPage() {
     () => (preloadPages.length === 0 ? [] : [...spreads.slice(Math.max(0, spreadIndex - 2), spreadIndex).flat(), ...preloadPages]),
     [preloadPages, spreads, spreadIndex],
   )
-  usePreload(urls, heldPages, measure)
+  usePreload(urls, heldPages, measure, (index, image) => {
+    if (prefs.cropBorders) cropRegion(image)
+    // A page on screen reports itself: read here, the ground would not know to take its colour.
+    if (prefs.background === BACKGROUNDS.auto && (index < page || index > shownTo)) edgeOf(urls[index], image)
+  })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
   const enhance = enhanceFor(prefs, manifest?.tier)
@@ -471,11 +476,13 @@ export default function ReaderPage() {
     ? serverModelFor(enhance, enhanceMethod, current.enhanceServer, offline || manifestServedOffline(chapterId))
     : null
   // The strip sizes its own range from the pages' pixels, so the server follows it there.
-  const [stripRange, setStripRange] = useState<{ pages: number[]; beyond: number }>({ pages: [], beyond: 0 })
+  const [measuredRange, setMeasuredRange] = useState({ chapterId, ...NO_STRIP_RANGE })
   const onEnhanceRange = useCallback(
-    (_pages: number[], beyond: number, server: number[]) => setStripRange({ pages: server, beyond }),
-    [],
+    (_pages: number[], beyond: number, server: number[]) => setMeasuredRange({ chapterId, pages: server, beyond }),
+    [chapterId],
   )
+  // The last chapter's range stays until this one's strip has measured itself.
+  const stripRange = measuredRange.chapterId === chapterId ? measuredRange : NO_STRIP_RANGE
   const enhanceWindow = useMemo(() => {
     if (!serverModel) return []
     if (mode !== 'vertical') return preloadPages.length > 0 ? preloadPages : (spreads[spreadIndex] ?? [])

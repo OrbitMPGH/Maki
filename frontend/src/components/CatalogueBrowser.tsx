@@ -131,7 +131,7 @@ export function CatalogueBrowser({
   const sortOptions = useBrowseSortOptions()
 
   const [query, setQuery] = usePageState(memory('query'), seededQuery ?? '')
-  const [debounced] = useDebouncedValue(query, 400)
+  const [debounced, , { flush: searchNow }] = useDebouncedValue(query, 400)
   const [mode, setMode] = useState<SearchMode>(() =>
     readStored(`${scope}-search-mode`, SEARCH_MODES, 'smart'),
   )
@@ -318,6 +318,10 @@ export function CatalogueBrowser({
               aria-label={t`Search the catalogue`}
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                // Enter while an input method is composing picks a candidate (Safari reports keyCode 229).
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) searchNow()
+              }}
               placeholder={placeholder ?? t`Search by title, description, or author:"Junji Ito"`}
               onClear={() => setQuery('')}
               size="md"

@@ -837,4 +837,39 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal(0, _scans);
         Assert.Empty(_gpuRuntime.InstallRequests);
     }
+
+    [Fact]
+    public async Task Dual_variant_pro_requires_both_bw_and_colour_on_gpu_and_settings_save_probes_both()
+    {
+        Listed();
+        var pro = _catalog.Get(UpscaleModelId.Maki2xPro);
+        var bw = pro.ForPage(grey: true);
+        var colour = pro.ForPage(grey: false);
+        var options = Options("gpu:discrete") with { Models = [UpscaleModelId.Maki2x, UpscaleModelId.Maki2xPro] };
+        var (engines, gpu) = New();
+
+        // Only B&W passing is not enough for RunsOnGpu or Status to report GPU.
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(Key, bw.RuntimeKey), new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: Model));
+        var (bwW, bwH) = UpscaleGpu.Shape(bw, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        _state.SetGpuShape(Identity, UpscaleGpu.ShapeKey(Key, bw.RuntimeKey, bwW, bwH), new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: Model));
+
+        Assert.False(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
+
+        // Saving settings on a GPU with Maki 2x Pro enabled probes and verifies the missing colour variant (296x296) too.
+        engines.SettingsSaved(options, [pro]);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Contains(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind && r.Model == colour.RuntimeKey);
+        Assert.Contains(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind && r.Model == colour.RuntimeKey
+            && (r.Shapes?.Any(s => s[0] == 296 && s[1] == 296) == true || (r.ContextWidth == 296 && r.ContextHeight == 296)));
+        Assert.True(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
+
+        // If the colour variant later fails, both RunsOnGpu and Status drop back off the GPU.
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(Key, colour.RuntimeKey),
+            new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.WrongOutput, Model: Model));
+        Assert.False(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
+    }
 }

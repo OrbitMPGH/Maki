@@ -78,6 +78,7 @@ public static class ArchiveHealthAnalyzer
     public const long MaxInFlightBytes = 24L * 1024 * 1024;
     internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
     private const int StreamingChunkBytes = 64 * 1024;
+
     public const long MaxExpandedBytes = 4L * 1024 * 1024 * 1024;
     public const long MaxPixels = 40_000_000;
 
@@ -147,6 +148,8 @@ public static class ArchiveHealthAnalyzer
             string? stopped = null;
             long expanded = 0;
 
+            var read = new ReadRange(PageCache.ReadWindowBytes);
+
             var largestPooledEntry = archive.Entries
                 .Where(e => CbzReader.IsImage(e.FullName) && !ShouldStreamLargeEntry(e))
                 .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
@@ -166,6 +169,14 @@ public static class ArchiveHealthAnalyzer
                 foreach (var entry in archive.Entries)
                 {
                     token.ThrowIfCancellationRequested();
+                    // With a fallback waiting, a page has to be read again for its header after the fan-out.
+                    // A worker may still be about to add one: that page then comes from the disk again, which
+                    // costs less than keeping every large page until its header was looked at.
+                    if (read.Next(file.Position, entry.CompressedLength, headerFallbacks.IsEmpty) is { } done)
+                    {
+                        PageCache.Drop(file, done.Offset, done.Length);
+                    }
+
                     if (entry.Length > MaxEntryBytes)
                     {
                         stopped = "health.finding.entryTooLarge";

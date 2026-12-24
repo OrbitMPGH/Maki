@@ -24,7 +24,7 @@ public sealed class RankerModelTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch { }
     }
 
-    private static byte[] BuildPayload(
+    internal static byte[] BuildPayload(
         float linearBias,
         float outputScale,
         float outputIntercept,
@@ -158,7 +158,8 @@ public sealed class RankerModelTests : IDisposable
 
     /// <summary>Seed 1, candidate 2 (same space as the seed) and 3 (another space). The blend ranks 2
     /// first; <see cref="InvertingPayload"/> ranks 3 first, so the top pick shows which one ran.</summary>
-    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses, bool cold = false, bool crowd = false)
+    private SemanticRecommender CreateRecommender(string sub, RankerModel? ranker, RankerCache? rankerCache, string easeStatuses, bool cold = false, bool crowd = false,
+        string factors = "none", bool rankerWithFactors = false)
     {
         var dir = Path.Combine(_dir, sub);
         Directory.CreateDirectory(dir);
@@ -246,6 +247,10 @@ public sealed class RankerModelTests : IDisposable
                 """;
             cmd.Parameters.AddWithValue("$st", easeStatuses);
             cmd.ExecuteNonQuery();
+            if (factors != "none")
+            {
+                WriteFactors(easeConn, factors);
+            }
         }
 
         if (crowd)
@@ -275,7 +280,7 @@ public sealed class RankerModelTests : IDisposable
         var recoGraph = new RecoGraphCache(new RecoGraphOptions(Path.Combine(dir, "missing-reco.db"), dir), NullLogger<RecoGraphCache>.Instance);
         var coRead = new CoReadCache(new CoReadOptions(Path.Combine(dir, "missing-coread.db"), dir), NullLogger<CoReadCache>.Instance);
         var easeCache = new EaseCache(new EaseOptions(easePath), NullLogger<EaseCache>.Instance);
-        var tuning = RecommenderTuning.Default with { CosineFloor = -1.0, CommonWeight = 0, Lanes = 0, ColdCandidates = cold };
+        var tuning = RecommenderTuning.Default with { CosineFloor = -1.0, CommonWeight = 0, Lanes = 0, ColdCandidates = cold, RankerWithFactors = rankerWithFactors };
 
         var recommender = new SemanticRecommender(
             embOptions, dumpOptions, store, cache, recoGraph, RecoGraphTuning.Default, coRead, CoReadTuning.Default,
@@ -286,7 +291,94 @@ public sealed class RankerModelTests : IDisposable
         return recommender;
     }
 
-    private static byte[] InvertingPayload() => BuildPayload(
+    /// <summary>
+    /// A factor table for the three titles, all of them on the seed's side. "damaged" has a gain of 0,
+    /// "uncovered" leaves the seed out of both tables.
+    /// </summary>
+    private static void WriteFactors(SqliteConnection conn, string kind)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL);
+            INSERT INTO meta VALUES ('factorDims', '2'), ('factorUnobserved', '0.1'), ('factorRidge', '0.003'),
+                                    ('factorTrainItems', '3'), ('factorSeedScale', '1');
+            INSERT INTO factor VALUES (1, {(kind == "damaged" ? 0 : 1)}, x'003C003C'), (2, 1, x'003C003C'), (3, 1, x'00380038');
+            {(kind == "uncovered" ? "UPDATE factor SET item_id = 901 WHERE item_id = 1; UPDATE weight SET seed_id = 901;" : "")}
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private RankerCache InstalledRanker(string name)
+    {
+        var path = WriteDb(name, InvertingPayload());
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "CREATE TABLE share (series_id INTEGER PRIMARY KEY, share REAL NOT NULL); INSERT INTO share VALUES (999, 0.5);";
+        cmd.ExecuteNonQuery();
+        return new RankerCache(new RankerOptions(path), NullLogger<RankerCache>.Instance);
+    }
+
+    /// <summary>Title 3 first means the ranker ordered the page, title 2 that the blend did.</summary>
+    [Theory]
+    [InlineData("none", true, 3)]
+    [InlineData("damaged", true, 3)]
+    [InlineData("uncovered", true, 3)]
+    [InlineData("factors", true, 2)]
+    [InlineData("factors", false, 2)]
+    [InlineData("none", false, 2)]
+    public async Task The_blend_replaces_the_installed_ranker_only_where_the_factors_took_part(string factors, bool useRanker, long first)
+    {
+        var installed = InstalledRanker($"installed-{factors}-{useRanker}.db");
+        var recommender = CreateRecommender($"gate-{factors}-{useRanker}", null, installed, "COMPLETED,CURRENT", factors: factors);
+
+        async Task<long> Top() => (await recommender.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, weights: EmbeddingMath.Weights.PersonalShelf, coGraph: false, coRead: false,
+            taste: true, ease: true, feel: true, useRanker: useRanker)).Picks[0].SeriesId;
+
+        Assert.Equal(first, await Top());
+        Assert.Equal(first == 3, installed.IsLoaded);
+        Assert.Equal(first == 3 ? 1 : 0, recommender.RankedRequests);
+
+        // Loaded by something else, such as the status page: a request that asked and did not need it lets go.
+        Assert.NotNull(await installed.GetAsync());
+        Assert.Equal(first, await Top());
+        Assert.Equal(first == 3 || !useRanker, installed.IsLoaded);
+    }
+
+    [Fact]
+    public async Task A_ranker_allowed_on_factors_still_runs()
+    {
+        var recommender = CreateRecommender(
+            "allowed", RankerModel.LoadFromBytes(InvertingPayload()), null, "COMPLETED,CURRENT", factors: "factors", rankerWithFactors: true);
+
+        var pool = await recommender.GetSimilarPoolAsync(
+            [1L], [], limit: 2, depth: 2, coGraph: false, coRead: false, taste: true, ease: true, feel: true, useRanker: true);
+
+        Assert.Equal(3L, pool.Picks[0].SeriesId);
+        Assert.Equal(1, recommender.RankedRequests);
+    }
+
+    /// <summary>The table knows one seed. At a quarter of the shelf its factors take part and the blend orders the page.</summary>
+    [Theory]
+    [InlineData(1_000, 3)]
+    [InlineData(5, 3)]
+    [InlineData(4, 2)]
+    public async Task The_installed_ranker_keeps_a_shelf_the_table_knows_too_little_of(int shelf, long first)
+    {
+        var recommender = CreateRecommender(
+            $"known-{shelf}", null, InstalledRanker($"known-{shelf}.db"), "COMPLETED,CURRENT", factors: "factors");
+        long[] seeds = [1, .. Enumerable.Range(5_000, shelf - 1).Select(i => (long)i)];
+
+        var pool = await recommender.GetSimilarPoolAsync(
+            seeds, [], limit: 2, depth: 2, weights: EmbeddingMath.Weights.PersonalShelf, coGraph: false, coRead: false,
+            taste: true, ease: true, feel: true, useRanker: true);
+
+        Assert.Equal(first, pool.Picks[0].SeriesId);
+        Assert.Equal(first == 3 ? 1 : 0, recommender.RankedRequests);
+    }
+
+    internal static byte[] InvertingPayload() => BuildPayload(
         linearBias: 0f, outputScale: 1f, outputIntercept: 0f,
         linearTerms: [(RankerFeatureSchema.Semantic, -10f)], trees: []);
 

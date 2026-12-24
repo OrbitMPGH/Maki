@@ -2257,9 +2257,8 @@ msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files
 msgstr "{gone, plural, other {已将 # 个文件移入回收站}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
-msgstr "{gpuName} 的速度足以运行 Real-ESRGAN，这是画质最高的模型。如果页面退回到 CPU 处理，Maki 2x 更快，因此保持勾选。"
+msgid "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -4104,6 +4103,10 @@ msgstr "读到 {stop}"
 #, fuzzy
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {你通常会在系列前段停下，大约读到 {stopPointPct}。} midway {你通常会在系列中途停下，大约读到 {stopPointPct}。} late {你通常会在系列后段停下，大约读到 {stopPointPct}。} other {}}"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -16694,6 +16697,10 @@ msgstr "保留每位读者最后阅读的章节"
 msgid "Keep editing"
 msgstr "继续编辑"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Keep every chapter"
+msgstr ""
+
 #: src/components/settings/RootFolderMinFreeInput.tsx
 msgid "Keep free"
 msgstr ""
@@ -17321,6 +17328,10 @@ msgstr "不改动抓取的章节"
 #, fuzzy
 msgid "Leave the reader"
 msgstr "离开阅读器"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
+msgstr ""
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -18090,19 +18101,27 @@ msgid "Maki 2x"
 msgstr "Maki 2x"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
-msgstr "Maki 2x 最适合 CPU。Real-ESRGAN 效果更好，但耗时约为三倍。"
+msgid "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#, fuzzy
-msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
-msgstr "Maki 2x 最适合集成显卡。Real-ESRGAN 效果更好，但速度更慢。"
+msgid "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Maki 2x on the sample page."
 msgstr "示例页面上的 Maki 2x。"
+
+#: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/registry.ts
+msgid "Maki 2x Pro"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18304,6 +18323,10 @@ msgstr "MAKI_UPSCALE_ENGINE 设为 onnxruntime，页面不会使用 GPU。"
 #, fuzzy
 msgid "MAKI_UPSCALE_GPU is set to 0."
 msgstr "MAKI_UPSCALE_GPU 设为 0。"
+
+#: src/pages/reader/enhanceMethods.ts
+msgid "Maki's highest quality model; separate weights for greyscale and colour"
+msgstr ""
 
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
@@ -30571,6 +30594,16 @@ msgstr "剧情与画风"
 #. Glossary: what the manga term "Denpa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Stray chapter limit"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
 msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx

@@ -85,6 +85,119 @@ public class ChapterReconcilerTests
         Assert.False(decisions[7].Fold);
     }
 
+    private static PageEvidence Evidence(int from, int count) =>
+        new(Random64(from, count), Random64(1000 + from * 10, count * 10));
+
+    private static ulong[] Random64(int from, int count) => [.. Enumerable.Range(from, count).Select(seed =>
+    {
+        var random = new Random(seed);
+        ulong hash;
+        do
+        {
+            hash = (ulong)random.NextInt64();
+        }
+        while (System.Numerics.BitOperations.PopCount(hash) is < 24 or > 40);
+
+        return hash;
+    })];
+
+    private static FloorDecision CheckedSplit(
+        Dictionary<(string, decimal), PageEvidence?> evidence, params ReconcileListing[] listings)
+    {
+        var decision = ChapterReconciler.Decide([.. listings, Listing("last", C(9))])[6];
+        ChapterReconciler.CheckPages(decision, (mapping, number) => evidence.GetValueOrDefault((mapping, number)));
+        return decision;
+    }
+
+    [Fact]
+    public void AnAgreedSplitJoinsWhenItsPartsShareNoPages()
+    {
+        var d = CheckedSplit(
+            new() { [("a", 6.1m)] = Evidence(0, 15), [("a", 6.2m)] = Evidence(20, 16) },
+            Listing("a", C(6.1m), C(6.2m)));
+
+        Assert.Equal((FoldState.AgreedSplit, true, "partsSeparate"), (d.State, d.Fold, d.Reason));
+        Assert.Equal("parts", Assert.Single(d.PageChecks).Method);
+    }
+
+    [Fact]
+    public void OneChapterFromTwoGroupsIsNotJoined()
+    {
+        // The second group's copy has a credits page more and the rest the same.
+        var twice = new Dictionary<(string, decimal), PageEvidence?> { [("a", 6.1m)] = Evidence(0, 15), [("a", 6.2m)] = Evidence(0, 16) };
+        var d = CheckedSplit(twice, Listing("a", C(6.1m), C(6.2m)));
+
+        Assert.Equal((FoldState.Keep, false, "partsOverlap"), (d.State, d.Fold, d.Reason));
+
+        // One source listing it so holds the floor for a source with real halves: they share the rows.
+        twice[("b", 6.1m)] = Evidence(40, 15);
+        twice[("b", 6.2m)] = Evidence(60, 15);
+        Assert.Equal("partsOverlap", CheckedSplit(twice, Listing("b", C(6.1m), C(6.2m)), Listing("a", C(6.1m), C(6.2m))).Reason);
+    }
+
+    [Fact]
+    public void AnAgreedSplitWaitsForEverySourcesPages()
+    {
+        var evidence = new Dictionary<(string, decimal), PageEvidence?>
+        {
+            [("a", 6.1m)] = Evidence(0, 15), [("a", 6.2m)] = Evidence(20, 16),
+            [("b", 6.1m)] = Evidence(40, 15), [("b", 6.2m)] = Evidence(60, 15) with { Strip = null },
+        };
+        var d = CheckedSplit(evidence, Listing("a", C(6.1m), C(6.2m)), Listing("b", C(6.1m), C(6.2m)));
+
+        Assert.Equal((FoldState.Pending, false, "needsPageCheck"), (d.State, d.Fold, d.Reason));
+        Assert.Equal([("b", 6.2m)], d.MissingPages);
+    }
+
+    [Fact]
+    public void AShortEndingJoinsTooButAFewPagesOfExtrasDoNot()
+    {
+        var evidence = new Dictionary<(string, decimal), PageEvidence?>
+        {
+            [("a", 6.1m)] = Evidence(0, 20), [("a", 6.2m)] = Evidence(30, 20), [("a", 6.3m)] = Evidence(60, 9),
+        };
+
+        var ending = CheckedSplit(evidence, Listing("a", C(6.1m, 20), C(6.2m, 20), C(6.3m, 9)));
+        Assert.True(ending.Fold);
+        Assert.Equal([6.1m, 6.2m, 6.3m], ending.Parts["a"]);
+
+        var credits = CheckedSplit(evidence, Listing("a", C(6.1m, 20), C(6.2m, 20), C(6.3m, 3)));
+        Assert.True(credits.Fold);
+        Assert.Equal([6.1m, 6.2m], credits.Parts["a"]);
+    }
+
+    [Fact]
+    public void ASourceListingOnePartHoldsTheFloorBeforeAnythingIsFetched()
+    {
+        var d = CheckedSplit([], Listing("a", C(6.1m), C(6.2m)), Listing("b", C(6.1m)));
+
+        Assert.Equal((FoldState.Keep, "partsDisagree"), (d.State, d.Reason));
+        Assert.Empty(d.MissingPages);
+    }
+
+    [Fact]
+    public void PartOneUnderTheWholeNumberIsNeverJoinedNorFetched()
+    {
+        var d = CheckedSplit([], new ReconcileListing("a", [new(6, "Rain (1)", null), new(6.2m, "Rain (2)", null)]));
+
+        Assert.Equal((FoldState.Keep, false, "partOneIsTheWholeNumber"), (d.State, d.Fold, d.Reason));
+        Assert.Empty(d.MissingPages);
+    }
+
+    [Fact]
+    public void PartsThatSayTooLittleOrDifferBySourceStayApart()
+    {
+        var evidence = new Dictionary<(string, decimal), PageEvidence?>
+        {
+            [("a", 6.1m)] = Evidence(0, 2), [("a", 6.2m)] = Evidence(20, 16),
+        };
+        Assert.Equal("partsUnsure", CheckedSplit(evidence, Listing("a", C(6.1m), C(6.2m))).Reason);
+        evidence[("a", 6.1m)] = Evidence(0, 15) with { Strip = [] };
+        Assert.Equal("partsUnsure", CheckedSplit(evidence, Listing("a", C(6.1m), C(6.2m))).Reason);
+        Assert.Equal("partsDisagree", CheckedSplit(
+            evidence, Listing("a", C(6.1m), C(6.2m)), Listing("b", C(6.1m), C(6.2m), C(6.3m))).Reason);
+    }
+
     [Fact]
     public void AWholeWithoutPageCountsWaits()
     {

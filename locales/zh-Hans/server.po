@@ -3586,6 +3586,11 @@ msgstr "下载超时时间必须为 0（无限制），或介于 {min} 和 {max}
 msgid "error.settings.bulkHoldRange"
 msgstr "批量保留数必须介于 0（关闭）和 {max} 章之间"
 
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr ""
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
 #: src/Maki.Api/Controllers/SettingsController.cs

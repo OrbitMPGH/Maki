@@ -45,6 +45,9 @@ internal sealed record RankedCandidates(
 /// changes the order and membership of the pool, not the filters — which is why it is part of the
 /// cache key rather than something the pager can apply per page.
 /// </param>
+/// <param name="Row">
+/// Which row the seeds belong to, so its expanded view ranks as the row did. Means nothing without seeds.
+/// </param>
 public record RecommendationRequest(
     IReadOnlyList<long>? SeedIds = null,
     RecommendationFilters? Filters = null,
@@ -53,7 +56,21 @@ public record RecommendationRequest(
     int Page = 0,
     double Diversity = 0,
     string? PoolVersion = null,
-    int? Cursor = null);
+    int? Cursor = null,
+    SeedSource Row = SeedSource.Chosen);
+
+/// <summary>Where a request's seeds come from, which decides how much the reader table counts.</summary>
+public enum SeedSource
+{
+    /// <summary>The reader picked them and expects titles like them.</summary>
+    Chosen,
+
+    /// <summary>The app took them from recent reading: Recent activity and the weekly focus.</summary>
+    Recent,
+
+    /// <summary>A minority taste on the shelf (<see cref="SideInterestRailService"/>).</summary>
+    SideInterest,
+}
 
 /// <summary>
 /// Library-based recommendations from the local MangaBaka dump: direct relations
@@ -87,7 +104,7 @@ public class RecommendationService(
     /// <summary>The page ceiling; the pool is up to <see cref="PoolSize"/> rows, so no real pager gets near it.</summary>
     internal const int MaxPage = 1000;
 
-    /// <summary>Clamps the dials, seed count, page and cursor of a request bound from a POST body.</summary>
+    /// <summary>Clamps the dials, seed count, page, cursor and row of a request bound from a POST body.</summary>
     internal static RecommendationRequest Normalize(RecommendationRequest request) => request with
     {
         SeedIds = request.SeedIds?.Distinct().Take(MaxSeeds).ToList(),
@@ -95,6 +112,7 @@ public class RecommendationService(
         Diversity = Math.Clamp(double.IsFinite(request.Diversity) ? request.Diversity : 0, 0, 1),
         Page = Math.Clamp(request.Page, 0, MaxPage),
         Cursor = request.Cursor is int cursor ? Math.Clamp(cursor, 0, PoolSize) : null,
+        Row = Enum.IsDefined(request.Row) ? request.Row : SeedSource.Chosen,
     };
 
     internal const int PoolSize = 1000;
@@ -340,6 +358,8 @@ public class RecommendationService(
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
         // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
         var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
+        // In the key because an unseeded rail and a rail that names the whole shelf otherwise look alike.
+        var weightsKey = request.SeedIds is { Count: > 0 } ? $"{request.Row}" : "Shelf";
         var effectivePoolSize = poolSizeOverride is int overrideSize
             ? Math.Clamp(overrideSize, PageSize, PoolSize)
             : PoolSize;
@@ -348,7 +368,8 @@ public class RecommendationService(
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
                       $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|r:{rankerKey}|ix:{indexGeneration}" +
-                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty);
+                      (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty) +
+                      $"|sw:{weightsKey}";
 
         return new PoolInputs(
             request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
@@ -760,12 +781,16 @@ public class RecommendationService(
 
                 // Automatic whole-shelf requests (empty SeedIds: Recommended tab, Discover Weekly
                 // whole-shelf ranking, unseeded custom rails) run the installed ranker, or the Wave 2
-                // PersonalShelf blend without one.
-                // Explicitly seeded rails (recent activity, side interests, focus rails, seeded
-                // custom rails) stay on default weights until separately confirmed.
-                var channelWeights = request.SeedIds is not { Count: > 0 }
-                    ? EmbeddingMath.Weights.PersonalShelf
-                    : null;
+                // PersonalShelf blend without one. Side interests asks for that blend with a row's reader
+                // table settings, and the other seeded requests stay on the default blend:
+                // distribution/history/v15-small-rows.md, v16-side-interests.md and v24-blend-weights.md.
+                var channelWeights = request.SeedIds is not { Count: > 0 } ? EmbeddingMath.Weights.PersonalShelf
+                    : request.Row switch
+                    {
+                        SeedSource.Recent => EmbeddingMath.Weights.RecentRow,
+                        SeedSource.SideInterest => EmbeddingMath.Weights.PersonalShelfRow,
+                        _ => EmbeddingMath.Weights.ChosenSeeds,
+                    };
 
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).

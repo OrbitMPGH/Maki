@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { IconIntersect } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import {
@@ -27,7 +27,7 @@ import { SectionHeader } from './ui/SectionHeader'
  * Renders nothing when the setting is off, when the series has no MangaBaka id, or when the embedding
  * index isn't built; the setting also gates the query, so a hidden rail costs no request.
  */
-export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
+export const SimilarSeriesSection = memo(function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
   const { data: ui } = useUiSettings()
   // `!== false` rather than a truthiness check: while the settings query is in flight the rail should
   // behave as it will once it lands (on, the default) instead of mounting a moment later.
@@ -87,4 +87,4 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
       />
     </>
   )
-}
+})

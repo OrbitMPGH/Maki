@@ -247,7 +247,7 @@ public enum SourceCapabilities
 /// <see cref="ISource.GetExternalIdsAsync"/> instead.
 /// </summary>
 /// <param name="UserGenerated">
-/// Self-published by a site's users (WEBTOON's CANVAS) rather than a catalogued release. Anyone can
+/// Self-published by a site's users (WEBTOON's CANVAS, Tapas community comics) rather than a catalogued release. Anyone can
 /// call their comic anything, so a matching title says nothing about which work it is.
 /// </param>
 /// <param name="Author">The creator credit the search result shows, when it shows one.</param>

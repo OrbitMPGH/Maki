@@ -223,7 +223,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
         var info = _catalog.Get(UpscaleModelId.Maki2x);
         var state = new UpscaleEngineState(Path.Combine(_configDir, "offline-empty", UpscaleEngineState.FileName), () => _openVino.Identity,
             static () => CpuTopology.Current.Signature, _logger);
-        using var gpu = new UpscaleGpu(runtime, state, Probe(), _openVino, i => _store.IsReady(i.Id) ? _store.PathOf(i.Id) : null,
+        using var gpu = new UpscaleGpu(runtime, state, Probe(), _openVino, i => _store.IsReady(i.Id) ? _store.PathOf(i) : null,
             IntelGpuDevices.Find, _environment(GpuRuntime.GpuVariable), _environment(UpscaleEngines.EngineVariable), _logger);
         var options = UpscaleOptions.LoadAsync(_settings, CancellationToken.None).GetAwaiter().GetResult();
         var choice = gpu.Choose(info, Threads, new GpuPage(options, 1000, 1400));
@@ -282,7 +282,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
             var state = new UpscaleEngineState(Path.Combine(_configDir, "update-check", UpscaleEngineState.FileName), () => _openVino.Identity,
                 static () => CpuTopology.Current.Signature, _logger);
-            using (var engines = new UpscaleGpu(runtime, state, Probe(), _openVino, i => _store.IsReady(i.Id) ? _store.PathOf(i.Id) : null,
+            using (var engines = new UpscaleGpu(runtime, state, Probe(), _openVino, i => _store.IsReady(i.Id) ? _store.PathOf(i) : null,
                        IntelGpuDevices.Find, _environment(GpuRuntime.GpuVariable), _environment(UpscaleEngines.EngineVariable), _logger))
             {
                 await engines.TryCandidateAsync(info, Threads, UpscaleOptions.Auto, CancellationToken.None);
@@ -518,10 +518,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
         }
 
         var result = await Probe().RunAsync(
-            new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, Threads, UpscaleTiling.GpuTileSize, Square: false,
+            new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, info.RuntimeKey, path, Threads, UpscaleTiling.GpuTileSize, Square: false,
                 InFlight: EngineChoice.GpuInFlight, Device: _gpu.Device.Id, OpenVinoFolder: _openVino.Folder),
             GpuRuntime.Environment(_gpuRuntime!.Resolve()!), CancellationToken.None);
-        Emit(new { mode = Mode, step = "gpu-probe", model = info.Id.Value, ok = result.Passed, reason = result.Reason, detail = result.Detail,
+        Emit(new { mode = Mode, step = "gpu-probe", model = info.RuntimeKey, ok = result.Passed, reason = result.Reason, detail = result.Detail,
             maxDifference = result.Output?.MaxDifference });
         return result.Passed;
     }
@@ -747,7 +747,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             }
         }
 
-        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
+        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.Maki2xPro, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
         var ran = new List<string>();
         var notLoaded = new List<string>();
         var worst = 0;
@@ -760,57 +760,64 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 break;
             }
 
-            if (await ModelPathAsync(id) is not { } path)
+            if (await ModelPathAsync(id) is null)
             {
                 notLoaded.Add(id.Value);
                 continue;
             }
 
-            var info = _catalog.Get(id);
-            if (!await GpuProbeAsync(info, path))
+            foreach (var active in _catalog.Get(id).Variants())
             {
-                return 1;
-            }
-
-            using var onGpu = Upscaler(Gpu);
-            using var onCpu = Upscaler(Ort, gpuPlan: true);
-            foreach (var (name, source) in Sources())
-            {
-                if (source is null)
+                if (!await GpuProbeAsync(active, _store.PathOf(active)))
                 {
-                    continue;
+                    return 1;
                 }
 
-                if (_stop.IsCancellationRequested)
+                using var onGpu = Upscaler(Gpu);
+                using var onCpu = Upscaler(Ort, gpuPlan: true);
+                foreach (var (name, source) in Sources())
                 {
-                    stopped = true;
-                    break;
-                }
+                    if (source is null)
+                    {
+                        continue;
+                    }
 
-                var gpuPage = onGpu.Run(source, info, Threads, luma: false, CancellationToken.None);
-                var cpuPage = onCpu.Run(source, info, Threads, luma: false, CancellationToken.None);
-                var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
-                    tile: UpscaleTiling.GpuTileSize);
-                var diffs = tiles.Select(tile => TileDifference(gpuPage, cpuPage, tile, info.OutputScale)).ToArray();
-                var max = diffs.Max();
-                var at = Array.IndexOf(diffs, max);
-                var shape = $"{tiles[0].ContextWidth}x{tiles[0].ContextHeight}";
-                worst = Math.Max(worst, max);
-                Emit(new
-                {
-                    mode = Mode, step = "page", model = id.Value, page = name, width = source.Width, height = source.Height, shape,
-                    tiles = tiles.Count, maxDifference = max, worstTile = at, tilesOver2 = diffs.Count(d => d > 2),
-                });
-                if (max > UpscaleProbe.GpuLevels)
-                {
-                    var tile = tiles[at];
+                    if (_stop.IsCancellationRequested)
+                    {
+                        stopped = true;
+                        break;
+                    }
+
+                    var gpuPage = onGpu.Run(source, active, Threads, luma: false, CancellationToken.None);
+                    var cpuPage = onCpu.Run(source, active, Threads, luma: false, CancellationToken.None);
+                    var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: active.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
+                        tile: UpscaleTiling.GpuTileSize, pad: active.ContextPad);
+                    var diffs = tiles.Select(tile => TileDifference(gpuPage, cpuPage, tile, active.OutputScale)).ToArray();
+                    var max = diffs.Max();
+                    var at = Array.IndexOf(diffs, max);
+                    var shape = $"{tiles[0].ContextWidth}x{tiles[0].ContextHeight}";
+                    worst = Math.Max(worst, max);
                     Emit(new
                     {
-                        mode = Mode, step = "stop", model = id.Value, page = name, shape, tile = at, x = tile.X, y = tile.Y,
-                        tileWidth = tile.Width, tileHeight = tile.Height, difference = max,
-                        detail = $"A tile is {max} levels from ONNX Runtime, past {UpscaleProbe.GpuLevels}: do not ship the GPU engine until this is understood.",
+                        mode = Mode, step = "page", model = active.RuntimeKey, page = name, width = source.Width, height = source.Height, shape,
+                        tiles = tiles.Count, maxDifference = max, worstTile = at, tilesOver2 = diffs.Count(d => d > 2),
                     });
-                    return 1;
+                    if (max > UpscaleProbe.GpuLevels)
+                    {
+                        var tile = tiles[at];
+                        Emit(new
+                        {
+                            mode = Mode, step = "stop", model = active.RuntimeKey, page = name, shape, tile = at, x = tile.X, y = tile.Y,
+                            tileWidth = tile.Width, tileHeight = tile.Height, difference = max,
+                            detail = $"A tile is {max} levels from ONNX Runtime, past {UpscaleProbe.GpuLevels}: do not ship the GPU engine until this is understood.",
+                        });
+                        return 1;
+                    }
+                }
+
+                if (stopped)
+                {
+                    break;
                 }
             }
 
@@ -1090,9 +1097,17 @@ internal sealed class UpscaleCheckEngines : IDisposable
         if (engine == Gpu)
         {
             var (gpu, _) = await GpuAsync();
-            if (gpu is null || !await GpuProbeAsync(_catalog.Get(id), path))
+            if (gpu is null)
             {
                 return (false, path);
+            }
+
+            foreach (var variant in _catalog.Get(id).Variants())
+            {
+                if (!await GpuProbeAsync(variant, _store.PathOf(variant)))
+                {
+                    return (false, path);
+                }
             }
         }
 
@@ -1160,7 +1175,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 failed = true;
             }
 
-            var loaded = upscaler.LoadedModelOf(id, EngineKind(engine));
+            var loaded = info.Variants()
+                .Select(v => upscaler.LoadedModelOf(v.RuntimeKey, EngineKind(engine)))
+                .OfType<TileModel>()
+                .ToList();
             if (runs.Count == 0)
             {
                 Emit(new { mode = Mode, step = "summary-skipped", engine, model = id.Value, stoppedEarly = stopped, memory = CheckMemory.Read(),
@@ -1168,11 +1186,14 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 continue;
             }
 
+            var shapes = loaded.Select(Shape).OfType<string>().Distinct().ToList();
             Emit(new
             {
                 mode = Mode, step = "summary", engine, model = id.Value, pages = runs.Count, threads = Threads, stoppedEarly = stopped,
                 decodeSeconds = runs.Average(r => r.Decode), tilesSeconds = runs.Average(r => r.Tiles), finishSeconds = runs.Average(r => r.Finish),
-                pageSeconds = runs.Average(r => r.Decode + r.Tiles + r.Finish), compiles = loaded?.Compiles, compiledShape = Shape(loaded),
+                pageSeconds = runs.Average(r => r.Decode + r.Tiles + r.Finish),
+                compiles = loaded.Count > 0 ? loaded.Sum(m => m.Compiles) : (int?)null,
+                compiledShape = shapes.Count > 0 ? string.Join(',', shapes) : null,
                 memory = CheckMemory.Read(), worker = engine == Gpu ? _gpu?.Worker?.Stats() : null,
             });
         }
@@ -1322,11 +1343,12 @@ internal sealed class UpscaleCheckEngines : IDisposable
             var size = MixedSize(i, count) % mixedSizes.Count;
             var source = sources[size] ??= Synthetic(mixedSizes[size].Width, mixedSizes[size].Height, (x, y) =>
                 new Rgba((byte)((x * 7 + y * 3) % 256), (byte)(x * y % 251), (byte)((x ^ y) % 256)));
+            var active = info.ForPage(UpscalePixels.IsGreyscale(source.Pixels));
             var clock = Stopwatch.StartNew();
             try
             {
                 _stop.ThrowIfCancellationRequested();
-                upscaler.Run(source, info, Threads, luma: false, _stop);
+                upscaler.Run(source, active, Threads, luma: false, _stop);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
@@ -1335,7 +1357,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             }
 
             var seconds = clock.Elapsed.TotalSeconds;
-            var now = upscaler.LoadedModelOf(id, kind)?.Compiles ?? 0;
+            var now = info.Variants().Sum(v => upscaler.LoadedModelOf(v.RuntimeKey, kind)?.Compiles ?? 0);
             times.Add((size, seconds, now > compiles));
             compiles = now;
             if (i % 20 == 19 || i == count - 1)

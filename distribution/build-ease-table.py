@@ -25,9 +25,22 @@ at 20,000 items it matches the direct table to 7e-7. --max-gb refuses a solve th
 and --drop-below-mean leaves out rows scored well under the reader's own mean; both default to the
 shipped table (distribution/history, "v9: what EASE learns from").
 
+--momentum g also multiplies each candidate's column by (readers in the middle of it / readers who
+finished it) ** g. A half-read list counts 0.5 as a target, so the plain table holds series that are
+still running too low, and this lifts them: mostly a running-against-finished correction, less a
+trend signal. 0 leaves the table as it was (distribution/history/v21-reader-table-momentum.md).
+
 The dense B is items x items, so the artifact keeps each seed row's top N weights by ABSOLUTE value.
 Dropping the negatives instead costs three times as much on held-out readers and makes the picks
 much more famous (research/recommender/2026-11-15-v7/exp-behaviour/report.md in the main checkout).
+
+--factors d adds a second crowd model of the same readers, in the table `factor`: implicit least
+squares (iALS, Rendle et al. 2021) with d numbers a title. Every reader-title cell counts as a 0 with
+weight --factor-unobserved, and a listed title as a 1 with its --factor-statuses weight on top. The app
+folds a shelf in with the same least squares and adds the score to the EASE score. `gain` is the
+per-title multiplier: popularity damping and a momentum of its own. The factors cover more titles than
+the weights, and the app lets the factor score stand in where the weights have none. Without the option
+the file is as it was (distribution/history/v25-factor-model.md).
 
 Reading lists are mapped to MangaBaka ids with the same query and collision rule as
 build-taste-vectors.cs, and readers are split with the same FNV-1a UserFold, so --fold-out k/n holds
@@ -38,10 +51,13 @@ coread-graph.db holds real reading lists. The artifact holds only item-item weig
 """
 import argparse
 import datetime
+import multiprocessing
 import os
 import sqlite3
 import sys
 import time
+from array import array
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 import scipy.linalg.blas as blas
@@ -263,6 +279,106 @@ def select_top_k(blk: np.ndarray, k: int, min_neg: int) -> tuple[np.ndarray, np.
     return out_idx, out_val
 
 
+def weighted_cells(readers, titles, weights):
+    """Reader x title matrix of flat rows and its title ids, ascending. A reader's cell keeps its largest
+    weight: two AniList ids can be one title."""
+    U = np.unique(np.frombuffer(readers, np.int64), return_inverse=True)[1]
+    ids, I = np.unique(np.frombuffer(titles, np.int64), return_inverse=True)
+    V = np.frombuffer(weights, np.float32)
+    order = np.lexsort((-V, I, U))
+    U, I, V = U[order], I[order], V[order]
+    first = np.r_[True, (U[1:] != U[:-1]) | (I[1:] != I[:-1])]
+    return sp.csr_matrix((V[first], (U[first], I[first])), shape=(U[-1] + 1, len(ids))), ids
+
+
+def reader_counts(pairs: array, titles: np.ndarray) -> np.ndarray:
+    """Distinct readers of each title in flat (reader, title) pairs: two AniList ids can be one title."""
+    rows = np.unique(np.frombuffer(pairs, np.int64).reshape(-1, 2), axis=0) if len(pairs) else np.empty((0, 2), np.int64)
+    found, counts = np.unique(rows[:, 1], return_counts=True)
+    by_title = dict(zip(found.tolist(), counts.tolist()))
+    return np.array([by_title.get(i, 0) for i in titles.tolist()], np.float64)
+
+
+def momentum_scale(reading: np.ndarray, finished: np.ndarray, g: float) -> np.ndarray:
+    """Column multiplier ((reading + 1) / (finished + 1)) ** g, with the median title at 1."""
+    ratio = (reading + 1.0) / (finished + 1.0)
+    return ((ratio / np.median(ratio)) ** g).astype(np.float32)
+
+
+def ridge_rows(A, F, unobserved, ridge, threads):
+    """For every row of A the least squares solution against the factors F. A's values are the weights of
+    its ones, and `unobserved` is the weight of the zero that every cell counts as."""
+    d = F.shape[1]
+    base = unobserved * (F.T @ F)
+    size = np.bincount(np.repeat(np.arange(A.shape[0]), np.diff(A.indptr)), A.data, A.shape[0])
+    diagonal = np.arange(d)
+    out = np.zeros((A.shape[0], d), np.float32)
+
+    def solve(rows):
+        for b in range(0, len(rows), 16):
+            part = rows[b:b + 16]
+            H = np.empty((len(part), d, d), np.float32)
+            R = np.empty((len(part), d, 1), np.float32)
+            for k, row in enumerate(part):
+                s, e = A.indptr[row], A.indptr[row + 1]
+                Q, w = F[A.indices[s:e]], A.data[s:e]
+                Z = Q * np.sqrt(w)[:, None]
+                H[k] = base + Z.T @ Z
+                H[k, diagonal, diagonal] += ridge * (size[row] + unobserved * A.shape[1])
+                R[k, :, 0] = w @ Q
+            out[part] = np.linalg.solve(H, R)[:, :, 0]
+
+    longest_first = np.argsort(-np.diff(A.indptr), kind="stable")
+    with ThreadPoolExecutor(threads) as pool:
+        list(pool.map(solve, [longest_first[i::threads * 8] for i in range(threads * 8)]))
+    return out
+
+
+def train_factors(X, dims, unobserved, ridge, epochs, seed, threads):
+    """iALS title factors of the reader x title matrix X (weights as values)."""
+    X = X.tocsr().astype(np.float32)
+    X = X[np.flatnonzero(np.diff(X.indptr) > 0)]
+    by_title = X.T.tocsr()
+    rng = np.random.default_rng(seed)
+    V = (rng.standard_normal((X.shape[1], dims)) * 0.1 / np.sqrt(dims)).astype(np.float32)
+    for _ in range(epochs):
+        U = ridge_rows(X, V, unobserved, ridge, threads)
+        V = ridge_rows(by_title, U, unobserved, ridge, threads)
+    return V
+
+
+def train_factors_alone(*args):
+    """train_factors in a process whose BLAS has one thread: the small products run many at a time, and
+    the result does not depend on the machine's BLAS thread count."""
+    names = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS")
+    before = {n: os.environ.get(n) for n in names}
+    os.environ.update({n: "1" for n in names})
+    try:
+        with ProcessPoolExecutor(1, multiprocessing.get_context("spawn")) as pool:
+            return pool.submit(train_factors, *args).result()
+    finally:
+        for n, v in before.items():
+            if v is None:
+                del os.environ[n]
+            else:
+                os.environ[n] = v
+
+
+def parse_statuses(text, option):
+    allowed = {"COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING", "DROPPED"}
+    out = {}
+    for part in (x.strip() for x in text.split(",") if x.strip()):
+        name, _, w = part.partition("=")
+        name = name.strip().upper()
+        weight = float(w) if w else 1.0
+        if name not in allowed or not np.isfinite(weight) or weight <= 0:
+            sys.exit(f"error: {option} does not take '{part}'")
+        out[name] = weight
+    if not out:
+        sys.exit(f"error: {option} must name at least one status")
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--work", required=True, help="the co-read fetcher's working database")
@@ -284,6 +400,8 @@ def main():
                    help="additive count shrinkage k0 in ((completers + k0) / (ref + k0)) ** -pop_damp")
     p.add_argument("--max-boost", type=float, default=None,
                    help="upper clip on the popularity-damping column multiplier (e.g. 1.35)")
+    p.add_argument("--momentum", type=float, default=0.0,
+                   help="multiply each candidate's column by (CURRENT readers / COMPLETED readers) ** this")
     p.add_argument("--min-neg", type=int, default=0,
                    help="minimum negative weights reserved per seed row (with backfill from positive side)")
     p.add_argument("--target-items", type=int, default=0,
@@ -302,36 +420,21 @@ def main():
                         "(COMPLETED,CURRENT=0.5); a reader's cell keeps the largest weight it gets")
     p.add_argument("--drop-below-mean", type=float, default=None,
                    help="leave out scored rows this many points (of 100) under the reader's own mean score")
+    p.add_argument("--factors", type=int, default=0,
+                   help="also write iALS title factors of this many dimensions (0 leaves them out)")
+    p.add_argument("--factor-items", type=int, default=40000, help="most-listed titles that get factors")
+    p.add_argument("--factor-statuses", default="COMPLETED,CURRENT", help="--statuses of the factor model")
+    p.add_argument("--factor-unobserved", type=float, default=0.1, help="weight of a title a reader has not listed")
+    p.add_argument("--factor-ridge", type=float, default=0.003, help="L2 for each unit of weight in a row")
+    p.add_argument("--factor-epochs", type=int, default=8)
+    p.add_argument("--factor-pop-damp", type=float, default=0.3, help="--pop-damp of the factor scores")
+    p.add_argument("--factor-momentum", type=float, default=0.03, help="--momentum of the factor scores")
+    p.add_argument("--factor-seed", type=int, default=0, help="seed of the random start")
+    p.add_argument("--factor-threads", type=int, default=min(14, os.cpu_count() or 1))
     a = p.parse_args()
-    allowed_statuses = {"COMPLETED", "CURRENT", "REPEATING", "PAUSED", "PLANNING", "DROPPED"}
-    status_weight = {}
-    for part in (x.strip() for x in a.statuses.split(",") if x.strip()):
-        name, _, w = part.partition("=")
-        sname = name.strip().upper()
-        if sname not in allowed_statuses:
-            sys.exit(f"error: unknown status '{sname}' in --statuses")
-        wt = float(w) if w else 1.0
-        if not np.isfinite(wt) or wt <= 0:
-            sys.exit(f"error: --statuses weight for '{sname}' must be finite and positive")
-        status_weight[sname] = wt
-    if not status_weight:
-        sys.exit("error: --statuses must name at least one status")
+    status_weight = parse_statuses(a.statuses, "--statuses")
     statuses = list(status_weight)
-
-    target_status_weight = None
-    if a.target_statuses:
-        target_status_weight = {}
-        for part in (x.strip() for x in a.target_statuses.split(",") if x.strip()):
-            name, _, w = part.partition("=")
-            sname = name.strip().upper()
-            if sname not in allowed_statuses:
-                sys.exit(f"error: unknown status '{sname}' in --target-statuses")
-            wt = float(w) if w else 1.0
-            if not np.isfinite(wt) or wt <= 0:
-                sys.exit(f"error: --target-statuses weight for '{sname}' must be finite and positive")
-            target_status_weight[sname] = wt
-        if not target_status_weight:
-            sys.exit("error: --target-statuses must name at least one status")
+    target_status_weight = parse_statuses(a.target_statuses, "--target-statuses") if a.target_statuses else None
     if target_status_weight is not None and a.solve == "direct":
         sys.exit("error: --solve direct is not supported with --target-statuses; use auto or woodbury")
     if a.pop_ref is not None and (not np.isfinite(a.pop_ref) or a.pop_ref <= 0):
@@ -340,11 +443,25 @@ def main():
         sys.exit(f"error: --pop-shrink must be finite and >= 0, not {a.pop_shrink}")
     if a.max_boost is not None and (not np.isfinite(a.max_boost) or a.max_boost <= 0):
         sys.exit(f"error: --max-boost must be finite and positive, not {a.max_boost}")
+    if not np.isfinite(a.momentum) or a.momentum < 0:
+        sys.exit(f"error: --momentum must be finite and >= 0, not {a.momentum}")
+    if a.factors < 0 or min(a.factor_epochs, a.factor_threads, a.factor_items) < 1:
+        sys.exit("error: --factors must be >= 0, --factor-epochs, --factor-threads and --factor-items at least 1")
+    factor_weight = parse_statuses(a.factor_statuses, "--factor-statuses") if a.factors > 0 else {}
+    for name in ("factor_unobserved", "factor_ridge"):
+        if not np.isfinite(getattr(a, name)) or getattr(a, name) <= 0:
+            sys.exit(f"error: --{name.replace('_', '-')} must be finite and positive")
+    for name in ("factor_pop_damp", "factor_momentum"):
+        if not np.isfinite(getattr(a, name)) or getattr(a, name) < 0:
+            sys.exit(f"error: --{name.replace('_', '-')} must be finite and >= 0")
     if a.min_neg < 0 or a.min_neg > a.top:
         sys.exit(f"error: --min-neg must be in [0, --top ({a.top})], not {a.min_neg}")
     if a.target_items < 0:
         sys.exit(f"error: --target-items must be >= 0, not {a.target_items}")
-    all_query_statuses = list(dict.fromkeys(statuses + (list(target_status_weight) if target_status_weight else [])))
+    wants_momentum = a.momentum > 0 or (a.factors > 0 and a.factor_momentum > 0)
+    all_query_statuses = list(dict.fromkeys(statuses + (list(target_status_weight) if target_status_weight else [])
+                                            + (["CURRENT", "COMPLETED"] if wants_momentum else [])
+                                            + list(factor_weight)))
 
     dump = a.dump or os.path.join(os.environ.get("MAKI_CONFIG_DIR", ""), "mangabaka.db")
     # --out is deleted before it is written, and the working database is days of fetching.
@@ -396,6 +513,9 @@ def main():
     dropped = 0
     uslot, mslot, U, I, V = {}, {}, [], [], []
     raw_y_rows = []
+    # (reader, title) of the rows the momentum options count, flat: 10M rows as tuples would take gigabytes.
+    now_done = {"CURRENT": array("q"), "COMPLETED": array("q")} if wants_momentum else {}
+    factor_rows = (array("q"), array("q"), array("f"))
     marks = ",".join("?" * len(all_query_statuses))
     cur = g.execute(f"SELECT user_id, media_id, score, status FROM user_entry WHERE status IN ({marks})", all_query_statuses)
     while rows := cur.fetchmany(200_000):
@@ -408,6 +528,11 @@ def main():
             mb = xref.get(m)
             if mb is None:
                 continue
+            if status in now_done:
+                now_done[status].extend((u, mb))
+            if status in factor_weight:
+                for column, value in zip(factor_rows, (u, mb, factor_weight[status])):
+                    column.append(value)
             in_x = status in status_weight
             in_y = target_status_weight is not None and status in target_status_weight
             if not in_x and not in_y:
@@ -515,6 +640,11 @@ def main():
 
     k = min(a.top, n - 1)
     tid = ids[top]
+    if a.momentum > 0:
+        reading, finished = (reader_counts(now_done[s], tid) for s in ("CURRENT", "COMPLETED"))
+        boost = momentum_scale(reading, finished, a.momentum)
+        scale = boost if scale is None else scale * boost
+        log(f"momentum {a.momentum:g}: column scale {boost.min():.3f} to {boost.max():.3f}")
     seeds = np.repeat(tid, k)
     targets = np.empty(n * k, np.int64)
     weights = np.empty(n * k, np.float32)
@@ -554,6 +684,26 @@ def main():
     seeds, targets, weights = seeds[nonzero], targets[nonzero], weights[nonzero]
     log(f"kept {len(weights):,} weights, {np.mean(weights < 0):.1%} negative")
 
+    vectors = gain = factor_ids = None
+    if a.factors > 0:
+        if not len(factor_rows[0]):
+            sys.exit("error: no list rows have a --factor-statuses status")
+        F, factor_ids = weighted_cells(*factor_rows)
+        listed = np.asarray(F.sum(0), np.float64).ravel()
+        kept = np.sort(np.argsort(-listed, kind="stable")[:a.factor_items])
+        F, factor_ids, listed = F[:, kept], factor_ids[kept], listed[kept]
+        vectors = train_factors_alone(F, a.factors, a.factor_unobserved, a.factor_ridge, a.factor_epochs,
+                                      a.factor_seed, a.factor_threads).astype("<f2")
+        gain = (listed / np.median(listed)) ** -a.factor_pop_damp
+        if a.factor_momentum > 0:
+            reading, finished = (reader_counts(now_done[s], factor_ids) for s in ("CURRENT", "COMPLETED"))
+            gain = gain * momentum_scale(reading, finished, a.factor_momentum)
+        if not np.all(np.isfinite(vectors)) or not np.all(np.isfinite(gain)):
+            sys.exit(f"error: the factor model has non-finite values; refusing to overwrite {a.out}")
+        log(f"factors done: {len(factor_ids):,} titles ({(~np.isin(factor_ids, tid)).sum():,} outside the EASE table, fewest weighted "
+            f"readers {listed.min():g}), {a.factors} dimensions, largest value {np.abs(vectors).max():.2f}, "
+            f"gain {gain.min():.3f} to {gain.max():.3f} ({time.time() - t:.0f}s)")
+
     if os.path.exists(a.out):
         os.remove(a.out)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -570,6 +720,11 @@ def main():
     order = np.lexsort((targets, seeds))
     o.executemany("INSERT INTO weight VALUES (?, ?, ?)",
                   zip(seeds[order].tolist(), targets[order].tolist(), weights[order].astype(float).tolist()))
+    if vectors is not None:
+        # gain holds every per-title multiplier; vec is float16, little endian, not normalised.
+        o.execute("CREATE TABLE factor (item_id INTEGER PRIMARY KEY, gain REAL NOT NULL, vec BLOB NOT NULL)")
+        o.executemany("INSERT INTO factor VALUES (?, ?, ?)",
+                      ((int(i), float(g), v.tobytes()) for i, g, v in zip(factor_ids, gain, vectors)))
     trained_on = "all" if fold_n == 0 else ",".join(str(f) for f in range(fold_n) if f not in fold_outs)
     # Format 1 is completion-only; format 2 covers mixed-status / asymmetric tables that require
     # Wave 2 caption gating (EaseTable.CompletionOnly), so pre-Wave-2 installs refuse them.
@@ -599,6 +754,8 @@ def main():
         meta["popShrink"] = f"{a.pop_shrink:g}"
     if a.max_boost is not None:
         meta["maxBoost"] = f"{a.max_boost:g}"
+    if a.momentum > 0:
+        meta["momentum"] = f"{a.momentum:g}"
     if a.min_neg > 0:
         meta["minNeg"] = str(a.min_neg)
     if a.target_items > 0:
@@ -607,6 +764,20 @@ def main():
         meta["targetStatuses"] = ",".join(
             s if w == 1.0 else f"{s}={w:g}" for s, w in target_status_weight.items()
         )
+    if vectors is not None:
+        # The app needs the first five to fold a shelf in; the rest say how the model was made.
+        meta |= {
+            "factorDims": str(a.factors),
+            "factorUnobserved": f"{a.factor_unobserved:g}",
+            "factorRidge": f"{a.factor_ridge:g}",
+            "factorTrainItems": str(len(factor_ids)),
+            "factorSeedScale": "1",
+            "factorStatuses": ",".join(s if w == 1.0 else f"{s}={w:g}" for s, w in factor_weight.items()),
+            "factorEpochs": str(a.factor_epochs),
+            "factorPopDamp": f"{a.factor_pop_damp:g}",
+            "factorMomentum": f"{a.factor_momentum:g}",
+            "factorSeed": str(a.factor_seed),
+        }
     o.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())
     o.commit()
     o.execute("VACUUM")

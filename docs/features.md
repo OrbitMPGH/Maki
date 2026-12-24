@@ -81,12 +81,14 @@ screen. It is off until a reader turns it on. Library files are never modified.
 
 - **Two tiers, one setting.** Browser methods (**Light**, **Balanced**, **Strong**) run Anime4K
   shaders on the reader's own device. They are always available and need WebGL2. Server methods
-  (**Maki 2x**, **Real-ESRGAN**, **SPAN-S**) run ONNX models on the Maki server and appear in the
-  Method list, under "On the server", once an admin has enabled them. Real-ESRGAN is animevideov3,
-  the crispest line art (it flattens screentone); SPAN-S is IllustrationJaNai's sharp model; Maki 2x
-  is Maki's own model, trained to look like Real-ESRGAN at well under half its cost per page. Maki 2x
-  is the default method and the recommended server model: it is ticked when an admin first turns server
-  upscaling on, and a reader who never picked a method gets it whenever the server offers it
+  (**Maki 2x**, **Maki 2x Pro**, **SPAN-S**, **Real-ESRGAN**) run ONNX models on the Maki server and
+  appear in the Method list, under "On the server", once an admin has enabled them. Maki 2x is Maki's
+  fast model, trained to look like Real-ESRGAN at well under half its cost per page; Maki 2x Pro is
+  Maki's highest quality bundled model, using separate black-and-white and colour weights automatically;
+  SPAN-S is IllustrationJaNai's sharp model; Real-ESRGAN is animevideov3, with crisp line art (it
+  flattens screentone). Maki 2x is the default method on CPU and integrated graphics, while server
+  upscaling setup recommends Maki 2x Pro on a discrete GPU (falling back to Maki 2x if pages ever run
+  on the CPU). A reader who never picked a method gets the server's default whenever it is offered
   (Balanced otherwise). The settings page marks each server model's speed and quality. A greyscale
   page stays greyscale whichever method draws it.
 - **Turning it on.** In the reader toolbar's settings popover, set **Enhance** to Off, Auto or

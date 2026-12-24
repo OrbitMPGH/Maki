@@ -63,6 +63,12 @@ public class DownloadQueueService(
     private const int MaxConcurrentResolves = 3;
     private readonly SemaphoreSlim _resolveGate = new(MaxConcurrentResolves, MaxConcurrentResolves);
 
+    // Answer-first batches start their resolves in the order they were queued. Side by side, a chapter of
+    // the second series became claimable before the rest of the first and was downloaded ahead of it. Held
+    // only until each resolve has finished or waits on a source. A batch joins the line in the caller, under
+    // the queue gate: a thread pool does not start work in the order it was given.
+    private readonly SemaphoreSlim _answerFirstTurn = new(1, 1);
+
     // A resolve that never returns is worse than one that fails: the row stays Resolving, its id
     // stays in _resolving, and SweepOrphanedAsync therefore treats it as still being worked on and
     // never re-drives it. Nothing downstream guarantees termination on its own — the per-request
@@ -364,12 +370,18 @@ public class DownloadQueueService(
     /// <paramref name="priority"/>, and so are those a volume on the queue was taken in place of.
     /// </summary>
     /// <param name="priority">The claim class; by default the origin's, with a manual set of more than one chapter as backlog.</param>
+    /// <param name="answerFirst">
+    /// Resolve on another thread, for a caller somebody is waiting on. SQLite's async calls finish
+    /// synchronously, so with the listing cached every resolve would run to its end before this returned.
+    /// The monitored refresh leaves it off, which keeps its pace from one series' listing to the next.
+    /// </param>
     public async Task<BulkEnqueueResult> EnqueueChaptersAsync(
         IReadOnlyList<int> chapterIds,
         DownloadOrigin origin,
         int? queuedByUserId,
         CancellationToken ct = default,
-        QueuePriority? priority = null)
+        QueuePriority? priority = null,
+        bool answerFirst = false)
     {
         var ids = chapterIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -432,6 +444,7 @@ public class DownloadQueueService(
 
         List<DownloadQueueItem> items = [];
         var raced = false;
+        Task? turn = null;
         await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
@@ -453,6 +466,7 @@ public class DownloadQueueService(
             }));
             db.DownloadQueue.AddRange(items);
             await db.SaveChangesAsync(ct);
+            turn = answerFirst ? _answerFirstTurn.WaitAsync(CancellationToken.None) : null;
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
@@ -491,12 +505,40 @@ public class DownloadQueueService(
             return new BulkEnqueueResult(queued, error);
         }
 
-        foreach (var item in items)
+        // Owned from here, so the orphan sweep leaves a row alone while its batch waits for its turn.
+        var owned = items.Select(item => (item.Id, ChapterId: item.ChapterId!.Value))
+            .Where(row => _resolving.TryAdd(row.Id, 0)).ToList();
+        if (turn is null)
         {
-            _ = ResolveAndActivateAsync(item.Id, item.ChapterId!.Value, CancellationToken.None);
+            ResolveAll();
+        }
+        else
+        {
+            _ = Task.Run(ResolveInTurnAsync, CancellationToken.None);
         }
 
         return new BulkEnqueueResult(items, error);
+
+        async Task ResolveInTurnAsync()
+        {
+            await turn;
+            try
+            {
+                ResolveAll();
+            }
+            finally
+            {
+                _answerFirstTurn.Release();
+            }
+        }
+
+        void ResolveAll()
+        {
+            foreach (var (itemId, chapterId) in owned)
+            {
+                _ = ResolveOwnedAsync(itemId, chapterId, CancellationToken.None);
+            }
+        }
     }
 
     /// <summary>
@@ -751,13 +793,13 @@ public class DownloadQueueService(
     /// <see cref="SweepOrphanedAsync"/> can tell a resolve still running from one that vanished.
     /// </para>
     /// </summary>
-    public async Task ResolveAndActivateAsync(int itemId, int chapterId, CancellationToken ct)
-    {
+    public Task ResolveAndActivateAsync(int itemId, int chapterId, CancellationToken ct) =>
         // Also the guard against two resumes racing on the same row (startup recovery plus a sweep).
-        if (!_resolving.TryAdd(itemId, 0))
-        {
-            return;
-        }
+        _resolving.TryAdd(itemId, 0) ? ResolveOwnedAsync(itemId, chapterId, ct) : Task.CompletedTask;
+
+    /// <summary><see cref="ResolveAndActivateAsync"/> for a row the caller has registered in <c>_resolving</c>.</summary>
+    private async Task ResolveOwnedAsync(int itemId, int chapterId, CancellationToken ct)
+    {
         _resolveAgain.TryRemove(itemId, out _);
 
         var workCancellation = WorkCancellationToken(itemId);

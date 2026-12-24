@@ -731,6 +731,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-maki-2x-pro',
+    tab: 'library',
+    since: 'next',
+    title: msg`Maki 2x Pro`,
+    admin: true,
+    within: 'upscaling',
+    nested: true,
+    keywords: msg({
+      message: `maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'credit-scan',
     tab: 'library',
     since: '0.37.0',
@@ -823,6 +836,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     admin: true,
     keywords: msg({
       message: `concurrent, workers, retry, max attempts, backoff`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'stray-chapters',
+    tab: 'downloads',
+    since: 'next',
+    title: msg`Stray chapter limit`,
+    admin: true,
+    within: 'downloads',
+    keywords: msg({
+      message: `stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

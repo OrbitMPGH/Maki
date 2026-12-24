@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,10 @@ public sealed class ChapterFoldServiceTests : IDisposable
             new ChapterFoldPreviewService(db, Sources.AllEnabled),
             new ChapterFileDeletion(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), TimeProvider.System,
                 TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance),
+            new ChapterPartJoiner(db, new NamingService(new FakeAppSettings()), TestQuality.Create(), new SourceRegistry([]),
+                NullLogger<ChapterPartJoiner>.Instance),
+            new SourceRegistry([]),
+            new FakeAppSettings(),
             TimeProvider.System,
             NullLogger<ChapterFoldService>.Instance);
     }
@@ -498,6 +503,10 @@ public sealed class ChapterFoldServiceTests : IDisposable
         services.AddScoped(sp => new ChapterFileDeletion(sp.GetRequiredService<Maki.Data.MakiDbContext>(),
             new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), TimeProvider.System,
             TestRecycleBin.For(sp.GetRequiredService<Maki.Data.MakiDbContext>()), NullLogger<ChapterFileDeletion>.Instance));
+        services.AddSingleton<IAppSettings>(new FakeAppSettings());
+        services.AddScoped<NamingService>();
+        services.AddScoped<ChapterFileQualityService>();
+        services.AddScoped<ChapterPartJoiner>();
         services.AddScoped<ChapterFoldService>();
         using var provider = services.BuildServiceProvider();
 

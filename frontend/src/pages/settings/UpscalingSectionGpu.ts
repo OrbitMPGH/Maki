@@ -9,7 +9,7 @@ export const NOTICES_URL = 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PA
 /** The model readers get by default on a CPU, and the one setup times. */
 export const DEFAULT_MODEL = 'maki-2x'
 /** The model setup recommends on a discrete GPU. */
-export const GPU_MODEL = 'realesrgan-av3'
+export const GPU_MODEL = 'maki-2x-pro'
 
 /** A GPU's label before OpenVINO has named it. */
 export const GPU_KINDS: Record<UpscaleGpuKind, MessageDescriptor> = {

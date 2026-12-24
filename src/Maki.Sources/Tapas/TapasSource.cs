@@ -77,6 +77,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
                 SeriesUrl(id),
                 item.AttrOf(".item-thumb-wrap img", "src"),
                 item.TextOf(".desc"),
+                UserGenerated: string.Equals(
+                    link.GetAttribute("data-series-type"), "COMMUNITY", StringComparison.OrdinalIgnoreCase),
                 Author: authors.Length > 0 ? authors : null));
         }
 

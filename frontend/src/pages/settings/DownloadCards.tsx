@@ -19,6 +19,7 @@ import {
   IconPlus,
   IconRefresh,
   IconSearch,
+  IconSortAscendingNumbers,
   IconTrash,
   IconTrophy,
   IconUsers,
@@ -417,13 +418,14 @@ export function SourcePrioritySection() {
   )
 }
 
-type QueuePage = 'main' | 'concurrent' | 'retry' | 'timeout' | 'autoQueue' | 'smart'
+type QueuePage = 'main' | 'concurrent' | 'retry' | 'timeout' | 'autoQueue' | 'stray' | 'smart'
 const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
   main: 'main',
   concurrent: 'main',
   retry: 'main',
   timeout: 'main',
   autoQueue: 'main',
+  stray: 'main',
   smart: 'main',
 }
 
@@ -433,6 +435,7 @@ type QueueField =
   | 'retryMaxAttempts'
   | 'itemTimeoutMinutes'
   | 'bulkHoldThreshold'
+  | 'strayChapterLimit'
   | 'smartDownloadChaptersLeft'
   | 'smartDownloadChapters'
 
@@ -442,6 +445,7 @@ const QUEUE_RANGE_ERRORS: Record<string, { page: QueuePage; field: QueueField }>
   'error.settings.retryAttemptsRange': { page: 'retry', field: 'retryMaxAttempts' },
   'error.settings.downloadTimeoutRange': { page: 'timeout', field: 'itemTimeoutMinutes' },
   'error.settings.bulkHoldRange': { page: 'autoQueue', field: 'bulkHoldThreshold' },
+  'error.settings.strayChapterRange': { page: 'stray', field: 'strayChapterLimit' },
   'error.settings.smartChaptersLeftRange': { page: 'smart', field: 'smartDownloadChaptersLeft' },
   'error.settings.smartChaptersRange': { page: 'smart', field: 'smartDownloadChapters' },
 }
@@ -457,6 +461,8 @@ export function DownloadQueueSection() {
   const [retryAttempts, setRetryAttempts] = useState<number>(5)
   const [itemTimeoutMinutes, setItemTimeoutMinutes] = useState<number>(120)
   const [bulkHoldThreshold, setBulkHoldThreshold] = useState<number>(5)
+  const [strayChapterLimit, setStrayChapterLimit] = useState<number>(20)
+  const strayMark = useNewControlMark('stray-chapters')
   const [adaptiveRefresh, setAdaptiveRefresh] = useState(true)
   const [smartDownloadChaptersLeft, setSmartDownloadChaptersLeft] = useState<number>(5)
   const [smartDownloadChapters, setSmartDownloadChapters] = useState<number>(10)
@@ -469,6 +475,7 @@ export function DownloadQueueSection() {
       retryAttempts: settings.retryEnabled ? settings.retryMaxAttempts : 0,
       itemTimeoutMinutes: settings.itemTimeoutMinutes,
       bulkHoldThreshold: settings.bulkHoldThreshold,
+      strayChapterLimit: settings.strayChapterLimit,
       adaptiveRefresh: settings.adaptiveRefresh,
       smartDownloadChaptersLeft: settings.smartDownloadChaptersLeft,
       smartDownloadChapters: settings.smartDownloadChapters,
@@ -478,6 +485,7 @@ export function DownloadQueueSection() {
       setRetryAttempts(slice.retryAttempts)
       setItemTimeoutMinutes(slice.itemTimeoutMinutes)
       setBulkHoldThreshold(slice.bulkHoldThreshold)
+      setStrayChapterLimit(slice.strayChapterLimit)
       setAdaptiveRefresh(slice.adaptiveRefresh)
       setSmartDownloadChaptersLeft(slice.smartDownloadChaptersLeft)
       setSmartDownloadChapters(slice.smartDownloadChapters)
@@ -491,6 +499,7 @@ export function DownloadQueueSection() {
       Number(retryAttempts) !== (settings.retryEnabled ? settings.retryMaxAttempts : 0) ||
       Number(itemTimeoutMinutes) !== settings.itemTimeoutMinutes ||
       Number(bulkHoldThreshold) !== settings.bulkHoldThreshold ||
+      Number(strayChapterLimit) !== settings.strayChapterLimit ||
       adaptiveRefresh !== settings.adaptiveRefresh ||
       Number(smartDownloadChaptersLeft) !== settings.smartDownloadChaptersLeft ||
       Number(smartDownloadChapters) !== settings.smartDownloadChapters)
@@ -498,12 +507,14 @@ export function DownloadQueueSection() {
   const retries = Number(retryAttempts)
   const timeout = Number(itemTimeoutMinutes)
   const autoQueue = Number(bulkHoldThreshold)
+  const strayLimit = Number(strayChapterLimit)
   const unreadLeft = formatNumber(Number(smartDownloadChaptersLeft))
   const current: Record<QueueField, number> = {
     concurrentChapters: Number(concurrentChapters),
     retryMaxAttempts: retries,
     itemTimeoutMinutes: clampItemTimeout(timeout),
     bulkHoldThreshold: autoQueue,
+    strayChapterLimit: strayLimit,
     smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
     smartDownloadChapters: Number(smartDownloadChapters),
   }
@@ -533,6 +544,7 @@ export function DownloadQueueSection() {
             ...(retries > 0 && { retryMaxAttempts: retries }),
             itemTimeoutMinutes: clampItemTimeout(timeout),
             bulkHoldThreshold: autoQueue,
+            strayChapterLimit: strayLimit,
             adaptiveRefresh,
             smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
             smartDownloadChapters: Number(smartDownloadChapters),
@@ -553,7 +565,7 @@ export function DownloadQueueSection() {
           checked={adaptiveRefresh}
           onChange={(e) => setAdaptiveRefresh(e.currentTarget.checked)}
         />
-        <SettingsDrill page={pages.page} depth={pages.depth} targets={['smart-download']} onTarget={pages.reset}>
+        <SettingsDrill page={pages.page} depth={pages.depth} targets={['stray-chapters', 'smart-download']} onTarget={pages.reset}>
           {pages.page === 'main' && (
             <>
               <DrillRow
@@ -587,6 +599,24 @@ export function DownloadQueueSection() {
                     : plural(autoQueue, { one: 'Up to # chapter', other: 'Up to # chapters' })
                 }
                 onClick={() => pages.open('autoQueue')}
+              />
+              <DrillRow
+                ref={pages.rowRef('stray')}
+                id="setting-stray-chapters"
+                {...strayMark}
+                icon={IconSortAscendingNumbers}
+                label={
+                  <>
+                    <Trans>Stray chapter limit</Trans>
+                    <NewSettingPill id="stray-chapters" />
+                  </>
+                }
+                value={
+                  strayLimit === 0
+                    ? t`Keep every chapter`
+                    : plural(strayLimit, { one: 'Jumps over # chapter', other: 'Jumps over # chapters' })
+                }
+                onClick={() => pages.open('stray')}
               />
               <DrillRow
                 ref={pages.rowRef('smart')}
@@ -654,6 +684,20 @@ export function DownloadQueueSection() {
                 value={bulkHoldThreshold}
                 onChange={setBulkHoldThreshold}
                 error={fieldError('error.settings.bulkHoldRange')}
+              />
+            </SettingsDrillPage>
+          )}
+          {pages.page === 'stray' && (
+            <SettingsDrillPage>
+              <DrillBack ref={pages.backRef} title={<Trans>Stray chapter limit</Trans>} onBack={pages.back} />
+              <SettingsNumberInput
+                label={t`Stray chapter limit`}
+                description={t`Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter.`}
+                min={0}
+                max={1000}
+                value={strayChapterLimit}
+                onChange={setStrayChapterLimit}
+                error={fieldError('error.settings.strayChapterRange')}
               />
             </SettingsDrillPage>
           )}
