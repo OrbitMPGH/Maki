@@ -1080,8 +1080,13 @@ body {
   background-clip: content-box;
 }
 
-::selection {
-  background: var(--brand-glow);
+/* Chrome lets everything inside <body> inherit its ::selection, so one rule there is enough. A rule that also
+   matches <html> makes it restyle every element on each page transition, and one that leaves <html> out makes
+   every new element slower to style. Other browsers get the plain rule. `scroll-marker-group` stands in for
+   "inherits ::selection", which nothing can ask for: only Chrome has it, from the version after. */
+body::selection { background: var(--brand-glow); }
+@supports not (scroll-marker-group: after) {
+  ::selection { background: var(--brand-glow); }
 }
 
 /* --- App shell ----------------------------------------------------------- */
@@ -1092,6 +1097,17 @@ body {
    is the offset Mantine would have used. */
 .mantine-AppShell-root {
   --app-shell-header-offset: calc(var(--app-shell-header-height, 0rem) + var(--safe-top));
+}
+/* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
+   by everything, each change would restyle every element on the page; only the shell's parts read it. */
+@property --app-shell-transition-duration {
+  syntax: '*';
+  inherits: false;
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar,
+.mantine-AppShell-main {
+  --app-shell-transition-duration: inherit;
 }
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
@@ -3145,6 +3161,31 @@ img[data-fade] {
    edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
    Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
    first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
+/* Used by the rail alone. Inherited, each write would restyle every card in it. */
+@property --rail-left {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-right {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-end {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-end {
+  syntax: '*';
+  inherits: false;
+}
 .discover-rail[data-fade-start] {
   --rail-fade-start: min(48px, var(--rail-left, 48px));
   --rail-edge-start: min(6px, var(--rail-left, 6px));

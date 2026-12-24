@@ -64,6 +64,30 @@ export const SelectModeBulkBar: Story = {
   },
 }
 
+/** Every volume heading sticks right under the toolbar, also once the selection bar makes that taller. */
+export const VolumeHeadingsStickUnderToolbar: Story = {
+  parameters: at(1, '?tab=chapters'),
+  play: async (ctx) => {
+    const { canvas, canvasElement } = ctx
+    const head = () => canvasElement.querySelector<HTMLElement>('.series-detail-chapter-head')!
+    const expectUnderToolbar = () =>
+      waitFor(() => {
+        const rows = [...canvasElement.querySelectorAll<HTMLElement>('tr.chapter-volume-row')]
+        expect(rows.length).toBeGreaterThan(0)
+        const offset = parseFloat(getComputedStyle(head()).top) || 0
+        for (const row of rows) {
+          expect(Math.abs(parseFloat(getComputedStyle(row).top) - offset - head().getBoundingClientRect().height)).toBeLessThan(0.3)
+        }
+      })
+    await canvas.findByRole('button', { name: 'Select' })
+    await expectUnderToolbar()
+    const before = head().getBoundingClientRect().height
+    await selectThreeChapters(ctx)
+    await waitFor(() => expect(head().getBoundingClientRect().height).toBeGreaterThan(before))
+    await expectUnderToolbar()
+  },
+}
+
 export const SelectModeMoreMenu: Story = {
   parameters: at(1, '?tab=chapters'),
   play: async (ctx) => {
