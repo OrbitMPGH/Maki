@@ -691,6 +691,78 @@ public class ChapterSyncServiceTests : IDisposable
         Assert.Contains(chapters, c => c.Number == 1);
     }
 
+    private async Task<List<int>> SyncStrayAsync(int seriesId, FakeAppSettings? settings = null)
+    {
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", OnListChapters = _ => [fake.Chapter(51), fake.Chapter(52), fake.Chapter(53), fake.Chapter(9000)]
+        };
+        return await BuildService(Sources.AllEnabled, null, settings ?? new FakeAppSettings(), source).SyncSeriesAsync(seriesId);
+    }
+
+    [Fact]
+    public async Task A_chapter_numbered_far_past_the_series_total_is_not_added()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+
+        Assert.Equal(3, (await SyncStrayAsync(seriesId)).Count);
+
+        Assert.Equal([51m, 52m, 53m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+    }
+
+    [Fact]
+    public async Task The_stray_limit_set_to_0_keeps_every_chapter()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+
+        var newIds = await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+
+        Assert.Equal(4, newIds.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stray_chapter_synced_earlier_goes_unless_it_is_on_disk(bool onDisk)
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+        await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+        if (onDisk)
+        {
+            var file = SeedFile(seriesId, "Series/Ch 9000.cbz");
+            using var db = _db.NewContext();
+            db.Chapters.Single(c => c.Number == 9000).ChapterFileId = file;
+            db.SaveChanges();
+        }
+
+        await SyncStrayAsync(seriesId);
+
+        var stray = ChaptersOf(seriesId).Where(c => c.Number == 9000).ToList();
+        Assert.Equal(onDisk ? 1 : 0, stray.Count);
+        Assert.All(stray, c => Assert.Null(c.DelistedAt));
+        Assert.Equal(3, LinksOf(seriesId).Count);
+    }
+
+    [Fact]
+    public async Task A_stray_number_the_user_renumbered_keeps_its_link()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+        await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+        using (var db = _db.NewContext())
+        {
+            var chapter = db.Chapters.Single(c => c.Number == 9000);
+            chapter.Number = 52.5m;
+            chapter.EditedAt = DateTime.UtcNow;
+            db.SaveChanges();
+        }
+
+        await SyncStrayAsync(seriesId);
+
+        Assert.Equal([51m, 52m, 52.5m, 53m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+        Assert.Equal(4, LinksOf(seriesId).Count);
+    }
+
     [Fact]
     public async Task One_shot_with_its_own_file_is_not_promoted_onto_a_numbered_row_with_another()
     {

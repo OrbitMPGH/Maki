@@ -720,6 +720,7 @@ public class ReaderController(
             return NotFound();
         }
 
+        reader.EnhancedPageServed(slice);
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(

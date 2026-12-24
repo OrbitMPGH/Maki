@@ -26,6 +26,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 import user_partition as up
 
 POSITIVE_SHELF_STATUSES = {"COMPLETED", "CURRENT", "REPEATING", "PAUSED"}
@@ -245,6 +247,25 @@ def completeness_bucket(ratio: float) -> str:
     return ">=80%"
 
 
+def top_share_days(
+    dates: dict[int, list[date]], min_share: float, half_life: float = 180.0, min_seeds: int = 15,
+) -> list[date]:
+    """Days after which one title holds at least `min_share` of a reader's read weight, by the app's shelf
+    rule: a title halves for every `half_life` days between its last read and the reader's newest one."""
+    events: dict[date, list[int]] = defaultdict(list)
+    for row, days in enumerate(dates.values()):
+        for d in days:
+            events[d].append(row)
+    last = np.full(len(dates), -np.inf)
+    found = []
+    for d in sorted(events):
+        last[events[d]] = d.toordinal()
+        weights = np.exp2((last - d.toordinal()) / half_life)
+        if np.isfinite(last).sum() >= min_seeds and weights.max() >= min_share * weights.sum():
+            found.append(d)
+    return found
+
+
 def split_reader_temporal(
     entries: list[dict[str, Any]],
     mode: str,
@@ -253,6 +274,11 @@ def split_reader_temporal(
     max_seeds: int = 300,
     series_info: dict[int, dict[str, Any]] | None = None,
     snapshot_date: date | None = None,
+    min_top_share: float = 0.20,
+    min_seeds: int = 15,
+    window_days: int = 365,
+    min_targets: int = 3,
+    pick: str = "",
 ) -> dict[str, Any]:
     """Partition one reader's resolved in-index entries into pre-cutoff seeds, censored excludes,
     Outcome A (all eligible dated starts), Outcome A retained (non-dropped dated starts), and
@@ -269,6 +295,10 @@ def split_reader_temporal(
         from seeds and targets before cohort qualification and IDCG scoring.
       - Titles started before T_cut and completed after T_cut stay in pre-cutoff seeds/exclude
         and are counted in known_continuations rather than scored as false discoveries.
+
+    Mode `returning` cuts on a day when one title holds at least `min_top_share` of the read weight,
+    which is mostly the first read after a long pause. Of the days with `min_targets` new starts in the
+    `window_days` after, one is drawn by `pick`, whatever those starts are.
     """
     # Deduplicate by series_id (two AniList entries mapping to one MangaBaka series),
     # preserving all reading-date evidence across aliases so an earlier DROPPED/read alias
@@ -322,6 +352,23 @@ def split_reader_temporal(
     dated_read = sum(1 for e in read_entries if e["started"] is not None or e["completed"] is not None)
     date_completeness = (dated_read / len(read_entries)) if read_entries else 0.0
 
+    no_split = {
+        "valid_split": False,
+        "list_size": len(dedup),
+        "all_listed": all_listed,
+        "date_completeness": date_completeness,
+        "pre_seed_count": 0,
+        "distinct_days": 0,
+        "single_day_share": 1.0,
+        "future_events_rejected": future_events_rejected,
+        "contradictory_pub_seeds": 0,
+        "contradictory_pub_targets": 0,
+        "pre_cutoff_other_censored": 0,
+        "outcome_a": [],
+        "outcome_a_retained": [],
+        "outcome_b": [],
+    }
+
     # Determine reader's (cutoff, end_date)
     if mode == "global":
         assert global_cutoff is not None and global_end is not None
@@ -342,22 +389,7 @@ def split_reader_temporal(
                 day_blocks[min(ds)].append(e)
         ordered_days = sorted(day_blocks.keys())
         if len(ordered_days) < 2:
-            return {
-                "valid_split": False,
-                "list_size": len(dedup),
-                "all_listed": all_listed,
-                "date_completeness": date_completeness,
-                "pre_seed_count": 0,
-                "distinct_days": 0,
-                "single_day_share": 1.0,
-                "future_events_rejected": future_events_rejected,
-                "contradictory_pub_seeds": 0,
-                "contradictory_pub_targets": 0,
-                "pre_cutoff_other_censored": 0,
-                "outcome_a": [],
-                "outcome_a_retained": [],
-                "outcome_b": [],
-            }
+            return no_split
         total_dated = sum(len(day_blocks[d]) for d in ordered_days)
         target_pre = int(round(total_dated * 0.80))
         cum = 0
@@ -372,6 +404,21 @@ def split_reader_temporal(
         # Observation end is the reader's latest valid read/start/completion event (<= snapshot_date),
         # so later DROPPED starts or completions are not truncated by positive-start day blocks.
         t_end = max(all_eligible_dates) if all_eligible_dates else ordered_days[-1]
+    elif mode == "returning":
+        starts = [
+            min(all_dates_by_sid[e["series_id"]]) for e in dedup
+            if e["status"] in START_ELIGIBLE_STATUSES and e["started"] is not None
+        ]
+        window = timedelta(days=window_days)
+        days = [
+            d for d in top_share_days(pos_dates_by_sid, min_top_share, min_seeds=min_seeds)
+            if sum(d < x <= d + window for x in starts) >= min_targets
+        ]
+        if not days:
+            return no_split
+        last_pre_day = random.Random(f"returning:{pick}").choice(days)
+        t_cut = last_pre_day + timedelta(days=1)
+        t_end = min(last_pre_day + window, max(d for ds in all_dates_by_sid.values() for d in ds))
     else:
         raise ValueError(f"unsupported temporal split mode: {mode}")
 
@@ -651,6 +698,11 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             max_seeds=args.max_seeds,
             series_info=series_info,
             snapshot_date=snap_date,
+            min_top_share=args.min_top_share,
+            min_seeds=args.min_pre_seeds,
+            window_days=args.window_days,
+            min_targets=args.min_targets,
+            pick=f"{args.draw}:{uid}",
         )
         total_future_events_rejected += split.get("future_events_rejected", 0)
         total_contradictory_seeds += split.get("contradictory_pub_seeds", 0)
@@ -784,6 +836,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             "min_distinct_days": args.min_distinct_days,
             "min_targets": args.min_targets,
             "max_seeds": args.max_seeds,
+            **({"min_top_share": args.min_top_share, "window_days": args.window_days, "draw": args.draw} if args.mode == "returning" else {}),
         },
         "attrition": {
             "overall": attrition_overall,
@@ -869,6 +922,85 @@ def cmd_released(args: argparse.Namespace) -> int:
     }
     (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
     print(f"released : {len(readers)} of {len(requests)} readers, {kept} of their {starts} starts, in {out_dir}")
+    return 0
+
+
+def known_states(entries: list[dict[str, Any]], cutoff: date, early_chapters: int = 5) -> dict[str, list[int]]:
+    """What a reader's list says about drops and rereads on the cutoff day.
+
+    An entry holds its latest state only, so it counts when nothing changed on it from the cutoff on. A title
+    on two entries counts by the ones known, and is no drop when another of those says it was read. Scores
+    under 10 of 100 are no score, as in the app."""
+    rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for e in entries:
+        rows[e["series_id"]].append(e)
+    midnight = datetime(cutoff.year, cutoff.month, cutoff.day, tzinfo=timezone.utc).timestamp()
+    out: dict[str, list[int]] = {"low_scored": [], "early_drops": [], "drops": [], "rereads": []}
+    scores: dict[int, int] = {}
+    for sid, all_rows in rows.items():
+        known = [e for e in all_rows if 0 < e["updated"] < midnight]
+        if any(e["repeat"] > 0 or e["status"] == "REPEATING" for e in known):
+            out["rereads"].append(sid)
+        if not known or any(e["status"] in POSITIVE_SHELF_STATUSES for e in known):
+            continue
+        dropped = [e for e in known if e["status"] == "DROPPED"]
+        if not dropped:
+            continue
+        score = max(e["score"] for e in dropped)
+        if 10 <= score <= 40:
+            out["low_scored"].append(sid)
+            scores[sid] = score
+        elif score < 10:
+            out["drops"].append(sid)
+            if max(e["progress"] for e in dropped) <= early_chapters:
+                out["early_drops"].append(sid)
+    return {k: sorted(v) for k, v in out.items()} | {"low_scores": {str(k): scores[k] for k in sorted(scores)}}
+
+
+def cmd_states(args: argparse.Namespace) -> int:
+    """A prepared cohort whose requests also say which titles were dropped or reread before the cutoff."""
+    src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
+    cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
+    if out_dir == src or cohort.get("statesFrom") or sha256_file(src / "requests.jsonl") != cohort["requestsJsonlSha256"]:
+        print("error: --cohort-dir must be an unchanged cohort folder without states, other than --out-dir", file=sys.stderr)
+        return 2
+    in_index = set(load_index_meta(Path(args.index_meta)))
+    crossref, series_info = load_dump_crossref_and_series(Path(args.dump), in_index)
+    if compute_dump_series_digest(series_info) != cohort["dumpSeriesDigest"]:
+        print("error: --dump does not match the cohort", file=sys.stderr)
+        return 2
+    con = sqlite3.connect(f"file:{Path(args.temporal_db).resolve().as_posix()}?mode=ro", uri=True)
+    lines, totals = [], Counter()
+    try:
+        for line in (src / "requests.jsonl").read_text(encoding="utf-8").splitlines():
+            request = json.loads(line)
+            entries = [
+                {"series_id": crossref[int(m)], "status": st, "score": int(sc or 0), "progress": int(p or 0),
+                 "repeat": int(rp or 0), "updated": int(up_at or 0)}
+                for m, st, sc, p, rp, up_at in con.execute(
+                    "SELECT media_id, status, score, progress, repeat, updated_at FROM user_entry WHERE user_id = ?",
+                    (request["user"],))
+                if crossref.get(int(m)) in in_index
+            ]
+            if not entries:
+                print("error: --temporal-db has no list for a reader of this cohort", file=sys.stderr)
+                return 2
+            states = known_states(entries, date.fromisoformat(request["cutoff"]))
+            seeds = set(request["seeds"])
+            states["rereads"] = [i for i in states["rereads"] if i in seeds]
+            for k in ("low_scored", "early_drops", "drops"):
+                states[k] = [i for i in states[k] if i not in seeds]
+            states["low_scores"] = {k: v for k, v in states["low_scores"].items() if int(k) not in seeds}
+            for k, v in states.items():
+                totals[k] += len(v) > 0
+            lines.append(json.dumps(request | states, separators=(",", ":")))
+    finally:
+        con.close()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "requests.jsonl").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    cohort |= {"statesFrom": cohort["requestsJsonlSha256"], "requestsJsonlSha256": sha256_file(out_dir / "requests.jsonl")}
+    (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
+    print(f"states   : {len(lines)} readers, with at least one: {dict(totals)}, in {out_dir}")
     return 0
 
 
@@ -1652,7 +1784,7 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument("--dump", required=True)
     p_prep.add_argument("--index-meta", required=True)
     p_prep.add_argument("--out-dir", required=True)
-    p_prep.add_argument("--mode", choices=("global", "reader80"), default="global")
+    p_prep.add_argument("--mode", choices=("global", "reader80", "returning"), default="global")
     p_prep.add_argument("--cutoff", default="2025-01-01")
     p_prep.add_argument("--end", default="2025-12-31")
     p_prep.add_argument("--exclude-reserve", default=up.DEFAULT_RESERVE_SPEC)
@@ -1660,6 +1792,9 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument("--min-distinct-days", type=int, default=8)
     p_prep.add_argument("--min-targets", type=int, default=3)
     p_prep.add_argument("--max-seeds", type=int, default=300)
+    p_prep.add_argument("--min-top-share", type=float, default=0.20, help="returning mode: read weight one title must hold")
+    p_prep.add_argument("--draw", type=int, default=0, help="returning mode: another number draws other days for the same readers")
+    p_prep.add_argument("--window-days", type=int, default=365, help="returning mode: how long after the cutoff starts count")
     p_prep.add_argument(
         "--exclude-readers-from",
         action="append",
@@ -1672,6 +1807,13 @@ def main(argv: list[str] | None = None) -> int:
     p_rel.add_argument("--dump", required=True)
     p_rel.add_argument("--index-meta", required=True)
     p_rel.add_argument("--out-dir", required=True)
+
+    p_states = sub.add_parser("states", help="Add the drops and rereads known at the cutoff to a prepared cohort.")
+    p_states.add_argument("--cohort-dir", required=True)
+    p_states.add_argument("--temporal-db", required=True)
+    p_states.add_argument("--dump", required=True)
+    p_states.add_argument("--index-meta", required=True)
+    p_states.add_argument("--out-dir", required=True)
 
     p_grade = sub.add_parser("grade", help="Grade temporal picks from eval-reco-labels.cs.")
     p_grade.add_argument("--cohort", required=True)
@@ -1695,6 +1837,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_prepare(args)
     if args.cmd == "released":
         return cmd_released(args)
+    if args.cmd == "states":
+        return cmd_states(args)
     return cmd_grade(args)
 
 

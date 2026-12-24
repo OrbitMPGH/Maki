@@ -285,6 +285,99 @@ internal static class SnapshotFile
         return mapping is null ? LoadCopy(path, magic, key, body) : LoadMapped(mapping, magic, key, body);
     }
 
+    /// <summary>
+    /// A downloaded artifact through <paramref name="load"/>, or null when it cannot be used. Only bad
+    /// content is deleted, so the next install repairs it. A file that could not be read just now may be
+    /// fine, and one whose layout this build does not know (<paramref name="layoutIsKnown"/>) is still of
+    /// use to the build that wrote it until an install replaces it.
+    /// </summary>
+    public static T? LoadDurable<T>(string path, string name, ILogger logger, Func<T?> load, Func<bool> layoutIsKnown) where T : class
+    {
+        try
+        {
+            if (load() is { } loaded)
+            {
+                return loaded;
+            }
+
+            if (!layoutIsKnown())
+            {
+                logger.LogWarning("Durable {Name} at {Path} has a layout this build does not know; waiting for the next install to replace it", name, path);
+                return null;
+            }
+
+            logger.LogWarning("Durable {Name} at {Path} is damaged; deleting so next install repairs it", name, path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path} for now; keeping it", name, path);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path}; deleting so next install repairs it", name, path);
+        }
+
+        TryDelete(path);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> starts as a file written under <paramref name="magic"/> and
+    /// <paramref name="key"/>, and with <paramref name="whole"/> also ends as one. Reads a few bytes, so
+    /// damage in the middle only shows in <see cref="Load"/>. A file that cannot be opened right now gets
+    /// the answer that changes nothing: whole to an installer that would fetch it again, and not known
+    /// (<paramref name="whole"/> false) to <see cref="LoadDurable"/>, which would delete it.
+    /// </summary>
+    public static bool HasHeader(string path, ulong magic, string key, bool whole)
+    {
+        if (!BitConverter.IsLittleEndian || !File.Exists(path))
+        {
+            return false;
+        }
+
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 256);
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return whole;
+        }
+
+        using var _ = stream;
+        try
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+            if (stream.Length < 16 || reader.ReadUInt64() != magic || reader.ReadString() != key)
+            {
+                return false;
+            }
+
+            if (!whole)
+            {
+                return true;
+            }
+
+            if (stream.Length - stream.Position < sizeof(ulong))
+            {
+                return false;
+            }
+
+            stream.Seek(-sizeof(ulong), SeekOrigin.End);
+            return reader.ReadUInt64() == Trailer;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return false;
+        }
+    }
+
     private static T? LoadCopy<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, StreamBufferSize, FileOptions.SequentialScan);

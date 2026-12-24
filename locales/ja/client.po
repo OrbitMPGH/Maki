@@ -4104,6 +4104,10 @@ msgstr "{stop}地点"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {読むのをやめるのは通常早い段階で、進捗はおよそ{stopPointPct}です。} midway {読むのをやめるのは通常中盤で、進捗はおよそ{stopPointPct}です。} late {読むのをやめるのは通常終盤で、進捗はおよそ{stopPointPct}です。} other {}}"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
+msgstr ""
+
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
@@ -16693,6 +16697,10 @@ msgstr "各読者が最後に読んだ章を保持"
 msgid "Keep editing"
 msgstr "編集を続ける"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Keep every chapter"
+msgstr ""
+
 #: src/components/settings/RootFolderMinFreeInput.tsx
 msgid "Keep free"
 msgstr ""
@@ -17320,6 +17328,10 @@ msgstr "取得した章はそのままにする"
 #, fuzzy
 msgid "Leave the reader"
 msgstr "リーダーを離れる"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
+msgstr ""
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -30582,6 +30594,16 @@ msgstr "ストーリーと作画"
 #. Glossary: what the manga term "Denpa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Stray chapter limit"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
 msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx

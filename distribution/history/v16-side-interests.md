@@ -4,7 +4,7 @@ The rule as written, the run script and the grades are in `research/recommender/
 
 ## Result
 
-Side interests now ranks with `Weights.PersonalShelf` and eligible normalisation (`shelfWeights: true` in `SideInterestRailService`). The ranker stays off, as for every request with chosen seeds. Recent activity, Discover Weekly's focus and seeded custom rails keep the default weights (`v15-small-rows.md`).
+Side interests now ranks with `Weights.PersonalShelf` and eligible normalisation (`SeedSource.SideInterest` in `SideInterestRailService`; since `v24-blend-weights.md` that is `Weights.PersonalShelfRow`, the same blend with the reader table and page-share weights of a row). The ranker stays off, as for every request with chosen seeds. Recent activity, Discover Weekly's focus and seeded custom rails keep the default weights (`v15-small-rows.md`).
 
 | `shelf` against today's weights | tuning | confirm |
 |---|---|---|

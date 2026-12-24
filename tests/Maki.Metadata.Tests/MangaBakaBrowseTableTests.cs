@@ -248,7 +248,7 @@ public class MangaBakaBrowseTableTests : IDisposable
         _db.AddSeries(1, "Root", relationshipsV2: """[{"relation_type": "sequel", "to_series_id": 25001}]""")
             .AddSeries(25001, "Sequel", sequels: "[60000]")
             .AddSeries(60000, "Third")
-            .AddSeries(70000, "Adaptation", relationshipsV2: """[{"relation_type": "adaptation", "to_series_id": 1}]""")
+            .AddSeries(70000, "Adaptation", relationshipsV2: """[{"relation_type": "adaptation", "to_series_id": 1}, {"relation_type": "alternative", "to_series_id": 12}]""")
             .AddSeries(80000, "Spin", relationshipsV2: """[{"relation_type": "spin_off", "to_series_id": 999999}]""")
             .AddSeries(90000, "Broken", relationshipsV2: "not json")
             .AddSeries(12, "Alone");
@@ -270,6 +270,16 @@ public class MangaBakaBrowseTableTests : IDisposable
         Assert.Equal(stored[1], stored[60000]);
         Assert.NotEqual(stored[1], stored[80000]);
         Assert.DoesNotContain(70000L, stored.Keys);
+
+        Assert.Equal("12-70000 70000-12", Alternatives(conn));
+    }
+
+    /// <summary>The stored pairs. One row names the relation of <see cref="SeedFranchises"/>, and both ids find it.</summary>
+    private static object? Alternatives(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT group_concat(id || '-' || other, ' ') FROM (SELECT * FROM {FranchiseGraph.AlternativeTableName} ORDER BY id)";
+        return cmd.ExecuteScalar();
     }
 
     [Fact]
@@ -293,7 +303,15 @@ public class MangaBakaBrowseTableTests : IDisposable
         using var columns = check.CreateCommand();
         columns.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{MangaBakaDumpService.BrowseTableName}') WHERE name IN ('authors', 'publishers', 'popularity_global_current')";
         Assert.Equal(3L, columns.ExecuteScalar());
+        Assert.Equal("12-70000 70000-12", Alternatives(check));
         Assert.False(await service.EnsureBrowseIndexesAsync());
+
+        // Alone, the alternatives are not worth reading the whole dump again.
+        columns.CommandText = $"DROP TABLE {FranchiseGraph.AlternativeTableName}";
+        columns.ExecuteNonQuery();
+        Assert.False(await service.EnsureBrowseIndexesAsync());
+        columns.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE name = '{FranchiseGraph.AlternativeTableName}'";
+        Assert.Equal(0L, columns.ExecuteScalar());
     }
 
     private static List<string> Dump(SqliteConnection conn)

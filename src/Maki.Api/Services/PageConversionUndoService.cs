@@ -137,7 +137,8 @@ public class PageConversionUndoService(
         {
             reasons.Add(localizer.Get("pageConversion.undo.queued", new { count = restored.Count }));
             if (await PageConversionOptions.LoadPlanAsync(db, CancellationToken.None) is not null &&
-                await worker.StateAsync(CancellationToken.None) == PageConversionPassState.Idle)
+                // A running pass starts over too: it may be past these files, or only waiting for a reader.
+                await worker.StateAsync(CancellationToken.None) != PageConversionPassState.Paused)
             {
                 await worker.StartPassAsync(CancellationToken.None);
             }

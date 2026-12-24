@@ -148,11 +148,20 @@ export const DownloadQueueRangeErrorOnField: Story = {
 
 export const DownloadQueueNoTimeout: Story = {
   parameters: {
-    msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0 }))),
+    msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0, strayChapterLimit: 0 }))),
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*No limit/ })).toBeVisible())
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Always queue/ })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Keep every chapter/ })).toBeVisible())
+  },
+}
+
+export const StrayChapterLimit: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Jumps over 20/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^Stray chapter limit/)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Stray chapter limit' })).toHaveValue('20'))
   },
 }
 

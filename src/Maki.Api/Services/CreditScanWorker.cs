@@ -274,10 +274,13 @@ public sealed class CreditScanWorker(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         // A conversion swap changes a file's pages, so a series waits until every queued file is converted.
+        // A list SQLite makes once from the few queued files: asked per chapter, it read the whole series each time.
+        var converting = db.Chapters.IgnoreQueryFilters()
+            .Where(o => o.ChapterFile != null && o.ChapterFile.ConversionQueuedAtUtc != null)
+            .Select(o => o.SeriesId);
         var due = Dirty(db, now, store.OcrAvailable)
             .Where(c => c.Series!.PendingImportLink == PendingImportLink.None)
-            .Where(c => !db.Chapters.IgnoreQueryFilters().Any(o =>
-                o.SeriesId == c.SeriesId && o.ChapterFile != null && o.ChapterFile.ConversionQueuedAtUtc != null))
+            .Where(c => !converting.Contains(c.SeriesId))
             .Where(c => !db.DownloadQueue.Any(q => q.SeriesId == c.SeriesId && q.ActiveChapterId != null
                 && q.Status != QueueStatus.Waiting))
             .Where(c => !held.Contains(c.SeriesId + "|" + c.Language));

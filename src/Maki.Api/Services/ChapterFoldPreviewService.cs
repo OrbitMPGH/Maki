@@ -125,6 +125,8 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
     /// A link's stored hashes for the page check. An empty strip means none could be made, which is a
     /// strip comparison that cannot happen rather than one still to fetch: it stands as an empty strip.
     /// </summary>
+    internal static PageEvidence? Evidence(Maki.Core.Entities.ChapterSourceLink link) => Evidence(link.PageHashes, link.StripHashes);
+
     private static PageEvidence? Evidence(string? pageHashes, string? stripHashes) =>
         ChapterPageMatch.Parse(pageHashes) is { } pages
             ? new PageEvidence(pages, stripHashes is null ? null : ChapterPageMatch.ParseStrip(stripHashes) ?? [])
@@ -134,7 +136,7 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
     private const int EvidenceChunk = 500;
 
     /// <summary>
-    /// The stored hashes of only the links a merged floor's page check reads. Loading them for every
+    /// The stored hashes of only the links a page check reads. Loading them for every
     /// link held the whole library's hash text while most floors never look at it.
     /// </summary>
     private async Task<Dictionary<(int MappingId, int ChapterId), PageEvidence?>> EvidenceAsync(
@@ -223,13 +225,13 @@ public class ChapterFoldPreviewService(MakiDbContext db, SourceAvailability sour
                 foreach (var d in ChapterReconciler.Decide(listings, publisher).Values.Where(d => d.State != FoldState.Plain))
                 {
                     decided.Add((series.Key, series.First().Title, language, d, byMapping, listings, byKey, idsByName));
-                    if (d.State != FoldState.Merged)
+                    if (d is not ({ State: FoldState.Merged } or { State: FoldState.AgreedSplit, Fold: true }))
                     {
                         continue;
                     }
 
                     // Exactly what CheckPages asks for: each part, and each whole at the floor.
-                    var asked = d.Parts.SelectMany(p => p.Value.Select(n => (p.Key, n))).Concat(d.Wholes.Select(w => (w, d.Floor)));
+                    var asked = d.Parts.Concat(d.LongerParts).SelectMany(p => p.Value.Select(n => (p.Key, n))).Concat(d.Wholes.Select(w => (w, d.Floor)));
                     foreach (var key in asked)
                     {
                         if (byKey.TryGetValue(key, out var link))

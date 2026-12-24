@@ -60,6 +60,21 @@ public class DownloadSettingsValidationTests : IDisposable
     }
 
     [Fact]
+    public async Task The_stray_chapter_limit_starts_at_20_saves_and_refuses_a_negative()
+    {
+        async Task<int?> StoredAsync() => Assert.IsType<SettingsController.DownloadSettings>(
+            Assert.IsType<OkObjectResult>(await Controller().GetDownload(CancellationToken.None)).Value).StrayChapterLimit;
+
+        Assert.Equal(20, await StoredAsync());
+        Assert.IsType<OkObjectResult>(
+            await Controller().SetDownload(Payload() with { StrayChapterLimit = 0 }, Queue(), CancellationToken.None));
+        Assert.Equal(0, await StoredAsync());
+        Assert.IsNotType<OkObjectResult>(
+            await Controller().SetDownload(Payload() with { StrayChapterLimit = -1 }, Queue(), CancellationToken.None));
+        Assert.Equal(0, await StoredAsync());
+    }
+
+    [Fact]
     public async Task A_stored_zero_reads_back_clamped_so_the_next_save_validates()
     {
         var store = Store();
