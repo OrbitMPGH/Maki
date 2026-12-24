@@ -77,6 +77,8 @@ public sealed class EnhanceEndpointTests : IDisposable
         UpscaleTestKit.TryDelete(_configDir);
     }
 
+    private readonly ReaderArchiveCache _archives = new(NullLogger<ReaderArchiveCache>.Instance);
+
     private ReaderController Reader(MakiDbContext db, int userId, string? query = null)
     {
         var context = new DefaultHttpContext();
@@ -87,7 +89,7 @@ public sealed class EnhanceEndpointTests : IDisposable
 
         return new ReaderController(
             new TestLocalizer(), db,
-            new ReaderService(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), null!, null!,
+            new ReaderService(db, _archives, null!, null!,
                 new ReadingSessionService(db), NullLogger<ReaderService>.Instance),
             null!, null!, new ReadingProfileService(db, new UserSettingsService(db, new TestCurrentUser(userId))), null!, null!, _paths,
             new TestCurrentUser(userId), null!, _settings)
@@ -216,7 +218,9 @@ public sealed class EnhanceEndpointTests : IDisposable
             new ReadingSessionService(db), NullLogger<ReaderService>.Instance).PageSliceAsync(_chapterId, default))!;
         var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}";
         var controller = Reader(db, 1, $"?model=span-s&v={version}&g={UpscaleCache.Generation}");
+        Assert.False(_archives.ReadWithin(slice.ArchivePath, PageConversionService.ReadingQuiet));
         var file = Assert.IsType<PhysicalFileResult>(await controller.EnhancedPage(_chapterId, 1, "span-s", null, _store, _cache, NullLogger<ReaderController>.Instance, default));
+        Assert.True(_archives.ReadWithin(slice.ArchivePath, PageConversionService.ReadingQuiet));
         Assert.Equal("image/webp", file.ContentType);
         Assert.Equal($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-1-span-s-{UpscaleCache.Generation}\"", file.EntityTag!.Tag.ToString());
         Assert.Equal("private, max-age=31536000, immutable", controller.Response.Headers.CacheControl.ToString());

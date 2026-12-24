@@ -48,8 +48,9 @@ public sealed record PageConversionPassTotals(
 /// the pass after <see cref="MaxQueueAttempts"/> tries.</item>
 /// <item>The pass over the library that was there before, started and paused from the settings card. Its
 /// state survives a restart, and a file is done once <see cref="ChapterFile.ConversionCheckedAtUtc"/> is
-/// set, so a resumed pass picks up where it stopped. A file that is busy or unreadable is passed over until
-/// the next pass.</item>
+/// set, so a resumed pass picks up where it stopped. A file someone is reading is tried again at the end of
+/// the pass, which only finishes after it. One that is otherwise busy or unreadable is passed over until the
+/// next pass.</item>
 /// </list>
 /// </summary>
 public class PageConversionWorker(
@@ -70,6 +71,12 @@ public class PageConversionWorker(
     public const int MaxQueueAttempts = 5;
 
     internal TimeSpan BusyRetry { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How long a pass waits before it looks again at the files someone is reading. Longer than
+    /// <see cref="DeferredCollect.Quiet"/>, so the memory of the pass is handed back during the wait.
+    /// </summary>
+    internal TimeSpan ReadingRetry { get; set; } = TimeSpan.FromMinutes(5);
     internal TimeSpan FailedRetry { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan LowDiskRetry = TimeSpan.FromMinutes(10);
 
@@ -101,6 +108,12 @@ public class PageConversionWorker(
 
     // The earliest retry among the files the last queue run saw; null while conversion is off.
     private DateTime? _queueNextRetry;
+
+    /// <summary>
+    /// Files the running pass left alone because someone was reading them, all it still has to look at. Null
+    /// until it has been through the library. Only the pass's own loop touches it.
+    /// </summary>
+    private (int Generation, List<int> Files, DateTime RetryAt)? _beingRead;
 
     private readonly Lock _sync = new();
     private PageConversionPassTotals? _current;
@@ -258,13 +271,9 @@ public class PageConversionWorker(
                     collect.Worked();
                 }
 
-                if (await StateAsync(stoppingToken) == PageConversionPassState.Running)
+                if (await ContinuePassAsync(collect, stoppingToken))
                 {
-                    collect.Worked();
-                    if (await RunPassAsync(stoppingToken))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
                 collect.Idle();
@@ -283,7 +292,7 @@ public class PageConversionWorker(
     }
 
     /// <summary>
-    /// Until the earliest file the last queue run left waiting may be tried again, or the low-disk hold
+    /// Until the earliest file the last queue run or the pass left waiting may be tried again, or the low-disk hold
     /// ends, at most <see cref="IdleFallback"/>. Zero when one came due while the run was busy.
     /// </summary>
     internal TimeSpan IdleWait(DateTime now)
@@ -299,6 +308,11 @@ public class PageConversionWorker(
             next = _queueHeldUntil;
         }
 
+        if (_beingRead is { } reading && reading.RetryAt < next)
+        {
+            next = reading.RetryAt;
+        }
+
         return next > now ? next - now : TimeSpan.Zero;
     }
 
@@ -310,13 +324,47 @@ public class PageConversionWorker(
         }
     }
 
+    /// <summary>One turn of the pass if it is running. True when the loop should come straight back.</summary>
+    internal async Task<bool> ContinuePassAsync(DeferredCollect collect, CancellationToken ct)
+    {
+        if (await StateAsync(ct) != PageConversionPassState.Running)
+        {
+            // A paused pass would otherwise leave a retry behind that is always due, and the loop would never sleep.
+            _beingRead = null;
+            return false;
+        }
+
+        var waiting = _beingRead is not null;
+        if (!waiting)
+        {
+            collect.Worked();
+        }
+
+        var again = await RunPassAsync(ct);
+        if (waiting && _beingRead is null)
+        {
+            collect.Worked();
+        }
+
+        return again;
+    }
+
     /// <summary>
     /// Runs until the library has nothing left to look at, or the pass is paused. True when a start or
     /// pause came in meanwhile: the run stopped after its current file, and a fresh one has to look again.
+    /// With only files left that someone is reading it returns too, and the pass goes on when they are due.
     /// </summary>
     internal async Task<bool> RunPassAsync(CancellationToken ct)
     {
         var (generation, generationChanged) = GenerationSnapshot();
+        var again = _beingRead is { } left && left.Generation == generation ? left.Files : null;
+        if (again is not null && DateTime.UtcNow < _beingRead!.Value.RetryAt)
+        {
+            return false;
+        }
+
+        _beingRead = null;
+        var reading = new List<int>();
         DateTime started;
         lock (_sync)
         {
@@ -345,7 +393,8 @@ public class PageConversionWorker(
                         await PageConversionOptions.LoadPlanAsync(db, ct), stopped.Value, ct);
                 }
 
-                var batch = await PendingQuery(db).Where(f => f.Id > lastId)
+                var pending = PendingQuery(db).Where(f => f.Id > lastId);
+                var batch = await (again is null ? pending : pending.Where(f => again.Contains(f.Id)))
                     .OrderBy(f => f.Id)
                     .Select(f => new
                     {
@@ -363,6 +412,12 @@ public class PageConversionWorker(
 
                 if (batch.Count == 0)
                 {
+                    if (reading.Count > 0)
+                    {
+                        _beingRead = (generation, reading, DateTime.UtcNow + ReadingRetry);
+                        return false;
+                    }
+
                     await FinishAsync(ct);
                     return false;
                 }
@@ -427,7 +482,15 @@ public class PageConversionWorker(
                         result = new FileConversion(FileConversionStatus.Failed);
                     }
 
-                    Count(result);
+                    if (result.Reading)
+                    {
+                        reading.Add(file.Id);
+                    }
+                    else
+                    {
+                        Count(result);
+                    }
+
                     if (Volatile.Read(ref _generation) != generation)
                     {
                         lock (_sync)
