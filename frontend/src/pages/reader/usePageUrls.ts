@@ -63,20 +63,36 @@ export function pagesFrom(page: number, count: number): number[] {
   return count <= 0 ? [] : Array.from({ length: count + 1 }, (_, i) => page + i)
 }
 
+// The pages ahead are often decoded before the one on screen has been drawn, and the browser counts
+// as idle in between. Long enough for that page to be up first.
+const SETTLE_MS = 250
+
+function whenIdle(run: () => void) {
+  setTimeout(() => {
+    // Safari has no requestIdleCallback.
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run)
+    else run()
+  }, SETTLE_MS)
+}
+
 /**
  * Holds the given pages in memory (`pageBlobs.ts`) and decodes them ahead of the turn. A page that
  * leaves the window stays held until the memory cap pushes it out, so turning back is as quick as
  * turning forward. `onMeasure` receives each page's size as it loads, which is how double-page
- * pairing learns about wide pages before they are reached.
+ * pairing learns about wide pages before they are reached. `onIdle` receives each decoded page once
+ * the browser has nothing better to do, one page at a time: work a turn would otherwise wait for.
  */
 export function usePreload(
   urls: string[],
   pages: number[],
   onMeasure?: (index: number, image: HTMLImageElement) => void,
+  onIdle?: (index: number, image: HTMLImageElement) => void,
 ) {
   const decoded = useRef(new Map<string, HTMLImageElement>())
   const measure = useRef(onMeasure)
   measure.current = onMeasure
+  const idle = useRef(onIdle)
+  idle.current = onIdle
 
   useEffect(() => retainHeldPages(), [])
 
@@ -105,7 +121,12 @@ export function usePreload(
         if (images.get(src) !== image) return
         image.onload = () => measure.current?.(index, image)
         image.src = held ?? src
-        void image.decode().catch(() => {})
+        void image.decode().then(
+          () => whenIdle(() => {
+            if (images.get(src) === image) idle.current?.(index, image)
+          }),
+          () => {},
+        )
       })
     }
     for (const [src, image] of images) {
