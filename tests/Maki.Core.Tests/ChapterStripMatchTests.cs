@@ -113,6 +113,89 @@ public class ChapterStripMatchTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void Pages_cut_at_one_height_are_slices()
+    {
+        (int, int)[] page = [(1759, 1500), (1759, 1000)];
+        (int, int)[] chapter = [(725, 1040), .. page, .. page, (725, 1040), .. page];
+
+        Assert.Equal([false, true, true, true, true, false, true, true], StripHash.CutSlices(chapter));
+        // Wide enough that the full slice has a spread's shape too.
+        Assert.All(StripHash.CutSlices([(2000, 1500), (2000, 1344), (2000, 1500), (2000, 1344), (2000, 1500), (2000, 1344)]), Assert.True);
+        Assert.All(StripHash.CutSlices([.. Enumerable.Repeat((3375, 1500), 3), (3375, 297), .. Enumerable.Repeat((3375, 1500), 3), (3375, 297),
+            .. Enumerable.Repeat((3375, 1500), 3), (3375, 297)]), Assert.True);
+    }
+
+    [Fact]
+    public void Real_spreads_are_not_slices()
+    {
+        (int, int)[] cut = [(1759, 1500), (1759, 1000)];
+
+        // Spreads in a row, even or nearly even in height.
+        Assert.DoesNotContain(true, StripHash.CutSlices([.. Enumerable.Repeat((2200, 1500), 6)]));
+        Assert.DoesNotContain(true, StripHash.CutSlices([(2200, 1500), (2200, 1480), (2200, 1500), (2200, 1480), (2200, 1500), (2200, 1480)]));
+        // Two pages of the shape say too little, and a taller page means nothing was cut at that height.
+        Assert.DoesNotContain(true, StripHash.CutSlices([.. cut, .. cut]));
+        Assert.DoesNotContain(true, StripHash.CutSlices([(1100, 1600), .. cut, .. cut, .. cut]));
+        Assert.Empty(StripHash.CutSlices([]));
+    }
+
+    [Fact]
+    public async Task A_chapter_of_cut_pages_strips_like_its_whole_pages()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"maki-hash-cut-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var whole = new List<string>();
+            var slices = new List<string>();
+            for (var i = 0; i < 4; i++)
+            {
+                var page = MakeScene(880, 1250, i);
+                whole.Add(Path.Combine(dir, $"w{i}.png"));
+                File.WriteAllBytes(whole[^1], page.EncodePng(3));
+                foreach (var (from, rows) in new[] { (0, 750), (750, 500) })
+                {
+                    var slice = new Raster(880, rows, 3);
+                    for (var y = 0; y < rows; y++)
+                    for (var x = 0; x < 880; x++)
+                        slice[x, y] = page[x, from + y];
+                    slices.Add(Path.Combine(dir, $"s{i}-{from}.png"));
+                    File.WriteAllBytes(slices[^1], slice.EncodePng(3));
+                }
+            }
+
+            var pages = StripHash.OfFiles(whole)!;
+            var hashed = await StripHash.HashFilesAsync(slices);
+
+            Assert.Equal(StripHash.OfFiles(slices), hashed!.Value.Strip);
+            Assert.InRange(hashed.Value.Strip!.Length, pages.Length - 4, pages.Length + 4);
+            var match = ChapterPageMatch.CompareStrips(pages, [hashed.Value.Strip]);
+            Assert.Equal(PageMatchVerdict.Match, match.Verdict);
+            Assert.True(match.Shares[0] > 0.9, $"{match.Shares[0]}");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>Random grey blocks, which keep their hashes through scaling as drawn pages do.</summary>
+    private static Raster MakeScene(int width, int height, int seed)
+    {
+        var rng = new Random(seed);
+        var blocks = Enumerable.Range(0, 400).Select(_ => (byte)rng.Next(256)).ToArray();
+        var raster = new Raster(width, height, 3);
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var v = blocks[y * 20 / height * 20 + x * 20 / width];
+            raster[x, y] = new Rgba(v, v, v);
+        }
+
+        return raster;
+    }
+
     [JpegXlFact]
     public async Task Combined_page_and_strip_hash_matches_separate_passes_for_jpeg_xl()
     {

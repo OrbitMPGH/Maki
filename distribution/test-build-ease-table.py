@@ -250,7 +250,170 @@ def test_cli_end_to_end_options():
         assert re.returncode != 0
 
 
+def read_table(path):
+    con = sqlite3.connect(path)
+    weights = {(s, t): w for s, t, w in con.execute("SELECT seed_id, item_id, weight FROM weight")}
+    meta = dict(con.execute("SELECT key, value FROM meta"))
+    con.close()
+    return weights, meta
+
+
+def test_momentum_scales_columns_by_reading_now():
+    """--momentum multiplies each target's column by ((reading + 1) / (finished + 1)) ** g over the median
+    title, before the top weights are picked, counts a reader with two entries of one title once, and 0
+    changes nothing."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, dump = build_synthetic_dbs(tmp)
+        con = sqlite3.connect(dump)
+        # 19 titles: AniList 20 maps to nothing.
+        con.execute("DELETE FROM series WHERE id = 20")
+        # AniList 1 and 121 are both title 1, which takes a table without the primary key on id.
+        con.execute("CREATE TABLE pairs AS SELECT * FROM series")
+        con.execute("INSERT INTO pairs VALUES (1, 121, 'active', 'manga', 10)")
+        con.execute("DROP TABLE series")
+        con.execute("ALTER TABLE pairs RENAME TO series")
+        con.commit()
+        con.close()
+        mod = load_module()
+        con = sqlite3.connect(work)
+        rows = con.execute("SELECT user_id, media_id, status FROM user_entry").fetchall()
+        # Every reader of 1 has 121 in the same status too, so the counts must not change.
+        both = [(u, 121, st) for u, m, st in rows if m == 1]
+        assert sum(st == "COMPLETED" for _, _, st in both) > 5
+        con.executemany("INSERT INTO user_entry (user_id, media_id, status) VALUES (?, ?, ?)", both)
+        con.commit()
+        con.close()
+        # top 18 of 19 titles keeps every off-diagonal weight, so the two tables hold the same cells.
+        args = ["--work", str(work), "--dump", str(dump), "--min-reader-entries", "1", "--items", "19",
+                "--lam", "5", "--statuses", "COMPLETED,CURRENT=0.5"]
+        outs = {}
+        for name, top, extra in (("plain", "18", []), ("zero", "18", ["--momentum", "0"]),
+                                 ("half", "18", ["--momentum", "0.5"]), ("cut", "5", ["--momentum", "0.5"])):
+            r = run_cli(*args, "--top", top, *extra, "--out", str(tmp / f"{name}.db"))
+            assert r.returncode == 0, r.stderr + r.stdout
+            outs[name] = read_table(tmp / f"{name}.db")
+        assert outs["plain"][0] == outs["zero"][0]
+        assert "momentum" not in outs["plain"][1] and "momentum" not in outs["zero"][1]
+        plain, (half, meta) = outs["plain"][0], outs["half"]
+        assert meta["momentum"] == "0.5" and meta["formatVersion"] == "2"
+
+        titles = sorted({t for _, t in plain})
+        reading = np.array([sum(m == t and st == "CURRENT" for _, m, st in rows) for t in titles], float)
+        finished = np.array([sum(m == t and st == "COMPLETED" for _, m, st in rows) for t in titles], float)
+        ratio = (reading + 1) / (finished + 1)
+        boost = dict(zip(titles, (ratio / np.median(ratio)) ** 0.5))
+        assert max(boost.values()) > 1.05 > 0.95 > min(boost.values()), "the fixture must move some titles"
+        assert half.keys() == plain.keys()
+        for key, w in plain.items():
+            assert np.isclose(half[key], w * boost[key[1]], rtol=1e-4), (key, w, half[key], boost[key[1]])
+
+        def strongest(weights, k):
+            return {(s, t) for s in titles
+                    for _, t in sorted((-abs(w), t) for (seed, t), w in weights.items() if seed == s)[:k]}
+
+        assert strongest(half, 5) != strongest(plain, 5), "the multiplier must change which weights stay"
+        assert outs["cut"][0].keys() == strongest(half, 5), "the multiplier must come before the top cut"
+
+        two_entries = mod.array("q", [7, 1, 7, 1, 8, 1, 8, 2])
+        assert mod.reader_counts(two_entries, np.array([2, 1, 3])).tolist() == [1, 2, 0]
+        assert run_cli(*args, "--momentum", "-1", "--out", str(tmp / "bad.db")).returncode != 0
+
+
+def planted_lists(tmp: Path):
+    """240 readers in four groups of 12 titles each, who list half of their own group's titles and one of another's.
+    Title 48 is rare, AniList id 49 is a second entry of title 1."""
+    work, dump = tmp / "planted.db", tmp / "planted-dump.db"
+    con = sqlite3.connect(dump)
+    con.execute("CREATE TABLE series (id INTEGER, source_anilist_id INTEGER, state TEXT, type TEXT, popularity_global_current INTEGER)")
+    con.executemany("INSERT INTO series VALUES (?, ?, 'active', 'manga', ?)", [(i, i, i) for i in range(1, 49)] + [(1, 49, 1)])
+    con.commit()
+    con.close()
+    rng = np.random.default_rng(5)
+    rows = []
+    for u in range(1, 241):
+        group = u // 4 % 4  # the low two bits decide the fold
+        own = [t for t in range(1, 49) if (t - 1) // 12 == group and (t != 48 or u // 16 % 3 == 0)]
+        other = [t for t in range(1, 49) if (t - 1) // 12 != group and t != 48]
+        picks = [int(t) for t in rng.permutation(own)[:6]] + [int(rng.choice(other))]
+        rows += [(u, t, "CURRENT" if k % 3 == 0 else "COMPLETED") for k, t in enumerate(picks)]
+        rows += [(u, 49, st) for _, t, st in rows[-7:] if t == 1]
+        rows.append((u, int(rng.choice(other)), "PLANNING"))
+    con = sqlite3.connect(work)
+    con.execute("CREATE TABLE user_entry (user_id INTEGER, media_id INTEGER, status TEXT, score INTEGER DEFAULT 0)")
+    con.executemany("INSERT INTO user_entry (user_id, media_id, status) VALUES (?, ?, ?)", rows)
+    con.commit()
+    con.close()
+    return work, dump, rows
+
+
+def test_factors_recover_planted_groups():
+    """--factors writes a model whose fold-in ranks a held-out group's titles first, with the settings the app
+    needs in meta, honest folds, the same bytes on every run, and nothing at all without the option."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, dump, rows = planted_lists(tmp)
+        args = ["--work", str(work), "--dump", str(dump), "--min-reader-entries", "1", "--lam", "5", "--top", "20",
+                "--items", "40", "--momentum", "0.1", "--statuses", "COMPLETED,CURRENT=0.5",
+                "--fold-out", "0/4", "--exclude-reserve", "default"]
+        factor_args = ["--factors", "6", "--factor-epochs", "5", "--factor-unobserved", "0.2", "--factor-ridge", "0.01",
+                       "--factor-pop-damp", "0.3", "--factor-momentum", "0.05"]
+        for name, extra in (("plain", []), ("one", ["--factor-threads", "1"]), ("many", ["--factor-threads", "4"])):
+            r = run_cli(*args, *(factor_args + extra if extra else []), "--out", str(tmp / f"{name}.db"))
+            assert r.returncode == 0, r.stderr + r.stdout
+        tables = {}
+        for name in ("plain", "one", "many"):
+            con = sqlite3.connect(tmp / f"{name}.db")
+            names = {n for n, in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            factor = con.execute("SELECT item_id, gain, vec FROM factor ORDER BY item_id").fetchall() if "factor" in names else None
+            con.close()
+            tables[name] = (*read_table(tmp / f"{name}.db"), names, factor)
+        plain, one, many = tables["plain"], tables["one"], tables["many"]
+        assert plain[2] == {"weight", "meta"} and not any(k.startswith("factor") for k in plain[1])
+        assert one[0] == plain[0], "the factors must not touch the weights"
+        rest = {k: v for k, v in one[1].items() if not k.startswith("factor") and k != "generatedAt"}
+        assert rest == {k: v for k, v in plain[1].items() if k != "generatedAt"}
+        assert rest["trainingFold"] == "1,2,3" and rest["reserveSpec"] == "maki-reserve-v2:1500"
+        assert one[3] == many[3], "the thread count must not change the factors"
+
+        meta = one[1]
+        assert (meta["factorDims"], meta["factorUnobserved"], meta["factorRidge"], meta["factorSeedScale"]) == ("6", "0.2", "0.01", "1")
+        ids = np.array([i for i, _, _ in one[3]])
+        assert ids.tolist() == list(range(1, 49)) and meta["factorTrainItems"] == "48"
+        assert all(len(v) == 6 * 2 for _, _, v in one[3])
+        V = np.array([np.frombuffer(v, "<f2") for _, _, v in one[3]], np.float64)
+        gain = np.array([g for _, g, _ in one[3]])
+
+        # The gain from first principles, on the readers the build may train on.
+        mod = load_module()
+        reserve = mod.parse_reserve_spec("default")
+        kept = {(u, 1 if t == 49 else t, st) for u, t, st in rows if mod.user_fold(u, 4) != 0 and not mod.is_reserved(u, reserve)}
+        assert 100 < len({u for u, _, _ in kept}) < 200
+        count = lambda st: np.array([sum(t == i and s == st for _, t, s in kept) for i in ids], float)
+        reading, finished = count("CURRENT"), count("COMPLETED")
+        listed, ratio = reading + finished, (reading + 1) / (finished + 1)
+        in_table = {i for key in one[0] for i in key}
+        assert len(in_table) == 40 and in_table < set(ids.tolist()), "the factors must cover titles the weights leave out"
+        expected = (listed / np.median(listed)) ** -0.3 * (ratio / np.median(ratio)) ** 0.05
+        assert np.allclose(gain, expected, rtol=1e-5)
+
+        # A shelf of three titles of a group brings up the rest of that group.
+        for group in range(4):
+            shelf = np.arange(group * 12, group * 12 + 3)
+            Q = V[shelf]
+            A = 0.2 * V.T @ V + Q.T @ Q + 0.01 * (3 + 0.2 * 48) * np.eye(6)
+            score = V @ np.linalg.solve(A, Q.sum(0))
+            score[shelf] = -np.inf
+            best = np.argsort(-score)[:7]
+            assert set(best // 12) == {group}, (group, best)
+
+        for bad in (["--factors", "-1"], ["--factors", "4", "--factor-ridge", "0"], ["--factors", "4", "--factor-statuses", "NOPE"]):
+            assert run_cli(*args, *bad, "--out", str(tmp / "bad.db")).returncode != 0
+
+
 if __name__ == "__main__":
     test_asymmetric_woodbury_matches_closed_form()
     test_cli_end_to_end_options()
-    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation")
+    test_momentum_scales_columns_by_reading_now()
+    test_factors_recover_planted_groups()
+    print("ok: asymmetric-woodbury, sign-quotas, pop-controls, target-items, validation, momentum, factors")

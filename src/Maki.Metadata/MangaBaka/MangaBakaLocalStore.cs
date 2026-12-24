@@ -1232,11 +1232,22 @@ public class MangaBakaLocalStore(
             return found;
         }
 
-        // Over a thousand rows of about 6 KB, spread over the whole dump.
-        var ids = owned.Concat(candidates).Distinct().Order().ToArray();
         Dictionary<long, (string? Type, string Native, double? Chapters, string? RawRels)> rows;
         using (var conn = Open())
         {
+            // Everything below needs an alternative relation between an owned title and a candidate. Asking the
+            // small table first leaves a few rows to read instead of a thousand, 6 KB each and far apart.
+            if (FranchiseGraph.AlternativesBetween(conn, owned, candidates.Except(owned).ToHashSet()) is { } related)
+            {
+                if (related.To.Count == 0)
+                {
+                    return found;
+                }
+
+                (owned, candidates) = (related.From, related.To);
+            }
+
+            var ids = owned.Concat(candidates).Distinct().Order().ToArray();
             var (read, done) = ReadEditionRows(conn, ids, SlowEditionRead, ct);
             var parts = await ReadInPartsAsync(conn, ids.Length - done, (own, from, to) => ReadEditionRows(
                 own, ids.AsSpan((done + (int)from)..(done + (int)to)), Timeout.InfiniteTimeSpan, ct).Rows, ct);

@@ -43,7 +43,8 @@ BASE_INPUTS = 15
 
 BLEND = {"semantic": 3.0, "genre": 0.45, "tag": 1.45, "author": 0.60, "graph": 0.60, "coread": 0.15,
          "taste": 2.30, "ease": 1.00}
-"""The PersonalShelf blend, which picks the hard negatives and sets the scale of a new model."""
+"""The PersonalShelf blend with the reader table at 1, as the shipped ranker was trained: it picks the
+hard negatives and sets the scale of a new model."""
 
 PARTS = 5
 PARTS_SALT = "maki-ranker-next-v1"

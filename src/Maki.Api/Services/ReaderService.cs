@@ -146,6 +146,9 @@ public class ReaderService(
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
 
+    /// <inheritdoc cref="ReaderArchiveCache.EnhancedPageServed"/>
+    public void EnhancedPageServed(PageSlice slice) => archives.EnhancedPageServed(slice.ArchivePath);
+
     /// <summary>
     /// <see cref="SliceAsync"/> for the page, thumbnail and OPDS page endpoints, which run hundreds
     /// of times per chapter and read nothing off the chapter or series. Projects the few columns

@@ -156,7 +156,9 @@ const unitProject = {
   test: {
     name: 'unit',
     include: ['src/**/*.test.{ts,tsx}'],
-    isolate: false,
+    // A page of its own per file: on a shared one, vi.mock comes too late for a module an earlier file loaded,
+    // so whether a test passed depended on which files ran before it.
+    isolate: true,
     browser: {
       enabled: true,
       provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),

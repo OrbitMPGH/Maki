@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
@@ -61,6 +63,9 @@ public static class WatermarkLearner
     private const int MaxBlobHeight = 200;
     private const int DilateRadius = 3;
 
+    /// <summary>Rows of the vertical dilation window, as a ring.</summary>
+    private const int RingRows = 8;
+
     /// <summary>Rows per horizontal band scanned during discovery.</summary>
     public const int BandHeight = 1024;
 
@@ -91,6 +96,12 @@ public static class WatermarkLearner
         public long FirstInkPos;
     }
 
+    /// <summary>Columns [<see cref="Start"/>, <see cref="End"/>) of one row, all of one dilated shape.</summary>
+    internal struct Run
+    {
+        public int Start, End, Label;
+    }
+
     /// <summary>
     /// Reusable per-row and per-band work arrays for discovery (a few hundred KB regardless of page height),
     /// grown only for a wider page or denser band. Whoever supplies the pages may <see cref="Release"/> them
@@ -98,22 +109,26 @@ public static class WatermarkLearner
     /// </summary>
     public sealed class Scratch
     {
-        internal byte[] ColMask = [], HRow = [], InkRing = [];
-        internal int[] PrevLabels = [], CurrLabels = [], Parent = [];
+        internal ulong[] Ink = [], Wide = [];
+        internal Run[] PrevRuns = [], CurrRuns = [];
+        internal int[] Parent = [];
         internal CompStats[] Stats = [];
 
         internal void HoldWidth(int width)
         {
-            if (ColMask.Length >= width)
+            var words = (width + 63) >> 6;
+            if (Ink.Length < words * RingRows)
             {
-                return;
+                Ink = new ulong[words * RingRows];
+                Wide = new ulong[words * RingRows];
             }
 
-            ColMask = new byte[width];
-            HRow = new byte[width];
-            InkRing = new byte[width * 4];
-            PrevLabels = new int[width];
-            CurrLabels = new int[width];
+            var runs = (width >> 1) + 1;
+            if (PrevRuns.Length < runs)
+            {
+                PrevRuns = new Run[runs];
+                CurrRuns = new Run[runs];
+            }
         }
 
         internal void EnsureLabelCapacity(int needed)
@@ -135,8 +150,9 @@ public static class WatermarkLearner
 
         public void Release()
         {
-            ColMask = HRow = InkRing = [];
-            PrevLabels = CurrLabels = Parent = [];
+            Ink = Wide = [];
+            PrevRuns = CurrRuns = [];
+            Parent = [];
             Stats = [];
         }
     }
@@ -526,8 +542,8 @@ public static class WatermarkLearner
 
     /// <summary>
     /// Small shapes standing alone on a flat white (or black) background inside one horizontal band,
-    /// cut off from everything else by <see cref="DilateRadius"/> px of it. Streams row by row with a
-    /// 7-row vertical dilation bitmask and two-row union-find so memory stays O(width + components).
+    /// cut off from everything else by <see cref="DilateRadius"/> px of it. Streams row by row, one bit a
+    /// pixel, joining the runs of each dilated row to the row above, so memory stays O(width + components).
     /// </summary>
     private static void BlobsInBand(
         ReadOnlySpan<byte> rgb, int w, int h, int bandTop, int bandH,
@@ -553,66 +569,73 @@ public static class WatermarkLearner
         scratch.HoldWidth(w);
         scratch.EnsureLabelCapacity(1024);
 
-        var colMask = scratch.ColMask;
-        var hRow = scratch.HRow;
-        var inkRing = scratch.InkRing;
-        var prevLabels = scratch.PrevLabels;
-        var currLabels = scratch.CurrLabels;
-        Array.Clear(colMask, 0, w);
-        Array.Clear(prevLabels, 0, w);
+        var words = (w + 63) >> 6;
+        var ink = scratch.Ink;
+        var wide = scratch.Wide;
+        Array.Clear(wide, 0, words * RingRows);
 
         var parent = scratch.Parent;
         var stats = scratch.Stats;
         parent[0] = 0;
         var labelCount = 1;
+        var prev = scratch.PrevRuns;
+        var curr = scratch.CurrRuns;
+        var prevCount = 0;
 
-        static void FeedRow(
-            ReadOnlySpan<byte> src, int localRow, int height, int width, bool isWhite,
-            byte[] ring, byte[] horiz, byte[] mask)
+        // The window at row y is rows y - 3 to y + 3, so three rows are read ahead.
+        for (var y = -DilateRadius; y < bandH; y++)
         {
-            if (localRow < height)
+            var ahead = y + DilateRadius;
+            var aheadWide = wide.AsSpan((ahead & (RingRows - 1)) * words, words);
+            if (ahead < bandH)
             {
-                var inkDst = ring.AsSpan((localRow & 3) * width, width);
-                var rowRgb = src.Slice(localRow * width * 3, width * 3);
-                ComputeHorizontalDilate(rowRgb, width, isWhite, inkDst, horiz);
-                for (var x = 0; x < width; x++)
-                {
-                    mask[x] = (byte)(((mask[x] << 1) | horiz[x]) & 0x7F);
-                }
+                var aheadInk = ink.AsSpan((ahead & (RingRows - 1)) * words, words);
+                InkBits(rgb.Slice(ahead * w * 3, w * 3), w, white, aheadInk);
+                DilateBits(aheadInk, w, aheadWide);
             }
             else
             {
-                for (var x = 0; x < width; x++)
-                {
-                    mask[x] = (byte)((mask[x] << 1) & 0x7F);
-                }
+                aheadWide.Clear();
             }
-        }
 
-        // Preload local rows 0..2 so that feeding y + 3 at row y leaves bits 0..6 covering [y - 3, y + 3].
-        for (var r = 0; r < DilateRadius; r++)
-        {
-            FeedRow(rgb, r, bandH, w, white, inkRing, hRow, colMask);
-        }
-
-        for (var y = 0; y < bandH; y++)
-        {
-            FeedRow(rgb, y + DilateRadius, bandH, w, white, inkRing, hRow, colMask);
-            var fullY = bandTop + y;
-            var inkRow = inkRing.AsSpan((y & 3) * w, w);
-
-            for (var x = 0; x < w; x++)
+            // The row that just left the window: read four rows ago, about to be overwritten next.
+            wide.AsSpan(((ahead + 1) & (RingRows - 1)) * words, words).Clear();
+            if (y < 0)
             {
-                if (colMask[x] == 0)
+                continue;
+            }
+
+            var count = RowRuns(wide, words, w, curr);
+            var inkRow = ink.AsSpan((y & (RingRows - 1)) * words, words);
+            var above = 0;
+            for (var i = 0; i < count; i++)
+            {
+                ref var run = ref curr[i];
+                while (above < prevCount && prev[above].End <= run.Start)
                 {
-                    currLabels[x] = 0;
-                    continue;
+                    above++;
                 }
 
-                var left = x > 0 ? currLabels[x - 1] : 0;
-                var up = prevLabels[x];
-                int lbl;
-                if (left == 0 && up == 0)
+                var label = 0;
+                for (var k = above; k < prevCount && prev[k].Start < run.End; k++)
+                {
+                    var root = FindRoot(parent, prev[k].Label);
+                    if (label == 0 || label == root)
+                    {
+                        label = root;
+                    }
+                    else if (label < root)
+                    {
+                        parent[root] = label;
+                    }
+                    else
+                    {
+                        parent[label] = root;
+                        label = root;
+                    }
+                }
+
+                if (label == 0)
                 {
                     if (labelCount >= parent.Length)
                     {
@@ -621,68 +644,119 @@ public static class WatermarkLearner
                         stats = scratch.Stats;
                     }
 
-                    lbl = labelCount++;
-                    parent[lbl] = lbl;
-                    stats[lbl] = new CompStats
-                    {
-                        GrownY0 = y,
-                        GrownY1 = y,
-                        FirstInkPos = long.MaxValue,
-                    };
-                }
-                else if (left != 0 && up != 0)
-                {
-                    if (left == up)
-                    {
-                        lbl = left;
-                    }
-                    else
-                    {
-                        int a = FindRoot(parent, left), b = FindRoot(parent, up);
-                        if (a <= b)
-                        {
-                            lbl = a;
-                            parent[b] = a;
-                        }
-                        else
-                        {
-                            lbl = b;
-                            parent[a] = b;
-                        }
-                    }
-                }
-                else
-                {
-                    lbl = left != 0 ? left : up;
+                    label = labelCount++;
+                    parent[label] = label;
+                    stats[label] = new CompStats { GrownY0 = y, GrownY1 = y, FirstInkPos = long.MaxValue };
                 }
 
-                currLabels[x] = lbl;
-                ref var st = ref stats[lbl];
+                run.Label = label;
+                ref var st = ref stats[label];
                 st.GrownY1 = y;
-
-                if (inkRow[x] != 0)
-                {
-                    if (st.Count == 0)
-                    {
-                        st.X0 = st.X1 = x;
-                        st.Y0 = st.Y1 = fullY;
-                        st.Count = 1;
-                        st.FirstInkPos = (long)fullY * w + x;
-                    }
-                    else
-                    {
-                        if (x < st.X0) st.X0 = x;
-                        if (x > st.X1) st.X1 = x;
-                        if (fullY > st.Y1) st.Y1 = fullY;
-                        st.Count++;
-                    }
-                }
+                AddInk(ref st, inkRow, run.Start, run.End, bandTop + y, w);
             }
 
-            (prevLabels, currLabels) = (currLabels, prevLabels);
+            (prev, curr) = (curr, prev);
+            prevCount = count;
         }
 
         return labelCount;
+    }
+
+    /// <summary>Counts the ink of one run into its shape.</summary>
+    private static void AddInk(ref CompStats st, ReadOnlySpan<ulong> ink, int start, int end, int fullY, int w)
+    {
+        int first = -1, last = -1, count = 0;
+        int from = start >> 6, to = (end - 1) >> 6;
+        for (var i = from; i <= to; i++)
+        {
+            var bits = ink[i];
+            if (i == from)
+            {
+                bits &= ulong.MaxValue << (start & 63);
+            }
+
+            if (i == to)
+            {
+                bits &= ulong.MaxValue >> (63 - ((end - 1) & 63));
+            }
+
+            if (bits == 0)
+            {
+                continue;
+            }
+
+            if (first < 0)
+            {
+                first = (i << 6) + BitOperations.TrailingZeroCount(bits);
+            }
+
+            last = (i << 6) + 63 - BitOperations.LeadingZeroCount(bits);
+            count += BitOperations.PopCount(bits);
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        if (st.Count == 0)
+        {
+            st.X0 = first;
+            st.X1 = last;
+            st.Y0 = fullY;
+            st.FirstInkPos = (long)fullY * w + first;
+        }
+        else
+        {
+            st.X0 = Math.Min(st.X0, first);
+            st.X1 = Math.Max(st.X1, last);
+        }
+
+        st.Y1 = fullY;
+        st.Count += count;
+    }
+
+    /// <summary>The runs of set columns over all rows of the window, left to right.</summary>
+    private static int RowRuns(ulong[] wide, int words, int w, Run[] runs)
+    {
+        var count = 0;
+        var open = -1;
+        for (var i = 0; i < words; i++)
+        {
+            var bits = 0UL;
+            for (var r = 0; r < RingRows; r++)
+            {
+                bits |= wide[r * words + i];
+            }
+
+            var at = 0;
+            while (at < 64)
+            {
+                var rest = (open < 0 ? bits : ~bits) >> at;
+                if (rest == 0)
+                {
+                    break;
+                }
+
+                at += BitOperations.TrailingZeroCount(rest);
+                if (open < 0)
+                {
+                    open = (i << 6) + at;
+                }
+                else
+                {
+                    runs[count++] = new Run { Start = open, End = (i << 6) + at };
+                    open = -1;
+                }
+            }
+        }
+
+        if (open >= 0)
+        {
+            runs[count++] = new Run { Start = open, End = w };
+        }
+
+        return count;
     }
 
     private static int FindRoot(int[] parent, int i)
@@ -801,38 +875,75 @@ public static class WatermarkLearner
         }
     }
 
-    private static void ComputeHorizontalDilate(
-        ReadOnlySpan<byte> rowRgb, int w, bool white, Span<byte> inkDst, Span<byte> hDst)
+    /// <summary>One bit a column: whether the pixel is not background, meaning any channel under 247 (white) or over 8 (black).</summary>
+    private static void InkBits(ReadOnlySpan<byte> rowRgb, int w, bool white, Span<ulong> ink)
     {
-        var last = -1_000_000;
-        if (white)
+        ink.Clear();
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
         {
-            for (var x = 0; x < w; x++)
+            ref var src = ref MemoryMarshal.GetReference(rowRgb);
+            var bright = Vector128.Create((byte)247);
+            var dark = Vector128.Create((byte)8);
+            for (; x <= w - 16; x += 16)
             {
-                var o = x * 3;
-                var isInk = rowRgb[o] < 247 || rowRgb[o + 1] < 247 || rowRgb[o + 2] < 247;
-                inkDst[x] = isInk ? (byte)1 : (byte)0;
-                if (isInk) last = x;
-                hDst[x] = x - last <= DilateRadius ? (byte)1 : (byte)0;
-            }
-        }
-        else
-        {
-            for (var x = 0; x < w; x++)
-            {
-                var o = x * 3;
-                var isInk = rowRgb[o] > 8 || rowRgb[o + 1] > 8 || rowRgb[o + 2] > 8;
-                inkDst[x] = isInk ? (byte)1 : (byte)0;
-                if (isInk) last = x;
-                hDst[x] = x - last <= DilateRadius ? (byte)1 : (byte)0;
+                var a = Vector128.LoadUnsafe(ref src, (nuint)(x * 3));
+                var b = Vector128.LoadUnsafe(ref src, (nuint)(x * 3 + 16));
+                var c = Vector128.LoadUnsafe(ref src, (nuint)(x * 3 + 32));
+                if (white)
+                {
+                    a = Vector128.LessThan(a, bright);
+                    b = Vector128.LessThan(b, bright);
+                    c = Vector128.LessThan(c, bright);
+                }
+                else
+                {
+                    a = Vector128.GreaterThan(a, dark);
+                    b = Vector128.GreaterThan(b, dark);
+                    c = Vector128.GreaterThan(c, dark);
+                }
+
+                // Each line gathers one channel of the 16 pixels; an index of 255 gives 0.
+                var any =
+                    Vector128.Shuffle(a, Vector128.Create((byte)0, 3, 6, 9, 12, 15, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(b, Vector128.Create((byte)255, 255, 255, 255, 255, 255, 2, 5, 8, 11, 14, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(c, Vector128.Create((byte)255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 4, 7, 10, 13)) |
+                    Vector128.Shuffle(a, Vector128.Create((byte)1, 4, 7, 10, 13, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(b, Vector128.Create((byte)255, 255, 255, 255, 255, 0, 3, 6, 9, 12, 15, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(c, Vector128.Create((byte)255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 2, 5, 8, 11, 14)) |
+                    Vector128.Shuffle(a, Vector128.Create((byte)2, 5, 8, 11, 14, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(b, Vector128.Create((byte)255, 255, 255, 255, 255, 1, 4, 7, 10, 13, 255, 255, 255, 255, 255, 255)) |
+                    Vector128.Shuffle(c, Vector128.Create((byte)255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 3, 6, 9, 12, 15));
+                ink[x >> 6] |= (ulong)any.ExtractMostSignificantBits() << (x & 63);
             }
         }
 
-        last = 1_000_000;
-        for (var x = w - 1; x >= 0; x--)
+        for (; x < w; x++)
         {
-            if (inkDst[x] != 0) last = x;
-            if (last - x <= DilateRadius) hDst[x] = 1;
+            byte r = rowRgb[x * 3], g = rowRgb[x * 3 + 1], b = rowRgb[x * 3 + 2];
+            if (white ? r < 247 || g < 247 || b < 247 : r > 8 || g > 8 || b > 8)
+            {
+                ink[x >> 6] |= 1UL << (x & 63);
+            }
+        }
+    }
+
+    /// <summary>Sets every column within <see cref="DilateRadius"/> of a set one.</summary>
+    private static void DilateBits(ReadOnlySpan<ulong> ink, int w, Span<ulong> wide)
+    {
+        for (var i = 0; i < ink.Length; i++)
+        {
+            var bits = ink[i];
+            var before = i > 0 ? ink[i - 1] : 0;
+            var after = i + 1 < ink.Length ? ink[i + 1] : 0;
+            wide[i] = bits
+                | (bits << 1) | (bits << 2) | (bits << 3) | (before >> 63) | (before >> 62) | (before >> 61)
+                | (bits >> 1) | (bits >> 2) | (bits >> 3) | (after << 63) | (after << 62) | (after << 61);
+        }
+
+        if ((w & 63) != 0)
+        {
+            wide[ink.Length - 1] &= ulong.MaxValue >> (64 - (w & 63));
         }
     }
 

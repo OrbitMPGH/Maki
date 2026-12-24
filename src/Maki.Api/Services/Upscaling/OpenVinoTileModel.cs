@@ -44,14 +44,16 @@ internal sealed class OpenVinoTileModel : TileModel
     private (int Width, int Height)? _reshaped;
     private Compiled? _current;
     private readonly List<Compiled> _kept = [];
+    private readonly bool _yields;
     private int _liveCompiles;
     private int _compiles;
     private bool _holdsCore = true;
 
     private OpenVinoTileModel(
         OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, int inferenceThreads,
-        bool pinned, string name, string device, int inFlight, string? cacheDir, ILogger logger)
+        bool pinned, string name, string device, int inFlight, string? cacheDir, bool yields, ILogger logger)
     {
+        _yields = yields;
         _device = device;
         _inFlight = inFlight > 0 ? new SemaphoreSlim(inFlight) : null;
         _runtime = runtime;
@@ -126,8 +128,10 @@ internal sealed class OpenVinoTileModel : TileModel
     /// Reads <paramref name="path"/> on the runtime's core. The context crop is checked first, so a model
     /// that crops past the pad fails as it would on ONNX Runtime without loading OpenVINO.
     /// </summary>
+    /// <param name="yieldToRequests">Off where engines are measured against each other: ONNX Runtime does not give way.</param>
     public static OpenVinoTileModel Load(
-        OpenVinoRuntime runtime, string path, UpscaleModelInfo info, EngineChoice choice, ILogger logger)
+        OpenVinoRuntime runtime, string path, UpscaleModelInfo info, EngineChoice choice, ILogger logger,
+        bool yieldToRequests = true)
     {
         var crop = ContextCropOf(path, info.ContextPad);
         var device = string.IsNullOrEmpty(choice.Device) ? "CPU" : choice.Device;
@@ -144,7 +148,7 @@ internal sealed class OpenVinoTileModel : TileModel
                 isGpu ? "gpu" : "cpu",
                 isGpu ? choice.Runtime : OpenVinoRuntime.CpuHostKey());
             loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.InferenceThreads,
-                choice.Pinned, info.RuntimeKey, device, choice.InFlight, cacheDir, logger);
+                choice.Pinned, info.RuntimeKey, device, choice.InFlight, cacheDir, yieldToRequests, logger);
             if (choice.SquareContext)
             {
                 // Every page has this one shape, so a model whose output does not fit fails here, as a load.
@@ -345,7 +349,7 @@ internal sealed class OpenVinoTileModel : TileModel
                 // OpenVINO's CPU plugin enables FTZ/DAZ on the compiling thread when CPU_DENORMALS_OPTIMIZATION=YES
                 // without restoring MXCSR; isolate compilation onto a short-lived thread so shared .NET pool threads
                 // keep IEEE subnormal arithmetic intact.
-                handle = CompileOnIsolatedThread(_core, _model, _device, properties);
+                handle = CompileOnIsolatedThread(_core, _model, _device, properties, _yields);
             }
             else
             {
@@ -377,7 +381,7 @@ internal sealed class OpenVinoTileModel : TileModel
         return new Compiled(handle, width, height, concurrency);
     }
 
-    private static IntPtr CompileOnIsolatedThread(IntPtr core, IntPtr model, string device, OvProperty[] properties)
+    private static IntPtr CompileOnIsolatedThread(IntPtr core, IntPtr model, string device, OvProperty[] properties, bool yields)
     {
         var handle = IntPtr.Zero;
         Exception? failure = null;
@@ -385,6 +389,12 @@ internal sealed class OpenVinoTileModel : TileModel
         {
             try
             {
+                if (yields)
+                {
+                    // The streams' threads are created in here and inherit it.
+                    ComputeThreadPriority.YieldToRequests();
+                }
+
                 Check(ov_core_compile_model_props(core, model, device, (nuint)properties.Length, properties, out handle),
                     "compiling the model");
             }

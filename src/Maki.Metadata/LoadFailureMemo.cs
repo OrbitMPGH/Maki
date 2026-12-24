@@ -33,17 +33,17 @@ internal sealed class LoadFailureMemo(Func<DateTime>? clock = null)
 
     public void Clear() => _failure = null;
 
-    public bool ShouldSkip(string path)
-    {
-        if (_failure is not { } failure)
-        {
-            return false;
-        }
+    public bool ShouldSkip(string path) => _failure is { } failure && IsOf(failure, path) && _clock() - failure.At < Backoff;
 
+    /// <summary>
+    /// Whether the last load of this very file failed, however long ago. An installer then replaces it, so
+    /// a file kept through a read error does not stay forever when the error lasts.
+    /// </summary>
+    public bool LastLoadFailed(string path) => _failure is { } failure && IsOf(failure, path);
+
+    private static bool IsOf(Failure failure, string path)
+    {
         var info = new FileInfo(path);
-        return info.Exists
-            && info.LastWriteTimeUtc.Ticks == failure.Ticks
-            && info.Length == failure.Length
-            && _clock() - failure.At < Backoff;
+        return info.Exists && info.LastWriteTimeUtc.Ticks == failure.Ticks && info.Length == failure.Length;
     }
 }

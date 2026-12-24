@@ -305,7 +305,7 @@ public class ChapterController(
         // bulk enqueue skips that series and reports why.
         var ordered = chapters.OrderBy(c => c.Number ?? decimal.MaxValue).ThenBy(c => c.Id).ToList();
         var result = await queue.EnqueueChaptersAsync(
-            ordered.Select(c => c.Id).ToList(), DownloadOrigin.Manual, currentUser.UserId, ct);
+            ordered.Select(c => c.Id).ToList(), DownloadOrigin.Manual, currentUser.UserId, ct, answerFirst: true);
 
         var titles = ordered.GroupBy(c => c.SeriesId).ToDictionary(g => g.Key, g => g.First().SeriesTitle);
         foreach (var batch in result.Queued.GroupBy(item => item.SeriesId))

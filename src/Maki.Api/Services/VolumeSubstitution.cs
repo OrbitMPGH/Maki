@@ -47,8 +47,10 @@ public partial class VolumeSubstitution(
     internal TimeSpan ReadFor { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Queues <paramref name="chapterIds"/> in the order given, as one batch.</summary>
+    /// <param name="answerFirst">See <see cref="DownloadQueueService.EnqueueChaptersAsync"/>.</param>
     public async Task<RequestedDownloads> QueueAsync(
-        int seriesId, string title, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? userId, CancellationToken ct)
+        int seriesId, string title, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? userId, CancellationToken ct,
+        bool answerFirst = false)
     {
         var priority = QueuePriorities.For(origin, bulk: chapterIds.Count > 1);
         var itemIds = new List<int>();
@@ -57,7 +59,8 @@ public partial class VolumeSubstitution(
         await JoinAsync(seriesId, chapterIds, ct);
         try
         {
-            foreach (var step in await PlanAsync(seriesId, chapterIds, ct))
+            var plan = await PlanAsync(seriesId, chapterIds, ct);
+            foreach (var (index, step) in plan.Index())
             {
                 if (step.Volume is not null && await GrabAsync(step) is { } volume)
                 {
@@ -72,7 +75,10 @@ public partial class VolumeSubstitution(
                     await JoinAsync(seriesId, step.ChapterIds, ct);
                 }
 
-                var result = await queue.EnqueueChaptersAsync(step.ChapterIds, origin, userId, ct, priority);
+                // A volume can be claimed as soon as it is queued, so the chapters before it are resolved first.
+                var volumeFollows = plan.Skip(index + 1).Any(later => later.Volume is not null);
+                var result = await queue.EnqueueChaptersAsync(
+                    step.ChapterIds, origin, userId, ct, priority, answerFirst && !volumeFollows);
                 itemIds.AddRange(result.Queued.Select(item => item.Id));
                 error = result.Error ?? error;
             }

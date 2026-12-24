@@ -291,6 +291,21 @@ public class Wave2Tests : SemanticRecommenderTestBase
         Assert.Equal(0.60, EmbeddingMath.Weights.PersonalShelf.Author);
         Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.Quality);
         Assert.Equal(2.30, EmbeddingMath.Weights.PersonalShelf.Taste);
+        Assert.Equal(8.0, EmbeddingMath.Weights.PersonalShelf.Ease);
+        Assert.Equal(16.0, EmbeddingMath.Weights.PersonalShelf.EaseWithFactors);
+        foreach (var (row, blend, common) in new[]
+        {
+            (EmbeddingMath.Weights.RecentRow, new EmbeddingMath.Weights(), 20.0),
+            (EmbeddingMath.Weights.PersonalShelfRow, EmbeddingMath.Weights.PersonalShelf, 12.0),
+        })
+        {
+            Assert.Equal(blend with { Ease = 0.0, EaseWithFactors = 4.0, FactorShare = 0.85, CommonWithFactors = common }, row);
+        }
+
+        Assert.Equal(new EmbeddingMath.Weights(), EmbeddingMath.Weights.ChosenSeeds);
+        Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.FactorShare);
+        Assert.Equal(0.0, EmbeddingMath.Weights.PersonalShelf.CommonWithFactors);
+        Assert.Equal(0.0, EmbeddingMath.Weights.SeriesRail.Ease);
         Assert.True(EmbeddingMath.Weights.PersonalShelf.NormalizeEligible);
     }
 
@@ -431,7 +446,7 @@ public class Wave2Tests : SemanticRecommenderTestBase
             ("asym", "COMPLETED", "COMPLETED,PLANNING=0.25", false),
         })
         {
-            // Sorted rows -> streamed MKCEASE3 snapshot path (IsMapped == true).
+            // Sorted rows -> streamed MKCEASE5 snapshot path (IsMapped == true).
             var sortedPath = WriteEaseWithStatuses($"streamed-{label}.db", statuses, targetStatuses,
                 (1L, 10L, 0.5f), (2L, 10L, 0.25f));
             var sortedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
@@ -440,7 +455,7 @@ public class Wave2Tests : SemanticRecommenderTestBase
             Assert.True(sortedTable!.IsMapped);
             Assert.Equal(expected, sortedTable.CompletionOnly);
 
-            // Reload from the persisted MKCEASE3 snapshot to verify the byte survives disk roundtrip.
+            // Reload from the persisted MKCEASE5 snapshot to verify the byte survives disk roundtrip.
             var reloadedCache = new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance);
             var reloadedTable = await reloadedCache.GetAsync();
             Assert.NotNull(reloadedTable);

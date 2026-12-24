@@ -1009,6 +1009,7 @@ try
     builder.Services.AddScoped<ReleaseContentsReader>();
     builder.Services.AddScoped<IChapterPageHasher, ChapterPageHasher>();
     builder.Services.AddScoped<ChapterPageHashService>();
+    builder.Services.AddScoped<ChapterPartJoiner>();
     builder.Services.AddScoped<ChapterFoldService>();
     builder.Services.AddSingleton<ChapterFoldChecks>();
     builder.Services.AddSingleton<PageCountFailures>();

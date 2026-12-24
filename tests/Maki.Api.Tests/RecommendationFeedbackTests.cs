@@ -711,6 +711,25 @@ public class RecommendationFeedbackTests : IDisposable
         Assert.Null(seed.GetProperty("aged").GetString());
     }
 
+    [Fact]
+    public async Task Lab_steering_keeps_titles_that_only_faded_unread_out_of_its_low_end()
+    {
+        var now = DateTime.UtcNow;
+        using var db = _fixture.NewContext(1);
+        for (var i = 0; i < 6; i++)
+        {
+            _fixture.SeedSeries($"Waiting {i}", configure: s => (s.MangaBakaId, s.Added) = (800 + i, now.AddYears(-6)));
+        }
+
+        var low = _fixture.SeedSeries("Rated Low, Unread", configure: s => s.MangaBakaId = 773);
+        db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState { UserId = 1, SeriesId = low, Rating = 4.5, UpdatedAt = now });
+        await db.SaveChangesAsync();
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Now", configure: s => s.MangaBakaId = 771), now);
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Long Ago", configure: s => s.MangaBakaId = 772), now.AddYears(-3));
+
+        Assert.Equal([771, 772, 773], (await SteeringAsync(db)).Keys.Order());
+    }
+
     private static async Task SeedReadAsync(MakiDbContext db, int seriesId, DateTime readAt)
     {
         var chapter = new Chapter { SeriesId = seriesId, Number = 1, FileRemovedAt = readAt };

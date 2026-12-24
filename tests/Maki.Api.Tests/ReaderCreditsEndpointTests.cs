@@ -741,14 +741,19 @@ public sealed class ReaderCreditsScanTests : ReaderCreditsEndpointTestBase
     {
         var credit = Tinted(Noise(7, 90));
         var chapters = Enumerable.Range(1, 4).Select(n => AddChapter(n, [credit, .. Story(n, 8)])).ToList();
-        using (var db = _db.NewContext())
+        void Queue(DateTime? at)
         {
+            using var db = _db.NewContext();
             var fileId = db.Chapters.Where(c => c.Id == chapters[2]).Select(c => c.ChapterFileId).First();
             db.ChapterFiles.Where(f => f.Id == fileId)
-                .ExecuteUpdate(u => u.SetProperty(f => f.ConversionQueuedAtUtc, DateTime.UtcNow));
+                .ExecuteUpdate(u => u.SetProperty(f => f.ConversionQueuedAtUtc, at));
         }
 
+        Queue(DateTime.UtcNow);
         Assert.Null(await Worker().NextSeriesAsync(default));
+
+        Queue(null);
+        Assert.Equal((_seriesId, "en"), await Worker().NextSeriesAsync(default));
     }
 }
 

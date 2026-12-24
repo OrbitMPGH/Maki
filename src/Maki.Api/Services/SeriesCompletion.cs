@@ -129,7 +129,8 @@ public static class SeriesCompletion
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == series.Id), ReadCounts.SeenFor(db, userId), ct);
+            db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == series.Id), ReadCounts.SeenFor(db, userId),
+            _ => series.MonitorNewItems == NewChapterMonitorMode.None, ct, length: true);
         return LibraryListRows.SeriesLength(
             series, tallies.GetValueOrDefault(series.Id), read, readSpecials, unmonitorSpecials);
     }

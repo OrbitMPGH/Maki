@@ -142,16 +142,22 @@ public static class TasteWeights
     /// <see cref="ReadTotal"/>.
     /// </param>
     /// <param name="maxShare">The largest part of the read weight one series may hold. 1 sets no limit.</param>
+    /// <param name="released">
+    /// Release years. With them, series read at an unknown time share what they weigh together by release, so
+    /// new ones steer more. Null leaves those as they are.
+    /// </param>
     public static Dictionary<long, double> ForShelf(
         IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
-        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null, double? readTotal = null, double maxShare = 1)
+        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null, double? readTotal = null, double maxShare = 1,
+        IReadOnlyDictionary<long, int>? released = null)
     {
         var shelf = new Dictionary<long, double>(weights);
         var read = signals.Where(s => s.Value.HasReading).ToList();
         var newest = read.Max(s => s.Value.LastReadAt);
-        // With no dated read there is nothing to count an age from, so an undated library stays as it was.
+        // With no dated read there is nothing to count an age from, so an undated library only goes by release.
         // Titles from a tracker list still have to keep to the total and the share.
-        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0 || (newest is null && readTotal is null))
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0
+            || (newest is null && readTotal is null && released is null))
         {
             return shelf;
         }
@@ -183,6 +189,11 @@ public static class TasteWeights
             return new Dictionary<long, double>(weights);
         }
 
+        if (released is not null)
+        {
+            ShareByRelease(shelf, [.. read.Where(s => s.Value.LastReadAt is null).Select(s => s.Key)], released, today, tuning);
+        }
+
         if (maxShare < 1)
         {
             after = Limit(shelf, read.Select(s => s.Key), after, maxShare);
@@ -195,6 +206,90 @@ public static class TasteWeights
         }
 
         return shelf;
+    }
+
+    /// <summary>
+    /// <paramref name="weights"/> with the series no chapter was read of faded by the time since they were added, for
+    /// <see cref="ForShelf"/>. Ages count from the newest read or add, so nothing moves while nothing is read or added.
+    /// <para>
+    /// The day of an import says when a folder was scanned, not when the reader got interested, so its titles
+    /// share what they weigh together by release year.
+    /// </para>
+    /// </summary>
+    /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
+    /// <param name="added">When each series that is only waiting to be read was added, or last chosen or opened.</param>
+    /// <param name="newestRead">The last read of any seed.</param>
+    /// <param name="released">Release years. Null leaves the titles of an import alike.</param>
+    public static Dictionary<long, double> FadeUnread(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, DateTime> added, DateTime? newestRead,
+        DateOnly today, TasteTuning tuning, IReadOnlyDictionary<long, int>? released = null)
+    {
+        var faded = new Dictionary<long, double>(weights);
+        if (tuning.IsUniform || tuning.ShelfUnreadHalfLifeDays <= 0 || added.Count == 0)
+        {
+            return faded;
+        }
+
+        var newest = added.Values.Max();
+        newest = newestRead > newest ? newestRead.Value : newest;
+        // A wrong clock can date a title in the future, which must not age the rest.
+        var tomorrow = today.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        newest = newest < tomorrow ? newest : tomorrow.AddTicks(-1);
+        var floor = Math.Clamp(tuning.ShelfUnreadFloor, 0, 1);
+        // The ones added on the newest day keep their weight, and neutral needs no entry.
+        foreach (var (id, at) in added.Where(a => a.Value.Date < newest.Date))
+        {
+            var kept = Math.Pow(2, -(newest.Date - at.Date).TotalDays / tuning.ShelfUnreadHalfLifeDays);
+            faded[id] = Quantize(weights.GetValueOrDefault(id, Neutral) * (floor + (1 - floor) * kept), tuning.WeightQuantum);
+        }
+
+        if (released is not null)
+        {
+            foreach (var import in added.GroupBy(a => a.Value.Date, a => a.Key).Where(d => d.Count() >= tuning.ShelfImportSize))
+            {
+                List<long> ids = [.. import];
+                ShareByRelease(faded, ids, released, today, tuning);
+                foreach (var id in ids.Where(faded.ContainsKey))
+                {
+                    faded[id] = Quantize(faded[id], tuning.WeightQuantum);
+                }
+            }
+        }
+
+        return faded;
+    }
+
+    /// <summary>
+    /// Shares what <paramref name="ids"/> weigh together by the years since each was released. Whole calendar
+    /// years, so the weights, which are part of a cache key, do not change from day to day.
+    /// </summary>
+    private static void ShareByRelease(
+        Dictionary<long, double> weights, List<long> ids, IReadOnlyDictionary<long, int> released, DateOnly today, TasteTuning tuning)
+    {
+        if (tuning.ShelfReleaseOffsetYears <= 0 || ids.Count < 2)
+        {
+            return;
+        }
+
+        double before = 0, after = 0;
+        var shared = new Dictionary<long, double>(ids.Count);
+        foreach (var id in ids)
+        {
+            var weight = weights.GetValueOrDefault(id, Neutral);
+            var age = released.TryGetValue(id, out var year) ? Math.Max(0, today.Year - year) : tuning.ShelfUnknownReleaseYears;
+            before += weight;
+            after += shared[id] = weight * Math.Pow(tuning.ShelfReleaseOffsetYears + age, -tuning.ShelfReleasePower);
+        }
+
+        if (after <= 0)
+        {
+            return;
+        }
+
+        foreach (var (id, weight) in shared)
+        {
+            weights[id] = weight * before / after;
+        }
     }
 
     /// <summary>

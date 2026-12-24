@@ -3,6 +3,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -139,10 +140,16 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
     public override int SaveChanges()
     {
-        StampOwner();
-        StampFileAndCompletion();
-        var reads = ReadsToPromote();
-        var saved = base.SaveChanges();
+        int saved;
+        List<(int UserId, int SeriesId)> reads;
+        using (DetectOnce())
+        {
+            StampOwner();
+            StampFileAndCompletion();
+            reads = ReadsToPromote();
+            saved = base.SaveChanges();
+        }
+
         HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
@@ -165,10 +172,16 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
     {
-        StampOwner();
-        StampFileAndCompletion();
-        var reads = ReadsToPromote();
-        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        int saved;
+        List<(int UserId, int SeriesId)> reads;
+        using (DetectOnce())
+        {
+            StampOwner();
+            StampFileAndCompletion();
+            reads = ReadsToPromote();
+            saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        }
+
         HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
@@ -187,6 +200,29 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         }
 
         return saved;
+    }
+
+    /// <summary>
+    /// Compares every tracked row with what was loaded, once for the whole save. EF otherwise does it again
+    /// for each <c>ChangeTracker.Entries</c> call and once more in the save itself, and with a series'
+    /// chapters tracked those repeats were half the work of a refresh. Until the scope ends a change made on
+    /// an entity goes unseen, so the stamps below set their values through the entry.
+    /// </summary>
+    private DetectScope DetectOnce()
+    {
+        var auto = ChangeTracker.AutoDetectChangesEnabled;
+        if (auto)
+        {
+            ChangeTracker.DetectChanges();
+            ChangeTracker.AutoDetectChangesEnabled = false;
+        }
+
+        return new DetectScope(ChangeTracker, auto);
+    }
+
+    private readonly struct DetectScope(ChangeTracker tracker, bool auto) : IDisposable
+    {
+        public void Dispose() => tracker.AutoDetectChangesEnabled = auto;
     }
 
     /// <summary>
@@ -308,7 +344,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 entry.Entity.FileRemovedAt != null &&
                 (entry.Entity.ChapterFileId != null || entry.Entity.ChapterFile != null))
             {
-                entry.Entity.FileRemovedAt = null;
+                entry.Property(c => c.FileRemovedAt).CurrentValue = null;
             }
         }
 
@@ -322,11 +358,14 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             var row = entry.Entity;
             if (!row.Completed)
             {
-                row.CompletedAt = null;
+                if (row.CompletedAt != null)
+                {
+                    entry.Property(p => p.CompletedAt).CurrentValue = null;
+                }
             }
             else if (row.CompletedAt == null)
             {
-                row.CompletedAt = DateTime.UtcNow;
+                entry.Property(p => p.CompletedAt).CurrentValue = DateTime.UtcNow;
             }
         }
     }
@@ -349,7 +388,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         {
             if (entry.State == EntityState.Added && entry.Entity.UserId == 0)
             {
-                entry.Entity.UserId = _scope.UserId;
+                entry.Property(nameof(IUserOwned.UserId)).CurrentValue = _scope.UserId;
             }
         }
     }
@@ -402,9 +441,13 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
             }
 
-            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
+            if (HasSqliteProvider(optionsBuilder.Options))
             {
-                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                optionsBuilder.ReplaceService<IConcurrencyDetector, ThreadConcurrencyDetector>();
+                if (core?.MemoryCache is null)
+                {
+                    optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                }
             }
         }
     }
