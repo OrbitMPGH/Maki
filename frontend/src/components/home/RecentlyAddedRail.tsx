@@ -85,7 +85,7 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
             {item.seriesTitle}
           </span>
           <div className="cover-row">
-            <span>{relativeTime(item.addedAt, 'narrow')}</span>
+            <span className="cover-row-count">{relativeTime(item.addedAt, 'narrow')}</span>
             <span
               className="cover-new"
               data-tip={plural(newChapterCount, {

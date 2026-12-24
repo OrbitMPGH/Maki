@@ -2558,6 +2558,12 @@ function useQueuePushed() {
   return { pushed, connected, live: pushed && connected }
 }
 
+function isQueueIdle(summary: QueueSummaryDto): boolean {
+  return (
+    summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0 && (summary.waiting ?? 0) === 0
+  )
+}
+
 /**
  * How often a queue list or the history polls. Idle means nothing active, failed, awaiting import or
  * waiting, since the summary leaves the last three out of `active`. With pushes live an idle queue does not
@@ -2566,13 +2572,9 @@ function useQueuePushed() {
  */
 function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
-  const { data: summary } = useQueueSummary(enabled)
-  const idle =
-    summary !== undefined &&
-    summary.active === 0 &&
-    summary.awaitingImport === 0 &&
-    summary.failed === 0 &&
-    (summary.waiting ?? 0) === 0
+  // Only the answer, not the counts: those change with every download anywhere, and each change would
+  // render the whole page that asks.
+  const { data: idle = false } = useQuery({ ...useQueueSummaryOptions(enabled), select: isQueueIdle })
   if (live) return idle ? false : 120_000
   return idle ? 60_000 : 10_000
 }
@@ -2626,11 +2628,17 @@ export const QUEUE_SUMMARY_KEY = ['queue-summary']
  * failed, a single remove) send no event, so the slow poll still catches those.
  */
 export function useQueueSummary(enabled = true) {
+  return useQuery(useQueueSummaryOptions(enabled))
+}
+
+function useQueueSummaryOptions(enabled: boolean) {
   const { pushed, connected } = useQueuePushed()
-  return useApiQuery<QueueSummaryDto>(QUEUE_SUMMARY_KEY, '/queue/summary', {
+  return {
+    queryKey: QUEUE_SUMMARY_KEY,
+    queryFn: () => api<QueueSummaryDto>('/queue/summary'),
     refetchInterval: !pushed ? 30_000 : connected ? 300_000 : 60_000,
     enabled,
-  })
+  }
 }
 
 function queueHistoryParams(page: number, pageSize: number, status: QueueHistoryStatusFilter, search: string) {

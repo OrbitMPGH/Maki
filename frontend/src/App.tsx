@@ -882,6 +882,7 @@ function AppShellRoutes() {
         </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
+      <div className="scroll-shield" aria-hidden />
 
       <LazyOverlay
         open={paletteOpened}
