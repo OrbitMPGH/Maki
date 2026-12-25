@@ -247,41 +247,42 @@ public sealed class ReaderArchiveCacheTests : IDisposable
     public async Task The_capacity_sweep_survives_reads_and_invalidations_from_many_threads()
     {
         var handles = new ReaderArchiveHandles();
-        // Mostly missing files: they still take a handle and run the sweep, without the file IO
-        // that would otherwise keep the threads too slow to meet inside it.
         var real = WriteZip("race/real.cbz", ("001.jpg", "page"));
-        var paths = Enumerable.Range(0, ReaderArchiveHandles.Capacity * 4)
-            .Select(i => Path.Combine(_root, "race", $"missing-{i}.cbz"))
-            .Append(real)
-            .ToArray();
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var reads = 0;
+        var paths = Enumerable.Range(0, ReaderArchiveHandles.Capacity * 4).Select(i => $"entry-{i}").ToArray();
+        using var stop = new CancellationTokenSource();
 
-        var readers = Enumerable.Range(0, 16).Select(seed => Task.Run(async () =>
+        // Entries are taken without opening a file: failed opens kept the threads out of the sweep, and
+        // three seconds of them missed the bug one run in three.
+        var takers = Enumerable.Range(0, 8).Select(seed => Task.Factory.StartNew(() =>
         {
             var random = new Random(seed);
-            while (!stop.IsCancellationRequested)
+            for (var n = 0; n < 3_000; n++)
             {
-                var path = paths[random.Next(paths.Length)];
-                using var page = await handles.ReadPageAsync(path, "001.jpg", CancellationToken.None);
-                Assert.Equal(path == real, page is not null);
-                Interlocked.Increment(ref reads);
-            }
-        }));
-        var invalidator = Task.Run(async () =>
-        {
-            var random = new Random(100);
-            while (!stop.IsCancellationRequested)
-            {
+                handles.Touch(paths[random.Next(paths.Length)]);
                 handles.Invalidate(paths[random.Next(paths.Length)]);
-                await Task.Yield();
             }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+        var reader = Task.Run(async () =>
+        {
+            do
+            {
+                using var page = await handles.ReadPageAsync(real, "001.jpg", CancellationToken.None);
+                Assert.NotNull(page);
+            }
+            while (!stop.IsCancellationRequested);
         });
 
-        await Task.WhenAll(readers.Append(invalidator));
+        try
+        {
+            await Task.WhenAll(takers);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
 
-        Assert.True(reads > 0);
-        Assert.True(handles.Count <= ReaderArchiveHandles.Capacity + 16);
+        await reader;
+        Assert.True(handles.Count <= ReaderArchiveHandles.Capacity + takers.Length + 1);
     }
 
     [Fact]

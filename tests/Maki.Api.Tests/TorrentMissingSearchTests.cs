@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>The torrent search for wanted chapters no source lists, and the minimum seeders for unattended grabs.</summary>
-[Collection(OneRunPerProcessCollection.Name)]
 public class TorrentMissingSearchTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -312,7 +311,7 @@ public class TorrentMissingSearchTests : IDisposable
     private async Task RunJobAsync()
     {
         using var db = _world.Db.NewContext();
-        var job = new UpgradeVolumeSearchJob(Service(db), _world.Settings, _clock, NullLogger<UpgradeVolumeSearchJob>.Instance);
+        var job = new UpgradeVolumeSearchJob(Service(db), _world.Settings, _clock, new VolumeSearchGate(), NullLogger<UpgradeVolumeSearchJob>.Instance);
         await job.Execute(new TestJobContext());
     }
 

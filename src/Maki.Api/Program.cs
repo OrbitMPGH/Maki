@@ -965,6 +965,7 @@ try
         builder.Services.AddHostedService<DesktopParentWatcher>();
     builder.Services.AddSingleton<HealthState>();
     builder.Services.AddScoped<HealthCheckService>();
+    builder.Services.AddSingleton<HealthRefreshGate>();
     builder.Services.AddScoped<HealthMonitor>();
     builder.Services.AddScoped<ConnectionTestStore>();
     builder.Services.AddSingleton<HealthSourceRecovery>();
@@ -1053,6 +1054,8 @@ try
     builder.Services.AddScoped<UpgradeProfileSeeder>();
     builder.Services.AddScoped<SourceQualitySeeder>();
     builder.Services.AddSingleton<SourceProbeService>();
+    builder.Services.AddSingleton<UpgradeScanGate>();
+    builder.Services.AddSingleton<VolumeSearchGate>();
     builder.Services.AddScoped<UpgradeScanService>();
     builder.Services.AddScoped<UpgradeRevertService>();
     builder.Services.AddScoped<UpgradeTrashService>();

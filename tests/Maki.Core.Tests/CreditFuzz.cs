@@ -16,10 +16,11 @@ internal static class CreditFuzz
 
     public static string Digest(int cases)
     {
+        var chapters = ParallelEnumerable.Range(0, cases).AsOrdered().WithDegreeOfParallelism(4).Select(Describe);
         var text = new StringBuilder();
-        for (var seed = 0; seed < cases; seed++)
+        foreach (var chapter in chapters)
         {
-            text.Append(Describe(seed)).Append('\n');
+            text.Append(chapter).Append('\n');
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..24];

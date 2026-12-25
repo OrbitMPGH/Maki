@@ -260,32 +260,17 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
         Assert.Equal(1, _worker!.Starts);
     }
 
-    public static TheoryData<string, int, int, int> OpenVinoGpuPlanPages()
+    internal static void AssertGpuPlanOnOpenVinoWithinALevel(int width, int height, int bands)
     {
-        var data = new TheoryData<string, int, int, int>();
-        foreach (var id in new[] { UpscaleModelId.Maki2x.Value })
-        foreach (var (width, height) in new[] { (1, 1), (255, 257), (300, 513), (784, 1145) })
-        foreach (var bands in new[] { 3, 1 })
-        {
-            data.Add(id, width, height, bands);
-        }
-
-        return data;
-    }
-
-    [OpenVinoTheory]
-    [MemberData(nameof(OpenVinoGpuPlanPages))]
-    public void The_gpu_plan_through_the_worker_on_openvino_cpu_is_within_a_level_of_the_reference(
-        string model, int width, int height, int bands)
-    {
-        var id = UpscaleModelId.Parse(model);
-        var info = _catalog.Get(id);
-        using var upscaler = NewUpscaler(id, Plan.Gpu, fixture: null, backend: UpscaleOptions.OpenVinoEngine);
+        using var host = new TileConformanceTests(null!);
+        var id = UpscaleModelId.Maki2x;
+        var info = host._catalog.Get(id);
+        using var upscaler = host.NewUpscaler(id, Plan.Gpu, fixture: null, backend: UpscaleOptions.OpenVinoEngine);
         var source = Page(width, height, bands);
 
         var page = upscaler.Run(source, info, threads: 3, luma: bands == 1, CancellationToken.None);
 
-        var expected = Reference(info, Plan.Gpu, source, ModelPath(id, fixture: null));
+        var expected = Reference(info, Plan.Gpu, source, host.ModelPath(id, fixture: null));
         var max = expected.Zip(page.Pixels, (a, b) => Math.Abs(a - b)).DefaultIfEmpty().Max();
         Assert.True(max <= 1, $"{max} levels from the reference on a {width}x{height} page.");
     }
@@ -846,4 +831,32 @@ public sealed class TileConformanceBundledTests(TileConformanceTests.SharedFixtu
     [MemberData(nameof(CpuSnapCases))]
     public void Tiles_snap_would_overwrite_are_filled_on_cpu_plan(string? fixture, string model, int bands, TileConformanceTests.Plan plan) =>
         TileConformanceTests.AssertSnapMatchesReference(shared, fixture, model, bands, plan);
+}
+
+/// <summary>The GPU plan through the worker with OpenVINO's CPU device. The large pages have classes of their own, so they run side by side.</summary>
+public sealed class TileConformanceOpenVinoTests
+{
+    [OpenVinoTheory]
+    [InlineData(1, 1, 3)]
+    [InlineData(1, 1, 1)]
+    [InlineData(255, 257, 3)]
+    [InlineData(255, 257, 1)]
+    [InlineData(300, 513, 3)]
+    [InlineData(300, 513, 1)]
+    public void The_gpu_plan_through_the_worker_on_openvino_cpu_is_within_a_level_of_the_reference(int width, int height, int bands) =>
+        TileConformanceTests.AssertGpuPlanOnOpenVinoWithinALevel(width, height, bands);
+}
+
+public sealed class TileConformanceOpenVinoLargePageTests
+{
+    [OpenVinoFact]
+    public void The_gpu_plan_on_openvino_cpu_is_within_a_level_of_the_reference() =>
+        TileConformanceTests.AssertGpuPlanOnOpenVinoWithinALevel(784, 1145, bands: 3);
+}
+
+public sealed class TileConformanceOpenVinoLargeGreyPageTests
+{
+    [OpenVinoFact]
+    public void The_gpu_plan_on_openvino_cpu_is_within_a_level_of_the_reference() =>
+        TileConformanceTests.AssertGpuPlanOnOpenVinoWithinALevel(784, 1145, bands: 1);
 }

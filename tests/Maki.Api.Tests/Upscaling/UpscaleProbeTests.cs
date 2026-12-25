@@ -4,6 +4,7 @@ using Maki.Api.Services.Upscaling;
 using Maki.Core.Images.Upscaling;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit.Abstractions;
+using static Maki.Api.Tests.Upscaling.ProbeKit;
 
 namespace Maki.Api.Tests.Upscaling;
 
@@ -14,26 +15,6 @@ namespace Maki.Api.Tests.Upscaling;
 /// </summary>
 public sealed class UpscaleProbeTests(ITestOutputHelper output)
 {
-    private static readonly UpscaleModelCatalog Catalog = new();
-
-    private static string Bundled(UpscaleModelId id) =>
-        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, Catalog.Get(id).FileName);
-
-    private static UpscaleProbe Probe() => ProbeChild.Command() is var (executable, prefix)
-        ? new UpscaleProbe(NullLogger.Instance, executable, prefix)
-        : throw new InvalidOperationException("Maki.Api is not in the test output.");
-
-    private static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
-        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 4, Seconds: seconds);
-
-    private static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
-    {
-        var info = Catalog.Get(UpscaleModelId.Parse(model));
-        var choice = UpscaleEngines.OpenVinoCpu(info, threads: 2, physicalCores: 2, pinned);
-        return new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, model, Bundled(info.Id), Threads: 2, choice.TileSize,
-            Square: true, Streams: choice.Streams, Pinned: pinned, Seconds: seconds);
-    }
-
     [Fact]
     public void The_child_writes_exactly_one_json_line()
     {
@@ -139,35 +120,16 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
     }
 }
 
+/// <summary>The child on ONNX Runtime. The child classes are apart so their processes start side by side.</summary>
 public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
 {
-    private static readonly UpscaleModelCatalog Catalog = new();
-
-    private static string Bundled(UpscaleModelId id) =>
-        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, Catalog.Get(id).FileName);
-
-    private static UpscaleProbe Probe() => ProbeChild.Command() is var (executable, prefix)
-        ? new UpscaleProbe(NullLogger.Instance, executable, prefix)
-        : throw new InvalidOperationException("Maki.Api is not in the test output.");
-
-    private static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
-        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 4, Seconds: seconds);
-
-    private static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
-    {
-        var info = Catalog.Get(UpscaleModelId.Parse(model));
-        var choice = UpscaleEngines.OpenVinoCpu(info, threads: 2, physicalCores: 2, pinned);
-        return new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, model, Bundled(info.Id), Threads: 2, choice.TileSize,
-            Square: true, Streams: choice.Streams, Pinned: pinned, Seconds: seconds);
-    }
-
     /// <summary>Maki.Api is referenced by the test project, so its build is always here: this one never skips.</summary>
     [Fact]
     public async Task An_onnx_runtime_run_passes_and_reports_tiles_a_second()
     {
         using var probe = Probe();
 
-        var result = await probe.RunAsync(Ort(seconds: 0.5), CancellationToken.None);
+        var result = await probe.RunAsync(Ort(seconds: 0.5) with { Half = true }, CancellationToken.None);
 
         output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
         Assert.True(result.Passed, result.Detail);
@@ -188,7 +150,7 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.True(File.Exists(command!.Value.Executable), command.Value.Executable);
         using var probe = new UpscaleProbe(NullLogger.Instance, command.Value.Executable, command.Value.Prefix);
 
-        var result = await probe.RunAsync(Ort(), CancellationToken.None);
+        var result = await probe.RunAsync(Ort() with { Half = true }, CancellationToken.None);
 
         Assert.True(result.Passed, result.Detail);
         Assert.True(result.Output!.Tiles > 0);
@@ -204,7 +166,10 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.Equal((false, UpscaleProbe.Failed), (result.Passed, result.Reason));
         Assert.Contains("FileNotFoundException", result.Detail, StringComparison.Ordinal);
     }
+}
 
+public sealed class UpscaleProbeChildStopTests(ITestOutputHelper output)
+{
     [ProbeChildFact]
     public async Task A_child_killed_mid_run_is_crashed()
     {
@@ -256,7 +221,10 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.NotNull(pid);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid!.Value));
     }
+}
 
+public sealed class UpscaleProbeChildOpenVinoTests(ITestOutputHelper output)
+{
     [ProbeChildOpenVinoFact]
     public async Task Openvino_unpinned_passes_within_two_levels_and_reports_its_build()
     {
@@ -272,6 +240,36 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.True(result.Output.TilesPerSecond > 0);
     }
 
+    [ProbeChildOpenVinoFact]
+    public async Task The_gpu_plan_runs_in_the_probe_on_the_cpu_device_with_two_in_flight()
+    {
+        using var probe = Probe();
+        var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 2,
+            UpscaleTiling.GpuTileSize, Square: false, Streams: 2, InFlight: 2, Device: "CPU", Half: true);
+
+        var result = await probe.RunAsync(request, CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.InRange(result.Output!.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+    }
+
+    [ProbeChildOpenVinoFact(NeedsWholeMachine = true)]
+    public async Task Openvino_pinned_passes_and_keeps_its_pinning()
+    {
+        using var probe = Probe();
+
+        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x", seconds: 0) with { Half = true }, CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.Equal("YES", result.Output!.Effective!["ENABLE_CPU_PINNING"]);
+        Assert.InRange(result.Output.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+    }
+}
+
+public sealed class UpscaleProbeChildVerifyTests(ITestOutputHelper output)
+{
     [ProbeChildOpenVinoFact]
     public async Task A_verify_request_compares_four_tiles_of_one_shape_and_passes_on_the_cpu_device()
     {
@@ -305,20 +303,6 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.All(result.Output.ShapeChecks!, c => Assert.InRange(c.MaxDifference, 0, UpscaleProbe.GpuLevels));
     }
 
-    [ProbeChildOpenVinoFact]
-    public async Task The_gpu_plan_runs_in_the_probe_on_the_cpu_device_with_two_in_flight()
-    {
-        using var probe = Probe();
-        var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 2,
-            UpscaleTiling.GpuTileSize, Square: false, Streams: 2, InFlight: 2, Device: "CPU");
-
-        var result = await probe.RunAsync(request, CancellationToken.None);
-
-        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
-        Assert.True(result.Passed, result.Detail);
-        Assert.InRange(result.Output!.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
-    }
-
     [Fact]
     public void Verify_inputs_are_the_sample_a_dark_ramp_a_checker_and_noise()
     {
@@ -329,18 +313,28 @@ public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
         Assert.InRange(inputs[1].Max(), 30, 32);
         Assert.Equal(new byte[] { 0, 255 }, inputs[2].Distinct().Order());
     }
+}
 
-    [ProbeChildOpenVinoFact(NeedsWholeMachine = true)]
-    public async Task Openvino_pinned_passes_and_keeps_its_pinning()
+internal static class ProbeKit
+{
+    private static readonly UpscaleModelCatalog Catalog = new();
+
+    internal static string Bundled(UpscaleModelId id) =>
+        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, Catalog.Get(id).FileName);
+
+    internal static UpscaleProbe Probe() => ProbeChild.Command() is var (executable, prefix)
+        ? new UpscaleProbe(NullLogger.Instance, executable, prefix)
+        : throw new InvalidOperationException("Maki.Api is not in the test output.");
+
+    internal static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
+        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 4, Seconds: seconds);
+
+    internal static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
     {
-        using var probe = Probe();
-
-        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x", seconds: 0), CancellationToken.None);
-
-        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
-        Assert.True(result.Passed, result.Detail);
-        Assert.Equal("YES", result.Output!.Effective!["ENABLE_CPU_PINNING"]);
-        Assert.InRange(result.Output.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+        var info = Catalog.Get(UpscaleModelId.Parse(model));
+        var choice = UpscaleEngines.OpenVinoCpu(info, threads: 2, physicalCores: 2, pinned);
+        return new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, model, Bundled(info.Id), Threads: 2, choice.TileSize,
+            Square: true, Streams: choice.Streams, Pinned: pinned, Seconds: seconds);
     }
 }
 

@@ -344,6 +344,20 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         Assert.Equal(rival.Id, rows.EnumerateArray().Single().GetProperty("Id").GetInt32());
     }
 
+    /// <summary>Copies one row <paramref name="count"/> times in SQL, with the ids after it; adding 33,000 entities takes seconds.</summary>
+    private static async Task CopyRows(MakiDbContext db, string table, int count, int id, params string[] changed)
+    {
+        var values = changed.Select(c => c.Split(" = ", 2)).ToDictionary(c => c[0].Trim('"'), c => c[1]);
+        values["Id"] = $"{id} + n.i";
+        var columns = await db.Database.SqlQuery<string>($"SELECT name AS Value FROM pragma_table_info({table})").ToListAsync();
+        using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText =
+            $"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {count}) " +
+            $"INSERT INTO \"{table}\" ({string.Join(", ", columns.Select(c => $"\"{c}\""))}) " +
+            $"SELECT {string.Join(", ", columns.Select(c => values.GetValueOrDefault(c, $"\"{c}\"")))} FROM \"{table}\", n WHERE \"Id\" = {id}";
+        await command.ExecuteNonQueryAsync();
+    }
+
     [Fact]
     public async Task A_disk_that_is_gone_does_not_stop_the_search_for_moved_files()
     {
@@ -351,13 +365,17 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         var lib = await SeedLinked(db);
         await MoveFolder(db, lib, "Series (2024)");
         // More missing files than SQLite takes parameters, all with the name the search is about.
-        var gone = Enumerable.Range(1, 33_000)
-            .Select(i => new ChapterFile { SeriesId = lib.Series.Id, RelativePath = Path.Combine("Other", $"{i}", "Series Ch.1.cbz") }).ToList();
-        db.ChapterFiles.AddRange(gone); await db.SaveChangesAsync();
-        db.HealthFiles.AddRange(gone.Select(f => new HealthFile
-            { RootFolderId = lib.Root.Id, RelativePath = f.RelativePath, ChapterFileId = f.Id, SeriesId = lib.Series.Id, Size = -1 }));
+        const int gone = 33_000;
+        var first = new ChapterFile { SeriesId = lib.Series.Id, RelativePath = Path.Combine("Other", "0", "Series Ch.1.cbz") };
+        db.ChapterFiles.Add(first); await db.SaveChangesAsync();
+        db.HealthFiles.Add(new HealthFile
+            { RootFolderId = lib.Root.Id, RelativePath = first.RelativePath, ChapterFileId = first.Id, SeriesId = lib.Series.Id, Size = -1 });
         await db.SaveChangesAsync();
+        await CopyRows(db, "ChapterFiles", gone - 1, first.Id, "\"RelativePath\" = replace(\"RelativePath\", '0', n.i)");
+        await CopyRows(db, "HealthFiles", gone - 1, db.HealthFiles.Single(f => f.ChapterFileId == first.Id).Id,
+            "\"RelativePath\" = replace(\"RelativePath\", '0', n.i)", $"\"ChapterFileId\" = {first.Id} + n.i");
         var missing = await db.HealthFiles.Where(f => f.Size < 0).Select(f => f.Id).ToListAsync();
+        Assert.True(missing.Count > gone);
 
         var ambiguous = new HashSet<int>();
         Assert.Empty(await HealthMovedFiles.FindAsync(db, missing, default, ambiguous));

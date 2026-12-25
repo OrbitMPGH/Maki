@@ -420,7 +420,7 @@ public sealed partial class DirectReleaseTests : IDisposable
 
         using var db = _world.Db.NewContext();
         var controller = new UpgradesController(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db,
-            new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+            new TestLocalizer(), NullLogger<UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         var result = await controller.GrabProposal(db.TorrentProposals.Single().Id, Torrents(db), new TestCurrentUser(5), CancellationToken.None);
 
         Assert.Equal(ReleaseRefusedException.DirectChanged, Code(result));
