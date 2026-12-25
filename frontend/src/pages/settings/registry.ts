@@ -733,7 +733,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling-maki-2x-pro',
     tab: 'library',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Maki 2x Pro`,
     admin: true,
     within: 'upscaling',
@@ -842,7 +842,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'stray-chapters',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Stray chapter limit`,
     admin: true,
     within: 'downloads',
@@ -907,7 +907,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'volume-substitution',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Download a volume instead of its chapters`,
     admin: true,
     within: 'sources',
@@ -919,7 +919,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'source-discovery',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Look for new sources`,
     admin: true,
     within: 'sources',
@@ -941,7 +941,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'madokami',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Madokami`,
     admin: true,
     keywords: msg({
@@ -1126,7 +1126,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'tracker-import-progress',
     tab: 'integrations',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Import reading progress`,
     permission: 'UseTrackers',
     within: 'scrobbling',
@@ -1139,7 +1139,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'tracker-manga-list',
     tab: 'integrations',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Use manga list for recommendations`,
     permission: 'UseTrackers',
     within: 'scrobbling',
