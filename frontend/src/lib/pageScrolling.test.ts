@@ -12,9 +12,15 @@ document.body.append(main, shield)
 const pointer = (type: string, target: EventTarget, x = 30, y = 30, more: PointerEventInit = {}) =>
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y, ...more }))
 const scroll = async () => {
-  await vi.waitFor(() => expect(isPageScrolling()).toBe(false))
-  window.scrollBy(0, 100)
-  await vi.waitFor(() => expect(shield.hasAttribute('data-up')).toBe(true))
+  await vi.waitFor(() => expect(isPageScrolling()).toBe(false), { timeout: 10_000 })
+  // Up for 120 ms after a scroll, which a stalled page can sit out, so it scrolls again until it sees it.
+  await vi.waitFor(
+    () => {
+      if (!shield.hasAttribute('data-up')) window.scrollBy(0, window.scrollY > 1000 ? -100 : 100)
+      expect(shield.hasAttribute('data-up')).toBe(true)
+    },
+    { timeout: 10_000 },
+  )
 }
 // As in theme.css.
 const style = document.createElement('style')

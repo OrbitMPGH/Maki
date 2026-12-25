@@ -177,7 +177,8 @@ export const ReadingFailed: Story = {
   parameters: { msw: homePage(http.get(api('/home/reading'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load your reading progress/i)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    // The other sections arriving can replace the button between finding it and checking it.
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible())
   },
 }
 

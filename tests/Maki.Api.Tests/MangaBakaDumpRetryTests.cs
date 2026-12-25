@@ -122,7 +122,7 @@ public class MangaBakaDumpRetryTests : IAsyncLifetime
             // The manual run fails, its retry (+200 ms) fails, and that one schedules the next
             // (+400 ms), which is the third request.
             var deadline = DateTime.UtcNow.AddSeconds(15);
-            while (http.Calls < 3 && DateTime.UtcNow < deadline)
+            while ((http.Calls < 3 || status.Snapshot().LastError is null) && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(50);
             }

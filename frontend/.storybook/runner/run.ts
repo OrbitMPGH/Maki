@@ -28,7 +28,8 @@ if (opts.workers !== undefined && !/^[1-9]\d*$/.test(opts.workers)) {
 }
 
 const TIMEOUT = 15_000
-const RETRIES = process.env.CI ? 2 : 0
+// check:all runs the stories beside the .NET tests, so it asks for CI's retries too.
+const RETRIES = process.env.CI || process.env.MAKI_STORY_RETRY ? 2 : 0
 
 // Every run builds into a folder of its own, so runs at the same time never read each other's half-written bundle.
 // `complete` is written once a bundle is whole, and touched by each run that uses it.

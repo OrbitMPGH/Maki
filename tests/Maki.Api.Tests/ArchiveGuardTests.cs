@@ -760,7 +760,7 @@ public sealed class ArchiveGuardTests : IDisposable
     }
 
     private static UpgradesController Upgrades(MakiDbContext db) =>
-        new(null!, db, new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+        new(null!, db, new TestLocalizer(), NullLogger<UpgradesController>.Instance, new UpgradeScanGate(), new VolumeSearchGate());
 
     [Fact]
     public async Task UpgradesScan_refuses_an_archived_series()
@@ -1311,7 +1311,6 @@ public sealed class ArchiveGuardTests : IDisposable
 /// The guards that need the upgrade harness: the library-wide upgrade scan, and the download worker
 /// refusing to place a file once its series was archived between the claim and the lock.
 /// </summary>
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class ArchiveGuardWorkerTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();

@@ -177,7 +177,7 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new StagedUpscaler { HoldsMemory = true };
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(350);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(1000);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
@@ -185,10 +185,10 @@ public sealed class UpscaleWorkerTests : IDisposable
         {
             upscaler.Release(0);
             await WaitForSentAsync(2);
-            // The release is now due 350 ms after page 0. Page 1's finish stays open well past that.
+            // The release is now due a second after page 0. Page 1's finish stays open well past that.
             _queue.Replace(1, 7, "span-s", [Item(1)]);
             await upscaler.Finishing(1).Task.WaitAsync(Wait);
-            await Task.Delay(450);
+            await Task.Delay(1200);
             Assert.Equal(0, upscaler.Releases);
 
             upscaler.Release(1);

@@ -195,9 +195,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     private async Task<T?> WithArchiveAsync<T>(string path, Func<ZipArchive, T?> read, CancellationToken ct)
         where T : class
     {
-        var handle = _handles.GetOrAdd(path, _ => new Handle());
-        handle.LastUsed = _time.GetTimestamp();
-        Sweep();
+        var handle = Take(path);
 
         await handle.Gate.WaitAsync(ct);
         try
@@ -216,6 +214,18 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
             handle.Park();
             handle.Gate.Release();
         }
+    }
+
+    /// <summary>Takes an entry and sweeps, without opening the file. For the test that races the sweep.</summary>
+    internal void Touch(string path) => Take(path);
+
+    /// <summary>The file's entry, marked used, after a sweep.</summary>
+    private Handle Take(string path)
+    {
+        var handle = _handles.GetOrAdd(path, _ => new Handle());
+        handle.LastUsed = _time.GetTimestamp();
+        Sweep();
+        return handle;
     }
 
     /// <summary>

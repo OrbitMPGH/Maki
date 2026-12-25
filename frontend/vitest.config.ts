@@ -70,6 +70,15 @@ async function cacheBabelPlugins(plugins: PluginOption[] | undefined): Promise<P
   return out
 }
 
+// Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
+const launchOptions = {
+  args: [
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+  ],
+}
+
 const unitProject = {
   extends: true as const,
   test: {
@@ -80,7 +89,7 @@ const unitProject = {
     isolate: true,
     browser: {
       enabled: true,
-      provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
+      provider: playwright({ contextOptions: { reducedMotion: 'reduce' }, launchOptions }),
       headless: true,
       viewport: { width: 1280, height: 800 },
       instances: [{ browser: 'chromium' as const }],
@@ -175,16 +184,9 @@ export default defineConfig(async (env) => {
         browser: {
           enabled: true,
           // Paired with TestMotion in .storybook/preview.tsx: Mantine skips its transitions.
-          // Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
           provider: playwright({
             contextOptions: { reducedMotion: 'reduce' },
-            launchOptions: {
-              args: [
-                '--disable-background-timer-throttling',
-                '--disable-backgrounding-occluded-windows',
-                '--disable-renderer-backgrounding',
-              ],
-            },
+            launchOptions,
           }),
           headless: true,
           // Vitest defaults to a 414px phone viewport, which would test every page's mobile
