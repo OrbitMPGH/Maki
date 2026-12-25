@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
-import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
@@ -16,6 +16,7 @@ import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status
 import { MetaList } from './ui/MetaList'
 import { ListError, SkeletonRows } from './ui/ListState'
 import { Tooltip } from './ui/Tooltip'
+import { ProgressBar } from './ui/ProgressBar'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 8
@@ -146,11 +147,11 @@ function ActivityDropdown({ downloading, failed, onClose }: { downloading: numbe
   return (
     <>
       <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-        <Text fw={650} size="sm">
+        <Text fw={600} size="sm">
           <Trans>Activity</Trans>
         </Text>
         {downloading > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Text size="xs" c="var(--ink-3)">
             <Plural value={downloading} one="# in progress" other="# in progress" />
           </Text>
         )}
@@ -254,11 +255,12 @@ function ActivityRow({
           </Text>
           {working && item.pagesTotal > 0 ? (
             <Group gap="xs" wrap="nowrap">
-              <Progress
-                value={(item.pagesDone / item.pagesTotal) * 100}
+              <ProgressBar
+                kind="working"
+                value={item.pagesDone}
+                max={item.pagesTotal}
+                moving={item.status === 'Downloading'}
                 style={{ flex: 1 }}
-                animated={item.status === 'Downloading'}
-                aria-label={t`Download progress`}
               />
               <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-3)" className="tnum">
                 {queueProgressText(item)}

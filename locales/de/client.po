@@ -9633,11 +9633,6 @@ msgstr "Kapitel pro Serie"
 msgid "Chapters read from it: {reads}"
 msgstr "Kapitel, die daraus gelesen werden: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "In dieser Serie gelesene Kapitel"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -12927,15 +12922,6 @@ msgstr "Download-Pfad ist für Maki nicht erreichbar"
 #, fuzzy
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Download-Pfad ist für Maki nicht erreichbar: {path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "Download-Fortschritt"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -19473,11 +19459,6 @@ msgstr "Messung fehlgeschlagen"
 msgid "Measuring pending"
 msgstr "Messung steht aus"
 
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "Fortschritt wird gemessen"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -25773,9 +25754,7 @@ msgstr "Leseprofil"
 msgid "Reading profile: {profileName}"
 msgstr "Leseprofil: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -31442,11 +31421,6 @@ msgstr "Speicher"
 msgid "Storage on this device"
 msgstr "Speicher auf diesem Gerät"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "Belegter Speicher"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31509,11 +31483,6 @@ msgstr "Dezent"
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy
 msgid "Success"
-msgstr "Erfolgsquote"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
 msgstr "Erfolgsquote"
 
 #: src/components/settings/CreditGroupsModal.tsx
@@ -35831,11 +35800,6 @@ msgstr "Im Anime angesehen"
 #, fuzzy
 msgid "Watching"
 msgstr "Wird angesehen"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "Fortschritt der Wasserzeichen-Suche"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

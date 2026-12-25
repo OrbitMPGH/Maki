@@ -58,7 +58,7 @@
   flex-shrink: 0;
   color: var(--ink-3);
   cursor: pointer;
-  transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .recycle-bin-group-head:has(.recycle-bin-group-toggle:hover) .recycle-bin-chevron,
 .recycle-bin-chevron:hover {

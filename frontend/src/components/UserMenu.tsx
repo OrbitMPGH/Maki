@@ -5,6 +5,7 @@ import { Trans } from '@lingui/react/macro'
 import { useLogout } from '../api/auth'
 import { useProgressSummary } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
+import { ProgressBar } from './ui/ProgressBar'
 
 /** Two initials from the display name, or the username. */
 function initials(name: string): string {
@@ -37,11 +38,15 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
           <span className="nav-user-body">
             <span className="nav-user-name">{name}</span>
             {level && (
-              <span className="nav-user-level tnum">
+              <span className="nav-user-level">
                 <Trans>Level {levelNumber}</Trans>
-                <span className="nav-user-xp" aria-hidden>
-                  <span style={{ width: `${Math.round(level.progress * 100)}%` }} />
-                </span>
+                <ProgressBar
+                  kind="read"
+                  value={level.intoLevel}
+                  max={level.levelSpan}
+                  size={3}
+                  className="nav-user-xp"
+                />
               </span>
             )}
           </span>

@@ -1,6 +1,6 @@
 import { useReduceMotion } from '../../lib/a11yPrefs'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 
 const SHIFT = 24
 
@@ -41,7 +41,7 @@ function DrillPaneItem({
       duration: fadeMs,
       delay: delayMs,
       fill: 'backwards',
-      easing: EASE_CSS,
+      easing: EASE_MOVE_CSS,
     })
     return () => {
       move.cancel()
@@ -68,7 +68,7 @@ function DrillPaneItem({
     )
     const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: fadeMs,
-      easing: EASE_CSS,
+      easing: EASE_MOVE_CSS,
       fill: 'forwards',
     })
     let cancelled = false
@@ -178,7 +178,7 @@ export function DrillPanes({
   }, [easeHeight])
 
   const heightTransition =
-    easeHeight && height !== undefined && !reduce ? `height ${pacedMs(DUR.slide)}ms ${EASE_CSS}` : undefined
+    easeHeight && height !== undefined && !reduce ? `height ${pacedMs(DUR.slide)}ms ${EASE_MOVE_CSS}` : undefined
 
   return (
     <div

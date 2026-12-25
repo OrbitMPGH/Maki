@@ -7882,10 +7882,6 @@ msgstr "Chapters per series"
 msgid "Chapters read from it: {reads}"
 msgstr "Chapters read from it: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-msgid "Chapters read in this series"
-msgstr "Chapters read in this series"
-
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
 msgstr "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -10578,14 +10574,6 @@ msgstr "Download path not accessible from Maki"
 #: src/api/queue.ts
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Download path not accessible from Maki: {path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-msgid "Download progress"
-msgstr "Download progress"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -15913,10 +15901,6 @@ msgstr "Measuring failed"
 msgid "Measuring pending"
 msgstr "Measuring pending"
 
-#: src/components/SourceMeasurePanel.tsx
-msgid "Measuring progress"
-msgstr "Measuring progress"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
 msgstr "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -21056,9 +21040,7 @@ msgstr "Reading profile"
 msgid "Reading profile: {profileName}"
 msgstr "Reading profile: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 msgid "Reading progress"
 msgstr "Reading progress"
@@ -25688,10 +25670,6 @@ msgstr "Storage"
 msgid "Storage on this device"
 msgstr "Storage on this device"
 
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "Storage used"
-msgstr "Storage used"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Stories where a small personal relationship decides the fate of the whole world."
@@ -25744,10 +25722,6 @@ msgstr "Subtle"
 #: src/pages/stats/SourceReliability.tsx
 msgid "Success"
 msgstr "Success"
-
-#: src/pages/stats/SourceReliability.tsx
-msgid "Success rate"
-msgstr "Success rate"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Suggested"
@@ -29257,10 +29231,6 @@ msgstr "Watched in the anime"
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Watching"
 msgstr "Watching"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Watermark search progress"
-msgstr "Watermark search progress"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

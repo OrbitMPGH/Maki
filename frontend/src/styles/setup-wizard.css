@@ -73,13 +73,13 @@
 .setup-stage-inner {
   max-width: 44rem;
   margin-inline: auto;
-  animation: setup-stage-in var(--dur-slow) var(--ease) both;
+  animation: setup-stage-in var(--dur-slow) var(--ease-move) both;
 }
 .setup-stage-inner[data-direction='forward'] {
-  animation: setup-stage-forward var(--dur-slide) var(--ease) both;
+  animation: setup-stage-forward var(--dur-slide) var(--ease-move) both;
 }
 .setup-stage-inner[data-direction='back'] {
-  animation: setup-stage-back var(--dur-slide) var(--ease) both;
+  animation: setup-stage-back var(--dur-slide) var(--ease-move) both;
 }
 .setup-title {
   margin: 0;
@@ -214,7 +214,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  transition: background var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move);
 }
 .setup-choice + .setup-choice {
   border-top: 1px solid var(--hairline);
@@ -266,7 +266,7 @@
 }
 .setup-service-chevron {
   color: var(--ink-4);
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .setup-service[data-open] .setup-service-chevron {
   transform: rotate(180deg);
@@ -328,7 +328,7 @@
   border-radius: var(--radius-overlay);
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .setup-next-card:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
@@ -417,7 +417,7 @@
     height: 3px;
     border-radius: var(--radius-pill);
     background: var(--border);
-    transition: background-color var(--dur-base) var(--ease);
+    transition: background-color var(--dur-base) var(--ease-move);
   }
   .setup-mobile-progress span[data-filled] {
     background: var(--brand);

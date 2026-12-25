@@ -8,7 +8,7 @@ import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useCoverTint } from '../../lib/coverTint'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -20,6 +20,7 @@ import { ReadingRail } from './ReadingRail'
 import { serverChapterLabel } from '../../format'
 import { IconBrandMark } from '../IconBrandMark'
 import { HomeHeroPills, HomeHeroStage, useHomeHeroViews } from './ContinueHeroViews'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** Where the rest of the section goes: a tray of posters under the hero, or a list in a card beside it. */
 export type HeroQueue = 'tray' | 'beside'
@@ -263,10 +264,11 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
       anims.push(
         el.animate(
           [
-            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(6px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration: pacedMs(DUR.slide), easing: EASE_CSS, fill: 'backwards' },
+          { duration: pacedMs(DUR.slide), fill: 'backwards' },
         ),
       )
     }
@@ -279,7 +281,6 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
   const moment = heroMoment(item)
   const started = moment === 'resume'
   const hasProgress = started && item.pageCount > 0
-  const resumePct = hasProgress ? Math.min(100, (item.page / item.pageCount) * 100) : 0
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
   const { seriesTitle, pageCount } = item
   const chapterLabel = serverChapterLabel(item.chapterLabel)
@@ -362,16 +363,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
           </div>
 
           {hasProgress && (
-            <div
-              className="continue-hero-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={pageCount}
-              aria-valuenow={pageNumber}
-              aria-label={t`Reading progress`}
-            >
-              <div className="continue-hero-fill" style={{ width: `${resumePct}%` }} />
-            </div>
+            <ProgressBar kind="read" value={pageNumber} max={pageCount} size={6} className="continue-hero-bar" />
           )}
 
           <HomeHeroPills views={views} />

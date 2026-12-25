@@ -39,9 +39,9 @@
   border-radius: var(--radius-thumb);
   box-shadow: 0 0 0 2px var(--surface-sunken), var(--shadow-chip);
   transition:
-    opacity var(--dur-slide) var(--ease),
+    opacity var(--dur-slide) var(--ease-move),
     scale var(--dur-slide) var(--ease);
-  animation: sdn-land 0.42s var(--ease) both;
+  animation: sdn-land 0.42s var(--ease-move) both;
   animation-delay: calc(
     var(--sdn-start) + var(--sdn-sweep) * (var(--sdn-slot) + 0.5) / var(--sdn-slots) + var(--sdn-n) * 0.12s
   );

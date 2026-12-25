@@ -34,9 +34,9 @@ export function DiscoverThemeCards({
         const theme = themeOf(rail)
         return (
           <section key={rail.key} className="discover-theme" aria-label={theme}>
-            <div className="discover-theme-head">
+            <div className="panel-title-row discover-theme-head">
               <PanelTitle className="discover-theme-title">{theme}</PanelTitle>
-              <span className="discover-theme-count tnum">{formatNumber(rail.items.length)}</span>
+              <span className="discover-theme-count">{formatNumber(rail.items.length)}</span>
               <Button
                 variant="subtle"
                 size="xs"

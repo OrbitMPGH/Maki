@@ -1,4 +1,4 @@
-import { Badge, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
+import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { IconBook, IconBooks, IconLock } from '../../lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
 import { Panel } from '../../components/ui/Panel'
@@ -8,6 +8,7 @@ import type { Achievement } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { formatNumber, formatReadingTime } from '../../format'
 import { Tooltip } from '../../components/ui/Tooltip'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 const TIER_SOFT_COLORS = [
   'var(--tier-1-soft)',
@@ -88,7 +89,6 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   const { t } = useLingui()
   const earned = achievement.tier > 0
   const next = achievement.nextThreshold
-  const progress = achievementFraction(achievement)
   const nextValue = next === null ? '' : formatValue(achievement, next)
 
   return (
@@ -134,10 +134,10 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
 
         {achievement.graded && (
           <>
-            <Progress
-              value={progress * 100}
-              color={earned ? tierColor(achievement.tier) : 'var(--neutral)'}
-              aria-label={achievement.name}
+            <ProgressBar
+              kind={achievement.track === 'Library' ? 'disk' : 'read'}
+              value={next === null ? 1 : achievement.value}
+              max={next ?? 1}
             />
             <Group justify="space-between" gap="xs">
               <Text size="xs" c="var(--ink-3)">
@@ -184,7 +184,7 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
           {/* Said plainly, because these count what is on disk and the library is shared: on a
               multi-user instance everybody sees the same numbers here, and presenting them beside
               the reading badges without saying so would read as a claim about the viewer. */}
-          <Text size="sm" c="var(--ink-3)">
+          <Text size="sm" c="var(--ink-3)" className="panel-title-note">
             {singleUser ? (
               <Trans>Earned by the library itself, not by your reading.</Trans>
             ) : (

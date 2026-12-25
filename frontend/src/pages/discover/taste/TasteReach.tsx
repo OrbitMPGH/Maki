@@ -78,7 +78,7 @@ function RatioBar({
     <Tooltip label={tip} maw={280}>
       <span className="taste-reach-bar" data-kind={kind} data-weak={value < NOTEWORTHY || undefined} tabIndex={0}>
         <b style={{ width: `calc((100% - var(--reach-label)) * ${Math.min(1, value / scale)})` }} />
-        <span className="tnum">{ratioText(value)}</span>
+        <span>{ratioText(value)}</span>
       </span>
     </Tooltip>
   )
@@ -113,7 +113,7 @@ function ReachList({
       <PanelTitle>
         <Trans>More than you'd expect</Trans>
       </PanelTitle>
-      <Text size="sm" c="var(--ink-3)" mt={4}>
+      <Text size="sm" c="var(--ink-3)" className="panel-title-note">
         <Trans>How many times more of what you read carries each one than your shelf or the catalogue would predict.</Trans>
       </Text>
       <div className="taste-reach-key">
@@ -215,7 +215,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
 
   return (
     <Panel className="taste-deep">
-      <div className="taste-deep-head">
+      <div className="panel-title-row taste-deep-head">
         <PanelTitle>
           <Trans>How deep you go</Trans>
         </PanelTitle>
@@ -245,7 +245,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
               share > 0 ? (
                 <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`}>
                   <i data-band={i} style={{ flexGrow: share }}>
-                    {share >= 0.12 && <span className="tnum">{formatPercent(share)}</span>}
+                    {share >= 0.12 && <span>{formatPercent(share)}</span>}
                   </i>
                 </Tooltip>
               ) : null,
@@ -276,7 +276,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
                   </span>
                   <span className="taste-deep-cut-text">
                     <span className="taste-deep-cut-title">{cut.title}</span>
-                    <span className="tnum">
+                    <span>
                       <Trans>#{rank}</Trans>
                     </span>
                   </span>
@@ -299,7 +299,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
   const renderLabel = useLabel()
   return (
     <Panel className="taste-under">
-      <div className="taste-under-head">
+      <div className="panel-title-row taste-under-head">
         <PanelTitle>
           <Trans>You collect these, but rarely open them</Trans>
         </PanelTitle>
@@ -317,12 +317,12 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
             <div key={`${facet.isGenre}:${facet.name}`} className="taste-under-pocket">
               <div className="taste-under-title">
                 <span className="taste-under-name">{name}</span>
-                <Text span size="xs" c="var(--ink-3)" className="tnum">
+                <Text span size="xs" c="var(--ink-3)">
                   <Trans>
                     {owned} owned, {read} read
                   </Trans>
                 </Text>
-                <span className="taste-under-ratio tnum">{ratioText(facet.ratio)}</span>
+                <span className="taste-under-ratio">{ratioText(facet.ratio)}</span>
               </div>
               <span className="taste-under-track" aria-hidden>
                 <b />
@@ -334,7 +334,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
                     {ex.coverUrl && <img {...fadeInImage} src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </Link>
                 ))}
-                {more > 0 && <span className="taste-under-more tnum">+{formatNumber(more)}</span>}
+                {more > 0 && <span className="taste-under-more">+{formatNumber(more)}</span>}
               </div>
             </div>
           )

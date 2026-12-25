@@ -4,7 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useRatingFormat, useRatingText } from '../../api/ratings'
 import { useRatingWord } from '../../lib/ratingWords'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 /** Resting on the dashes this long opens the ten buttons; the dashes start growing at once. */
@@ -102,7 +102,7 @@ function PillText({ value, soFar, preview }: { value: number | null; soFar: bool
       {v != null ? (
         <>
           <span>{word(v)}</span>
-          <span className="rating-pill-score tnum">{format(v)}</span>
+          <span className="rating-pill-score">{format(v)}</span>
           {soFar && preview == null && (
             <span className="rating-pill-so-far">
               <Trans>so far</Trans>
@@ -187,7 +187,7 @@ function QuickRatingPill({
     growth.current?.cancel()
     growth.current = null
     if (from > 0 && !reducedMotion()) {
-      el.animate([{ '--grow': from }, { '--grow': 0 }], { duration: pacedMs(DUR.medium), easing: EASE_CSS })
+      el.animate([{ '--grow': from }, { '--grow': 0 }], { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS })
     }
   }
 
@@ -231,7 +231,7 @@ function QuickRatingPill({
           { color: 'transparent', offset: 0.5 },
           { transform: 'none', color },
         ],
-        { duration: pacedMs(DUR.slide), easing: EASE_CSS, fill: 'backwards' },
+        { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS, fill: 'backwards' },
       )
     })
   }, [quick])
@@ -266,7 +266,7 @@ function QuickRatingPill({
       if (!b || !rects[i]) return
       b.animate([{ transform: 'none' }, { transform: onto(rects[i], b), color: 'transparent' }], {
         duration: closeMs,
-        easing: EASE_CSS,
+        easing: EASE_MOVE_CSS,
         fill: 'forwards',
       })
     })
@@ -452,7 +452,7 @@ function QuickRatingPill({
                     buttons.current[n - 1] = el
                   }}
                   type="button"
-                  className="rating-quick-score tnum"
+                  className="rating-quick-score"
                   style={{ '--fill': `${filled * 100}%` } as CSSProperties}
                   data-on={at || chosen || undefined}
                   data-full={(filled === 1 && !at && !chosen) || undefined}

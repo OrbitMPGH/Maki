@@ -299,7 +299,6 @@ export function LinkFileToChaptersModal({
                   size="sm"
                   variant="light"
                   color={file.isVolume ? 'var(--volume)' : 'var(--neutral)'}
-                  className="tnum"
                 >
                   {file.parsedLabel}
                 </Badge>
@@ -408,9 +407,8 @@ export function LinkFileToChaptersModal({
                       <Checkbox.Indicator checked={checked} size="xs" />
                       <Text
                         size="sm"
-                        fw={500}
+                        fw={600}
                         c="var(--ink-hi)"
-                        className="tnum"
                         style={{ whiteSpace: 'nowrap', minWidth: 56 }}
                       >
                         {chapterLabel(c)}

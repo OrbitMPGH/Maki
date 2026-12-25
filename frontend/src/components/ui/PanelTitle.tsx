@@ -4,7 +4,9 @@ import type { Icon } from '../../lib/icons'
 /**
  * The title inside a panel or card: one tier under a section header, in the display face at 16px,
  * with an optional 16px accent icon. Every panel title on a page shares it, so two panels side by
- * side never disagree. A label over a panel from outside (Settings sections) stays a section title.
+ * side never disagree. It owns the 12px under it: what follows adds none, and a row it shares with
+ * a button or a figure takes the class `panel-title-row`. A label over a panel from outside (Settings
+ * sections) stays a section title.
  */
 export function PanelTitle({
   icon: TitleIcon,

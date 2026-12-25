@@ -13,7 +13,6 @@ import {
   FileButton,
   Group,
   Modal,
-  Progress,
   Skeleton,
   Stack,
   Switch,
@@ -72,6 +71,7 @@ import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListState } from '../../components/ui/ListState'
 import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
@@ -180,11 +180,11 @@ export function BackupSection() {
                 <Text size="sm" c="var(--ink-3)">
                   <Trans>Latest</Trans>
                 </Text>
-                <Text size="sm" fw={500} className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                <Text size="sm" fw={600} style={{ whiteSpace: 'nowrap' }}>
                   <TimeAgo value={latest.manifest.createdUtc} />
                 </Text>
                 <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
-                <Text size="sm" c="var(--ink-2)" className="tnum">
+                <Text size="sm" c="var(--ink-2)">
                   {formatBytes(latest.sizeBytes)}
                 </Text>
               </Group>
@@ -287,16 +287,16 @@ export function BackupSection() {
               <Table.Tbody>
                 {(backups ?? []).map((b) => (
                   <Table.Tr key={b.name}>
-                    <Table.Td className="tnum" style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
                     <Table.Td>
                       <TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip>
                     </Table.Td>
-                    <Table.Td className="tnum">
+                    <Table.Td>
                       <Text size="xs" c="var(--ink-3)">
                         {b.manifest.appVersion}
                       </Text>
                     </Table.Td>
-                    <Table.Td className="tnum">{formatBytes(b.sizeBytes)}</Table.Td>
+                    <Table.Td>{formatBytes(b.sizeBytes)}</Table.Td>
                     <Table.Td>
                       <Group gap={4} justify="flex-end" wrap="nowrap">
                         <Button
@@ -652,13 +652,12 @@ export function ImageCacheSection() {
       />
 
       {(running || pct !== null) && (
-        <Progress
-          mt="sm"
-          value={pct ?? 100}
-          animated={running}
-          striped={running}
-          color={status?.lastError ? 'var(--danger)' : undefined}
-          aria-label={t`Cache progress`}
+        <ProgressBar
+          kind={running ? 'working' : 'share'}
+          value={pct}
+          tone={status?.lastError ? 'danger' : undefined}
+          label={t`Cache progress`}
+          style={{ marginTop: 'var(--mantine-spacing-sm)' }}
         />
       )}
 

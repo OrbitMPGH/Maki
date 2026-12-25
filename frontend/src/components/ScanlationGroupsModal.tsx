@@ -36,7 +36,7 @@ function TakenNow({ taken }: { taken: TakenUploads }) {
             {group.preferred && <Badge size="xs" variant="light"><Trans>Preferred</Trans></Badge>}
             {group.mainGroup && <Badge size="xs" variant="light" color="var(--neutral)"><Trans>Main group</Trans></Badge>}
             {group.machineTranslation && <MachineBadge />}
-            <Text size="xs" c="var(--ink-3)" className="tnum">
+            <Text size="xs" c="var(--ink-3)">
               <Plural value={group.chapters} one="# chapter" other="# chapters" />
             </Text>
           </li>
@@ -145,7 +145,7 @@ function GroupRows({ names, ordered, emptyText, onChange, removeLabel }: {
     <ol className="group-list" data-ordered={ordered || undefined}>
       {names.map((name, i) => (
         <li key={name} className="group-list-row">
-          {ordered && <span className="group-list-rank tnum">{i + 1}</span>}
+          {ordered && <span className="group-list-rank">{i + 1}</span>}
           <span className="group-list-name">{name}</span>
           {ordered && (
             <>

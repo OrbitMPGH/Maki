@@ -168,7 +168,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         <Group justify="space-between" align="center" wrap="wrap">
           <div>
             <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
-            <Text size="sm" c="var(--ink-3)" maw={560} mt={4}>
+            <Text size="sm" c="var(--ink-3)" maw={560} className="panel-title-note">
               <Trans>
                 A show you scored well nudges recommendations toward similar manga. A low score or
                 a dropped show pushes them away. Finishing one can also suggest where to start
@@ -274,7 +274,7 @@ function AnimePull({ pull }: { pull: AnimeGenrePull[] }) {
               <i data-kind="read" style={{ left: `${row.read * 100}%` }} />
               <i data-kind="anime" style={{ left: `${row.anime * 100}%` }} />
             </span>
-            <span className="taste-pull-values tnum">
+            <span className="taste-pull-values">
               <span data-kind="read">{read}</span>
               <span data-kind="anime">{anime}</span>
             </span>
@@ -335,7 +335,7 @@ function AnimeSignalStrengthControl({
 
   return (
     <Group gap="sm" wrap="wrap" align="center">
-      <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
+      <Text size="xs" fw={600}><Trans>How much they count</Trans></Text>
       {/* A tap on a level also opens the tip, so a phone learns what the level does. */}
       <Tooltip label={tooltipLabel} maw={300} events={{ hover: true, focus: true, touch: true }}>
         <SegmentedControl
@@ -434,7 +434,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
             inline
             items={[
               entry.animeCount > 1 && (
-                <span key="seasons" className="tnum">
+                <span key="seasons">
                   <Plural value={entry.animeCount} one="# season" other="# seasons" />
                 </span>
               ),
@@ -448,7 +448,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
           <MetaList inline items={entry.services.map(labelFor)} />
         </Text>
       </div>
-      <Text size="sm" c="var(--ink-2)" className="tnum signals-col signals-col-score">
+      <Text size="sm" c="var(--ink-2)" className="signals-col signals-col-score">
         {score !== null ? (
           <ScoreInlineMark text={score} />
         ) : statusLabel}

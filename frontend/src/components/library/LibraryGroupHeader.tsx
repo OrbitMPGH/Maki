@@ -41,7 +41,7 @@ export function LibraryGroupHeader({
         <span className="library-group-dot" aria-hidden />
       )}
       <span className="library-group-name">{renderLabel(group.label)}</span>
-      <span className="library-group-count tnum">
+      <span className="library-group-count">
         <span aria-hidden>{shown}</span>
         <VisuallyHidden>{plural(count, { one: '# series', other: '# series' })}</VisuallyHidden>
       </span>

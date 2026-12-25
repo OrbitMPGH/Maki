@@ -15,6 +15,7 @@ import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
 import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
+import { ProgressBar } from './ProgressBar'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -74,7 +75,7 @@ export const CoverCard = memo(function CoverCard({
   const StatusGlyph = seriesStatusGlyph(series.status)
   // Shared with the list row (`SeriesRow`) so the two views can never report different numbers
   // for the same series.
-  const { total, nothingWanted, have, readable, pct, complete, readPct, unread, read } = seriesProgressVisual(
+  const { total, nothingWanted, have, readable, waiting, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
@@ -118,7 +119,6 @@ export const CoverCard = memo(function CoverCard({
   // On the bar, reading is drawn as a share of the whole series, so it can pass what is downloaded.
   // Downloaded chapters switched off and not read (specials inside a volume) are not left to read.
   const readTotal = total - (have - readable)
-  const readOfTotal = readsOnBar && readTotal > 0 ? Math.min(100, (read / readTotal) * 100) : 0
   const readTip = readThrough ? t`All downloaded chapters read` : t`${{ readChapterCount: read }} of ${{ have: readable }} downloaded read`
   const notMonitoredTip = t`Not monitored`
   const mutedTip = t`Notifications muted`
@@ -136,20 +136,18 @@ export const CoverCard = memo(function CoverCard({
   // With no total the bar would only ever read 0%; it keeps its space so the grid holds still.
   // The wrapper is a taller hover target for the tooltip than the 4px bar.
   const bar = (
-    <div className="cover-bar-hit" data-tip={barTip}>
-      <div
-        className="cover-bar"
-        data-empty={total === 0 || undefined}
-        data-reading={readsOnBar || undefined}
-        data-finished={readOfTotal >= 100 || undefined}
-      >
-        <div
-          className="cover-bar-fill"
-          data-complete={complete || undefined}
-          style={{ width: `${pct}%` }}
+    <div className="cover-bar-hit" data-empty={total === 0 || undefined} data-tip={barTip}>
+      {readsOnBar ? (
+        <ProgressBar
+          kind="read"
+          value={read ?? 0}
+          max={readTotal}
+          rest={nothingWanted ? 0 : (unread ?? 0)}
+          className="cover-bar"
         />
-        {readOfTotal > 0 && <div className="cover-bar-read" style={{ width: `${readOfTotal}%` }} />}
-      </div>
+      ) : (
+        <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} className="cover-bar" />
+      )}
     </div>
   )
 

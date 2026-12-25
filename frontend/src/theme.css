@@ -53,6 +53,13 @@
   --ok-on: #071a10;
   --warn: #d6a327;
   --warn-on: #1f1600;
+  /* Progress bars. In the light theme --ok, --warn and two accents are inks: amber drawn as a bar
+     turns brown there, and on a cover's dark scrim all of them are too dark. */
+  --ok-bar: var(--ok);
+  --warn-bar: var(--warn);
+  --ok-bar-on-art: var(--ok-bar);
+  --warn-bar-on-art: var(--warn-bar);
+  --brand-on-art: var(--brand);
   --info: #4c8dff;
   --info-on: #06142b;
   --danger: #f2554c;
@@ -96,7 +103,8 @@
   --q-aggregator-soft: color-mix(in srgb, var(--q-aggregator) 15%, transparent);
   --neutral-soft: color-mix(in srgb, var(--neutral) 15%, transparent);
 
-  --content-wide: 72rem;
+  --content-wide: 100rem;
+  --content-narrow: 72rem;
   --content-prose: 42rem;
   --section-space: 44px;
   --control-height-xs: 1.875rem;
@@ -119,11 +127,10 @@
      off-scale value. */
   --type-display: clamp(2rem, 5vw, 4rem);
   --type-route: clamp(2rem, 3vw, 2.8rem);
-  /* A page title is a label for where you are, so it stays one clear step over the section titles
-     under it and no more; the hero title is the subject. */
-  --type-page-title: 1.7rem;
+  /* No taller than the 44px header row at line-height 1. */
+  --type-page-title: clamp(2rem, 2.6vw, 2.75rem);
   --type-feature: clamp(1.25rem, 1.8vw, 1.625rem);
-  --type-section-title: 1.375rem;
+  --type-section-title: 1.5rem;
   --type-figure: 1.3125rem;
   --type-section: 1.125rem;
   --type-subhead: 1rem;
@@ -134,11 +141,10 @@
   --type-label: 0.8125rem;
   --type-badge: 0.78125rem;
 
-  /* Weight scale. Same rule as the type scale: a weight between two steps belongs on one of them. */
+  /* Weight scale: text, then names, labels and buttons, then titles. Heavy is for large titles in the
+     display face only. Same rule as the type scale: a weight between two steps belongs on one of them. */
   --fw-regular: 400;
-  --fw-medium: 500;
   --fw-semibold: 600;
-  --fw-strong: 650;
   --fw-bold: 700;
   --fw-heavy: 800;
 
@@ -180,7 +186,12 @@
   --cover-rim: rgba(255, 255, 255, 0.09);
   /* An ink edge, so a pointed-at cover never reads as focused or selected (both brand). */
   --cover-rim-hover: color-mix(in srgb, var(--ink-hi) 30%, transparent);
+  /* The distance of something that arrives from nothing: a menu, a dialog, a toast, a rising page.
+     Also press feedback. By the second frame it is most of the way there, so a fade on it reads as a cut. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Every fade (opacity, colour, shadow), and anything that travels or grows between two places you
+     can see. Something that arrives takes both: its distance on --ease, its opacity on this. */
+  --ease-move: cubic-bezier(0.3, 0.2, 0.1, 1);
   /* Symmetric, for anything that loops: an expo-out start snaps on every repeat. Spinners stay linear. */
   --ease-loop: cubic-bezier(0.45, 0, 0.55, 1);
   --dur-fast: 0.12s;
@@ -212,16 +223,15 @@
 
   --font-display: 'Bricolage Grotesque Variable', 'Onest Variable', ui-sans-serif, -apple-system,
     'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
-}
-/* Japanese and Korean faces draw lighter than Onest at the same weight; a title tagged with its
-   language steps up one so it matches the Latin titles beside it. */
-span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
-  font-weight: var(--fw-medium);
+  /* For titles of 28px and up. 'Title Fallback' holds their line breaks while the font loads. */
+  --font-title: 'Bricolage Grotesque Variable', 'Title Fallback', var(--font-display);
 }
 
 /* The display face carries names and headline numbers: page, section, modal and series titles, card
    and row titles, and figures (.figure below). Body copy, tables, inputs and buttons stay in Onest.
-   No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. */
+   No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. The letters follow their
+   size by themselves (scripts/frontend/build-title-font.py): the text cut up to 21px, then narrower
+   and tighter, the display cut at 64px. */
 .series-hero-title,
 .page-header .mantine-Title-root,
 .auth-panel-title,
@@ -258,7 +268,13 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 
 .page-header .mantine-Title-root {
   font-size: var(--type-page-title);
-  line-height: 1.15;
+  line-height: 1;
+}
+.series-hero-title,
+.page-header .mantine-Title-root {
+  font-family: var(--font-title);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
 }
 /* One title row on every page: 44px, the tallest header control, with the title and the actions
    centred in it. Bottom-aligning to the actions put Library, Discover and Health titles at three
@@ -269,7 +285,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
   min-height: 44px;
 }
 .page-header-title > .mantine-Title-root + * {
-  margin-top: calc((var(--type-page-title) * 1.15 - 44px) / 2);
+  margin-top: calc((var(--type-page-title) - 44px) / 2);
 }
 .page-header-actions {
   min-height: 44px;
@@ -308,6 +324,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 }
 :root[data-theme='light'][data-accent='blush'] {
   --brand: #c4476e;
+  --brand-on-art: #ee7fa4;
   --brand-hover: #b8436a;
   --brand-on: #ffffff;
   --brand-fg: #a43d5f;
@@ -366,6 +383,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 }
 :root[data-theme='light'][data-accent='teal'] {
   --brand: #0b766d;
+  --brand-on-art: #17ab9d;
   --brand-hover: #0a5e58;
   --brand-on: #ffffff;
   --brand-fg: #0a5e58;
@@ -540,6 +558,8 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
   --border-control: color-mix(in srgb, var(--ink-4) 75%, transparent);
   --brand-fg: #424fda;
   --brand-fg-on-art: #b8c1ff;
+  --ok-bar: #3fb950;
+  --warn-bar: #d6a327;
   --ok: #1f6d30;
   --ok-on: #ffffff;
   --warn: #7f5a00;
@@ -690,6 +710,11 @@ body {
      safe-area insets wherever a device reports them. */
   --safe-top: env(safe-area-inset-top, 0px);
 }
+/* The browser's `bolder` turns bold inside 600 text into 900, a weight the scale does not have. */
+b,
+strong {
+  font-weight: var(--fw-bold);
+}
 .mantine-Modal-content[data-full-screen],
 .mantine-Drawer-content {
   border-top: var(--safe-top) solid transparent;
@@ -774,7 +799,7 @@ body {
   border-color: var(--border-control);
 }
 /* Switch and Checkbox animate in their own stylesheet at 100 to 150ms on the stock `ease`; put them
-   on the house curve and scale like everything else. Collapse, SegmentedControl and the toasts take
+   on --ease-move and the house scale. Collapse, SegmentedControl and the toasts take
    theirs from props in theme.ts. */
 .mantine-Switch-track,
 .mantine-Switch-thumb,
@@ -782,7 +807,11 @@ body {
 .mantine-Checkbox-input,
 .mantine-Checkbox-icon {
   transition-duration: var(--dur-base);
-  transition-timing-function: var(--ease);
+  transition-timing-function: var(--ease-move);
+}
+/* Mantine lists transform, then opacity. */
+.mantine-Checkbox-icon {
+  transition-timing-function: var(--ease), var(--ease-move);
 }
 
 /* Overlays sit on the raised layer in both themes. Previously these were dark-only,
@@ -832,7 +861,8 @@ body {
   background-color: color-mix(in srgb, white 2%, transparent);
 }
 
-/* Tabular figures anywhere counts/ratios/dates are shown side by side. */
+/* Fixed-width digits. Only for right-aligned columns and for numbers that change while you look
+   (progress, timers, selection counts): everywhere else each 1 leaves a hole. */
 .tnum {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
@@ -843,8 +873,6 @@ body {
   font-family: var(--font-display);
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum';
 }
 
 /* --- Meta lists ------------------------------------------------------------ */
@@ -902,11 +930,11 @@ body {
    stylesheet is injected after this one, so these rules carry the toaster's class for weight. */
 .maki-toaster [data-sonner-toast] {
   transition-duration: var(--dur-slow), var(--dur-slow), var(--dur-slow), var(--dur-base);
-  transition-timing-function: var(--ease);
+  transition-timing-function: var(--ease), var(--ease-move), var(--ease-move), var(--ease-move);
 }
 .maki-toaster [data-sonner-toast] > .maki-toast {
   width: 100%;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 /* Sonner sizes only toasts it draws itself; a custom one would shrink to its text. Below 600px its
    own rule already stretches every toast across the screen. */
@@ -1009,7 +1037,7 @@ body {
 .pending-label > span {
   grid-area: 1 / 1;
   transition:
-    opacity var(--dur-medium) var(--ease),
+    opacity var(--dur-medium) var(--ease-move),
     visibility var(--dur-medium);
 }
 .pending-label-busy {
@@ -1046,7 +1074,7 @@ body {
 }
 /* Loading fallbacks wait out a fast load before they show, then fade in. */
 .delayed-fallback {
-  animation: delayed-fallback-in var(--dur-medium) var(--ease) 200ms both;
+  animation: delayed-fallback-in var(--dur-medium) var(--ease-move) 200ms both;
 }
 @keyframes delayed-fallback-in {
   from {
@@ -1145,6 +1173,13 @@ body,
 .mantine-AppShell-main {
   --page-gutter-start: var(--app-shell-padding);
   --page-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem));
+  /* The gutters of one --content-wide column, centred in what the sidebar leaves: the series page
+     and .surface-frame--wide both read them, so the two share their edges at every width. Narrower
+     windows keep the gutters above. The start is what the column leaves after the end, so it only
+     grows once the cap binds. */
+  --column-room: calc(100vw - var(--app-shell-navbar-offset, 0rem) - var(--content-wide));
+  --column-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem), var(--column-room) / 2);
+  --column-gutter-start: max(var(--app-shell-padding), var(--column-room) - var(--column-gutter-end));
   padding-inline-start: max(
     calc(var(--app-shell-navbar-offset, 0rem) + var(--page-gutter-start)),
     calc(env(safe-area-inset-left, 0px) + var(--page-gutter-start))
@@ -1155,17 +1190,12 @@ body,
 /* With the sidebar folded into the top bar nothing sits on the left, so the gutter goes both sides. */
 .nav-collapsed .mantine-AppShell-main {
   --page-gutter-start: var(--page-gutter-end);
+  --column-gutter-start: var(--column-gutter-end);
 }
-/* The series page sits on one 100rem column, centred in what the sidebar leaves, so its hero, tabs
-   and tables share both edges. Narrower windows keep the gutters above; the band still bleeds. The
-   start gutter is what the column leaves after the end one, so it only grows once the cap binds. */
+/* The series page takes the column as its page gutters, since its band bleeds past them. */
 .mantine-AppShell-main.app-main-hero {
-  --series-room: calc(100vw - var(--app-shell-navbar-offset, 0rem) - 100rem);
-  --page-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem), var(--series-room) / 2);
-  --page-gutter-start: max(var(--app-shell-padding), var(--series-room) - var(--page-gutter-end));
-}
-.nav-collapsed .mantine-AppShell-main.app-main-hero {
-  --page-gutter-start: var(--page-gutter-end);
+  --page-gutter-end: var(--column-gutter-end);
+  --page-gutter-start: var(--column-gutter-start);
 }
 .mantine-AppShell-main.app-main-hero[data-series-full-width] {
   --page-gutter-start: var(--app-shell-padding);
@@ -1175,11 +1205,11 @@ body,
    sidebar and header, identical on both sides, perfectly still while the content swaps. */
 ::view-transition-group(root) {
   animation-duration: var(--dur-medium);
-  animation-timing-function: var(--ease);
+  animation-timing-function: var(--ease-move);
 }
 /* Firefox draws the fade on the main thread, which the new page keeps busy, so it paints only a
-   handful of frames. On the front-loaded curve the old page is gone by the second one and the fade
-   reads as a cut. A plain ease-out leaves one of them visibly in between, and the shorter length
+   handful of frames. On --ease the old page was gone by the second one and the fade read as a
+   cut. A plain ease-out leaves one of them visibly in between, and the shorter length
    keeps it as quick as Chrome's, where linear felt slow. */
 @supports (-moz-appearance: none) {
   ::view-transition-group(root) {
@@ -1189,7 +1219,7 @@ body,
 }
 html[data-theme-transition]::view-transition-group(root) {
   animation-duration: var(--dur-base);
-  animation-timing-function: var(--ease);
+  animation-timing-function: var(--ease-move);
 }
 /* "Faster animations" under Settings > Appearance: every token at FAST_PACE (0.55) in
    lib/motionPrefs.ts, which scales the script's motion to match. The loop period, the spinner and
@@ -1229,6 +1259,10 @@ html[data-page-settling] :is(.discover-rail, .series-row) {
 }
 .mantine-AppShell-root[data-nav-moving] .mantine-AppShell-main {
   transition-property: padding;
+}
+/* The rest of the centred column's gutters are the frame's own margins, so they move along. */
+.mantine-AppShell-root[data-nav-moving] :is(.surface-frame--wide, .surface-frame--narrow) {
+  transition: margin-inline var(--dur-medium) var(--ease-move);
 }
 /* The installed iOS app scrolls <main> rather than the document (lib/pageScroll.ts), so nothing
    ever scrolls up behind the status bar. Sticky bars inside stick to <main>'s top edge, which is
@@ -1304,7 +1338,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .app-header-brand-slot > .app-header-brand {
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease),
     visibility 0s;
 }
@@ -1314,7 +1348,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease),
     visibility 0s var(--dur-fast);
 }
@@ -1335,7 +1369,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease),
     visibility 0s var(--dur-fast);
 }
@@ -1345,7 +1379,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease),
     visibility 0s;
 }
@@ -1459,12 +1493,12 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 /* A drawer a mouse peeked open fades in where it stands with a short nudge, instead of Mantine's
    slide across its whole width, which reads as a lot of motion for a hover. A tap or a press keeps
    the slide. `visibility` waits for the fade out so the closed drawer stops catching the pointer.
-   The fade out eases in: on the expo-out curve most of it lands before the first frame, and
-   Firefox, which starts the clock at the style change rather than the next frame, shows none. */
+   The fade out eases in: on --ease most of it landed before the first frame, and
+   Firefox, which starts the clock at the style change rather than the next frame, showed none. */
 .app-navbar[data-reveal='hover'] {
   transform: none;
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     translate var(--dur-medium) var(--ease),
     visibility 0s;
 }
@@ -1490,8 +1524,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   text-decoration: none;
   white-space: nowrap;
   transition:
-    background-color var(--dur-base) var(--ease),
-    color var(--dur-base) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move);
 }
 .app-header-link:hover {
   background: var(--surface-hover);
@@ -1560,7 +1594,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--dur-medium) var(--ease),
+    opacity var(--dur-medium) var(--ease-move),
     visibility 0s var(--dur-medium);
 }
 .nav-scrim[data-open] {
@@ -1568,7 +1602,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity var(--dur-medium) var(--ease),
+    opacity var(--dur-medium) var(--ease-move),
     visibility 0s;
 }
 
@@ -1602,8 +1636,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   text-decoration: none;
   position: relative;
   transition:
-    background-color var(--dur-base) var(--ease),
-    color var(--dur-base) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move);
 }
 .nav-link:hover {
   background: var(--surface-hover);
@@ -1687,7 +1721,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   width: 100%;
   padding: 6px 8px 6px 4px;
   border-radius: var(--radius-control);
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .nav-footer .nav-user:hover,
 .nav-footer .nav-user[data-expanded] {
@@ -1728,16 +1762,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-user-xp {
   flex: 1;
-  height: 3px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.nav-user-xp > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
 }
 .nav-user-chevron {
   flex-shrink: 0;
@@ -1762,7 +1786,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-weight: var(--fw-semibold);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .nav-footer-link:hover {
   background: var(--surface-hover);
@@ -1779,7 +1803,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--ink-4);
 }
 .nav-footer .nav-footer-dismiss:hover {
@@ -1823,7 +1847,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-meta);
   font-weight: 600;
   color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
 .nav-footer-version-text {
@@ -1836,10 +1859,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   padding: 2px 4px;
   font-size: var(--type-micro);
   font-weight: 600;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   transition:
-    background-color var(--dur-base) var(--ease),
-    color var(--dur-base) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move);
 }
 .nav-footer-version-button:hover {
   color: var(--ink-hi);
@@ -1869,7 +1892,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font: inherit;
   font-size: var(--type-meta);
   cursor: pointer;
-  transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move), border-color var(--dur-base) var(--ease-move);
 }
 .command-palette-trigger:hover {
   background: var(--surface-hover);
@@ -1939,16 +1962,16 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .command-palette-highlight[data-animated] {
   transition:
-    transform var(--dur-fast) var(--ease),
-    height var(--dur-fast) var(--ease),
-    opacity var(--dur-fast) var(--ease);
+    transform var(--dur-fast) var(--ease-move),
+    height var(--dur-fast) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move);
 }
 .command-palette-item {
   position: relative;
   z-index: 1;
 }
 .command-palette-item > svg {
-  transition: color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease-move);
 }
 .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 14%, transparent);
@@ -1971,14 +1994,14 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
    is an UnstyledButton laid out as a grid of text. */
 .inbox-row {
   width: 100%;
-  transition: background var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move);
 }
 .inbox-row:hover,
 .inbox-row:focus-visible {
   background: var(--surface-hover);
 }
 .activity-settled {
-  animation: activity-settled-in var(--dur-base) var(--ease) both;
+  animation: activity-settled-in var(--dur-base) var(--ease-move) both;
 }
 @keyframes activity-settled-in {
   from {
@@ -1990,14 +2013,75 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   animation: none;
 }
 
-/* Default Mantine Progress curve and smooth indeterminate sweep (Health scans, Import stages). */
-.mantine-Progress-section {
-  transition-timing-function: var(--ease);
+/* The one progress bar (components/ui/ProgressBar.tsx). Its colour says what it measures, on every
+   page. A place may set the height, the track (--bar-track) and the space around it, never the fill. */
+.progress-bar {
+  --bar-fill: var(--bar-read, var(--brand));
+  /* On disk and unread, after what is read. The one value to change for another colour there. */
+  --bar-rest: color-mix(in srgb, var(--bar-read, var(--brand)) 42%, transparent);
+  display: flex;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bar-track, color-mix(in srgb, var(--ink-3) 30%, transparent));
 }
-.mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+.progress-bar[data-kind='disk'] {
+  --bar-fill: var(--ok-bar);
+  /* Paler than --warn-bar, so a series with nothing on disk does not look like a finished one. */
+  --bar-rest: color-mix(in srgb, var(--warn-bar) 45%, transparent);
+}
+.progress-bar[data-kind='waiting'],
+.progress-bar[data-tone='warn'] {
+  --bar-fill: var(--warn-bar);
+}
+.progress-bar[data-kind='working']:not([data-tone]) {
+  --bar-fill: var(--info);
+}
+.progress-bar[data-kind='share']:not([data-tone]) {
+  --bar-fill: var(--neutral);
+}
+.progress-bar[data-tone='danger'] {
+  --bar-fill: var(--danger);
+}
+.progress-bar[data-tone='anime'] {
+  --bar-fill: var(--anime);
+}
+.progress-bar-fill,
+.progress-bar-rest {
+  flex: none;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--bar-fill);
+  transition:
+    width var(--dur-slow) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move);
+}
+.progress-bar-rest {
+  background-color: var(--bar-rest);
+}
+.progress-bar[data-moving] > .progress-bar-fill {
+  background-image: linear-gradient(
+    45deg,
+    rgb(255 255 255 / 0.15) 25%,
+    transparent 25% 50%,
+    rgb(255 255 255 / 0.15) 50% 75%,
+    transparent 75%
+  );
+  background-size: 20px 20px;
+  animation: progress-stripes var(--dur-loop) linear infinite;
+}
+@keyframes progress-stripes {
+  to {
+    background-position: 40px 0;
+  }
+}
+.progress-bar[data-indeterminate] > .progress-bar-fill {
   width: 38% !important;
   transition: none;
   animation: progress-indeterminate var(--dur-loop) var(--ease-loop) infinite;
+}
+[dir='rtl'] .progress-bar[data-indeterminate] > .progress-bar-fill {
+  animation-name: progress-indeterminate-rtl;
 }
 @keyframes progress-indeterminate {
   0% {
@@ -2005,6 +2089,14 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   }
   100% {
     transform: translateX(300%);
+  }
+}
+@keyframes progress-indeterminate-rtl {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-300%);
   }
 }
 
@@ -2066,7 +2158,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .thumb::after {
   content: '';
@@ -2154,10 +2246,10 @@ button.series-title:hover {
   inset-block: 20%;
   inset-inline-start: 4px;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background: var(--border);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
 }
 thead th:hover > .column-resize-handle::after,
 .column-resize-handle:focus-visible::after {
@@ -2205,7 +2297,7 @@ body.column-resizing * {
 
 .settings-flash {
   border-radius: var(--mantine-radius-md);
-  animation: settings-flash var(--dur-highlight) var(--ease);
+  animation: settings-flash var(--dur-highlight) var(--ease-move);
 }
 @keyframes settings-flash {
   0%,
@@ -2279,7 +2371,6 @@ body.column-resizing * {
   font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 1;
-  font-variant-numeric: tabular-nums;
   /* Mantine draws the count as the button's sibling, so without this a press on it hits nothing. */
   pointer-events: none;
 }
@@ -2362,9 +2453,9 @@ body.column-resizing * {
   contain-intrinsic-size: auto 320px;
   container-type: inline-size;
   transition:
-    transform var(--dur-medium) var(--ease),
-    border-color var(--dur-medium) var(--ease),
-    box-shadow var(--dur-medium) var(--ease);
+    transform var(--dur-medium) var(--ease-move),
+    border-color var(--dur-medium) var(--ease-move),
+    box-shadow var(--dur-medium) var(--ease-move);
 }
 .cover-card:hover {
   transform: translateY(-4px);
@@ -2387,7 +2478,7 @@ body.column-resizing * {
   background: transparent;
   color: var(--ink-4);
   text-decoration: none;
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .library-add-cell:hover,
 .library-add-cell:focus-visible {
@@ -2405,7 +2496,7 @@ body.column-resizing * {
    which keeps its own transition list and takes only the duration from here. */
 img[data-fade] {
   --img-fade: var(--dur-slow);
-  transition: opacity var(--img-fade) var(--ease);
+  transition: opacity var(--img-fade) var(--ease-move);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) img[data-fade][data-pending] {
@@ -2435,11 +2526,11 @@ img[data-fade] {
   height: 100%;
   object-fit: cover;
   transition:
-    top var(--dur-medium) var(--ease),
-    left var(--dur-medium) var(--ease),
-    width var(--dur-medium) var(--ease),
-    height var(--dur-medium) var(--ease),
-    opacity var(--img-fade, var(--dur-base)) var(--ease);
+    top var(--dur-medium) var(--ease-move),
+    left var(--dur-medium) var(--ease-move),
+    width var(--dur-medium) var(--ease-move),
+    height var(--dur-medium) var(--ease-move),
+    opacity var(--img-fade, var(--dur-base)) var(--ease-move);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .cover-poster img[data-pending],
@@ -2532,7 +2623,7 @@ img[data-fade] {
   margin-left: auto;
 }
 .cover-corner-left {
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease-move);
 }
 /* Select mode puts its checkbox in the top-left corner; the ring and download state move over
    beside it rather than sit underneath. */
@@ -2575,7 +2666,7 @@ img[data-fade] {
 @media (hover: hover) and (pointer: fine) {
   .cover-corner-right > .cover-badge-circle {
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   .cover-card:hover .cover-corner-right > .cover-badge-circle,
   .cover-card:has(:focus-visible) .cover-corner-right > .cover-badge-circle {
@@ -2600,7 +2691,6 @@ img[data-fade] {
   min-width: 20px;
   justify-content: center;
   padding: 0 6px;
-  font-variant-numeric: tabular-nums;
   background: var(--mantine-primary-color-filled);
   color: var(--mantine-primary-color-contrast);
 }
@@ -2800,10 +2890,10 @@ img[data-fade] {
   opacity: 0;
   transform: scale(0.75);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .cover-check[data-visible] {
   opacity: 1;
@@ -2821,7 +2911,7 @@ img[data-fade] {
   opacity: 0;
   transform: scale(0.5);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease);
   -webkit-mask: 50% / 12px 12px no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
@@ -2845,7 +2935,7 @@ img[data-fade] {
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: var(--type-meta);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.25;
   text-wrap: pretty;
   color: var(--on-art-ink);
@@ -2854,11 +2944,11 @@ img[data-fade] {
 }
 /* Under the count row, so the title and count read as one block. */
 .cover-bar {
-  position: relative;
+  --ok-bar: var(--ok-bar-on-art);
+  --warn-bar: var(--warn-bar-on-art);
+  --bar-track: var(--on-art-chip);
+  --bar-read: var(--brand-on-art);
   height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--on-art-chip);
-  overflow: hidden;
 }
 /* Holds the bar's spacing, and its padding is a taller hover target for the tooltip than the 4px
    bar. It starts 3px under the count row so it never takes the hover from the count or "N new". */
@@ -2866,7 +2956,7 @@ img[data-fade] {
   padding-block: 4px;
   margin: 3px 0 -2px;
 }
-.cover-bar[data-empty] {
+.cover-bar-hit[data-empty] {
   visibility: hidden;
 }
 /* "47 of 106" on the left, the "N new" pill on the right. */
@@ -2877,7 +2967,7 @@ img[data-fade] {
   gap: 6px;
   min-height: 16px;
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   line-height: 1;
   white-space: nowrap;
   color: var(--on-art-ink-2);
@@ -2952,7 +3042,7 @@ img[data-fade] {
   font-weight: var(--fw-bold);
   text-shadow: none;
 }
-/* A chapter chip: top-left on Continue, Resume and Recently added cards. */
+/* A chapter chip, top-left on a card. The accent is your next chapter (Continue, Resume, From the anime). */
 .cover-chapter {
   display: flex;
   align-items: center;
@@ -2973,6 +3063,12 @@ img[data-fade] {
   margin-bottom: 0;
   box-shadow: var(--shadow-chip);
 }
+/* Recently added: the newest chapter on the server, whoever reads it. White, with a rim for pale covers. */
+.cover-corner-left > .cover-chapter[data-newest] {
+  background: var(--on-art-ink);
+  color: var(--on-art-plate);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-art-plate) 30%, transparent), var(--shadow-chip);
+}
 /* Clears the card menu or add cue in the other corner, and lets a long label ellipsize. */
 .cover-corners:has(> .cover-corner-left > .cover-chapter) {
   right: 40px;
@@ -2990,35 +3086,6 @@ img[data-fade] {
 .cover-chapter > span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.cover-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.cover-bar-fill[data-complete] {
-  background: var(--ok);
-}
-/* Reading on the bar (the "Series cards" setting set to Bar, with reading tracked): faint accent is
-   downloaded and unread, solid accent is read, and the whole bar turns green once every chapter is
-   read. Otherwise the bar stays downloads: accent, then green when all are on disk. */
-.cover-bar-read {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.cover-bar[data-reading] .cover-bar-fill {
-  background: color-mix(in srgb, var(--brand) 42%, transparent);
-}
-.cover-bar[data-finished] .cover-bar-read {
-  background: var(--ok);
 }
 .cover-count {
   font-size: var(--type-micro);
@@ -3040,7 +3107,7 @@ img[data-fade] {
    cuts the travel and keeps the fades. Above every overlay: it never takes the pointer, and a tip
    under the modal or menu its target sits in is no tip at all. */
 .tip {
-  --tip-move: var(--dur-medium) var(--ease);
+  --tip-move: var(--dur-medium) var(--ease-move);
   position: fixed;
   top: 0;
   left: 0;
@@ -3058,7 +3125,7 @@ img[data-fade] {
   opacity: 0;
   transform: translate3d(-9999px, 0, 0);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--tip-move),
     width var(--tip-move),
     height var(--tip-move);
@@ -3068,7 +3135,7 @@ img[data-fade] {
   opacity: 1;
 }
 .tip[data-snap] {
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 .tip[data-snap] .tip-arrow {
   transition: none;
@@ -3107,12 +3174,12 @@ img[data-fade] {
   overflow-wrap: anywhere;
 }
 .tip-body[data-entering] {
-  animation: tip-content-in var(--dur-medium) var(--ease) both;
+  animation: tip-content-in var(--dur-medium) var(--ease-move) both;
 }
 /* Quicker than the travel, so the old text is gone while the bubble is still moving and the two
    never read at once. */
 .tip-body[data-leaving] {
-  animation: tip-content-out calc(var(--dur-fast) * 0.67) var(--ease) both;
+  animation: tip-content-out calc(var(--dur-fast) * 0.67) var(--ease-move) both;
 }
 @keyframes tip-content-in {
   from {
@@ -3453,23 +3520,10 @@ img[data-fade] {
   color: var(--ink-hi);
   font-size: var(--type-meta);
 }
-.reading-weeks-bar {
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
-}
-.reading-weeks-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.reading-weeks-bar > span[data-done] {
-  background: var(--ok);
+.reading-weeks-done {
+  margin-inline-start: 5px;
+  vertical-align: -0.15em;
+  color: var(--ok);
 }
 /* The narrow hero column on a laptop with the sidebar open: the streak goes under the heading, and
    the figures take a row each, since "26h 42m" ran into its neighbour three abreast. */
@@ -3613,7 +3667,7 @@ img[data-fade] {
     width: 10px;
     height: 10px;
     aspect-ratio: auto;
-    border-radius: 3px;
+    border-radius: var(--radius-2xs);
     font-size: 0;
   }
   /* Read or not is the whole question at this size, so a read day takes the brand over its heat shade. */
@@ -3830,13 +3884,12 @@ img[data-fade] {
   );
 }
 .next-up-item {
-  --tile-accent: var(--brand);
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   border-radius: var(--radius-thumb);
-  transition: background var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move);
 }
 .next-up-item:hover,
 .next-up-item:has(.next-up-menu[data-expanded]) {
@@ -3865,9 +3918,9 @@ img[data-fade] {
   background: transparent;
   color: var(--ink-3);
   transition:
-    opacity var(--dur-base) var(--ease),
-    background-color var(--dur-base) var(--ease),
-    color var(--dur-base) var(--ease);
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move);
 }
 .next-up-menu:hover,
 .next-up-menu[data-expanded] {
@@ -3921,20 +3974,7 @@ img[data-fade] {
   margin-top: 2px;
 }
 .next-up-bar {
-  overflow: hidden;
   flex: 1 1 auto;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 24%, transparent);
-}
-.next-up-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--tile-accent);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
 }
 .next-up-unread {
   margin-left: auto;
@@ -3957,7 +3997,7 @@ img[data-fade] {
   opacity: 0;
   transform: scale(0.9);
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease);
 }
 .next-up-item:hover .next-up-play,
@@ -3980,22 +4020,13 @@ img[data-fade] {
    card and a library card line up, but its own class: this measures pages within one chapter,
    not chapters within a series, and conflating the two would be a lie at a glance. */
 .home-resume-bar {
+  --bar-track: var(--on-art-chip);
+  --bar-read: var(--brand-on-art);
   height: 4px;
   margin: 7px 0 2px;
-  border-radius: var(--radius-pill);
-  background: var(--on-art-chip);
-  overflow: hidden;
 }
 .home-resume-bar[data-empty] {
   visibility: hidden;
-}
-.home-resume-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
 }
 /* Recently added's jump-to-reader button, top-right. A sibling of the card link inside a
    .reading-card wrapper, which owns the hover lift. */
@@ -4016,7 +4047,7 @@ img[data-fade] {
   color: var(--on-art-ink);
   background: var(--on-art-button);
   box-shadow: var(--shadow-chip);
-  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease), background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move), transform var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 /* The chapter pill is the card's mark; the button waits for hover, like the reading card menu. */
 @media (hover: hover) and (pointer: fine) {
@@ -4075,7 +4106,7 @@ img[data-fade] {
   color: var(--brand-on);
   background: var(--brand);
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 /* A reading-rail card is its link plus a menu button beside it, not inside it. The wrapper owns
    the hover lift so pointing at the button doesn't drop the card out from under it. */
@@ -4095,7 +4126,7 @@ img[data-fade] {
   color: var(--on-art-ink);
   background: var(--on-art-button);
   box-shadow: var(--shadow-chip);
-  transition: opacity var(--dur-base) var(--ease), transform var(--dur-medium) var(--ease), background var(--dur-base) var(--ease),
+  transition: opacity var(--dur-base) var(--ease-move), transform var(--dur-medium) var(--ease-move), background var(--dur-base) var(--ease-move),
     scale var(--dur-fast) var(--ease);
 }
 .reading-card-menu:hover {
@@ -4236,7 +4267,7 @@ img[data-fade] {
   background: var(--on-art-scrim);
   box-shadow: var(--shadow-chip);
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease), background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .discover-card-save:hover {
   background: var(--on-art-scrim-strong);
@@ -4278,7 +4309,7 @@ img[data-fade] {
   cursor: pointer;
   color: var(--ink-3);
   background: transparent;
-  transition: color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .row-shortlist:hover {
   color: var(--ink-hi);
@@ -4377,8 +4408,7 @@ img[data-fade] {
   padding-inline-start: 8px;
   border-inline-start: 1px solid var(--border-strong);
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-regular);
 }
 .hero-type-year[data-alone] {
   margin-inline-start: 0;
@@ -4393,7 +4423,7 @@ img[data-fade] {
   padding-inline-start: 8px;
   border-inline-start: 1px solid var(--border-strong);
   color: var(--anime);
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
 }
 /* The score and its word in gold, then where it stands in quiet ink: one line, read left to right. */
 .score-figure {
@@ -4410,14 +4440,14 @@ img[data-fade] {
   align-self: center;
   color: var(--rating);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--type-figure);
   font-weight: var(--fw-bold);
   line-height: 1;
 }
 .score-figure-word {
   color: var(--rating);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
 }
 .score-figure-standing {
   color: var(--ink-3);
@@ -4429,8 +4459,7 @@ img[data-fade] {
   align-items: center;
   gap: 4px;
   color: var(--ink-hi);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
   line-height: 1;
 }
 .score-inline svg {
@@ -4486,7 +4515,7 @@ img[data-fade] {
   color: var(--ink-2);
 }
 .rating-pill-so-far {
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   color: var(--ink-4);
 }
 .rating-mini {
@@ -4505,7 +4534,7 @@ img[data-fade] {
   flex: 1;
   min-width: 6px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
   background: var(--border-strong);
   overflow: hidden;
 }
@@ -4586,11 +4615,11 @@ img[data-fade] {
   background: var(--surface-2);
   box-shadow: var(--shadow-chip);
   white-space: nowrap;
-  animation: rating-quick-open var(--dur-medium) var(--ease) both;
+  animation: rating-quick-open var(--dur-medium) var(--ease-move) both;
 }
 .rating-quick[data-state='closing'] {
   pointer-events: none;
-  animation: rating-quick-close var(--dur-medium) var(--ease) both;
+  animation: rating-quick-close var(--dur-medium) var(--ease-move) both;
 }
 @keyframes rating-quick-open {
   from {
@@ -4630,7 +4659,7 @@ img[data-fade] {
 .rating-quick-now {
   margin-inline-start: auto;
   font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   color: var(--ink-4);
 }
 .rating-quick-scores {
@@ -4644,7 +4673,7 @@ img[data-fade] {
   width: 26px;
   height: 28px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background:
     linear-gradient(to right, color-mix(in srgb, var(--rating) 26%, transparent) var(--fill), transparent var(--fill)),
     var(--surface-hover);
@@ -4706,7 +4735,7 @@ img[data-fade] {
   font-size: var(--mantine-font-size-sm);
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--dur-fast), color var(--dur-fast);
+  transition: background-color var(--dur-fast) var(--ease-move), color var(--dur-fast) var(--ease-move);
 }
 .rating-scores-button:nth-child(6) {
   margin-inline-start: 4px;
@@ -4822,8 +4851,8 @@ img[data-fade] {
 }
 .rating-verdict-word {
   font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 800;
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-heavy);
   line-height: 1.05;
   color: var(--brand-fg);
 }
@@ -4835,7 +4864,7 @@ img[data-fade] {
 }
 .rating-verdict-score {
   font-family: var(--font-display);
-  font-size: 1.375rem;
+  font-size: var(--type-figure);
   font-weight: 700;
   color: var(--rating);
   white-space: nowrap;
@@ -4898,7 +4927,7 @@ img[data-fade] {
   cursor: default;
 }
 .rating-cat[data-open] .rating-cat-name {
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
 .rating-cat[data-locked] .rating-cat-name {
@@ -4918,7 +4947,7 @@ img[data-fade] {
 }
 .rating-cat-chevron {
   color: var(--ink-4);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease-move);
 }
 .rating-cat[data-open] .rating-cat-chevron {
   transform: rotate(180deg);
@@ -4935,7 +4964,7 @@ img[data-fade] {
 }
 .rating-mini > span {
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
   background: var(--border-strong);
 }
 .rating-mini > span[data-filled] {
@@ -5111,8 +5140,8 @@ button.tag-chip.site-chip:hover {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    opacity var(--dur-base) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move);
 }
 .shortlist-note-collapse[data-open] {
   grid-template-rows: 1fr;
@@ -5145,7 +5174,6 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-chip);
   letter-spacing: 0;
   text-transform: none;
-  font-variant-numeric: tabular-nums;
   background: rgba(6, 7, 11, 0.62);
 }
 .discover-meta {
@@ -5167,9 +5195,8 @@ button.tag-chip.site-chip:hover {
   margin-top: 5px;
   white-space: nowrap;
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
   color: var(--on-art-ink-2);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
@@ -5335,7 +5362,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: calc(3 * 1.25em * 2 / 3);
   height: calc(3 * 1.25em);
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--hairline);
 }
@@ -5374,7 +5401,7 @@ button.tag-chip.site-chip:hover {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   color: var(--ink-2);
 }
 /* One row of whole chips: a chip that does not fit wraps to a second row the height cuts off. */
@@ -5417,7 +5444,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: 20px;
   height: 30px;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--hairline);
 }
@@ -5509,7 +5536,7 @@ button.tag-chip.site-chip:hover {
   left: -12%;
   width: 124%;
   transform: rotate(-9deg);
-  transition: opacity var(--dur-slow) var(--ease);
+  transition: opacity var(--dur-slow) var(--ease-move);
 }
 .auth-band-shapes {
   display: grid;
@@ -5562,7 +5589,7 @@ button.tag-chip.site-chip:hover {
 .auth-identity {
   min-width: 0;
   padding-bottom: 6px;
-  transition: opacity var(--dur-slow) var(--ease);
+  transition: opacity var(--dur-slow) var(--ease-move);
 }
 /* Until the art is known the mascot and wordmark are not drawn: the two modes size them
    differently, and the card sits at the bottom, so it does not move when they appear. */
@@ -5582,7 +5609,7 @@ button.tag-chip.site-chip:hover {
 .auth-brand-mark > .brand-mood {
   grid-area: 1 / 1;
   display: grid;
-  animation: brand-mood-in var(--dur-medium) var(--ease) both;
+  animation: brand-mood-in var(--dur-medium) var(--ease-move) both;
 }
 .auth-brand-mark > .brand-mood[data-leaving] {
   animation-name: brand-mood-out;
@@ -5620,7 +5647,7 @@ button.tag-chip.site-chip:hover {
   min-width: 0;
 }
 .auth-panel {
-  animation: auth-panel-in var(--dur-slow) var(--ease) both;
+  animation: auth-panel-in var(--dur-slow) var(--ease-move) both;
 }
 /* Opaque, so the form reads the same over any art. */
 [data-mantine-color-scheme] .auth-panel {
@@ -5746,6 +5773,11 @@ button.tag-chip.site-chip:hover {
   background: var(--surface);
   color: var(--ink-hi);
 }
+/* Above a page on the centred column, the banner keeps to that column too. */
+.offline-banner:has(~ .surface-frame--wide) {
+  margin-inline: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px))
+    calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
+}
 .auth-retry-line {
   display: flex;
   align-items: flex-start;
@@ -5864,7 +5896,7 @@ button.tag-chip.site-chip:hover {
   mask-composite: intersect;
 }
 .series-hero-art-entering {
-  animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
+  animation: hero-backdrop-in var(--dur-slow) var(--ease-move) both;
 }
 @keyframes hero-backdrop-in {
   from {
@@ -6016,16 +6048,16 @@ button.tag-chip.site-chip:hover {
 }
 .series-tab-stage[data-tab-switched] > .series-body,
 .tab-stage[data-tab-switched] > .mantine-Tabs-panel {
-  animation: series-stage-in var(--dur-medium) var(--ease) backwards;
+  animation: series-stage-in var(--dur-medium) var(--ease-move) backwards;
 }
 .tab-panel-stage[data-tab-fade='a'] {
-  animation: tab-panel-in-a var(--dur-medium) var(--ease) backwards;
+  animation: tab-panel-in-a var(--dur-medium) var(--ease-move) backwards;
 }
 .tab-panel-stage[data-tab-fade='b'] {
-  animation: tab-panel-in-b var(--dur-medium) var(--ease) backwards;
+  animation: tab-panel-in-b var(--dur-medium) var(--ease-move) backwards;
 }
 /* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
-   60ms later; on the front-loaded curve the fade is over by then and reads as a cut. */
+   60ms later; on --ease the fade was over by then and read as a cut. */
 @supports (-moz-appearance: none) {
   .series-tab-stage[data-tab-switched] > .series-body,
   .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
@@ -6055,7 +6087,7 @@ button.tag-chip.site-chip:hover {
 }
 
 .mantine-Spoiler-content {
-  transition-timing-function: var(--ease);
+  transition-timing-function: var(--ease-move);
 }
 .mantine-Spoiler-root[data-has-spoiler] > .mantine-Spoiler-control[aria-expanded='false'] + .mantine-Spoiler-content {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
@@ -6087,7 +6119,7 @@ button.tag-chip.site-chip:hover {
   width: fit-content;
   color: var(--ink-2);
   text-decoration: none;
-  transition: color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move);
 
 }
 .series-hero-back:hover,
@@ -6305,7 +6337,7 @@ button.tag-chip.site-chip:hover {
 .hero-meta {
   margin-top: 10px;
   color: var(--ink-3);
-  font-size: var(--type-body, 0.9375rem);
+  font-size: var(--type-body);
   line-height: 1.45;
 }
 .hero-meta + .hero-meta {
@@ -6333,7 +6365,7 @@ button.tag-chip.site-chip:hover {
   margin-top: 14px;
   color: var(--ink);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.3;
 }
 .hero-length .meta-list {
@@ -6351,9 +6383,8 @@ button.tag-chip.site-chip:hover {
 .hero-length-figure b {
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1.125rem;
+  font-size: var(--type-section);
   font-weight: var(--fw-bold);
-  font-variant-numeric: tabular-nums;
 }
 .hero-length-figure b[data-volume] {
   color: var(--volume);
@@ -6369,7 +6400,7 @@ button.tag-chip.site-chip:hover {
   align-items: center;
   gap: 6px;
   color: var(--ink-2);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .hero-length-time svg {
   flex: none;
@@ -6413,10 +6444,14 @@ button.tag-chip.site-chip:hover {
   justify-content: space-between;
   gap: var(--mantine-spacing-xs);
 }
+/* The bars and the map carry the other 8px themselves: it holds the bars' hover wash. */
+.series-progress > .series-progress-head {
+  margin-bottom: 4px;
+}
 .hero-bars {
   display: grid;
   gap: 16px;
-  margin-top: 18px;
+  margin-top: 8px;
 }
 .hero-bar-row {
   display: grid;
@@ -6443,24 +6478,6 @@ button.tag-chip.site-chip:hover {
 }
 .hero-bar {
   grid-column: 1 / -1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
-}
-.hero-bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--ink-hi) 55%, transparent);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.hero-bar-fill[data-read] {
-  background: var(--brand);
-}
-.hero-bar-fill[data-complete] {
-  background: var(--ok);
 }
 .hero-bar-done {
   display: inline-flex;
@@ -6486,7 +6503,7 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-control);
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: var(--type-micro, 0.75rem);
+  font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
 }
 .series-progress .series-source-gap {
@@ -6593,7 +6610,7 @@ button.tag-chip.site-chip:hover {
   visibility: hidden;
   transform: translateY(-8px);
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease),
     visibility 0s linear var(--dur-base);
 }
@@ -6602,7 +6619,7 @@ button.tag-chip.site-chip:hover {
   visibility: visible;
   transform: none;
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease);
 }
 :root[data-reduce-motion] .discover-bar,
@@ -6614,7 +6631,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: 32px;
   height: 48px;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--border-strong);
 }
@@ -6628,7 +6645,7 @@ button.tag-chip.site-chip:hover {
   overflow: hidden;
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1.0625rem;
+  font-size: var(--type-subhead);
   font-weight: var(--fw-bold);
   line-height: 1.2;
   white-space: nowrap;
@@ -6736,7 +6753,7 @@ button.tag-chip.site-chip:hover {
   grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 10px 14px;
   align-items: baseline;
-  margin: var(--mantine-spacing-md) 0 0;
+  margin: 0;
 }
 .detail-record {
   display: contents;
@@ -6866,7 +6883,7 @@ button.tag-chip.site-chip:hover {
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .tag-dot {
@@ -6890,8 +6907,8 @@ button.tag-chip.site-chip:hover {
   font-family: inherit;
   cursor: pointer;
   text-decoration: none;
-  transition: color var(--dur-base) var(--ease), background var(--dur-base) var(--ease),
-    border-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
 }
 .tag-chip[data-interactive]:hover {
   background: var(--surface-hover);
@@ -6993,12 +7010,12 @@ button.tag-chip.site-chip:hover {
   background: var(--surface);
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   transition:
-    border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease-move),
+    background-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move),
     scale var(--dur-fast) var(--ease);
 }
 .filter-bar-button:hover {
@@ -7025,7 +7042,7 @@ button.tag-chip.site-chip:hover {
 .filter-bar-button-chevron {
   flex: none;
   opacity: 0.7;
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .filter-bar-button[data-open] .filter-bar-button-chevron,
 .filter-bar-button[aria-expanded='true'] .filter-bar-button-chevron {
@@ -7073,7 +7090,7 @@ button.tag-chip.site-chip:hover {
   cursor: help;
 }
 .gloss-anchor {
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .tag-chips > .gloss-anchor {
   display: inline-flex;
@@ -7149,7 +7166,7 @@ button.tag-chip.site-chip:hover {
   color: var(--danger-fg);
 }
 .filter-results {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .filter-results[data-stale] {
   opacity: 0.6;
@@ -7264,7 +7281,7 @@ button.tag-chip.site-chip:hover {
 .term-section-count {
   margin-inline-start: 6px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .term-rows {
   container-type: inline-size;
@@ -7300,7 +7317,7 @@ button.tag-chip.site-chip:hover {
 .term-row-badge {
   flex-shrink: 0;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--ink-3);
   font-size: var(--type-micro);
@@ -7451,7 +7468,7 @@ button.tag-chip.site-chip:hover {
 .term-result-name {
   color: var(--ink-hi);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 .term-result-path {
   color: var(--ink-3);
@@ -7589,7 +7606,6 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-4);
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .tag-browser-frame {
   container-type: inline-size;
@@ -7650,7 +7666,6 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-4);
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .tag-browser-tile-chevron {
   flex-shrink: 0;
@@ -7689,7 +7704,7 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .tag-browser-row[data-revealed] {
-  animation: tag-browser-reveal var(--dur-highlight) var(--ease);
+  animation: tag-browser-reveal var(--dur-highlight) var(--ease-move);
 }
 @keyframes tag-browser-reveal {
   0%,
@@ -7732,13 +7747,13 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-3);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
 .tag-browser-self {
   flex-shrink: 0;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--ink-3);
   font-size: var(--type-micro);
@@ -7747,7 +7762,7 @@ button.tag-chip.site-chip:hover {
 .tag-browser-inside {
   flex-shrink: 0;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ok-soft);
   color: var(--ok);
   font-size: var(--type-micro);
@@ -7843,7 +7858,7 @@ button.tag-chip.site-chip:hover {
   background: var(--ok-soft);
   color: var(--ink-hi);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .tag-browser-pick[data-state='exclude'] {
@@ -7858,7 +7873,7 @@ button.tag-chip.site-chip:hover {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   color: var(--ink-2);
 }
 .tag-browser-pick-remove:hover {
@@ -7919,7 +7934,7 @@ button.tag-chip.site-chip:hover {
   pointer-events: none;
 }
 .series-tabs[data-ink-animated]::before {
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 :root[data-reduce-motion] .series-tabs[data-ink-animated]::before {
   transition: none;
@@ -8007,7 +8022,7 @@ button.tag-chip.site-chip:hover {
   font-weight: var(--fw-semibold);
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move);
 }
 .series-tab:hover {
   color: var(--ink-2);
@@ -8041,7 +8056,7 @@ button.tag-chip.site-chip:hover {
 .series-tab-count {
   margin-left: 9px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 
 .series-body {
@@ -8184,7 +8199,6 @@ button.tag-chip.site-chip:hover {
   font-size: var(--type-subhead);
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
 }
 .section-header-rule {
   flex: 1;
@@ -8234,7 +8248,7 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   gap: 6px;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .section-header-arrows:empty {
   display: none;
@@ -8268,7 +8282,7 @@ button.tag-chip.site-chip:hover {
 }
 .section-header-rule {
   clip-path: inset(0 0 0 0);
-  transition: clip-path var(--dur-base) var(--ease);
+  transition: clip-path var(--dur-base) var(--ease-move);
 }
 /* Clipped rather than shortened, so the header never re-lays out under a passing pointer. */
 .section-header:has(> .section-header-end > .section-header-arrows:is([data-hover], :focus-within))
@@ -8293,8 +8307,8 @@ button.tag-chip.site-chip:hover {
   box-shadow: var(--shadow-card);
   cursor: pointer;
   transition:
-    color var(--dur-base) var(--ease),
-    border-color var(--dur-base) var(--ease),
+    color var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move),
     scale var(--dur-fast) var(--ease);
 }
 .rail-arrow:hover:not(:disabled) {
@@ -8500,12 +8514,29 @@ button.tag-chip.site-chip:hover {
   flex: none;
   color: var(--brand-fg);
 }
+/* The one gap under a panel's title. Whatever follows adds no space of its own. A title that shares
+   its line with a button or a figure hands the gap to that line (`panel-title-row`), and inside a
+   Stack the margin only makes up what the Stack's own gap leaves. */
+.panel-title,
+.panel-title-row {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.panel-title-row > .panel-title {
+  margin-bottom: 0;
+}
+.mantine-Stack-root > :is(.panel-title, .panel-title-row) {
+  margin-bottom: calc(var(--mantine-spacing-sm) - var(--stack-gap));
+}
+/* The exception: one line that explains the title belongs to it, so it sits 4px under it. */
+:root .panel-title-note {
+  margin-top: calc(4px - var(--mantine-spacing-sm));
+}
 
 /* --- Empty states ---------------------------------------------------------- */
 .empty-state-title {
   color: var(--ink-hi);
   font-size: var(--type-section);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.3;
 }
 .empty-state[data-compact] .empty-state-title {
@@ -8594,7 +8625,7 @@ button.tag-chip.site-chip:hover {
   color: var(--ink-hi);
 }
 .error-message-toggle svg {
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .error-message-toggle svg[data-open] {
   transform: rotate(180deg);
@@ -8611,7 +8642,7 @@ button.tag-chip.site-chip:hover {
   text-align: start;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  animation: error-detail-in var(--dur-base) var(--ease);
+  animation: error-detail-in var(--dur-base) var(--ease-move);
 }
 .error-message-detail[hidden] {
   display: none;
@@ -8659,7 +8690,7 @@ button.tag-chip.site-chip:hover {
   width: 132px;
   border-color: color-mix(in srgb, var(--brand) 65%, transparent);
   background: color-mix(in srgb, var(--brand) 8%, transparent);
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 a.empty-shelf-slot:hover .empty-shelf-cover {
   border-color: var(--brand);
@@ -8801,7 +8832,6 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   align-items: start;
 }
 .series-reading-figures {
-  margin-top: var(--mantine-spacing-sm);
   border-bottom: 1px solid var(--hairline);
 }
 .series-reading-figures > .figure-strip-item {
@@ -8838,7 +8868,7 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
 }
 .series-reading-bar {
   width: 100%;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   background: color-mix(in srgb, var(--brand) 55%, transparent);
 }
 .series-reading-bar[data-current] {
@@ -9124,9 +9154,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 .signals-feed {
   padding-bottom: 6px;
 }
-.signals-feed-head {
-  margin-bottom: 4px;
-}
 .signals-feed-group + .signals-feed-group,
 .signals-feed-row + .signals-feed-row {
   border-top: 1px solid var(--hairline);
@@ -9136,6 +9163,9 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
+}
+.signals-feed-group:first-child > .signals-feed-day {
+  padding-top: 0;
 }
 .signals-feed-row {
   display: flex;
@@ -9216,7 +9246,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   align-items: center;
   gap: 10px;
   font-size: var(--type-body);
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   text-align: start;
 }
 .drill-back-icon {
@@ -9227,7 +9257,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   height: 26px;
   border-radius: var(--radius-control);
   color: var(--ink-2);
-  transition: background var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move);
 }
 .drill-back:hover .drill-back-icon,
 .drill-back:focus-visible .drill-back-icon {
@@ -9465,7 +9495,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   border-radius: var(--radius-surface);
   background: transparent;
   text-align: start;
-  transition: background var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move), border-color var(--dur-base) var(--ease-move);
 }
 button.upscale-device:hover {
   background: var(--surface-hover);
@@ -9821,7 +9851,7 @@ button.upscale-device:focus-visible {
   display: grid;
   place-items: center;
   border: 1px solid var(--border-control);
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
 }
 .drill-choice[data-checked] .drill-box {
   border-color: var(--brand);
@@ -10007,13 +10037,13 @@ button.upscale-device:focus-visible {
   border-radius: calc(var(--mantine-radius-default) - 4px);
   color: var(--mantine-color-dark-1);
   font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
   /* Short names, but a translation can still run long: wrap rather than spill out. */
   line-height: 1.2;
   text-align: center;
   transition:
-    background-color var(--dur-base) var(--ease),
-    color var(--dur-base) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move);
 }
 [data-mantine-color-scheme='light'] .series-actions-segment {
   color: var(--mantine-color-gray-7);
@@ -10066,7 +10096,7 @@ button.upscale-device:focus-visible {
   transform: translateY(8px);
   pointer-events: none;
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease);
   background: var(--reader-surface);
   border-top: 1px solid var(--reader-border);
@@ -10134,7 +10164,7 @@ button.upscale-device:focus-visible {
   position: absolute;
   top: calc(56px + var(--safe-top) + 12px);
   z-index: 3;
-  animation: reader-chapter-banner var(--dur-banner) var(--ease) both;
+  animation: reader-chapter-banner var(--dur-banner) var(--ease-move) both;
 }
 
 .reader-end {
@@ -10149,10 +10179,10 @@ button.upscale-device:focus-visible {
   overflow-x: hidden;
   overflow-y: auto;
   background-color: var(--reader-surface);
-  animation: reader-end-in var(--dur-medium) var(--ease);
+  animation: reader-end-in var(--dur-medium) var(--ease-move);
   transition:
     background-color var(--dur-slow) var(--ease-loop),
-    opacity var(--dur-medium) var(--ease);
+    opacity var(--dur-medium) var(--ease-move);
 }
 .reader-end[data-leaving] {
   opacity: 0;
@@ -10169,7 +10199,7 @@ button.upscale-device:focus-visible {
   width: min(620px, 100%);
   display: grid;
   gap: 28px;
-  animation: reader-end-body-in var(--dur-slide) var(--ease);
+  animation: reader-end-body-in var(--dur-slide) var(--ease-move);
   transition: transform var(--dur-medium) var(--ease);
 }
 .reader-end[data-leaving] .reader-end-body {
@@ -10220,7 +10250,7 @@ button.upscale-device:focus-visible {
 .reader-end-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  font-size: var(--type-display);
   font-weight: var(--fw-bold);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -10230,7 +10260,7 @@ button.upscale-device:focus-visible {
 .reader-end-series {
   overflow: hidden;
   color: var(--reader-ink-3);
-  font-size: 0.95rem;
+  font-size: var(--type-body);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -10243,17 +10273,9 @@ button.upscale-device:focus-visible {
   color: var(--reader-ink-3);
 }
 .reader-end-meter-track {
+  --bar-track: var(--reader-border);
   flex: 1;
   max-width: 220px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--reader-border);
-  overflow: hidden;
-}
-.reader-end-meter-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
 }
 .reader-end-timeleft {
   font-size: var(--type-micro);
@@ -10268,14 +10290,14 @@ button.upscale-device:focus-visible {
 }
 .reader-end-next-label {
   font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: var(--fw-strong);
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
   color: var(--reader-ink);
 }
 .reader-end-note {
   max-width: 46ch;
-  font-size: 0.875rem;
+  font-size: var(--type-body);
   color: var(--reader-ink-3);
 }
 .reader-end-gap {
@@ -10284,7 +10306,7 @@ button.upscale-device:focus-visible {
   gap: 8px;
   max-width: 46ch;
   margin-top: 4px;
-  font-size: 0.9375rem;
+  font-size: var(--type-body);
   line-height: 1.4;
   color: var(--reader-ink);
 }
@@ -10349,8 +10371,8 @@ button.upscale-device:focus-visible {
   place-items: center;
   padding: 16px;
   background: var(--reader-scrim);
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
-  transition: opacity var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 .reader-shortcuts[data-leaving] {
   opacity: 0;
@@ -10368,9 +10390,9 @@ button.upscale-device:focus-visible {
   background: var(--reader-surface-2);
   color: var(--reader-ink);
   outline: none;
-  animation: reader-shortcuts-panel-in var(--dur-medium) var(--ease);
+  animation: reader-shortcuts-panel-in var(--dur-medium) var(--ease-move);
   transition:
-    opacity var(--dur-medium) var(--ease),
+    opacity var(--dur-medium) var(--ease-move),
     transform var(--dur-medium) var(--ease);
 }
 .reader-shortcuts[data-leaving] .reader-shortcuts-panel {
@@ -10405,7 +10427,7 @@ button.upscale-device:focus-visible {
 .reader-shortcuts-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--type-section);
   font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
 }
@@ -10432,7 +10454,7 @@ button.upscale-device:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 5px 0;
-  font-size: 0.875rem;
+  font-size: var(--type-meta);
 }
 .reader-shortcuts-row dt {
   color: var(--reader-ink-2);
@@ -10480,7 +10502,7 @@ button.upscale-device:focus-visible {
   color: var(--reader-ink-2);
   background: var(--reader-chip);
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
 }
 
 /* Reduced motion means no movement, not no change. Opacity and colour keep their authored fades;
@@ -10533,28 +10555,26 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .mantine-Button-root[data-loading] .pending-label-busy::after,
 :root[data-reduce-motion] .status-dot[data-live]::before,
 :root[data-reduce-motion] .mantine-Loader-root,
-:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working']) .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   animation: busy-fade var(--dur-loop) var(--ease-loop) infinite !important;
 }
 :root[data-reduce-motion] .status-dot[data-live]::before {
   box-shadow: none;
 }
-:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   opacity: 0.6;
 }
-:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   width: 100% !important;
   transform: none;
 }
@@ -10579,9 +10599,9 @@ button.upscale-device:focus-visible {
   color: inherit;
   position: relative;
   transition:
-    transform var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease),
-    border-color var(--dur-base) var(--ease);
+    transform var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
   content-visibility: auto;
   contain-intrinsic-size: auto 84px;
 }
@@ -10610,10 +10630,10 @@ button.upscale-device:focus-visible {
   opacity: 0;
   transform: scale(0.75);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .row-check[data-visible] {
   opacity: 1;
@@ -10631,7 +10651,7 @@ button.upscale-device:focus-visible {
   opacity: 0;
   transform: scale(0.5);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease);
   clip-path: polygon(14% 48%, 0 65%, 40% 100%, 100% 20%, 84% 4%, 38% 65%);
 }
@@ -10694,10 +10714,6 @@ button.upscale-device:focus-visible {
 }
 .row-bar {
   flex: 1 1 4rem;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  overflow: hidden;
 }
 /* --- Library table view ------------------------------------------------- */
 /* Rows are grids sharing one template (`--library-table-cols`, set by LibraryTable), so the
@@ -10836,7 +10852,7 @@ button.upscale-device:focus-visible {
   top: auto;
   left: auto;
   display: block;
-  animation: table-check-enter var(--dur-fast) var(--ease) both;
+  animation: table-check-enter var(--dur-fast) var(--ease-move) both;
 }
 .library-table-title {
   display: flex;
@@ -10928,7 +10944,7 @@ button.upscale-device:focus-visible {
 .library-group-chevron {
   flex-shrink: 0;
   color: var(--ink-3);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease-move);
 }
 .library-group-chevron[data-collapsed] {
   transform: rotate(-90deg);
@@ -11071,7 +11087,7 @@ button.upscale-device:focus-visible {
   padding-inline: 8px;
   overflow: hidden;
   border: 1px solid;
-  transition: filter var(--dur-fast) var(--ease);
+  transition: filter var(--dur-fast) var(--ease-move);
 }
 .anime-coverage-span:hover {
   filter: brightness(1.25);
@@ -11192,8 +11208,8 @@ button.upscale-device:focus-visible {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    opacity var(--dur-base) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move);
 }
 .source-match-status[data-open] {
   grid-template-rows: 1fr;
@@ -11213,7 +11229,7 @@ button.upscale-device:focus-visible {
 /* Found. A single ring pulse, then it sits there wearing its "Found" badge until the real row
    arrives. Modelled on .settings-flash: brief, one shot, no lingering highlight. */
 .source-row-found > td {
-  animation: source-row-found var(--dur-flash) var(--ease) 1;
+  animation: source-row-found var(--dur-flash) var(--ease-move) 1;
 }
 @keyframes source-row-found {
   0% {
@@ -11228,7 +11244,7 @@ button.upscale-device:focus-visible {
    dropped on animationend - a <tr> cannot animate its own height, so the rows below close the gap
    in one step once this is invisible. */
 .source-row-leaving > td {
-  animation: source-row-leaving var(--dur-slow) var(--ease) var(--dur-result-hold) forwards 1;
+  animation: source-row-leaving var(--dur-slow) var(--ease-move) var(--dur-result-hold) forwards 1;
 }
 @keyframes source-row-leaving {
   0% {
@@ -11260,7 +11276,7 @@ button.upscale-device:focus-visible {
   pointer-events: none;
 }
 .queue-row-leaving > td {
-  animation: queue-row-leaving var(--dur-base) var(--ease) forwards 1;
+  animation: queue-row-leaving var(--dur-base) var(--ease-move) forwards 1;
 }
 @keyframes queue-row-leaving {
   from {
@@ -11276,15 +11292,28 @@ button.upscale-device:focus-visible {
   animation: source-row-leaving-reduced 1ms linear forwards 1;
 }
 
-/* Left-aligned, so a capped operational page starts at the same x as every other page and only
-   ends earlier on a wide window. */
+/* Three widths. `full` fills the page gutters, for the pages people browse. `wide` sits on the series
+   page's centred column (--column-gutter-*), so its edges stay put from one page to the next. The
+   margins are what that column needs beyond the gutters the page already has. `narrow` is centred in
+   that column, for pages of settings: a name and its switch stay close enough to read as one row. */
 .surface-frame {
   box-sizing: border-box;
   width: 100%;
   margin-inline: 0 auto;
 }
 .surface-frame--wide {
+  width: auto;
   max-width: var(--content-wide);
+  margin-inline: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px))
+    calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
+}
+.surface-frame--narrow,
+.offline-banner:has(~ .surface-frame--narrow) {
+  --start: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px));
+  --end: calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
+  --spare: max(0px, (100% - var(--start) - var(--end) - var(--content-narrow)) / 2);
+  width: auto;
+  margin-inline: calc(var(--start) + var(--spare)) calc(var(--end) + var(--spare));
 }
 .surface-frame--editorial {
   --section-space: 48px;
@@ -11444,7 +11473,7 @@ span.mono-value-text:focus-visible,
 .mono-value-copy {
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 .mono-value:hover .mono-value-copy,
 .mono-value:focus-within .mono-value-copy,
@@ -11461,7 +11490,7 @@ tr:hover .mono-value-copy {
 }
 .mono-value-copy-icon {
   position: absolute;
-  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move), transform var(--dur-fast) var(--ease);
 }
 .mono-value-copy-icon.is-copy {
   opacity: 1;
@@ -11545,7 +11574,7 @@ tr:hover .mono-value-copy {
 .sources-moves {
   display: flex;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .sources-table tbody tr:is(:hover, :focus-within) .sources-moves {
   opacity: 1;
@@ -11729,8 +11758,8 @@ tr:hover .mono-value-copy {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows var(--dur-slow) var(--ease),
-    opacity var(--dur-slow) var(--ease);
+    grid-template-rows var(--dur-slow) var(--ease-move),
+    opacity var(--dur-slow) var(--ease-move);
 }
 .figure-strip-reveal > * {
   min-height: 0;
@@ -11752,7 +11781,7 @@ tr:hover .mono-value-copy {
   gap: 7px;
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .status-dot::before {
@@ -11818,7 +11847,7 @@ tr:hover .mono-value-copy {
   border-radius: var(--radius-surface);
   color: var(--ink-3);
   text-align: left;
-  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 button.step-strip-item:hover:not(:disabled) {
   background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
@@ -11859,8 +11888,7 @@ button.step-strip-item:disabled {
   border-radius: 50%;
   background: var(--surface);
   font-size: var(--type-micro);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
 }
 .step-strip-item[data-state='done'] .step-strip-index {
   border-color: transparent;
@@ -12047,7 +12075,7 @@ button.import-plan-folder-head:hover {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--ink-3);
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .import-plan-folder[data-open] .import-plan-chevron {
   transform: rotate(180deg);
@@ -12115,7 +12143,7 @@ button.import-plan-folder-head:hover {
   padding-block: 6px;
   margin-top: -6px;
   border-bottom: 1px solid transparent;
-  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), box-shadow var(--dur-base) var(--ease-move);
 }
 .settings-section[data-dirty] .settings-section-head {
   position: sticky;
@@ -12133,9 +12161,9 @@ button.import-plan-folder-head:hover {
   gap: 4px;
   color: var(--ok);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
-  animation: settings-saved-in var(--dur-base) var(--ease) both;
+  animation: settings-saved-in var(--dur-base) var(--ease-move) both;
 }
 @keyframes settings-saved-in {
   from {
@@ -12208,7 +12236,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-3);
   font-size: var(--type-meta);
   text-decoration: none;
-  transition: color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move);
 }
 .new-setting-home:hover {
   color: var(--brand);
@@ -12240,7 +12268,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-3);
   font-size: var(--type-meta);
   line-height: 1.35;
-  transition: color var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .settings-index-link:hover {
   color: var(--ink);
@@ -12314,7 +12342,7 @@ button.import-plan-folder-head:hover {
 }
 .settings-jump-current[data-none] {
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .settings-jump-chevron {
   flex-shrink: 0;
@@ -12385,7 +12413,7 @@ button.import-plan-folder-head:hover {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--ink-3);
-  transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .disclosure-head:hover .disclosure-chevron {
   color: var(--ink-hi);
@@ -12482,7 +12510,7 @@ button.import-plan-folder-head:hover {
   border-bottom-width: 2px;
   border-radius: var(--radius-control);
   background: var(--surface-2);
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .shortcut-row[data-recording] .shortcut-key {
   opacity: 0.45;
@@ -12631,7 +12659,7 @@ button.import-plan-folder-head:hover {
 .library-toolbar-row > .tnum {
   flex: none;
   margin-inline: 0.25rem 0;
-  font-size: 0.8125rem;
+  font-size: var(--type-meta);
   color: var(--ink-4);
   white-space: nowrap;
 }
@@ -12811,7 +12839,7 @@ button.import-plan-folder-head:hover {
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
 }
 .view-mode-option:hover {
   color: var(--ink-hi);
@@ -12860,11 +12888,11 @@ button.import-plan-folder-head:hover {
   color: var(--ink-2);
   font-family: inherit;
   font-size: var(--mantine-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
 }
 .library-scope-switch[data-phone] .library-scope-option {
   flex: 1;
@@ -12883,7 +12911,7 @@ button.import-plan-folder-head:hover {
 .library-saved-filters {
   min-height: 1.75rem;
   margin: 0 0 var(--mantine-spacing-lg);
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 .library-saved-filters[data-select-muted] {
   opacity: 0.45;
@@ -12929,7 +12957,7 @@ button.import-plan-folder-head:hover {
 .library-selection-bar {
   padding: 0.875rem 1.125rem;
   min-height: 4rem;
-  animation: library-bar-in var(--dur-fast) var(--ease) both;
+  animation: library-bar-in var(--dur-fast) var(--ease-move) both;
 }
 .library-selection-actions .mantine-Button-root {
   padding-inline: 10px;
@@ -13127,9 +13155,8 @@ button.import-plan-folder-head:hover {
 .series-detail-files > div > .section-header:first-child {
   margin-top: 0;
 }
-/* Sub-labels inside the synopsis panel (Genres, Tags, Open on). */
+/* Sub-labels inside the synopsis panel (Genres, Tags, Your tags, Open on). */
 .series-detail-synopsis h3.panel-title {
-  margin-bottom: 10px;
   font-size: var(--type-body);
 }
 /* Sized to its longest option in the active language ("100 / page", "100 / Seite"). The wrapper takes
@@ -13162,8 +13189,8 @@ button.import-plan-folder-head:hover {
   opacity: 0;
   transform: translateY(-4px);
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    opacity var(--dur-base) var(--ease),
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-slide) var(--ease);
 }
 .series-detail-chapter-selection-wrap[data-open] {
@@ -13223,7 +13250,7 @@ button.import-plan-folder-head:hover {
   gap: 12px;
   padding: 9px 14px;
   border-top: 1px solid var(--border);
-  transition: opacity var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 .relink-row.is-off {
   opacity: 0.55;
@@ -13235,7 +13262,7 @@ button.import-plan-folder-head:hover {
 }
 .relink-cell {
   height: 18px;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-size: var(--type-badge);
@@ -13245,7 +13272,7 @@ button.import-plan-folder-head:hover {
   place-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background-color var(--dur-medium) var(--ease), border-color var(--dur-medium) var(--ease), color var(--dur-medium) var(--ease);
+  transition: background-color var(--dur-medium) var(--ease-move), border-color var(--dur-medium) var(--ease-move), color var(--dur-medium) var(--ease-move);
 }
 .relink-cell.is-move {
   background: var(--mantine-primary-color-filled);
@@ -13281,7 +13308,7 @@ button.import-plan-folder-head:hover {
 .relink-swatch {
   width: 11px;
   height: 11px;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border);
   background: var(--surface-2);
   flex-shrink: 0;
@@ -13331,7 +13358,7 @@ button.import-plan-folder-head:hover {
 .relink-row.import-review-row {
   grid-template-columns: 24px minmax(0, 0.8fr) minmax(0, 1fr) 112px 64px;
   grid-template-areas: 'tick name range effect size';
-  transition: opacity var(--dur-medium) var(--ease), background-color var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move), background-color var(--dur-medium) var(--ease-move);
 }
 .import-review-row.is-lit {
   background: color-mix(in srgb, var(--brand) 7%, transparent);
@@ -13469,10 +13496,10 @@ button.import-plan-folder-head:hover {
   background: var(--brand);
   vertical-align: 0.1em;
   transition:
-    opacity var(--dur-base) var(--ease),
-    transform var(--dur-base) var(--ease),
-    width var(--dur-base) var(--ease),
-    margin-inline-end var(--dur-base) var(--ease);
+    opacity var(--dur-base) var(--ease-move),
+    transform var(--dur-base) var(--ease-move),
+    width var(--dur-base) var(--ease-move),
+    margin-inline-end var(--dur-base) var(--ease-move);
 }
 .inbox-unread-dot[data-read='true'] {
   width: 0;
@@ -13483,12 +13510,12 @@ button.import-plan-folder-head:hover {
 .inbox-record,
 .inbox-row[data-read] {
   transition:
-    background-color var(--dur-base) var(--ease),
-    opacity var(--dur-base) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move);
 }
 .inbox-record[data-leaving] {
   pointer-events: none;
-  animation: queue-row-leaving var(--dur-base) var(--ease) forwards 1;
+  animation: queue-row-leaving var(--dur-base) var(--ease-move) forwards 1;
 }
 :root[data-reduce-motion] :is(.inbox-unread-dot, .inbox-record, .inbox-row[data-read]) {
   transition: none;
@@ -13571,7 +13598,7 @@ button.import-plan-folder-head:hover {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-thumb);
   background-color: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
 }
@@ -13782,7 +13809,7 @@ button.import-plan-folder-head:hover {
   padding: 6px 10px;
   border-radius: var(--radius-thumb);
   text-align: left;
-  transition: background-color var(--dur-medium) var(--ease), opacity var(--dur-medium) var(--ease);
+  transition: background-color var(--dur-medium) var(--ease-move), opacity var(--dur-medium) var(--ease-move);
 }
 .modal-list-row + .modal-list-row {
   border-top: 1px solid var(--hairline);
@@ -13824,7 +13851,7 @@ button.import-plan-folder-head:hover {
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--hairline);
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   text-align: left;
 }
 .hair-table td {
@@ -13887,7 +13914,7 @@ button.import-plan-folder-head:hover {
 }
 .report-row-name {
   color: var(--ink-hi);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 .report-row-summary {
   margin-left: 8px;
@@ -14025,7 +14052,7 @@ button.import-plan-folder-head:hover {
   padding: 9px 8px;
 }
 .token-table tbody tr {
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .token-table tbody tr:hover {
   background: var(--surface-hover);
@@ -14107,12 +14134,11 @@ button.import-plan-folder-head:hover {
 }
 .metadata-timeline-who {
   color: var(--ink-hi);
-  font-weight: var(--fw-semibold, 600);
+  font-weight: var(--fw-semibold);
 }
 .metadata-timeline-when {
   color: var(--ink-4);
   font-size: var(--type-meta);
-  font-variant-numeric: tabular-nums;
 }
 /* Field name in its own column; the old value, arrow and new value are one run of text beside it,
    so a long value wraps inside its column instead of dropping under the field name. */
@@ -14243,7 +14269,7 @@ button.import-plan-folder-head:hover {
 @media (hover: hover) and (pointer: fine) {
   .tag-manager-actions {
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease);
+    transition: opacity var(--dur-fast) var(--ease-move);
   }
   .tag-manager-row:hover .tag-manager-actions,
   .tag-manager-row:focus-within .tag-manager-actions {
@@ -14281,8 +14307,8 @@ button.import-plan-folder-head:hover {
   background: transparent;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .select-card:not(:disabled):hover {
   background: var(--surface-hover);
@@ -14331,7 +14357,7 @@ button.import-plan-folder-head:hover {
   flex-shrink: 0;
   margin-inline-start: auto;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .compare-panel:is(:hover, :focus-within) .compare-moves {
   opacity: 1;
@@ -14386,6 +14412,13 @@ button.import-plan-folder-head:hover {
    rather than being cut off at the panel's edge. */
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
+}
+/* The result needs no more than about 50rem. Past that the room goes to the titles, so When stays
+   close to the trackers it dates. */
+@container scrobble-recent (width >= 80rem) {
+  .scrobble-recent-table thead th:nth-child(1) {
+    width: 42%;
+  }
 }
 @container scrobble-recent (width < 40rem) {
   .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) {
@@ -14627,7 +14660,7 @@ button.import-plan-folder-head:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   font-family: var(--mantine-font-family-monospace);
-  font-size: 12px;
+  font-size: var(--type-meta);
   line-height: 1.5;
   padding-block: 4px;
 }
@@ -14840,6 +14873,7 @@ button.import-plan-folder-head:hover {
   min-width: 0;
 }
 .health-history-message {
+  max-width: 53.875rem;
   overflow-wrap: anywhere;
 }
 .health-history-meta {
@@ -14915,7 +14949,7 @@ button.import-plan-folder-head:hover {
   font-weight: var(--fw-semibold);
   line-height: 1;
   letter-spacing: -0.02em;
-  transition: filter var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease);
+  transition: filter var(--dur-base) var(--ease-move), opacity var(--dur-base) var(--ease-move);
 }
 .source-icon img {
   width: 78%;
@@ -15031,7 +15065,7 @@ button.import-plan-folder-head:hover {
   gap: 12px;
   padding: 10px;
   border-radius: var(--radius-surface);
-  transition: background var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move);
 }
 .source-row:hover {
   background: var(--surface-hover);
@@ -15094,7 +15128,7 @@ button.import-plan-folder-head:hover {
   padding: 0 7px;
   border-radius: var(--radius-chip);
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
   background: var(--neutral-soft);
   border: 1px solid var(--border-strong);
@@ -15210,7 +15244,7 @@ button.import-plan-folder-head:hover {
   border-radius: var(--radius-control);
   cursor: grab;
   position: relative;
-  transition: transform var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .source-rail-row:hover {
   background: var(--surface-hover);
@@ -15232,13 +15266,13 @@ button.import-plan-folder-head:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
 .source-rail-moves {
   display: flex;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .source-rail-row:hover .source-rail-moves,
 .source-rail-row:focus-within .source-rail-moves {
@@ -15252,7 +15286,7 @@ button.import-plan-folder-head:hover {
 .priority-moves {
   display: flex;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .priority-row:hover .priority-moves,
 .priority-row:focus-within .priority-moves {
@@ -15319,7 +15353,6 @@ button.import-plan-folder-head:hover {
   align-items: center;
   gap: 3px;
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .chapter-notes-button {
   display: inline-flex;
@@ -15390,7 +15423,7 @@ button.import-plan-folder-head:hover {
     box-shadow: var(--shadow-cover);
   }
   .cover-poster img {
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   .cover-card:hover .cover-poster img,
   .reading-card:hover > .cover-card .cover-poster img {
@@ -15522,6 +15555,10 @@ button.import-plan-folder-head:hover {
   --neutral: #b2b8c5;
 }
 :root[data-theme='light'][data-contrast='more'] {
+  --ok-bar: #1f6d30;
+  --warn-bar: #b07a00;
+  --ok-bar-on-art: #3fb950;
+  --warn-bar-on-art: #d6a327;
   --ok: #185425;
   --warn: #614400;
   --info: #1b478e;
@@ -15670,6 +15707,7 @@ button.import-plan-folder-head:hover {
   --mantine-font-family: var(--font-readable);
   --mantine-font-family-headings: var(--font-readable);
   --font-display: var(--font-readable);
+  --font-title: var(--font-readable);
 }
 
 /* Wider text spacing: the WCAG 1.4.12 values for letters, words and lines. */
@@ -15728,6 +15766,10 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b5442f;
 }
 :root[data-theme='light'][data-cvd='redgreen'] {
+  --ok-bar: #0b7d88;
+  --warn-bar: #b38a00;
+  --ok-bar-on-art: #62cfd4;
+  --warn-bar-on-art: #fada19;
   --ok: #1a5b8a;
   --warn: #7e5e0e;
   --danger: #822b2a;
@@ -15787,6 +15829,10 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b8235e;
 }
 :root[data-theme='light'][data-cvd='blueyellow'] {
+  --ok-bar: #178a50;
+  --warn-bar: #c8781a;
+  --ok-bar-on-art: #3fd68a;
+  --warn-bar-on-art: #f9d58c;
   --ok: #115629;
   --warn: #785f28;
   --danger: #a3141c;
@@ -15809,6 +15855,14 @@ button.import-plan-folder-head:hover {
   --danger-fg: var(--danger);
   --danger-fill: var(--danger);
 }
+/* With a palette or high contrast on, the amber stretch is solid and a gap splits it from the green
+   one, so the two never need telling apart by colour alone. */
+:root:is([data-cvd], [data-contrast='more']) .progress-bar[data-kind='disk'] {
+  --bar-rest: var(--warn-bar);
+}
+:root:is([data-cvd], [data-contrast='more']) .progress-bar-rest {
+  margin-inline-start: 2px;
+}
 /* With a palette on, the status dot also changes shape: ok stays round, a warning is a triangle,
    danger a square and info a diamond. */
 :root[data-cvd] .status-dot[data-tone='warn']::before {
@@ -15818,10 +15872,10 @@ button.import-plan-folder-head:hover {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 :root[data-cvd] .status-dot[data-tone='danger']::before {
-  border-radius: 1px;
+  border-radius: 0;
 }
 :root[data-cvd] .status-dot[data-tone='info']::before {
-  border-radius: 1px;
+  border-radius: 0;
   transform: rotate(45deg) scale(0.85);
 }
 
@@ -15961,23 +16015,17 @@ button.import-plan-folder-head:hover {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
-  .cover-bar,
-  .mantine-Progress-root {
+  .progress-bar {
     border: 1px solid CanvasText;
   }
-  .cover-bar-fill,
-  .cover-bar-read,
-  .mantine-Progress-section {
+  .progress-bar-fill,
+  .progress-bar-rest {
     forced-color-adjust: none;
     background: Highlight;
-    color: HighlightText;
   }
-  /* With reading on the bar, read is Highlight and downloaded but unread is grey. */
-  .cover-bar[data-reading] .cover-bar-fill {
+  /* The second stretch, still to come or still to read, is grey. */
+  .progress-bar-rest {
     background: GrayText;
-  }
-  .cover-bar[data-finished] .cover-bar-read {
-    background: Highlight;
   }
 }
 
@@ -16182,8 +16230,8 @@ button.import-plan-folder-head:hover {
   opacity: var(--e);
   pointer-events: none;
   transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
+    border-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move);
 }
 @media (hover: hover) {
   .layout-frames[data-editing] .layout-frame {
@@ -16252,8 +16300,8 @@ button.import-plan-folder-head:hover {
   overflow: hidden;
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -16408,7 +16456,7 @@ button.import-plan-folder-head:hover {
     font-weight: 600;
     cursor: pointer;
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   html:not([data-layout-carry]) .layout-insert::before {
     content: '';
@@ -16417,7 +16465,7 @@ button.import-plan-folder-head:hover {
     top: 50%;
     border-top: 1px solid color-mix(in srgb, var(--brand) 50%, transparent);
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   .layout-insert:hover .layout-insert-button,
   .layout-insert:hover::before,
@@ -16457,7 +16505,7 @@ html[data-layout-carry] .layout-frame {
   will-change: transform;
 }
 html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
-  transition: transform var(--dur-slide) var(--ease);
+  transition: transform var(--dur-slide) var(--ease-move);
 }
 .layout-frame.is-lifted,
 .layout-frame.is-dropping,
@@ -16472,7 +16520,7 @@ html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
     0 44px 80px -24px rgba(0, 0, 0, 0.9);
   transition:
     scale var(--dur-medium) var(--ease),
-    box-shadow var(--dur-medium) var(--ease);
+    box-shadow var(--dur-medium) var(--ease-move);
 }
 .layout-frame.is-lifted::before,
 .layout-frame.is-dropping::before {
@@ -16480,9 +16528,9 @@ html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
 }
 .layout-frame.is-dropping {
   transition:
-    transform var(--drop, 200ms) var(--ease),
+    transform var(--drop, 200ms) var(--ease-move),
     scale var(--drop, 200ms) var(--ease),
-    box-shadow var(--drop, 200ms) var(--ease);
+    box-shadow var(--drop, 200ms) var(--ease-move);
 }
 html[data-layout-no-anim] .layout-frame,
 html[data-layout-no-anim] .layout-drop-slot {
@@ -16496,7 +16544,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   border: 1.5px dashed var(--brand);
   border-radius: var(--radius-hero);
   background: color-mix(in srgb, var(--brand) 10%, transparent);
-  transition: transform var(--dur-slide) var(--ease);
+  transition: transform var(--dur-slide) var(--ease-move);
 }
 .layout-drop-slot[hidden] {
   display: none;
@@ -16517,7 +16565,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-body);
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
 }
 .layout-settings-about {
   padding: 4px 10px 6px;
@@ -16574,7 +16622,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-hi);
   text-align: center;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .lucky-roll-title[data-shown] {
   opacity: 1;
@@ -16612,7 +16660,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-hi);
   font-size: var(--mantine-font-size-sm);
   font-weight: 600;
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .lucky-pill-roll:hover {
   background: var(--surface-hover);
@@ -16647,7 +16695,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   inset: 0;
   width: var(--preview-progress, 0%);
   background: color-mix(in srgb, var(--brand) 18%, transparent);
-  transition: width var(--dur-base) var(--ease);
+  transition: width var(--dur-base) var(--ease-move);
 }
 .preview-chapter-button[data-indeterminate]::before {
   width: 40%;

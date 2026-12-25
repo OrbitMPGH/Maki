@@ -9633,11 +9633,6 @@ msgstr "每个系列的章节数"
 msgid "Chapters read from it: {reads}"
 msgstr "从此文件读取的章节：{reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "此系列中已读章节"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -12927,15 +12922,6 @@ msgstr "Maki 无法访问下载路径"
 #, fuzzy
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Maki 无法访问下载路径：{path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "下载进度"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -19473,11 +19459,6 @@ msgstr "测量失败"
 msgid "Measuring pending"
 msgstr "等待测量"
 
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "正在测量进度"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -25773,9 +25754,7 @@ msgstr "阅读配置文件"
 msgid "Reading profile: {profileName}"
 msgstr "阅读配置：{profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -31442,11 +31421,6 @@ msgstr "存储"
 msgid "Storage on this device"
 msgstr "此设备上的存储"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "已用存储"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31509,11 +31483,6 @@ msgstr "轻微"
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy
 msgid "Success"
-msgstr "成功率"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
 msgstr "成功率"
 
 #: src/components/settings/CreditGroupsModal.tsx
@@ -35831,11 +35800,6 @@ msgstr "在动画中已看过"
 #, fuzzy
 msgid "Watching"
 msgstr "观看中"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "水印搜索进度"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

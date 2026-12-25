@@ -86,7 +86,7 @@ const ArchivedRow = memo(function ArchivedRow({
             </Link>
           )}
         </div>
-        <div className="archived-row-meta tnum">
+        <div className="archived-row-meta">
           {showRead && t`Read ${read} of ${total}`}
           {skipped > 0 && (
             <>
@@ -130,14 +130,14 @@ const ArchivedRow = memo(function ArchivedRow({
           </ActionIcon>
         ) : null}
       </div>
-      <div className="archived-row-date tnum">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
+      <div className="archived-row-date">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
       <div className="archived-row-files">
         <SignalStatus
           icon={kept ? IconCheck : IconFileOff}
           label={kept ? t`Kept` : t`Removed`}
           color={kept ? 'var(--ok)' : 'var(--ink-3)'}
         />
-        <div className="archived-row-meta tnum">
+        <div className="archived-row-meta">
           {kept ? (
             onDisk ? (
               t`${onDisk} on disk`

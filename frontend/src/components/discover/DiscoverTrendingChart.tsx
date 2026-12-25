@@ -92,7 +92,7 @@ export function DiscoverTrendingChart({
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
-                <span className="discover-chart-row-rank tnum" aria-hidden>
+                <span className="discover-chart-row-rank" aria-hidden>
                   {i + 2}
                 </span>
                 {coverProps ? (
@@ -140,7 +140,7 @@ function Climb({ value, long }: { value?: number | null; long?: boolean }) {
   if (value == null) return null
   const places = formatNumber(value)
   return (
-    <span className="discover-chart-climb tnum">
+    <span className="discover-chart-climb">
       <IconArrowUp size={12} />
       {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places}
     </span>

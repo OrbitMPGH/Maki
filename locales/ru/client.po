@@ -9633,11 +9633,6 @@ msgstr "Глав на серию"
 msgid "Chapters read from it: {reads}"
 msgstr "Глав прочитано из этого файла: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "Прочитанные главы этой серии"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -12927,15 +12922,6 @@ msgstr "Путь загрузки недоступен для Maki"
 #, fuzzy
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Путь загрузки недоступен для Maki: {path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "Ход загрузки"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -19473,11 +19459,6 @@ msgstr "Измерение не удалось"
 msgid "Measuring pending"
 msgstr "Измерение в очереди"
 
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "Измеряем ход работы"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -25773,9 +25754,7 @@ msgstr "Профиль читалки"
 msgid "Reading profile: {profileName}"
 msgstr "Профиль чтения: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -31442,11 +31421,6 @@ msgstr "Хранилище"
 msgid "Storage on this device"
 msgstr "Хранилище этого устройства"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "Занято места"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31510,11 +31484,6 @@ msgstr "Слабо"
 #, fuzzy
 msgid "Success"
 msgstr "Успешно"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
-msgstr "Доля успешных"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -35831,11 +35800,6 @@ msgstr "Просмотрено в аниме"
 #, fuzzy
 msgid "Watching"
 msgstr "Смотрю"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "Ход поиска водяных знаков"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

@@ -72,7 +72,7 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                       </Text>
                     </td>
                     <td>
-                      <Text size="sm" c="var(--ink-2)" className="tnum">
+                      <Text size="sm" c="var(--ink-2)">
                         <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} />
                       </Text>
                     </td>

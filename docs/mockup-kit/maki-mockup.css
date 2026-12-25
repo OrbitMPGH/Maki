@@ -8,7 +8,7 @@
    class names of the surface you are changing. */
 
 @import url('../../frontend/node_modules/@fontsource-variable/onest/index.css');
-@import url('../../frontend/node_modules/@fontsource-variable/bricolage-grotesque/index.css');
+@import url('../../frontend/src/fonts/bricolage-grotesque.css');
 @import url('../../design-system/preview.css');
 @import url('../../frontend/src/theme.css');
 
@@ -81,7 +81,7 @@
 
 /* The page column every standard page sits in. */
 .mk-page {
-  max-width: var(--content-wide, 72rem);
+  max-width: var(--content-wide, 100rem);
   margin: 0 auto;
   padding: var(--spacing-xl) var(--spacing-lg);
   display: flex;

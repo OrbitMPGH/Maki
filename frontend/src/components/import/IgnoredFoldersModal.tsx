@@ -59,7 +59,7 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
                   <Text size="sm" fw={600} c="var(--ink-hi)" style={{ overflowWrap: 'anywhere' }}>
                     {folderName}
                   </Text>
-                  <Text size="xs" c="var(--ink-4)" className="tnum">
+                  <Text size="xs" c="var(--ink-4)">
                     <Trans>Ignored on {since}</Trans>
                   </Text>
                 </div>

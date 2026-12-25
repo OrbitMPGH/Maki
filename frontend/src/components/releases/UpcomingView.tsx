@@ -163,7 +163,7 @@ function UpcomingTimeline({ placed, today }: { placed: Placed[]; today: Date }) 
           {days.map((d, i) => (
             <div
               key={i}
-              className="upcoming-day tnum"
+              className="upcoming-day"
               data-today={i === 0 || undefined}
               data-weekend={d.getDay() === 0 || d.getDay() === 6 || undefined}
               title={formatWeekdayDate(d)}
@@ -240,7 +240,7 @@ function UpcomingName({ item }: { item: UpcomingSeriesDto }) {
       <Thumb src={coverUrl} size="sm" aria-hidden />
       <span className="upcoming-title series-title" data-lines="1">{title}</span>
       {showsWindow && (
-        <span className="upcoming-confidence tnum" data-level={confidenceLevel(outlook.confidence)}>
+        <span className="upcoming-confidence" data-level={confidenceLevel(outlook.confidence)}>
           {formatPercent(outlook.confidence)}
         </span>
       )}

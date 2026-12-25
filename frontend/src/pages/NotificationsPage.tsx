@@ -436,7 +436,7 @@ function Row({
           </Box>
           <Stack gap={2} style={{ minWidth: 0 }}>
             <Group gap={6} wrap="nowrap" align="baseline">
-              <Text size="sm" fw={item.read ? 500 : 650} style={{ minWidth: 0 }}>
+              <Text size="sm" fw={item.read ? 400 : 600} style={{ minWidth: 0 }}>
                 <UnreadMark read={item.read} />
                 {item.title}
               </Text>

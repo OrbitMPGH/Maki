@@ -481,7 +481,7 @@ export function SourceCompareModal({
               disabled={currentQuality.currentScore == null}
               maw={260}
             >
-              <Text size="xs" c="var(--ink-3)" fw={500}>
+              <Text size="xs" c="var(--ink-3)" fw={400}>
                 {currentQualityLine}
               </Text>
             </Tooltip>
@@ -609,7 +609,7 @@ export function SourceCompareModal({
                     style={{
                       flex: `0 0 ${COLUMN_WIDTH}px`,
                       transform: shift ? `translateX(${shift * COLUMN_WIDTH}px)` : undefined,
-                      transition: 'transform var(--dur-base) var(--ease)',
+                      transition: 'transform var(--dur-base) var(--ease-move)',
                       opacity: dragFromIndex === i ? 0 : 1,
                       pointerEvents:
                         dragFromIndex !== null && i !== dragFromIndex ? 'none' : undefined,
@@ -642,8 +642,8 @@ export function SourceCompareModal({
                     >
                       <Group gap={6} wrap="nowrap" mb="xs">
                         {!pick && <IconGripVertical size={16} style={{ opacity: 0.5 }} />}
-                        <span className="compare-rank tnum">{i + 1}</span>
-                        <Text size="sm" fw={500} truncate>
+                        <span className="compare-rank">{i + 1}</span>
+                        <Text size="sm" fw={600} truncate>
                           {name}
                         </Text>
                         {pick && pick.currentSourceName === panel.sourceName && (
@@ -874,7 +874,7 @@ export function SourceCompareModal({
                   >
                     <IconChevronLeft size={16} />
                   </ActionIcon>
-                  <Text size="sm" fw={500} miw={110} ta="center">
+                  <Text size="sm" fw={600} miw={110} ta="center">
                     {zoomName}
                   </Text>
                   <ActionIcon

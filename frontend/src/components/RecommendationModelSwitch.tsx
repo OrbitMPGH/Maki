@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Button, Group, Progress, Switch, Text } from '@mantine/core'
+import { Button, Group, Switch, Text } from '@mantine/core'
 import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
 import { notifications } from '../lib/toast'
 import { Note } from './ui/Note'
@@ -7,6 +7,7 @@ import { IconCheck } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
 import { formatDate, formatDateTime, formatNumber } from '../format'
+import { ProgressBar } from './ui/ProgressBar'
 
 /**
  * "Large" used to be offered here too, as a third card. It measured no better than Base, so it went,
@@ -106,35 +107,15 @@ export function RecommendationModelSwitch({
       />
 
       {(running || switching || pct !== null) && !complete && selected !== 'off' && (
-        running && pct !== null ? (
-          <Progress
-            mt="sm"
-            value={pct}
-            animated
-            striped
-            color={status?.lastError ? 'var(--danger)' : undefined}
-            aria-label={t`Model download progress`}
-          />
-        ) : running || switching ? (
-          // Nothing is counted yet: a full striped bar to look at, and no value for a screen reader.
-          <Progress.Root mt="sm" role="progressbar" aria-label={t`Model download progress`}>
-            <Progress.Section
-              value={100}
-              withAria={false}
-              animated
-              striped
-              color={status?.lastError ? 'var(--danger)' : undefined}
-            />
-          </Progress.Root>
-        ) : (
-          <Progress
-            mt="sm"
-            value={pct ?? 0}
-            // Blue is work under way; this one stands still.
-            color={status?.lastError ? 'var(--danger)' : 'var(--neutral)'}
-            aria-label={t`Model download progress`}
-          />
-        )
+        <ProgressBar
+          // Blue is work under way; once it stands still the bar is a plain share.
+          kind={running || switching ? 'working' : 'share'}
+          // Nothing is counted yet while a model is switching, so the bar sweeps.
+          value={running ? pct : switching ? null : (pct ?? 0)}
+          tone={status?.lastError ? 'danger' : undefined}
+          label={t`Model download progress`}
+          style={{ marginTop: 'var(--mantine-spacing-sm)' }}
+        />
       )}
 
       <Group justify="space-between">

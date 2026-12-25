@@ -318,7 +318,7 @@ export function SeriesChapterMap({
           <button
             key={i}
             type="button"
-            className="range-pill tnum"
+            className="range-pill"
             aria-pressed={picked === i}
             onClick={() => choose(i)}
             data-tip={yours ? t`Your range` : undefined}
@@ -347,7 +347,7 @@ export function SeriesChapterMap({
           >
             <IconChevronLeft size={13} />
           </button>
-          <button type="button" className="stepper-label tnum" aria-pressed={picked === stepAt} onClick={() => choose(stepAt)}>
+          <button type="button" className="stepper-label" aria-pressed={picked === stepAt} onClick={() => choose(stepAt)}>
             {rangeLabel(stepAt)}
             {yours && (
               <span className="yours-tag">
@@ -396,7 +396,7 @@ export function SeriesChapterMap({
               <Trans>Start at {hereTitle}</Trans>
             )}
             {herePage !== null && (
-              <span className="you-sub tnum">
+              <span className="you-sub">
                 {' '}
                 · <Trans>p. {herePage}</Trans>
               </span>
@@ -441,7 +441,7 @@ export function SeriesChapterMap({
           <span className="run-key">
             <CellSwatch kind="read" />
             <Trans>Read</Trans>
-            <b className="tnum">
+            <b>
               <Trans>
                 {readCount} of {readTotal} downloaded
               </Trans>
@@ -451,7 +451,7 @@ export function SeriesChapterMap({
         <span className="run-key">
           <CellSwatch kind="disk" />
           <Trans>On disk</Trans>
-          <b className="tnum">
+          <b>
             {diskWanted ? (
               <Trans>
                 {diskHave} of {diskTotal} wanted
@@ -466,7 +466,7 @@ export function SeriesChapterMap({
         </span>
         {missingWanted > 0 && (
           <span className="run-key">
-            <span className="hero-wanted tnum">
+            <span className="hero-wanted">
               <Plural value={missingWanted} one="# wanted" other="# wanted" />
             </span>
           </span>
@@ -474,7 +474,7 @@ export function SeriesChapterMap({
         {notWanted > 0 && (
           <span className="run-key run-key-quiet">
             <CellSwatch kind="skipped" />
-            <span className="tnum">
+            <span>
               <Plural value={notWanted} one="# not wanted" other="# not wanted" />
             </span>
           </span>
@@ -482,7 +482,7 @@ export function SeriesChapterMap({
         {gapCount > 0 && (
           <span className="run-key run-key-quiet">
             <CellSwatch kind="gap" />
-            <span className="tnum">
+            <span>
               <Plural value={gapCount} one="# not at any source" other="# not at any source" />
             </span>
           </span>

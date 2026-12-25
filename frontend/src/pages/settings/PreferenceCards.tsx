@@ -130,7 +130,7 @@ export function LanguageSection() {
         onChange={(value) => value !== null && apply?.(value)}
         disabled={!apply}
         allowDeselect={false}
-        maw={260}
+        maw={400}
       />
       <Text size="xs" c="var(--ink-3)" mt="sm">
         <Trans>Translations are machine-made and may be incomplete.</Trans>
@@ -188,7 +188,7 @@ export function TitleLanguageSection() {
         }
         disabled={!patch}
         allowDeselect={false}
-        maw={260}
+        maw={400}
       />
     </SettingsSection>
   )

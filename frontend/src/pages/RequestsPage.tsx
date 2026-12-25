@@ -326,7 +326,7 @@ export default function RequestsPage() {
                           {r.title}
                         </Text>
                         {r.year && (
-                          <Text size="sm" c="var(--ink-3)" className="tnum">
+                          <Text size="sm" c="var(--ink-3)">
                             {r.year}
                           </Text>
                         )}

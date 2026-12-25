@@ -145,7 +145,7 @@ export function TastePortrait({
             {lines.map((line) => (
               <span key={line.label} className="taste-headline-line">
                 <span className="taste-headline-name">{line.label}.</span>
-                {line.share !== null && <span className="taste-headline-share tnum">{formatPercent(line.share)}</span>}
+                {line.share !== null && <span className="taste-headline-share">{formatPercent(line.share)}</span>}
               </span>
             ))}
           </h2>
@@ -165,18 +165,18 @@ export function TastePortrait({
         {summary && (
           <div className="taste-portrait-figures">
             <span>
-              <b className="tnum">{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
+              <b>{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
             </span>
             <span>
-              <b className="tnum">{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
+              <b>{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
             </span>
             <Tooltip label={t`${pushingDown} pushing similar titles down`}>
               <span tabIndex={0}>
-                <b className="tnum taste-portrait-thumb" data-tone="up">
+                <b className="taste-portrait-thumb" data-tone="up">
                   <IconThumbUp size="0.8em" aria-hidden />
                   {formatNumber(liked)}
                 </b>{' '}
-                <b className="tnum taste-portrait-thumb" data-tone="down">
+                <b className="taste-portrait-thumb" data-tone="down">
                   <IconThumbDown size="0.8em" aria-hidden />
                   {formatNumber(disliked)}
                 </b>{' '}
@@ -184,7 +184,7 @@ export function TastePortrait({
               </span>
             </Tooltip>
             <span>
-              <b className="tnum">{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
+              <b>{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
             </span>
           </div>
         )}

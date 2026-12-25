@@ -9,6 +9,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 import { fadeInImage } from '../../../lib/useImageReveal'
+import { ProgressBar } from '../../../components/ui/ProgressBar'
 
 /** The library card's poster, scrim and title, as the theme stage draws its own series. The lead
  *  drops the title, since its heading sits beside it. */
@@ -40,9 +41,7 @@ function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: bo
 function FitBar({ fit }: { fit: number }) {
   const { t } = useLingui()
   return (
-    <span className="taste-fit" role="img" aria-label={t`How well it fits what you read`}>
-      <b style={{ width: `${Math.max(6, Math.round(fit * 100))}%` }} />
-    </span>
+    <ProgressBar kind="share" value={fit * 100} size={4} label={t`How well it fits what you read`} className="taste-fit" />
   )
 }
 

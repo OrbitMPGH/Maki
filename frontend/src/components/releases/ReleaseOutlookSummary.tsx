@@ -88,7 +88,7 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
 
   return (
     <Stack gap={6} className="release-outlook">
-      <Group justify="space-between" align="baseline" wrap="nowrap">
+      <Group justify="space-between" align="baseline" wrap="nowrap" className="panel-title-row">
         <PanelTitle>
           <Trans>Next chapter</Trans>
         </PanelTitle>

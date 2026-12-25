@@ -54,7 +54,7 @@ function ThemeRow({
     >
       <span className="taste-theme-text">
         <span className="taste-theme-name">{group.label}</span>
-        <span className="taste-theme-meta tnum">
+        <span className="taste-theme-meta">
           {seriesCount}
           {word && <> · {word}</>}
         </span>
@@ -94,7 +94,7 @@ function ThemeStage({
         <h3 className="taste-stage-title" aria-live="polite">
           {group.label}
         </h3>
-        <Text span className="taste-stage-meta tnum">
+        <Text span className="taste-stage-meta">
           {ofYours}
         </Text>
         {group.seedIds.length > 0 && (
@@ -170,7 +170,7 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
   const nameOf = useLaneName()
   return (
     <Panel p="md" className="taste-lanes">
-      <PanelTitle icon={IconStack} className="taste-lanes-head">
+      <PanelTitle icon={IconStack}>
         <Trans>Outside your core</Trans>
       </PanelTitle>
       <div className="taste-lanes-row">
@@ -188,7 +188,7 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
               </span>
               <span className="taste-lane-text">
                 <span className="taste-lane-name">{name}</span>
-                <Text span size="xs" c="var(--ink-3)" className="tnum">
+                <Text span size="xs" c="var(--ink-3)">
                   <Trans>
                     {read} read of {owned} owned
                   </Trans>
@@ -297,7 +297,7 @@ export function TasteThemes({
           <div className="taste-stage-foot">
             {oddOneOut && (
               <Panel p="md" className="taste-odd">
-                <PanelTitle icon={IconArrowsShuffle} className="taste-lanes-head">
+                <PanelTitle icon={IconArrowsShuffle}>
                   <Trans>The odd one out</Trans>
                 </PanelTitle>
                 <Group gap="sm" wrap="nowrap" align="center">

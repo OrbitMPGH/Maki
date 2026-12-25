@@ -73,7 +73,7 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
         <div className="cover-corners">
           {item.newestChapterLabel && (
             <div className="cover-corner cover-corner-left">
-              <span className="cover-chapter" title={item.newestChapterLabel}>
+              <span className="cover-chapter" data-newest title={item.newestChapterLabel}>
                 <span>{coverChapterLabel(item.newestChapterLabel)}</span>
               </span>
             </div>

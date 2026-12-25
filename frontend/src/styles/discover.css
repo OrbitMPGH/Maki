@@ -33,7 +33,7 @@
 }
 .recommended-tab-count {
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .series-tab[data-active] .recommended-tab-count {
   color: var(--ink-3);
@@ -49,7 +49,7 @@
 .recommended-related-count {
   margin-inline-start: 4px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .filter-chip[data-on] .recommended-related-count {
   color: var(--ink-2);
@@ -99,7 +99,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
 }
 /* A PanelTitle, block so a long theme name can end in an ellipsis. */
 .discover-theme .discover-theme-title {
@@ -229,7 +228,7 @@
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-section);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.15;
 }
 .discover-cohort-sub {
@@ -304,21 +303,8 @@
 .discover-cohort-percent {
   color: var(--ink-hi);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1;
-}
-.discover-cohort-bar {
-  display: block;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-cohort-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ok);
 }
 .discover-cohort-more {
   display: flex;
@@ -376,8 +362,8 @@ button.page-back-link {
   background: var(--app-bg);
   border-bottom: 1px solid transparent;
   transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
+    border-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move);
 }
 .rail-expand-bar > .filter-bar {
   margin-bottom: 0;
@@ -416,7 +402,7 @@ button.page-back-link {
 .discover-chart-rank {
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 2.75rem;
+  font-size: var(--type-page-title);
   font-weight: var(--fw-heavy);
   line-height: 0.9;
   text-align: right;
@@ -475,6 +461,16 @@ button.page-back-link {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+}
+/* A long translation takes a second line instead of widening the page past a phone. */
+.discover-chart-actions > .mantine-Button-root {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+}
+.discover-chart-actions .mantine-Button-label {
+  white-space: normal;
 }
 .discover-chart-facts {
   color: var(--ink-3);
@@ -571,7 +567,7 @@ button.page-back-link {
 .discover-chart-row-rank {
   color: var(--ink-4);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--type-figure);
   font-weight: var(--fw-heavy);
   line-height: 1;
   text-align: right;
@@ -660,7 +656,7 @@ button.page-back-link {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-way:hover {
   border-color: var(--border-strong);
@@ -815,7 +811,7 @@ button.page-back-link {
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-seed:hover {
   border-color: var(--border-strong);
@@ -877,7 +873,6 @@ button.page-back-link {
   font-size: var(--type-micro);
   line-height: 1.1;
   color: var(--ink-4);
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -910,7 +905,7 @@ button.page-back-link {
   background: var(--surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), transform var(--dur-base) var(--ease-move);
 }
 .discover-genre-tile:hover {
   border-color: var(--brand);
@@ -934,7 +929,7 @@ button.page-back-link {
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid rgba(0, 0, 0, 0.4);
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .discover-genre-peek img {
   width: 100%;
@@ -949,7 +944,7 @@ button.page-back-link {
 }
 .discover-genre-name {
   font-size: var(--type-subhead);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.2;
   color: var(--ink-hi);
 }
@@ -1002,6 +997,8 @@ button.page-back-link {
   }
 }
 .discover-taste-chip {
+  /* Holds its hidden label, which otherwise stood past the scrolling row and widened a phone's page. */
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1016,21 +1013,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
 }
-.discover-taste-chip i {
-  position: relative;
-  display: block;
+.discover-taste-bar {
   width: 34px;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-taste-chip i::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--w);
-  border-radius: var(--radius-pill);
-  background: var(--brand);
 }
 .discover-taste-chip em {
   font-style: normal;

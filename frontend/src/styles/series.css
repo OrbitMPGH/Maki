@@ -3,10 +3,10 @@
    down the table without reading each Status badge. The stripe lives on the
    first cell because a border on <tr> doesn't render with border-collapse. */
 .chapter-table tbody tr:not(.chapter-volume-row) {
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .chapter-table tbody tr:not(.chapter-volume-row) > td:first-child {
-  transition: box-shadow var(--dur-base) var(--ease);
+  transition: box-shadow var(--dur-base) var(--ease-move);
 }
 .chapter-row-read,
 .chapter-row-reading {
@@ -89,7 +89,7 @@
   height: 100%;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--anime) 60%, transparent);
-  transition: background var(--dur-fast) var(--ease), width var(--dur-fast) var(--ease);
+  transition: background var(--dur-fast) var(--ease-move), width var(--dur-fast) var(--ease-move);
 }
 .chapter-span-line[data-static] {
   pointer-events: none;
@@ -145,7 +145,6 @@
 /* The list reads as a table of contents: the number in the display face, the date beside it. */
 .chapter-table .chapter-number {
   font-family: var(--font-display);
-  font-variant-numeric: tabular-nums;
 }
 .chapter-table thead th {
   position: relative;
@@ -267,7 +266,7 @@
   color: var(--ink-3);
 }
 .chapter-volume-chevron {
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .chapter-volume-toggle[aria-expanded='true'] .chapter-volume-chevron {
   transform: rotate(90deg);
@@ -299,7 +298,7 @@
   color: var(--ink-3);
 }
 .chapter-volume-counts strong {
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
 .chapter-volume-count-warn {
@@ -307,9 +306,6 @@
 }
 .chapter-volume-count-danger {
   color: var(--danger-fg);
-}
-.chapter-volume-download {
-  font-variant-numeric: tabular-nums;
 }
 
 /* One mark per chapter, coloured like its status pill. Read marks stand taller, so read and

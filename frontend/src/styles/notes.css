@@ -123,7 +123,7 @@
 }
 .note-spoiler {
   border-radius: var(--radius-2xs);
-  transition: background-color var(--dur-medium) var(--ease);
+  transition: background-color var(--dur-medium) var(--ease-move);
 }
 .note-spoiler:not([data-revealed]) {
   cursor: pointer;
@@ -135,8 +135,8 @@
 }
 .note-spoiler-content {
   transition:
-    filter var(--dur-medium) var(--ease),
-    opacity var(--dur-medium) var(--ease);
+    filter var(--dur-medium) var(--ease-move),
+    opacity var(--dur-medium) var(--ease-move);
 }
 .note-spoiler:not([data-revealed]) .note-spoiler-content {
   filter: blur(5px);
@@ -223,9 +223,9 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
   transform-origin: top right;
-  animation: notes-dropdown-in var(--dur-medium) var(--ease);
+  animation: notes-dropdown-in var(--dur-medium) var(--ease-move);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease);
 }
 .notes-dropdown-fixed[data-leaving] {
@@ -281,7 +281,7 @@
 /* A page that runs under the top bar puts the margin's first row there too; it steps down clear
    of the bar while the chrome is up. */
 .notes-margin {
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .notes-margin:is([data-lift='bar'], [data-lift='strip']) {
   transform: translateY(max(0px, calc(56px + var(--safe-top, 0px) + 12px - var(--notes-top, 0px))));
@@ -307,8 +307,8 @@
   z-index: 2;
   display: grid;
   justify-items: start;
-  transition: transform var(--dur-base) var(--ease);
-  animation: notes-strip-add-in var(--dur-medium) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
+  animation: notes-strip-add-in var(--dur-medium) var(--ease-move);
 }
 @keyframes notes-strip-add-in {
   from {

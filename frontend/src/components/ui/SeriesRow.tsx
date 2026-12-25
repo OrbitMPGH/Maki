@@ -22,6 +22,7 @@ import { useLabel } from '../../i18n-context'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { cleanSynopsis, splitSynopsis } from '../../lib/synopsis'
+import { ProgressBar } from './ProgressBar'
 
 /**
  * List-view card for the library: a horizontal row with cover thumbnail, metadata, and
@@ -52,7 +53,7 @@ export const SeriesRow = memo(function SeriesRow({
   const synopsis = useMemo(() => splitSynopsis(cleanSynopsis(series.overview)).body, [series.overview])
   const status = seriesStatusVisual(series.status)
   const download = seriesDownloadStateVisual(series)
-  const { total, nothingWanted, have, readable, pct, complete, readPct, unread, read } = seriesProgressVisual(
+  const { total, nothingWanted, have, readable, waiting, complete, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
@@ -172,16 +173,10 @@ export const SeriesRow = memo(function SeriesRow({
               <Trans>Read</Trans>
             </LightBadge>
           )}
-          <div className="row-bar">
-            <div
-              className="cover-bar-fill"
-              data-complete={complete || undefined}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+          <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} size={4} className="row-bar" />
           {complete && <IconCircleCheckFilled size={13} style={{ color: 'var(--ok)', flexShrink: 0 }} />}
           <span
-            className="cover-count tnum"
+            className="cover-count"
             data-nothing-wanted={nothingWanted || undefined}
             data-tip={
               nothingWanted

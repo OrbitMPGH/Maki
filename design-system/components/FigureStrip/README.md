@@ -2,7 +2,7 @@
 
 Every row of figures in the app: equal cells in one ruled strip, number over label. Library, Health, Activity, the import plan, Stats (Reading and Library) and Discover's Taste tab all use it. There is no separate stat tile.
 
-Numbers use `figure` (1.3125rem, display face, 700, tabular) in `ink-hi`; labels are `meta` size, sentence case, in `ink-3`. A figure's `tone` (`ok`, `warn`, `danger`, `info`) colours it only while non-zero: an empty "Failed" is good news and drops to `ink-4`.
+Numbers use `figure` (1.3125rem, display face, 700) in `ink-hi`; labels are `meta` size, sentence case, in `ink-3`. A figure's `tone` (`ok`, `warn`, `danger`, `info`) colours it only while non-zero: an empty "Failed" is good news and drops to `ink-4`.
 
 A value can be a count (formatted by the strip) or something the caller already formatted ("14h 20m", "62%", "3 / 1"); pass `zero` with a formatted value that stands for nothing (a dash) so it greys out like a zero count. `delta` adds the change against the previous window as a chip beside the number (`ok` tint when up, `danger` tint when down, neutral when flat), left off a zero. `hint` is a `micro` line in `ink-3` under the label.
 

@@ -31,6 +31,7 @@ import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -418,7 +419,7 @@ export function SeriesHero({
                     {/* Your state on the series, beside its identity the way the Discover modal puts the
                         add card: what you have read, what is on disk, and anything wrong with either. */}
                     <Panel className="series-hero-aside series-progress" data-map={mapShown || undefined} data-map-entering={(mapShown && entering) || undefined}>
-                        <div className="series-progress-head">
+                        <div className="panel-title-row series-progress-head">
                             <PanelTitle order={2} icon={IconChartHistogram}>
                                 <Trans>Progress</Trans>
                             </PanelTitle>
@@ -483,23 +484,14 @@ export function SeriesHero({
                                         <Trans>Read</Trans>
                                     </span>
                                     <span className="hero-bar-figures">
-                                        <span className="hero-bar-value tnum">
+                                        <span className="hero-bar-value">
                                             <Trans>
                                                 {readCount} /{' '}
                                                 <Plural value={haveCount} one="# chapter" other="# chapters" />
                                             </Trans>
                                         </span>
                                     </span>
-                                    <div
-                                        className="hero-bar"
-                                        role="progressbar"
-                                        aria-label={t`Reading progress`}
-                                        aria-valuemin={0}
-                                        aria-valuemax={haveCount}
-                                        aria-valuenow={readCount}
-                                    >
-                                        <div className="hero-bar-fill" data-read style={{ width: `${Math.min(100, (readCount / haveCount) * 100)}%` }} />
-                                    </div>
+                                    <ProgressBar kind="read" value={readCount} max={haveCount} size={6} className="hero-bar" />
                                 </div>
                             )}
                             <div className="hero-bar-row">
@@ -515,7 +507,7 @@ export function SeriesHero({
                                             </span>
                                         </Tooltip>
                                     )}
-                                    <span className="hero-bar-value tnum">
+                                    <span className="hero-bar-value">
                                         <DownloadsCount
                                             haveCount={downloads.have}
                                             totalCount={totalCount}
@@ -526,25 +518,23 @@ export function SeriesHero({
                                         />
                                     </span>
                                 </span>
-                                <div
+                                <ProgressBar
+                                    kind="disk"
+                                    value={downloads.have}
+                                    max={totalCount}
+                                    rest={series.monitored ? missingWanted : 0}
+                                    size={6}
                                     className="hero-bar"
-                                    role="progressbar"
-                                    aria-label={t`Download progress`}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                    aria-valuenow={Math.round(downloads.pct)}
-                                >
-                                    <div className="hero-bar-fill" data-complete={downloads.complete || undefined} style={{ width: `${downloads.pct}%` }} />
-                                </div>
+                                />
                                 {missingWanted > 0 && (
                                     <span className="hero-bar-subline">
-                                        <span className="hero-wanted tnum">
+                                        <span className="hero-wanted">
                                             <Plural value={missingWanted} one="# wanted" other="# wanted" />
                                         </span>
                                     </span>
                                 )}
                                 {removed > 0 && (
-                                    <span className="hero-bar-subline tnum">
+                                    <span className="hero-bar-subline">
                                         <Plural
                                             value={removed}
                                             one="# file deleted, not downloaded again"
@@ -553,7 +543,7 @@ export function SeriesHero({
                                     </span>
                                 )}
                                 {notWanted > 0 && (
-                                    <span className="hero-bar-subline tnum">
+                                    <span className="hero-bar-subline">
                                         <Plural
                                             value={notWanted}
                                             one="# more listed, not wanted"
@@ -598,7 +588,7 @@ export function SeriesHero({
                         {/* One line for everything wrong with the files, not a card: a one-chapter gap
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
                         {(noFileCount > 0 || sourceGap) && (
-                            <Text component="div" size="xs" className="series-source-gap tnum">
+                            <Text component="div" size="xs" className="series-source-gap">
                                 <IconAlertTriangle size={16} aria-hidden />
                                 <span>
                                     {noFileCount > 0 && (

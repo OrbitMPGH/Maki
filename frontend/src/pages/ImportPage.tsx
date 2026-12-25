@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Group, Modal, Progress, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Modal, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconBan,
   IconEye,
@@ -53,6 +53,7 @@ import { okButtonVars } from '../components/ui/status'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 /**
  * Words the import stage keys the server sends (`Maki.Api.Services.ImportStage`). The broadcast
@@ -786,7 +787,7 @@ function FolderImport() {
                   <Table.Th>
                     <Trans>Folder</Trans>
                   </Table.Th>
-                  <Table.Th>
+                  <Table.Th w={150}>
                     <Trans>Files</Trans>
                   </Table.Th>
                   <Table.Th w={420}>
@@ -915,39 +916,17 @@ function FolderImport() {
                           {rowProgress ? (() => {
                             const hasCount = rowProgress.total != null && rowProgress.total > 0
                             const indeterminate = !rowProgress.done && rowProgress.stage !== 'Queued' && !hasCount
-                            const progressValue = rowProgress.done
-                              ? 100
-                              : hasCount
-                                ? (100 * (rowProgress.current ?? 0)) / rowProgress.total!
-                                : indeterminate
-                                  ? 100
-                                  : 0
                             return (
                             <Stack gap={4} style={{ flex: 1 }}>
-                              {indeterminate ? (
-                                <Progress.Root
-                                  size="sm"
-                                  radius="xl"
-                                  data-indeterminate=""
-                                  role="progressbar"
-                                  aria-label={t`Import progress`}
-                                >
-                                  <Progress.Section value={0} color="var(--info)" withAria={false} />
-                                </Progress.Root>
-                              ) : (
-                                <Progress
-                                  value={progressValue}
-                                  animated={!rowProgress.done && hasCount}
-                                  color={
-                                    rowProgress.done
-                                      ? rowProgress.success
-                                        ? 'var(--ok)'
-                                        : 'var(--danger)'
-                                      : 'var(--info)'
-                                  }
-                                  aria-label={t`Import progress`}
-                                />
-                              )}
+                              <ProgressBar
+                                // Done, its files are on disk.
+                                kind={rowProgress.done && rowProgress.success ? 'disk' : 'working'}
+                                value={rowProgress.done ? 1 : indeterminate ? null : (rowProgress.current ?? 0)}
+                                max={rowProgress.done ? 1 : rowProgress.total || 1}
+                                moving={!rowProgress.done && hasCount}
+                                tone={rowProgress.done && !rowProgress.success ? 'danger' : undefined}
+                                label={hasCount ? undefined : t`Import progress`}
+                              />
                               <Text
                                 size="xs"
                                 c={rowProgress.done && !rowProgress.success ? 'var(--danger)' : 'var(--ink-3)'}

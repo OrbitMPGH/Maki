@@ -18,9 +18,13 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Lanterns Over Kasumi' })).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('progressbar', { name: 'Reading progress' })).toHaveAttribute('aria-valuenow', '12'))
+    // The page is printed over the bar, and the bar is as long as it says.
+    const { page, pageCount } = continueReading[0]
+    await expect(canvas.getByText(`Page ${page + 1} of ${pageCount}`)).toBeVisible()
+    const fill = canvasElement.querySelector<HTMLElement>('.continue-hero-bar > .progress-bar-fill')
+    await expect(parseFloat(fill?.style.width ?? '')).toBeCloseTo(((page + 1) / pageCount) * 100, 3)
   },
 }
 
@@ -58,10 +62,10 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISO
 /** It came in after the last read, and only then is it called new. */
 export const ChapterArrivedSince: Story = {
   args: { items: [{ ...notStarted[0], arrivedAt: daysAgo(1) }] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('New chapter')).toBeVisible()
     // A bar here would read as being inside a chapter.
-    await expect(canvas.queryByRole('progressbar')).toBeNull()
+    await expect(canvasElement.querySelector('.continue-hero-bar')).toBeNull()
     await expect(canvas.getByRole('button', { name: /^Show reading map, \d+ chapters? left$/ })).toBeVisible()
   },
 }
@@ -70,17 +74,17 @@ export const AfterAMonthAway: Story = {
   args: {
     items: [{ ...notStarted[0], lastReadAt: daysAgo(62), previousChapterId: 7012, previousChapterLabel: 'Ch.12' }],
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Pick it up again')).toBeVisible()
-    await expect(canvas.queryByRole('progressbar')).toBeNull()
+    await expect(canvasElement.querySelector('.continue-hero-bar')).toBeNull()
     await expect(canvas.getByRole('link', { name: 'Reread Ch. 12' })).toHaveAttribute('href', '/read/7012')
   },
 }
 
 export const WithoutPageCount: Story = {
   args: { items: [continueReading[2], ...continueReading.slice(0, 2)] },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('progressbar')).toBeNull()
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('.continue-hero-bar')).toBeNull()
   },
 }
 

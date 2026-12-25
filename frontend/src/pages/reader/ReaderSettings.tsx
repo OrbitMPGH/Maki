@@ -521,7 +521,7 @@ export default function ReaderSettings({
                           onChange={() => onPrefs({ mode: layout.value })}
                         />
                         <LayoutGlyph mode={layout.value} />
-                        <Text fz="xs" fw={prefs.mode === layout.value ? 600 : 500} c="inherit">
+                        <Text fz="xs" fw={600} c="inherit">
                           {layout.label}
                         </Text>
                       </label>

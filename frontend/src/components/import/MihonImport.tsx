@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, FileButton, FileInput, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, FileButton, FileInput, Group, Stack, Text } from '@mantine/core'
 import { IconFileZip } from '../../lib/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -21,6 +21,7 @@ import { PanelTitle } from '../ui/PanelTitle'
 import { MihonReview, type MihonImportOptions } from './MihonReview'
 import { MihonSummary, type MihonOutcomeRow } from './MihonSummary'
 import type { MihonGroup, MihonRow } from './mihonRows'
+import { ProgressBar } from '../ui/ProgressBar'
 
 type Phase =
   | { kind: 'pick' }
@@ -264,9 +265,7 @@ export function MihonImport() {
             </span>
           </PanelTitle>
           {/* The server answers once, at the end, so there is no share to show. */}
-          <Progress.Root data-indeterminate="" role="progressbar" aria-label={t`Reading ${fileName}`}>
-            <Progress.Section value={0} color="var(--info)" withAria={false} />
-          </Progress.Root>
+          <ProgressBar kind="working" value={null} label={t`Reading ${fileName}`} />
           <div>
             <Button variant="default" onClick={reset}>
               <Trans>Cancel</Trans>
@@ -285,7 +284,7 @@ export function MihonImport() {
           <PanelTitle>
             {phase.kind === 'resolving' ? <Trans>Matching your library to MangaBaka</Trans> : <Trans>Importing</Trans>}
           </PanelTitle>
-          <Progress value={total === 0 ? 0 : (100 * done) / total} color="var(--info)" animated />
+          <ProgressBar kind="working" value={done} max={total} />
           <Text size="sm" c="var(--ink-3)">
             <Trans>
               {done} of {total}

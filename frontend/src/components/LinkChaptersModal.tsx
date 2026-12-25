@@ -145,7 +145,6 @@ export function LinkChaptersModal({
                         size="sm"
                         variant="light"
                         color={f.isVolume ? 'var(--volume)' : 'var(--neutral)'}
-                        className="tnum"
                       >
                         {f.parsedLabel}
                       </Badge>

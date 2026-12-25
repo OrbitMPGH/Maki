@@ -2516,7 +2516,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <Trans>Select all</Trans>
                   )}
                 </Button>
-                <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                   {filtersActive ? (
                     plural(totalCount, {
                       one: `${visibleCount} of # series match`,
