@@ -1493,8 +1493,9 @@ function useSeenAnnouncement(key: keyof Announcements) {
   return useMutation({
     mutationFn: () => apiPost<void>(`/settings/announcements/${key}/seen`),
     // Written straight into the cache rather than invalidated: the modal closes on the click, and
-    // a refetch that lost the race would put it back.
-    onSuccess: () =>
+    // a refetch that lost the race would put it back. Written before the request answers, so a failed
+    // one does not hold back the next notice; the server offers this one again on the next load.
+    onMutate: () =>
       queryClient.setQueryData(['settings', 'announcements'], (old?: Announcements) =>
         old ? { ...old, [key]: false } : old,
       ),

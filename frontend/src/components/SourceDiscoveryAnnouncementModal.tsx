@@ -14,6 +14,7 @@ import {
 import { IconDownload, IconLinkOff, IconQuestionMark, IconSearch } from '../lib/icons'
 import { SOURCE_ICONS, SourceIcon } from '../sourceIcons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { ListError } from './ui/ListState'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Thumb } from './ui/Thumb'
 import { LightBadge } from './series/lightMantine'
@@ -108,26 +109,29 @@ function Point({ tone, icon, title, children }: { tone: 'info' | 'warn'; icon: R
 export default function SourceDiscoveryAnnouncementModal() {
   const { t } = useLingui()
   const { data: announcements } = useAnnouncements()
-  const { data: settings } = useDownloadSettings()
+  const download = useDownloadSettings()
   const save = useSaveDownloadSettings()
   const seen = useSeenSourceDiscoveryAnnouncement()
 
   // Latched for the same reason as the language modal: a language pick clears the query cache.
   const [open, setOpen] = useState(false)
   const [decided, setDecided] = useState(false)
+  const settingsPending = download.isPending
   useEffect(() => {
-    if (decided || !announcements || announcements.language || announcements.appearance) return
+    if (decided || settingsPending || !announcements || announcements.language || announcements.appearance) return
     setDecided(true)
     setOpen(announcements.sourceDiscovery)
-  }, [announcements, decided])
+  }, [announcements, decided, settingsPending])
 
   // The value being saved, so the switch answers at once and falls back to the stored one on failure.
-  const on = (save.isPending ? save.variables?.sourceDiscovery : undefined) ?? settings?.sourceDiscovery ?? true
+  const on = (save.isPending ? save.variables?.sourceDiscovery : undefined) ?? download.data?.sourceDiscovery ?? true
 
   // The label the series page puts on these sources.
   const foundLater = t`Found later`
 
+  // Closing is for good, so it waits for the switch: a failed save has to be seen and tried again.
   const close = () => {
+    if (save.isPending) return
     setOpen(false)
     seen.mutate()
   }
@@ -144,7 +148,7 @@ export default function SourceDiscoveryAnnouncementModal() {
 
         <ul className="sdn-points">
           <Point tone="info" icon={<IconDownload size={18} />} title={<Trans>Expect extra downloads at first</Trans>}>
-            <Trans>New sources can bring chapters you were missing.</Trans>
+            <Trans>Chapters Maki didn't know about yet can download on their own.</Trans>
           </Point>
           <Point tone="warn" icon={<IconLinkOff size={18} />} title={<Trans>A few matches may be wrong</Trans>}>
             <Trans>
@@ -152,27 +156,35 @@ export default function SourceDiscoveryAnnouncementModal() {
               <LightBadge color="var(--neutral)" className="sdn-badge">
                 {foundLater}
               </LightBadge>{' '}
-              on a series. Remove a wrong source and it stays gone.
+              on a series. Remove a wrong one and Maki won't link it again.
             </Trans>
           </Point>
         </ul>
 
-        <div className="sdn-switch">
-          <Switch
-            label={t`Look for new sources`}
-            description={
-              on
-                ? t`Checks a few series every half hour.`
-                : t`Off. You can turn it back on in Settings, Downloads.`
-            }
-            checked={on}
-            disabled={!settings || save.isPending}
-            onChange={(e) => save.mutate({ sourceDiscovery: e.currentTarget.checked })}
+        {download.data ? (
+          <div className="sdn-switch">
+            <Switch
+              label={t`Look for new sources`}
+              description={
+                on
+                  ? t`Checks a few series on each site every half hour.`
+                  : t`Off. You can turn it back on in Settings, Downloads.`
+              }
+              checked={on}
+              onChange={(e) => save.mutate({ sourceDiscovery: e.currentTarget.checked })}
+            />
+          </div>
+        ) : (
+          <ListError
+            title={t`Couldn't load the setting`}
+            error={download.error}
+            onRetry={() => download.refetch()}
+            retrying={download.isFetching}
           />
-        </div>
+        )}
 
         <ModalFooter>
-          <Button onClick={close} data-autofocus>
+          <Button onClick={close} loading={save.isPending} data-autofocus>
             <Trans>Got it</Trans>
           </Button>
         </ModalFooter>

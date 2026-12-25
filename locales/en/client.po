@@ -7728,6 +7728,10 @@ msgstr "Chapters given the group"
 msgid "Chapters last checked {checked}"
 msgstr "Chapters last checked {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr "Chapters Maki didn't know about yet can download on their own."
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Chapters never checked"
 msgstr "Chapters never checked"
@@ -7944,8 +7948,8 @@ msgid "Checking the rules…"
 msgstr "Checking the rules…"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "Checks a few series every half hour."
-msgstr "Checks a few series every half hour."
+msgid "Checks a few series on each site every half hour."
+msgstr "Checks a few series on each site every half hour."
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -9128,6 +9132,10 @@ msgstr "Couldn't load the release outlook"
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
 msgstr "Couldn't load the series folder"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
+msgstr "Couldn't load the setting"
 
 #: src/components/settings/SecuritySection.tsx
 msgid "Couldn't load the sign-in page settings"
@@ -14921,8 +14929,8 @@ msgid "longest {longestSitting}"
 msgstr "longest {longestSitting}"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong source and it stays gone."
-msgstr "Look for <0>{foundLater}</0> on a series. Remove a wrong source and it stays gone."
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+msgstr "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
@@ -16719,10 +16727,6 @@ msgstr "New series from creators you follow"
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
 msgstr "New series need a root folder to go in."
-
-#: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "New sources can bring chapters you were missing."
-msgstr "New sources can bring chapters you were missing."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

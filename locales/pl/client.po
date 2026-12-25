@@ -9327,6 +9327,10 @@ msgstr "Rozdziały przypisane do grupy"
 msgid "Chapters last checked {checked}"
 msgstr "Rozdziały ostatnio sprawdzone: {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Chapters never checked"
@@ -9590,7 +9594,7 @@ msgid "Checking the rules…"
 msgstr "Sprawdzanie reguł…"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "Checks a few series every half hour."
+msgid "Checks a few series on each site every half hour."
 msgstr ""
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -10991,6 +10995,10 @@ msgstr ""
 #: src/components/LinkChaptersModal.tsx
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
 msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
@@ -18014,7 +18022,7 @@ msgid "longest {longestSitting}"
 msgstr "najdłuższa {longestSitting}"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong source and it stays gone."
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
 msgstr ""
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
@@ -20189,10 +20197,6 @@ msgstr "Nowe serie od obserwowanych twórców"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
-msgstr ""
-
-#: src/components/SourceDiscoveryAnnouncementModal.tsx
-msgid "New sources can bring chapters you were missing."
 msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
