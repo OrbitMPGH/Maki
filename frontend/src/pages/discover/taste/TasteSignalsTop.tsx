@@ -208,7 +208,7 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
       <div className="taste-tookup-steps">
         {steps.map((step) => (
           <div key={step.key} className="taste-tookup-step" data-step={step.key}>
-            <span className="taste-tookup-bar" style={{ width: `${Math.max(4, (step.value / adds.added) * 100)}%` }} />
+            <span className="taste-tookup-bar" style={{ width: `${(step.value / adds.added) * 100}%` }} />
             <span className="taste-tookup-value tnum">{formatNumber(step.value)}</span>
             <span className="taste-tookup-label">{step.label}</span>
           </div>

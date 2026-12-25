@@ -802,19 +802,8 @@ a:focus-visible > .taste-cover {
 
 /* Fit to what you read: a bar, never a percentage */
 .taste-fit {
-  display: block;
   width: 100%;
   max-width: 140px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-}
-.taste-fit b {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
 }
 
 /* From your own shelf */

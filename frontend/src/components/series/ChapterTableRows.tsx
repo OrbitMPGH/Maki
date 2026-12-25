@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Menu, Popover, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -56,6 +56,7 @@ import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightTex
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const LazyChapterNotesDropdown = retryableLazy(() =>
   import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
@@ -381,12 +382,13 @@ export const ChapterRow = memo(function ChapterRow({
                         <Group gap={6} wrap="nowrap">
                           {/* A volume's bar is in the banner above, not once per chapter. */}
                           {release === null && queueItem.pagesTotal > 0 && (
-                              <Progress
-                                  value={(queueItem.pagesDone / queueItem.pagesTotal) * 100}
-                                  w={72}
-                                  animated={queueItem.status === 'Downloading'}
-                                  color={queueTone}
-                                  aria-label={t`Download progress`}
+                              <ProgressBar
+                                  kind="working"
+                                  value={queueItem.pagesDone}
+                                  max={queueItem.pagesTotal}
+                                  moving={queueItem.status === 'Downloading'}
+                                  tone={queueItem.status === 'Failed' ? 'danger' : queueItem.status === 'RateLimited' ? 'warn' : undefined}
+                                  style={{ width: 72 }}
                               />
                           )}
                           <LightBadge
@@ -831,10 +833,12 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                           ? <Trans>Read</Trans>
                           : <Trans>Read or watched</Trans>}
                 </Text>
-                <Progress
-                    value={(done / downloaded.length) * 100}
-                    color={watchedCount > readCount ? 'var(--anime)' : 'var(--brand)'}
-                    aria-label={t`Reading progress`}
+                <ProgressBar
+                    kind="read"
+                    value={done}
+                    max={downloaded.length}
+                    tone={watchedCount > readCount ? 'anime' : undefined}
+                    label={t`Reading progress`}
                 />
               </div>
           )}

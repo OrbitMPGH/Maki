@@ -3,7 +3,7 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Progress, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
@@ -104,6 +104,7 @@ import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
@@ -657,7 +658,6 @@ export default function HealthPage() {
             ? t`Verify scan ${scanId}: ${scanStatus}`
             : t`Index scan ${scanId}: ${scanStatus}`
           const indeterminate = scan.status === 'pending' || total <= 0
-          const progressValue = indeterminate ? 100 : Math.min(100, (completed / total) * 100)
           return (
             <Panel key={scan.id} p="sm" mb="lg">
               <Stack gap="xs">
@@ -677,23 +677,13 @@ export default function HealthPage() {
                     <Trans>Cancel scan</Trans>
                   </Button>
                 </Group>
-                {indeterminate ? (
-                  <Progress.Root
-                    size="sm"
-                    radius="xl"
-                    data-indeterminate=""
-                    role="progressbar"
-                    aria-label={scanTitle}
-                  >
-                    <Progress.Section value={0} color="var(--info)" withAria={false} />
-                  </Progress.Root>
-                ) : (
-                  <Progress
-                    value={progressValue}
-                    animated={scan.status === 'running'}
-                    aria-label={scanTitle}
-                  />
-                )}
+                <ProgressBar
+                  kind="working"
+                  value={indeterminate ? null : completed}
+                  max={total}
+                  moving={scan.status === 'running'}
+                  label={indeterminate ? scanTitle : undefined}
+                />
               </Stack>
             </Panel>
           )

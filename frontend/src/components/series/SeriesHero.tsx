@@ -31,6 +31,7 @@ import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -490,16 +491,7 @@ export function SeriesHero({
                                             </Trans>
                                         </span>
                                     </span>
-                                    <div
-                                        className="hero-bar"
-                                        role="progressbar"
-                                        aria-label={t`Reading progress`}
-                                        aria-valuemin={0}
-                                        aria-valuemax={haveCount}
-                                        aria-valuenow={readCount}
-                                    >
-                                        <div className="hero-bar-fill" data-read style={{ width: `${Math.min(100, (readCount / haveCount) * 100)}%` }} />
-                                    </div>
+                                    <ProgressBar kind="read" value={readCount} max={haveCount} size={6} className="hero-bar" />
                                 </div>
                             )}
                             <div className="hero-bar-row">
@@ -526,16 +518,14 @@ export function SeriesHero({
                                         />
                                     </span>
                                 </span>
-                                <div
+                                <ProgressBar
+                                    kind="disk"
+                                    value={downloads.have}
+                                    max={totalCount}
+                                    rest={series.monitored ? missingWanted : 0}
+                                    size={6}
                                     className="hero-bar"
-                                    role="progressbar"
-                                    aria-label={t`Download progress`}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                    aria-valuenow={Math.round(downloads.pct)}
-                                >
-                                    <div className="hero-bar-fill" data-complete={downloads.complete || undefined} style={{ width: `${downloads.pct}%` }} />
-                                </div>
+                                />
                                 {missingWanted > 0 && (
                                     <span className="hero-bar-subline">
                                         <span className="hero-wanted tnum">

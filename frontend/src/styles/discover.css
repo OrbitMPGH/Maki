@@ -307,19 +307,6 @@
   font-weight: var(--fw-strong);
   line-height: 1;
 }
-.discover-cohort-bar {
-  display: block;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-cohort-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ok);
-}
 .discover-cohort-more {
   display: flex;
   align-items: center;
@@ -1016,21 +1003,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
 }
-.discover-taste-chip i {
-  position: relative;
-  display: block;
+.discover-taste-bar {
   width: 34px;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-taste-chip i::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--w);
-  border-radius: var(--radius-pill);
-  background: var(--brand);
 }
 .discover-taste-chip em {
   font-style: normal;

@@ -16,6 +16,7 @@ import { formatNumber } from '../../format'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { FadeCover } from './FadeCover'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -42,11 +43,6 @@ export function DiscoverCohortColumns({
   const byId = useMemo(() => new Map(rail.items.map((i) => [i.providerId, i])), [rail.items])
   const groups = useMemo(() => (rail.groups ?? []).filter((g) => cohortRows(g, byId).length > 0), [rail.groups, byId])
   const names = useMemo(() => cohortGenres(groups, byId), [groups, byId])
-  // One scale for every bar in the section, so a longer bar always means a larger share.
-  const top = useMemo(
-    () => Math.max(0.01, ...groups.flatMap((g) => g.members.map((m) => m.share))),
-    [groups],
-  )
 
   if (groups.length >= 2) {
     return (
@@ -58,7 +54,6 @@ export function DiscoverCohortColumns({
             genres={names[i]}
             // The backend picks the rows by damped lift; shown by the share on screen so the column reads top-down.
             rows={cohortRows(group, byId).slice(0, ROWS).sort((a, b) => b.share - a.share)}
-            top={top}
             seriesIdFor={seriesIdFor}
             onOpen={onOpen}
             onSeeAll={() => onSeeAll(group.key)}
@@ -71,7 +66,6 @@ export function DiscoverCohortColumns({
   return (
     <LensColumns
       rows={groups[0] ? cohortRows(groups[0], byId) : rail.items.map((item) => ({ item, share: 0 }))}
-      top={top}
       seriesIdFor={seriesIdFor}
       onOpen={onOpen}
     />
@@ -82,7 +76,6 @@ function GroupColumn({
   group,
   genres,
   rows,
-  top,
   seriesIdFor,
   onOpen,
   onSeeAll,
@@ -90,7 +83,6 @@ function GroupColumn({
   group: DiscoverCohortGroup
   genres: string[]
   rows: CohortRow[]
-  top: number
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
   onSeeAll: () => void
@@ -119,7 +111,7 @@ function GroupColumn({
         </span>
       </div>
       {rows.map((row) => (
-        <CohortRowView key={row.item.providerId} row={row} top={top} seriesIdFor={seriesIdFor} onOpen={onOpen} />
+        <CohortRowView key={row.item.providerId} row={row} seriesIdFor={seriesIdFor} onOpen={onOpen} />
       ))}
       <button type="button" className="discover-cohort-more" onClick={onSeeAll}>
         <Plural value={group.members.length} one="Show all #" other="Show all #" />
@@ -135,12 +127,10 @@ function GroupColumn({
  */
 function LensColumns({
   rows,
-  top,
   seriesIdFor,
   onOpen,
 }: {
   rows: CohortRow[]
-  top: number
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
 }) {
@@ -176,7 +166,7 @@ function LensColumns({
             </span>
           </div>
           {c.rows.map((row) => (
-            <CohortRowView key={row.item.providerId} row={row} top={top} seriesIdFor={seriesIdFor} onOpen={onOpen} />
+            <CohortRowView key={row.item.providerId} row={row} seriesIdFor={seriesIdFor} onOpen={onOpen} />
           ))}
         </section>
       ))}
@@ -186,13 +176,10 @@ function LensColumns({
 
 function CohortRowView({
   row,
-  top,
   seriesIdFor,
   onOpen,
 }: {
   row: CohortRow
-  /** The largest share in the section, which a full bar stands for. */
-  top: number
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
 }) {
@@ -231,9 +218,7 @@ function CohortRowView({
       {share > 0 && (
         <span className="discover-cohort-share">
           <span className="discover-cohort-percent tnum">{percent}%</span>
-          <span className="discover-cohort-bar" aria-hidden>
-            <span style={{ width: `${Math.max(4, Math.min(100, (share / top) * 100))}%` }} />
-          </span>
+          <ProgressBar kind="share" value={percent} />
         </span>
       )}
     </button>

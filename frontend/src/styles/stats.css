@@ -567,18 +567,12 @@
   font-variant-numeric: normal;
 }
 .stats-row-meter {
-  height: 4px;
   margin-top: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
 }
-.stats-row-meter > span {
+.stats-goal-done {
   display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-  transition: width var(--dur-slide) var(--ease);
+  margin-inline: auto;
+  color: var(--ok);
 }
 
 /* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
@@ -983,7 +977,6 @@
   border-radius: var(--radius-pill);
 }
 .stats-stack-seg {
-  min-width: 2px;
   height: 100%;
   transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
@@ -1026,7 +1019,6 @@
 
 :root[data-reduce-motion] :is(
   .stats-rail-indicator,
-  .stats-row-meter > span,
   .stats-split-seg,
   .stats-matrix-cell,
   .stats-heatmap-cell,

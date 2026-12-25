@@ -1,7 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Progress, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -70,6 +70,7 @@ import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 const ImportReviewModal = retryableLazy(() =>
   import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
@@ -461,12 +462,13 @@ const QueueRow = memo(function QueueRow({
       <Table.Td>
         {q.pagesTotal > 0 && (
           <Group gap="xs" wrap="nowrap">
-            <Progress
-              value={(q.pagesDone / q.pagesTotal) * 100}
+            <ProgressBar
+              kind="working"
+              value={q.pagesDone}
+              max={q.pagesTotal}
+              moving={q.status === 'Downloading'}
+              tone={q.status === 'Failed' ? 'danger' : undefined}
               style={{ flex: 1 }}
-              animated={q.status === 'Downloading'}
-              color={q.status === 'Failed' ? 'var(--danger)' : undefined}
-              aria-label={t`Download progress`}
             />
             <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
               {queueProgressText(q)}

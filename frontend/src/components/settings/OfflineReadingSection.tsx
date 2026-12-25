@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Group, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
@@ -36,6 +36,7 @@ import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRe
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 export function OfflineReadingSection() {
   return (
@@ -139,11 +140,7 @@ function OfflineControls() {
           <Trans>Storage on this device</Trans>
         </SettingsGroupTitle>
         {usage && usage.quota > 0 && (
-          <Progress
-            value={Math.min(100, (usage.usage / usage.quota) * 100)}
-            color="var(--neutral)"
-            aria-label={t`Storage used`}
-          />
+          <ProgressBar kind="share" value={usage.usage} max={usage.quota} />
         )}
         {used && quota && (
           <Text size="xs" c="var(--ink-3)" className="tnum">

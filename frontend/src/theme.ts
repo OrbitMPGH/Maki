@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Card, type CollapseProps, type ComboboxProps, type CSSVariablesResolver, type DrawerProps, type MantineColorScheme, type MantineColorsTuple, type MantineThemeOverride, type MantineTransition, type ModalProps, Notification, Pagination, Paper, PasswordInput, type PopoverProps, type ProgressProps, Rating, type SegmentedControlProps, type SpoilerProps, Table, type VariantColorsResolver, createTheme, defaultVariantColorsResolver } from '@mantine/core'
+import { Anchor, Badge, Button, Card, type CollapseProps, type ComboboxProps, type CSSVariablesResolver, type DrawerProps, type MantineColorScheme, type MantineColorsTuple, type MantineThemeOverride, type MantineTransition, type ModalProps, Notification, Pagination, Paper, PasswordInput, type PopoverProps, Rating, type SegmentedControlProps, type SpoilerProps, Table, type VariantColorsResolver, createTheme, defaultVariantColorsResolver } from '@mantine/core'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { reduceMotion } from './lib/a11yPrefs'
@@ -480,15 +480,6 @@ const themeBase: MantineThemeOverride = {
     Badge: Badge.extend({
       defaultProps: { radius: 'sm', fw: 600 },
     }),
-    // Blue is "happening now"; reading progress passes the accent explicitly.
-    Progress: {
-      defaultProps: (): Partial<ProgressProps> => ({
-        color: 'var(--info)',
-        size: 'sm',
-        radius: 'xl',
-        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
-      }),
-    },
     Rating: Rating.extend({
       defaultProps: { color: 'var(--rating)' },
     }),

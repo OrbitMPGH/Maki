@@ -65,7 +65,7 @@ export const ReadingBar: Story = {
       readingStatus: 'OnHold',
       progressTotal: 48,
       progressHave: 24,
-      progressRead: 24,
+      progressRead: 12,
     },
   },
   beforeEach: () => {
@@ -78,13 +78,11 @@ export const ReadingBar: Story = {
     await expect(disc).not.toHaveAttribute('data-read')
     const card = await canvas.findByRole('link')
     const bar = card.querySelector('.cover-bar-hit')
-    const downloads = bar?.querySelector<HTMLElement>('.cover-bar-fill')
-    const reading = bar?.querySelector<HTMLElement>('.cover-bar-read')
-    await expect(bar).toHaveAttribute('data-tip', '24 of 48 downloaded, 24 read')
-    await expect(downloads?.style.width).toBe('50%')
-    await expect(reading?.style.width).toBe('50%')
-    await expect(downloads?.getBoundingClientRect().top).toBe(reading!.getBoundingClientRect().top)
-    await expect(downloads?.getBoundingClientRect().bottom).toBe(reading!.getBoundingClientRect().bottom)
+    const reading = bar?.querySelector<HTMLElement>('.progress-bar-fill')
+    await expect(bar).toHaveAttribute('data-tip', '24 of 48 downloaded, 12 read')
+    // Read first, then the rest of what is on disk: together they end at 24 of 48.
+    await expect(reading?.style.width).toBe('25%')
+    await expect(bar?.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('25%')
   },
 }
 
@@ -101,9 +99,21 @@ export const ReadingBarLeavesOutSwitchedOff: Story = {
     const card = await canvas.findByRole('link')
     await waitFor(() => {
       const bar = card.querySelector('.cover-bar')
-      expect(bar).toHaveAttribute('data-finished')
-      expect(bar?.querySelector<HTMLElement>('.cover-bar-read')?.style.width).toBe('100%')
+      // Read to the end it stays your accent; green is for what is on disk.
+      expect(bar).toHaveAttribute('data-kind', 'read')
+      expect(bar?.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('100%')
     })
+  },
+}
+
+/** Half on disk, the other half wanted: green, then amber. Without monitoring nothing is waited for. */
+export const WantedChaptersMissing: Story = {
+  args: { series: { ...lanterns, monitored: true, wantedChapterCount: 48, progressTotal: 48, progressHave: 24 } },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'disk')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('50%')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('50%')
   },
 }
 

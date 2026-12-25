@@ -68,7 +68,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
             {row.label}
           </span>
           <span className="taste-length-track" aria-hidden>
-            <b style={{ width: `${Math.max(2, (row.value / scale) * 100)}%` }} />
+            <b style={{ width: `${(row.value / scale) * 100}%` }} />
           </span>
           <span className="taste-length-value tnum">
             {plural(Math.round(row.value), { one: '# chapter', other: '# chapters' })}

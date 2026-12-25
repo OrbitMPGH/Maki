@@ -13,7 +13,6 @@ import {
   FileButton,
   Group,
   Modal,
-  Progress,
   Skeleton,
   Stack,
   Switch,
@@ -72,6 +71,7 @@ import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListState } from '../../components/ui/ListState'
 import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
@@ -652,13 +652,12 @@ export function ImageCacheSection() {
       />
 
       {(running || pct !== null) && (
-        <Progress
-          mt="sm"
-          value={pct ?? 100}
-          animated={running}
-          striped={running}
-          color={status?.lastError ? 'var(--danger)' : undefined}
-          aria-label={t`Cache progress`}
+        <ProgressBar
+          kind={running ? 'working' : 'share'}
+          value={pct}
+          tone={status?.lastError ? 'danger' : undefined}
+          label={t`Cache progress`}
+          style={{ marginTop: 'var(--mantine-spacing-sm)' }}
         />
       )}
 

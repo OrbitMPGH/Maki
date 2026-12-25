@@ -53,6 +53,11 @@
   --ok-on: #071a10;
   --warn: #d6a327;
   --warn-on: #1f1600;
+  /* The bars on cover art: the scrim stays dark in the light theme, where --ok, --warn and
+     two accents are inks. */
+  --brand-on-art: var(--brand);
+  --ok-on-art: var(--ok);
+  --warn-on-art: var(--warn);
   --info: #4c8dff;
   --info-on: #06142b;
   --danger: #f2554c;
@@ -317,6 +322,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 }
 :root[data-theme='light'][data-accent='blush'] {
   --brand: #c4476e;
+  --brand-on-art: #ee7fa4;
   --brand-hover: #b8436a;
   --brand-on: #ffffff;
   --brand-fg: #a43d5f;
@@ -375,6 +381,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 }
 :root[data-theme='light'][data-accent='teal'] {
   --brand: #0b766d;
+  --brand-on-art: #17ab9d;
   --brand-hover: #0a5e58;
   --brand-on: #ffffff;
   --brand-fg: #0a5e58;
@@ -549,6 +556,8 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
   --border-control: color-mix(in srgb, var(--ink-4) 75%, transparent);
   --brand-fg: #424fda;
   --brand-fg-on-art: #b8c1ff;
+  --ok-on-art: #3fb950;
+  --warn-on-art: #d6a327;
   --ok: #1f6d30;
   --ok-on: #ffffff;
   --warn: #7f5a00;
@@ -1737,16 +1746,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-user-xp {
   flex: 1;
-  height: 3px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.nav-user-xp > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
 }
 .nav-user-chevron {
   flex-shrink: 0;
@@ -1999,14 +1998,74 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   animation: none;
 }
 
-/* Default Mantine Progress curve and smooth indeterminate sweep (Health scans, Import stages). */
-.mantine-Progress-section {
-  transition-timing-function: var(--ease);
+/* The one progress bar (components/ui/ProgressBar.tsx). Its colour says what it measures, on every
+   page. A place may set the height, the track (--bar-track) and the space around it, never the fill. */
+.progress-bar {
+  --bar-fill: var(--bar-read, var(--brand));
+  /* On disk and unread, after what is read. The one value to change for another colour there. */
+  --bar-rest: color-mix(in srgb, var(--bar-read, var(--brand)) 42%, transparent);
+  display: flex;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bar-track, color-mix(in srgb, var(--ink-3) 30%, transparent));
 }
-.mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+.progress-bar[data-kind='disk'] {
+  --bar-fill: var(--bar-disk, var(--ok));
+  --bar-rest: var(--bar-waiting, var(--warn));
+}
+.progress-bar[data-kind='waiting'],
+.progress-bar[data-tone='warn'] {
+  --bar-fill: var(--bar-waiting, var(--warn));
+}
+.progress-bar[data-kind='working']:not([data-tone]) {
+  --bar-fill: var(--info);
+}
+.progress-bar[data-kind='share']:not([data-tone]) {
+  --bar-fill: var(--neutral);
+}
+.progress-bar[data-tone='danger'] {
+  --bar-fill: var(--danger);
+}
+.progress-bar[data-tone='anime'] {
+  --bar-fill: var(--anime);
+}
+.progress-bar-fill,
+.progress-bar-rest {
+  flex: none;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--bar-fill);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
+}
+.progress-bar-rest {
+  background-color: var(--bar-rest);
+}
+.progress-bar[data-moving] > .progress-bar-fill {
+  background-image: linear-gradient(
+    45deg,
+    rgb(255 255 255 / 0.15) 25%,
+    transparent 25% 50%,
+    rgb(255 255 255 / 0.15) 50% 75%,
+    transparent 75%
+  );
+  background-size: 20px 20px;
+  animation: progress-stripes var(--dur-loop) linear infinite;
+}
+@keyframes progress-stripes {
+  to {
+    background-position: 40px 0;
+  }
+}
+.progress-bar[data-indeterminate] > .progress-bar-fill {
   width: 38% !important;
   transition: none;
   animation: progress-indeterminate var(--dur-loop) var(--ease-loop) infinite;
+}
+[dir='rtl'] .progress-bar[data-indeterminate] > .progress-bar-fill {
+  animation-name: progress-indeterminate-rtl;
 }
 @keyframes progress-indeterminate {
   0% {
@@ -2014,6 +2073,14 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   }
   100% {
     transform: translateX(300%);
+  }
+}
+@keyframes progress-indeterminate-rtl {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-300%);
   }
 }
 
@@ -2863,11 +2930,11 @@ img[data-fade] {
 }
 /* Under the count row, so the title and count read as one block. */
 .cover-bar {
-  position: relative;
+  --bar-track: var(--on-art-chip);
+  --bar-read: var(--brand-on-art);
+  --bar-disk: var(--ok-on-art);
+  --bar-waiting: var(--warn-on-art);
   height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--on-art-chip);
-  overflow: hidden;
 }
 /* Holds the bar's spacing, and its padding is a taller hover target for the tooltip than the 4px
    bar. It starts 3px under the count row so it never takes the hover from the count or "N new". */
@@ -2875,7 +2942,7 @@ img[data-fade] {
   padding-block: 4px;
   margin: 3px 0 -2px;
 }
-.cover-bar[data-empty] {
+.cover-bar-hit[data-empty] {
   visibility: hidden;
 }
 /* "47 of 106" on the left, the "N new" pill on the right. */
@@ -2961,7 +3028,7 @@ img[data-fade] {
   font-weight: var(--fw-bold);
   text-shadow: none;
 }
-/* A chapter chip: top-left on Continue, Resume and Recently added cards. */
+/* A chapter chip, top-left on a card. The accent is your next chapter (Continue, Resume, From the anime). */
 .cover-chapter {
   display: flex;
   align-items: center;
@@ -2982,6 +3049,12 @@ img[data-fade] {
   margin-bottom: 0;
   box-shadow: var(--shadow-chip);
 }
+/* Recently added: the newest chapter on the server, whoever reads it. White, with a rim for pale covers. */
+.cover-corner-left > .cover-chapter[data-newest] {
+  background: var(--on-art-ink);
+  color: var(--on-art-plate);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-art-plate) 30%, transparent), var(--shadow-chip);
+}
 /* Clears the card menu or add cue in the other corner, and lets a long label ellipsize. */
 .cover-corners:has(> .cover-corner-left > .cover-chapter) {
   right: 40px;
@@ -2999,35 +3072,6 @@ img[data-fade] {
 .cover-chapter > span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.cover-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.cover-bar-fill[data-complete] {
-  background: var(--ok);
-}
-/* Reading on the bar (the "Series cards" setting set to Bar, with reading tracked): faint accent is
-   downloaded and unread, solid accent is read, and the whole bar turns green once every chapter is
-   read. Otherwise the bar stays downloads: accent, then green when all are on disk. */
-.cover-bar-read {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.cover-bar[data-reading] .cover-bar-fill {
-  background: color-mix(in srgb, var(--brand) 42%, transparent);
-}
-.cover-bar[data-finished] .cover-bar-read {
-  background: var(--ok);
 }
 .cover-count {
   font-size: var(--type-micro);
@@ -3462,23 +3506,10 @@ img[data-fade] {
   color: var(--ink-hi);
   font-size: var(--type-meta);
 }
-.reading-weeks-bar {
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
-}
-.reading-weeks-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.reading-weeks-bar > span[data-done] {
-  background: var(--ok);
+.reading-weeks-done {
+  margin-inline-start: 5px;
+  vertical-align: -0.15em;
+  color: var(--ok);
 }
 /* The narrow hero column on a laptop with the sidebar open: the streak goes under the heading, and
    the figures take a row each, since "26h 42m" ran into its neighbour three abreast. */
@@ -3839,7 +3870,6 @@ img[data-fade] {
   );
 }
 .next-up-item {
-  --tile-accent: var(--brand);
   display: flex;
   flex: none;
   align-items: center;
@@ -3930,20 +3960,7 @@ img[data-fade] {
   margin-top: 2px;
 }
 .next-up-bar {
-  overflow: hidden;
   flex: 1 1 auto;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 24%, transparent);
-}
-.next-up-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--tile-accent);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
 }
 .next-up-unread {
   margin-left: auto;
@@ -3989,22 +4006,13 @@ img[data-fade] {
    card and a library card line up, but its own class: this measures pages within one chapter,
    not chapters within a series, and conflating the two would be a lie at a glance. */
 .home-resume-bar {
+  --bar-track: var(--on-art-chip);
+  --bar-read: var(--brand-on-art);
   height: 4px;
   margin: 7px 0 2px;
-  border-radius: var(--radius-pill);
-  background: var(--on-art-chip);
-  overflow: hidden;
 }
 .home-resume-bar[data-empty] {
   visibility: hidden;
-}
-.home-resume-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
 }
 /* Recently added's jump-to-reader button, top-right. A sibling of the card link inside a
    .reading-card wrapper, which owns the hover lift. */
@@ -6452,24 +6460,6 @@ button.tag-chip.site-chip:hover {
 }
 .hero-bar {
   grid-column: 1 / -1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
-}
-.hero-bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--ink-hi) 55%, transparent);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.hero-bar-fill[data-read] {
-  background: var(--brand);
-}
-.hero-bar-fill[data-complete] {
-  background: var(--ok);
 }
 .hero-bar-done {
   display: inline-flex;
@@ -10252,17 +10242,9 @@ button.upscale-device:focus-visible {
   color: var(--reader-ink-3);
 }
 .reader-end-meter-track {
+  --bar-track: var(--reader-border);
   flex: 1;
   max-width: 220px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--reader-border);
-  overflow: hidden;
-}
-.reader-end-meter-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
 }
 .reader-end-timeleft {
   font-size: var(--type-micro);
@@ -10546,7 +10528,7 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   animation: busy-fade var(--dur-loop) var(--ease-loop) infinite !important;
 }
 :root[data-reduce-motion] .status-dot[data-live]::before {
@@ -10555,7 +10537,7 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
 :root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   opacity: 0.6;
 }
 :root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
@@ -10563,7 +10545,7 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
-:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+:root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   width: 100% !important;
   transform: none;
 }
@@ -10703,10 +10685,6 @@ button.upscale-device:focus-visible {
 }
 .row-bar {
   flex: 1 1 4rem;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  overflow: hidden;
 }
 /* --- Library table view ------------------------------------------------- */
 /* Rows are grids sharing one template (`--library-table-cols`, set by LibraryTable), so the
@@ -15611,6 +15589,8 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b5442f;
 }
 :root[data-theme='light'][data-cvd='redgreen'] {
+  --ok-on-art: #62cfd4;
+  --warn-on-art: #fada19;
   --ok: #1a5b8a;
   --warn: #7e5e0e;
   --danger: #822b2a;
@@ -15670,6 +15650,8 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b8235e;
 }
 :root[data-theme='light'][data-cvd='blueyellow'] {
+  --ok-on-art: #3fd68a;
+  --warn-on-art: #f9d58c;
   --ok: #115629;
   --warn: #785f28;
   --danger: #a3141c;
@@ -15844,23 +15826,17 @@ button.import-plan-folder-head:hover {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
-  .cover-bar,
-  .mantine-Progress-root {
+  .progress-bar {
     border: 1px solid CanvasText;
   }
-  .cover-bar-fill,
-  .cover-bar-read,
-  .mantine-Progress-section {
+  .progress-bar-fill,
+  .progress-bar-rest {
     forced-color-adjust: none;
     background: Highlight;
-    color: HighlightText;
   }
-  /* With reading on the bar, read is Highlight and downloaded but unread is grey. */
-  .cover-bar[data-reading] .cover-bar-fill {
+  /* The second stretch, still to come or still to read, is grey. */
+  .progress-bar-rest {
     background: GrayText;
-  }
-  .cover-bar[data-finished] .cover-bar-read {
-    background: Highlight;
   }
 }
 

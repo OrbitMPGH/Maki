@@ -159,12 +159,12 @@
   grid-row: 1;
   height: 14px;
   border-radius: var(--radius-pill);
-  background: var(--brand);
+  background: var(--info);
   min-width: 10px;
 }
 .upcoming-bar[data-level='medium'] {
-  background: color-mix(in srgb, var(--brand) 45%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 70%, transparent);
+  background: color-mix(in srgb, var(--info) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 70%, transparent);
 }
 .upcoming-bar[data-open-start] {
   border-start-start-radius: 0;
@@ -181,9 +181,13 @@
   height: 14px;
   transform: rotate(45deg);
   border-radius: 3px;
-  background: var(--info);
+  background: var(--mantine-color-white);
   box-shadow: 0 0 0 2px var(--surface);
   z-index: 1;
+}
+/* White on a light page is nothing, so there it is drawn as an outline. */
+[data-theme='light'] .upcoming-announced {
+  box-shadow: inset 0 0 0 2px var(--ink-2), 0 0 0 2px var(--surface);
 }
 .upcoming-bar:focus-visible,
 .upcoming-announced:focus-visible {
@@ -209,7 +213,7 @@
   flex: none;
   font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
-  color: var(--brand-fg);
+  color: var(--info);
 }
 .upcoming-confidence[data-level='medium'] {
   color: var(--ink-3);

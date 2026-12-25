@@ -10,6 +10,7 @@ import { relativeTime } from '../ui/time'
 import { Thumb } from '../ui/Thumb'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { serverChapterLabel } from '../../format'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /**
  * Next up as a list of rows in a card beside the Continue hero: thumb, title, chapter and recency,
@@ -73,11 +74,12 @@ export function NextUpList({ items }: { items: HomeReadingItem[] }) {
 }
 
 const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
+  const { t } = useLingui()
   const hasProgress = item.pageCount > 0
-  const resumePct = hasProgress ? Math.min(100, (item.page / item.pageCount) * 100) : 0
   const started = item.page > 0
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
-  const { seriesTitle, unreadChapters } = item
+  const { seriesTitle, unreadChapters, pageCount } = item
+  const pageNumber = item.page + 1
   const chapterLabel = serverChapterLabel(item.chapterLabel)
   return (
     <div className="next-up-item">
@@ -98,9 +100,14 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
           </span>
           <span className="next-up-progress">
             {hasProgress && (
-              <span className="next-up-bar" aria-hidden>
-                <span style={{ width: `${resumePct}%` }} />
-              </span>
+              <ProgressBar
+                kind="read"
+                value={started ? pageNumber : 0}
+                max={pageCount}
+                size={3}
+                label={t`Page ${pageNumber} of ${pageCount}`}
+                className="next-up-bar"
+              />
             )}
             {unreadChapters > 0 && (
               <span className="next-up-unread">{plural(unreadChapters, { one: '# unread', other: '# unread' })}</span>

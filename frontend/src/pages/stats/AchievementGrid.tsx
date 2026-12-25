@@ -1,4 +1,4 @@
-import { Badge, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
+import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { IconBook, IconBooks, IconLock } from '../../lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
 import { Panel } from '../../components/ui/Panel'
@@ -8,6 +8,7 @@ import type { Achievement } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { formatNumber, formatReadingTime } from '../../format'
 import { Tooltip } from '../../components/ui/Tooltip'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 const TIER_SOFT_COLORS = [
   'var(--tier-1-soft)',
@@ -88,7 +89,6 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   const { t } = useLingui()
   const earned = achievement.tier > 0
   const next = achievement.nextThreshold
-  const progress = achievementFraction(achievement)
   const nextValue = next === null ? '' : formatValue(achievement, next)
 
   return (
@@ -134,11 +134,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
 
         {achievement.graded && (
           <>
-            <Progress
-              value={progress * 100}
-              color={earned ? tierColor(achievement.tier) : 'var(--neutral)'}
-              aria-label={achievement.name}
-            />
+            <ProgressBar kind="read" value={next === null ? 1 : achievement.value} max={next ?? 1} />
             <Group justify="space-between" gap="xs">
               <Text size="xs" c="var(--ink-3)">
                 {formatValue(achievement, achievement.value)}

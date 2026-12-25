@@ -1,4 +1,4 @@
-import { Button, Group, Loader, Progress, Text } from '@mantine/core'
+import { Button, Group, Loader, Text } from '@mantine/core'
 import { IconArrowsMerge, IconCheck, IconRuler } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -6,6 +6,7 @@ import type { FoldCheckSnapshot, ScoutSourceProgress, SourceOrderDto } from '../
 import { StatusDot } from './ui/StatusDot'
 import { Callout } from './ui/Callout'
 import { Tooltip } from './ui/Tooltip'
+import { ProgressBar } from './ui/ProgressBar'
 
 /** Why a source could not be sampled, in words. */
 function useProblemText() {
@@ -79,7 +80,7 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
         <Trans>Merging split chapters…</Trans>
       </Text>
       {/* Indeterminate: the text above and below says what is happening, so the bar stays out of the tree. */}
-      <Progress value={100} mt={6} mb={4} animated aria-hidden />
+      <ProgressBar kind="working" value={null} style={{ marginBlock: '6px 4px' }} />
       <Text size="xs" c="var(--ink-3)">
         {parts.join(' · ')}
       </Text>
@@ -89,7 +90,6 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
 
 /** Shown above the source table while a measurement runs. */
 export function MeasureProgress({ order }: { order: SourceOrderDto }) {
-  const { t } = useLingui()
   const scout = order.scout!
   const sources = scout.sources.filter((s) => s.state !== 'skipped').length
   const chapters = scout.chapters.join(', ')
@@ -103,7 +103,7 @@ export function MeasureProgress({ order }: { order: SourceOrderDto }) {
           other: `Measuring # sources on chapters ${chapters}`,
         })}
       </Text>
-      <Progress value={probes > 0 ? (done / probes) * 100 : 0} mt={6} mb={4} animated aria-label={t`Measuring progress`} />
+      <ProgressBar kind="working" value={done} max={probes} style={{ marginBlock: '6px 4px' }} />
       <Text size="xs" c="var(--ink-3)">
         <Trans>
           {done} of {probes} chapter samples.

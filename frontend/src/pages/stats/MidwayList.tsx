@@ -3,6 +3,7 @@ import type { MidwaySeriesDto } from '../../api/stats'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { formatNumber, formatReadingTime } from '../../format'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 /** The right-hand small line: how much is left, and how long it would take at your own pace. */
 function MidwayHint({ left, etaSeconds }: { left: number; etaSeconds: number | null }) {
@@ -30,7 +31,6 @@ export function MidwayList({ items, emptyText }: { items: MidwaySeriesDto[]; emp
     <ul className="stats-rows">
       {items.map((item) => {
         const total = Math.max(item.read, item.held)
-        const pct = total > 0 ? (item.read / total) * 100 : 0
         return (
           <li className="stats-row stats-row-midway" key={item.seriesId}>
             <SeriesThumb url={item.coverUrl} alt={item.title} seriesId={item.seriesId} />
@@ -38,9 +38,7 @@ export function MidwayList({ items, emptyText }: { items: MidwaySeriesDto[]; emp
               <div className="stats-row-title">
                 <SeriesLink id={item.seriesId} title={item.title} />
               </div>
-              <div className="stats-row-meter">
-                <span style={{ width: `${pct}%` }} />
-              </div>
+              <ProgressBar kind="read" value={item.read} max={total} size={4} className="stats-row-meter" />
             </div>
             <div className="stats-row-value">
               {formatNumber(item.read)} / {formatNumber(total)}

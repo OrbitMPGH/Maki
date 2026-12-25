@@ -29,6 +29,7 @@ import {
 } from './libraryColumns'
 import { type ColumnSpec, useColumnWidths } from '../../lib/useColumnWidths'
 import { Thumb } from '../ui/Thumb'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const TITLE_MIN = 240
 const CHECK_TRACK = '36px'
@@ -216,12 +217,10 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       }
       case 'chapters': {
-        const { total, have, pct, complete } = progress
+        const { total, have, waiting } = progress
         return (
           <span className="library-table-progress">
-            <span className="row-bar">
-              <span className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%`, display: 'block' }} />
-            </span>
+            <ProgressBar kind="disk" value={have} max={total} rest={waiting} size={4} className="row-bar" />
             <span className="tnum">{total > 0 ? `${have}/${total}` : have}</span>
           </span>
         )

@@ -15,6 +15,7 @@ import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
 import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
+import { ProgressBar } from './ProgressBar'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -74,7 +75,7 @@ export const CoverCard = memo(function CoverCard({
   const StatusGlyph = seriesStatusGlyph(series.status)
   // Shared with the list row (`SeriesRow`) so the two views can never report different numbers
   // for the same series.
-  const { total, nothingWanted, have, readable, pct, complete, readPct, unread, read } = seriesProgressVisual(
+  const { total, nothingWanted, have, readable, pct, waiting, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
@@ -136,20 +137,12 @@ export const CoverCard = memo(function CoverCard({
   // With no total the bar would only ever read 0%; it keeps its space so the grid holds still.
   // The wrapper is a taller hover target for the tooltip than the 4px bar.
   const bar = (
-    <div className="cover-bar-hit" data-tip={barTip}>
-      <div
-        className="cover-bar"
-        data-empty={total === 0 || undefined}
-        data-reading={readsOnBar || undefined}
-        data-finished={readOfTotal >= 100 || undefined}
-      >
-        <div
-          className="cover-bar-fill"
-          data-complete={complete || undefined}
-          style={{ width: `${pct}%` }}
-        />
-        {readOfTotal > 0 && <div className="cover-bar-read" style={{ width: `${readOfTotal}%` }} />}
-      </div>
+    <div className="cover-bar-hit" data-empty={total === 0 || undefined} data-tip={barTip}>
+      {readsOnBar ? (
+        <ProgressBar kind="read" value={readOfTotal} rest={Math.max(0, pct - readOfTotal)} className="cover-bar" />
+      ) : (
+        <ProgressBar kind="disk" value={have} max={total} rest={waiting} className="cover-bar" />
+      )}
     </div>
   )
 

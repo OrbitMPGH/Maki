@@ -869,7 +869,7 @@ body.reader-open {
   width: 100%;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: var(--brand);
+  background: var(--info);
   transition: width var(--dur-slow) var(--ease);
 }
 .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
@@ -915,7 +915,7 @@ body.reader-open {
 .reader-enhance-line-fill {
   height: 100%;
   width: 100%;
-  background: var(--brand);
+  background: var(--info);
   transition: width var(--dur-slow) var(--ease);
 }
 .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
@@ -1068,6 +1068,7 @@ body.reader-open {
   color: var(--reader-ink);
 }
 .reader-series-meter {
+  --bar-track: var(--reader-border-strong);
   flex: none;
   width: 64px;
 }

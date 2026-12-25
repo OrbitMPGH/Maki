@@ -1,4 +1,4 @@
-import { Button, Progress, Skeleton, Text } from '@mantine/core'
+import { Button, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { useLogout } from '../api/auth'
@@ -14,6 +14,7 @@ import { formatBytes, formatPercent, formatReadingTime } from '../format'
 import { useLabel } from '../i18n-context'
 import { Thumb } from '../components/ui/Thumb'
 import MetadataDumpProgress, { MetadataDumpStatus, dumpPercent, dumpPhaseLabel } from '../components/MetadataDumpProgress'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 /**
  * Stands in front of the SPA while the local MangaBaka database is missing: search, adding series,
@@ -118,12 +119,7 @@ function GateProgress({
           </Text>
         )}
       </div>
-      <Progress
-        value={percent ?? 100}
-        animated={percent === null}
-        size="md"
-        aria-label={phaseLabel}
-      />
+      <ProgressBar kind="working" value={percent} size={8} label={percent === null ? phaseLabel : undefined} />
       {downloading && (
         <div style={{ marginTop: 12 }}>
           <FigureStrip
