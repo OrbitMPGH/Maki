@@ -34,7 +34,7 @@ var embedder = new TextEmbedder(options, new EmbeddingModelStore(new Factory(), 
 var store = new EmbeddingStore(options);
 var cache = new VectorIndexCache(options, dump, new Quiet<VectorIndexCache>());
 var catalogue = new CatalogueIndexCache(dump, new Quiet<CatalogueIndexCache>());
-var profiles = new SearchProfileCache(new SearchProfileOptions(Path.Combine(configDir, "search-profiles.db"), cacheDir), options, new Quiet<SearchProfileCache>());
+var profiles = new SearchProfileCache(new SearchProfileOptions(Path.Combine(configDir, args.Contains("--no-profiles") ? "no-profiles.db" : "search-profiles.db"), cacheDir), options, new Quiet<SearchProfileCache>());
 var tuning = new SearchTuning();
 var smart = new SemanticSearcher(options, dump, store, cache, embedder, new MangaBakaLocalStore(dump, new Quiet<MangaBakaLocalStore>(), catalogue, tuning.Catalogue), tuning, catalogue, new Quiet<SemanticSearcher>(), profiles);
 var rerank = new RerankerOptions(Path.Combine(configDir, "models")) { RerankDepth = int.Parse(Arg("--depth") ?? "40") };
@@ -54,7 +54,7 @@ var searcher = new DescriptiveSearcher(options, store, cache, embedder, smart, p
     options, dump, store, cache, new RecoGraphCache(new RecoGraphOptions(Path.Combine(configDir, "reco-edges.db"), cacheDir), new Quiet<RecoGraphCache>()), RecoGraphTuning.Default,
     new CoReadCache(new CoReadOptions(Path.Combine(configDir, "coread-edges.db"), cacheDir), new Quiet<CoReadCache>()), CoReadTuning.Default, new Quiet<SemanticRecommender>()), !args.Contains("--no-votes")));
 
-if (!await embedder.EnsureReadyAsync() || !await reranker.EnsureReadyAsync() || await cache.GetAsync() is null || await profiles.GetAsync() is null)
+if (!await embedder.EnsureReadyAsync() || !await reranker.EnsureReadyAsync() || await cache.GetAsync() is null || (!args.Contains("--no-profiles") && await profiles.GetAsync() is null))
 {
     Console.WriteLine("error: a model or index failed to load.");
     return 1;

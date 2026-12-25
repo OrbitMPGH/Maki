@@ -225,8 +225,8 @@ public class DiscoverService(
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
     ILogger<DiscoverService> logger,
-    DescriptiveSearcher? descriptiveSearcher = null,
-    BrowseRailFile? savedRails = null)
+    BrowseRailFile? savedRails = null,
+    DescriptiveSearcher? descriptiveSearcher = null)
 {
     public const int RailSize = 40;
 

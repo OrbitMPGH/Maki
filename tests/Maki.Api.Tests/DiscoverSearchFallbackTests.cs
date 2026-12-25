@@ -101,7 +101,7 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
             new VectorIndexCache(embedding, options, NullLogger<VectorIndexCache>.Instance),
             new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance),
             NullLogger<DiscoverService>.Instance,
-            describer);
+            descriptiveSearcher: describer);
     }
 
     [Theory]
