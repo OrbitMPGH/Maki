@@ -87,8 +87,9 @@ Two settings decide how a source is picked for each download.
 - The **Download order** menu on a series overrides that default for one series. Its options are
   the default, **Manual priority** and **Best quality first**.
 
-The Sources table on a series page lists sources in the order downloads try them. In manual order, drag
-a row or use its arrows to move it. In quality order, your manual order only breaks ties between
+The Sources table on a series page lists sources in the series' default order. In manual order, drag
+a row or use its arrows to move it. For a single chapter, a source that is paused or cooling down after
+failures is tried last. In quality order, your manual order only breaks ties between
 sources of equal quality.
 
 Quality comes from sampling. **Measure** on the series page takes a few pages from three chapters on

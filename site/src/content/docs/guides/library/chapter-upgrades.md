@@ -106,7 +106,7 @@ a **Default profile** under **Upgrade scan** on the Downloads tab.
   the daily scan waits. A manual scan ignores it.
 - **Read chapters**: **Skipped** leaves out chapters that everyone reading the series has finished. It
   covers the daily scan and the volume release search.
-- **Scan incognito series**: off skips series set to No scrobble or Full incognito.
+- **Incognito series**: **Skipped** leaves out series set to No scrobble or Full incognito.
 
 Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for **Trash retention (days)**
 (default 14), then housekeeping deletes them. See

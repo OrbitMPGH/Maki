@@ -718,9 +718,9 @@ export const WATERMARKS = [
 ]
 
 // The log viewer: a quiet morning on a home server.
-function logLines() {
+function logLines(version) {
   const lines = [
-    [330, 'INF', 'Startup', 'Maki 0.39.0 started on port 8990 (Docker, linux-x64)'],
+    [330, 'INF', 'Startup', `Maki ${version} started on port 8990 (Docker, linux-x64)`],
     [329.5, 'INF', 'Database', 'Migrations are up to date'],
     [329, 'INF', 'MetadataDump', 'Catalogue snapshot is current (refreshed 2 days ago)'],
     [328, 'INF', 'CatalogueIndexCache', 'Loaded the catalogue indexes from their snapshot in 0.30s'],
@@ -753,7 +753,7 @@ export const LOGS = [
   {
     match: /^\/api\/v1\/logs\/live/,
     respond: (d) => {
-      const all = logLines()
+      const all = logLines(shownVersion(d))
       const after = Number(d.url.searchParams.get('after') ?? 0)
       const entries = after > 0 ? [] : all
       return { entries, latestId: all.length, total: entries.length, components: [...new Set(all.map((e) => e.component))].sort(), runId: 'docshots', truncated: false }

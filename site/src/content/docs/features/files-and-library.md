@@ -109,7 +109,8 @@ title filter tolerates typos, and shows the closest titles when nothing matches 
 
 ![Library in select mode with a bar showing the selected count, Select all, and Search missing, Monitoring, Tags, Refresh, More, Archive, Remove and Done actions above the cover grid](../../../assets/ui/library/select.webp)
 
-Per-series incognito mode keeps a title out of Stats and trackers without hiding it from the library.
+Per-series incognito has two levels: **No scrobble** keeps a title out of trackers, and **Full** keeps it
+out of trackers and Stats. Neither hides it from the library.
 
 Every series also has your own **reading status**: Plan to read, Reading, Completed, On hold or
 Dropped. A new series starts as Plan to read, and reading it anywhere Maki can see moves it to

@@ -9,14 +9,14 @@ In `/config/logs` (`./maki-config/logs` on the host in the compose example), or 
 
 ### How do I get more detail in the logs?
 
-Go to **Settings → System → Logs** and set **Log level** to **Debug**. Changes on that card apply right away, except **Access log**, which needs a restart.
+Go to **Settings → System → Logs** and set **Log level** to **Debug**. Changes on that card apply right away, except for the access log, which needs a restart.
 
 If Maki does not start, set the same values in `config.json` in the config folder instead. They are read at startup.
 
 | Setting | Key in `config.json` | Default |
 |---|---|---|
 | **Log level** | `LogLevel` | `Information` |
-| **Request logging** | `HttpRequestLogging` | `Minimal` (failures and slow requests) |
+| **Request logging** | `HttpRequestLogging` | `Minimal` (changes, failures and slow requests). Also `Off` (failures and slow requests) and `Full` (every request) |
 | **Slow request (ms)** | `SlowRequestMs` | `1000` |
 | **Size per file (MB)** | `LogFileSizeMb` | `20` |
 | **Files to keep** | `RetainedLogFiles` | `7` |

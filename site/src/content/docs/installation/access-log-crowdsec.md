@@ -32,7 +32,8 @@ You can also set it in `config.json` in the config folder (`/config` in Docker,
 Lines go to `logs/access-YYYYMMDD.log` in the same `logs` folder as the normal log. In Docker that
 is `/config/logs`. A new file starts each day and when a file reaches `LogFileSizeMb` (20 by
 default). `RetainedLogFiles` (7 by default) sets how many files are kept. Both are on the same card,
-as **Size per file (MB)** and **Files to keep**.
+as **Size per file (MB)** and **Files to keep**. The access log picks up a change to them after a
+restart.
 
 Every request is written, including the app's own JavaScript and images, so one page load writes
 several lines. The access log ignores `HttpRequestLogging`, and it does not add lines to the normal

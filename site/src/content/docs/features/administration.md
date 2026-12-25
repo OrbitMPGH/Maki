@@ -27,7 +27,8 @@ and download one file or all of them as a zip.
 ![Log viewer with level, component and search controls above the log lines, one error open to show its details](../../../assets/ui/settings/log-viewer.webp)
 
 The same card sets the log level, which requests are logged, what counts as a slow request, and how
-large and how many log files to keep. These apply without a restart. Only **Access log** needs one.
+large and how many log files to keep. These apply without a restart, except to the
+access log: turning it on or off, and its file limits, need one.
 
 ## Backup & restore
 
