@@ -274,7 +274,7 @@
   /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
   color: #e9ecef;
   font-size: var(--type-badge);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;

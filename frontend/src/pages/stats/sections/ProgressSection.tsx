@@ -220,7 +220,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               <PanelTitle icon={IconCircleArrowUp}>
                 <Trans>Level {currentLevel}</Trans>
               </PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Text size="sm" c="var(--ink-3)" className="panel-title-note">
                 <Trans>
                   {intoLevel} / {levelSpan} XP to level {nextLevel}
                 </Trans>

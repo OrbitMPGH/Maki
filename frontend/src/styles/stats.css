@@ -931,7 +931,7 @@
   top: 1px;
   height: 10px;
   border-radius: var(--radius-2xs);
-  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-lean-bar.pos {
   left: 50%;

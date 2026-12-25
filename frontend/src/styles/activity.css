@@ -200,7 +200,7 @@
   height: 14px;
   transform: rotate(45deg);
   border-radius: var(--radius-2xs);
-  background: var(--info);
+  background: var(--mantine-color-white);
   box-shadow: 0 0 0 2px var(--surface);
   z-index: 1;
 }

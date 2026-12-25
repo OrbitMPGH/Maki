@@ -113,7 +113,7 @@ function ReachList({
       <PanelTitle>
         <Trans>More than you'd expect</Trans>
       </PanelTitle>
-      <Text size="sm" c="var(--ink-3)">
+      <Text size="sm" c="var(--ink-3)" className="panel-title-note">
         <Trans>How many times more of what you read carries each one than your shelf or the catalogue would predict.</Trans>
       </Text>
       <div className="taste-reach-key">

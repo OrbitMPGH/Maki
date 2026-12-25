@@ -13,6 +13,7 @@
  * - Every MODAL_SIZE.xwide <Modal> / <Modal.Root> must pass fullScreen (not literally false).
  * - No raw font size or corner: both come from the scales at the top of theme.css (--type-*,
  *   --radius-*) or Mantine's (theme.ts). SCALE_EXCEPTIONS lists the few that stay, each with its reason.
+ * - Three text weights, 400, 600 and 700. 800 (--fw-heavy) only on titles in the display face.
  * - No document.getAnimations({ subtree: true }) (scans the whole document and stalls transitions).
  *
  * Usage: node scripts/frontend/check-design-drift.mjs [src-dir]
@@ -221,6 +222,7 @@ const SCALE_EXCEPTIONS = [
   ['theme.css', ".auth-frame[data-art='shapes'] .auth-brand-mark", 'the app icon keeps its shape at any size'],
   ['styles/home.css', '.continue-hero-title', FITS_TITLE],
   ['styles/home.css', '.continue-hero[data-empty] .continue-hero-title', FITS_TITLE],
+  ['styles/taste.css', '.taste-headline', 'the owner kept it larger than a page title'],
   ['styles/reader.css', '.reader-card-title', 'the card grows with the screen, counted in --rc'],
   ['components/MetadataSiteIcon.tsx', 'fontSize', 'letters of a drawn icon, in viewBox units'],
   ['sourceIcons.ts', 'fontSize', 'initials that stand in for a favicon, a share of the tile'],
@@ -287,6 +289,32 @@ function checkCssScales(rel, clean) {
   }
 }
 
+const WEIGHT_HINT = 'Text is 400, names and buttons 600, titles 700 (--fw-regular, --fw-semibold, --fw-bold).'
+/** Heavy titles whose display face is set in another rule: [file, selector]. */
+const HEAVY_TITLES = [
+  ['theme.css', '.series-hero-title, .page-header .mantine-Title-root'],
+  ['styles/discover-weekly.css', '.weekly-title'],
+  ['styles/home.css', '.continue-hero-title'],
+]
+const isTextWeight = (value) => /^(?:400|600|700|normal|bold|inherit)$/.test(value)
+
+function checkCssWeights(rel, clean) {
+  for (const m of clean.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
+    const selector = m[1].trim().replace(/\s+/g, ' ')
+    if (selector === '@font-face') continue
+    for (const d of m[2].matchAll(/(?<![\w-])font-weight\s*:\s*([^;]+)/g)) {
+      const value = d[1].replace(/!important/, '').trim()
+      const at = `frontend/src/${rel}:${lineOfOffset(clean, m.index + m[1].length + 1 + d.index)}`
+      if (value === 'var(--fw-heavy)') {
+        if (/var\(--font-display\)/.test(m[2]) || HEAVY_TITLES.some(([file, key]) => file === rel && key === selector)) continue
+        failures.push(`${at}: --fw-heavy is for large titles in the display face. ${WEIGHT_HINT}`)
+      } else if (/^\d/.test(value) && !isTextWeight(value)) {
+        failures.push(`${at}: raw weight ${value}. ${WEIGHT_HINT}`)
+      }
+    }
+  }
+}
+
 const TS_SCALE_PROP = /^(?:fz|fontSize|radius|border(?:Top|Bottom|Start|End)?(?:Left|Right|Start|End)?Radius)$/
 
 /** The raw length an expression can end up as, or null. `a ? 4 : x` answers 4; a plain variable passes. */
@@ -341,6 +369,7 @@ for (const { full, rel } of files) {
       )
     }
     checkCssScales(rel, clean)
+    checkCssWeights(rel, clean)
     continue
   }
 
@@ -374,9 +403,27 @@ for (const { full, rel } of files) {
     )
   }
 
+  const checkWeight = (node, name, value) => {
+    if (rel === 'theme.ts' || !value || (name !== 'fw' && name !== 'fontWeight')) return
+    const weigh = (n) => {
+      if ((ts.isNumericLiteral(n) || ts.isStringLiteral(n)) && /^\d/.test(n.text) && !isTextWeight(n.text)) {
+        failures.push(`frontend/src/${rel}:${lineOfNode(sf, n)}: raw weight ${name} ${n.text}. ${WEIGHT_HINT}`)
+      }
+      if (ts.isConditionalExpression(n)) [n.whenTrue, n.whenFalse].forEach(weigh)
+      else if (ts.isJsxExpression(n) && n.expression) weigh(n.expression)
+    }
+    weigh(value)
+  }
+
   const visit = (node) => {
-    if (ts.isPropertyAssignment(node)) checkScale(node, propNameText(node.name), node.initializer)
-    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) checkScale(node, node.name.text, node.initializer)
+    if (ts.isPropertyAssignment(node)) {
+      checkScale(node, propNameText(node.name), node.initializer)
+      checkWeight(node, propNameText(node.name), node.initializer)
+    }
+    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+      checkScale(node, node.name.text, node.initializer)
+      checkWeight(node, node.name.text, node.initializer)
+    }
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&

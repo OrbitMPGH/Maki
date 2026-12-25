@@ -869,7 +869,7 @@ body.reader-open {
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--info);
-  transition: width var(--dur-slow) var(--ease);
+  transition: width var(--dur-slow) var(--ease-move);
 }
 .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
 .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill {
@@ -915,7 +915,7 @@ body.reader-open {
   height: 100%;
   width: 100%;
   background: var(--info);
-  transition: width var(--dur-slow) var(--ease);
+  transition: width var(--dur-slow) var(--ease-move);
 }
 .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
 .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {

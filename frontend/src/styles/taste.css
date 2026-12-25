@@ -83,7 +83,7 @@ a:focus-visible > .taste-cover {
   flex-direction: column;
   margin: 6px 0 0;
   font-family: var(--font-display);
-  font-size: var(--type-route);
+  font-size: clamp(2rem, 4.2vw, 3.4rem);
   font-weight: var(--fw-heavy);
   line-height: 1.04;
   letter-spacing: -0.02em;

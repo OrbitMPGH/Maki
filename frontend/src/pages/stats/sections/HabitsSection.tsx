@@ -209,7 +209,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         {backlog.unreadChapters > 0 && (
           <Panel p="md">
             <PanelTitle icon={IconBooks}>{t`Backlog`}</PanelTitle>
-            <p className="stats-panel-sub">
+            <p className="panel-title-note stats-panel-sub">
               {backlogDuration ? (
                 <Trans>
                   <Plural value={unread} one="# chapter" other="# chapters" /> you own but

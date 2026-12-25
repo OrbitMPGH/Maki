@@ -635,7 +635,7 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>Ask for this</Trans>
           </PanelTitle>
-          <Text size="xs" c="var(--ink-4)" style={{ lineHeight: 1.55 }}>
+          <Text size="xs" c="var(--ink-4)" className="panel-title-note" style={{ lineHeight: 1.55 }}>
             <Trans>
               You can't add series yourself. An admin decides where it lands and what gets
               downloaded.

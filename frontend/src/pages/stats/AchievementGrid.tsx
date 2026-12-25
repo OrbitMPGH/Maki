@@ -180,7 +180,7 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
           {/* Said plainly, because these count what is on disk and the library is shared: on a
               multi-user instance everybody sees the same numbers here, and presenting them beside
               the reading badges without saying so would read as a claim about the viewer. */}
-          <Text size="sm" c="var(--ink-3)">
+          <Text size="sm" c="var(--ink-3)" className="panel-title-note">
             {singleUser ? (
               <Trans>Earned by the library itself, not by your reading.</Trans>
             ) : (

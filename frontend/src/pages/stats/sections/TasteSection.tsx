@@ -227,7 +227,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
       <div className="stats-grid-main stats-grid-start">
         <Panel p="md">
           <PanelTitle icon={IconCompass}><Trans>Lean</Trans></PanelTitle>
-          <p className="stats-panel-sub">
+          <p className="panel-title-note stats-panel-sub">
             <Trans>Share of chapters read minus share of the library.</Trans>
           </p>
           {!taste ? (
@@ -254,7 +254,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         <Panel p="md">
           <PanelTitle icon={IconUsers}><Trans>You vs the crowd</Trans></PanelTitle>
           {ratings && (
-            <p className="stats-panel-sub">
+            <p className="panel-title-note stats-panel-sub">
               {meanGapKind === 'same' ? (
                 <Trans>You rate the same as the crowd</Trans>
               ) : (

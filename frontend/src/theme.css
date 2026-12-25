@@ -53,11 +53,11 @@
   --ok-on: #071a10;
   --warn: #d6a327;
   --warn-on: #1f1600;
-  /* The bars on cover art: the scrim stays dark in the light theme, where --ok, --warn and
-     two accents are inks. */
+  /* Progress bars. In the light theme --ok, --warn and two accents are inks: amber drawn as a bar
+     turns brown there, and on a cover's dark scrim all of them are too dark. */
+  --ok-bar: var(--ok);
+  --warn-bar: var(--warn);
   --brand-on-art: var(--brand);
-  --ok-on-art: var(--ok);
-  --warn-on-art: var(--warn);
   --info: #4c8dff;
   --info-on: #06142b;
   --danger: #f2554c;
@@ -102,6 +102,7 @@
   --neutral-soft: color-mix(in srgb, var(--neutral) 15%, transparent);
 
   --content-wide: 100rem;
+  --content-narrow: 72rem;
   --content-prose: 42rem;
   --section-space: 44px;
   --control-height-xs: 1.875rem;
@@ -555,8 +556,8 @@
   --border-control: color-mix(in srgb, var(--ink-4) 75%, transparent);
   --brand-fg: #424fda;
   --brand-fg-on-art: #b8c1ff;
-  --ok-on-art: #3fb950;
-  --warn-on-art: #d6a327;
+  --ok-bar: #3fb950;
+  --warn-bar: #d6a327;
   --ok: #1f6d30;
   --ok-on: #ffffff;
   --warn: #7f5a00;
@@ -1258,8 +1259,8 @@ html[data-page-settling] :is(.discover-rail, .series-row) {
   transition-property: padding;
 }
 /* The rest of the centred column's gutters are the frame's own margins, so they move along. */
-.mantine-AppShell-root[data-nav-moving] .surface-frame--wide {
-  transition: margin-inline var(--dur-medium) var(--ease);
+.mantine-AppShell-root[data-nav-moving] :is(.surface-frame--wide, .surface-frame--narrow) {
+  transition: margin-inline var(--dur-medium) var(--ease-move);
 }
 /* The installed iOS app scrolls <main> rather than the document (lib/pageScroll.ts), so nothing
    ever scrolls up behind the status bar. Sticky bars inside stick to <main>'s top edge, which is
@@ -2023,12 +2024,13 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   background: var(--bar-track, color-mix(in srgb, var(--ink-3) 30%, transparent));
 }
 .progress-bar[data-kind='disk'] {
-  --bar-fill: var(--bar-disk, var(--ok));
-  --bar-rest: var(--bar-waiting, var(--warn));
+  --bar-fill: var(--ok-bar);
+  /* Paler than --warn-bar, so a series with nothing on disk does not look like a finished one. */
+  --bar-rest: color-mix(in srgb, var(--warn-bar) 45%, transparent);
 }
 .progress-bar[data-kind='waiting'],
 .progress-bar[data-tone='warn'] {
-  --bar-fill: var(--bar-waiting, var(--warn));
+  --bar-fill: var(--warn-bar);
 }
 .progress-bar[data-kind='working']:not([data-tone]) {
   --bar-fill: var(--info);
@@ -2049,8 +2051,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   border-radius: var(--radius-pill);
   background-color: var(--bar-fill);
   transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
+    width var(--dur-slow) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move);
 }
 .progress-bar-rest {
   background-color: var(--bar-rest);
@@ -2942,8 +2944,6 @@ img[data-fade] {
 .cover-bar {
   --bar-track: var(--on-art-chip);
   --bar-read: var(--brand-on-art);
-  --bar-disk: var(--ok-on-art);
-  --bar-waiting: var(--warn-on-art);
   height: 4px;
 }
 /* Holds the bar's spacing, and its padding is a taller hover target for the tooltip than the 4px
@@ -4848,7 +4848,7 @@ img[data-fade] {
 .rating-verdict-word {
   font-family: var(--font-display);
   font-size: var(--type-section-title);
-  font-weight: 800;
+  font-weight: var(--fw-heavy);
   line-height: 1.05;
   color: var(--brand-fg);
 }
@@ -8523,6 +8523,10 @@ button.tag-chip.site-chip:hover {
 .mantine-Stack-root > :is(.panel-title, .panel-title-row) {
   margin-bottom: calc(var(--mantine-spacing-sm) - var(--stack-gap));
 }
+/* The exception: one line that explains the title belongs to it, so it sits 4px under it. */
+:root .panel-title-note {
+  margin-top: calc(4px - var(--mantine-spacing-sm));
+}
 
 /* --- Empty states ---------------------------------------------------------- */
 .empty-state-title {
@@ -10283,7 +10287,7 @@ button.upscale-device:focus-visible {
 .reader-end-next-label {
   font-family: var(--font-display);
   font-size: var(--type-section-title);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
   color: var(--reader-ink);
 }
@@ -11286,9 +11290,10 @@ button.upscale-device:focus-visible {
   animation: source-row-leaving-reduced 1ms linear forwards 1;
 }
 
-/* Two widths. `full` fills the page gutters, for the pages people browse. `wide` sits on the series
+/* Three widths. `full` fills the page gutters, for the pages people browse. `wide` sits on the series
    page's centred column (--column-gutter-*), so its edges stay put from one page to the next. The
-   margins are what that column needs beyond the gutters the page already has. */
+   margins are what that column needs beyond the gutters the page already has. `narrow` is centred in
+   that column, for pages of settings: a name and its switch stay close enough to read as one row. */
 .surface-frame {
   box-sizing: border-box;
   width: 100%;
@@ -11299,6 +11304,14 @@ button.upscale-device:focus-visible {
   max-width: var(--content-wide);
   margin-inline: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px))
     calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
+}
+.surface-frame--narrow,
+.offline-banner:has(~ .surface-frame--narrow) {
+  --start: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px));
+  --end: calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
+  --spare: max(0px, (100% - var(--start) - var(--end) - var(--content-narrow)) / 2);
+  width: auto;
+  margin-inline: calc(var(--start) + var(--spare)) calc(var(--end) + var(--spare));
 }
 .surface-frame--editorial {
   --section-space: 48px;
@@ -12117,23 +12130,6 @@ button.import-plan-folder-head:hover {
 
 .settings-content {
   width: 100%;
-  /* The panels grew with the page; fields and help text keep the measure they had. Rows with
-     something at their end still run to the panel's edge. */
-  --settings-measure: 53.875rem;
-}
-.settings-content
-  :is(
-    .settings-row-body > *,
-    .settings-rows-block > *,
-    .settings-field-grid,
-    .settings-field-row,
-    .ground-tiles,
-    .mantine-SimpleGrid-root,
-    .mantine-InputWrapper-root,
-    .mantine-Switch-labelWrapper,
-    p
-  ) {
-  max-width: min(100%, var(--settings-measure));
 }
 .settings-section-head {
   display: flex;
@@ -15637,8 +15633,8 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b5442f;
 }
 :root[data-theme='light'][data-cvd='redgreen'] {
-  --ok-on-art: #62cfd4;
-  --warn-on-art: #fada19;
+  --ok-bar: #62cfd4;
+  --warn-bar: #fada19;
   --ok: #1a5b8a;
   --warn: #7e5e0e;
   --danger: #822b2a;
@@ -15698,8 +15694,8 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b8235e;
 }
 :root[data-theme='light'][data-cvd='blueyellow'] {
-  --ok-on-art: #3fd68a;
-  --warn-on-art: #f9d58c;
+  --ok-bar: #3fd68a;
+  --warn-bar: #f9d58c;
   --ok: #115629;
   --warn: #785f28;
   --danger: #a3141c;
@@ -16160,7 +16156,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-subhead);
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
