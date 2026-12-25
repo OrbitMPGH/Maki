@@ -76,6 +76,22 @@ public class PageShareTests : IDisposable
     }
 
     [Fact]
+    public async Task ATableThatNoLongerLoads_IsDownloadedAgain()
+    {
+        Publish(Build());
+        var cache = Cache();
+        var installer = Installer(cache);
+        Assert.True((await installer.InstallAsync(ct: CancellationToken.None)).Installed);
+        await File.WriteAllTextAsync(cache.DatabasePath, "damaged");
+        Assert.Null(await cache.GetAsync());
+
+        var repaired = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(repaired.Installed, repaired.Reason);
+        Assert.NotNull(await cache.GetAsync());
+    }
+
+    [Fact]
     public async Task TheFeelTable_IsPolledOnItsOwnTag_AndRecordedApart()
     {
         // Installs that predate feel vectors poll page-share-latest and run the text engine, so the

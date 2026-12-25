@@ -420,7 +420,7 @@ public sealed partial class DirectReleaseTests : IDisposable
 
         using var db = _world.Db.NewContext();
         var controller = new UpgradesController(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db,
-            new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+            new TestLocalizer(), NullLogger<UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         var result = await controller.GrabProposal(db.TorrentProposals.Single().Id, Torrents(db), new TestCurrentUser(5), CancellationToken.None);
 
         Assert.Equal(ReleaseRefusedException.DirectChanged, Code(result));
@@ -748,6 +748,78 @@ public sealed partial class DirectReleaseTests : IDisposable
         await ProcessAsync(item.Id);
 
         Assert.Equal((QueueStatus.AwaitingImport, "error.download.directContentsDiffer"), (Row(item.Id).Status, Row(item.Id).ErrorKey));
+    }
+
+    /// <summary>Volumes in one archive are built one after another, which a dropped request can interrupt.</summary>
+    [Fact]
+    public async Task A_pack_whose_import_is_cut_off_leaves_nothing_behind()
+    {
+        Chapters(6, withFiles: false);
+        var pack = Path.Combine(_world.Root, "Kaguya v01-02.zip");
+        using (var zip = ZipFile.Open(pack, ZipArchiveMode.Create))
+        {
+            void Add(string name, int entries)
+            {
+                using var inner = new MemoryStream();
+                using (var volume = new ZipArchive(inner, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    for (var i = 0; i < entries; i++)
+                    {
+                        using var page = volume.CreateEntry($"p{i:0000}.png").Open();
+                        page.Write(TestQuality.Png(40, 60));
+                    }
+                }
+
+                using var stream = zip.CreateEntry(name).Open();
+                stream.Write(inner.ToArray());
+            }
+
+            Add("Kaguya v01.cbz", 2);
+            // Long enough to build that the token is cancelled during it.
+            Add("Kaguya v02.cbz", 4000);
+        }
+
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        async Task<TorrentImportOutcome> ImportAsync(CancellationToken ct)
+        {
+            using var db = _world.Db.NewContext();
+            var row = db.DownloadQueue.Include(q => q.Series!).ThenInclude(s => s.RootFolder).Single(q => q.Id == item.Id);
+            return await Importer(db).ImportAsync(row, row.Series!, pack, TorrentImportMode.SkipExisting, ct);
+        }
+
+        using var cut = new CancellationTokenSource();
+        var first = Path.Combine(_world.Library, "Kaguya", "Kaguya v01.cbz");
+        var watching = Task.Factory.StartNew(() =>
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(first), TimeSpan.FromSeconds(30)));
+            cut.Cancel();
+        }, TaskCreationOptions.LongRunning);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Run(() => ImportAsync(cut.Token)));
+        await watching;
+        Assert.Empty(InSeriesFolder());
+
+        var outcome = await ImportAsync(CancellationToken.None);
+
+        Assert.True(outcome.Applied, outcome.ErrorKey);
+        Assert.Equal(2, InSeriesFolder().Length);
+        Assert.DoesNotContain(InSeriesFolder(), f => f.Contains("(2)"));
+    }
+
+    [Fact]
+    public async Task A_volume_gets_its_library_name_while_a_chapter_of_the_series_downloads()
+    {
+        Chapters(6, withFiles: false);
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        Edit(db => db.DownloadQueue.Add(new DownloadQueueItem
+        {
+            SeriesId = _world.SeriesId, ChapterId = db.Chapters.Single(c => c.Number == 5).Id, SourceMappingId = _world.AggMappingId,
+            SourceChapterId = "a5", Status = QueueStatus.Downloading
+        }));
+
+        await ProcessAsync(item.Id);
+
+        Assert.Equal(QueueStatus.Completed, Row(item.Id).Status);
+        Assert.Equal(["Kaguya Vol.1.cbz"], InSeriesFolder());
     }
 
     [Theory]

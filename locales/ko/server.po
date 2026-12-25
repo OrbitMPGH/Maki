@@ -1772,7 +1772,7 @@ msgstr "실패한 항목만 재시도할 수 있습니다"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "파일로 가져오는 것은 토렌트 다운로드뿐입니다"
+msgstr "파일로 가져오는 것은 릴리스 전체 다운로드뿐입니다"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -7021,7 +7021,7 @@ msgstr "함께 완독한 작품 표 설치"
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
 msgid "health.job.pageShare"
-msgstr "페이지 공유 표 설치"
+msgstr "페이지 비중 표 설치"
 
 #. English: Install the recommendation ranker
 #: src/Maki.Api/Services/JobLabels.cs
@@ -8040,50 +8040,50 @@ msgstr "공개된 함께 완독 표가 잘린 것으로 보여 무시합니다."
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.current"
-msgstr "로컬 페이지 공유 표가 이미 최신입니다."
+msgstr "로컬 페이지 비중 표가 이미 최신입니다."
 
 #. English: The page-share penalty is turned off.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.disabled"
-msgstr "페이지 공유 패널티가 꺼져 있습니다."
+msgstr "페이지 비중 패널티가 꺼져 있습니다."
 
 #. English: The published page-share table is an evaluation build.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.evaluationBuild"
-msgstr "공개된 페이지 공유 표는 평가용 빌드입니다."
+msgstr "공개된 페이지 비중 표는 평가용 빌드입니다."
 
 #. {rows} is the raw install count.
 #. English: Installed {rows, plural, one {# page-share row} other {# page-share rows}}
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.installed"
-msgstr "{rows, plural, other {페이지 공유 행 #개를 설치함}}"
+msgstr "{rows, plural, other {페이지 비중 행 #개를 설치함}}"
 
 #. English: The page-share table manifest is malformed.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestMalformed"
-msgstr "페이지 공유 표 매니페스트 형식이 잘못되었습니다."
+msgstr "페이지 비중 표 매니페스트 형식이 잘못되었습니다."
 
 #. English: Could not read the page-share table manifest.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestUnavailable"
-msgstr "페이지 공유 표 매니페스트를 읽을 수 없습니다."
+msgstr "페이지 비중 표 매니페스트를 읽을 수 없습니다."
 
 #. English: The published page-share table uses a newer schema than this build reads.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.schemaNewer"
-msgstr "공개된 페이지 공유 표는 이 빌드가 읽을 수 있는 것보다 새로운 스키마를 사용합니다."
+msgstr "공개된 페이지 비중 표는 이 빌드가 읽을 수 있는 것보다 새로운 스키마를 사용합니다."
 
 #. English: The published page-share table looks truncated; ignoring it.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.truncated"
-msgstr "공개된 페이지 공유 표가 잘린 것으로 보여 무시합니다."
+msgstr "공개된 페이지 비중 표가 잘린 것으로 보여 무시합니다."
 
 #. English: The local recommendation ranker is already current.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
@@ -8102,7 +8102,7 @@ msgstr "추천 순위 모델이 꺼져 있습니다."
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
 #, fuzzy
 msgid "install.ranker.installed"
-msgstr "추천 순위 모델을 설치했습니다 ({rows, plural, other {페이지 공유 행 #개}})"
+msgstr "추천 순위 모델을 설치했습니다 ({rows, plural, other {페이지 비중 행 #개}})"
 
 #. English: The recommendation ranker manifest is malformed.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs

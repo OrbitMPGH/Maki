@@ -533,11 +533,11 @@ public class ChapterFileMeasureServiceTests : IDisposable
                         NullLogger<ChapterFileMeasureService>.Instance, buildGate: gate)
                     {
                         DelayBetweenFiles = TimeSpan.Zero,
-                        UpscaleCheckBudget = TimeSpan.FromMilliseconds(500)
+                        UpscaleCheckBudget = TimeSpan.FromSeconds(2)
                     }.RunAsync(CancellationToken.None);
                 }
             });
-            await Task.Delay(TimeSpan.FromMilliseconds(550));
+            await Task.Delay(TimeSpan.FromMilliseconds(2050));
             Assert.Null(Load(first).UpscaleCheckedAtUtc);
         }
 

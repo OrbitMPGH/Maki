@@ -265,6 +265,103 @@ public class CbzLinkRescanTests : IDisposable
         Assert.Equal(3, check.Chapters.Count(c => c.SeriesId == seriesId && c.ChapterFileId != null));
     }
 
+    private void Edit(int seriesId, Action<Maki.Data.MakiDbContext, Series> edit)
+    {
+        using var db = _db.NewContext();
+        edit(db, db.Series.Single(s => s.Id == seriesId));
+        db.SaveChanges();
+    }
+
+    private static void Finished(Series series, int volumes, int chapters) =>
+        (series.Status, series.TotalVolumes, series.TotalChapters) = (SeriesStatus.Completed, volumes, chapters);
+
+    private List<decimal> Backed(int seriesId)
+    {
+        using var db = _db.NewContext();
+        return [.. db.Chapters.Where(c => c.SeriesId == seriesId && c.ChapterFileId != null && c.Number != null).AsEnumerable().Select(c => c.Number!.Value).Order()];
+    }
+
+    [Fact]
+    public async Task Part_of_a_volume_is_not_taken_for_the_whole_volume_in_a_finished_series()
+    {
+        var seriesId = SeedSeries([.. Enumerable.Range(1, 10).Select(n => ((decimal)n, "en"))]);
+        Edit(seriesId, (_, series) => Finished(series, volumes: 2, chapters: 10));
+        foreach (var name in new[] { "Berserk c001-003 (v01).cbz", "Berserk c006-010 (v02).cbz" })
+        {
+            WriteVolume(name);
+            Register(seriesId, name);
+        }
+
+        await RescanAsync(seriesId);
+
+        Assert.Equal([1, 2, 3, 6, 7, 8, 9, 10], Backed(seriesId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_removed_chapter_stays_removed_when_a_finished_series_is_filled_by_estimate(bool volumes)
+    {
+        var seriesId = SeedSeries([.. Enumerable.Range(1, 10).Select(n => ((decimal)n, "en"))]);
+        Edit(seriesId, (db, series) =>
+        {
+            Finished(series, volumes: 2, chapters: 10);
+            foreach (var chapter in db.Chapters.Where(c => c.SeriesId == seriesId))
+            {
+                chapter.Volume = volumes ? chapter.Number <= 5 ? 1 : 2 : null;
+                chapter.FileRemovedAt = chapter.Number == 4 ? DateTime.UtcNow : null;
+            }
+        });
+        foreach (var name in new[] { "Berserk v01.cbz", "Berserk v02.cbz" })
+        {
+            WriteVolume(name);
+            Register(seriesId, name);
+        }
+
+        await RescanAsync(seriesId);
+
+        Assert.Equal([1, 2, 3, 5, 6, 7, 8, 9, 10], Backed(seriesId));
+    }
+
+    [Fact]
+    public async Task A_range_file_linked_before_ranges_were_read_gets_the_rest_of_its_chapters()
+    {
+        var seriesId = SeedSeries((1, "en"));
+        WriteVolume("Berserk c001-005.cbz", 1, 2, 3, 4, 5);
+        var file = Register(seriesId, "Berserk c001-005.cbz");
+        Edit(seriesId, (db, _) => db.Chapters.Single(c => c.SeriesId == seriesId).ChapterFileId = file);
+
+        await RescanAsync(seriesId);
+
+        Assert.Equal([1, 2, 3, 4, 5], Backed(seriesId));
+    }
+
+    [Fact]
+    public async Task Parts_made_into_one_chapter_do_not_come_back_from_a_file()
+    {
+        var seriesId = SeedSeries((1, "en"), (2, "en"));
+        WriteVolume("Berserk c002.1.cbz");
+        WriteVolume("Berserk c003.1.cbz");
+        Register(seriesId, "Berserk c002.1.cbz");
+        Register(seriesId, "Berserk c003.1.cbz");
+        Edit(seriesId, (db, series) =>
+        {
+            var mapping = new SourceMapping { SeriesId = series.Id, SourceName = "agg", SourceSeriesId = "a" };
+            db.SourceMappings.Add(mapping);
+            db.SaveChanges();
+            db.ChapterFolds.Add(new ChapterFold
+            {
+                SeriesId = series.Id, SourceMappingId = mapping.Id, Floor = 2, FoldedAt = DateTime.UtcNow,
+                PartsJson = ChapterFoldPart.Format([new("p1", 2.1m, "2.1", 10), new("p2", 2.2m, "2.2", 10)])
+            });
+        });
+
+        await RescanAsync(seriesId);
+
+        using var db = _db.NewContext();
+        Assert.Equal([1m, 2m, 3.1m], db.Chapters.Where(c => c.SeriesId == seriesId).AsEnumerable().Select(c => c.Number!.Value).Order());
+    }
+
     [Fact]
     public void Plan_builds_one_row_per_number_language_and_volume_across_files()
     {

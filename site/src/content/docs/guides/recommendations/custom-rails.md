@@ -59,7 +59,7 @@ Sort options:
 Use **Edit layout** on Home or Discover to move a rail or switch it off, and **Done** to save the
 layout. Rail edits themselves save straight away.
 
-![Discover in Editing layout mode, listing Spotlight, Based on your recent activity, Side interests, a custom Sports picks rail, Trending now and the other rails with drag handles, Add a rail, Cancel and Done](../../../../assets/ui/discover/edit-layout.webp)
+![Discover in Editing layout mode, listing Discover Weekly, Based on your recent activity and New from creators you follow with drag handles, and Add a rail, Cancel and Done](../../../../assets/ui/discover/edit-layout.webp)
 
 Catalogue rails have a **Show more** button that opens the rail with its filters so you can narrow it
 further.

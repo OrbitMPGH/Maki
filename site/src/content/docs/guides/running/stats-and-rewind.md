@@ -50,13 +50,15 @@ Choose **Automation → Incognito** from the series' actions menu:
 
 - **Off** records everything.
 - **No scrobble** skips tracker pushes only. The series still counts in your stats.
-- **Full** also leaves the series out of Stats, and so out of Rewind.
+- **Full** also leaves the series out of Stats, Rewind and your reading history. Maki still saves your
+  progress and reading time.
 
 ![The Automation menu on a series with Monitor, Notify and Incognito controls, Incognito set to Off with No scrobble and Full beside it](../../../../assets/ui/series/automation.webp)
 
 The reader's settings panel has a separate **Incognito** toggle for the current session.
 
 :::caution
-Reading recorded while a series is on **Full** never reaches your history, even after you switch the
-series back.
+**Full** hides reading, it does not discard it. When you switch the series to **Off** or **No
+scrobble**, what you read while it was on **Full** appears in Stats, Rewind and your history. After you
+switch to **Off**, connected trackers can catch up too.
 :::

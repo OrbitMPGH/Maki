@@ -628,7 +628,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     /// <summary>
     /// The stored list of every tracker this reader opted in.
     /// <para>
-    /// Maki writes to the same lists. An entry for a library title Maki has synced would come back dated
+    /// Maki writes to the same lists. An entry for a library title Maki has written to would come back dated
     /// the day Maki sent it, so marking an old series read would make it look like today's reading. Such
     /// an entry only counts when its day is before the series was added here, which Maki cannot have sent.
     /// </para>
@@ -658,14 +658,14 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         }
 
         var synced = (await db.SeriesScrobbleStates.AsNoTracking()
-                .Where(x => x.UserId == userId)
+                .Where(x => x.UserId == userId && x.Pushed)
                 .Join(db.Series.Where(s => s.MangaBakaId != null), x => x.SeriesId, s => s.Id,
                     (x, s) => new { x.Service, Id = (long)s.MangaBakaId!.Value })
                 .ToListAsync(ct))
             .Select(x => (x.Service, x.Id)).ToHashSet();
         var syncedRemote = (await db.ScrobbleMappings.AsNoTracking()
                 .Where(x => x.UserId == userId && x.RemoteId != "")
-                .Join(db.ScrobbleSyncStates.Where(x => x.UserId == userId),
+                .Join(db.ScrobbleSyncStates.Where(x => x.UserId == userId && x.Pushed),
                     x => new { x.KavitaSeriesId, x.Service }, x => new { x.KavitaSeriesId, x.Service },
                     (x, _) => new { x.Service, x.RemoteId })
                 .ToListAsync(ct))
@@ -741,12 +741,12 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             else if ((likedHere || !datedOnly || title.LastReadOn is not null) &&
                      TrackerListPolicy.Merge(null, title) is { } signal)
             {
-                var weight = tuning.OffShelfSeedScale * (title.Score is >= 5 and var score
+                var weight = tuning.OffShelfSeedScale * (title.Score is > RecommendationFeedbackPolicy.AvoidRatingCeiling and var score
                     ? score / 5.0
                     : TasteWeights.Weight(signal, today, tuning));
                 weights[id] = likedHere ? Math.Max(weights.GetValueOrDefault(id), weight) : weight;
                 signals[id] = signal;
-                if (likedHere || title.Score is >= 5)
+                if (likedHere || title.Score is > RecommendationFeedbackPolicy.AvoidRatingCeiling)
                 {
                     rated.Add(id);
                 }

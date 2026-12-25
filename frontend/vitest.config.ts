@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,6 +6,7 @@ import type { Plugin, PluginOption } from 'vite'
 import { defineConfig, mergeConfig } from 'vitest/config'
 import { BaseSequencer, type TestSpecification } from 'vitest/node'
 import { playwright } from '@vitest/browser-playwright'
+import { withLinguiBabelCache } from './vite/lingui-babel-cache.ts'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -51,90 +51,6 @@ const workerCount = Math.min(16, Math.max(4, Math.floor(os.cpus().length / 2)))
 
 const standaloneVitest = process.env.VITEST === 'true' && process.env.VITEST_STORYBOOK !== 'true'
 const fastJsxRuntime = path.resolve(dirname, '.storybook/fastJsxRuntime.ts')
-const babelCacheDir = path.resolve(dirname, 'node_modules/.cache/maki-lingui-babel')
-
-function wrapBabelPluginWithDiskCache(plugin: Plugin): Plugin {
-  const originalTransform = plugin.transform
-  if (!originalTransform) return plugin
-  const origHandler = typeof originalTransform === 'function' ? originalTransform : originalTransform.handler
-  if (!origHandler) return plugin
-
-  let cacheDirReady = false
-  let linguiStamp = 'v1'
-  try {
-    const stat = fs.statSync(path.resolve(dirname, 'lingui.config.js'))
-    linguiStamp = `v1:${stat.mtimeMs}:${stat.size}`
-  } catch {
-    // Missing lingui config uses static version stamp.
-  }
-
-  const cachedHandler: typeof origHandler = async function (this, code, id, opts) {
-    if (!code.includes('@lingui/core/macro') && !code.includes('@lingui/react/macro')) {
-      return undefined
-    }
-    const moduleType = opts?.moduleType ?? 'js'
-    const key = createHash('sha1')
-      .update(linguiStamp)
-      .update('\0')
-      // Lingui drops the message text in production, which is how the stories run and the unit tests don't.
-      .update(process.env.NODE_ENV ?? '')
-      .update('\0')
-      .update(moduleType)
-      .update('\0')
-      .update(id)
-      .update('\0')
-      .update(code)
-      .digest('hex')
-    const cacheFile = path.join(babelCacheDir, `${key}.json`)
-
-    try {
-      const hit = fs.readFileSync(cacheFile, 'utf8')
-      const parsed = JSON.parse(hit) as { code: string; map: unknown } | null
-      return parsed === null ? undefined : (parsed as Awaited<ReturnType<typeof origHandler>>)
-    } catch {
-      // Cache miss; run Babel transform below.
-    }
-
-    const result = await origHandler.call(this, code, id, opts)
-    try {
-      if (!cacheDirReady) {
-        fs.mkdirSync(babelCacheDir, { recursive: true })
-        cacheDirReady = true
-      }
-      const payload =
-        result && typeof result === 'object' && 'code' in result
-          ? JSON.stringify({ code: result.code, map: result.map ?? null })
-          : typeof result === 'string'
-            ? JSON.stringify({ code: result, map: null })
-            : 'null'
-      const tmp = `${cacheFile}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
-      fs.writeFileSync(tmp, payload)
-      try {
-        fs.renameSync(tmp, cacheFile)
-      } catch {
-        try {
-          fs.unlinkSync(tmp)
-        } catch {
-          // Concurrent shard already wrote this cache entry.
-        }
-      }
-    } catch {
-      // Disk cache write is best-effort.
-    }
-    return result
-  }
-
-  return {
-    ...plugin,
-    transform:
-      typeof originalTransform === 'function'
-        ? cachedHandler
-        : {
-            ...originalTransform,
-            handler: cachedHandler,
-          },
-  }
-}
 
 async function cacheBabelPlugins(plugins: PluginOption[] | undefined): Promise<PluginOption[] | undefined> {
   if (!plugins) return plugins
@@ -146,12 +62,21 @@ async function cacheBabelPlugins(plugins: PluginOption[] | undefined): Promise<P
     } else if (Array.isArray(resolved)) {
       out.push(await cacheBabelPlugins(resolved))
     } else if (resolved.name === '@rolldown/plugin-babel') {
-      out.push(wrapBabelPluginWithDiskCache(resolved))
+      out.push(withLinguiBabelCache(resolved, dirname))
     } else {
       out.push(resolved)
     }
   }
   return out
+}
+
+// Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
+const launchOptions = {
+  args: [
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+  ],
 }
 
 const unitProject = {
@@ -164,7 +89,7 @@ const unitProject = {
     isolate: true,
     browser: {
       enabled: true,
-      provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
+      provider: playwright({ contextOptions: { reducedMotion: 'reduce' }, launchOptions }),
       headless: true,
       viewport: { width: 1280, height: 800 },
       instances: [{ browser: 'chromium' as const }],
@@ -182,7 +107,7 @@ export default defineConfig(async (env) => {
     const linguiBabel = await babel({ presets: [linguiTransformerBabelPreset()] })
     return {
       cacheDir: path.resolve(dirname, 'node_modules/.vite-unit'),
-      plugins: [wrapBabelPluginWithDiskCache(linguiBabel as unknown as Plugin)],
+      plugins: [withLinguiBabelCache(linguiBabel as unknown as Plugin, dirname)],
       resolve: {
         alias: {
           '@locales': path.resolve(dirname, '../locales'),
@@ -243,15 +168,6 @@ export default defineConfig(async (env) => {
           configDir: path.join(dirname, '.storybook'),
           storybookScript: 'npm run storybook -- --no-open',
         }),
-        {
-          name: 'maki-shard-cache-dir',
-          config(cfg: { cacheDir?: string }) {
-            const shard = process.env.MAKI_STORYBOOK_SHARD
-            if (shard && cfg.cacheDir) {
-              return { cacheDir: `${cfg.cacheDir}-s${shard}` }
-            }
-          },
-        },
       ],
       test: {
         name: 'storybook',
@@ -268,16 +184,9 @@ export default defineConfig(async (env) => {
         browser: {
           enabled: true,
           // Paired with TestMotion in .storybook/preview.tsx: Mantine skips its transitions.
-          // Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
           provider: playwright({
             contextOptions: { reducedMotion: 'reduce' },
-            launchOptions: {
-              args: [
-                '--disable-background-timer-throttling',
-                '--disable-backgrounding-occluded-windows',
-                '--disable-renderer-backgrounding',
-              ],
-            },
+            launchOptions,
           }),
           headless: true,
           // Vitest defaults to a 414px phone viewport, which would test every page's mobile

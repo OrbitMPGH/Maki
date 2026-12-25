@@ -4311,7 +4311,7 @@ msgstr "{stopKind, select, early {Wenn du abbrichst, bist du meistens noch früh
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Springt über # Kapitel} other {Springt über # Kapitel}}"
+msgstr "{strayLimit, plural, one {Sprünge von mehr als # Kapitel} other {Sprünge von mehr als # Kapiteln}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -15053,11 +15053,10 @@ msgstr "Pfeil vorwärts"
 msgid "Found"
 msgstr "Gefunden"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Gefunden durch die Hintergrundsuche nach neuen Quellen am {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Gefunden durch die Hintergrundsuche nach neuen Quellen am {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -22593,7 +22592,7 @@ msgstr "Nichts zu importieren"
 #: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Nothing to pick up right now"
-msgstr "Gerade gibt es nichts zu holen"
+msgstr "Gerade nichts zum Weiterlesen"
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -24403,11 +24402,10 @@ msgstr "Nach den Regeln für Stammordner ausgewählt"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Durch deine Regel zur Inhaltsbewertung in den Einstellungen ausgewählt."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Für dich ausgewählt am {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Für dich ausgewählt am {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

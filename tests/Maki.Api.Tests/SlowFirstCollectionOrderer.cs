@@ -5,63 +5,70 @@ using Xunit.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>
-/// Starts <see cref="OneRunPerProcessCollection"/> first so its serial chain finishes early, then
-/// schedules the longest-running classes in descending weight order interleaved with fast DB classes
+/// Starts the longest-running classes in descending weight order, interleaved with fast DB classes
 /// so native thread pools do not collide at t=0 and no slow class starts late in the tail.
 /// </summary>
 public sealed class SlowFirstCollectionOrderer : ITestCollectionOrderer
 {
-    // Ordered roughly slowest-first so the longest collections always launch in the opening wave.
+    // Slowest first, by each class's time when it runs alone.
     private static readonly string[] HeavyMarkers =
     [
-        "OnnxPageUpscaler",
+        "PageTextReaderLifecycle",
+        "PageTextReaderTests",
         "TileConformanceBundled",
-        "UpscaleProbe",
-        "PageConversionSwap",
-        "PageConversionTests",
-        "PageConversionHistory",
-        "ReaderCreditsBank",
-        "ReaderCreditsScan",
-        "WatermarkPagesScan",
         "TileConformanceGpu",
-        "TileConformanceSquare",
-        "TileConformanceTests",
-        "PageConversionPlan",
-        "PageConversionSplit",
-        "PageConversionPreview",
-        "PageTextReader",
-        "UpscaleWorker",
-        "UpscaleCheck",
-        "GpuWorker",
+        "UpscaleProbeChild",
+        "TileConformanceOpenVino",
+        "OpenVinoConformance",
         "GpuRuntime",
+        "UpscaleWorker",
+        "UpgradeScanService",
+        "GpuWorker",
+        "OpenVinoTests",
+        "DirectRelease",
+        "HealthFindingWorkflow",
+        "UpscaleCheck",
+        "AnimeSignalSync",
+        "OnnxPageUpscaler",
+        "TileConformance",
+        "ReaderCreditsScan",
+        "PageConversionTests",
+        "UpscaleCalibration",
+        "ReaderCreditsBank",
+        "ReaderArchiveCache",
+        "TorrentUpgradeService",
+        "PageTextReaderDecode",
+        "WebReleaseOrder",
+        "PageConversion",
+        "ReaderService",
+        "ReaderCreditsEndpoint",
+        "UpgradesController",
         "WatermarkPages",
-        "UpgradeScan",
-        "UpgradeVolume",
+        "ChapterDownloadProcessor",
+        "SourceProxyTester",
+        "ArchiveGuard",
+        "LibraryImportUndo",
+        "UpscaleEngines",
+        "ChapterFileMeasure",
+        "ChapterPartJoin",
+        "BehavioralTaste",
+        "UpgradeScanJob",
+        "DeferredCollect",
         "Backup",
         "RecycleBin",
         "AnimeResume",
-        "ArchiveGuard",
         "ChapterSync",
-        "ReaderService",
-        "UpscaleCalibration",
-        "UpscaleEngines",
-        "ChapterDownloadProcessorUpgrade",
     ];
 
     public IEnumerable<ITestCollection> OrderTestCollections(IEnumerable<ITestCollection> testCollections)
     {
         var all = testCollections.ToList();
-        var oneRun = new List<ITestCollection>();
         var heavy = new List<(int Rank, ITestCollection Collection)>();
         var normal = new List<ITestCollection>();
 
         foreach (var c in all)
         {
-            if (c.DisplayName.Contains(OneRunPerProcessCollection.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                oneRun.Add(c);
-            }
-            else if (HeavyRank(c.DisplayName) is var rank && rank >= 0)
+            if (HeavyRank(c.DisplayName) is var rank && rank >= 0)
             {
                 heavy.Add((rank, c));
             }
@@ -77,11 +84,6 @@ public sealed class SlowFirstCollectionOrderer : ITestCollectionOrderer
             return cmp != 0 ? cmp : string.CompareOrdinal(a.Collection.DisplayName, b.Collection.DisplayName);
         });
         normal.Sort((a, b) => string.CompareOrdinal(a.DisplayName, b.DisplayName));
-
-        foreach (var c in oneRun)
-        {
-            yield return c;
-        }
 
         // Launch the slowest heavy classes immediately (interleaved 1:1 with fast DB classes so the
         // first 32 worker slots hold the entire critical-path set without starving DB throughput).

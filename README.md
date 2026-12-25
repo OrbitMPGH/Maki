@@ -61,8 +61,8 @@ OPDS in Panels, Chunky, KOReader and Mihon, or in apps that speak Komga's API.
 ## Why Maki
 
 - **Recommendations from your own library.** Local embeddings over the
-  [MangaBaka](https://mangabaka.org) catalog suggest what to read next, with rails for blind
-  spots, Readers like you and Your Taste. It all runs on your server.
+  [MangaBaka](https://mangabaka.org) catalog suggest what to read next, with rails for side
+  interests, Readers like you and Your Taste. It all runs on your server.
 - **Automatic monitoring.** Maki checks your sources on a schedule, picks the best one for each
   series and queues new chapters as they appear. Series that release often are checked every
   30 minutes, and an Upcoming view shows when the next chapter is likely. More than 30 sources

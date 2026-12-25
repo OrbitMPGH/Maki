@@ -543,6 +543,7 @@ function WeeklyStage({
     spines.current[next]?.focus()
   }
   const savedCount = shortlisted ? picks.filter((p) => shortlisted.has(Number(p.item.providerId))).length : 0
+  const pickedOn = formatDay(issue.week)
   const picksText = plural(picks.length, { one: '# pick', other: '# picks' })
   return (
     <div className="weekly-stage" style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}>
@@ -581,7 +582,7 @@ function WeeklyStage({
         ) : (
           <span className="weekly-foot-date">
             <IconClock size={13} aria-hidden />
-            <Trans>Picked for you on {formatDay(issue.week)}</Trans>
+            <Trans>Picked for you on {pickedOn}</Trans>
           </span>
         )}
         <span className="weekly-foot-count">

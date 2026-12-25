@@ -89,6 +89,59 @@ public class FileRelinkPlannerTests : IDisposable
         Assert.Empty(chapterFour.Loses);
     }
 
+    /// <summary>"c006-010 (v02)" is part of volume 2, not all of it.</summary>
+    [Fact]
+    public async Task A_volume_named_for_a_range_leaves_the_rest_of_the_volume_on_its_own_files()
+    {
+        var seriesId = SeedSeries();
+        using (var db = _db.NewContext())
+        {
+            foreach (var number in Enumerable.Range(6, 10))
+            {
+                var name = $"Series Ch.{number}.cbz";
+                WriteSeriesFile(name);
+                var file = AddFile(db, seriesId, name);
+                db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = number, Volume = 2, Language = "en", ChapterFileId = file.Id });
+            }
+
+            db.SaveChanges();
+        }
+
+        WriteSeriesFile("Series c006-010 (v02).cbz");
+
+        var plan = await PlanAsync(seriesId);
+
+        Assert.Equal(["6", "7", "8", "9", "10"], Assert.Single(plan.Files, f => f.IsVolume).Chapters);
+        Assert.Equal(
+            Enumerable.Range(6, 5).Select(n => $"Series Ch.{n}.cbz").Order(),
+            plan.Files.Where(f => f.Superseded).Select(f => f.FileName).Order());
+    }
+
+    [Fact]
+    public async Task A_chapter_range_is_not_superseded_by_a_single_it_holds()
+    {
+        var seriesId = SeedSeries();
+        WriteSeriesFile("Series c001.cbz");
+        WriteSeriesFile("Series c001-005.cbz");
+        using (var db = _db.NewContext())
+        {
+            var single = AddFile(db, seriesId, "Series c001.cbz");
+            db.Chapters.AddRange(Enumerable.Range(1, 5).Select(n => new Chapter
+            {
+                SeriesId = seriesId, Number = n, Language = "en", ChapterFileId = n == 1 ? single.Id : null
+            }));
+            db.SaveChanges();
+        }
+
+        var plan = await PlanAsync(seriesId);
+
+        var range = Assert.Single(plan.Files, f => f.FileName == "Series c001-005.cbz");
+        Assert.False(range.Superseded);
+        Assert.Equal("Ch.1-5", range.Label);
+        Assert.Equal(["2", "3", "4", "5"], range.Chapters);
+        Assert.Equal(["1"], Assert.Single(plan.Files, f => f.FileName == "Series c001.cbz").Chapters);
+    }
+
     [Fact]
     public async Task A_volume_known_only_by_estimate_is_never_superseded()
     {

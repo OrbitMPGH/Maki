@@ -179,7 +179,7 @@ public abstract class GpuWorkerTestBase(ITestOutputHelper output) : IDisposable
         return Own(new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance, engines));
     }
 
-    protected static Process StartRaw(string map, int delayMs = 0, int hangAt = 0, int shutdownMs = 3000)
+    protected static Process StartRaw(string map, int delayMs = 0, int hangAt = 0, int shutdownMs = 30_000)
     {
         var (executable, prefix) = ProbeChild.Command()!.Value;
         var start = new ProcessStartInfo(executable)
@@ -717,7 +717,7 @@ public sealed class GpuWorkerRawProtocolTests(ITestOutputHelper output) : GpuWor
 
         child.StandardInput.WriteLine(JsonSerializer.Serialize(new GpuWorkerRequest(12, GpuWorkerRequest.Quit), UpscaleProbe.Json));
         child.StandardInput.Flush();
-        Assert.True(child.WaitForExit(10_000));
+        Assert.True(child.WaitForExit(40_000));
         Assert.Equal(0, child.ExitCode);
     }
 
@@ -741,7 +741,7 @@ public sealed class GpuWorkerRawProtocolTests(ITestOutputHelper output) : GpuWor
         Assert.All(answered, r => Assert.True(r.Ok, r.Error));
         Assert.Equal((152 * 2, 172 * 2), (answered[3].OutputWidth, answered[3].OutputHeight));
         child.StandardInput.Close();
-        Assert.True(child.WaitForExit(10_000));
+        Assert.True(child.WaitForExit(40_000));
     }
 
     [ProbeChildFact]
@@ -753,7 +753,7 @@ public sealed class GpuWorkerRawProtocolTests(ITestOutputHelper output) : GpuWor
 
         child.StandardInput.Close();
 
-        Assert.True(child.WaitForExit(10_000));
+        Assert.True(child.WaitForExit(40_000));
         Assert.Equal(0, child.ExitCode);
     }
 

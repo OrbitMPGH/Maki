@@ -297,6 +297,29 @@ public sealed class ReaderEndingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_downloaded_chapter_switched_off_is_not_reported_as_missing()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var first = AddChapter(series, 1);
+        var off = AddChapter(series, 2);
+        AddChapter(series, 3, onDisk: false);
+        var extra = AddChapter(series, 3.5m);
+        var next = AddChapter(series, 4);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == off).Wanted = false;
+            db.Chapters.Single(c => c.Id == extra).Wanted = false;
+            db.SaveChanges();
+        }
+
+        foreach (var answer in new[] { await EndingAsync(first), await ManifestAsync(first) })
+        {
+            Assert.Equal(next, answer.GetProperty("nextChapterId").GetInt32());
+            Assert.Equal([2], answer.GetProperty("passedOverOnDisk").EnumerateArray().Select(n => n.GetInt32()));
+        }
+    }
+
+    [Fact]
     public async Task The_ending_counts_this_chapter_once_its_completing_write_has_landed()
     {
         var series = SeedSeries(SeriesStatus.Ongoing);

@@ -122,7 +122,7 @@ function claude(ctx, prompt, log, minutes) {
 function transcript(log, cwd) {
   const calls = []
   const open = new Map()
-  const t = { calls, final: '', cost: 0, turns: 0, key: null, model: null }
+  const t = { calls, final: '', cost: 0, turns: 0, billedToKey: false, model: null }
   for (const line of fs.readFileSync(log, 'utf8').split('\n')) {
     let o
     try {
@@ -130,7 +130,7 @@ function transcript(log, cwd) {
     } catch {
       continue
     }
-    if (o.type === 'system' && o.subtype === 'init') Object.assign(t, { key: o.apiKeySource, model: o.model })
+    if (o.type === 'system' && o.subtype === 'init') Object.assign(t, { billedToKey: (o.apiKeySource ?? 'none') !== 'none', model: o.model })
     if (o.type === 'result') {
       t.cost = o.total_cost_usd ?? t.cost
       t.turns += o.num_turns ?? 0
@@ -162,7 +162,7 @@ async function runOne(s, rep) {
   const started = Date.now()
   const exit = await claude(ctx, prompt, log, s.minutes ?? 8)
   const t = transcript(log, ctx.cwd)
-  if (t.key && t.key !== 'none') throw new Error(`Billed to an API key (${t.key}), not the subscription`)
+  if (t.billedToKey) throw new Error('Billed to an API key, not the subscription')
   const flags = {}
   for (const f of t.calls.flatMap((c) => c.flags)) flags[f] = (flags[f] ?? 0) + 1
   const checks = await s.grade({ ...ctx, state, calls: t.calls, flags, answer: t.final })

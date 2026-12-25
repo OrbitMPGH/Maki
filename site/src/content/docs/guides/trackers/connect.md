@@ -75,6 +75,8 @@ Every tracker block has these switches:
 - On AniList and MyAnimeList, **Use anime for recommendation taste** controls whether Discover reads
   your anime list.
 
+![AniList opened in the Trackers card, with Import reading progress and Use manga list for recommendations switched on](../../../../assets/ui/settings/tracker-switches.webp)
+
 Series in incognito, at either level, are never sent to a tracker or read back from one.
 
 Progress only moves forward. Maki never lowers a tracker's progress and never demotes a completed

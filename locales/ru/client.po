@@ -992,13 +992,13 @@ msgstr "{0, plural, one {Показан # файл из {total}} few {Показ
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "{0, plural, one {Spoiler tag. Click to hide it again.} other {Spoiler tags. Click to hide them again.}}"
-msgstr "{0, plural, one {Тег-спойлер. Нажмите, чтобы снова скрыть его.} few {Теги-спойлеры. Нажмите, чтобы снова скрыть их.} many {Теги-спойлеры. Нажмите, чтобы снова скрыть их.} other {Теги-спойлеры. Нажмите, чтобы снова скрыть их.}}"
+msgstr "{0, plural, =1 {Тег-спойлер. Нажмите, чтобы снова скрыть его.} one {Теги-спойлеры. Нажмите, чтобы снова скрыть их.} few {Теги-спойлеры. Нажмите, чтобы снова скрыть их.} many {Теги-спойлеры. Нажмите, чтобы снова скрыть их.} other {Теги-спойлеры. Нажмите, чтобы снова скрыть их.}}"
 
 #. placeholder {0}: spoilers.length
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
-msgstr "{0, plural, one {Тег-спойлер. Нажмите, чтобы показать его.} few {Теги-спойлеры. Нажмите, чтобы показать их.} many {Теги-спойлеры. Нажмите, чтобы показать их.} other {Теги-спойлеры. Нажмите, чтобы показать их.}}"
+msgstr "{0, plural, =1 {Тег-спойлер. Нажмите, чтобы показать его.} one {Теги-спойлеры. Нажмите, чтобы показать их.} few {Теги-спойлеры. Нажмите, чтобы показать их.} many {Теги-спойлеры. Нажмите, чтобы показать их.} other {Теги-спойлеры. Нажмите, чтобы показать их.}}"
 
 #. placeholder {0}: row.children
 #: src/components/TagBrowserModal.tsx
@@ -1010,13 +1010,13 @@ msgstr "{0, plural, one {вложенная метка} few {вложенные 
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
-msgstr "{0, plural, one {Папка серии не найдена. Её файлы показываются как отсутствующие, пока папка не появится на месте.} few {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.} many {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.} other {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.}}"
+msgstr "{0, plural, =1 {Папка серии не найдена. Её файлы показываются как отсутствующие, пока папка не появится на месте.} one {{found} из # папки серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.} few {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.} many {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.} other {{found} из # папок серий на месте. У остальных файлы будут показываться как отсутствующие, пока их папки не появятся на месте.}}"
 
 #. placeholder {0}: result.series
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
-msgstr "{0, plural, one {Папка серии на месте.} few {Все # папки серий на месте.} many {Все # папок серий на месте.} other {Все # папок серий на месте.}}"
+msgstr "{0, plural, =1 {Папка серии на месте.} one {Все папки серий на месте (#).} few {Все # папки серий на месте.} many {Все # папок серий на месте.} other {Все # папок серий на месте.}}"
 
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
@@ -1420,7 +1420,7 @@ msgstr "{chapterCount, plural, one {# глава} few {# главы} many {# г�
 #: src/components/OfflineRemoval.tsx
 #, fuzzy
 msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
-msgstr "{chapterCount, plural, one {Сохранённая глава ({size}) уйдёт с этого устройства, и её придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} few {# сохранённые главы ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} many {# сохранённых глав ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} other {# сохранённые главы ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.}}"
+msgstr "{chapterCount, plural, =1 {Сохранённая глава ({size}) уйдёт с этого устройства, и её придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} one {# сохранённая глава ({size}) уйдёт с этого устройства, и её придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} few {# сохранённые главы ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} many {# сохранённых глав ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.} other {# сохранённые главы ({size}) уйдут с этого устройства, и их придётся сохранить заново, чтобы читать офлайн. На сервере ничего не меняется.}}"
 
 #: src/components/OfflineRemoval.tsx
 #, fuzzy
@@ -1814,7 +1814,7 @@ msgstr "{count, plural, one {×#} few {×#} many {×#} other {×#}}"
 #: src/components/home/OfflineHome.tsx
 #, fuzzy
 msgid "{count, plural, one {A chapter is saved on this device, but this tab can't open it right now. That usually follows a hard reload: reload the page normally and it will be ready to read.} other {# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.}}"
-msgstr "{count, plural, one {Глава сохранена на этом устройстве, но эта вкладка сейчас не может её открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и глава будет готова к чтению.} few {# главы сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.} many {# глав сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.} other {# главы сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.}}"
+msgstr "{count, plural, =1 {Глава сохранена на этом устройстве, но эта вкладка сейчас не может её открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и глава будет готова к чтению.} one {# глава сохранена на этом устройстве, но эта вкладка сейчас не может её открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и глава будет готова к чтению.} few {# главы сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.} many {# глав сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.} other {# главы сохранены на этом устройстве, но эта вкладка сейчас не может их открыть. Обычно это бывает после жёсткой перезагрузки: обновите страницу обычным способом, и они будут готовы к чтению.}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -1834,7 +1834,7 @@ msgstr "{count, plural, one {Удалить # лишнюю копию?} few {У�
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{count, plural, one {Delete spare copy} other {Delete # spare copies}}"
-msgstr "{count, plural, one {Удалить лишнюю копию} few {Удалить # лишние копии} many {Удалить # лишних копий} other {Удалить # лишние копии}}"
+msgstr "{count, plural, =1 {Удалить лишнюю копию} one {Удалить # лишнюю копию} few {Удалить # лишние копии} many {Удалить # лишних копий} other {Удалить # лишние копии}}"
 
 #: src/components/series/RestoreSeriesDialog.tsx
 #, fuzzy
@@ -1874,7 +1874,7 @@ msgstr "{count, plural, one {Медиана по # измеренной глав
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{count, plural, one {No chapter reads from it} other {No chapter reads from them}}, so deleting frees the space and clears the duplicate findings. This can't be undone."
-msgstr "{count, plural, one {Ни одна глава не читается из него} few {Ни одна глава не читается из них} many {Ни одна глава не читается из них} other {Ни одна глава не читается из них}}, поэтому удаление освободит место и уберёт найденные дубликаты. Это нельзя отменить."
+msgstr "{count, plural, =1 {Ни одна глава не читается из него} one {Ни одна глава не читается из них} few {Ни одна глава не читается из них} many {Ни одна глава не читается из них} other {Ни одна глава не читается из них}}, поэтому удаление освободит место и уберёт найденные дубликаты. Это нельзя отменить."
 
 #: src/components/discover/DiscoverReviews.tsx
 msgid "{count, plural, one {No reviews right now. {names} didn't respond.} other {No reviews right now. {names} didn't respond.}}"
@@ -1912,12 +1912,12 @@ msgstr "{count, plural, one {Показать # операцию} few {Пока�
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
 msgid "{count, plural, one {The next unread chapter} other {The next # unread chapters}}"
-msgstr "{count, plural, one {Следующая непрочитанная глава} few {Следующие # непрочитанные главы} many {Следующие # непрочитанных глав} other {Следующие # непрочитанные главы}}"
+msgstr "{count, plural, =1 {Следующая непрочитанная глава} one {Следующие # непрочитанная глава} few {Следующие # непрочитанные главы} many {Следующие # непрочитанных глав} other {Следующие # непрочитанные главы}}"
 
 #: src/components/series/SeriesChapterMap.tsx
 #, fuzzy
 msgid "{count, plural, one {The one chapter is read} other {All # read}}"
-msgstr "{count, plural, one {Единственная глава прочитана} few {Прочитаны все # главы} many {Прочитаны все # глав} other {Прочитаны все # главы}}"
+msgstr "{count, plural, =1 {Единственная глава прочитана} one {Все главы прочитаны (#)} few {Прочитаны все # главы} many {Прочитаны все # глав} other {Прочитаны все # главы}}"
 
 #: src/components/import/RecentImports.tsx
 #, fuzzy
@@ -1990,7 +1990,7 @@ msgstr "{cycles, plural, one {снова добавлено #×} few {снова
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
-msgstr "{damagedCount, plural, one {Получить новую копию} few {Получить # новые копии} many {Получить # новых копий} other {Получить # новые копии}}"
+msgstr "{damagedCount, plural, =1 {Получить новую копию} one {Получить # новую копию} few {Получить # новые копии} many {Получить # новых копий} other {Получить # новые копии}}"
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -2000,7 +2000,7 @@ msgstr "{day}, день {n} из 7"
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
-msgstr "{days, plural, one {{defaultChapters} на каждого читателя, который читал за последний день.} few {{defaultChapters} на каждого читателя, который читал за последние # дня.} many {{defaultChapters} на каждого читателя, который читал за последние # дней.} other {{defaultChapters} на каждого читателя, который читал за последние # дня.}}"
+msgstr "{days, plural, =1 {{defaultChapters} на каждого читателя, который читал за последний день.} one {{defaultChapters} на каждого читателя, который читал за последний # день.} few {{defaultChapters} на каждого читателя, который читал за последние # дня.} many {{defaultChapters} на каждого читателя, который читал за последние # дней.} other {{defaultChapters} на каждого читателя, который читал за последние # дня.}}"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -2010,7 +2010,7 @@ msgstr "{days, plural, one {Удалённые файлы хранятся зд�
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{days, plural, one {Every day} other {Every # days}}"
-msgstr "{days, plural, one {Каждый день} few {Каждые # дня} many {Каждые # дней} other {Каждые # дня}}"
+msgstr "{days, plural, =1 {Каждый день} one {Каждые # день} few {Каждые # дня} many {Каждые # дней} other {Каждые # дня}}"
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -2020,7 +2020,7 @@ msgstr "{days, plural, one {Оригиналы ({trash}) ждут в корзи�
 #: src/components/releases/ReleaseOutlookSummary.tsx
 #, fuzzy
 msgid "{days, plural, one {Usually every day.} other {Usually every # days.}}"
-msgstr "{days, plural, one {Обычно каждый день.} few {Обычно каждые # дня.} many {Обычно каждые # дней.} other {Обычно каждые # дня.}}"
+msgstr "{days, plural, =1 {Обычно каждый день.} one {Обычно каждые # день.} few {Обычно каждые # дня.} many {Обычно каждые # дней.} other {Обычно каждые # дня.}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -2030,7 +2030,7 @@ msgstr "{daysLeft, plural, one {Удаление через # день} few {У�
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
 msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
-msgstr "{daysSoFar, plural, one {За последний день ничего не прочитано.} few {За последние # дня ничего не прочитано.} many {За последние # дней ничего не прочитано.} other {За последние # дня ничего не прочитано.}}"
+msgstr "{daysSoFar, plural, =1 {За последний день ничего не прочитано.} one {За последний # день ничего не прочитано.} few {За последние # дня ничего не прочитано.} many {За последние # дней ничего не прочитано.} other {За последние # дня ничего не прочитано.}}"
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -2180,7 +2180,7 @@ msgstr "{emptied, plural, one {# отдельный файл останется 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
-msgstr "{emptied, plural, one {Оставить этот файл} few {Оставить # файла} many {Оставить # файлов} other {Оставить # файла}}"
+msgstr "{emptied, plural, =1 {Оставить этот файл} one {Оставить # файл} few {Оставить # файла} many {Оставить # файлов} other {Оставить # файла}}"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -2190,7 +2190,7 @@ msgstr "{emptied, plural, one {Переместить # файл в корзин
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
-msgstr "{emptied, plural, one {Ни одна глава не будет читаться из него. Он уйдёт в корзину ({emptiedSize}) и его можно будет вернуть из Настроек, пока корзина не опустеет.} few {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.} many {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.} other {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.}}"
+msgstr "{emptied, plural, =1 {Ни одна глава не будет читаться из него. Он уйдёт в корзину ({emptiedSize}) и его можно будет вернуть из Настроек, пока корзина не опустеет.} one {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.} few {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.} many {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.} other {Ни одна глава не будет читаться из них. Они уйдут в корзину ({emptiedSize}) и их можно будет вернуть из Настроек, пока корзина не опустеет.}}"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -2546,7 +2546,7 @@ msgstr "{hours, plural, one {остался примерно # ч} few {оста
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{hours, plural, one {Every hour} other {Every # hours}}"
-msgstr "{hours, plural, one {Каждый час} few {Каждые # часа} many {Каждые # часов} other {Каждые # часа}}"
+msgstr "{hours, plural, =1 {Каждый час} one {Каждые # час} few {Каждые # часа} many {Каждые # часов} other {Каждые # часа}}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -2561,7 +2561,7 @@ msgstr "{importedCount, plural, one {Импортировать # файл} few 
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
-msgstr "{importShown, plural, one {Импортировать} few {Импортировать все #} many {Импортировать все #} other {Импортировать все #}}"
+msgstr "{importShown, plural, =1 {Импортировать} one {Импортировать все #} few {Импортировать все #} many {Импортировать все #} other {Импортировать все #}}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -3010,7 +3010,7 @@ msgstr "{minutes, plural, one {осталась примерно # мин} few {
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{minutes, plural, one {Every minute} other {Every # minutes}}"
-msgstr "{minutes, plural, one {Каждую минуту} few {Каждые # минуты} many {Каждые # минут} other {Каждые # минуты}}"
+msgstr "{minutes, plural, =1 {Каждую минуту} one {Каждые # минуту} few {Каждые # минуты} many {Каждые # минут} other {Каждые # минуты}}"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -3045,7 +3045,7 @@ msgstr "{missingCount, plural, one {Загрузить # недостающую 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
-msgstr "{missingCount, plural, one {Файл, указанный для этой серии, отсутствует на диске.} few {Все # файла, указанные для этой серии, отсутствуют на диске.} many {Все # файлов, указанных для этой серии, отсутствуют на диске.} other {Все # файла, указанные для этой серии, отсутствуют на диске.}}"
+msgstr "{missingCount, plural, =1 {Файл, указанный для этой серии, отсутствует на диске.} one {Все указанные для этой серии файлы (#) отсутствуют на диске.} few {Все # файла, указанные для этой серии, отсутствуют на диске.} many {Все # файлов, указанных для этой серии, отсутствуют на диске.} other {Все # файла, указанные для этой серии, отсутствуют на диске.}}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -3724,7 +3724,7 @@ msgstr "{removedCount} удалено"
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
-msgstr "{removingCovers, plural, one {Глава, на место которой её взяли, остаётся нужной, но не загрузится, пока вы или Smart Download не поставите её в очередь.} few {# главы, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.} many {# глав, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.} other {# главы, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.}}"
+msgstr "{removingCovers, plural, =1 {Глава, на место которой её взяли, остаётся нужной, но не загрузится, пока вы или Smart Download не поставите её в очередь.} one {# глава, на место которой её взяли, остаётся нужной, но не загрузится, пока вы или Smart Download не поставите её в очередь.} few {# главы, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.} many {# глав, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.} other {# главы, на место которых их взяли, остаются нужными, но не загрузятся, пока вы или Smart Download не поставите их в очередь.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -3780,7 +3780,7 @@ msgstr "Открытых запросов: {requestsOpen}, медиана {resol
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{resizedCount, plural, one {Update the record} other {Update # records}}"
-msgstr "{resizedCount, plural, one {Обновить запись} few {Обновить # записи} many {Обновить # записей} other {Обновить # записи}}"
+msgstr "{resizedCount, plural, =1 {Обновить запись} one {Обновить # запись} few {Обновить # записи} many {Обновить # записей} other {Обновить # записи}}"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -3875,7 +3875,7 @@ msgstr "{scoredCount} из {of} оценено"
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
-msgstr "{seconds, plural, one {Каждую секунду} few {Каждые # секунды} many {Каждые # секунд} other {Каждые # секунды}}"
+msgstr "{seconds, plural, =1 {Каждую секунду} one {Каждые # секунду} few {Каждые # секунды} many {Каждые # секунд} other {Каждые # секунды}}"
 
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -4114,7 +4114,7 @@ msgstr "{shown, plural, one {Показан весь # тайтл} few {Пока
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
-msgstr "{shown, plural, one {Перепривязать} few {Перепривязать все #} many {Перепривязать все #} other {Перепривязать все #}}"
+msgstr "{shown, plural, =1 {Перепривязать} one {Перепривязать все #} few {Перепривязать все #} many {Перепривязать все #} other {Перепривязать все #}}"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -4236,27 +4236,27 @@ msgstr "{sources, plural, one {Измерение # источника по гл
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{spareCount, plural, one {Delete spare copy} other {Delete # spare copies}}"
-msgstr "{spareCount, plural, one {Удалить запасную копию} few {Удалить # запасные копии} many {Удалить # запасных копий} other {Удалить # запасной копии}}"
+msgstr "{spareCount, plural, =1 {Удалить запасную копию} one {Удалить # запасную копию} few {Удалить # запасные копии} many {Удалить # запасных копий} other {Удалить # запасной копии}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{spareCount, plural, one {Delete the spare copy?} other {Delete # spare copies?}}"
-msgstr "{spareCount, plural, one {Удалить запасную копию?} few {Удалить # запасные копии?} many {Удалить # запасных копий?} other {Удалить # запасной копии?}}"
+msgstr "{spareCount, plural, =1 {Удалить запасную копию?} one {Удалить # запасную копию?} few {Удалить # запасные копии?} many {Удалить # запасных копий?} other {Удалить # запасной копии?}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{spareCount, plural, one {Delete the spare copy} other {Delete # spare copies}}"
-msgstr "{spareCount, plural, one {Удалить лишнюю копию} few {Удалить # лишние копии} many {Удалить # лишних копий} other {Удалить # лишние копии}}"
+msgstr "{spareCount, plural, =1 {Удалить лишнюю копию} one {Удалить # лишнюю копию} few {Удалить # лишние копии} many {Удалить # лишних копий} other {Удалить # лишние копии}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{spareCount, plural, one {One other file is byte for byte the same as this one, and no chapter reads from it. Deleting it loses nothing.} other {# other files are byte for byte the same as this one, and no chapter reads from them. Deleting them loses nothing.}}"
-msgstr "{spareCount, plural, one {Один другой файл побайтно совпадает с этим, и ни одна глава не читается с него. Удаление ничего не потеряет.} few {# других файла побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.} many {# других файлов побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.} other {# других файла побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.}}"
+msgstr "{spareCount, plural, =1 {Один другой файл побайтно совпадает с этим, и ни одна глава не читается с него. Удаление ничего не потеряет.} one {# другой файл побайтно совпадает с этим, и ни одна глава не читается с него. Удаление ничего не потеряет.} few {# других файла побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.} many {# других файлов побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.} other {# других файла побайтно совпадают с этим, и ни одна глава не читается с них. Удаление ничего не потеряет.}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{sparesShown, plural, one {Delete the spare copy} other {Delete all # spare copies}}"
-msgstr "{sparesShown, plural, one {Удалить лишнюю копию} few {Удалить все # лишние копии} many {Удалить все # лишних копий} other {Удалить все # лишние копии}}"
+msgstr "{sparesShown, plural, =1 {Удалить лишнюю копию} one {Удалить все лишние копии (#)} few {Удалить все # лишние копии} many {Удалить все # лишних копий} other {Удалить все # лишние копии}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4311,7 +4311,7 @@ msgstr "{stopKind, select, early {Обычно ты бросаешь читат�
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Пропускает # главу} few {Пропускает # главы} many {Пропускает # глав} other {Пропускает # главы}}"
+msgstr "{strayLimit, plural, one {Скачки более чем на # главу} few {Скачки более чем на # главы} many {Скачки более чем на # глав} other {Скачки более чем на # главы}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -4390,7 +4390,7 @@ msgstr "{time} с на страницу"
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{timedChapters, plural, one {Pace is from {formattedTimed} timed chapter; only the built-in reader records time.} other {Pace is from {formattedTimed} timed chapters; only the built-in reader records time.}}"
-msgstr "{timedChapters, plural, one {Темп рассчитан по {formattedTimed} главе с таймером; время записывает только встроенная читалка.} few {Темп рассчитан по {formattedTimed} главам с таймером; время записывает только встроенные главы с таймером.} many {Темп рассчитан по {formattedTimed} главам с таймером; время записывает только встроенные главы с таймером.} other {Темп рассчитан по {formattedTimed} главе с таймером; время записывает только встроенная читалка.}}"
+msgstr "{timedChapters, plural, one {Темп рассчитан по {formattedTimed} главе с таймером; время записывает только встроенная читалка.} few {Темп рассчитан по {formattedTimed} главам с таймером; время записывает только встроенная читалка.} many {Темп рассчитан по {formattedTimed} главам с таймером; время записывает только встроенная читалка.} other {Темп рассчитан по {formattedTimed} главе с таймером; время записывает только встроенная читалка.}}"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -4592,7 +4592,7 @@ msgstr "{total, plural, one {Показать все #} few {Показать в
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{total, plural, one {The one file in the bin, {totalSize}, goes from disk. This can't be undone.} other {Every file in the bin, # files and {totalSize}, goes from disk. This can't be undone.}}"
-msgstr "{total, plural, one {Единственный файл в корзине, {totalSize}, будет удалён с диска. Это нельзя отменить.} few {Все файлы в корзине, # файла и {totalSize}, будут удалены с диска. Это нельзя отменить.} many {Все файлы в корзине, # файлов и {totalSize}, будут удалены с диска. Это нельзя отменить.} other {Все файлы в корзине, # файла и {totalSize}, будут удалены с диска. Это нельзя отменить.}}"
+msgstr "{total, plural, =1 {Единственный файл в корзине, {totalSize}, будет удалён с диска. Это нельзя отменить.} one {Все файлы в корзине, # файл и {totalSize}, будут удалены с диска. Это нельзя отменить.} few {Все файлы в корзине, # файла и {totalSize}, будут удалены с диска. Это нельзя отменить.} many {Все файлы в корзине, # файлов и {totalSize}, будут удалены с диска. Это нельзя отменить.} other {Все файлы в корзине, # файла и {totalSize}, будут удалены с диска. Это нельзя отменить.}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4738,7 +4738,7 @@ msgstr "{unrecognizedCount, plural, one {# не распознано} few {# н�
 #: src/pages/SettingsPage.tsx
 #, fuzzy
 msgid "{unsavedCount, plural, one {A card on this page has changes that are not saved. Leaving drops them.} other {# cards on this page have changes that are not saved. Leaving drops them.}}"
-msgstr "{unsavedCount, plural, one {Одна карточка на этой странице содержит несохранённые изменения. При уходе они будут потеряны.} few {# карточки на этой странице содержат несохранённые изменения. При уходе они будут потеряны.} many {# карточек на этой странице содержат несохранённые изменения. При уходе они будут потеряны.} other {# карточки на этой странице содержат несохранённые изменения. При уходе они будут потеряны.}}"
+msgstr "{unsavedCount, plural, =1 {Одна карточка на этой странице содержит несохранённые изменения. При уходе они будут потеряны.} one {# карточка на этой странице содержит несохранённые изменения. При уходе они будут потеряны.} few {# карточки на этой странице содержат несохранённые изменения. При уходе они будут потеряны.} many {# карточек на этой странице содержат несохранённые изменения. При уходе они будут потеряны.} other {# карточки на этой странице содержат несохранённые изменения. При уходе они будут потеряны.}}"
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -15053,11 +15053,10 @@ msgstr "Стрелка вперёд"
 msgid "Found"
 msgstr "Найдено"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Найдено фоновым поиском новых источников: {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Найдено фоновым поиском новых источников: {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -17923,7 +17922,7 @@ msgstr "Не трогать главы, собранные со сайтов"
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
-msgstr "Пропускает главу, номер которой превышает общее число глав серии больше, чем на это значение, например главу 9000 у серии из 52 глав. Установите 0, чтобы оставить все главы."
+msgstr "Пропускает главу, номер которой более чем на это значение превышает и общее число глав серии, и номер предыдущей главы, например главу 9000 у серии из 52 глав. Установите 0, чтобы оставить все главы."
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -24403,11 +24402,10 @@ msgstr "Выбрано правилами корневых папок"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Выбрано правилом возрастного рейтинга в Настройках."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Выбрано для вас {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Выбрано для вас {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
@@ -30459,7 +30457,7 @@ msgstr "Реклама сайтов никогда не назначает гл�
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Sits in <0>{seriesTitle}</0> and parses to {chapterCount, plural, one {1 chapter} other {# chapters}} in it."
-msgstr "Находится в <0>{seriesTitle}</0> и разбирается как {chapterCount, plural, one {1 глава} few {# главы} many {# глав} other {# главы}}."
+msgstr "Находится в <0>{seriesTitle}</0> и разбирается как {chapterCount, plural, one {# глава} few {# главы} many {# глав} other {# главы}}."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31427,13 +31425,13 @@ msgstr "Странные, тревожные истории о персонаж�
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Лимит случайных глав"
+msgstr "Лимит ошибочных глав"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "случайная глава, неверный номер главы, фейковая глава, глава 9000, всего глав, пропуск глав"
+msgstr "ошибочная глава, неверный номер главы, фейковая глава, глава 9000, всего глав, пропуск глав"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

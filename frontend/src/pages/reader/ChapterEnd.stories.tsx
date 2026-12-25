@@ -113,6 +113,8 @@ export const ReadingNotCounted: Story = {
 
 export const MoreChaptersWanted: Story = {
   args: { manifest: chapters[1142] },
+  // The shared queue has downloads for this series, which the screen lists instead.
+  parameters: { msw: [http.get(api('/queue'), () => HttpResponse.json(queuePage([])))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("You're caught up")).toBeVisible()
     await expect(await canvas.findByText('8 more chapters are wanted. They show up here once they download.')).toBeVisible()

@@ -287,12 +287,15 @@ export const API_KEYS = [
 ]
 
 const RELEASE_NOTES = "## What's new\n\n- Offline reading keeps your place\n- Faster library imports\n\n## Fixes\n\n- The reader no longer jumps on rotate"
+// The minor release after the one the app shows, so the card never offers an older version.
+const nextMinor = (version) => version.replace(/^(\d+)\.(\d+)\..*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`)
+const shownVersion = (d) => (d.version ?? 'v0.37.0').replace(/^v/, '')
 const update = (d, extra) => ({
-  currentVersion: (d.version ?? 'v0.37.0').replace(/^v/, ''),
+  currentVersion: shownVersion(d),
   isDevBuild: false,
   isDocker: false,
   updateAvailable: true,
-  latestVersion: '0.38.0',
+  latestVersion: nextMinor(shownVersion(d)),
   releaseUrl: 'https://github.com/OrbitMPGH/Maki/releases',
   releaseNotes: RELEASE_NOTES,
   checkedAt: ago(45),
@@ -305,6 +308,11 @@ export const UPDATE_DOCKER = [{ match: /^\/api\/v1\/system\/update$/, respond: (
 
 const OPDS_ON = { enabled: true, trackProgress: true, hasToken: true, tokenPrefix: 'f07be2', feedUrl: '/api/v1/opds/f07be2c19a44d85e7a30', komga: true }
 export const OPDS = [{ match: /^\/api\/v1\/settings\/opds$/, apply: (b) => ({ ...b, ...OPDS_ON }) }]
+
+export const SOURCE_PROXY = [
+  { match: /^\/api\/v1\/settings\/source-proxy$/, respond: () => ({ url: 'http://192.168.1.20:3128', sources: ['mangadex', 'mangapill'] }) },
+  { match: /^\/api\/v1\/settings\/connection-tests$/, apply: (b) => [...(Array.isArray(b) ? b.filter((t) => t.key !== 'sourceproxy') : []), { key: 'sourceproxy', ok: true, message: null, testedAt: ago(12) }] },
+]
 
 export const KAVITA_SYNC = [{ match: /^\/api\/v1\/reader\/used$/, apply: (b) => ({ ...b, used: true, kavita: true }) }]
 
@@ -622,12 +630,11 @@ const SETUP_NONE = { state: 'none', device: null, engine: null, seconds: null, r
 const engineWith = (extra) => ({ openVino: true, forced: null, gpus: GPUS, gpuRuntime: null, models: [], calibration: 'idle', platform: 'linux', ...extra })
 const modelId = (catalog, re, fallback) => catalog.find((m) => re.test(m.id))?.id ?? fallback
 
-// The run id the wizard started its measure under; the answer has to carry it back.
-let upscaleRun = null
-function measured(b) {
+// `run` is the id the wizard started its measure under; the answer has to carry it back.
+function measured(run) {
   const step = (id, extra = {}) => ({ id, state: 'done', percent: null, seconds: null, bytes: null, detail: null, ...extra })
   return {
-    id: upscaleRun,
+    id: run,
     device: 'gpu:discrete',
     state: 'done',
     steps: [step('runtime', { detail: 'installed', bytes: 429_194_781 }), step('test'), step('compare'), step('time', { seconds: 0.31 })],
@@ -636,31 +643,30 @@ function measured(b) {
     result: { device: 'gpu:discrete', engine: null, seconds: 0.31, ratio: null, openVinoFailed: false, pending: false, gpuName: ARC },
   }
 }
-const beforeSetup = (b) => ({
+const beforeSetup = (b, d) => ({
   ...b,
   settings: { ...b.settings, enabled: false, device: 'auto' },
   catalog: (b.catalog ?? []).map((m) => (m.bundled ? m : { ...m, status: 'missing', error: null })),
   cache: { bytes: 0, files: 0 },
   queue: { pending: 0, working: 0 },
   engine: engineWith({ gpuRuntime: { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null } }),
-  setup: { ...SETUP_NONE, measure: upscaleRun ? measured(b) : null },
+  setup: { ...SETUP_NONE, measure: d.state.upscaleRun ? measured(d.state.upscaleRun) : null },
 })
 
 export const UPSCALING_SETUP = [
   {
     match: /^\/api\/v1\/upscaling$/,
-    apply: (b) => beforeSetup(b),
+    apply: beforeSetup,
   },
   {
     method: 'POST',
     match: /^\/api\/v1\/upscaling\/setup\/measure$/,
     respond: async (d) => {
-      upscaleRun = d.body?.runId ?? 'docshots'
-      const b = await d.api('/upscaling')
-      return beforeSetup(b)
+      d.state.upscaleRun = d.body?.runId ?? 'docshots'
+      return beforeSetup(await d.api('/upscaling'), d)
     },
   },
-  { method: 'POST', match: /^\/api\/v1\/upscaling\/setup\/rescan$/, respond: async (d) => beforeSetup(await d.api('/upscaling')) },
+  { method: 'POST', match: /^\/api\/v1\/upscaling\/setup\/rescan$/, respond: async (d) => beforeSetup(await d.api('/upscaling'), d) },
 ]
 
 export const UPSCALING_DONE = [
@@ -668,17 +674,17 @@ export const UPSCALING_DONE = [
     match: /^\/api\/v1\/upscaling$/,
     apply: (b) => {
       const catalog = b.catalog ?? []
-      const maki = modelId(catalog, /^maki/, 'maki-2x')
-      const esrgan = modelId(catalog, /esrgan/, 'realesrgan-av3')
+      const maki = modelId(catalog, /^maki-2x$/, 'maki-2x')
+      const pro = modelId(catalog, /^maki-2x-pro$/, 'maki-2x-pro')
       const onGpu = (model) => ({ model, engine: 'openvino-gpu', device: ARC, streams: null, pinned: null, measured: null })
       return {
         ...b,
-        settings: { ...b.settings, enabled: true, models: [maki, esrgan], device: 'gpu:discrete', cpuEngine: 'auto' },
-        catalog: catalog.map((m) => ([maki, esrgan].includes(m.id) ? { ...m, status: 'ready', error: null } : m)),
+        settings: { ...b.settings, enabled: true, models: [maki, pro], device: 'gpu:discrete', cpuEngine: 'auto' },
+        catalog: catalog.map((m) => ([maki, pro].includes(m.id) ? { ...m, status: 'ready', error: null } : m)),
         cache: { bytes: 851_443_712, files: 784 },
         queue: { pending: 0, working: 0 },
-        engine: engineWith({ gpuRuntime: RUNTIME_INSTALLED, models: [onGpu(maki), onGpu(esrgan)] }),
-        setup: { ...SETUP_NONE, state: 'done', device: 'gpu:discrete', seconds: 0.31, gpuName: ARC, defaultModel: esrgan },
+        engine: engineWith({ gpuRuntime: RUNTIME_INSTALLED, models: [onGpu(maki), onGpu(pro)] }),
+        setup: { ...SETUP_NONE, state: 'done', device: 'gpu:discrete', seconds: 0.31, gpuName: ARC, defaultModel: pro },
       }
     },
   },
@@ -828,6 +834,119 @@ function stacked(d) {
 export const STACKED_NOTIFICATION = [
   { match: /^\/api\/v1\/inbox(\?|$)/, apply: (b, d) => (d.url.searchParams.get('before') ? b : { ...b, items: [stacked(d), ...(b.items ?? [])], unread: (b.unread ?? 0) + 1 }) },
   { match: /^\/api\/v1\/inbox\/unread-count$/, apply: (b) => ({ ...b, count: (b.count ?? 0) + 1 }) },
+]
+
+// ---- v0.42.0 ----
+
+// The search for new sources is off in the showcase, so a run never asks a real site for anything.
+export const DOWNLOAD_SETTINGS = [{ match: /^\/api\/v1\/settings\/download$/, apply: (b) => ({ ...b, sourceDiscovery: true }) }]
+
+export const DISCOVERY_NOTICE = [
+  { match: /^\/api\/v1\/settings\/announcements$/, apply: (b) => ({ ...b, language: false, appearance: false, sourceDiscovery: true }) },
+]
+
+const MADOKAMI_MAPPING = 990042
+const madokamiOn = (b) => b.map((s) => (s.name === 'madokami' ? { ...s, enabled: true } : s))
+const foundLater = (b) => b.map((m) => (m.sourceName === 'atsumaru' ? { ...m, discoveredAt: ago(3 * DAY) } : m))
+const MAPPINGS = /^\/api\/v1\/sourcemapping\?seriesId=/
+
+// Atsumaru as a source the background search linked after the series was added.
+export const FOUND_LATER = [{ match: MAPPINGS, apply: foundLater }]
+
+// Frieren linked to Madokami as well: 14 English volumes, the first two already imported.
+const VOLUME_CHAPTERS = [7, 17, 27, 37, 47, 57, 67, 77, 87, 97, 107, 117, 127, 137]
+function madokamiVolumes() {
+  const upload = [640, 640, 600, 560, 520, 470, 430, 390, 340, 300, 250, 190, 120, 40]
+  return VOLUME_CHAPTERS.map((last, i) => {
+    const v = i + 1
+    const first = i === 0 ? 1 : VOLUME_CHAPTERS[i - 1] + 1
+    return {
+      guid: `madokami-${v}`,
+      mappingId: MADOKAMI_MAPPING,
+      title: `Frieren - Beyond Journey's End v${String(v).padStart(2, '0')} (Digital).cbz`,
+      size: 168_000_000 + ((v * 37) % 11) * 6_400_000,
+      uploadedAt: ago(upload[i] * DAY),
+      language: 'en',
+      volumeStart: v,
+      volumeEnd: v,
+      chapters: Array.from({ length: last - first + 1 }, (_, n) => first + n),
+      contents: 'confirmed',
+      queued: v === 7,
+      imported: v <= 2,
+      blocked: false,
+    }
+  })
+}
+export const MADOKAMI_VOLUMES = [
+  { match: /^\/api\/v1\/search\/sources$/, apply: madokamiOn },
+  {
+    match: MAPPINGS,
+    apply: (b) => {
+      const like = b.find((m) => m.sourceName === 'mangadex') ?? b[0]
+      return [
+        ...foundLater(b),
+        { ...like, id: MADOKAMI_MAPPING, sourceName: 'madokami', sourceSeriesId: 'frieren', url: 'https://manga.madokami.al', priority: 2, origin: 'TitleSearch', discoveredAt: null },
+      ]
+    },
+  },
+  {
+    match: /^\/api\/v1\/sourcemapping\/quality\?seriesId=/,
+    apply: (b) => ({ ...b, order: [MADOKAMI_MAPPING, ...b.order], qualityOrder: [MADOKAMI_MAPPING, ...b.qualityOrder], tiers: { ...b.tiers, [MADOKAMI_MAPPING]: 'official' } }),
+  },
+  { match: /^\/api\/v1\/release\/direct\?/, respond: () => madokamiVolumes() },
+]
+
+export const MADOKAMI_ACCOUNT = [
+  { match: /^\/api\/v1\/settings\/madokami$/, respond: () => ({ username: 'maki_reads', password: '********' }) },
+  {
+    match: /^\/api\/v1\/settings\/connection-tests$/,
+    apply: (b) => [...(Array.isArray(b) ? b.filter((t) => t.key !== 'madokami') : []), { key: 'madokami', ok: true, message: null, testedAt: ago(8) }],
+  },
+]
+
+// AniList with everything on, the progress import and the manga list included.
+export const TRACKER_SWITCHES = [
+  {
+    match: /^\/api\/v1\/scrobble\/status$/,
+    apply: (b, d) => {
+      const all = TRACKERS[0].apply(b, d)
+      return {
+        ...all,
+        connections: all.connections.map((c) =>
+          c.service === 'anilist' ? { ...c, syncReading: true, syncRatings: true, syncSoFar: false, animeSignals: true, mangaList: true, importProgress: true } : c,
+        ),
+      }
+    },
+  },
+]
+
+// Ch. 64 as if it had never downloaded, so Ch. 63 is followed by Ch. 65.
+const SKIPS_64 = { passedOverOnDisk: [], nextChapterLabel: 'Ch.65', nextChapterNumber: 65 }
+export const MISSING_CHAPTER = [
+  { match: /^\/api\/v1\/reader\/chapter\/\d+$/, apply: (b) => ({ ...b, ...SKIPS_64 }) },
+  { match: /^\/api\/v1\/reader\/chapter\/\d+\/ending$/, apply: (b) => ({ ...b, ...SKIPS_64 }) },
+]
+
+// Every started series caught up, so Home has nothing to continue.
+const nothingToContinue = (b) => ({ ...b, continueReading: [] })
+export const CAUGHT_UP = [{ match: /^\/api\/v1\/home\/reading(\?|$)/, apply: nothingToContinue }]
+
+// The showcase stops in a chapter whose file is a database row only, so the strip is given the real one.
+export const LAST_PAGES = [
+  {
+    match: /^\/api\/v1\/reader\/series\/\d+\/last-pages$/,
+    respond: (d) => ({
+      chapterId: d.chapters.reader,
+      chapterLabel: 'Ch.63',
+      page: 11,
+      pageCount: 18,
+      finished: false,
+      contentRating: 'safe',
+      pages: Array.from({ length: 9 }, (_, i) => ({ chapterId: d.chapters.reader, chapterLabel: 'Ch.63', page: 11 - i, here: i === 0 })),
+      offset: 0,
+      strip: false,
+    }),
+  },
 ]
 
 export { json, seriesId }

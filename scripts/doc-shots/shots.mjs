@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { findChrome } from '../readme-images/chrome.mjs'
@@ -20,16 +20,17 @@ const option = (name) => {
   const i = argv.indexOf(name)
   return i >= 0 ? argv[i + 1] : undefined
 }
-const filters = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--out', '--config'].includes(argv[i - 1])))
+const filters = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--out', '--config', '--jobs'].includes(argv[i - 1])))
 
 if (flag('--help')) {
-  console.log(`node shots.mjs [filter...] [--list] [--no-build] [--no-prepare] [--running] [--out dir] [--config dir]
+  console.log(`node shots.mjs [filter...] [--list] [--no-build] [--no-prepare] [--running] [--jobs n] [--out dir] [--config dir]
 
   filter      shot names or prefixes to take, e.g. series/ reader/settings-panel
   --list      print the shot names and exit
   --no-build  skip dotnet build
   --no-prepare  leave the database alone (no date shift, no staged states)
   --running   use a backend that is already up on MAKI_URL instead of starting one
+  --jobs      browsers capturing side by side (default 4)
   --out       output folder (default scripts/doc-shots/out)
   --config    showcase config folder (default .screenshots)`)
   process.exit(0)
@@ -45,6 +46,7 @@ if (wanted.length === 0) {
   process.exit(1)
 }
 
+const jobs = Math.max(1, Number(option('--jobs') ?? 4) || 1)
 const configDir = resolve(repo, option('--config') ?? '.screenshots')
 // Never point this at a real library: the prepare step rewrites dates and chapter states.
 if (!existsSync(join(configDir, '.showcase'))) {
@@ -78,6 +80,11 @@ function scrubPairs() {
   for (const [from, to] of pairs) {
     out.push([JSON.stringify(from).slice(1, -1), to], [from.replaceAll('\\', '/'), to])
   }
+  // Old health events and logs keep the folder the config had when they were written, so a config
+  // that has moved since still names the earlier place.
+  const name = basename(configDir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const anywhere = `[A-Za-z]:(?:(?:\\\\\\\\|/)[^"\\\\/:*?<>|]+)*?(?:\\\\\\\\|/)${name}`
+  out.push([new RegExp(`${anywhere}(?:\\\\\\\\|/)library`, 'g'), '/manga'], [new RegExp(anywhere, 'g'), '/config'])
   return out
 }
 
@@ -143,35 +150,41 @@ try {
   }
 
   if (filters.length === 0) await rm(outDir, { recursive: true, force: true }).catch(() => {})
-  const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--hide-scrollbars'] })
-  try {
-    for (const shot of wanted) {
-      const file = join(outDir, `${shot.name}.png`)
-      await mkdir(dirname(file), { recursive: true })
-      const resolved = {
-        ...shot,
-        path: typeof shot.path === 'function' ? shot.path(data) : shot.path,
-        steps: typeof shot.steps === 'function' ? shot.steps(data) : shot.steps,
-      }
-      const page = await openPage(browser, ctx, resolved)
-      try {
-        await capture(page, ctx, resolved, file)
-        taken.push(shot)
-        console.log(`ok    ${shot.name}`)
-      } catch (err) {
-        failed.push({ name: shot.name, error: err.message })
-        console.log(`FAIL  ${shot.name}: ${err.message}`)
-        // What the page looked like when the shot gave up, for tuning its steps.
-        const debug = join(outDir, '_failed', `${shot.name}.png`)
-        await mkdir(dirname(debug), { recursive: true })
-        await page.screenshot({ path: debug }).catch(() => {})
-      } finally {
-        await page.close()
-      }
+  // Each worker has a browser of its own: hover, focus and clicks only behave in the front tab.
+  const queue = [...wanted]
+  const worker = async () => {
+    const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--hide-scrollbars'] })
+    try {
+      for (let shot = queue.shift(); shot; shot = queue.shift()) await take(browser, shot)
+    } finally {
+      await browser.close()
     }
-  } finally {
-    await browser.close()
   }
+  async function take(browser, shot) {
+    const file = join(outDir, `${shot.name}.png`)
+    await mkdir(dirname(file), { recursive: true })
+    const resolved = {
+      ...shot,
+      path: typeof shot.path === 'function' ? shot.path(data) : shot.path,
+      steps: typeof shot.steps === 'function' ? shot.steps(data) : shot.steps,
+    }
+    const page = await openPage(browser, ctx, resolved)
+    try {
+      await capture(page, ctx, resolved, file)
+      taken.push(shot)
+      console.log(`ok    ${shot.name}`)
+    } catch (err) {
+      failed.push({ name: shot.name, error: err.message })
+      console.log(`FAIL  ${shot.name}: ${err.message}`)
+      // What the page looked like when the shot gave up, for tuning its steps.
+      const debug = join(outDir, '_failed', `${shot.name}.png`)
+      await mkdir(dirname(debug), { recursive: true })
+      await page.screenshot({ path: debug }).catch(() => {})
+    } finally {
+      await page.close()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(jobs, wanted.length) }, worker))
 } finally {
   if (server) {
     await server.stop()

@@ -607,6 +607,17 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
             using var cached = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
             Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
 
+            // A cache write gives up after two seconds of a scanner holding the new file; the next load writes it.
+            async Task ReloadUntilCachedAsync()
+            {
+                for (var attempt = 0; attempt < 5 && Directory.GetFiles(cacheDir, "*.onnx").Length < 2; attempt++)
+                {
+                    Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
+                    Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+                }
+            }
+
+            await ReloadUntilCachedAsync();
             var cachedFiles = Directory.GetFiles(cacheDir, "*.onnx").OrderBy(x => x).ToArray();
             Assert.Equal(2, cachedFiles.Length);
             var initialWrites = cachedFiles.Select(File.GetLastWriteTimeUtc).ToArray();
@@ -632,6 +643,7 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
                 }
             }
             Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            await ReloadUntilCachedAsync();
             Assert.True(new FileInfo(cachedFiles[0]).Length > 100_000);
         }
         finally

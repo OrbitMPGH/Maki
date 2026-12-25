@@ -2436,6 +2436,10 @@ public class SettingsController(
             {
                 values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
             }
+
+            // What it was searched for without a login says nothing about what it has.
+            await db.SourceSearchStates.IgnoreQueryFilters()
+                .Where(s => s.SourceName == Maki.Sources.Madokami.MadokamiSource.SourceName).ExecuteDeleteAsync(ct);
         }
 
         await settings.SetManyAsync(values, ct);
@@ -3250,6 +3254,12 @@ public class SettingsController(
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
             if ((mangaBakaToken ?? "") != (before ?? ""))
             {
+                // Another token is usually the same account's.
+                if (string.IsNullOrWhiteSpace(mangaBakaToken))
+                {
+                    await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
+                }
+
                 await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
             }
         }
@@ -3305,6 +3315,10 @@ public class SettingsController(
         {
             changed = request.KitsuEmail.Trim() != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim();
             await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "kitsu", ct);
+            }
         }
 
         if (SecretWrite(request, "kitsuPassword", request.KitsuPassword) is (true, var password))
@@ -3346,9 +3360,13 @@ public class SettingsController(
 
         if (request.MangaUpdatesUsername is not null)
         {
-            changed |= request.MangaUpdatesUsername !=
+            changed = request.MangaUpdatesUsername !=
                 stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesUsername, "");
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, request.MangaUpdatesUsername, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangaupdates", ct);
+            }
         }
 
         if (passwordWrite is (true, var password))

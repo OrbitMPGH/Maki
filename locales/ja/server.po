@@ -1772,7 +1772,7 @@ msgstr "失敗した項目だけ再試行できます"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "torrentダウンロードだけがファイルとしてインポートされます"
+msgstr "リリース全体のダウンロードだけがファイルとしてインポートされます"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -7021,7 +7021,7 @@ msgstr "一緒に読了された作品の表をインストール"
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
 msgid "health.job.pageShare"
-msgstr "ページ共有の表をインストール"
+msgstr "ページ割合の表をインストール"
 
 #. English: Install the recommendation ranker
 #: src/Maki.Api/Services/JobLabels.cs
@@ -8040,50 +8040,50 @@ msgstr "公開されている一緒に読了された作品の表が途中で切
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.current"
-msgstr "ローカルのページ共有の表は、すでに最新です。"
+msgstr "ローカルのページ割合の表は、すでに最新です。"
 
 #. English: The page-share penalty is turned off.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.disabled"
-msgstr "ページ共有によるペナルティはオフになっています。"
+msgstr "ページ割合によるペナルティはオフになっています。"
 
 #. English: The published page-share table is an evaluation build.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.evaluationBuild"
-msgstr "公開されているページ共有の表は評価用ビルドです。"
+msgstr "公開されているページ割合の表は評価用ビルドです。"
 
 #. {rows} is the raw install count.
 #. English: Installed {rows, plural, one {# page-share row} other {# page-share rows}}
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.installed"
-msgstr "{rows, plural, other {ページ共有の行を#件インストールしました}}"
+msgstr "{rows, plural, other {ページ割合の行を#件インストールしました}}"
 
 #. English: The page-share table manifest is malformed.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestMalformed"
-msgstr "ページ共有の表のマニフェストが壊れています。"
+msgstr "ページ割合の表のマニフェストが壊れています。"
 
 #. English: Could not read the page-share table manifest.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestUnavailable"
-msgstr "ページ共有の表のマニフェストを読み込めませんでした。"
+msgstr "ページ割合の表のマニフェストを読み込めませんでした。"
 
 #. English: The published page-share table uses a newer schema than this build reads.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.schemaNewer"
-msgstr "公開されているページ共有の表は、このビルドより新しいスキーマを使っています。"
+msgstr "公開されているページ割合の表は、このビルドより新しいスキーマを使っています。"
 
 #. English: The published page-share table looks truncated; ignoring it.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.truncated"
-msgstr "公開されているページ共有の表が途中で切れているようです。無視します。"
+msgstr "公開されているページ割合の表が途中で切れているようです。無視します。"
 
 #. English: The local recommendation ranker is already current.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
@@ -8102,7 +8102,7 @@ msgstr "推薦ランカーはオフになっています。"
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
 #, fuzzy
 msgid "install.ranker.installed"
-msgstr "推薦ランカーをインストールしました（{rows, plural, other {ページ共有データ#行}}）"
+msgstr "推薦ランカーをインストールしました（{rows, plural, other {ページ割合データ#行}}）"
 
 #. English: The recommendation ranker manifest is malformed.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs

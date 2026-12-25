@@ -13,7 +13,8 @@ per-series read counts, activity over time and so on. Library covers the whole i
 ## Progress
 
 Levels, goals, badges and a leaderboard. The leaderboard is hidden in single-user mode. Series
-marked Full incognito never generate events, and series marked No scrobble still count in Stats.
+marked Full incognito stay out of Stats until you switch them to Off or No scrobble, and series
+marked No scrobble still count.
 
 ![Stats Progress tab with a level ring and streak, weekly, monthly and yearly goals, a two-reader leaderboard, and Reading and library badge cards in Gold, Diamond, Platinum, Silver and Earned states](../../../assets/ui/stats/progress.webp)
 

@@ -47,6 +47,8 @@ public class MadokamiSourceTests : IDisposable
         Assert.DoesNotContain("Manga/T/TE/TEST", ids);
         Assert.DoesNotContain(ids, id => id.StartsWith("Novels/", StringComparison.Ordinal));
         Assert.DoesNotContain(ids, id => id.Split('/')[^1].StartsWith('!'));
+        // Fan works, filed under the exact title of the series they are about.
+        Assert.DoesNotContain(ids, id => id.StartsWith("Manga/_Doujinshi/", StringComparison.Ordinal));
 
         var flight = results.Single(r => r.SourceSeriesId == "Manga/T/TE/TEST/Test Flight Girls");
         Assert.Equal("Test Flight Girls", flight.Title);

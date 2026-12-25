@@ -2162,6 +2162,7 @@ export function useRefreshSeries() {
       invalidates: (_data, seriesId) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
         ['source-order', seriesId],
         'series',
       ],
@@ -2178,6 +2179,7 @@ export function useRefreshSourceSnapshots() {
       invalidates: (_data, { seriesId }) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
         ['source-order', seriesId],
         'series',
       ],
@@ -3936,6 +3938,7 @@ export function useCreateMapping() {
       // The server lists the new source's chapters before it answers.
       invalidates: (_d, v) => [
         ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
         ['sourcenearmisses', v.seriesId],
         ['source-order', v.seriesId],
         ['chapters', v.seriesId],
@@ -3980,7 +3983,7 @@ export function useUpdateMapping() {
     onSettled: (_d, _e, v) => {
       // Refetching while a later save is still queued would put the server's older copy back.
       if (queryClient.isMutating({ mutationKey }) !== 1) return
-      invalidateKeys(queryClient, [['sourcemappings', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]])
+      invalidateKeys(queryClient, [['sourcemappings', v.seriesId], ['direct-releases', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]])
     },
   })
 }
@@ -4043,6 +4046,7 @@ export function useDeleteMapping() {
     {
       invalidates: (_d, v) => [
         ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
         ['source-order', v.seriesId],
         ['series', v.seriesId],
       ],
@@ -4067,6 +4071,7 @@ export function useRemoveMapping() {
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
+        ['direct-releases', value.seriesId],
         ['source-order', value.seriesId],
         ['chapters', value.seriesId],
         ['series-files', value.seriesId],

@@ -4311,7 +4311,7 @@ msgstr "{stopKind, select, early {你通常会在系列前段停下，大约读�
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, other {跳过 # 个章节}}"
+msgstr "{strayLimit, plural, other {跳跃超过 # 章}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -13257,7 +13257,7 @@ msgstr "即使关闭每日扫描，每个系列每周也最多搜索一次。"
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
-msgstr "每次同步都会把编号不超过 {label} 的章节标记为已读，但不计入你的阅读统计。"
+msgstr "每次同步都会把编号不超过 {label} 上进度的章节标记为已读，但不计入你的阅读统计。"
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -15053,11 +15053,10 @@ msgstr "前进方向键"
 msgid "Found"
 msgstr "已找到"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "{0} 由后台搜索新来源时发现"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "{discoveredOn} 由后台搜索新来源时发现"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24403,11 +24402,10 @@ msgstr "由根文件夹规则选定"
 msgid "Picked by your content rating rule in Settings."
 msgstr "由“设置”中的内容分级规则选定。"
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "{0} 为你挑选"
+msgid "Picked for you on {pickedOn}"
+msgstr "{pickedOn} 为你挑选"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

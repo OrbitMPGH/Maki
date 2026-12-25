@@ -297,7 +297,7 @@ export const WebtoonChapterOpensContinuous: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull()
+    await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull())
     await summonChrome({ canvasElement, userEvent })
     await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
     const popover = within(canvasElement.ownerDocument.body)
@@ -382,8 +382,9 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
         chapterId: 7790,
         prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false },
       }),
-      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
-        offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        // A story before this one can still be flushing its own chapter as it unmounts.
+        if (params.id === '7790') offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
         return new HttpResponse(null, { status: 204 })
       }),
     ],
@@ -399,6 +400,9 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     await waitFor(() => expect(image.getBoundingClientRect().height).toBeGreaterThan(surface.clientHeight * 1.3))
     const pause = () => new Promise((resolve) => setTimeout(resolve, 250))
+    // Pages that load late move the reader to another page while the layout settles, and that is saved.
+    await pause()
+    offsetWrites.length = 0
     surface.scrollTop = 150
     await pause()
     surface.scrollTop = 300
@@ -628,7 +632,11 @@ export const EndOfFinishedSeries: Story = {
 }
 
 export const EndWithMoreChaptersWanted: Story = {
-  parameters: open(1142),
+  parameters: {
+    ...open(1142),
+    // The shared queue has downloads for this series, which the screen lists instead.
+    msw: [http.get(api('/queue'), () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 200 }))],
+  },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('img', { name: 'Chapter 142 - page 12' })
     await userEvent.keyboard('{ArrowLeft}')

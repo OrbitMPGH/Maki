@@ -12,7 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class CustomSourceHealthJobTests : IDisposable
 {
     private const string Sample = "https://quietpen.example/series/blue/";
@@ -53,7 +52,7 @@ public sealed class CustomSourceHealthJobTests : IDisposable
         using var monitorDb = _world.Db.NewContext();
         var monitor = new HealthMonitor(monitorDb, null!, _world.Settings, _world.Paths, _registry,
             new SourceAvailability(_world.Settings, _registry), new ServiceCollection().BuildServiceProvider(),
-            new RecordingNotifications(), _world.Inbox, new TestLocalizer(), new TestUserLocaleResolver(), null!);
+            new RecordingNotifications(), _world.Inbox, new TestLocalizer(), new TestUserLocaleResolver(), null!, new HealthRefreshGate());
         var job = new CustomSourceHealthJob(_registry, new SourceAvailability(_world.Settings, _registry), monitor, db,
             NullLogger<CustomSourceHealthJob>.Instance);
         await job.Execute(new TestJobContext());

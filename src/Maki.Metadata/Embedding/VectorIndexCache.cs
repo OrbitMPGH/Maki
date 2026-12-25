@@ -79,6 +79,18 @@ public sealed class VectorIndexCache(
     /// <summary>Test hook: runs while a build holds a layer file ("behavioural" or "feel") open.</summary>
     internal Action<string>? DuringLayerReadForTest { get; set; }
 
+    /// <summary>The last failed read of each taste or feel file, by path.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LoadFailureMemo> _layerFailures = new();
+
+    /// <summary>Whether the taste or feel file at <paramref name="path"/> could not be read, so an installer replaces it.</summary>
+    public bool LayerLoadFailed(string path) => _layerFailures.TryGetValue(path, out var failed) && failed.LastLoadFailed(path);
+
+    private void LayerFailed(string path)
+    {
+        var failed = _layerFailures.GetOrAdd(path, _ => new LoadFailureMemo());
+        failed.Record(failed.Observe(path));
+    }
+
     /// <summary>Test hook: runs during <see cref="SwapDurableBaseAsync"/> right before emptying the overlay DB.</summary>
     internal Action? BeforeEmptyOverlayForTest { get; set; }
     private readonly SharedBuild<Loaded> _builds = new();
@@ -2276,11 +2288,10 @@ public sealed class VectorIndexCache(
         try
         {
             DuringLayerReadForTest?.Invoke(label);
-            var durable = DurableVectorLayer.TryRead(path, magic);
+            var durable = SnapshotFile.LoadDurable(path, $"{label} vectors", logger, () => DurableVectorLayer.TryRead(path, magic), () => true);
             if (durable is null)
             {
-                logger.LogWarning("Durable {Label} vectors at {Path} could not be read; removing corrupt file so next install repairs it", label, path);
-                SnapshotFile.TryDelete(path);
+                LayerFailed(path);
                 return null;
             }
 
@@ -2677,6 +2688,7 @@ public sealed class VectorIndexCache(
                     || dimensions <= 0)
                 {
                     logger.LogWarning("{Label} vectors at {Path} declare no usable dimension; ignored", label, path);
+                    LayerFailed(path);
                     writer.Write(false);
                     return;
                 }
@@ -2821,6 +2833,7 @@ public sealed class VectorIndexCache(
         catch (Exception ex) when (ex is not IOException and not UnauthorizedAccessException and not NotSupportedException)
         {
             logger.LogWarning(ex, "Could not read {Label} vectors at {Path}; the layer stays off", label, path);
+            LayerFailed(path);
             stream.Position = layerStart;
             stream.SetLength(layerStart);
             writer.Write(false);
@@ -2864,6 +2877,7 @@ public sealed class VectorIndexCache(
                     || dimensions <= 0)
                 {
                     logger.LogWarning("{Label} vectors at {Path} declare no usable dimension; ignored", label, path);
+                    LayerFailed(path);
                     return null;
                 }
             }
@@ -2955,6 +2969,7 @@ public sealed class VectorIndexCache(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not read {Label} vectors at {Path}; the layer stays off", label, path);
+            LayerFailed(path);
             return null;
         }
         finally

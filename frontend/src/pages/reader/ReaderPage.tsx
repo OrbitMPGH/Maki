@@ -1026,7 +1026,7 @@ export default function ReaderPage() {
 
   // Chapters missing between this one and the next on disk. Running off the last page then stops at
   // the end screen even with auto-advance on, or the reader lands two chapters on without noticing.
-  const skipsAhead = skippedChapters(manifest?.number, manifest?.nextChapterNumber) !== null
+  const skipsAhead = skippedChapters(manifest?.number, manifest?.nextChapterNumber, manifest?.passedOverOnDisk) !== null
   const advances = prefs.autoNextChapter && !skipsAhead
 
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [])

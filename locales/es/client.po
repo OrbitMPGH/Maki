@@ -3724,7 +3724,7 @@ msgstr "{removedCount} eliminados"
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
-msgstr "{removingCovers, plural, one {El capítulo que se quitó en su lugar sigue solicitado, pero no se descargará hasta que tú o Smart Download lo pongan en cola.} many {Los # capítulos que se quitaron en su lugar siguen solicitados, pero no se descargarán hasta que tú o Smart Download los pongan en cola.} other {Los # capítulos que se quitaron en su lugar siguen solicitados, pero no se descargarán hasta que tú o Smart Download los pongan en cola.}}"
+msgstr "{removingCovers, plural, one {El capítulo que iba a sustituir sigue solicitado, pero no se descargará hasta que tú o Smart Download lo pongan en cola.} many {Los # capítulos que iba a sustituir siguen solicitados, pero no se descargarán hasta que tú o Smart Download los pongan en cola.} other {Los # capítulos que iba a sustituir siguen solicitados, pero no se descargarán hasta que tú o Smart Download los pongan en cola.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -4311,7 +4311,7 @@ msgstr "{stopKind, select, early {Cuando dejas de leer, suele ser al principio, 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Salta # capítulo} many {Salta # capítulos} other {Salta # capítulos}}"
+msgstr "{strayLimit, plural, one {Saltos de más de # capítulo} many {Saltos de más de # capítulos} other {Saltos de más de # capítulos}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -15053,11 +15053,10 @@ msgstr "Flecha adelante"
 msgid "Found"
 msgstr "Encontrado"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Encontrado por la búsqueda en segundo plano de nuevas fuentes el {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Encontrado por la búsqueda en segundo plano de nuevas fuentes el {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24403,11 +24402,10 @@ msgstr "Elegido por las reglas de carpetas raíz"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Elegido por tu regla de clasificación de contenido en Ajustes."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Elegido para ti el {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Elegido para ti el {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
@@ -31427,13 +31425,13 @@ msgstr "Historias extrañas e inquietantes sobre personajes que parecen desconec
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Límite de capítulos sueltos"
+msgstr "Límite de capítulos fuera de lugar"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "capítulo suelto, número de capítulo incorrecto, capítulo falso, capítulo 9000, total de capítulos, hueco de capítulos"
+msgstr "capítulo fuera de lugar, capítulo suelto, número de capítulo incorrecto, capítulo falso, capítulo 9000, total de capítulos, hueco de capítulos"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

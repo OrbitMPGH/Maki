@@ -27,9 +27,8 @@ public record HealthOptions(double WarningPercent = 10, double ErrorPercent = 2,
 public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSettings settings,
     AppPaths paths, SourceRegistry sources, SourceAvailability availability, IServiceProvider services,
     NotificationService notifications, InboxService inbox, ILocalizer localizer,
-    IUserLocaleResolver locales, ISchedulerFactory schedulerFactory)
+    IUserLocaleResolver locales, ISchedulerFactory schedulerFactory, HealthRefreshGate gate)
 {
-    private static readonly SemaphoreSlim Gate = new(1);
     private readonly HealthWriteProbe writeProbe = HealthWriteProbe.Shared;
     private const string UnmeasuredFilesId = "unmeasured-files";
     private const string UpgradeTrashId = "upgrade-trash";
@@ -92,7 +91,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     /// <param name="asked">Someone pressed the button, rather than the timer running it.</param>
     public async Task<bool> RefreshAsync(CancellationToken ct, bool asked = false)
     {
-        if (!await Gate.WaitAsync(0, ct)) return false;
+        if (!gate.TryEnter(ct)) return false;
         try
         {
             var options = System.Text.Json.JsonSerializer.Deserialize<HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new();
@@ -540,7 +539,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     new { service }, link, true);
             }
         }
-        finally { Gate.Release(); }
+        finally { gate.Exit(); }
         return true;
     }
 

@@ -303,6 +303,9 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable
         return Start(force: false) is not null;
     }
 
+    /// <inheritdoc/>
+    public event Action? Installed;
+
     /// <summary>Installs or updates now, skipping the back-off.</summary>
     public Task TryAgain() => Start(force: true) ?? Task.CompletedTask;
 
@@ -1084,6 +1087,11 @@ public sealed partial class GpuRuntime : IGpuRuntime, IDisposable
                 _percent = null;
                 ReleaseOwnerIfIdleLocked();
             }
+        }
+
+        if (LastFailure is null)
+        {
+            Installed?.Invoke();
         }
     }
 

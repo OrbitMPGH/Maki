@@ -221,7 +221,7 @@ jobs:
         run: npm run test-unit
 
       - name: Storybook stories render and pass their play functions
-        # A story that wedges its page never times out inside the browser; fail here, not at the job cap.
+        # The runner replaces a page that stops responding; this catches the runner itself, before the job cap.
         timeout-minutes: 8
         run: npm run test-storybook -- --shard=${{ matrix.shard }}/3
 

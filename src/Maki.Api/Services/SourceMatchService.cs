@@ -961,6 +961,13 @@ public partial class SourceMatchService(
         var languages = await SourceLanguagePreference.LoadAsync(settings, ct);
         var orderedSources = SourceLanguagePreference.Rank(baseOrder, languages);
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
+        foreach (var source in orderedSources)
+        {
+            if (await SourceAvailability.LacksLoginAsync(source, ct))
+            {
+                disabledSources.Add(source.Name);
+            }
+        }
 
         // Priority is the position in the *full* ordered list, so switching a source off
         // (or back on) never renumbers the mappings around it, and matches what

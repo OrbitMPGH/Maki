@@ -26,4 +26,9 @@ describe('skippedChapters', () => {
   ])('%s to %s does not', (current, next) => {
     expect(skippedChapters(current, next)).toBeNull()
   })
+
+  it('leaves out chapters that are on disk but switched off', () => {
+    expect(skippedChapters(13, 15, [14])).toBeNull()
+    expect(skippedChapters(13, 18, [14, 17])).toEqual([15, 16])
+  })
 })

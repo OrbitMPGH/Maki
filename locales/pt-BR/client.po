@@ -4311,7 +4311,7 @@ msgstr "{stopKind, select, early {Quando você para, geralmente ainda está no c
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Pula # capítulo} many {Pula # capítulos} other {Pula # capítulos}}"
+msgstr "{strayLimit, plural, one {Saltos de mais de # capítulo} many {Saltos de mais de # capítulos} other {Saltos de mais de # capítulos}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -15053,11 +15053,10 @@ msgstr "Seta para frente"
 msgid "Found"
 msgstr "Encontrado"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Encontrado pela busca em segundo plano por novas fontes em {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Encontrado pela busca em segundo plano por novas fontes em {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24403,11 +24402,10 @@ msgstr "Escolhido pelas regras de pasta raiz"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Escolhido pela regra de classificação de conteúdo em Configurações."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Escolhido para você em {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Escolhido para você em {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

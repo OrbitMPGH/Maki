@@ -125,7 +125,8 @@ public sealed class CoverAccentCacheTests : IDisposable
 
         var saved = await SavedAsync(accents);
         Assert.Contains(colour, saved);
-        Assert.DoesNotContain("24 ", saved);
+        // At the start of its line: a file time of another cover can end in 24.
+        Assert.DoesNotContain("\n24 ", saved);
     }
 
     [Fact]
