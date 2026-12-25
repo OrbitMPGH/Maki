@@ -34,7 +34,8 @@ series page estimates time to finish from comparable chapters.
 
 - In the Single and Double layouts, pinch to zoom around the point between your fingers (or use
   Ctrl and the scroll wheel, or a trackpad pinch), swipe sideways to turn the page, and use the
-  scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped.
+  scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped. Pinch and Ctrl and the
+  scroll wheel zoom in Continuous too.
 - Tap zones come in four layouts: Sides, L-shape, Kindle and Edges. Their size can be changed and
   back and forward swapped, and they are drawn on the page while you adjust them.
 - **Hide credit pages** leaves out scanlator credit, recruitment, donation and notice pages at the
@@ -59,6 +60,29 @@ their page, and other people's notes stay folded until you finish the chapter. S
 [Chapter notes](/Maki/guides/reading/chapter-notes/).
 
 ![Reader with three notes in the margin beside page 1: a shared note with one reply, a private note, and Rin's shared note folded behind a Show button](../../../assets/ui/reader/notes.webp)
+
+## Chapter map and Last pages
+
+**Map** in a series' **Progress** card swaps the bars for one cell per chapter: read, in progress, on
+disk, wanted, not wanted, or not at any source. A chapter on disk opens in the reader, and any other
+shows its row in the **Chapters** tab. Long series show 100 chapters at a time, starting with the range
+you are in, and **All** is offered up to 1,000 chapters. **Map** or **Bars** is one choice for every
+series.
+
+![Progress card of Frieren set to Map, with one cell per chapter coloured by read, on disk and wanted](../../../assets/ui/series/chapter-map.webp)
+
+**Last pages**, the button joined to Continue reading on a series page, shows the last pages you read,
+with the one you stopped on ringed. Pick one to open the reader there. Your saved place does not move
+until you turn a page. **Enlarge** opens the pages near full size.
+
+![Last pages of Frieren under Where you left off, Ch. 63, page 12 of 18, with page 12 ringed and earlier pages beside it](../../../assets/ui/series/last-pages.webp)
+
+- A webtoon shows one window onto the strip, with a **Here** line where you stopped.
+- Credit and notice pages Maki has found are left out.
+- Pages of an Erotica or Pornographic series stay blurred until you choose **Show**.
+
+The Continue reading card on Home has a **Last pages** pill too, and an **N left** pill that opens a map
+of the chapters you can still read there.
 
 ## Reading profiles
 

@@ -321,6 +321,24 @@ same files, but installed copies never update to it: the tray only follows stabl
       `D:\Apps\Maki`), refuses a folder that already has other files in it, and the copy there
       updates and uninstalls like a default one. Uninstalling leaves `%LOCALAPPDATA%\Maki` alone.
 
+## 11. Docs site
+
+Do this before the release PR merges, and before `changes/` is emptied. The site deploys from `main`,
+so what is on `dev` at the merge is what readers get.
+
+- [ ] **11.1** For every entry in `changes/`, the docs in `site/src/content/docs/` describe the new
+      behaviour. Also search the docs for statements the entry makes wrong (a setting that moved, "has
+      no page in the interface", a default that changed). A patch release only needs the second half.
+- [ ] **11.2** `reference/settings.md` has a row for every card in
+      `frontend/src/pages/settings/registry.ts`, `reference/environment-variables.md` lists every
+      `MAKI_` variable the code reads, and `guides/sources/built-in-sources.md` lists every source.
+- [ ] **11.3** New or changed screens have a shot in `scripts/doc-shots/manifest.mjs`. In
+      `scripts/doc-shots`, run `npm run shots` (about 20 minutes) and then `npm run publish`, with none
+      failed. Look through `out/index.html` and the images git shows as changed.
+- [ ] **11.4** `npm run build` in `site/` passes.
+- [ ] **11.5** After the merge, the `Docs` workflow on `main` is green, and one page changed in this
+      release shows the new text on <https://orbitmpgh.github.io/Maki/docs/>.
+
 ## Recording a run
 
 Report each item as pass, fail or skipped. For a fail, give the steps, what happened, and the
