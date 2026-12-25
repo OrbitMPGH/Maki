@@ -114,15 +114,25 @@ export const NoReleasesAfterFallbacks: Story = {
   },
 }
 
-export const TitleButtonFillsTheBox: Story = {
+/** Pressing another title searches for it at once. */
+export const TitleButtonSearches: Story = {
   args: { titles: ['Lanterns Over Kasumi', 'Kasumi no Tomoshibi'] },
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/release'), ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query')
+        return HttpResponse.json({ query: query ?? 'Lanterns Over Kasumi', releases: query === 'Kasumi no Tomoshibi' ? releases : [] })
+      }),
+    ),
+  },
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)
     const box = await within(dialog).findByRole('textbox', { name: 'Search query' })
     await waitFor(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
+    await expect(within(dialog).queryByRole('button', { name: 'Grab' })).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kasumi no Tomoshibi' }))
     await expect(box).toHaveValue('Kasumi no Tomoshibi')
-    await expect(box).toHaveFocus()
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Grab' })).toHaveLength(releases.length))
   },
 }
 
