@@ -3,8 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
+import { Link } from 'react-router-dom'
 import {
   ActionIcon,
+  Anchor,
   Button,
   Code,
   Divider,
@@ -236,7 +238,15 @@ export function BackupSection() {
         <div className="settings-field-grid" data-pairs>
           <Switch
             label={t`Back up on a schedule`}
-            description={t`Follows the backup freshness set on the Health page.`}
+            description={
+              <Trans>
+                Follows{' '}
+                <Anchor component={Link} to="/settings?tab=system&s=backup-freshness" inherit>
+                  Backup freshness
+                </Anchor>{' '}
+                further down.
+              </Trans>
+            }
             checked={scheduled}
             onChange={(e) => setScheduled(e.currentTarget.checked)}
           />
@@ -764,7 +774,7 @@ export function HealthSettingsSection() {
             checked={value.automaticScanning}
             onChange={(e) => update({ automaticScanning: e.currentTarget.checked })}
           />
-          <SettingsDrill page={pages.page} depth={pages.depth}>
+          <SettingsDrill page={pages.page} depth={pages.depth} targets={['backup-freshness']} onTarget={pages.reset}>
             {pages.page === 'main' && (
               <>
                 <DrillRow
@@ -790,6 +800,7 @@ export function HealthSettingsSection() {
                 />
                 <DrillRow
                   ref={pages.rowRef('backup')}
+                  id="setting-backup-freshness"
                   icon={IconHistory}
                   label={<Trans>Backup freshness</Trans>}
                   value={plural(value.backupDays, { one: 'Warn after # day', other: 'Warn after # days' })}

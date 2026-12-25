@@ -5167,7 +5167,28 @@ msgstr "Deleted duplicate {path}; its chapters now read from the identical copy 
 
 #: src/Maki.Api/Services/HealthScanService.cs
 msgid "health.history.scan"
-msgstr "Scan {scan}: {completed} of {total} files, {status}"
+msgstr "Scan {scan}: {completed} of {total} files, {status, select, partial {partial} other {completed}}"
+
+#. What the last scan could not look at. {path} is a library folder on the server.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootOffline"
+msgstr "The last scan skipped {path}: it was offline."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootDenied"
+msgstr "The last scan could not finish {path}: Maki is not allowed to read all of it."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootLink"
+msgstr "The last scan could not finish {path}: it has a symbolic link, or a path that leads outside the folder."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootUnreadable"
+msgstr "The last scan could not finish {path}: the folder could not be read."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.filesUnreadable"
+msgstr "The last scan could not read {count, plural, one {# file} other {# files}}."
 
 #: src/Maki.Api/Controllers/HealthController.cs
 msgid "health.history.review"

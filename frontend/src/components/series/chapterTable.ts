@@ -102,7 +102,8 @@ export function finishedHighWater(
  * A chapter the reader walked past: numbered, wanted, unfinished, in a language they read, while a
  * higher-numbered chapter in that same language is finished. Volume entries and one-shots have no
  * number to be passed, and a chapter whose number was finished in another language was read, not
- * skipped. `readLanguages` of null means any language reads.
+ * skipped. `readLanguages` of null means any language reads. The archived list's count applies the
+ * same rule on the server (`LibraryListRows.SkippedCountsAsync`).
  */
 export function isSkipped(
   chapter: ChapterDto,
@@ -116,15 +117,6 @@ export function isSkipped(
   if (readStateOf(progress.get(chapter.id)).read) return false
   if (highWater.numbers.has(chapter.number)) return false
   return chapter.number < (highWater.byLanguage.get(language) ?? -Infinity)
-}
-
-export function countSkipped(
-  chapters: readonly ChapterDto[],
-  progress: ReadonlyMap<number, ChapterProgressDto>,
-  readLanguages: ReadonlySet<string> | null,
-): number {
-  const highWater = finishedHighWater(chapters, progress)
-  return chapters.filter((c) => isSkipped(c, highWater, progress, readLanguages)).length
 }
 
 export type FileOrigin = { label: string; scraped: boolean; hint: string }

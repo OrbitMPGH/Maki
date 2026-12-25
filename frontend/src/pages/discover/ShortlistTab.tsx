@@ -213,7 +213,7 @@ function ShortlistRow({
   )
 
   return (
-    <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
+    <Panel className="shortlist-row" p="md">
       {item ? (
         <button
           type="button"

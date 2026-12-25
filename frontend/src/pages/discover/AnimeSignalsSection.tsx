@@ -218,11 +218,11 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         {data.enabled && !noTracker && data.pull && data.pull.length > 0 && <AnimePull pull={data.pull} />}
 
         {data.enabled && !noTracker && preview.length > 0 && (
-          <Stack gap={0}>
+          <div className="signals-list">
             {preview.map((entry) => (
               <AnimeSignalRow key={entry.key} entry={entry} />
             ))}
-          </Stack>
+          </div>
         )}
       </Stack>
     </Panel>

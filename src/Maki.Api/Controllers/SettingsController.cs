@@ -4,6 +4,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
@@ -11,6 +12,7 @@ using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Indexers;
+using Maki.Core.Kavita;
 using Maki.Core.Parsing;
 using Maki.Core.Ratings;
 using Maki.Core.Scrobbling;
@@ -2286,6 +2288,7 @@ public class SettingsController(
         try
         {
             var libraries = await kavita.GetLibrariesAsync(url, apiKey, ct);
+            await RememberKavitaLibrariesAsync(libraries, ct);
             return Ok(libraries.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Select(l => new { l.Id, l.Name }));
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException
@@ -2294,6 +2297,52 @@ public class SettingsController(
             logger.LogWarning(ex, "Could not list Kavita libraries");
             return StatusCode(StatusCodes.Status502BadGateway,
                 new { code = "error.settings.kavitaNoResponse", error = localizer.Get("error.settings.kavitaNoResponse") });
+        }
+    }
+
+    /// <summary>
+    /// Keeps the names for the scrobble filter to show while Kavita is away. A library Kavita no longer lists
+    /// keeps its name for as long as the filter still holds it.
+    /// </summary>
+    private async Task RememberKavitaLibrariesAsync(IEnumerable<KavitaClient.KavitaLibrary> libraries, CancellationToken ct)
+    {
+        var known = await KavitaLibraryNamesAsync(ct);
+        var picked = (await settings.GetAsync(SettingKeys.ScrobbleLibraryIds, ct) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var id in picked)
+        {
+            if (known.TryGetValue(id, out var name))
+            {
+                names[id] = name;
+            }
+        }
+
+        foreach (var library in libraries)
+        {
+            if (!string.IsNullOrWhiteSpace(library.Name))
+            {
+                names[library.Id.ToString(CultureInfo.InvariantCulture)] = library.Name;
+            }
+        }
+
+        if (names.Count != known.Count || names.Any(n => known.GetValueOrDefault(n.Key) != n.Value))
+        {
+            await settings.SetAsync(SettingKeys.KavitaLibraryNames, JsonSerializer.Serialize(names), ct);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> KavitaLibraryNamesAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await settings.GetAsync(SettingKeys.KavitaLibraryNames, ct) is { Length: > 0 } json
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? []
+                : new Dictionary<string, string>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>();
         }
     }
 
@@ -3123,7 +3172,11 @@ public class SettingsController(
         /// empty keeps the stored one, so a field typed in and erased again cannot wipe it; this is the only way
         /// to remove one.
         /// </summary>
-        IReadOnlyList<string>? ClearSecrets = null);
+        IReadOnlyList<string>? ClearSecrets = null,
+        /// <summary>
+        /// Read only: Kavita's library names by id, as of its last answer. Null for a non-admin, like the filter.
+        /// </summary>
+        IReadOnlyDictionary<string, string>? LibraryNames = null);
 
     /// <summary>
     /// What a save does with one secret: writes a new value, removes it when <see cref="ScrobbleSettings.ClearSecrets"/>
@@ -3186,7 +3239,8 @@ public class SettingsController(
             AniListClientSecretSet:
                 admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct)),
             MalClientSecretSet:
-                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))));
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct)),
+            LibraryNames: admin ? await KavitaLibraryNamesAsync(ct) : null));
     }
 
     [Authorize(Policy = Policies.UseTrackers)]

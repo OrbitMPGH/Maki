@@ -120,7 +120,7 @@ function ChapterEndNotes({
             leftSection={<IconNote size={16} />}
             onClick={onOpenNotes}
           >
-            <Plural value={count} one="See all # note" other="See all # notes" />
+            <Plural value={count} one="Show all # note" other="Show all # notes" />
           </Button>
         </>
       ) : (
@@ -148,6 +148,7 @@ export default function ChapterEnd({
   manifest,
   readingCounted,
   rtl,
+  early = false,
   onNext,
   onStay,
   onOpenNotes,
@@ -157,6 +158,8 @@ export default function ChapterEnd({
   manifest: ReaderManifest
   readingCounted: boolean
   rtl: boolean
+  /** Opened from the toolbar before the last page, where Escape goes back to the page. */
+  early?: boolean
   /** Takes the chapter to open, which is the live next one when it arrived after the manifest. */
   onNext: (chapterId: number) => void
   onStay: () => void
@@ -307,7 +310,11 @@ export default function ChapterEnd({
               </Button>
             </Group>
             <span className="reader-end-hint">
-              <Trans>{forwardKey} or Space opens it, Esc goes back to the series.</Trans>
+              {early ? (
+                <Trans>{forwardKey} or Space opens it, Esc goes back to the page.</Trans>
+              ) : (
+                <Trans>{forwardKey} or Space opens it, Esc goes back to the series.</Trans>
+              )}
             </span>
           </div>
         ) : (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Menu, Modal, Select, Stack, Text } from '@mantine/core'
-import { IconDots, IconRefresh, IconTrash } from '../lib/icons'
+import { Button, Checkbox, Menu, Modal, Select, Stack, Text } from '@mantine/core'
+import { IconRefresh, IconTrash } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -13,6 +13,7 @@ import { queueFailureKeyLabel } from '../api/queue'
 import type { QueueFailedAction, QueueFailureGroupDto } from '../api/types'
 import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
+import { OverflowButton } from './ui/OverflowButton'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
@@ -219,9 +220,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
       )}
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
-          <ActionIcon variant="default" size="input-sm" aria-label={t`More queue actions`}>
-            <IconDots size={18} />
-          </ActionIcon>
+          <OverflowButton variant="default" size="input-sm" aria-label={t`More queue actions`} />
         </Menu.Target>
         <Menu.Dropdown>
           {total > 0 && (

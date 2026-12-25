@@ -169,7 +169,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
               navigate('/notifications')
             }}
           >
-            <Trans>See all notifications</Trans>
+            <Trans>Show all notifications</Trans>
           </Button>
         </Box>
       </Popover.Dropdown>

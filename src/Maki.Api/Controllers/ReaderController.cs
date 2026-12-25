@@ -224,6 +224,40 @@ public class ReaderController(
     private const int MinPageWidth = 16;
     private const int MaxPageWidth = 20000;
 
+    /// <summary>
+    /// The 404 for a chapter that cannot be opened. One the caller may see also says which chapter it
+    /// is and where to go next; for any other id the answer is the same as for one that does not exist.
+    /// </summary>
+    private async Task<IActionResult> UnreadableAsync(int id, CancellationToken ct)
+    {
+        const string key = "error.reader.chapterNotReadable";
+        var row = await db.Chapters.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new { Chapter = c, c.Series!.Title, c.Series.CoverPath, c.Series.LastMetadataRefresh })
+            .FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return this.NotFoundMessage(localizer, key);
+        }
+
+        var (_, next) = await reader.NeighboursAsync(row.Chapter, ct);
+        var nextChapter = next is int nextId
+            ? await db.Chapters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == nextId, ct)
+            : null;
+        return NotFound(new
+        {
+            code = key,
+            error = localizer.Get(key, null),
+            seriesId = row.Chapter.SeriesId,
+            seriesTitle = row.Title,
+            seriesCoverUrl = SeriesDto.CoverUrlFor(row.Chapter.SeriesId, row.CoverPath, row.LastMetadataRefresh),
+            label = ChapterLabel.For(row.Chapter),
+            hasFile = row.Chapter.ChapterFileId != null,
+            nextChapterId = nextChapter?.Id,
+            nextChapterLabel = nextChapter is null ? null : ChapterLabel.For(nextChapter),
+        });
+    }
+
     [HttpGet("chapter/{id:int}")]
     public async Task<IActionResult> Manifest(
         int id,
@@ -236,7 +270,7 @@ public class ReaderController(
         var slice = await reader.SliceAsync(id, ct);
         if (slice is null)
         {
-            return this.NotFoundMessage(localizer, "error.reader.chapterNotReadable");
+            return await UnreadableAsync(id, ct);
         }
 
         // Every page's box is held before its image arrives, so the strip does not reflow as pages

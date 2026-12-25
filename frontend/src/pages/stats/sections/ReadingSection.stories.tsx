@@ -37,7 +37,7 @@ export const Default: Story = {
 export const AllTime: Story = {
   args: { preset: 'all', previous: null, range: { from: '2024-01-01', to: '2026-10-19' }, windowLabel: 'all time' },
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
+    await expect(await canvas.findByText('Month by month')).toBeVisible()
     await expect(canvasElement.querySelector('.figure-strip-delta')).toBeNull()
   },
 }

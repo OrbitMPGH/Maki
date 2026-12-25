@@ -1,8 +1,7 @@
-import { errorText } from '../api/errorText'
 import { Badge, Button, Group, Modal, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { t as now } from '@lingui/core/macro'
@@ -24,6 +23,7 @@ import { formatBytes } from '../format'
 import { SearchInput } from './ui/SearchInput'
 import { IconArrowUp } from '../lib/icons'
 import { EmptyState } from './ui/EmptyState'
+import { ListError } from './ui/ListState'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Panel } from './ui/Panel'
@@ -52,7 +52,7 @@ export function ReleaseSearchModal({
   seriesId: number
   opened: boolean
   onClose: () => void
-  /** The series title first, then alt titles; each gets a button that puts it in the search box. */
+  /** The series title first, then alt titles; each gets a button that searches for it. */
   titles?: string[]
 }) {
   const { t } = useLingui()
@@ -60,8 +60,7 @@ export function ReleaseSearchModal({
   const [input, setInput] = useState('')
   const [manualQuery, setManualQuery] = useState<string | undefined>(undefined)
   const phone = useMediaQuery('(max-width: 48em)') ?? false
-  const inputRef = useRef<HTMLInputElement>(null)
-  const { data, isFetching, error } = useReleaseSearch(seriesId, opened, manualQuery)
+  const { data, isFetching, error, refetch } = useReleaseSearch(seriesId, opened, manualQuery)
   const releases = data?.releases
   const grab = useGrabRelease()
   const noIndexer = error instanceof ApiError && error.code === 'error.release.indexerNotConfigured'
@@ -85,12 +84,14 @@ export function ReleaseSearchModal({
     }
   }, [data])
 
-  const search = () => {
-    const q = input.trim()
-    if (q) {
-      setManualQuery(q)
-    }
+  const searchFor = (query: string) => {
+    const q = query.trim()
+    if (!q) return
+    // The same query again changes nothing to fetch, so after a failure it has to be asked for.
+    if (q === manualQuery && error) void refetch()
+    else setManualQuery(q)
   }
+  const search = () => searchFor(input)
 
   // Sized to what it holds: a results table needs the width, a one-line answer doesn't.
   const narrow = !isFetching && (error != null || (releases != null && releases.length === 0))
@@ -120,7 +121,6 @@ export function ReleaseSearchModal({
         <Stack gap="md">
           <Group gap="xs" wrap="nowrap">
             <SearchInput
-              ref={inputRef}
               style={{ flex: 1 }}
               aria-label={t`Search query`}
               placeholder={t`Search query`}
@@ -152,7 +152,7 @@ export function ReleaseSearchModal({
                   disabled={isFetching}
                   onClick={() => {
                     setInput(title)
-                    inputRef.current?.focus()
+                    searchFor(title)
                   }}
                 >
                   {title}
@@ -163,7 +163,9 @@ export function ReleaseSearchModal({
 
           {isFetching && <TableSkeleton columns={6} rows={5} />}
 
-          {error && !isFetching && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
+          {error && !isFetching && (
+            <ListError title={t`Couldn't search for releases`} error={error} onRetry={refetch} />
+          )}
 
           {data?.indexerFailed && !isFetching && (
             <ModalNote tone="warn">

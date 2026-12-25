@@ -51,6 +51,7 @@ import { usePausePageConversion } from '../api/pageConversion'
 import { chapterRangeLabel } from '../api/requests'
 import { notifications } from '../lib/toast'
 import {
+  emptyFilesVerdict,
   useHealthAction,
   useHealthData,
   type Analysis,
@@ -82,6 +83,7 @@ import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Callout } from '../components/ui/Callout'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { ListError } from '../components/ui/ListState'
@@ -101,6 +103,7 @@ import { relativeTime } from '../components/ui/time'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
+import { readStored, writeStored } from '../components/ui/viewPrefs'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
@@ -209,6 +212,19 @@ const FINDING_LABEL: Record<string, MessageDescriptor> = {
   unreadable: msg`Unreadable`,
 }
 
+/** The good news for a finding kind with nothing open, once the library has been scanned. */
+const NO_FINDING: Record<string, MessageDescriptor> = {
+  missing: msg`No missing files`,
+  empty: msg`No empty files`,
+  corrupt: msg`No corrupt files`,
+  noPages: msg`No files without pages`,
+  damagedImage: msg`No damaged images`,
+  duplicate: msg`No duplicate files`,
+  unlinked: msg`Every file is linked`,
+  sizeMismatch: msg`No size mismatches`,
+  unreadable: msg`No unreadable files`,
+}
+
 const FINDING_STATES = ['open', 'acknowledged', 'ignored', 'resolved']
 
 /** What one copy of a set of identical archives is for. */
@@ -300,6 +316,75 @@ function Status({ value, hint }: { value: string; hint?: boolean }) {
     <StatusDot tone={hint ? 'info' : tone(value)} live={value === 'running'}>
       {renderLabel(STATUS_LABEL[value] ?? value)}
     </StatusDot>
+  )
+}
+
+/** The files of offline folders, held in one note: nobody can say they are gone, and every fix is refused. */
+function OnHoldNote({ count, paths, action }: { count: number; paths: string[]; action?: ReactNode }) {
+  const path = paths[0] ?? ''
+  const list = paths.join(', ')
+  return (
+    <Callout
+      tone="warn"
+      mb="md"
+      title={<Plural value={count} one="# file is on hold" other="# files are on hold" />}
+      actions={action}
+    >
+      {paths.length > 1 ? (
+        <Trans>
+          These folders are offline, so Maki can't tell what is really gone: {list}. It looks again when they are back.
+        </Trans>
+      ) : (
+        <Trans>{path} is offline, so Maki can't tell what is really gone. It looks again when the folder is back.</Trans>
+      )}
+    </Callout>
+  )
+}
+
+const NOTE_KINDS = ['none', 'scan', 'hold'] as const
+
+/**
+ * The line under the tabs: what the last scan skipped, or on Files the files an offline folder holds.
+ * It arrives with the overview, after the page is drawn, so a visit that follows one with a note keeps
+ * the note's room free until then.
+ */
+function HealthNotes({ overview, files }: { overview: HealthOverview | undefined; files: boolean }) {
+  const refresh = useHealthAction()
+  const key = files ? 'health-note-files' : 'health-note'
+  const held = files ? (overview?.roots.filter((r) => r.offline && r.onHold > 0) ?? []) : []
+  const text = overview?.scanNotes.join(' ')
+  const stored = overview?.scanNoteStored
+  const kind = held.length > 0 ? 'hold' : text || stored ? 'scan' : 'none'
+  const shown = overview ? kind : readStored(key, NOTE_KINDS, 'none')
+  useEffect(() => {
+    if (overview) writeStored(key, kind)
+  }, [overview, key, kind])
+
+  if (shown === 'none') return null
+  const button = (
+    <Button
+      size="xs"
+      variant="default"
+      leftSection={<IconRefresh size={16} />}
+      loading={refresh.isPending}
+      onClick={() => refresh.mutate({ path: '/refresh', body: {} })}
+    >
+      <Trans>Check again</Trans>
+    </Button>
+  )
+  const note =
+    shown === 'hold' ? (
+      <OnHoldNote count={held.reduce((sum, r) => sum + r.onHold, 0)} paths={held.map((r) => r.path)} action={button} />
+    ) : (
+      <Note tone="warn" mb>
+        {text || (stored ? <Trans>Last partial scan: {stored}</Trans> : '\u00a0')}
+      </Note>
+    )
+  if (overview) return note
+  return (
+    <div aria-hidden inert style={{ visibility: 'hidden' }}>
+      {note}
+    </div>
   )
 }
 
@@ -464,7 +549,9 @@ export default function HealthPage() {
   const issues = openChecks.length
   // Red is kept for something broken; a page of warnings reads as a page of failures otherwise.
   const issuesTone = openChecks.some((c) => c.status !== 'warning') ? 'danger' : issues > 0 ? 'warn' : undefined
-  const partialScanError = overview.data?.scans.find((s) => s.error)?.error
+  const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
+  const { lastFullScan, files: fileCount = 0 } = overview.data ?? {}
+  const lastFullScanAt = lastFullScan?.status === 'completed' ? relativeTime(lastFullScan.finishedAt) : null
   const selectedCount = selected.size
   const tabSwitched = useTabSwitched(tab)
 
@@ -496,7 +583,7 @@ export default function HealthPage() {
             </Tooltip>
             <Menu position="bottom-end" withinPortal width={320}>
               <Menu.Target>
-                <Button leftSection={<IconScan size={16} />} rightSection={<IconChevronDown size={16} />}>
+                <Button variant="default" leftSection={<IconScan size={16} />} rightSection={<IconChevronDown size={16} />}>
                   <Trans>Scan files</Trans>
                 </Button>
               </Menu.Target>
@@ -564,11 +651,12 @@ export default function HealthPage() {
       {overview.data?.scans
         .filter((s) => ['pending', 'running'].includes(s.status))
         .map((scan) => {
-          const { id: scanId, status: scanStatus, completed, total } = scan
+          const { id: scanId, completed, total } = scan
+          const scanStatus = renderLabel(STATUS_LABEL[scan.status] ?? scan.status)
           const scanTitle = scan.verify
             ? t`Verify scan ${scanId}: ${scanStatus}`
             : t`Index scan ${scanId}: ${scanStatus}`
-          const indeterminate = scanStatus === 'pending' || total <= 0
+          const indeterminate = scan.status === 'pending' || total <= 0
           const progressValue = indeterminate ? 100 : Math.min(100, (completed / total) * 100)
           return (
             <Panel key={scan.id} p="sm" mb="lg">
@@ -602,7 +690,7 @@ export default function HealthPage() {
                 ) : (
                   <Progress
                     value={progressValue}
-                    animated={scanStatus === 'running'}
+                    animated={scan.status === 'running'}
                     aria-label={scanTitle}
                   />
                 )}
@@ -632,12 +720,7 @@ export default function HealthPage() {
             <Trans>History</Trans>
           </Tabs.Tab>
         </Tabs.List>
-        {/* Under the tabs, so the note arriving with the overview moves only the panel still filling in. */}
-        {partialScanError && (
-          <Note tone="warn" mb>
-            <Trans>Last partial scan: {partialScanError}</Trans>
-          </Note>
-        )}
+        <HealthNotes overview={overview.data} files={tab === 'files'} />
 
         <Tabs.Panel value="overview">
           <Stack gap="xl">
@@ -903,9 +986,24 @@ export default function HealthPage() {
               <EmptyState
                 compact
                 framed
-                mood="asleep"
-                title={t`No files match`}
-                description={t`Run a scan to inventory the library.`}
+                mood={emptyVerdict === 'clean' ? 'pleased' : 'asleep'}
+                title={
+                  emptyVerdict !== 'clean'
+                    ? t`No files match`
+                    : kind && NO_FINDING[kind]
+                      ? renderLabel(NO_FINDING[kind])
+                      : t`No open file problems`
+                }
+                description={
+                  emptyVerdict === 'neverScanned'
+                    ? t`Run a scan to inventory the library.`
+                    : emptyVerdict === 'clean' && lastFullScanAt
+                      ? plural(fileCount, {
+                          one: `# file was scanned ${lastFullScanAt}.`,
+                          other: `All # files were scanned ${lastFullScanAt}.`,
+                        })
+                      : undefined
+                }
               />
             ) : (
               <Panel
@@ -1154,7 +1252,7 @@ export default function HealthPage() {
 /**
  * The Missing filter's two answers above the table: files found again at a new path, relinked in
  * one go, and files gone for good, grouped by folder because a deleted or renamed series folder
- * takes every file in it along.
+ * takes every file in it along. Folders of an offline root are listed without a fix.
  */
 function MissingBar({
   moves,
@@ -1171,9 +1269,9 @@ function MissingBar({
   onFetch: (items: FileRef[]) => void
   onClear: (items: FileRef[]) => void
 }) {
-  const { total, weak, items, gone } = moves
+  const { total, weak, items, gone, onHold } = moves
   const shown = items.length
-  if (total === 0 && weak === 0 && gone.length === 0) return null
+  if (total === 0 && weak === 0 && gone.length === 0 && onHold.length === 0) return null
   return (
     <Panel p="sm" className="health-summary">
       {total > 0 && (
@@ -1211,6 +1309,8 @@ function MissingBar({
       )}
       {gone.map((group) => {
         const { folder, count } = group
+        const taken = group.items.length
+        const left = count - taken
         return (
           <div key={folder} className="health-summary-row">
             <div className="health-summary-label">
@@ -1218,6 +1318,14 @@ function MissingBar({
               <Text size="xs" c="var(--ink-3)">
                 <Plural value={count} one="# file gone, nowhere else in the library" other="# files gone, nowhere else in the library" />
               </Text>
+              {left > 0 && (
+                <Text size="xs" c="var(--ink-3)">
+                  <Trans>
+                    {taken} at a time.{' '}
+                    <Plural value={left} one="The other # stays in the list." other="The other # stay in the list." />
+                  </Trans>
+                </Text>
+              )}
             </div>
             <Group gap="xs" wrap="nowrap">
               <Button
@@ -1227,15 +1335,41 @@ function MissingBar({
                 disabled={disabled || action.isPending}
                 onClick={() => onFetch(group.items)}
               >
-                <Trans>Download again</Trans>
+                {left > 0 ? (
+                  <Trans>
+                    Download {taken} of {count}
+                  </Trans>
+                ) : (
+                  <Trans>Download again</Trans>
+                )}
               </Button>
               <Button size="xs" color="var(--danger)" variant="light" disabled={disabled} onClick={() => onClear(group.items)}>
-                <Trans>Clear records</Trans>
+                {left > 0 ? (
+                  <Trans>
+                    Clear {taken} of {count}
+                  </Trans>
+                ) : (
+                  <Trans>Clear records</Trans>
+                )}
               </Button>
             </Group>
           </div>
         )
       })}
+      {onHold.map(({ folder, count }) => (
+        <div key={`held:${folder}`} className="health-summary-row">
+          <div className="health-summary-label">
+            <MonoValue value={folder || '/'} fz="var(--type-meta)" />
+            <Text size="xs" c="var(--ink-3)">
+              <Plural value={count} one="# file" other="# files" />
+            </Text>
+          </div>
+          <Text size="sm" c="var(--ink-3)" className="health-on-hold">
+            <IconClock size={16} aria-hidden />
+            <Trans>On hold</Trans>
+          </Text>
+        </div>
+      ))}
     </Panel>
   )
 }
@@ -2056,7 +2190,9 @@ function FileReview({
   // is the exception, so it waits behind a toggle.
   const [moreOpen, setMoreOpen] = useState(false)
   const phone = useMediaQuery('(max-width: 48em)') ?? false
-  const showActions = !lead || moreOpen
+  // Every fix is refused while the folder is away, so the panel above says so and nothing is offered.
+  const held = lead === 'missing' && !!data?.rootOffline
+  const showActions = !held && (!lead || moreOpen)
   // When the file it would compete with is this file's own twin, the unlinked comparison only
   // repeats the duplicate panel.
   const counterparts = data?.match?.counterparts ?? []
@@ -2105,8 +2241,12 @@ function FileReview({
                     items={[
                       bytes(data.file.size, t`Missing`),
                       <Plural key="pages" value={pageCount} one="# page" other="# pages" />,
-                      data.analysis.status,
-                      data.analysis.verified ? <Trans key="read">contents read</Trans> : <Trans key="read">indexed only</Trans>,
+                      ...(data.analysis.status === 'complete' && !data.analysis.verified
+                        ? [t`Scanned, not read in full`]
+                        : [
+                            renderLabel(STATUS_LABEL[data.analysis.status] ?? data.analysis.status),
+                            data.analysis.verified ? <Trans key="read">contents read</Trans> : <Trans key="read">indexed only</Trans>,
+                          ]),
                     ]}
                   />
                 </Text>
@@ -2200,7 +2340,7 @@ function FileReview({
             </div>
 
             <div className="health-review-column">
-              {lead && (
+              {lead && !held && (
                 <Panel p="md">
                   <Button
                     variant="subtle"
@@ -2245,6 +2385,7 @@ function FileReview({
                 <Button
                   mt="sm"
                   fullWidth
+                  variant={lead ? 'default' : 'filled'}
                   disabled={data.chapters.length === 0 || data.mappings.length === 0}
                   loading={action.isPending && action.variables?.path === '/repairs'}
                   onClick={() =>
@@ -2386,7 +2527,10 @@ function MissingPanel({
       },
       {
         onSuccess: () => {
-          notifications.show({ color: 'var(--ok)', message: t`Relinked. ${span} read from ${targetPath} again.` })
+          notifications.show({ color: 'var(--ok)', message: plural(chapters.length, {
+            one: `Relinked. ${span} reads from ${targetPath} again.`,
+            other: `Relinked. ${span} read from ${targetPath} again.`,
+          }) })
           close()
         },
         // The error shows under the panel, which the confirm would cover.
@@ -2405,6 +2549,34 @@ function MissingPanel({
       },
     )
 
+  if (detail.rootOffline)
+    return (
+      <Panel p="md">
+        <PanelTitle icon={IconClock}>
+          <Trans>File is on hold</Trans>
+        </PanelTitle>
+        <Group justify="space-between" gap="sm" mt="sm">
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>Its library folder is offline, so Maki can't tell if the file is really gone.</Trans>
+          </Text>
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<IconRefresh size={16} />}
+            loading={action.isPending}
+            onClick={() => action.mutate({ path: '/refresh', body: {} })}
+          >
+            <Trans>Check again</Trans>
+          </Button>
+        </Group>
+        {action.error && (
+          <Note tone="danger" role="alert" mt>
+            {action.error.message}
+          </Note>
+        )}
+      </Panel>
+    )
+
   return (
     <Panel p="md">
       <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
@@ -2416,9 +2588,10 @@ function MissingPanel({
         </Badge>
       </Group>
       <Text size="sm" c="var(--ink-3)" mb="md">
-        <Trans>
-          {span} still read from this file, so they show as downloaded but cannot be opened.
-        </Trans>
+        {plural(chapters.length, {
+          one: `${span} still reads from this file, so it shows as downloaded but cannot be opened.`,
+          other: `${span} still read from this file, so they show as downloaded but cannot be opened.`,
+        })}
       </Text>
 
       {moved && (
@@ -2497,16 +2670,15 @@ function MissingPanel({
         loading={action.isPending}
         onConfirm={clear}
       >
-        {wanted ? (
-          <Trans>
-            {span} will show as not downloaded. They are still wanted, so automation may download them again. This
-            can't be undone.
-          </Trans>
-        ) : (
-          <Trans>
-            {span} will show as not downloaded, and nothing downloads them again on its own. This can't be undone.
-          </Trans>
-        )}
+        {wanted
+          ? plural(chapters.length, {
+              one: `${span} will show as not downloaded. It is still wanted, so automation may download it again. This can't be undone.`,
+              other: `${span} will show as not downloaded. They are still wanted, so automation may download them again. This can't be undone.`,
+            })
+          : plural(chapters.length, {
+              one: `${span} will show as not downloaded, and nothing downloads it again on its own. This can't be undone.`,
+              other: `${span} will show as not downloaded, and nothing downloads them again on its own. This can't be undone.`,
+            })}
       </ConfirmDialog>
       {!canFetch && (
         <Text size="xs" c="var(--ink-4)" mt="xs">
@@ -2914,9 +3086,10 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
         loading={action.isPending}
         onConfirm={deleteSelf}
       >
-        <Trans>
-          {span} then read from {relinkPath}, so nothing becomes unavailable. This can't be undone.
-        </Trans>
+        {plural(chapters.length, {
+          one: `${span} then reads from ${relinkPath}, so nothing becomes unavailable. This can't be undone.`,
+          other: `${span} then read from ${relinkPath}, so nothing becomes unavailable. This can't be undone.`,
+        })}
       </ConfirmDialog>
 
       {action.error && (
@@ -3411,15 +3584,15 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                       still links these chapters to it, so they stop reading as downloaded.
                     </Trans>
                   ) : data.relinkTo ? (
-                    <Trans>
-                      This permanently deletes the archive. {chapterLabel} then read from the identical copy at{' '}
-                      {relinkPath}, so nothing becomes unavailable.
-                    </Trans>
+                    plural(chaptersCount, {
+                      one: `This permanently deletes the archive. ${chapterLabel} then reads from the identical copy at ${relinkPath}, so nothing becomes unavailable.`,
+                      other: `This permanently deletes the archive. ${chapterLabel} then read from the identical copy at ${relinkPath}, so nothing becomes unavailable.`,
+                    })
                   ) : chaptersCount > 0 ? (
-                    <Trans>
-                      This permanently deletes the archive, and {chapterLabel} read from it. They will show as not
-                      downloaded. Chapter records and reading history remain.
-                    </Trans>
+                    plural(chaptersCount, {
+                      one: `This permanently deletes the archive, and ${chapterLabel} reads from it. It will show as not downloaded. Chapter records and reading history remain.`,
+                      other: `This permanently deletes the archive, and ${chapterLabel} read from it. They will show as not downloaded. Chapter records and reading history remain.`,
+                    })
                   ) : (
                     <Trans>This permanently deletes the archive. No chapter reads from it.</Trans>
                   )}{' '}
@@ -3433,14 +3606,15 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                     <Trans>Review every candidate before applying. Originals remain unchanged until approval.</Trans>
                   </Text>
                   {data.candidates.map((candidate) => {
-                    const { chapterId } = candidate
+                    const chapter = data.chapters.find((c) => c.id === candidate.chapterId)
+                    const chapterName = (chapter && (chapterSpan([chapter]) ?? chapter.title)) || t`Chapter`
                     const pageCount = candidate.analysis.pages.length
                     return (
                       <Panel key={candidate.chapterId} p="md">
                         <Group justify="space-between" wrap="nowrap" mb="sm">
                           <PanelTitle>
                             <Trans>
-                              Chapter {chapterId}: <Plural value={pageCount} one="# page" other="# pages" />
+                              {chapterName}: <Plural value={pageCount} one="# page" other="# pages" />
                             </Trans>
                           </PanelTitle>
                           <Status value={candidate.analysis.status} />

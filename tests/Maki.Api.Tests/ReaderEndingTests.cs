@@ -120,14 +120,66 @@ public sealed class ReaderEndingTests : IDisposable
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };
 
-    private async Task<JsonElement> ManifestAsync(int chapterId)
+    private async Task<IActionResult> OpenAsync(int chapterId, bool allRootFolders = true)
     {
-        using var db = _db.NewContext(UserId);
-        var result = await Controller(db).Manifest(
+        using var db = _db.NewContext(UserId, allRootFolders);
+        return await Controller(db).Manifest(
             chapterId, new EnhanceAvailability(new FakeAppSettings(), null!),
             new CreditStore(_db.ScopeFactory(), new Maki.Api.Services.Ocr.PageTextReader(NullLogger<Maki.Api.Services.Ocr.PageTextReader>.Instance, "missing"), NullLogger<CreditStore>.Instance),
             new ReadingTimeEstimateService(db), default);
-        return JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(result).Value, Web);
+    }
+
+    private async Task<JsonElement> ManifestAsync(int chapterId) =>
+        JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await OpenAsync(chapterId)).Value, Web);
+
+    private async Task<JsonElement> RefusalAsync(int chapterId, bool allRootFolders = true) =>
+        JsonSerializer.SerializeToElement(
+            Assert.IsType<NotFoundObjectResult>(await OpenAsync(chapterId, allRootFolders)).Value, Web);
+
+    [Fact]
+    public async Task A_chapter_without_a_file_names_itself_and_the_next_one_on_disk()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        AddChapter(series, 1);
+        var missing = AddChapter(series, 2, onDisk: false);
+        AddChapter(series, 3, onDisk: false);
+        var next = AddChapter(series, 4);
+
+        var refusal = await RefusalAsync(missing);
+
+        Assert.Equal("error.reader.chapterNotReadable", refusal.GetProperty("code").GetString());
+        Assert.Equal(series, refusal.GetProperty("seriesId").GetInt32());
+        Assert.Equal("S", refusal.GetProperty("seriesTitle").GetString());
+        Assert.Equal("Ch.2", refusal.GetProperty("label").GetString());
+        Assert.False(refusal.GetProperty("hasFile").GetBoolean());
+        Assert.Equal(next, refusal.GetProperty("nextChapterId").GetInt32());
+        Assert.Equal("Ch.4", refusal.GetProperty("nextChapterLabel").GetString());
+    }
+
+    [Fact]
+    public async Task A_chapter_whose_file_is_gone_says_it_had_one_and_has_no_next_at_the_end()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var last = AddChapter(series, 1);
+        File.Delete(Path.Combine(_configDir, "library", "S", "c1.cbz"));
+
+        var refusal = await RefusalAsync(last);
+
+        Assert.True(refusal.GetProperty("hasFile").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, refusal.GetProperty("nextChapterId").ValueKind);
+    }
+
+    /// <summary>An answer that differed would tell someone without the folder that the chapter exists.</summary>
+    [Fact]
+    public async Task A_chapter_the_caller_may_not_see_is_refused_like_one_that_does_not_exist()
+    {
+        var hidden = AddChapter(SeedSeries(SeriesStatus.Ongoing), 1, onDisk: false);
+
+        var refusal = await RefusalAsync(hidden, allRootFolders: false);
+        var unknown = await RefusalAsync(hidden + 1000, allRootFolders: false);
+
+        Assert.Equal(unknown.GetRawText(), refusal.GetRawText());
+        Assert.False(refusal.TryGetProperty("seriesId", out _));
     }
 
     private async Task<JsonElement> EndingAsync(int chapterId)

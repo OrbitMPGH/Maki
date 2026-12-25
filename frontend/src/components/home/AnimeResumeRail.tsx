@@ -2,9 +2,9 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
+import { Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '../../lib/icons'
+import { IconClock, IconDeviceTv, IconEyeOff, IconPlus } from '../../lib/icons'
 import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '../../api/animeResume'
 import { errorText } from '../../api/errorText'
 import { notifications } from '../../lib/toast'
@@ -14,6 +14,7 @@ import { PosterSkeletons } from '../PosterSkeletons'
 import { EmptyState } from '../ui/EmptyState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { OverflowButton } from '../ui/OverflowButton'
 import { Rail } from '../ui/Rail'
 import { DensityMenu, useDensityPref } from '../ui/viewPrefs'
 import { chapterLabel, serverChapterLabel } from '../../format'
@@ -47,7 +48,7 @@ export function AnimeResumeRail({
   )
 }
 
-/** The rail's "Show more": every series it matches, as a grid, with the rail's own cards. */
+/** The rail's "Show all": every series it matches, as a grid, with the rail's own cards. */
 export function AnimeResumeExpandModal({
   opened,
   onClose,
@@ -129,7 +130,7 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
 
   return (
     <>
-      <ActionIcon
+      <OverflowButton
         ref={buttonRef}
         className="reading-card-menu"
         variant="filled"
@@ -149,9 +150,7 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
           }
           setOpen(true)
         }}
-      >
-        <IconDots size={16} />
-      </ActionIcon>
+      />
       <LazyOverlay open={open}>
         {(committed, onExited) => (
           <AnimeResumeCardMenuDropdown item={item} opened={committed && open} onExited={onExited} onClose={close} />

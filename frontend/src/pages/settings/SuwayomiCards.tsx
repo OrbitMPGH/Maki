@@ -4,7 +4,6 @@ import { plural } from '@lingui/core/macro'
 import { Button, Group, Input, PasswordInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { FieldAction } from '../../components/settings/FieldAction'
 import { savedToast } from './sharedRecord'
 import { LazyOverlay } from '../../components/LazyOverlay'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -106,27 +105,6 @@ export function SuwayomiCard() {
               ]}
             />
           </Input.Wrapper>
-          <FieldAction>
-            <Button
-              variant="default"
-              loading={test.isPending}
-              disabled={!url.trim()}
-              onClick={() =>
-                test.mutate(input(), {
-                  onSuccess: ({ version, sourceCount }) =>
-                    notifications.show({
-                      color: 'var(--ok)',
-                      message: plural(sourceCount, {
-                        one: `Suwayomi ${version} answered with # source installed.`,
-                        other: `Suwayomi ${version} answered with # sources installed.`,
-                      }),
-                    }),
-                })
-              }
-            >
-              <Trans>Test</Trans>
-            </Button>
-          </FieldAction>
         </Group>
         {authMode !== 'none' && (
           <Group align="flex-end" wrap="wrap" className="settings-field-row">
@@ -151,26 +129,48 @@ export function SuwayomiCard() {
           </Group>
         )}
         {connected && <ConnectionTestDetail testKey="suwayomi" mt={0} />}
-        <Group justify="space-between" wrap="wrap" className="suwayomi-sources-row">
-          <Text size="sm" c="var(--ink-3)">
-            {connected && (
+        <Group justify={connected ? 'space-between' : 'flex-end'} wrap="wrap" className="suwayomi-sources-row">
+          {connected && (
+            <Text size="sm" c="var(--ink-3)">
               <Plural
                 value={installed}
                 _0="No Suwayomi sources yet."
                 one={`# Suwayomi source, ${inUse} switched on.`}
                 other={`# Suwayomi sources, ${inUse} switched on.`}
               />
-            )}
-          </Text>
-          <Button
-            variant="default"
-            size="xs"
-            leftSection={<IconAdjustments size={16} />}
-            disabled={!connected || dirty}
-            onClick={() => setManaging(true)}
-          >
-            <Trans>Manage sources</Trans>
-          </Button>
+            </Text>
+          )}
+          <Group gap="xs">
+            <Button
+              variant="default"
+              size="xs"
+              loading={test.isPending}
+              disabled={!url.trim()}
+              onClick={() =>
+                test.mutate(input(), {
+                  onSuccess: ({ version, sourceCount }) =>
+                    notifications.show({
+                      color: 'var(--ok)',
+                      message: plural(sourceCount, {
+                        one: `Suwayomi ${version} answered with # source installed.`,
+                        other: `Suwayomi ${version} answered with # sources installed.`,
+                      }),
+                    }),
+                })
+              }
+            >
+              <Trans>Test</Trans>
+            </Button>
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<IconAdjustments size={16} />}
+              disabled={!connected || dirty}
+              onClick={() => setManaging(true)}
+            >
+              <Trans>Manage sources</Trans>
+            </Button>
+          </Group>
         </Group>
       </Stack>
       <LazyOverlay

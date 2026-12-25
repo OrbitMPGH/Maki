@@ -52,9 +52,10 @@ public class ScrobbleController(
     /// remaining time itself, so the answer is right however long the page has been open.
     /// </param>
     /// <param name="SavedDetails">
-    /// For a tracker each reader signs in to with their own details (MangaBaka, MangaUpdates): whether
-    /// this reader has saved any. Null for the rest. Those trackers are always "configured", so without
-    /// it a reader who never entered anything is told their saved details are wrong.
+    /// For a tracker each reader signs in to themselves (MangaBaka, MangaUpdates, and AniList and
+    /// MyAnimeList on their own site): whether this reader has details or a sign-in saved, working or
+    /// not. Null for the rest. Those trackers count as "configured" whoever asks, so without it a
+    /// reader who never signed in is told something broke.
     /// </param>
     public record ConnectionDto(
         string Service, string Label, bool Configured, bool Connected, string? Username, bool OAuth,
@@ -114,7 +115,7 @@ public class ScrobbleController(
                 await scrobbler.SyncRatingsEnabledAsync(UserId, tracker.Name, ct),
                 AnimeList: tracker is IAnimeListSource,
                 AnimeSignals: await animeSources.EnabledForAsync(UserId, tracker.Name, ct),
-                SavedDetails: await SavedDetailsAsync(tracker.Name, ct),
+                SavedDetails: await SavedDetailsAsync(tracker, ct),
                 BackOffUntil: tracker.BackOffUntil,
                 SyncSoFar: await scrobbler.SyncSoFarEnabledAsync(UserId, tracker.Name, ct),
                 MangaList: await userSettings.GetAsync(
@@ -222,9 +223,14 @@ public class ScrobbleController(
         });
     }
 
-    private async Task<bool?> SavedDetailsAsync(string service, CancellationToken ct)
+    internal async Task<bool?> SavedDetailsAsync(IScrobbleTracker tracker, CancellationToken ct)
     {
-        switch (service)
+        if (tracker.UsesOAuth)
+        {
+            return await tokens.GetAsync(UserId, tracker.Name, ct) is not null;
+        }
+
+        switch (tracker.Name)
         {
             case "mangabaka":
                 return !string.IsNullOrWhiteSpace(await userSettings.GetAsync(SettingKeys.ScrobbleMangaBakaToken, ct));

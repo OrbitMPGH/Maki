@@ -19,6 +19,8 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
+  browsingCopiesBytes,
+  clearBrowsingCopies,
   getAutoKeep,
   removeEverythingOffline,
   removeSeriesOffline,
@@ -95,6 +97,11 @@ function OfflineControls() {
         : plural(count, { one: 'The next unread chapter', other: 'The next # unread chapters' }),
   }))
 
+  // Reading offline leaves positions to send even with no chapter saved, and only the full removal drops them.
+  useEffect(() => {
+    if (userId !== null) void queuedProgressCount(userId).then(setUnsent, () => {})
+  }, [userId])
+
   async function openRemoveAll() {
     if (userId === null) return
     if (connectivity === 'online') await replayProgress()
@@ -106,6 +113,7 @@ function OfflineControls() {
     setRemoving(true)
     try {
       await removeEverythingOffline()
+      setUnsent(0)
     } finally {
       setRemoving(false)
       setConfirmOpen(false)
@@ -202,23 +210,29 @@ function OfflineControls() {
         )}
       </Stack>
 
-      <Stack gap="xs">
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>
-            Signing out keeps saved chapters on this device. They come back when you sign in again.
-          </Trans>
-        </Text>
-        <Group>
-          <Button
-            variant="light"
-            color="var(--danger)"
-            leftSection={<IconDeviceMobileOff size={16} />}
-            onClick={() => void openRemoveAll()}
-          >
-            <Trans>Remove everything from this device</Trans>
-          </Button>
-        </Group>
-      </Stack>
+      {records.size === 0 && unsent === 0 ? (
+        userId !== null && <BrowsingCopies userId={userId} onCleared={() => void estimate().then(setUsage)} />
+      ) : (
+        <Stack gap="xs">
+          {records.size > 0 && (
+            <Text size="xs" c="var(--ink-3)">
+              <Trans>
+                Signing out keeps saved chapters on this device. They come back when you sign in again.
+              </Trans>
+            </Text>
+          )}
+          <Group>
+            <Button
+              variant="light"
+              color="var(--danger)"
+              leftSection={<IconDeviceMobileOff size={16} />}
+              onClick={() => void openRemoveAll()}
+            >
+              <Trans>Remove everything from this device</Trans>
+            </Button>
+          </Group>
+        </Stack>
+      )}
 
       <ConfirmDialog
         opened={confirmOpen}
@@ -247,6 +261,40 @@ function OfflineControls() {
         </Stack>
       </ConfirmDialog>
     </Stack>
+  )
+}
+
+/** With no chapter saved and nothing left to send, the copies that browsing leaves are all there is to remove, and it makes them again. */
+function BrowsingCopies({ userId, onCleared }: { userId: number; onCleared: () => void }) {
+  const [bytes, setBytes] = useState<number | null>(null)
+  const [clearing, setClearing] = useState(false)
+
+  useEffect(() => {
+    void browsingCopiesBytes(userId).then(setBytes, () => setBytes(0))
+  }, [userId])
+
+  async function clear() {
+    setClearing(true)
+    try {
+      await clearBrowsingCopies(userId)
+      setBytes(await browsingCopiesBytes(userId))
+      onCleared()
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  const size = bytes ? formatBytes(bytes) : null
+  return (
+    <Group justify="space-between" wrap="nowrap">
+      {/* Measuring a full cache takes a moment, and until then neither sentence is true. */}
+      <Text size="sm" c="var(--ink-3)" className="tnum" style={bytes === null ? { visibility: 'hidden' } : undefined}>
+        {size ? <Trans>Page copies for browsing offline, {size}</Trans> : <Trans>No page copies for browsing offline</Trans>}
+      </Text>
+      <Button size="xs" variant="default" flex="none" loading={clearing} disabled={!bytes} onClick={() => void clear()}>
+        <Trans>Clear</Trans>
+      </Button>
+    </Group>
   )
 }
 

@@ -443,7 +443,7 @@ body.reader-open {
 .reader-scrub-segment[data-current] {
   flex-grow: 1.7;
   height: 12px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--brand);
 }
 .reader-scrub-segment[data-hover][data-lit] {
@@ -696,7 +696,7 @@ body.reader-open {
 }
 .reader-card-eyebrow {
   overflow: hidden;
-  font-size: calc(var(--rc) * 12);
+  font-size: max(var(--type-micro), calc(var(--rc) * 12));
   font-weight: var(--fw-semibold);
   color: var(--brand-fg-on-art);
   white-space: nowrap;
@@ -720,7 +720,7 @@ body.reader-open {
   overflow-wrap: anywhere;
 }
 .reader-card-meta {
-  font-size: calc(var(--rc) * 12);
+  font-size: max(var(--type-micro), calc(var(--rc) * 12));
   font-variant-numeric: tabular-nums;
   color: var(--reader-ink-3);
 }
@@ -1256,8 +1256,8 @@ body.reader-open {
 }
 .reader-tap-preview text {
   fill: currentColor;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
 }
 .reader-tap-preview-edge {
   fill: none;
@@ -1305,7 +1305,7 @@ body.reader-open {
 }
 .reader-tap-zone-name {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--reader-chip);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
@@ -1398,7 +1398,7 @@ body.reader-open {
 }
 .reader-settings-scope strong {
   color: var(--ink-2);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 /* The swatches stay 24px to look at but take a 32px tap. */
 .reader-settings-swatch::after {

@@ -1,11 +1,12 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl, useMatches } from '@mantine/core'
-import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
+import { IconCheck, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { useLingui } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
+import { OverflowButton } from './OverflowButton'
 import { Tooltip } from './Tooltip'
 
 /**
@@ -236,9 +237,7 @@ export function ToolbarMenuButton({
   const { t } = useLinguiMacro()
   return (
     <Tooltip label={t`More options`}>
-      <ActionIcon {...rest} variant="default" size={size} aria-label={t`More options`}>
-        <IconDots size={16} />
-      </ActionIcon>
+      <OverflowButton {...rest} variant="default" size={size} aria-label={t`More options`} />
     </Tooltip>
   )
 }

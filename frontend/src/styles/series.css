@@ -490,9 +490,6 @@
 .chapter-rows-list .chapter-table tbody td:nth-child(6) {
   order: 3;
 }
-.chapter-rows-list .chapter-table .chapter-source-empty {
-  display: none;
-}
 .chapter-rows-list .chapter-table tbody td:nth-child(5) > div {
   flex-direction: row;
   flex-wrap: wrap;
@@ -625,7 +622,7 @@
     flex: none;
     margin-inline-start: auto;
   }
-  .series-files-table :is(.files-cell-parsed, .files-cell-status, .files-cell-mapped, .files-cell-size, .files-cell-quality) {
+  .series-files-table :is(.files-cell-status, .files-cell-mapped, .files-cell-size, .files-cell-quality) {
     order: 3;
   }
   .series-files-table .files-cell-mapped {

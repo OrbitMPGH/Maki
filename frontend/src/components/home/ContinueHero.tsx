@@ -14,6 +14,7 @@ import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { relativeTime } from '../ui/time'
 import { NextUpList, NextUpListSkeleton } from './NextUpList'
+import { heroMoment } from './heroMoment'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
 import { serverChapterLabel } from '../../format'
@@ -180,6 +181,11 @@ interface PosterLayerState {
   entering: boolean
 }
 
+/** "Ch. 38" for a numbered chapter or volume, or null for one known only by its own title, which can be any length. */
+function shortChapterLabel(label: string | null | undefined): string | null {
+  return label && /^(?:Ch|Vol)\.\s*\d/.test(label) ? serverChapterLabel(label, false) : null
+}
+
 const ContinueHeroCard = memo(function ContinueHeroCard({
   item,
   glance,
@@ -270,13 +276,15 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
   }, [leadKey])
 
   // Kavita-imported rows carry no slice length, so there is no honest fraction to draw.
-  const hasProgress = item.pageCount > 0
+  const moment = heroMoment(item)
+  const started = moment === 'resume'
+  const hasProgress = started && item.pageCount > 0
   const resumePct = hasProgress ? Math.min(100, (item.page / item.pageCount) * 100) : 0
-  // page 0 means the chapter was never opened, so "Resume" would be a lie.
-  const started = item.page > 0
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
   const { seriesTitle, pageCount } = item
   const chapterLabel = serverChapterLabel(item.chapterLabel)
+  const shortLabel = shortChapterLabel(item.chapterLabel)
+  const previousLabel = moment === 'away' && item.previousChapterId ? shortChapterLabel(item.previousChapterLabel) : null
   const pageNumber = item.page + 1
   const views = useHomeHeroViews(item)
 
@@ -321,7 +329,15 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
 
         <div ref={copyRef} className="continue-hero-copy">
           <div className="continue-hero-label">
-            {started ? <Trans>Continue reading</Trans> : <Trans>New chapter</Trans>}
+            {moment === 'resume' ? (
+              <Trans>Continue reading</Trans>
+            ) : moment === 'new' ? (
+              <Trans>New chapter</Trans>
+            ) : moment === 'away' ? (
+              <Trans>Pick it up again</Trans>
+            ) : (
+              <Trans>Next chapter</Trans>
+            )}
           </div>
 
           <h2 className="continue-hero-title">
@@ -362,12 +378,34 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
 
           <div className="continue-hero-actions">
             <Button component={Link} to={`/read/${item.chapterId}`} leftSection={<IconBook size={16} />}>
-              {started ? <Trans>Resume</Trans> : <Trans>Start chapter</Trans>}
+              {started ? (
+                <Trans>Resume</Trans>
+              ) : shortLabel ? (
+                <>
+                  {/* One of the two is hidden by width. */}
+                  <span className="continue-hero-start-long">
+                    <Trans>Start chapter</Trans>
+                  </span>
+                  <span className="continue-hero-start-short">
+                    <Trans>Start {shortLabel}</Trans>
+                  </span>
+                </>
+              ) : (
+                <Trans>Start chapter</Trans>
+              )}
             </Button>
-            <Button component={Link} to={`/series/${item.seriesId}`} variant="default">
-              <Trans>Open series</Trans>
-            </Button>
-            <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
+            <div className="continue-hero-actions-rest">
+              {previousLabel ? (
+                <Button component={Link} to={`/read/${item.previousChapterId}`} variant="default">
+                  <Trans>Reread {previousLabel}</Trans>
+                </Button>
+              ) : (
+                <Button component={Link} to={`/series/${item.seriesId}`} variant="default">
+                  <Trans>Open series</Trans>
+                </Button>
+              )}
+              <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
+            </div>
           </div>
         </div>
         <HomeHeroStage views={views} />

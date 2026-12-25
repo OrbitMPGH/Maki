@@ -6,7 +6,6 @@ import { randomUUID } from '../../lib/uuid'
 import { ApiError } from '../../api/client'
 import { notifications } from '../../lib/toast'
 import {
-  IconDots,
   IconEye,
   IconEyeOff,
   IconClock,
@@ -18,6 +17,7 @@ import {
   useFeedbackState, useMutateFeedback, useMutateFranchiseFeedback, useUndoFeedback,
   type FeedbackState,
 } from '../../api/recommendationFeedback'
+import { OverflowButton } from '../ui/OverflowButton'
 import { Tooltip } from '../ui/Tooltip'
 
 type Command = {
@@ -250,9 +250,7 @@ export function RecommendationFeedbackMenu({
       <Menu withinPortal position="bottom-end" width={260} zIndex={2000} shadow="md">
         <Menu.Target>
           <Tooltip label={t`More feedback options`}>
-            <ActionIcon size={iconSize} variant={idle} aria-label={t`More recommendation feedback actions`}>
-              <IconDots size={18} />
-            </ActionIcon>
+            <OverflowButton size={iconSize} variant={idle} aria-label={t`More recommendation feedback actions`} />
           </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>

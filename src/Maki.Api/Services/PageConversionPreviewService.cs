@@ -50,8 +50,13 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
 
     private const int MinSampleHeight = 600;
 
+    /// <summary>Bytes per pixel below which a page is nearly blank: a caption on white takes about 0.07, a drawn page over 0.1.</summary>
+    private const double MinSampleDetail = 0.08;
+
     private static readonly PageConversionSettings SampleSettings =
         new(PageConversionFormat.Webp, PageConversionStop.High, false);
+
+    private static readonly string NotSmaller = PageSkip.NotSmaller.ToString().ToLowerInvariant();
 
     private static readonly string[] ColourTypes = [SeriesTypes.Manhwa, SeriesTypes.Manhua];
 
@@ -330,9 +335,10 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
     }
 
     /// <summary>
-    /// The page the wizard would open on, or with a <paramref name="kind"/> the first of up to three
-    /// middle pages that decodes, is at least 400 by 600 and that the High stop converts. Its original
-    /// and High encode go into the preview cache, so the wizard's first preview is a hit.
+    /// The page the wizard would open on, or with a <paramref name="kind"/> the most detailed of up to three
+    /// middle pages that decodes, is at least 400 by 600 and that the High stop converts. When only a nearly
+    /// blank page converts, the most detailed page of that kind stands in for it. Its original and High
+    /// encode go into the preview cache, so the wizard's first preview is a hit.
     /// </summary>
     private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct)
     {
@@ -362,7 +368,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
     private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct)
     {
         var info = new FileInfo(path);
-        var candidates = new List<(int Page, string Extension, byte[] Bytes)>();
+        var candidates = new List<(int Page, string Extension, byte[] Bytes, double Detail)>();
         int pageCount;
         using (var zip = ZipFile.OpenRead(path))
         {
@@ -374,12 +380,13 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
                     ImageCodec.TryIdentify(bytes) is { } header &&
                     header.Width >= MinSampleWidth && header.Height >= MinSampleHeight)
                 {
-                    candidates.Add((page, Path.GetExtension(names[page]), bytes));
+                    candidates.Add((page, Path.GetExtension(names[page]), bytes, bytes.Length / ((double)header.Width * header.Height)));
                 }
             }
         }
 
-        foreach (var (page, extension, bytes) in candidates)
+        (int, string, byte[], Encoded)? fullest = null;
+        foreach (var (page, extension, bytes, detail) in candidates.OrderByDescending(c => c.Detail))
         {
             var encoded = await ImageWorkGate.RunConversionAsync(
                 () => kind != PageKind.Any &&
@@ -387,14 +394,26 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
                     ? null
                     : Encode(bytes, extension, SampleSettings),
                 PageConversion.WeightOf(bytes, extension, SampleSettings), ct);
-            if (encoded?.Bytes is null)
+            if (encoded is null)
             {
                 continue;
             }
 
-            var (prefix, key) = KeysFor(fileId, info, page, SampleSettings);
-            Store(prefix, key, extension, bytes, encoded);
-            return new Probe(page, pageCount);
+            if (encoded.Bytes is null)
+            {
+                if (encoded.KeptReason == NotSmaller)
+                {
+                    fullest ??= (page, extension, bytes, encoded);
+                }
+
+                continue;
+            }
+
+            var (shown, shownExtension, shownBytes, shownEncoded) =
+                detail < MinSampleDetail && fullest is { } fuller ? fuller : (page, extension, bytes, encoded);
+            var (prefix, key) = KeysFor(fileId, info, shown, SampleSettings);
+            Store(prefix, key, shownExtension, shownBytes, shownEncoded);
+            return new Probe(shown, pageCount);
         }
 
         return null;

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
@@ -18,6 +18,9 @@ import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '.
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { fadeInImage } from '../../../lib/useImageReveal'
 import { Tooltip } from '../../../components/ui/Tooltip'
+
+/** Series pinned under the stop chart: the ones read furthest. */
+const PINS = 3
 
 /** Closest two pinned covers may sit, in px, before the later one moves over. */
 const PIN_GAP = 36
@@ -87,17 +90,17 @@ function StopCurve({
   const { t } = useLingui()
   const cutoff = shortCutoff(behaviour.length)
   const cutoffText = formatNumber(cutoff)
-  const { medianStopPoint, stopPointHistogram: buckets, abandoned, seriesFinished } = behaviour
+  const { medianStopPoint: median, stopPointHistogram: buckets, seriesFinished } = behaviour
   const max = Math.max(0, ...buckets)
-  const median = medianStopPoint === null ? null : Math.min(buckets.length - 1, Math.floor(medianStopPoint * buckets.length))
-  const stop = medianStopPoint === null ? null : formatPercent(medianStopPoint)
+  const stop = median === null ? null : formatPercent(median)
   const finished = plural(seriesFinished, { one: '# finished', other: '# finished' })
   const { ref: chart, width } = useElementSize()
   const gap = width > 0 ? (PIN_GAP / width) * 100 : 6
 
   // Spread left to right, then back from the right edge, so pins bunched near the end step left of
   // each other instead of stacking at the clamp.
-  const pins = [...abandoned]
+  const pins = behaviour.abandoned
+    .slice(0, PINS)
     .sort((a, b) => a.measure - b.measure)
     .map((item) => ({ item, at: item.measure * 100 }))
   for (let i = 1; i < pins.length; i++) pins[i].at = Math.max(pins[i].at, pins[i - 1].at + gap)
@@ -112,7 +115,11 @@ function StopCurve({
         <p className="taste-big-line">
           {stop === null ? (
             <span className="taste-big">
-              <Trans>You finish what you start</Trans>
+              {seriesFinished > 0 ? (
+                <Trans>You finish what you start</Trans>
+              ) : (
+                <Trans>None of your series have gone quiet</Trans>
+              )}
             </span>
           ) : (
             <>
@@ -150,19 +157,23 @@ function StopCurve({
                   <span
                     className="taste-stops-bar"
                     role="listitem"
-                    data-median={i === median || undefined}
                     style={{ height: `${Math.max(3, (count / max) * 100)}%` }}
                   >
                     <VisuallyHidden>{label}</VisuallyHidden>
-                    {i === median && (
-                      <span className="taste-stops-median">
-                        <Trans>Your median</Trans>
-                      </span>
-                    )}
                   </span>
                 </Tooltip>
               )
             })}
+            <span
+              className="taste-stops-median"
+              data-edge={median < 0.15 ? 'start' : median > 0.85 ? 'end' : undefined}
+              style={{ '--at': median } as CSSProperties}
+              aria-hidden
+            >
+              <span>
+                <Trans>Your median</Trans>
+              </span>
+            </span>
           </div>
           <div className="taste-stops-axis">
             <span className="taste-stops-start">
@@ -176,7 +187,7 @@ function StopCurve({
                   key={item.seriesId}
                   to={`/series/${item.seriesId}`}
                   className="taste-stops-pin"
-                  style={{ left: `${at}%` }}
+                  style={{ insetInlineStart: `${at}%` }}
                   title={title}
                   aria-label={t`${title}, stopped ${stopped} in`}
                 >
@@ -306,17 +317,11 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
 
       {formats && <FormatSwitch formats={formats} value={format} onChange={setFormat} />}
 
-      {hasLists ? (
+      {hasLists && (
         <div className="taste-trios">
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>
-      ) : (
-        pace !== null && (
-          <Text size="sm" c="var(--ink-3)" mt="md">
-            <Trans>Not enough timed chapters yet.</Trans>
-          </Text>
-        )
       )}
 
       <div className="taste-read-figures">

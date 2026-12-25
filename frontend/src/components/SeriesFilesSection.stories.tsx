@@ -17,11 +17,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
-    await expect(await canvas.findByText('Vol. 3')).toBeVisible()
     // An unlinked file offers Link chapters once, under Mapped to, with no second link icon.
-    await expect(canvas.getAllByRole('button', { name: 'Link chapters' })).toHaveLength(2)
+    const link = canvas.getAllByRole('button', { name: 'Link chapters' })
+    await expect(link).toHaveLength(2)
+    // What the file name says shows on hover, only where the file is not mapped to that.
+    await userEvent.hover(link[1])
+    await waitFor(() => expect(within(canvasElement.ownerDocument.body).getByText('The file name says Vol. 3.')).toBeVisible())
     await expect(canvas.queryByRole('button', { name: /Change linked chapters of Bonus booklet/ })).toBeNull()
     await expect(canvas.getAllByRole('button', { name: /^Change linked chapters of / }).length).toBeGreaterThan(0)
   },

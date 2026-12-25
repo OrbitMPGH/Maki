@@ -13,7 +13,9 @@ namespace Maki.Api.Services;
 /// <see cref="ReadingBehaviour.Savoured"/> and <see cref="ReadingBehaviour.Devoured"/>, the completion
 /// fraction (0 to 1) in <see cref="ReadingBehaviour.Abandoned"/>.
 /// </param>
-public record BehaviourSeries(int SeriesId, string Title, string? CoverUrl, double Measure);
+/// <param name="LastReadAt">UTC. Only set in <see cref="ReadingBehaviour.Abandoned"/>.</param>
+public record BehaviourSeries(
+    int SeriesId, string Title, string? CoverUrl, double Measure, DateTime? LastReadAt = null);
 
 /// <summary>
 /// How long the series a reader finishes are, against the ones they stall on. Length is the
@@ -46,12 +48,13 @@ public record FormatPace(
 /// timed chapters has not read infinitely fast.
 /// </summary>
 /// <param name="FinishRate">
-/// Of the series they started, the share they read to the end of what they hold. Downloaded
-/// chapters are the denominator, not the series' real length: nobody can finish chapters that are
-/// not on disk, and counting them would make every ongoing series look abandoned.
+/// Finished series against finished and stopped ones, so a series still being read counts for
+/// neither side. Null under ten of those. Finished means read to the end of what they hold, not of
+/// the series' real length: nobody can finish chapters that are not on disk, and counting them would
+/// make every ongoing series look abandoned.
 /// </param>
 /// <param name="MedianStopPoint">
-/// How far into the ones they did not finish they got, as a share. The number behind "you bail
+/// How far into the ones they stopped reading they got, as a share. The number behind "you bail
 /// around a fifth of the way in".
 /// </param>
 /// <param name="MedianSecondsPerChapter">
@@ -63,10 +66,18 @@ public record FormatPace(
 /// that records time: an OPDS or Kavita reader can have thousands of reads and no timed ones.
 /// </param>
 /// <param name="BiggestDayCount">Most chapters finished in one day, in the reader's own time zone.</param>
+/// <param name="Abandoned">
+/// Every series that has gone quiet: unfinished, at least a tenth in, untouched for 30 days and not
+/// marked as dropped. Most chapters read first.
+/// </param>
 /// <param name="StopPointHistogram">
-/// Unfinished series by how far in they are, ten buckets of a tenth each (bucket 0 is under 10%).
+/// Stopped series by how far in they are, ten buckets of a tenth each (bucket 0 is under 10%).
 /// Unlike <paramref name="MedianStopPoint"/> this keeps the barely-sampled ones, so the chart shows
 /// the whole shape.
+/// </param>
+/// <param name="SeriesReading">Unfinished series read within the last 30 days and not dropped.</param>
+/// <param name="SeriesQuiet">
+/// How many series are in <paramref name="Abandoned"/>, before an admin's view of it is trimmed.
 /// </param>
 public record ReadingBehaviour(
     int SeriesStarted,
@@ -85,6 +96,8 @@ public record ReadingBehaviour(
     IReadOnlyList<BehaviourSeries> Abandoned,
     DateTime GeneratedAt,
     IReadOnlyList<int> StopPointHistogram,
+    int SeriesReading = 0,
+    int SeriesQuiet = 0,
     LengthSweetSpot? Length = null,
     BingeHabit? Binge = null,
     IReadOnlyList<FormatPace>? PaceByFormat = null);
@@ -115,8 +128,17 @@ public class ReadingBehaviourService(
     /// <summary>Timed chapters overall before a median is worth reporting at all.</summary>
     private const int MinTimedOverall = 10;
 
-    /// <summary>Series named in each of the three lists.</summary>
+    /// <summary>Series named in each of the two pace lists.</summary>
     private const int Named = 3;
+
+    /// <summary>
+    /// How far from its format's median a series' own pace has to be before it is named as slow or
+    /// fast. Closer than that is the reader's usual pace.
+    /// </summary>
+    private const double ClearPaceRatio = 1.15;
+
+    /// <summary>Finished and stopped series together before their ratio is a finish rate.</summary>
+    private const int MinSettled = 10;
 
     /// <summary>
     /// How far in somebody has to have got before stopping counts as abandoning rather than as not
@@ -125,8 +147,8 @@ public class ReadingBehaviourService(
     private const double MinProgressToAbandon = 0.1;
 
     /// <summary>
-    /// Days without a read before a part-read series counts as stalled for the length comparison,
-    /// so a series somebody is in the middle of this week is not set against the ones they finish.
+    /// Days without a read before a part-read series counts as stopped, so a series somebody is in
+    /// the middle of this week is not called abandoned or set against the ones they finish.
     /// </summary>
     private const int StalledAfterDays = 30;
 
@@ -155,7 +177,7 @@ public class ReadingBehaviourService(
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(30);
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly Dictionary<(int UserId, string Access, long Visibility), (ReadingBehaviour Behaviour, DateTime GeneratedAt)> _cache = [];
+    private readonly Dictionary<(int UserId, string Access, long Visibility, string Dropped), (ReadingBehaviour Behaviour, DateTime GeneratedAt)> _cache = [];
 
     /// <summary>
     /// Which series a user can see, as a cache-key fragment. Part of the key so a changed grant misses
@@ -180,6 +202,24 @@ public class ReadingBehaviourService(
         return AccessKey(false, folders);
     }
 
+    /// <summary>
+    /// The series a user has marked as dropped, as a cache-key fragment, so marking one (or undoing
+    /// it) shows at once instead of when the cache runs out.
+    /// </summary>
+    public async Task<string> DroppedKeyAsync(int userId, CancellationToken ct)
+    {
+        using var dbScope = scopeFactory.CreateScope();
+        var db = dbScope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        return string.Join(',', await DroppedAsync(db, userId, ct));
+    }
+
+    private static Task<List<int>> DroppedAsync(MakiDbContext db, int userId, CancellationToken ct) =>
+        db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.UserId == userId && s.Status == ReadingStatus.Dropped)
+            .OrderBy(s => s.SeriesId)
+            .Select(s => s.SeriesId)
+            .ToListAsync(ct);
+
     public Task<ReadingBehaviour> GetAsync(
         ICurrentUser scope, bool refresh, CancellationToken ct = default) =>
         GetAsync(scope.UserId, scope.AllRootFolders, refresh, ct);
@@ -191,7 +231,8 @@ public class ReadingBehaviourService(
     public async Task<ReadingBehaviour> GetAsync(
         int userId, bool allRootFolders, bool refresh, CancellationToken ct = default)
     {
-        var key = (userId, await AccessKeyAsync(userId, allRootFolders, ct), StatsEventService.VisibilityVersion);
+        var key = (userId, await AccessKeyAsync(userId, allRootFolders, ct), StatsEventService.VisibilityVersion,
+            await DroppedKeyAsync(userId, ct));
         await _lock.WaitAsync(ct);
         try
         {
@@ -218,7 +259,8 @@ public class ReadingBehaviourService(
         }
     }
 
-    private sealed record ProgressRow(int SeriesId, int ReadSeconds, int PageCount, DateTime FinishedAt, bool BulkMarked);
+    private sealed record ProgressRow(
+        int SeriesId, int ReadSeconds, int PageCount, DateTime FinishedAt, bool BulkMarked, bool External);
 
     private sealed record SeriesInfo(string Title, string? CoverUrl, string? Type, int? TotalChapters);
 
@@ -231,6 +273,10 @@ public class ReadingBehaviourService(
         Dictionary<int, int> downloaded;
         Dictionary<int, (string Title, string? CoverUrl)> titles;
         Dictionary<int, SeriesInfo> info;
+        Dictionary<int, DateTime> lastRead;
+        Dictionary<int, DateTime> nextArrived;
+        int firstChapterOpen;
+        HashSet<int> dropped;
         using (var dbScope = scopeFactory.CreateScope())
         {
             var db = dbScope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -254,7 +300,7 @@ public class ReadingBehaviourService(
             // anime season is not reading, and it carries no time and no page count to measure.
             var rows = await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.UserId == userId && p.Completed && !p.Watched)
-                .Select(p => new ProgressRow(p.SeriesId, p.ReadSeconds, p.PageCount, p.CompletedAt ?? p.UpdatedAt, p.BulkMarked))
+                .Select(p => new ProgressRow(p.SeriesId, p.ReadSeconds, p.PageCount, p.CompletedAt ?? p.UpdatedAt, p.BulkMarked, p.External))
                 .ToListAsync(ct);
             progress = [.. rows.Where(r => visibleIds.Contains(r.SeriesId))];
 
@@ -263,6 +309,49 @@ public class ReadingBehaviourService(
                 .GroupBy(c => c.SeriesId)
                 .Select(g => new { SeriesId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.SeriesId, x => x.Count, ct);
+
+            // A chapter half read yesterday, or read a second time, is reading too. Bulk ticks and
+            // imports carry the day they were made, so they only stand in where nothing else does.
+            var touched = await db.ChapterProgress.IgnoreQueryFilters()
+                .Where(p => p.UserId == userId && p.UnreadAt == null && !p.Watched && !p.BulkMarked && p.PageCount > 0)
+                .GroupBy(p => p.SeriesId)
+                .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
+                .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+
+            dropped = [.. await DroppedAsync(db, userId, ct)];
+
+            // Opened, with no chapter finished yet: being read all the same.
+            var finishedAny = progress.Select(p => p.SeriesId).ToHashSet();
+            firstChapterOpen = touched.Count(x => visibleIds.Contains(x.Key) && downloaded.ContainsKey(x.Key)
+                && !finishedAny.Contains(x.Key)
+                && !dropped.Contains(x.Key) && started - x.Value < TimeSpan.FromDays(StalledAfterDays));
+
+            // Except the sync with Kavita or a tracker: after its first day, when it brings in years of
+            // reading at once, a chapter it adds was read since the pass before.
+            var syncedFrom = progress.Where(p => p.External).Min(p => (DateTime?)p.FinishedAt)?.AddDays(1);
+            lastRead = progress.GroupBy(p => p.SeriesId).ToDictionary(g => g.Key, g =>
+            {
+                if (!touched.TryGetValue(g.Key, out var at)) return g.Max(p => p.FinishedAt);
+                var synced = g.Where(p => p.External && p.FinishedAt >= syncedFrom).Max(p => (DateTime?)p.FinishedAt);
+                return synced > at ? synced.Value : at;
+            });
+
+            // Waiting for a chapter is not being away: with nothing left to read, the days count from
+            // the first unread chapter that came in. A replaced file says nothing about when that was.
+            var idle = lastRead.Where(l => started - l.Value >= TimeSpan.FromDays(StalledAfterDays))
+                .Select(l => l.Key).ToList();
+            var unread = db.Chapters.IgnoreQueryFilters()
+                .Where(c => idle.Contains(c.SeriesId) && c.ChapterFileId != null
+                    && !db.ChapterProgress.IgnoreQueryFilters().Any(p =>
+                        p.UserId == userId && p.ChapterId == c.Id && p.Completed));
+            var backlog = (await unread
+                .Where(c => !db.ChapterFiles.Where(ChapterFile.IsNewContent).Any(f => f.Id == c.ChapterFileId))
+                .Select(c => c.SeriesId).Distinct().ToListAsync(ct)).ToHashSet();
+            nextArrived = (await unread
+                .Join(db.ChapterFiles, c => c.ChapterFileId, f => f.Id, (c, f) => new { c.SeriesId, f.DateAdded })
+                .GroupBy(x => x.SeriesId)
+                .Select(g => new { SeriesId = g.Key, At = g.Min(x => x.DateAdded) })
+                .ToListAsync(ct)).Where(x => !backlog.Contains(x.SeriesId)).ToDictionary(x => x.SeriesId, x => x.At);
         }
 
         if (progress.Count == 0)
@@ -290,11 +379,29 @@ public class ReadingBehaviourService(
         var seriesStarted = completion.Count;
         var seriesFinished = completion.Count(c => c.Fraction >= 1.0);
         var unfinished = completion.Where(c => c.Fraction < 1.0).ToList();
+
+        // The one place that decides a series has stopped; the list, the median, the chart, the
+        // finish rate and the length comparison all read it.
+        bool Resting(DateTime since) => started - since >= TimeSpan.FromDays(StalledAfterDays);
+        bool Stopped(int seriesId) =>
+            dropped.Contains(seriesId) ||
+            (Resting(lastRead[seriesId]) && !(nextArrived.TryGetValue(seriesId, out var came) && !Resting(came)));
+
+        var stopped = unfinished.Where(u => Stopped(u.SeriesId)).ToList();
         var histogram = new int[HistogramBuckets];
-        foreach (var u in unfinished)
+        foreach (var u in stopped)
         {
             histogram[Math.Min(HistogramBuckets - 1, (int)(u.Fraction * HistogramBuckets))]++;
         }
+
+        var abandoned = stopped.Where(u => u.Fraction >= MinProgressToAbandon).ToList();
+        var quiet = abandoned.Where(u => !dropped.Contains(u.SeriesId))
+            .OrderByDescending(u => u.Read).ThenBy(u => u.SeriesId)
+            .Select(u => new BehaviourSeries(
+                u.SeriesId, titles[u.SeriesId].Title, titles[u.SeriesId].CoverUrl, u.Fraction,
+                DateTime.SpecifyKind(lastRead[u.SeriesId], DateTimeKind.Utc)))
+            .ToList();
+        var settled = seriesFinished + abandoned.Count;
 
         // ---- pace ----
         // Zero seconds means unknown, not instant: Kavita imports and OPDS page fetches never carry
@@ -318,14 +425,15 @@ public class ReadingBehaviourService(
             .ToList();
         var biggest = days.Count == 0 ? default : days.MaxBy(d => d.Count);
 
-        var pooled = SlowAndFast(paceBySeries, titles);
+        var formatMedians = timed
+            .GroupBy(p => IsStrip(info, p.SeriesId))
+            .ToDictionary(g => g.Key, g => Median([.. g.Select(p => (double)p.ReadSeconds)])!.Value);
+        var pooled = SlowAndFast(paceBySeries, id => formatMedians[IsStrip(info, id)], titles);
         var behaviour = new ReadingBehaviour(
             SeriesStarted: seriesStarted,
             SeriesFinished: seriesFinished,
-            FinishRate: seriesStarted > 0 ? (double)seriesFinished / seriesStarted : null,
-            MedianStopPoint: Median([.. unfinished
-                .Where(u => u.Fraction >= MinProgressToAbandon)
-                .Select(u => u.Fraction)]),
+            FinishRate: settled >= MinSettled ? (double)seriesFinished / settled : null,
+            MedianStopPoint: Median([.. abandoned.Select(u => u.Fraction)]),
             MedianSecondsPerChapter: timed.Count >= MinTimedOverall
                 ? Median([.. timed.Select(p => (double)p.ReadSeconds)])
                 : null,
@@ -337,15 +445,12 @@ public class ReadingBehaviourService(
             BiggestDay: days.Count == 0 ? null : biggest.Day,
             Savoured: pooled.Slow,
             Devoured: pooled.Fast,
-            Abandoned: Name(
-                unfinished.Where(u => u.Fraction >= MinProgressToAbandon)
-                    .OrderByDescending(u => u.Read)
-                    .Select(u => (u.SeriesId, Median: u.Fraction)),
-                titles),
+            Abandoned: quiet,
             GeneratedAt: DateTime.UtcNow,
             StopPointHistogram: histogram,
-            Length: Length(completion, downloaded, info,
-                bySeries.ToDictionary(g => g.Key, g => g.Max(p => p.FinishedAt)), DateTime.UtcNow),
+            SeriesReading: unfinished.Count - stopped.Count + firstChapterOpen,
+            SeriesQuiet: quiet.Count,
+            Length: Length(completion, downloaded, info, Stopped),
             Binge: Binge(progress, timeZone, info),
             PaceByFormat: PaceByFormat(timed, paceBySeries, info, titles));
 
@@ -361,15 +466,14 @@ public class ReadingBehaviourService(
     /// of what is on disk and the catalogue's count, and both sides are judged against it, not
     /// against the disk alone: three downloaded chapters of a two-hundred-chapter run, all read, are
     /// a sample, not a finished long series. Stalled is read at least
-    /// <see cref="MinProgressToAbandon"/> of that length and untouched for
-    /// <see cref="StalledAfterDays"/>, so a series being read right now is on neither side.
+    /// <see cref="MinProgressToAbandon"/> of that length and stopped, so a series being read right now
+    /// is on neither side.
     /// </summary>
     private static LengthSweetSpot? Length(
         List<(int SeriesId, double Fraction, int Read)> completion,
         Dictionary<int, int> downloaded,
         Dictionary<int, SeriesInfo> info,
-        Dictionary<int, DateTime> lastRead,
-        DateTime now)
+        Func<int, bool> stopped)
     {
         double LengthOf(int id) =>
             Math.Max(downloaded.GetValueOrDefault(id), info.TryGetValue(id, out var i) ? i.TotalChapters ?? 0 : 0);
@@ -381,8 +485,7 @@ public class ReadingBehaviourService(
             .ToList();
         var finished = measured.Where(c => c.Share >= 1.0).Select(c => c.Length).ToList();
         var stalled = measured
-            .Where(c => c.Share >= MinProgressToAbandon && c.Share < 1.0 &&
-                now - lastRead.GetValueOrDefault(c.SeriesId, now) >= TimeSpan.FromDays(StalledAfterDays))
+            .Where(c => c.Share >= MinProgressToAbandon && c.Share < 1.0 && stopped(c.SeriesId))
             .Select(c => c.Length).ToList();
         if (finished.Count < MinLengthSide || stalled.Count < MinLengthSide)
         {
@@ -440,6 +543,9 @@ public class ReadingBehaviourService(
             })]);
     }
 
+    private static bool IsStrip(Dictionary<int, SeriesInfo> info, int seriesId) =>
+        info.TryGetValue(seriesId, out var i) && (i.Type == SeriesTypes.Manhwa || i.Type == SeriesTypes.Manhua);
+
     /// <summary>
     /// Pace split into paged and long-strip reading, with each format's own slow and fast series.
     /// A long-strip chapter is one tall page and takes longer than a twenty-page manga chapter, so
@@ -453,14 +559,11 @@ public class ReadingBehaviourService(
         Dictionary<int, SeriesInfo> info,
         Dictionary<int, (string Title, string? CoverUrl)> titles)
     {
-        bool IsStrip(int seriesId) =>
-            info.TryGetValue(seriesId, out var i) && (i.Type == SeriesTypes.Manhwa || i.Type == SeriesTypes.Manhua);
-
         var formats = new[] { ("paged", false), ("strip", true) }
             .Select(f =>
             {
-                var chapters = timed.Where(p => IsStrip(p.SeriesId) == f.Item2).Select(p => (double)p.ReadSeconds).ToList();
-                var series = paceBySeries.Where(p => IsStrip(p.SeriesId) == f.Item2).ToList();
+                var chapters = timed.Where(p => IsStrip(info, p.SeriesId) == f.Item2).Select(p => (double)p.ReadSeconds).ToList();
+                var series = paceBySeries.Where(p => IsStrip(info, p.SeriesId) == f.Item2).ToList();
                 return (Format: f.Item1, Chapters: chapters, Series: series);
             })
             .ToList();
@@ -471,27 +574,26 @@ public class ReadingBehaviourService(
 
         return [.. formats.Select(f =>
         {
-            var (slow, fast) = SlowAndFast(f.Series, titles);
-            return new FormatPace(f.Format, Median(f.Chapters)!.Value, f.Chapters.Count, slow, fast);
+            var median = Median(f.Chapters)!.Value;
+            var (slow, fast) = SlowAndFast(f.Series, _ => median, titles);
+            return new FormatPace(f.Format, median, f.Chapters.Count, slow, fast);
         })];
     }
 
     /// <summary>
-    /// The series read slowest and fastest, never the same one in both. With fewer than twice
-    /// <see cref="Named"/> series the slower half goes to the first list and the rest to the second,
-    /// so a format with four timed series names two of each rather than one series twice.
+    /// The series read clearly slower and clearly faster (<see cref="ClearPaceRatio"/>) than the median
+    /// chapter of their own format, so no series is in both and either list can be empty.
     /// </summary>
     private static (IReadOnlyList<BehaviourSeries> Slow, IReadOnlyList<BehaviourSeries> Fast) SlowAndFast(
-        IEnumerable<(int SeriesId, double Median)> paced,
+        IReadOnlyCollection<(int SeriesId, double Median)> paced,
+        Func<int, double> usual,
         Dictionary<int, (string Title, string? CoverUrl)> titles)
     {
-        var ranked = paced.Where(p => titles.ContainsKey(p.SeriesId))
-            .OrderByDescending(p => p.Median).ThenBy(p => p.SeriesId).ToList();
-        var slowCount = Math.Min(Named, (ranked.Count + 1) / 2);
-        var fastCount = Math.Min(Named, ranked.Count - slowCount);
-        var slow = Name(ranked.Take(slowCount), titles);
-        var fast = Name(Enumerable.Reverse(ranked).Take(fastCount), titles);
-        return (slow, fast);
+        var slow = paced.Where(p => p.Median >= usual(p.SeriesId) * ClearPaceRatio)
+            .OrderByDescending(p => p.Median).ThenBy(p => p.SeriesId);
+        var fast = paced.Where(p => p.Median * ClearPaceRatio <= usual(p.SeriesId))
+            .OrderBy(p => p.Median).ThenBy(p => p.SeriesId);
+        return (Name(slow, titles), Name(fast, titles));
     }
 
     private static IReadOnlyList<BehaviourSeries> Name(

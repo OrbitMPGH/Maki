@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ConfidenceLevel, RefreshTier } from '../../api/releases'
+import type { ConfidenceLevel, RefreshTier, ReleaseOutlookDto } from '../../api/releases'
 
 /** Why the next check is when it is, one line under the outlook. */
 export const REFRESH_TIER_TEXT: Record<RefreshTier, MessageDescriptor> = {
@@ -18,3 +18,22 @@ export const CONFIDENCE_LABEL: Record<ConfidenceLevel, MessageDescriptor> = {
   medium: msg`Medium confidence`,
   low: msg`Low confidence`,
 }
+
+/**
+ * A completed series with everything listed. MangaBaka's total can count extras that sources number
+ * 10.5, so either the last number or the number of listed chapters may reach it.
+ */
+export function everythingListed(series: {
+  status: string
+  totalChapters: number | null
+  lastChapterNumber: number | null
+  knownChapterCount: number
+}): boolean {
+  const { status, totalChapters, lastChapterNumber, knownChapterCount } = series
+  if (status !== 'Completed' || totalChapters === null) return false
+  return Math.max(lastChapterNumber ?? 0, knownChapterCount) >= totalChapters
+}
+
+/** A chapter is announced, or its window is open or just closed. The server's `ExpectsMore`. */
+export const expectsMore = (outlook: Pick<ReleaseOutlookDto, 'state' | 'announcedAt'>): boolean =>
+  outlook.announcedAt !== null || outlook.state === 'Expected' || outlook.state === 'Late'

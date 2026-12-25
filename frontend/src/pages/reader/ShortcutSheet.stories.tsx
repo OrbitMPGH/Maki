@@ -42,7 +42,7 @@ export const ListsTheBookmarkKeys: Story = {
     const previous = (await canvas.findByText('Previous bookmark')).closest('div')
     await expect(previous).toHaveTextContent(',')
     await expect(canvas.getByText('Next bookmark').closest('div')).toHaveTextContent('.')
-    await expect(canvas.getByText('Leave the reader')).toBeVisible()
+    await expect(canvas.getByText('Close what is open, then leave the reader')).toBeVisible()
   },
 }
 

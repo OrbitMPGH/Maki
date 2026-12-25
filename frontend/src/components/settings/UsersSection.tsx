@@ -52,7 +52,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
-import { msg, t as now } from '@lingui/core/macro'
+import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
@@ -130,12 +130,22 @@ const BIT: Record<Permission, number> = {
  * list so whoever is about to add a second account sees that those exist, and that adding one turns
  * them back on.
  */
-function UserModeSwitch() {
+function UserModeSwitch({ users }: { users: UserSummary[] | undefined }) {
   const { t } = useLinguiMacro()
   const { data: mode } = useUserMode()
   const save = useSetUserMode()
 
   const checked = save.isPending && save.variables !== undefined ? save.variables : mode?.singleUser
+
+  const disabled = (users ?? []).filter((u) => u.disabled)
+  const disabledName = disabled[0]?.displayName?.trim() || disabled[0]?.userName
+  // The mode is on beside accounts in the list below only because those cannot sign in.
+  const disabledNote =
+    !checked || disabled.length === 0
+      ? null
+      : disabled.length === 1
+        ? t`${disabledName} is disabled.`
+        : plural(disabled.length, { one: '# account is disabled.', other: '# accounts are disabled.' })
 
   // The wrapper is there before the mode loads and stays the same element after, so a palette deep
   // link finds it on arrival and its flash class is not wiped when the switch fills in.
@@ -150,7 +160,7 @@ function UserModeSwitch() {
           label={t`Single-user mode`}
           description={
             mode.available
-              ? t`Hides the controls for sharing the instance.`
+              ? [t`Hides the controls for sharing the instance.`, disabledNote].filter(Boolean).join(' ')
               : t`Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back.`
           }
         />
@@ -219,7 +229,7 @@ export function UsersSection() {
       }
       panelProps={{ p: 0 }}
     >
-      <UserModeSwitch />
+      <UserModeSwitch users={users} />
       {!singleUser && <LoginNamesSwitch />}
 
       {phase === 'offline' ? (

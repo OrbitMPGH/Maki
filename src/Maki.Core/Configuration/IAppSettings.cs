@@ -1094,6 +1094,8 @@ public static class SettingKeys
     public const string ScrobblePlanToRead = "scrobble.plantoread";
     /// <summary>CSV of Kavita library ids to restrict scrobbling to; empty = all.</summary>
     public const string ScrobbleLibraryIds = "scrobble.libraryids";
+    /// <summary>JSON of Kavita library id to name from its last answer, so the filter can name them while Kavita is away.</summary>
+    public const string KavitaLibraryNames = "kavita.librarynames";
     public const string ScrobbleLastSyncAt = "scrobble.lastsyncat";
 
     /// <summary>Per-tracker "push reading progress to this service" toggle. Unset = on.</summary>

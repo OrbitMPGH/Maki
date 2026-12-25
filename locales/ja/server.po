@@ -7351,11 +7351,37 @@ msgstr "{count, plural, other {ディスク上のファイルサイズに合わ�
 msgid "health.history.deletedRelinked"
 msgstr "重複していた{path}を削除しました。その章は今後、同一のコピー{target}から読まれます。"
 
-#. English: Scan {scan}: {completed} of {total} files, {status}
+#. English: Scan {scan}: {completed} of {total} files, {status, select, partial {partial} other {completed}}
 #: src/Maki.Api/Services/HealthScanService.cs
 #, fuzzy
 msgid "health.history.scan"
 msgstr "スキャン{scan}：{total}件中{completed}件、{status}"
+
+#. What the last scan could not look at. {path} is a library folder on the server.
+#. English: The last scan skipped {path}: it was offline.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootOffline"
+msgstr ""
+
+#. English: The last scan could not finish {path}: Maki is not allowed to read all of it.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootDenied"
+msgstr ""
+
+#. English: The last scan could not finish {path}: it has a symbolic link, or a path that leads outside the folder.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootLink"
+msgstr ""
+
+#. English: The last scan could not finish {path}: the folder could not be read.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootUnreadable"
+msgstr ""
+
+#. English: The last scan could not read {count, plural, one {# file} other {# files}}.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.filesUnreadable"
+msgstr ""
 
 #. English: {kind}: {state}
 #: src/Maki.Api/Controllers/HealthController.cs

@@ -57,9 +57,9 @@ public class ChapterProgress : IUserOwned
 
     /// <summary>
     /// The read came from outside Maki's own reader (Kavita, a Mihon backup, a tracker), so no page position is
-    /// known (<see cref="PageCount"/> stays 0 until the chapter is opened here). Display-only: it
-    /// separates "you read this here" from "something else says you read this", and nothing branches on it
-    /// beyond that.
+    /// known (<see cref="PageCount"/> stays 0 until the chapter is opened here). It separates "you read
+    /// this here" from "something else says you read this" on screen, and lets the quiet-series rule
+    /// trust the date of a recurring sync. Nothing else branches on it.
     /// </summary>
     public bool External { get; set; }
 

@@ -1,23 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { axisTicks, labelEvery } from './chartAxis'
 
 interface Datum {
   bucket: string
   Chapters?: number
   Hours?: number
-}
-
-function niceCeil(maxVal: number, integerTicks: boolean): number {
-  if (integerTicks) {
-    if (maxVal <= 4) return 4
-    const step = Math.ceil(niceCeil(maxVal, false) / 4)
-    return step * 4
-  }
-  if (maxVal <= 0) return 4
-  const exp = Math.floor(Math.log10(maxVal))
-  const base = 10 ** exp
-  const frac = maxVal / base
-  const nice = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10
-  return nice * base
 }
 
 /**
@@ -57,8 +44,8 @@ export default function ReadingTimelineChart({
   const key = metric === 'chapters' ? 'Chapters' : 'Hours'
   const values = data.map((d) => Number(d[key] ?? 0))
   const rawMax = values.length > 0 ? Math.max(...values) : 0
-  const maxY = niceCeil(rawMax, metric === 'chapters')
-  const ticks = [0, maxY * 0.25, maxY * 0.5, maxY * 0.75, maxY]
+  const ticks = axisTicks(rawMax, metric === 'chapters')
+  const maxY = ticks[ticks.length - 1]
 
   const height = 240
   const padLeft = 48
@@ -70,7 +57,7 @@ export default function ReadingTimelineChart({
   const count = Math.max(data.length, 1)
   const slotW = plotW / count
   const barW = Math.max(2, Math.min(28, slotW * 0.72))
-  const xStep = Math.max(1, Math.ceil(bucketCount / 8))
+  const xStep = labelEvery(bucketCount, width)
 
   const active = hovered !== null ? data[hovered] : undefined
   const activeVal = hovered !== null ? values[hovered] : 0

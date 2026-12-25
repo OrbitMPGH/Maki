@@ -69,7 +69,7 @@ const ICONS = { library: IconLibrary, recommendations: IconCompass, catalogue: I
  * recommendation rail can cost a full index scan when its pool is cold.
  *
  * @param onShowMoreCatalogue Discover's own expand view. Without it (on Home), a catalogue rail's
- *   "Show more" goes to Discover and opens it there.
+ *   "Show all" goes to Discover and opens it there.
  */
 export function CustomRailSection({
   rail,
@@ -151,7 +151,7 @@ export function CustomRailSection({
           <Group gap={4} wrap="nowrap">
             {phase === 'ready' && !data?.unavailable && (
               <Button variant="subtle" size="xs" onClick={showMore}>
-                <Trans>Show more</Trans>
+                <Trans>Show all</Trans>
               </Button>
             )}
             <Menu position="bottom-end" withinPortal shadow="md">

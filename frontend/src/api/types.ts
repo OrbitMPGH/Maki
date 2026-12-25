@@ -202,6 +202,8 @@ export interface SeriesDto {
   communityRating?: number | null
   /** Bytes of every chapter file on disk, or null with none. Library list endpoint only. */
   sizeOnDisk?: number | null
+  /** Wanted chapters you read past. Library list endpoint only, and only for archived series. */
+  skippedChapterCount?: number
   /**
    * When the monitored refresh next syncs this series; a time already past means it is due. Null
    * when it will not be synced at all. Library list endpoint only.

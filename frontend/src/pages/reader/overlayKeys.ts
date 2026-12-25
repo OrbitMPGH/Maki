@@ -27,3 +27,13 @@ export function overlayOpen(): boolean {
   }
   return false
 }
+
+/**
+ * What Escape closes, one press at a time, once no panel or dialog is left to take it: the page strip,
+ * then the bars, then the missing-chapter card opened from the toolbar, and only then the reader. The
+ * strip is drawn with the bars, so one left open behind hidden bars does not count.
+ */
+export function escapeStep(open: { bars: boolean; strip: boolean; earlyEnd: boolean }): 'strip' | 'bars' | 'end' | 'reader' {
+  if (open.bars) return open.strip ? 'strip' : 'bars'
+  return open.earlyEnd ? 'end' : 'reader'
+}

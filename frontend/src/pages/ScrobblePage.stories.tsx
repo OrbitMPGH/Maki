@@ -25,6 +25,7 @@ export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByRole('heading', { name: 'Scrobble' })).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Needs review' })).toBeVisible()
+    await expect(await canvas.findByRole('columnheader', { name: /Trackers$/ })).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Recent syncs' })).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Activity log' })).toBeVisible()
     await expect(await canvas.findByText('Not updated')).toBeVisible()
@@ -39,7 +40,7 @@ export const Default: Story = {
  */
 export const RecentSyncsGroupedByResult: Story = {
   play: async ({ canvas, userEvent }) => {
-    const table = (await canvas.findByRole('columnheader', { name: 'Result' })).closest('table')!
+    const table = (await canvas.findByRole('columnheader', { name: /^Result/ })).closest('table')!
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(6))
     const [lanterns, summer, ironPetal, clockwork, ninth] = within(table).getAllByRole('row').slice(1).map((r) => within(r))
     await expect(lanterns.getByText('4 trackers')).toBeVisible()
@@ -84,24 +85,21 @@ export const TrackerBackedOff: Story = {
   },
 }
 
-/** With no tracker connected, Sync now explains why it does nothing. */
+/** With no tracker there is nothing to sync, and without Kavita nothing to match. */
 export const NothingConnected: Story = {
   parameters: { msw: scrobbleHandlers(scrobbleStatusDisconnected) },
   play: async ({ canvas }) => {
-    const sync = await canvas.findByRole('button', { name: 'Sync now' })
-    await waitFor(() => expect(sync).toHaveAttribute('aria-disabled', 'true'))
-    await expect(await canvas.findByText('Connect a tracker to use Sync now.')).toBeVisible()
-    await expect(sync).toHaveAccessibleDescription('Connect a tracker to use Sync now.')
-    await expect(await canvas.findByText('Nothing needs review.')).toBeVisible()
     await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
     await expect(await canvas.findByText('No activity yet.')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Sync now' })).toBeNull()
+    await expect(canvas.queryByRole('heading', { name: 'Needs review' })).toBeNull()
   },
 }
 
 export const Quiet: Story = {
   parameters: { msw: scrobbleHandlers(scrobbleStatusQuiet) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing needs review.')).toBeVisible()
+    await expect(await canvas.findByText('Nothing needs review')).toBeVisible()
     await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
   },
 }
@@ -141,7 +139,7 @@ export const SyncOverdue: Story = {
 export const SyncNow: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const sync = await canvas.findByRole('button', { name: 'Sync now' })
-    await waitFor(() => expect(sync).toHaveAttribute('aria-disabled', 'false'))
+    await waitFor(() => expect(sync).toBeEnabled())
     await userEvent.click(sync)
     await waitFor(() => expect((within(canvasElement.ownerDocument.body).getAllByText('Sync started.')).length).toBeGreaterThan(0))
   },

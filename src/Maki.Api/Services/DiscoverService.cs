@@ -126,20 +126,32 @@ public record DiscoverFeedRequest(
     int? ReleasedWithinMonths = null);
 
 /// <summary>One creator or publisher, and the works credited to them.</summary>
+/// <param name="Sort">A <see cref="BrowseSort"/>, or null for the order that suits who it is.</param>
 public record CreatorRequest(
     string Name,
     string? Role = null,
     RecommendationFilters? Filters = null,
-    string Sort = BrowseSort.Popular,
+    string? Sort = null,
     int Offset = 0,
     int Limit = 60);
 
 /// <param name="WorkCount">Everything credited to them, before filters and paging.</param>
+/// <param name="InLibrary">How many of those works the caller's library holds.</param>
+/// <param name="ActiveSince">The earliest year among them, or null when none is known.</param>
+/// <param name="AverageScore">Mean rating out of 100, or null when none is rated.</param>
+/// <param name="Sort">The order the works came in, which the request may have left open.</param>
 public record CreatorProfile(
     string Name,
     IReadOnlyList<string> Roles,
     int WorkCount,
+    int InLibrary,
+    int? ActiveSince,
+    double? AverageScore,
+    string Sort,
     IReadOnlyList<MangaBakaRecommendation> Items);
+
+/// <summary>The header figures of a creator page, over every work inside the caller's ceiling.</summary>
+internal readonly record struct CreatorFigures(int InLibrary, int? ActiveSince, double? AverageScore);
 
 /// <summary>Free-text Discover search — a plot description, a mood, or just a title.</summary>
 /// <param name="Engine">
@@ -705,8 +717,10 @@ public class DiscoverService(
     }
 
     /// <summary>One creator or publisher and their works, for the creator page.</summary>
+    /// <param name="owned">The MangaBaka ids in the caller's library.</param>
     public async Task<CreatorProfile?> GetCreatorAsync(
-        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null)
+        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null,
+        IReadOnlySet<long>? owned = null)
     {
         await EnsureAvailableAsync(ct);
 
@@ -740,6 +754,9 @@ public class DiscoverService(
         var limit = Math.Clamp(request.Limit, 1, 600);
         var offset = Math.Max(0, request.Offset);
 
+        var roles = catalogue.Credits.RoleLabelsAt(nameId);
+        var sort = vector is null ? BrowseSort.Popular : request.Sort ?? DefaultCreatorSort(role, roles);
+
         // Ordering and the structured filters both need the index; without it the works still list,
         // in the popularity order CreditIndex stores them in. The content-rating ceiling is the one
         // filter that must not degrade with it — it is what the caller is allowed to see, not how
@@ -748,18 +765,92 @@ public class DiscoverService(
         if (vector is { } index)
         {
             var plan = index.Plan(request.Filters).RestrictTo(index.BuildRowMask(works));
-            page = OrderRows(index, plan, request.Sort, offset, limit);
+            page = OrderRows(index, plan, sort, offset, limit);
         }
         else
         {
             page = works.Skip(offset).Take(limit).ToList();
         }
 
+        var figures = await CreatorFiguresAsync(vector, works, allowed, owned, ct);
         return new CreatorProfile(
             catalogue.Credits.NameAt(nameId),
-            catalogue.Credits.RoleLabelsAt(nameId),
+            roles,
             visibleWorks,
+            figures.InLibrary,
+            figures.ActiveSince,
+            figures.AverageScore,
+            sort,
             await store.GetByIdsAsync(page, request.Filters?.ContentRatings, ct));
+    }
+
+    /// <summary>
+    /// Newest first for a publisher: what it has out now says more than its all-time hits. Popular for
+    /// a person, and for a name that is both unless the publisher side was asked for.
+    /// </summary>
+    internal static string DefaultCreatorSort(CreditRole asked, IReadOnlyList<string> held) =>
+        asked == CreditRole.Publisher || held is ["studio"] ? BrowseSort.Newest : BrowseSort.Popular;
+
+    /// <summary>Works read from the dump when the index holds none of a creator's.</summary>
+    private const int MaxFigureReads = 600;
+
+    /// <summary>
+    /// The figures over a creator's works. Year and score come from the vector index, which holds the
+    /// titles the page can list. Works it lacks are only read from the dump when it holds none of
+    /// them: a large publisher has thousands, and each one is a random read on a slow disk.
+    /// </summary>
+    internal async Task<CreatorFigures> CreatorFiguresAsync(
+        VectorIndex? index, IReadOnlyList<long> works, IReadOnlyList<string> ratings, IReadOnlySet<long>? owned,
+        CancellationToken ct)
+    {
+        var inLibrary = 0;
+        var indexed = 0;
+        var ownedElsewhere = new List<long>();
+        var years = new List<int>();
+        var scores = new List<double>();
+        var plan = index?.Plan(new RecommendationFilters(ContentRatings: ratings));
+        foreach (var id in works)
+        {
+            if (index is null || !index.TryGetRow(id, out var row))
+            {
+                if (owned?.Contains(id) == true)
+                {
+                    ownedElsewhere.Add(id);
+                }
+
+                continue;
+            }
+
+            indexed++;
+            if (plan!.Impossible || !index.Matches(row, plan))
+            {
+                continue;
+            }
+
+            if (owned?.Contains(id) == true)
+            {
+                inLibrary++;
+            }
+
+            years.Add(index.YearAt(row));
+            scores.Add(index.RatingAt(row));
+        }
+
+        if (indexed == 0 && works.Count <= MaxFigureReads)
+        {
+            foreach (var work in await store.GetByIdsAsync(works, ratings, ct))
+            {
+                years.Add(work.Year ?? 0);
+                scores.Add(work.Rating ?? 0);
+            }
+        }
+
+        var known = years.Where(y => y > 0).ToList();
+        var rated = scores.Where(s => s > 0).ToList();
+        return new CreatorFigures(
+            inLibrary + await store.CountWithinRatingsAsync(ownedElsewhere, ratings, ct),
+            known.Count > 0 ? known.Min() : null,
+            rated.Count > 0 ? rated.Average() : null);
     }
 
     /// <summary>

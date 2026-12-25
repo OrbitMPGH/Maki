@@ -244,18 +244,26 @@ export const SourceRefreshStartsWithoutJump: Story = {
 export const ScanRunning: Story = {
   parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2 })] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Index scan 7: running')).toBeVisible()
-    await expect(await canvas.findByText('Verify scan 8: pending')).toBeVisible()
+    await expect(await canvas.findByText('Index scan 7: Running')).toBeVisible()
+    await expect(await canvas.findByText('Verify scan 8: Pending')).toBeVisible()
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Cancel scan' })).toHaveLength(2))
   },
 }
 
 export const PartialScanError: Story = {
   parameters: {
-    msw: [withOverview({ scans: [{ id: 9, status: 'partial', completed: 3100, total: 6200, verify: true, error: 'The scan stopped when /library/manhwa went offline' }] })],
+    msw: [withOverview({ scanNotes: ['The last scan skipped /library/manhwa: it was offline.'] })],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Last partial scan: The scan stopped/)).toBeVisible()
+    await expect(await canvas.findByText('The last scan skipped /library/manhwa: it was offline.')).toBeVisible()
+  },
+}
+
+/** A scan from before reasons were stored keeps the English text it was written with. */
+export const PartialScanFromBefore: Story = {
+  parameters: { msw: [withOverview({ scanNoteStored: 'Root 1: Root folder unavailable' })] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Last partial scan: Root 1: Root folder unavailable')).toBeVisible()
   },
 }
 

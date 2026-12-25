@@ -891,6 +891,7 @@ export const scrobbleSettings: ScrobbleSettings = {
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',
+  libraryNames: { 1: 'Manga' },
   isAdmin: true,
 }
 

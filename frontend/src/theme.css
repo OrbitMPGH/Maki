@@ -1390,7 +1390,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   }
   .app-navbar {
     background: var(--surface-2);
-    box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
   }
   [data-theme='light'] .app-navbar {
     background: var(--surface);
@@ -1420,7 +1419,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-collapsed .app-navbar {
   background: var(--surface-2);
-  box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
 }
 [data-theme='light'] .nav-collapsed .app-navbar {
   background: var(--surface);
@@ -1448,6 +1446,15 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-collapse-toggle {
   margin-inline-start: auto;
+}
+/* Only while the drawer is out: closed it sits just past the window's edge, and its shadow would
+   reach back over the page. A peeked drawer hides itself, so its shadow can fade with it. App.tsx
+   sets `data-reveal` on a drawer only, never on the desktop column. */
+.app-navbar[data-reveal] {
+  transition-property: transform, top, height, box-shadow;
+}
+.app-navbar[data-reveal]:is([data-open], [data-reveal='hover']) {
+  box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
 }
 /* A drawer a mouse peeked open fades in where it stands with a short nudge, instead of Mantine's
    slide across its whole width, which reads as a lot of motion for a hover. A tap or a press keeps
@@ -1917,7 +1924,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   min-width: 0 !important;
 }
 /* The keyboard's row has to stand out from a list of near-identical rows, so it takes the accent the
-   active nav link uses, plus an edge bar that does not depend on telling two tints apart. */
+   active nav link uses. */
 .command-palette-rows-wrap {
   position: relative;
 }
@@ -1927,12 +1934,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   inset-inline: var(--mantine-spacing-xs);
   border-radius: var(--radius-thumb);
   background: color-mix(in srgb, var(--brand) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--brand);
   opacity: 0;
   pointer-events: none;
-}
-[dir='rtl'] .command-palette-highlight {
-  box-shadow: inset -3px 0 0 var(--brand);
 }
 .command-palette-highlight[data-animated] {
   transition:
@@ -1949,10 +1952,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--brand);
-}
-[dir='rtl'] .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
-  box-shadow: inset -3px 0 0 var(--brand);
 }
 .command-palette-item[data-active='true'] > svg {
   color: var(--brand-fg);
@@ -3385,10 +3384,10 @@ img[data-fade] {
   display: grid;
   height: 20px;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   background: var(--surface-hover);
   color: var(--ink-hi);
-  font-size: 10px;
+  font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 1;
 }
@@ -3400,7 +3399,6 @@ img[data-fade] {
 }
 .reading-weeks-day[data-today] {
   box-shadow: inset 0 0 0 1.5px var(--brand-fg);
-  font-size: var(--type-badge);
 }
 /* The 1st carries its number as the anchor for the month name beside its row, lighter than today's. */
 .reading-weeks-day[data-month] {
@@ -3459,7 +3457,7 @@ img[data-fade] {
   height: 5px;
   overflow: hidden;
   border-radius: var(--radius-pill);
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
 }
 .reading-weeks-bar > span {
   display: block;
@@ -5940,10 +5938,24 @@ button.tag-chip.site-chip:hover {
    ground and along its top edge, and its scrims fade to that ground, so the top and sides carry the
    cover's hue. The bottom still ends on the page ground, so there is no step under the tabs. No
    colour to sample leaves the plain ground. The Discover modal sets none of this. */
+@property --hero-tint-dose {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
 .app-main-hero .series-hero {
-  --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) 14%, var(--app-bg));
-  --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) 38%, var(--hairline));
+  --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(14% * var(--hero-tint-dose)), var(--app-bg));
+  --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) calc(38% * var(--hero-tint-dose)), var(--hairline));
   background: var(--hero-scrim);
+}
+/* The cover was sampled after the page came up: its colour eases in, as the ground's does. */
+.app-main-hero .series-hero[data-tint-late] {
+  animation: hero-tint-in var(--dur-slow) var(--ease-loop);
+}
+@keyframes hero-tint-in {
+  from {
+    --hero-tint-dose: 0;
+  }
 }
 /* Smaller than the modal's art (55% of the box, not 70%), so more of the picture is in view, and
    faded on every side: in from the left, out before the band's right edge, out at the top and the
@@ -5959,8 +5971,8 @@ button.tag-chip.site-chip:hover {
 .app-main-hero .series-hero-scrim-y {
   background: linear-gradient(
           180deg,
-          color-mix(in oklab, var(--hero-tint, var(--app-bg)) 20%, var(--app-bg)) 0%,
-          color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) 16%, var(--app-bg)) 45%, transparent) 14%,
+          color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(20% * var(--hero-tint-dose)), var(--app-bg)) 0%,
+          color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(16% * var(--hero-tint-dose)), var(--app-bg)) 45%, transparent) 14%,
           transparent 34%,
           color-mix(in srgb, var(--app-bg) 60%, transparent) 72%,
           var(--app-bg) 100%
@@ -6050,6 +6062,11 @@ button.tag-chip.site-chip:hover {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
 }
 
+/* Show more hangs under the text in 24px of margin, so what follows needs its own gap on top. */
+.series-detail-synopsis .mantine-Spoiler-root[data-has-spoiler] {
+  margin-bottom: calc(24px + var(--mantine-spacing-md));
+}
+
 .series-hero-body {
   position: relative;
   width: 100%;
@@ -6083,6 +6100,7 @@ button.tag-chip.site-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  margin-top: 8px;
 }
 
 .series-hero-content {
@@ -6742,6 +6760,12 @@ button.tag-chip.site-chip:hover {
 }
 .review-row:last-child {
   padding-bottom: 0;
+}
+/* The loading bars and the line that replaces them when no site answers hold the same height, so the
+   panel under the reviews stays where it is. Room for three lines and the button. */
+.review-wait {
+  min-height: 6.75rem;
+  margin-top: var(--mantine-spacing-md);
 }
 .review-likes {
   display: inline-flex;
@@ -8168,6 +8192,10 @@ button.tag-chip.site-chip:hover {
   height: 1px;
   background: var(--border);
 }
+/* Paper's border is made for cards; on the page's own stock it is too faint to see. */
+[data-theme='light'][data-ground='paper'] .section-header-rule {
+  background: var(--border-strong);
+}
 .section-header-action {
   display: flex;
   flex-shrink: 0;
@@ -8187,8 +8215,9 @@ button.tag-chip.site-chip:hover {
 .section-header-action > .mantine-Group-root > .mantine-Button-root[data-variant='subtle']:last-child {
   margin-inline-end: calc(-1 * var(--button-padding-x, var(--button-padding-x-sm)));
 }
-/* Drawn inside the button so it shares the hit area, whatever element the caller passed. */
-.section-header-action[data-chevron] .mantine-Button-inner::after {
+/* Drawn inside the button so it shares the hit area, whatever element the caller passed. The last
+   button is the one that opens the bigger view. */
+.section-header-action[data-chevron] .mantine-Button-root:not(:has(~ .mantine-Button-root)) .mantine-Button-inner::after {
   content: '';
   flex-shrink: 0;
   width: 14px;
@@ -8521,6 +8550,24 @@ button.tag-chip.site-chip:hover {
   font-size: var(--type-body);
   line-height: 1.55;
 }
+/* Where to find what fills the page, drawn as the path through the menu. */
+.empty-state-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  margin-top: var(--mantine-spacing-md);
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  font-size: var(--type-body);
+}
+.empty-state-hint strong {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
 .empty-state-actions {
   display: flex;
   flex-wrap: wrap;
@@ -8699,6 +8746,14 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   background: var(--surface-2);
   color: var(--ink-4);
 }
+/* The cover of the series the missing thing belongs to, in place of the blank one. */
+.empty-state-cover {
+  width: 144px;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-thumb);
+  object-fit: cover;
+}
 .empty-missing-code {
   max-width: 120px;
   overflow: hidden;
@@ -8736,6 +8791,7 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
 /* A long value (the folder path) takes a row of its own instead of wrapping in a narrow column. */
 .series-record[data-wide] {
   grid-column: 1 / -1;
+  align-items: start;
 }
 .series-split-row {
   display: grid;
@@ -9037,15 +9093,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   white-space: normal;
   line-height: 1.25;
 }
-/* One width for "Vol.1" to "Vol.15", so the pills line up down the table column. A phone card has
-   no column to line up with, and the extra width pushed its chapter list onto another line. */
-@media (min-width: 48em) {
-  .files-parsed-pill {
-    min-width: 3.75rem;
-    justify-content: center;
-  }
-}
-
 /* A table standing on the page gets a panel for its edge. The panel clips, so the header band and
    the last row keep its corners. */
 .table-panel {
@@ -10554,7 +10601,7 @@ button.upscale-device:focus-visible {
   left: 10px;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--mantine-radius-sm);
   border: 2px solid var(--border-strong);
   background: var(--surface);
   z-index: 2;
@@ -11253,6 +11300,10 @@ button.upscale-device:focus-visible {
 .page-header[data-compact] .mantine-Text-root {
   font-size: var(--type-meta);
 }
+/* One sentence that fits on one line: PageHeader's inline max-width would break it halfway. */
+.page-header.page-conversion-header .mantine-Text-root {
+  max-width: none !important;
+}
 /* A header that opens its block takes its spacing from the block, not the section rhythm. */
 .surface-frame--operational .section-header {
   margin-bottom: 2px;
@@ -11555,6 +11606,9 @@ tr:hover .mono-value-copy {
 .mantine-Switch-input:is(:disabled, [data-disabled]) + .mantine-Switch-track {
   box-shadow: inset 0 0 0 1px var(--border-control);
 }
+[data-theme='light'] .mantine-Switch-input:is(:disabled, [data-disabled]) + .mantine-Switch-track {
+  --switch-bg: var(--surface-sunken);
+}
 
 /* auto-fill with a floor of one figure's share (`--figures`, set by FigureStrip) fills the row like
    auto-fit, which Safari gives 0px columns in a grid that is its own size container (WebKit 256047). */
@@ -11781,16 +11835,6 @@ button.step-strip-item:disabled {
 .step-strip-item[data-state='current'] {
   background: var(--brand-soft);
   color: var(--ink-hi);
-}
-.step-strip[data-layout='rail'] .step-strip-item[data-state='current']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--brand);
 }
 .step-strip-item[data-state='done'] {
   color: var(--ink-2);
@@ -12040,8 +12084,8 @@ button.import-plan-folder-head:hover {
 .health-filter-rail {
   align-items: center;
   gap: var(--mantine-spacing-sm);
-  padding-block: 0.75rem;
-  border-block: 1px solid var(--line-soft);
+  padding-block-end: 0.75rem;
+  border-block-end: 1px solid var(--line-soft);
 }
 .health-filter-rail > * {
   min-width: 0;
@@ -12104,6 +12148,13 @@ button.import-plan-folder-head:hover {
 }
 :root[data-reduce-motion] .settings-section-saved {
   animation: none;
+}
+/* Mantine's light track is a blue-grey, cold on Paper. */
+:where([data-theme='light']) .mantine-SegmentedControl-root {
+  background-color: var(--surface-sunken);
+}
+:where([data-theme='light']) .mantine-SegmentedControl-indicator {
+  background-color: var(--surface);
 }
 /* A segmented control used as a form field sits under its label, like an input. */
 .mantine-InputWrapper-root > .mantine-SegmentedControl-root:not([data-full-width]) {
@@ -12182,22 +12233,20 @@ button.import-plan-folder-head:hover {
   position: sticky;
   top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
   display: grid;
-  border-left: 1px solid var(--border);
 }
 .settings-index-link {
-  margin-left: -1px;
   padding: 5px 12px;
-  border-left: 2px solid transparent;
+  border-radius: var(--radius-control);
   color: var(--ink-3);
   font-size: var(--type-meta);
   line-height: 1.35;
-  transition: color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .settings-index-link:hover {
   color: var(--ink);
 }
 .settings-index-link[data-active] {
-  border-left-color: var(--brand);
+  background: var(--surface-hover);
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
 }
@@ -12698,11 +12747,10 @@ button.import-plan-folder-head:hover {
 }
 .library-scope-option[data-active] {
   color: var(--ink-hi);
-  background: var(--surface-2);
-  box-shadow: var(--mantine-shadow-xs);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
 }
 .library-scope-option:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 .library-saved-filters {
@@ -13267,10 +13315,10 @@ button.import-plan-folder-head:hover {
 .notification-date-group + .notification-date-group {
   border-top: 1px solid var(--border);
 }
-/* Inline padding is the row's px="md" plus its 2px unread edge, so the label starts where row text does. */
+/* Inline padding is the row's px="md", so the label starts where row text does. */
 .notification-date-label {
   margin: 0;
-  padding: 0.8rem calc(var(--mantine-spacing-md) + 2px) 0.45rem;
+  padding: 0.8rem var(--mantine-spacing-md) 0.45rem;
   color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
@@ -13307,15 +13355,9 @@ button.import-plan-folder-head:hover {
 }
 .inbox-record,
 .inbox-row[data-read] {
-  border-left: 2px solid transparent;
   transition:
-    border-left-color var(--dur-medium) var(--ease),
     background-color var(--dur-base) var(--ease),
     opacity var(--dur-base) var(--ease);
-}
-.inbox-record[data-read='false'],
-.inbox-row[data-read='false'] {
-  border-left-color: var(--brand);
 }
 .inbox-record[data-leaving] {
   pointer-events: none;
@@ -14126,6 +14168,14 @@ button.import-plan-folder-head:hover {
   background: var(--surface-hover);
   box-shadow: 0 0 0 1px var(--brand);
 }
+/* On a scale with its own colours (content rating) the tiles the choice allows take theirs, so the
+   accent marks the choice alone. */
+.select-card[data-tone]:is([data-included], [data-active]) {
+  background: var(--select-tone-soft);
+}
+.select-card[data-tone]:is([data-included], [data-active]) .select-card-title {
+  color: var(--select-tone);
+}
 .select-card:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -14253,15 +14303,16 @@ button.import-plan-folder-head:hover {
     row-gap: 6px;
     margin-top: 4px;
   }
-  /* One column: the rule moves to the whole exception, which now stacks what over who. */
+  .scrobble-result-head-who {
+    display: none;
+  }
+  /* One column: the indent moves to the whole exception, which now stacks what over who. */
   .scrobble-result-line[data-exception] {
-    padding-left: 10px;
-    border-left: 2px solid var(--border-strong);
+    padding-inline-start: 10px;
   }
   /* Scoped one level deeper so it outranks the two-column rule below it in the file. */
   .scrobble-result .scrobble-result-line[data-exception] .scrobble-result-what {
-    padding-left: 0;
-    border-left: 0;
+    padding-inline-start: 0;
   }
 }
 /* Subgrid lines, so every line's columns line up with the main line's. */
@@ -14288,12 +14339,10 @@ button.import-plan-folder-head:hover {
   min-height: 24px;
 }
 .scrobble-result-line[data-exception] .scrobble-result-what {
-  padding-left: 10px;
-  border-left: 2px solid var(--border-strong);
+  padding-inline-start: 10px;
 }
 .scrobble-exceptions[data-flat] .scrobble-result-what {
-  padding-left: 0;
-  border-left: 0;
+  padding-inline-start: 0;
 }
 .scrobble-marks {
   display: inline-flex;
@@ -14396,7 +14445,7 @@ button.import-plan-folder-head:hover {
   align-items: flex-start;
 }
 /* With no hint under any input the row lines up on the inputs instead, so a label that wraps to two
-   lines ("Path as the download client reports it") no longer drops its input below its neighbours. */
+   lines no longer drops its input below its neighbours. */
 .settings-section .settings-field-row:not(:has(.mantine-InputWrapper-description)) {
   align-items: flex-end;
 }
@@ -14714,7 +14763,8 @@ button.import-plan-folder-head:hover {
   flex: 1;
   min-width: 0;
 }
-.requests-row-actions {
+.requests-row-actions,
+.requests-row-more {
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-xs);
@@ -15814,15 +15864,17 @@ button.import-plan-folder-head:hover {
     flex-wrap: wrap;
     gap: 0.75rem;
   }
-  /* Cover and text share the first line; approve/reject get the second, where
-     they are wide enough to hit. */
+  /* Cover, text and menu share the first line at whatever width the cover has;
+     approve/reject fill the second, where they are wide enough to hit. */
   .requests-row-main {
-    flex-basis: calc(100% - 48px - 0.75rem);
+    flex-basis: 0;
   }
   .requests-row-actions {
+    order: 1;
     flex-basis: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  }
+  .requests-row-actions > * {
+    flex: 1;
   }
   .requests-form-field {
     width: 100%;
@@ -15864,6 +15916,25 @@ button.import-plan-folder-head:hover {
   width: 28px;
   display: flex;
   justify-content: flex-end;
+}
+/* The anime list shares one set of columns between its rows, each as wide as its longest value, so
+   the title takes everything left over. */
+@media (min-width: 48em) {
+  .signals-list {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
+    column-gap: var(--mantine-spacing-md);
+  }
+  .signals-list > .signals-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+  }
+  .signals-list .signals-col {
+    width: auto;
+    max-width: 170px;
+  }
 }
 
 @media (max-width: 47.9375em) {

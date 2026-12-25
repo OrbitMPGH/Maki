@@ -5,7 +5,7 @@ Run `npm run ds:build` from `frontend/` to refresh the export in `design-system/
 ## Voice and copy
 
 - Write plain, direct sentences, the way a developer explains something to a teammate. Say what happens: "Add series", "Refresh the catalogue", "Browse the catalogue", never "Submit" or "OK".
-- Sentence case everywhere: buttons, titles, menu items. Labels and badges are sentence case too. The sidebar group labels are the one uppercase line in the app.
+- Sentence case everywhere: buttons, titles, menu items. Labels and badges are sentence case too.
 - Address the reader as "you" and the product as "Maki": "Maki finds its chapters and keeps it complete." No "we".
 - State what is empty in the title. Add a line or action when it tells the user what would fill the space or how to proceed.
 - Descriptions are optional across page headers, modals and empty states. Keep one short sentence when it gives a consequence, requirement, limit or explanation absent from the title.
@@ -100,7 +100,7 @@ Small settings panels that open in place share one grammar: the reader settings,
 
 - Focus uses a 2px `focus-ring` outline at 2px offset. It follows `brand` on dark grounds and `brand-fg` on Light and Paper.
 - Selection uses a flat `brand` border and ring on cards and series rows, or a 10% accent fill behind a table row.
-- Nav active: a flat fill of brand at 14% with a 2px `brand` bar at the left edge.
+- Nav active: a flat fill of brand at 13% with the icon in `brand-fg`. No bar at the edge, here or on any other chosen row.
 - Active chip: `brand` border, brand at 35% fill, `ink-hi` text.
 - Loading uses skeletons where the shape of the content is known. Figure strips keep the labels and blank the numbers. `DelayedLoader` waits before showing a spinner for a pending chunk or setting.
 - Every list checks its query in one order (`ListState`): pending shows a skeleton, a failure shows a danger `Callout` with Retry, and the empty state shows only for a list that resolved with no rows.

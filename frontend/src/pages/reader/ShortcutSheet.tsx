@@ -57,7 +57,7 @@ function ShortcutSheetContent({
       if (group === 'other')
         items.push({
           id: 'escape',
-          label: t`Leave the reader`,
+          label: t`Close what is open, then leave the reader`,
           keys: [formatCombo('Escape')],
         })
       return { title: i18n._(SHORTCUT_GROUP_LABELS[group]), items }

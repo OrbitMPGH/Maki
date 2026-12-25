@@ -65,7 +65,7 @@ const LazyChapterNotesDropdown = retryableLazy(() =>
  * Defers mounting Mantine Menu (Floating UI + Popover + Portal + items) until the overflow button
  * is first clicked. A 600-chapter table otherwise mounts 500+ hidden Menus and OverflowButtons at rest.
  */
-function LazyRowMenu({
+export function LazyRowMenu({
   ariaLabel,
   renderDropdown,
 }: {
@@ -343,11 +343,7 @@ export const ChapterRow = memo(function ChapterRow({
         <LightTd>
           {/* Where the file on disk actually came from, which is what makes a source
               comparison actionable: the winner is often not what you already have. */}
-          {!c.hasFile || !c.fileSourceName ? (
-              <LightText c="var(--ink-3)" className="chapter-source-empty">
-                -
-              </LightText>
-          ) : (
+          {c.hasFile && c.fileSourceName && (
               (() => {
                 const origin = fileOrigin(c.fileSourceName, c.fileReleaseName)
                 // Side by side, wrapping only when the column is too narrow: stacked, the two

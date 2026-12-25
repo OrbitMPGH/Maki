@@ -14,7 +14,7 @@ const SHOWN = 7
 /**
  * "Another side of your library": each smaller theme on the reader's shelf as a card, side by
  * side, instead of a full rail per theme. A card names the theme, the reader's own series it came
- * from, and four picks; "See all" opens the theme's expanded view.
+ * from, and four picks; "Show all" opens the theme's expanded view.
  */
 export function DiscoverThemeCards({
   rails,
@@ -43,9 +43,9 @@ export function DiscoverThemeCards({
                 color="var(--ink-2)"
                 className="discover-theme-more"
                 onClick={() => onShowMore(rail)}
-                aria-label={t`See all in ${theme}`}
+                aria-label={t`Show all in ${theme}`}
               >
-                <Trans>See all</Trans>
+                <Trans>Show all</Trans>
               </Button>
             </div>
             {rail.seedIds && rail.seedIds.length > 0 && (

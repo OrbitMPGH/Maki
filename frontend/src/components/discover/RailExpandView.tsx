@@ -42,7 +42,7 @@ const FEED_MAX = 600
 const COHORT_MAX = 120
 
 /**
- * "Show more" on a Discover rail: the same feed as a page of its own, drawn in place of Discover's
+ * "Show all" on a Discover rail: the same feed as a page of its own, drawn in place of Discover's
  * sections so the sidebar and top bar stay put. Filterable (genre / status / type / year / rating /
  * chapters, like the Recommended panel), with the filters pinned under the top bar, and loading
  * further results as the end comes into view.
@@ -84,7 +84,7 @@ export function RailExpandView({
   const seedCover = useSeedCover()
   const headingId = useId()
 
-  // Focus lands on the view so a screen reader announces it. Discover hands it back to the Show more
+  // Focus lands on the view so a screen reader announces it. Discover hands it back to the Show all
   // that opened it on the way out.
   const rootRef = useRef<HTMLElement>(null)
   useEffect(() => {

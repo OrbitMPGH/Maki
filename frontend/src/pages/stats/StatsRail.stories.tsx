@@ -64,6 +64,6 @@ export const DeepLinked: Story = {
   parameters: { router: { initialEntries: ['/stats?section=library'] } },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /Library/ })).toHaveAttribute('aria-current', 'location'))
-    await expect(await canvas.findByText('everyone')).toBeVisible()
+    await expect(await canvas.findByText('Everyone')).toBeVisible()
   },
 }

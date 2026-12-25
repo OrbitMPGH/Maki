@@ -15,6 +15,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const onPause = fn()
+const onResume = fn()
 
 export const Default: Story = {
   parameters: {
@@ -36,6 +37,24 @@ export const Default: Story = {
     // The default scope is every source, which the request says by naming none.
     await waitFor(() => expect(onPause).toHaveBeenCalledTimes(1))
     await expect(onPause.mock.calls[0][0]).not.toHaveProperty('source')
+  },
+}
+
+/** While everything is paused the button is the way back, not a second pause. */
+export const EverythingPaused: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll)),
+      http.delete(api('/queue/pause'), () => {
+        onResume()
+        return HttpResponse.json({ all: null, sources: [] })
+      }),
+    ],
+  },
+  beforeEach: () => onResume.mockClear(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Resume downloads' }))
+    await waitFor(() => expect(onResume).toHaveBeenCalledTimes(1))
   },
 }
 
@@ -69,7 +88,7 @@ export const BannerEverythingPaused: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Downloads paused')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Resume downloads' })).toBeVisible()
   },
 }
 
@@ -99,7 +118,7 @@ export const BannerReadOnly: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Downloads paused')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: /^Resume/ })).not.toBeInTheDocument()
   },
 }
 

@@ -14,6 +14,19 @@ import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, t
 import { optimistic, optimisticMerge } from './optimistic'
 import { whenIdle } from '../lib/routePreload'
 
+/** The body of the manifest's 404 for a chapter you may see but cannot open. */
+export interface UnreadableChapterInfo {
+  seriesId: number
+  seriesTitle: string
+  seriesCoverUrl: string | null
+  label: string
+  /** The chapter has a file recorded, but it is gone or cannot be read. */
+  hasFile: boolean
+  /** The next chapter with a file, in reading order. */
+  nextChapterId: number | null
+  nextChapterLabel: string | null
+}
+
 export interface ReaderManifest {
   chapterId: number
   seriesId: number

@@ -498,7 +498,9 @@ function ProfileEditor({
         value={effectiveCutoff}
         onChange={(value) => value && setCutoff(value as QualityTierName)}
         data={cutoffData}
-        w={260}
+        // Wide enough for a group's joined name, which 260px cut off.
+        w={`max(260px, ${(cutoffData.find((c) => c.value === effectiveCutoff)?.label.length ?? 0) + 6}ch)`}
+        maw="100%"
       />
 
       <Switch

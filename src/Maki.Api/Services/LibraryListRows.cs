@@ -231,6 +231,10 @@ internal static class LibraryListRows
             .Select(s => s.Id)
             .ToListAsync(ct)).ToHashSet();
 
+        // Only the archived rows show it, so a list without any asks nothing.
+        var archivedAndRead = series.Where(s => s.ArchivedAt != null && readCounts.ContainsKey(s.Id)).Select(s => s.Id).ToArray();
+        var skippedCounts = archivedAndRead.Length == 0 ? [] : await SkippedCountsAsync(db, archivedAndRead, ct);
+
         var newChapterCounts = await (newChapters ?? NewChapterCountsAsync(db, ids, ct));
 
         var communityRatings = await communityRatingsTask;
@@ -338,6 +342,7 @@ internal static class LibraryListRows
                     ? Math.Round(score / 10.0, 1)
                     : null,
                 SizeOnDisk = hasFileStats ? fileStats.Bytes : null,
+                SkippedChapterCount = skippedCounts.GetValueOrDefault(s.Id),
                 // A series that is due (no plan yet) carries a time already past, so the client reads
                 // it as due and two builds of the same row stay equal.
                 NextCheckAt = refreshable.Contains(s.Id) ? s.NextCheckAt ?? s.LastCheckAt ?? s.Added : null,
@@ -497,6 +502,52 @@ internal static class LibraryListRows
             if (count > 0)
             {
                 counts[seriesId] = count;
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// Per series, the chapters the caller read past, by the rule <c>isSkipped</c> in the frontend's
+    /// <c>chapterTable.ts</c> applies on the series page: numbered, wanted and unread, its number not
+    /// finished in any language, and below the highest finished number of its own language. Series
+    /// with none are absent.
+    /// </summary>
+    internal static async Task<Dictionary<int, int>> SkippedCountsAsync(MakiDbContext db, int[] seriesIds, CancellationToken ct)
+    {
+        var finished = (await db.ChapterProgress.AsNoTracking()
+                .OwnedByScopeUser(db)
+                .Where(p => p.Completed && p.UnreadAt == null)
+                .Join(db.Chapters, p => p.ChapterId, c => c.Id, (p, c) => c)
+                .Where(c => seriesIds.Contains(c.SeriesId) && !c.IsOneShot && c.Number != null)
+                .Select(c => new { c.Id, c.SeriesId, c.Language, Number = c.Number!.Value })
+                .ToListAsync(ct))
+            .ToLookup(c => c.SeriesId);
+        if (finished.Count == 0)
+        {
+            return [];
+        }
+
+        var candidates = await db.Chapters.AsNoTracking()
+            .Where(c => seriesIds.Contains(c.SeriesId) && !c.IsOneShot && c.Number != null && c.Wanted)
+            .Select(c => new { c.Id, c.SeriesId, c.Language, Number = c.Number!.Value })
+            .ToListAsync(ct);
+
+        var counts = new Dictionary<int, int>();
+        foreach (var group in candidates.GroupBy(c => c.SeriesId))
+        {
+            var read = finished[group.Key].ToList();
+            var numbers = read.Select(c => c.Number).ToHashSet();
+            var highest = read
+                .GroupBy(c => c.Language, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Max(c => c.Number), StringComparer.OrdinalIgnoreCase);
+            // A finished chapter's own number is in the set, so it never counts itself.
+            var skipped = group.Count(c =>
+                !numbers.Contains(c.Number) && highest.TryGetValue(c.Language, out var top) && c.Number < top);
+            if (skipped > 0)
+            {
+                counts[group.Key] = skipped;
             }
         }
 

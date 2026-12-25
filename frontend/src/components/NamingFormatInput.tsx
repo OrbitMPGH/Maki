@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { ActionIcon, Stack, Text, TextInput } from '@mantine/core'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { ActionIcon, Text, TextInput } from '@mantine/core'
 import { IconHelp } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { NamingTokenModal } from './NamingTokenModal'
+import { MetaList } from './ui/MetaList'
 
 /**
  * A naming format field with Sonarr's "?" token picker beside it. The value is controlled by the
@@ -32,7 +33,7 @@ export function NamingFormatInput({
   example?: string
   /** The preview is still on its way: the example's line is held blank so the fields below stay put. */
   examplePending?: boolean
-  /** Multiple labelled preview examples (e.g. titled, untitled, one-shot). */
+  /** Further results on the example's line, each under its own label (untitled, one-shot). */
   examples?: { label: string; value: string }[]
   error?: string
   mode?: 'file' | 'display'
@@ -45,7 +46,7 @@ export function NamingFormatInput({
   const { t } = useLingui()
 
   return (
-    <>
+    <div>
       <TextInput
         ref={input}
         label={
@@ -81,17 +82,22 @@ export function NamingFormatInput({
       />
       {(example || examplePending) && !error && (
         <Text size="sm" c="var(--ink-3)" mt={4}>
-          {example ? <Trans>Example: {example}</Trans> : '\u00a0'}
+          {example ? (
+            <MetaList
+              inline
+              items={[
+                <Trans key="example">Example: {example}</Trans>,
+                ...(examples ?? []).map((item) => (
+                  <Fragment key={item.label}>
+                    {item.label}: {item.value}
+                  </Fragment>
+                )),
+              ]}
+            />
+          ) : (
+            '\u00a0'
+          )}
         </Text>
-      )}
-      {examples && examples.length > 0 && !error && (
-        <Stack gap={2} mt={4}>
-          {examples.map((item) => (
-            <Text key={item.label} size="sm" c="var(--ink-3)">
-              {item.label}: {item.value}
-            </Text>
-          ))}
-        </Stack>
       )}
 
       <NamingTokenModal
@@ -106,6 +112,6 @@ export function NamingFormatInput({
         format={value}
         onChange={onChange}
       />
-    </>
+    </div>
   )
 }

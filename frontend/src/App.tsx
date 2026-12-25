@@ -765,9 +765,12 @@ function AppShellRoutes() {
         onPointerLeave={peeking ? peekLeave : undefined}
       >
         <Group gap={10} mt={4} mb={14} px={4} mih={44} wrap="nowrap" className="nav-brand-row">
-          <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
-            <IconBrandMark />
-          </span>
+          {/* A drawer opens under the header, which carries the mark already. */}
+          {!navCollapsed && !phone && (
+            <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
+              <IconBrandMark />
+            </span>
+          )}
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
             Maki
           </Text>

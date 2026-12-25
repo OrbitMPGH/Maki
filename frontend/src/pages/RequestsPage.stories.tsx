@@ -124,8 +124,9 @@ export const RejectWithNote: Story = {
 
 export const EditChapterRange: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Edit request for Ashen Crown Regression' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'More actions for Ashen Crown Regression' }))
     const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Change the chapter range' }))
     const dialog = await body.findByRole('dialog', { name: 'Edit request' })
     await userEvent.clear(await within(dialog).findByLabelText('To'))
     await userEvent.type(await within(dialog).findByLabelText('To'), '180')
@@ -136,8 +137,9 @@ export const EditChapterRange: Story = {
 
 export const DeleteConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: /^(Delete|Cancel) request for / }))[0])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^More actions for / }))[0])
     const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Delete request' }))
     const dialog = await body.findByRole('dialog', { name: 'Delete this request?' })
     await waitFor(() => expect(within(dialog).getByText("The request for Starlit Ferry is removed. This can't be undone.")).toBeVisible())
   },
@@ -200,11 +202,13 @@ export const LoadFailed: Story = {
 
 export const ReaderOwnRequests: Story = {
   parameters: { auth: 'reader', msw: [readerRequests] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Starlit Ferry')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: /^Approve / })).not.toBeInTheDocument()
-    await expect(canvas.queryByRole('button', { name: /Edit request for/ })).not.toBeInTheDocument()
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^(Delete|Cancel) request for / }).length).toBeGreaterThan(0))
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^More actions for / }))[0])
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Cancel request' })).toBeVisible()
+    await expect(body.queryByRole('menuitem', { name: 'Change the chapter range' })).not.toBeInTheDocument()
   },
 }
 
@@ -213,7 +217,7 @@ export const ReaderResolvedRequests: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('tab', { name: 'Resolved' }))
     await expect(await canvas.findByText('Approved by Maki, queued 11 chapters')).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('button', { name: /^(Delete|Cancel) request for / })).not.toBeInTheDocument())
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /^More actions for / })).not.toBeInTheDocument())
   },
 }
 
@@ -221,6 +225,7 @@ export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No pending requests')).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: 'Request series' })).toHaveAttribute('href', '/add')
     // The approval note is for admins only.
     await expect(canvas.queryByText('Approving adds the series and queues the chapters.')).toBeNull()
   },

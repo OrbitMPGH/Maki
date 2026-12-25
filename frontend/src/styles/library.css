@@ -15,7 +15,7 @@
 .archived-row[data-selected] {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
-/* The table's round row check, as a real control in the row's flow. */
+/* The table's row check, as a real control in the row's flow. */
 .archived-row-check {
   position: relative;
   top: auto;

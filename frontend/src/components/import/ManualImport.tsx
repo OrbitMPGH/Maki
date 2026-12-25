@@ -24,7 +24,7 @@ import {
   type ManualImportFile,
 } from '../../api/manualImport'
 import { errorText } from '../../api/errorText'
-import { formatBytes } from '../../format'
+import { formatBytes, formatNumber } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { useShownInline } from '../../lib/inlineErrors'
@@ -32,7 +32,7 @@ import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { Note } from '../ui/Note'
 import { Panel } from '../ui/Panel'
-import { SectionHeader } from '../ui/SectionHeader'
+import { PanelTitle } from '../ui/PanelTitle'
 import { okButtonVars } from '../ui/status'
 
 type Mode = 'SkipExisting' | 'Replace'
@@ -52,14 +52,16 @@ function PendingReason({ reason }: { reason: DropFolderPendingReason }) {
 
 /** What the drop folder left for a person: each opens in the picker above. */
 function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => void }) {
-  const { t } = useLingui()
   const { me } = useAuth()
   const { data: status } = useDropFolderStatus(me?.isAdmin ?? false)
   if (!status?.enabled || status.pending.length === 0) return null
   return (
     <Panel p="md">
       <Stack gap="xs">
-        <SectionHeader icon={IconInbox} title={t`Waiting in the drop folder`} count={status.pending.length} />
+        <PanelTitle icon={IconInbox}>
+          <Trans>Waiting in the drop folder</Trans>
+          <span className="section-header-count tnum">{formatNumber(status.pending.length)}</span>
+        </PanelTitle>
         {status.pending.map((p) => (
           <Group key={p.path} justify="space-between" wrap="nowrap" gap="sm">
             <Stack gap={0} style={{ minWidth: 0 }}>
@@ -169,7 +171,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
       />
       <Panel p="md">
         <Stack gap="sm">
-          <SectionHeader icon={IconFolder} title={t`Pick a folder or file`} />
+          <PanelTitle icon={IconFolder}>
+            <Trans>Pick a folder or file</Trans>
+          </PanelTitle>
           <Group gap="xs" wrap="nowrap">
             <Button
               size="xs"
@@ -287,7 +291,10 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
         plan.data && (
           <Panel p="md">
             <Stack gap="sm">
-              <SectionHeader icon={IconFileImport} title={plan.data.seriesTitle} count={plan.data.files.length} />
+              <PanelTitle icon={IconFileImport}>
+                {plan.data.seriesTitle}
+                <span className="section-header-count tnum">{formatNumber(plan.data.files.length)}</span>
+              </PanelTitle>
               <Text size="sm" c="var(--ink-2)">
                 <Plural
                   value={plan.data.newChapterCount}

@@ -186,7 +186,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
                             </Tooltip>
                           ) : (
                             <StatusDot
-                              tone={statusToken(trackerConnectionVisual(false, true).color)}
+                              tone={statusToken(trackerConnectionVisual(false, false).color)}
                               aria-hidden
                               style={{ flexShrink: 0 }}
                             />

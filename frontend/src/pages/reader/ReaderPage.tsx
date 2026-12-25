@@ -59,6 +59,7 @@ import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
+import { useHoldSeriesPage } from './useHoldSeriesPage'
 import { useReaderBack } from './useReaderBack'
 import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
@@ -85,9 +86,10 @@ import {
 import { usePagedGestures } from './usePagedGestures'
 import { useStripZoom } from './useStripZoom'
 import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
-import { isInsideOverlay, overlayOpen } from './overlayKeys'
+import { escapeStep, isInsideOverlay, overlayOpen } from './overlayKeys'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
+import { UnreadableChapter } from './UnreadableChapter'
 import { adaptiveDebug, anchorAtY, isAdaptiveDebugEnabled, type TurnTrigger } from './adaptiveDebug'
 
 const ZOOM_STEP = 0.25
@@ -189,6 +191,7 @@ export default function ReaderPage() {
     refetch,
   } = useReaderManifest(chapterId)
   const back = useReaderBack(manifest?.seriesId)
+  useHoldSeriesPage(manifest?.seriesId)
   useDocumentTitle(manifest ? `${manifest.seriesTitle} - ${serverChapterLabel(manifest.label)}` : null)
   const { prefs, update, keepForSeries, selection, setSelection, source, autoProfileId, profiles } =
     useReaderPrefs(manifest, !isFetching && !isError)
@@ -1391,7 +1394,13 @@ export default function ReaderPage() {
     if (!target?.closest('.reader-settings') && (isInsideOverlay(event.target) || overlayOpen())) return
 
     if (combo === 'Escape') {
-      if (!document.fullscreenElement && manifest) back.go()
+      // One step per press: a held key would run through all of them and leave.
+      if (event.repeat || document.fullscreenElement || !manifest) return
+      const step = escapeStep({ bars: chrome, strip: stripOpen, earlyEnd: atEnd && endEarly })
+      if (step === 'strip') setStripOpen(false)
+      else if (step === 'bars') setChrome(false)
+      else if (step === 'end') setAtEnd(false)
+      else back.go()
       return
     }
     if (!action) {
@@ -1679,18 +1688,10 @@ export default function ReaderPage() {
               secondaryActionTo="/library"
             />
           ) : unreadable ? (
-            <EmptyState
-              art="missing"
-              code={param}
-              headingOrder={1}
-              title={t`This chapter has no readable file`}
-              actionLabel={t`Back to library`}
-              actionTo="/library"
-            />
+            <UnreadableChapter error={error} />
           ) : (
             <EmptyState
               art="missing"
-              code={param}
               headingOrder={1}
               title={t`Could not load this chapter`}
               actionLabel={t`Try again`}
@@ -1883,6 +1884,7 @@ export default function ReaderPage() {
           rtl={prefs.direction === 'rtl'}
           leaving={!atEnd}
           onNext={openFromEnd}
+          early={endEarly}
           onStay={() => setAtEnd(false)}
           onOpenNotes={() => setNotesOpen(true)}
           ratingPrompt={

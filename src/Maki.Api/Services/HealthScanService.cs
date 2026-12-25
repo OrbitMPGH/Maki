@@ -185,7 +185,7 @@ public class HealthScanService(MakiDbContext db)
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                scan.Error = $"{scan.Error} Root {root.Id}: {ex.Message}".Trim();
+                scan.Error = HealthScanProblems.WithRoot(scan.Error, root, ex);
             }
         }
         // Explicit selections include unlinked inventory records even when disk enumeration is skipped.
@@ -241,7 +241,6 @@ public class HealthScanService(MakiDbContext db)
                 var file = pending[position];
                 var id = file.Id;
                 var errored = false;
-                string? fileError = null;
                 var analyzed = false;
                 try
                 {
@@ -281,7 +280,6 @@ public class HealthScanService(MakiDbContext db)
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
-                    fileError = $"File {file.Id}: {ex.Message}";
                     errored = true;
                 }
 
@@ -293,10 +291,7 @@ public class HealthScanService(MakiDbContext db)
                 {
                     current = await db.HealthScans.FindAsync([scanId], ct);
                     if (current == null || current.Status == "cancelled") return;
-                    if (fileError is not null)
-                    {
-                        current.Error = $"{current.Error} {fileError}".Trim();
-                    }
+                    if (errored) current.Error = HealthScanProblems.WithFile(current.Error, file.RootFolderId);
 
                     current.Completed += unwritten;
                     await FlushAsync(unchanged, unchangedSince, ct);

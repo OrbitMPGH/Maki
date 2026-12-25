@@ -518,7 +518,7 @@ export const ActiveFilterChips: Story = {
     await expect(await canvas.findByText('5 of 14')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Behind/ }))
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove filter: Behind/ })).toBeNull())
-    await expect(await canvas.findByRole('button', { name: /^Remove filter: Ongoing/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ })).toBeVisible()
   },
 }
 

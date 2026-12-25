@@ -3,12 +3,13 @@ import { LazyOverlay } from '../LazyOverlay'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
-import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
+import { Button, Group, Menu, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
-import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '../../lib/icons'
+import { IconArrowRight, IconBan, IconEyeOff, IconPlayerPause } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
 import type { SeriesDto } from '../../api/types'
+import { OverflowButton } from '../ui/OverflowButton'
 import type { ReadingStatus } from '../ui/status'
 import { rememberCoverNear } from '../../lib/pageTransition'
 
@@ -46,7 +47,7 @@ export function ReadingCardMenu({
   }
 
   const trigger = (
-    <ActionIcon
+    <OverflowButton
       ref={buttonRef}
       className={className}
       variant={variant}
@@ -66,9 +67,7 @@ export function ReadingCardMenu({
         }
         setOpen(true)
       }}
-    >
-      <IconDots size={16} />
-    </ActionIcon>
+    />
   )
 
   useLayoutEffect(() => {

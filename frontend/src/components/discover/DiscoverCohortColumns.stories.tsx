@@ -22,7 +22,7 @@ type Story = StoryObj<typeof meta>
 export const Groups: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(await canvas.findByText('42%')).toBeVisible()
-    const seeAll = await canvas.findAllByRole('button', { name: /See all/ })
+    const seeAll = await canvas.findAllByRole('button', { name: /Show all/ })
     await userEvent.click(seeAll[1])
     await waitFor(() => expect(args.onSeeAll).toHaveBeenCalledWith(7))
   },

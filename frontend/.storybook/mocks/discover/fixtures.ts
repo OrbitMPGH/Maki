@@ -660,8 +660,10 @@ const behaviourSeries = (id: number, value: string, measure: number): BehaviourS
 })
 
 export const readingBehaviour: ReadingBehaviour = {
-  seriesStarted: 11,
+  seriesStarted: 16,
   seriesFinished: 5,
+  seriesReading: 5,
+  seriesQuiet: 2,
   finishRate: 0.45,
   medianStopPoint: 0.38,
   medianSecondsPerChapter: 410,
@@ -696,6 +698,8 @@ export const readingBehaviourEmpty: ReadingBehaviour = {
   ...readingBehaviour,
   seriesStarted: 0,
   seriesFinished: 0,
+  seriesReading: 0,
+  seriesQuiet: 0,
   finishRate: null,
   medianStopPoint: null,
   medianSecondsPerChapter: null,

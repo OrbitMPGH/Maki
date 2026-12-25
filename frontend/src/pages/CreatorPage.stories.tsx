@@ -3,7 +3,20 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
+import type { CreatorProfile } from '../api/hooks'
 import CreatorPage from './CreatorPage'
+
+const creator = (over: Partial<CreatorProfile>): CreatorProfile => ({
+  name: 'Aoi Mizuhara',
+  roles: ['author'],
+  workCount: 0,
+  inLibrary: 0,
+  activeSince: null,
+  averageScore: null,
+  sort: 'popular',
+  items: [],
+  ...over,
+})
 
 const at = (url: string) => ({ path: '/creator/:name', initialEntries: [url] })
 
@@ -45,7 +58,7 @@ export const ScopedToOneRole: Story = {
   parameters: {
     msw: discoverPage(
       http.post(api('/recommendations/creator'), () =>
-        HttpResponse.json({ name: 'Aoi Mizuhara', roles: ['author', 'artist'], workCount: 0, items: [] }),
+        HttpResponse.json(creator({ roles: ['author', 'artist'] })),
       ),
     ),
   },
@@ -59,10 +72,26 @@ export const ScopedToOneRole: Story = {
   },
 }
 
-export const Studio: Story = {
+/** Newest first, which the server chose, and no filter for creators on a creator's own page. */
+export const Publisher: Story = {
   parameters: { router: at('/creator/Studio%20Lark?role=studio') },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Studio Lark' })).toBeVisible()
+    await expect(await canvas.findByText('Publisher')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /Newest/ })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Creators/ })).toBeNull()
+  },
+}
+
+/** Nothing for filters to narrow, and a figure nobody knows still keeps its cell. */
+export const FewWorks: Story = {
+  parameters: {
+    msw: discoverPage(http.post(api('/recommendations/creator'), () => HttpResponse.json(creator({ workCount: 7 })))),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findAllByText('-')).toHaveLength(2)
+    await expect(canvas.getByText('Active since')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Genres' })).toBeNull()
   },
 }
 
@@ -81,7 +110,7 @@ export const NothingToShow: Story = {
   parameters: {
     msw: discoverPage(
       http.post(api('/recommendations/creator'), () =>
-        HttpResponse.json({ name: 'Aoi Mizuhara', roles: ['author'], workCount: 4, items: [] }),
+        HttpResponse.json(creator({ workCount: 4 })),
       ),
     ),
   },
@@ -146,7 +175,8 @@ export const ReaderView: Story = {
 export const DensityHasItsOwnButton: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const density = await canvas.findByRole('button', { name: 'Density' })
-    const more = canvas.getAllByRole('button', { name: /^More (options|filter actions)$/ })
+    // The filter bar waits for the work count.
+    const more = await canvas.findAllByRole('button', { name: /^More (options|filter actions)$/ })
     await expect(more).toHaveLength(1)
     // Its own glyph too, not a second "..." that only its name tells apart.
     const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')

@@ -73,7 +73,7 @@ export function LogsSection() {
             <span />
           )}
           <Group gap="xs">
-            <Button size="xs" leftSection={<IconFileText size={16} />} onClick={() => setViewing(true)}>
+            <Button size="xs" variant="light" leftSection={<IconFileText size={16} />} onClick={() => setViewing(true)}>
               <Trans>Open log viewer</Trans>
             </Button>
             <Button

@@ -8,7 +8,7 @@ export const SectionTagContext = createContext<string | null>(null)
 
 /**
  * The heading above a rail or grid: an accent icon, the title, an optional count, a rule running to
- * the optional action ("Show more", "Refresh") at the far end, and the slot the rail below it fills
+ * the optional action ("Show all", "Refresh") at the far end, and the slot the rail below it fills
  * with its prev/next arrows (see `Rail`), just before the action. The rule is the tag buckets' idiom at
  * section scale: it ties the title to its action and gives a run of rails a line to read down.
  *
@@ -25,7 +25,8 @@ export function SectionHeader({
 }: {
   icon: Icon
   title: string
-  count?: number
+  /** A number, or a figure that says what it counts ("17 of 1,394 wanted"). */
+  count?: number | string
   action?: React.ReactNode
   chevron?: boolean
 }) {
@@ -39,7 +40,7 @@ export function SectionHeader({
         <Title order={2} className="section-header-title">
           {title}
         </Title>
-        {count != null && <span className="section-header-count tnum">{formatNumber(count)}</span>}
+        {count != null && <span className="section-header-count tnum">{typeof count === 'number' ? formatNumber(count) : count}</span>}
         {tag && <span className="section-header-tag">{tag}</span>}
       </span>
       <span className="section-header-rule" aria-hidden />

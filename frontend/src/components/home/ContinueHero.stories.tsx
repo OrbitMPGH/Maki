@@ -48,8 +48,32 @@ export const NotStartedChapter: Story = {
   play: async ({ canvas }) => {
     await expect((await canvas.findAllByRole('link', { name: 'Start chapter' }))[0]).toBeVisible()
     // The label follows the card: nothing of this chapter is read yet, so it is not "continue".
-    await expect(canvas.getByText('New chapter')).toBeVisible()
+    await expect(canvas.getByText('Next chapter')).toBeVisible()
     await expect(canvas.queryByText('Continue reading')).toBeNull()
+  },
+}
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+
+/** It came in after the last read, and only then is it called new. */
+export const ChapterArrivedSince: Story = {
+  args: { items: [{ ...notStarted[0], arrivedAt: daysAgo(1) }] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('New chapter')).toBeVisible()
+    // A bar here would read as being inside a chapter.
+    await expect(canvas.queryByRole('progressbar')).toBeNull()
+    await expect(canvas.getByRole('button', { name: /^Show reading map, \d+ chapters? left$/ })).toBeVisible()
+  },
+}
+
+export const AfterAMonthAway: Story = {
+  args: {
+    items: [{ ...notStarted[0], lastReadAt: daysAgo(62), previousChapterId: 7012, previousChapterLabel: 'Ch.12' }],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Pick it up again')).toBeVisible()
+    await expect(canvas.queryByRole('progressbar')).toBeNull()
+    await expect(canvas.getByRole('link', { name: 'Reread Ch. 12' })).toHaveAttribute('href', '/read/7012')
   },
 }
 

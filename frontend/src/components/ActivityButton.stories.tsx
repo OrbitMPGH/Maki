@@ -43,6 +43,18 @@ export const Downloading: Story = {
   },
 }
 
+/** Only waiting rows: nothing is downloading, so there is no number, and the name says they are queued. */
+export const OnlyQueued: Story = {
+  parameters: {
+    msw: withQueue({ active: 2, queued: 2, awaitingImport: 0, failed: 0 }, queueItems.filter((q) => q.status === 'Queued')),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Activity, 2 downloads queued' }))
+    const dropdown = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Activity' })
+    await expect(within(dropdown).queryByText(/in progress/)).toBeNull()
+  },
+}
+
 export const WaitingForImport: Story = {
   parameters: { msw: withQueue({ active: 0, awaitingImport: 1, failed: 0 }, [awaitingImportItem]) },
   play: async ({ canvas, canvasElement, userEvent }) => {

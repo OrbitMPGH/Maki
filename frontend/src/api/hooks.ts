@@ -484,6 +484,8 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
+  /** When it was last read. Only the `abandoned` list carries it. */
+  lastReadAt?: string | null
 }
 
 /**
@@ -493,6 +495,11 @@ export interface BehaviourSeries {
 export interface ReadingBehaviour {
   seriesStarted: number
   seriesFinished: number
+  /** Unfinished and read in the last 30 days. */
+  seriesReading: number
+  /** Unfinished, not read for 30 days, and not marked as dropped: the length of `abandoned`. */
+  seriesQuiet: number
+  /** Finished against finished and stopped. Null under ten of those. */
   finishRate: number | null
   medianStopPoint: number | null
   medianSecondsPerChapter: number | null
@@ -505,6 +512,7 @@ export interface ReadingBehaviour {
   biggestDay: string | null
   savoured: BehaviourSeries[]
   devoured: BehaviourSeries[]
+  /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]
@@ -1116,12 +1124,13 @@ export function useDiscoverSearch(
   })
 }
 
-/** One creator, artist or studio and the works credited to them. */
+/** One creator, artist or publisher and the works credited to them. */
 export interface CreatorRequest {
   name: string
   /** `author`, `artist`, `studio`, or omitted for any. */
   role?: string | null
   filters?: RecommendationFilters
+  /** Left out, the server picks: newest first for a publisher, most popular for a person. */
   sort?: BrowseSort
   offset?: number
   limit?: number
@@ -1130,8 +1139,14 @@ export interface CreatorRequest {
 export interface CreatorProfile {
   name: string
   roles: string[]
-  /** Everything credited to them, before filters and paging. */
+  /** Everything credited to them, before filters and paging. The three figures cover the same works. */
   workCount: number
+  inLibrary: number
+  activeSince: number | null
+  /** Out of 100. */
+  averageScore: number | null
+  /** The order `items` came in. */
+  sort: BrowseSort
   items: RecommendationItem[]
 }
 
@@ -1189,6 +1204,11 @@ export interface HomeReadingItem {
   coverAccent: string | null
   /** The series' content rating, so the card can hide mature pages. */
   contentRating?: string | null
+  /** When the chapter first came into the library; null when unknown (relinked or downloaded again). */
+  arrivedAt?: string | null
+  /** The read chapter before this one, while its file is still there to reread. */
+  previousChapterId?: number | null
+  previousChapterLabel?: string | null
 }
 
 export interface HomeReadingResponse {
@@ -5011,7 +5031,7 @@ export interface ScrobbleConnection {
   mangaList?: boolean
   /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
   importProgress?: boolean
-  /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
+  /** Whether this reader has saved details or a sign-in, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
   backOffUntil?: string | null
@@ -5243,6 +5263,8 @@ export interface ScrobbleSettings {
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null
+  /** Kavita's library names by id, as of its last answer. Read only, and null for a non-admin. */
+  libraryNames?: Record<string, string> | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
   /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */

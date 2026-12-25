@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { afterPaint } from '../lib/afterPaint'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { ActionIcon, Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
 import {
   IconActivity,
@@ -11,7 +11,6 @@ import {
   IconCalendar,
   IconChevronDown,
   IconDeviceFloppy,
-  IconDots,
   IconPlus,
   IconRuler,
   IconShield,
@@ -40,6 +39,7 @@ import { LazyOverlay } from './LazyOverlay'
 import { MinRatingSlider } from './MinRatingSlider'
 import { DrillBack, DrillRow, useDrillPages } from './ui/DrillPanel'
 import { DrillPanes } from './ui/DrillPanes'
+import { OverflowButton } from './ui/OverflowButton'
 import { contentRatingVisual, seriesStatusVisual, statusColor } from './ui/status'
 import {
   CHAPTER_MAX,
@@ -207,9 +207,7 @@ export function CatalogueFilterBar({
         {menu && (
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}>
-                <IconDots size={16} />
-              </ActionIcon>
+              <OverflowButton variant="default" size="input-xs" aria-label={t`More filter actions`} />
             </Menu.Target>
             <Menu.Dropdown>
               {onSaveAsDefault && (

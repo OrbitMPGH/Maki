@@ -155,9 +155,9 @@ export function TastePortrait({
         <div className="taste-portrait-facts">
           <div>
             <Text size="sm" fw={600} className="taste-portrait-label">
-              <Trans>Most of what you read</Trans>
+              {view === 'read' ? <Trans>Most of what you read</Trans> : <Trans>Most of what you own</Trans>}
             </Text>
-            <DiscoverTasteStrip />
+            <DiscoverTasteStrip view={view} />
           </div>
           {signals && signals.avoids.length > 0 && <AvoidRow avoids={signals.avoids} stacked />}
         </div>

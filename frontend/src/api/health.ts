@@ -70,7 +70,10 @@ export interface MissingSummary {
   items: MoveRef[]
   /** The rows on this page that were found somewhere, keyed by file id. */
   rows: Record<string, { targetPath: string; evidence: MoveEvidence }>
+  /** `items` is what one press takes, capped by the server; `count` is all of them. */
   gone: { folder: string; count: number; items: FileRef[] }[]
+  /** Folders of an offline root: nobody can tell yet whether their files are gone. */
+  onHold: { folder: string; count: number }[]
 }
 
 export interface UnlinkedSummary {
@@ -180,7 +183,28 @@ export interface HealthOverview {
   openFindings: number
   files: number
   scans: HealthScan[]
-  roots: { id: number; path: string }[]
+  /** What the last scans could not look at, one worded sentence each. */
+  scanNotes: string[]
+  /** The same from a scan made before reasons were stored as codes: English, without a sentence around it. */
+  scanNoteStored?: string | null
+  /** The last finished scan of the whole library. */
+  lastFullScan: { finishedAt: string; status: string } | null
+  /** `onHold` counts the open missing files of an offline root; it is 0 for one that is online. */
+  roots: { id: number; path: string; offline: boolean; onHold: number }[]
+}
+
+/**
+ * What an empty Files list means. `clean` is good news: the open findings of the whole library were
+ * asked for, and there are none. `filtered` is any search, root or case on top of that. A scan that
+ * reached no file, because its folder was offline, says as little as no scan.
+ */
+export function emptyFilesVerdict(
+  overview: Pick<HealthOverview, 'files' | 'lastFullScan'> | undefined,
+  state: string | null,
+  filtered: boolean,
+): 'neverScanned' | 'clean' | 'noMatch' {
+  if (overview && overview.files === 0 && overview.lastFullScan?.status !== 'completed') return 'neverScanned'
+  return overview && state === 'open' && !filtered ? 'clean' : 'noMatch'
 }
 
 export interface Analysis {
@@ -237,6 +261,8 @@ export interface FileDetail {
   chapters: { id: number; title?: string; number?: number; wanted: boolean }[]
   mappings: { id: number; sourceName: string; priority: number }[]
   match: UnlinkedMatch | null
+  /** The library folder the file is in is offline, so nothing can be said or done about it. */
+  rootOffline: boolean
   /** For a missing file: where it most likely went. */
   moved: {
     targetId: number

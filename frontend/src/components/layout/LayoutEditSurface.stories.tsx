@@ -40,7 +40,7 @@ function Harness({ initial, rails, ...props }: HarnessProps) {
             {[1, 5, 9, 3, 10, 2].map((id) => (
               <img key={id} src={cover(id)} alt="" width={84} height={126} style={{ borderRadius: 7 }} />
             ))}
-            <button type="button">Show more</button>
+            <button type="button">Show all</button>
           </div>
         )
       }
