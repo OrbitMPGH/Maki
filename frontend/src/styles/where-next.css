@@ -32,7 +32,7 @@
   color: inherit;
 }
 .where-next-rail {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .where-next-rail[data-loading] {
   opacity: 0.55;
@@ -97,7 +97,7 @@
   padding-inline: 10px;
   font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
-  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .trail-back:hover:not(:disabled),
 .trail-count:hover {
@@ -151,7 +151,7 @@
   position: relative;
   display: block;
   aspect-ratio: 2 / 3;
-  border-radius: 6px;
+  border-radius: var(--radius-cover);
   box-shadow: 0 0 0 1px var(--border-strong);
 }
 .trail-panel-cover img,
@@ -177,7 +177,7 @@
   inset-inline-start: 5px;
   min-width: 18px;
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
   font-size: var(--type-badge);
@@ -237,8 +237,8 @@
   );
   padding: calc(var(--trail-open) * 8px) calc(var(--trail-open) * 8px) 0 0;
   transition:
-    --trail-open 300ms var(--ease),
-    grid-template-rows 300ms var(--ease);
+    --trail-open 300ms var(--ease-move),
+    grid-template-rows 300ms var(--ease-move);
 }
 .trail-grow[data-open] {
   --trail-open: 1;
@@ -287,9 +287,9 @@
   display: block;
   width: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: calc(4px + var(--trail-open) * 3px);
+  border-radius: calc(var(--mantine-radius-xs) + var(--trail-open) * (var(--radius-cover) - var(--mantine-radius-xs)));
   box-shadow: 0 0 0 1px var(--border-strong);
-  transition: box-shadow var(--dur-base) var(--ease);
+  transition: box-shadow var(--dur-base) var(--ease-move);
 }
 .trail-grow-cover img {
   display: block;
@@ -335,7 +335,7 @@
   inset-inline-start: 5px;
   min-width: 18px;
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
   font-size: var(--type-badge);
@@ -350,7 +350,7 @@
   inset-inline-end: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
-  animation: trail-grow-fade var(--dur-medium) var(--dur-fast) both;
+  animation: trail-grow-fade var(--dur-medium) var(--ease-move) var(--dur-fast) both;
 }
 .trail-grow-save.mantine-ActionIcon-root[aria-pressed='true'] {
   color: var(--brand);
@@ -392,11 +392,11 @@
   padding-inline: 10px;
   border-inline-start: 1px solid
     color-mix(in srgb, var(--border-strong) calc((1 - var(--trail-open)) * 100%), transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--ink-2);
   font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
-  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+  transition: background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .trail-grow-count:hover {
   background: var(--surface-hover);
@@ -407,7 +407,7 @@
   outline-offset: 2px;
 }
 .trail-grow-chevron {
-  transition: rotate var(--dur-slide) var(--ease);
+  transition: rotate var(--dur-slide) var(--ease-move);
 }
 .trail-grow[data-open] .trail-grow-chevron {
   rotate: 180deg;

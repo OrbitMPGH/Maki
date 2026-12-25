@@ -1,5 +1,5 @@
 import '../../styles/reader.css'
-import { ActionIcon, Divider, Group, Progress, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Divider, Group, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft,
   IconBookmark,
@@ -35,6 +35,7 @@ import { useEnhanceEngine } from './enhanceRuntime'
 import PageScrubber from './PageScrubber'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 const LazyReaderSettings = retryableLazy(() => import('./ReaderSettings'))
 import { isPendingPhase, useEnhancePhaseLabel, type EnhancePhase } from './ServerEnhanceStatus'
@@ -351,12 +352,12 @@ function ReaderToolbar({
                     <Text fz="xs" c="var(--ink-2)" fw={600} visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
                       <Trans>Series progress</Trans>
                     </Text>
-                    <Progress
-                      value={(chaptersRead / manifest.seriesChapterCount) * 100}
-                      color="var(--brand)"
-                      size="xs"
+                    <ProgressBar
+                      kind="read"
+                      value={chaptersRead}
+                      max={manifest.seriesChapterCount}
+                      size={3}
                       className="reader-series-meter"
-                      aria-label={t`Chapters read in this series`}
                     />
                     <Text fz="xs" c="var(--ink-3)" hiddenFrom="xs" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                       {chaptersRead < seriesChapterCount ? (

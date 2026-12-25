@@ -1,9 +1,9 @@
-import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
+import { Box, Group, type MantineTransition, Modal, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
-import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
+import { DUR, EASE_ARRIVE_CSS, pacedMs } from '../lib/motion'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
@@ -28,6 +28,13 @@ import { preloadRoute } from '../lib/routePreload'
 import { CommandPaletteTrigger } from './CommandPaletteTrigger'
 
 const LIST_MAX_HEIGHT = 360
+/** Mantine's `pop` with opacity listed first, the order EASE_ARRIVE_CSS is written for. */
+const PALETTE_POP: MantineTransition = {
+  in: { opacity: 1, transform: 'scale(1)' },
+  out: { opacity: 0, transform: 'scale(.9) translateY(10px)' },
+  common: { transformOrigin: 'center center' },
+  transitionProperty: 'opacity, transform',
+}
 
 interface Props {
   navItems: NavItem[]
@@ -549,9 +556,9 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         padding={0}
         size={MODAL_SIZE.default}
         transitionProps={{
-          transition: reduceMotion() ? 'fade' : 'pop',
+          transition: reduceMotion() ? 'fade' : PALETTE_POP,
           duration: reduceMotion() ? 0 : pacedMs(DUR.fast),
-          timingFunction: EASE_CSS,
+          timingFunction: EASE_ARRIVE_CSS,
         }}
         zIndex={1100}
         attributes={{ content: { 'aria-label': t`Search` } }}

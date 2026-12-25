@@ -84,7 +84,7 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
               )}
             </Stack>
             <div role="group" aria-labelledby="chapter-columns-label">
-              <Text id="chapter-columns-label" size="sm" fw={500}><Trans>Columns</Trans></Text>
+              <Text id="chapter-columns-label" size="sm" fw={600}><Trans>Columns</Trans></Text>
               <Stack gap={6} mt={6}>
                 {HIDABLE_CHAPTER_COLUMNS.map((column) => (
                     <Checkbox

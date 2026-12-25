@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Group, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
@@ -36,6 +36,7 @@ import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRe
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 export function OfflineReadingSection() {
   return (
@@ -139,14 +140,10 @@ function OfflineControls() {
           <Trans>Storage on this device</Trans>
         </SettingsGroupTitle>
         {usage && usage.quota > 0 && (
-          <Progress
-            value={Math.min(100, (usage.usage / usage.quota) * 100)}
-            color="var(--neutral)"
-            aria-label={t`Storage used`}
-          />
+          <ProgressBar kind="share" value={usage.usage} max={usage.quota} />
         )}
         {used && quota && (
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Text size="xs" c="var(--ink-3)">
             <Trans>
               {used} of {quota} used
             </Trans>
@@ -288,7 +285,7 @@ function BrowsingCopies({ userId, onCleared }: { userId: number; onCleared: () =
   return (
     <Group justify="space-between" wrap="nowrap">
       {/* Measuring a full cache takes a moment, and until then neither sentence is true. */}
-      <Text size="sm" c="var(--ink-3)" className="tnum" style={bytes === null ? { visibility: 'hidden' } : undefined}>
+      <Text size="sm" c="var(--ink-3)" style={bytes === null ? { visibility: 'hidden' } : undefined}>
         {size ? <Trans>Page copies for browsing offline, {size}</Trans> : <Trans>No page copies for browsing offline</Trans>}
       </Text>
       <Button size="xs" variant="default" flex="none" loading={clearing} disabled={!bytes} onClick={() => void clear()}>
@@ -335,7 +332,7 @@ function SavedSeriesGroup({
           <Anchor component={Link} to={`/series/${seriesId}`} className="series-title" underline="hover">
             {seriesTitle}
           </Anchor>
-          <Text size="xs" c="var(--ink-3)" className="tnum" style={{ flexShrink: 0 }}>
+          <Text size="xs" c="var(--ink-3)" style={{ flexShrink: 0 }}>
             {size}
           </Text>
         </Group>
@@ -356,7 +353,7 @@ function SavedSeriesGroup({
         return (
           <Group key={record.chapterId} justify="space-between" wrap="nowrap" gap="xs" pl="sm">
             <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-              <Text size="sm" truncate className="tnum">
+              <Text size="sm" truncate>
                 {label}
               </Text>
               {record.reason === 'auto' && (

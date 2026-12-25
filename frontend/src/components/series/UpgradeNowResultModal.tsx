@@ -104,7 +104,7 @@ export function UpgradeNowResultModal({
                         {reasonText}
                       </Text>
                       {measurement && (
-                        <Text size="xs" c="var(--ink-4)" className="tnum">
+                        <Text size="xs" c="var(--ink-4)">
                           {measurement}
                         </Text>
                       )}

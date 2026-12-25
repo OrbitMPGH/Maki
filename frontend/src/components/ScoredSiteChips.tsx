@@ -50,7 +50,7 @@ export function ScoredSiteChips({
                 aria-label={`${r.source} ${formatFixedDecimal(r.rating / 10, 1)}`}
               >
                 <MetadataSiteIcon site={r.source.toLowerCase()} monogram={r.source.slice(0, 2).toUpperCase()} size={15} />
-                <span className="tnum">{formatFixedDecimal(r.rating / 10, 1)}</span>
+                <span>{formatFixedDecimal(r.rating / 10, 1)}</span>
               </span>
             </Tooltip>
           ))}

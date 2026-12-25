@@ -9,6 +9,7 @@ import {
   Text,
 } from '@mantine/core'
 import {
+  IconCheck,
   IconCircleArrowUp,
   IconInfoCircle,
   IconRanking,
@@ -36,6 +37,7 @@ import type { StatsSectionProps } from './types'
 import { Callout } from '../../../components/ui/Callout'
 
 import { GOAL_LABELS, metricProgress } from '../../../lib/readingMetrics'
+import { ProgressBar } from '../../../components/ui/ProgressBar'
 export { GOAL_LABELS, metricProgress }
 
 function GoalRow({ goal }: { goal: ReadingGoal }) {
@@ -47,13 +49,12 @@ function GoalRow({ goal }: { goal: ReadingGoal }) {
         size={30}
         thickness={4}
         roundCaps
-        sections={[{ value: done * 100, color: done >= 1 ? 'var(--ok)' : 'var(--brand)' }]}
+        sections={[{ value: done * 100, color: 'var(--brand)' }]}
+        label={done >= 1 ? <IconCheck size={13} className="stats-goal-done" aria-hidden /> : undefined}
       />
       <div style={{ minWidth: 0 }}>
         <div className="stats-row-title">{renderLabel(GOAL_LABELS[goal.period])}</div>
-        <div className="stats-row-meter">
-          <span style={{ width: `${done * 100}%`, background: done >= 1 ? 'var(--ok)' : undefined }} />
-        </div>
+        <ProgressBar kind="read" value={goal.progress} max={goal.target} size={4} className="stats-row-meter" />
       </div>
       <div className="stats-row-value tnum">
         {formatNumber(goal.progress)}
@@ -219,7 +220,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               <PanelTitle icon={IconCircleArrowUp}>
                 <Trans>Level {currentLevel}</Trans>
               </PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Text size="sm" c="var(--ink-3)" className="panel-title-note">
                 <Trans>
                   {intoLevel} / {levelSpan} XP to level {nextLevel}
                 </Trans>
@@ -319,7 +320,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
 
       {achievements && achievements.length > 0 && (
         <Panel p="md">
-          <Group justify="space-between" align="baseline" mb="xs">
+          <Group justify="space-between" align="baseline" className="panel-title-row">
             <PanelTitle icon={IconTrophy}>
               <Trans>Badges</Trans>
             </PanelTitle>

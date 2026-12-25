@@ -1,12 +1,13 @@
 import { Fragment, useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { IconChevronRight, IconFlame } from '../../lib/icons'
+import { IconChevronRight, IconCircleCheck, IconFlame } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay, ProgressSummary, ReadingGoal } from '../../api/hooks'
 import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '../../lib/readingMetrics'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const WEEKS = 5
 
@@ -112,7 +113,6 @@ export function ReadingWeeks({
 
   const { currentStreak, longestStreak, showStreaks } = summary
   const goal = shortGoal(summary.goals)
-  const goalDone = goal ? Math.min(1, goal.progress / Math.max(1, goal.target)) : 0
   const streakLine =
     currentStreak === 0
       ? t`Read a chapter to start a streak`
@@ -223,19 +223,19 @@ export function ReadingWeeks({
 
         <div className="reading-weeks-figures">
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">{formatNumber(weeks.chapters)}</span>
+            <span className="reading-weeks-n figure">{formatNumber(weeks.chapters)}</span>
             <span className="reading-weeks-l">
               <Trans>Chapters</Trans>
             </span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">{glanceTime(weeks.seconds)}</span>
+            <span className="reading-weeks-n figure">{glanceTime(weeks.seconds)}</span>
             <span className="reading-weeks-l">
               <Trans>Time read</Trans>
             </span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">
+            <span className="reading-weeks-n figure">
               {formatNumber(daysRead)}
               <small>/{formatNumber(daysSoFar)}</small>
             </span>
@@ -256,19 +256,10 @@ export function ReadingWeeks({
           <div className="reading-weeks-goal">
             <Link to={STATS_RHYTHM} className="reading-weeks-goal-t">
               {renderLabel(GOAL_LABELS[goal.period])}: <b>{formatNumber(goal.progress)}</b> / {metricProgress(goal.metric, goal.target)}
+              {goal.progress >= goal.target && <IconCircleCheck size={13} className="reading-weeks-done" aria-hidden />}
               <IconChevronRight size={12} className="reading-weeks-go" />
             </Link>
-            <div
-              className="reading-weeks-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={goal.target}
-              aria-valuenow={Math.min(goal.progress, goal.target)}
-              aria-valuetext={`${formatNumber(goal.progress)} / ${metricProgress(goal.metric, goal.target)}`}
-              aria-label={renderLabel(GOAL_LABELS[goal.period])}
-            >
-              <span style={{ width: `${goalDone * 100}%` }} data-done={goalDone >= 1 || undefined} />
-            </div>
+            <ProgressBar kind="read" value={goal.progress} max={goal.target} className="reading-weeks-bar" />
           </div>
         )}
       </div>

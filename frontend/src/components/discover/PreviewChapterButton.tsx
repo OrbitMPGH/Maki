@@ -170,7 +170,7 @@ export function PreviewChapterButton({
             style={progressStyle}
             onClick={onClick}
           >
-            <span className="tnum">{shortLabel}</span>
+            <span>{shortLabel}</span>
           </Button>
         </Tooltip>
         <Text
@@ -198,7 +198,7 @@ export function PreviewChapterButton({
         style={progressStyle}
         onClick={onClick}
       >
-        <span className="tnum">{label}</span>
+        <span>{label}</span>
       </Button>
       <Text
         size="xs"

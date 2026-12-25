@@ -92,14 +92,14 @@
 }
 .stats-section > :not(.section-header),
 .stats-windowed-panel {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .stats-section[data-stale] > :not(.section-header),
 .stats-windowed-panel[data-stale] {
   opacity: 0.6;
 }
 .stats-range-group {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .stats-range-group[data-pending] .mantine-SegmentedControl-indicator {
   opacity: 0.78;
@@ -294,7 +294,7 @@
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
-  transition: color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move), border-color var(--dur-base) var(--ease-move);
 }
 /* Labels sit on the rule at the same height as every other page's tabs. Narrower, the strip pins
    on a line of its own, so it keeps the padding above to clear the app header. */
@@ -328,7 +328,7 @@
   pointer-events: none;
 }
 .stats-rail-indicator[data-ready] {
-  transition: transform var(--dur-medium) var(--ease), width var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), width var(--dur-medium) var(--ease-move);
 }
 .stats-rail-link:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -396,7 +396,7 @@
   display: block;
   color: var(--ink-3);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 
 /* A second part inside a panel, under its own small heading and a hairline. */
@@ -563,22 +563,16 @@
   display: block;
   color: var(--ink-3);
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   font-variant-numeric: normal;
 }
 .stats-row-meter {
-  height: 4px;
   margin-top: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
 }
-.stats-row-meter > span {
+.stats-goal-done {
   display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-  transition: width var(--dur-slide) var(--ease);
+  margin-inline: auto;
+  color: var(--ok);
 }
 
 /* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
@@ -593,7 +587,7 @@
 .stats-split-seg {
   min-width: 3px;
   height: 100%;
-  transition: flex-grow var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: flex-grow var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
@@ -630,12 +624,12 @@
 }
 .stats-matrix-cell {
   aspect-ratio: 1;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: var(--surface-2);
   transition:
-    background-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
 }
 .stats-matrix-cell:hover,
 .stats-matrix-cell:focus-visible {
@@ -688,9 +682,9 @@
   aspect-ratio: 1;
   border-radius: var(--radius-2xs);
   transition:
-    background-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
 }
 .stats-heatmap-cell-future {
   opacity: 0.4;
@@ -787,7 +781,7 @@
 .stats-matrix-scale > span {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
 }
 
 /* Column histogram: value above each bar, bucket label under it. Bar height is inline. */
@@ -809,16 +803,15 @@
 }
 .stats-hist-bar {
   min-height: 2px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
   background: var(--brand);
-  transition: height var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: height var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-hist-value {
   color: var(--ink-2);
   font-size: var(--type-micro);
   font-weight: var(--fw-bold);
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 .stats-hist-note {
   display: flex;
@@ -878,7 +871,7 @@
   height: 2px;
   transform: translateY(-50%);
   background: var(--border-strong);
-  transition: left var(--dur-slide) var(--ease), width var(--dur-slide) var(--ease);
+  transition: left var(--dur-slide) var(--ease-move), width var(--dur-slide) var(--ease-move);
 }
 .stats-dumbbell-dot {
   position: absolute;
@@ -888,7 +881,7 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: var(--neutral);
-  transition: left var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: left var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-dumbbell-dot.is-you {
   background: var(--brand);
@@ -937,8 +930,8 @@
   position: absolute;
   top: 1px;
   height: 10px;
-  border-radius: 3px;
-  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  border-radius: var(--radius-2xs);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-lean-bar.pos {
   left: 50%;
@@ -983,9 +976,8 @@
   border-radius: var(--radius-pill);
 }
 .stats-stack-seg {
-  min-width: 2px;
   height: 100%;
-  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-stack-seg.is-read {
   background: var(--brand);
@@ -1026,7 +1018,6 @@
 
 :root[data-reduce-motion] :is(
   .stats-rail-indicator,
-  .stats-row-meter > span,
   .stats-split-seg,
   .stats-matrix-cell,
   .stats-heatmap-cell,
@@ -1065,7 +1056,7 @@
   user-select: none;
   color: var(--on-art-ink);
   background: var(--rewind-ground);
-  animation: rewind-overlay-in var(--dur-slow) var(--ease) both;
+  animation: rewind-overlay-in var(--dur-slow) var(--ease-move) both;
 }
 @keyframes rewind-overlay-in {
   from {
@@ -1154,7 +1145,7 @@
 .rewind-caption {
   margin-top: 4px;
   font-size: var(--rewind-type-caption);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   opacity: 0.85;
   text-wrap: balance;
 }
@@ -1171,13 +1162,13 @@
   margin-top: 4px;
 }
 .rewind-list-line {
-  font-size: 1rem;
+  font-size: var(--type-subhead);
   opacity: 0.9;
 }
 .rewind-rank {
   display: inline-block;
   min-width: 1.4em;
-  font-weight: var(--fw-heavy);
+  font-weight: var(--fw-bold);
   opacity: 0.55;
 }
 .rewind-dim {

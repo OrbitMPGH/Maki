@@ -69,6 +69,29 @@ export declare function FigureStrip(props: {
   className?: string
 }): JSX.Element
 
+export interface ProgressBarProps {
+  /** What the bar measures, which is all its colour says. */
+  kind: 'read' | 'disk' | 'waiting' | 'working' | 'share'
+  /** Null while nothing is counted yet: the bar sweeps and claims no value. */
+  value: number | null
+  /** 100 by default. */
+  max?: number
+  /** A second stretch on the same scale: wanted chapters on a `disk` bar, unread ones on a `read` bar. */
+  rest?: number
+  /** Whether a `working` bar's stripes move. */
+  moving?: boolean
+  /** A state that outranks the kind's colour. */
+  tone?: 'danger' | 'warn' | 'anime'
+  /** Height in px, 5 by default. */
+  size?: number
+  /** Names the bar for a screen reader. Without it the bar is hidden from one. */
+  label?: string
+  className?: string
+  style?: CSSProperties
+}
+/** The app's one progress bar. Its length is `value` over `max`. */
+export declare function ProgressBar(props: ProgressBarProps): JSX.Element
+
 export interface DisclosureProps {
   title: ReactNode
   /** Badges how many things inside are set. Hidden at 0. */
@@ -238,7 +261,7 @@ export { Note as ModalNote }
 /** The app-wide delegated tooltip. Mount once; any element with data-tip gets one. */
 export declare function TipLayer(): JSX.Element
 
-export type SurfaceWidth = 'full' | 'wide'
+export type SurfaceWidth = 'full' | 'wide' | 'narrow'
 export type SurfacePageStyle = 'standard' | 'editorial' | 'operational'
 
 /** Outer wrapper of every route: width and page style. */

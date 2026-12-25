@@ -258,7 +258,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
             {!full && <TasteSignalsTop lab={lab} />}
 
             <Panel className="signals-feed" data-columns={(!full && recent.length > 1) || undefined}>
-              <Group justify="space-between" align="center" wrap="nowrap" className="signals-feed-head">
+              <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
                 <PanelTitle>
                   <Trans>Recent feedback</Trans>
                 </PanelTitle>

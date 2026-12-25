@@ -24,7 +24,7 @@ export function RatingsSection() {
     <SettingsSection id="ratings" title={<Trans>Ratings</Trans>}>
       <Stack gap="md">
         <div>
-          <Text size="sm" fw={500} mb={6}>
+          <Text size="sm" fw={600} mb={6}>
             <Trans>Rating precision</Trans>
           </Text>
           <SegmentedControl

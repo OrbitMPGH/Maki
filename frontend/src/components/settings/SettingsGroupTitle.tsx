@@ -13,7 +13,7 @@ export function SettingsGroupTitle({
   mt?: MantineSpacing
 }) {
   return (
-    <Text size="sm" fw={500} mb={mb} mt={mt}>
+    <Text size="sm" fw={600} mb={mb} mt={mt}>
       {children}
     </Text>
   )

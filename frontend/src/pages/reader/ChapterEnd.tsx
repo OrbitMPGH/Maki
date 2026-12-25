@@ -15,6 +15,7 @@ import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
 import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft, skippedChapters } from './endScreen'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 /**
  * Every chapter the reader kept is read and the series has ended, and only chapters the reader switched
@@ -181,7 +182,6 @@ export default function ChapterEnd({
     seriesChapterCount,
     live.seriesReadCount + (readingCounted && !ending?.completed ? 1 : 0),
   )
-  const percent = seriesChapterCount > 0 ? (readCount / seriesChapterCount) * 100 : 0
   const unread = Math.max(0, seriesChapterCount - readCount)
   const pending = Math.max(0, live.seriesWantedCount - seriesChapterCount)
   const gap = skippedChapters(manifest.number, nextChapterNumber, live.passedOverOnDisk)
@@ -251,10 +251,8 @@ export default function ChapterEnd({
               <span className="reader-end-series">{manifest.seriesTitle}</span>
               {seriesChapterCount > 0 && (
                 <div className="reader-end-meter">
-                  <div className="reader-end-meter-track">
-                    <div className="reader-end-meter-fill" style={{ width: `${percent}%` }} />
-                  </div>
-                  <span className="tnum">
+                  <ProgressBar kind="read" value={readCount} max={seriesChapterCount} size={4} className="reader-end-meter-track" />
+                  <span>
                     <Trans>
                       {readCount} of {seriesChapterCount} read
                     </Trans>
@@ -262,7 +260,7 @@ export default function ChapterEnd({
                 </div>
               )}
               {timeLeft != null && (
-                <span className="reader-end-timeleft tnum">
+                <span className="reader-end-timeleft">
                   <Trans>About {timeLeftText} left in the series</Trans>
                 </span>
               )}

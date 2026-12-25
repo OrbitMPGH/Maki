@@ -138,7 +138,7 @@ export const DiscoveryWhileDownloading: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const body = bodyOf(canvasElement)
     await openStep(body, userEvent, 2)
-    await expect(await body.findByRole('progressbar', { name: 'Downloading metadata database' })).toBeVisible()
+    await expect(await body.findByText('Downloading metadata database')).toBeVisible()
   },
 }
 
@@ -262,7 +262,7 @@ export const FinishWaitsForDatabase: Story = {
     await expect(await body.findByText('Waiting for the metadata database.')).toBeVisible()
     await waitFor(() => expect(body.getByRole('button', { name: /Add a series/ })).toBeDisabled())
     await userEvent.click(await body.findByRole('button', { name: 'See progress' }))
-    await expect(await body.findByRole('progressbar', { name: 'Downloading metadata database' })).toBeVisible()
+    await expect(await body.findByText('Downloading metadata database')).toBeVisible()
   },
 }
 

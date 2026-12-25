@@ -25,6 +25,11 @@
     "brand-on": "The foreground for brand-filled controls, including the Discover corner cues and the selected cover check. The Mantine button variant resolver also uses it for filled primary buttons.",
     "brand-fg": "Brand-tinted text and icons on the surfaces: section-header icons and counts, engine reasons, links in prose, and every Mantine Anchor. Blush reads 10.3:1 on dark surface, Light uses a deeper blush (5.7:1, 4.9:1 on its own 10% tint). On cover art use brand-fg-on-art.",
     "focus-ring": "Keyboard focus outline on every control, Mantine's included. brand on dark grounds, brand-fg on Light and Paper, where Emerald and Amber fills drop to 2.4:1 against the page. Keeps 3:1 or better on every ground and accent.",
+    "brand-on-art": "The accent as a progress bar on cover art. Light keeps the dark-theme value for blush and teal, whose Light accents are too dark on the scrim.",
+    "ok-bar": "Green of a progress bar: what is on disk. Same as ok in the dark themes; Light needs a brighter one, since its ok is made for text.",
+    "warn-bar": "Amber of a progress bar: chapters you want that are not here yet, or a low success rate. Light's warn is made for text and turns brown as a bar.",
+    "ok-bar-on-art": "ok-bar on a cover, whose scrim is dark in every theme. Differs from ok-bar only on Light with high contrast or a colour-blind palette, where the bars on the page are darker.",
+    "warn-bar-on-art": "warn-bar on a cover. Differs from warn-bar in the same cases as ok-bar-on-art.",
     "brand-fg-on-art": "Brand-tinted text over cover art under the dark scrim (Discover reason lines, the Resume label on Home cards). The scrim stays dark in Light, so Light keeps the pale blush here.",
     "brand-glow": "Text selection, the unread inbox tint and the ring on the active import step. Never a text colour, and not a halo: selected cards take a 2px brand ring only.",
     "primary": "The Mantine primary fill for filled buttons, switches and indicators. It uses the accent palette and the primary shade for the active scheme.",
@@ -232,18 +237,17 @@
     "on-art-button-hover": "The same button ground on hover.",
     "shadow-object": "Objects that sit above the page without a border: the Continue hero and its Next up tray (with a 1px line-soft ring, since the hero's ground is the page's), the series Progress panel, Discover's Also for you, modals and drawers. A lit top edge plus a deep soft drop, so the edge reads on near-black too.",
     "content-wide": "Max width of a standard page (SurfaceFrame wide).",
+    "content-narrow": "Max width of a page of settings (SurfaceFrame narrow).",
     "content-prose": "Max width of reading text.",
     "section-space": "Gap above a section header: 44px by default, 48px on editorial pages, 32px on operational ones. A header inside a Stack takes only what the Stack gap leaves over.",
     "control-height-xs": "Extra-small controls.",
     "control-height-sm": "A small input's height, for a control drawn beside one: the view-mode toggle. Grows with large targets.",
     "control-height-md": "Medium controls (Mantine md).",
     "control-height-min": "Smallest hit area a control aims for: 24px (WCAG 2.5.8) for the touch-screen sizes. Settings > Accessibility > Larger controls raises it to 44px, the row height of menus, tabs and nav links.",
-    "fw-regular": "Separators and small print that should recede.",
-    "fw-medium": "Chip labels, status words, table cells.",
-    "fw-semibold": "Labels, nav links, badges, buttons, row titles in lists.",
-    "fw-strong": "Titles inside cards: cover and row titles, empty-state titles, section counts.",
-    "fw-bold": "Display titles, figures, headings h3 and h4, cover badges.",
-    "fw-heavy": "h1 and h2, stat values, Rewind numbers."
+    "fw-regular": "Text: running text, table cells, chip labels, status words, counts beside a name.",
+    "fw-semibold": "Names, labels and buttons: nav links, badges, segments, table headers, cover, row and empty-state titles.",
+    "fw-bold": "Titles and figures: section titles, headings h3 and h4, figure strips, cover badges.",
+    "fw-heavy": "Large titles in the display face only: page and series titles, h1 and h2, Rewind and Your taste headlines."
   },
   "familyNotes": {
     "fontSize": "The role-based type scale as CSS variables, exactly as theme.css declares them. Pick the tier by what the text is; if none fits, add a tier instead of an off-scale value.",
@@ -312,9 +316,9 @@
       },
       {
         "family": "Bricolage Grotesque Variable",
-        "file": "fonts/BricolageGrotesqueVariable-opsz-latin.woff2",
-        "source": "frontend/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2",
-        "weight": "200 800",
+        "file": "fonts/BricolageGrotesqueVariable-title-latin.woff2",
+        "source": "frontend/src/fonts/bricolage-grotesque-latin-title-normal.woff2",
+        "weight": "600 800",
         "style": "normal"
       }
     ],
@@ -326,8 +330,8 @@
           {
             "name": "display",
             "lineHeight": 1,
-            "fontWeight": 700,
-            "letterSpacing": "-0.025em",
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
             "sample": "Frieren",
             "usage": "Hero titles (series hero, Rewind). type-display is clamp(2rem, 5vw, 4rem); shown at its top.",
             "fontSizeVar": "type-display"
@@ -343,11 +347,11 @@
           },
           {
             "name": "page-title",
-            "lineHeight": 1.15,
-            "fontWeight": 700,
-            "letterSpacing": "-0.025em",
+            "lineHeight": 1,
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
             "sample": "Downloads",
-            "usage": "PageHeader title in the display face at 700.",
+            "usage": "PageHeader title. type-page-title is clamp(2rem, 2.6vw, 2.75rem); shown at its top.",
             "fontSizeVar": "type-page-title"
           },
           {
@@ -374,7 +378,7 @@
             "fontWeight": 700,
             "letterSpacing": "-0.02em",
             "sample": "342",
-            "usage": "The .figure class: every FigureStrip (operational counts, Stats and Taste figures), the hero figures and the level. Display face at 700, tabular figures.",
+            "usage": "The .figure class: every FigureStrip (operational counts, Stats and Taste figures), the hero figures and the level. Display face at 700, normal digits.",
             "fontSizeVar": "type-figure"
           }
         ]
@@ -419,7 +423,7 @@
           {
             "name": "section",
             "lineHeight": 1.3,
-            "fontWeight": 650,
+            "fontWeight": 600,
             "usage": "EmptyState title, panel headings.",
             "fontSizeVar": "type-section"
           },
@@ -440,14 +444,14 @@
           {
             "name": "meta",
             "lineHeight": 1.55,
-            "fontWeight": 500,
+            "fontWeight": 400,
             "usage": "Labels, chips, status words, table cells on operational pages.",
             "fontSizeVar": "type-meta"
           },
           {
             "name": "micro",
             "lineHeight": 1.45,
-            "fontWeight": 500,
+            "fontWeight": 400,
             "usage": "The floor for read text: counts on covers, table headers, small chips.",
             "fontSizeVar": "type-micro"
           },
@@ -485,7 +489,8 @@
     ]
   },
   "motion": {
-    "--ease": "a quick start and a long settle; lib/motion.ts mirrors it and the durations for script, motion/react and Mantine overlays",
+    "--ease": "a quick start and a long settle, for the distance of something that arrives from nothing (a menu, a dialog, a toast, a rising page) and for press feedback; lib/motion.ts mirrors the curves and the durations for script, motion/react and Mantine overlays",
+    "--ease-move": "a soft start and a long settle, for every fade (opacity, colour, shadow) and for anything that travels or grows between two visible places: the cover flight, a tab underline, a segmented control's thumb, a list closing a gap. Something that arrives takes its distance on --ease and its opacity on this",
     "--ease-loop": "symmetric ease-in-out for anything that repeats: pending dots, live-status pulses, skeleton pulses and indeterminate sweeps. Spinners and bars that follow real time stay linear",
     "--dur-fast": "tooltips, small fades, filters",
     "--dur-base": "hover colour and background, menus, popovers and hover cards",
@@ -512,8 +517,8 @@
         "frontend/src/theme-context.tsx"
       ],
       "fonts": [
-        "frontend/node_modules/@fontsource-variable/inter",
-        "frontend/node_modules/@fontsource-variable/bricolage-grotesque"
+        "frontend/node_modules/@fontsource-variable/onest",
+        "frontend/src/fonts"
       ],
       "assets": [
         "frontend/public/favicon.svg",

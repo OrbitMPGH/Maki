@@ -9621,11 +9621,6 @@ msgstr "Rozdziały na serię"
 msgid "Chapters read from it: {reads}"
 msgstr "Rozdziały czytane z niego: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "Rozdziały przeczytane w tej serii"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -12914,15 +12909,6 @@ msgstr "Ścieżka pobierania jest niedostępna dla Maki"
 #, fuzzy
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Ścieżka pobierania jest niedostępna dla Maki: {path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "Postęp pobierania"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -19461,11 +19447,6 @@ msgstr "Pomiar nie powiódł się"
 msgid "Measuring pending"
 msgstr "Pomiar oczekuje"
 
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "Mierzenie postępu"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -25756,9 +25737,7 @@ msgstr "Profil czytania"
 msgid "Reading profile: {profileName}"
 msgstr "Profil czytania: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -31413,11 +31392,6 @@ msgstr "Dysk"
 msgid "Storage on this device"
 msgstr "Pamięć na tym urządzeniu"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "Zajęte miejsce"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31481,11 +31455,6 @@ msgstr "Subtelne"
 #, fuzzy
 msgid "Success"
 msgstr "Skuteczność"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
-msgstr "Wskaźnik sukcesu"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -35798,11 +35767,6 @@ msgstr "Obejrzane w anime"
 #, fuzzy
 msgid "Watching"
 msgstr "W trakcie oglądania"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "Postęp szukania znaków wodnych"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

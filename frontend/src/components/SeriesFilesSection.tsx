@@ -278,7 +278,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       />
       {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}
       {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
-        <Text size="sm" c="var(--ink-3)" className="tnum">
+        <Text size="sm" c="var(--ink-3)">
           <Plural value={problems} one="# needs attention" other="# need attention" />
         </Text>
       )}
@@ -467,7 +467,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               maw={360}
                               events={MAPPED_TOOLTIP_EVENTS}
                             >
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
+                              <Text size="sm" className="mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
                             </Tooltip>
@@ -498,7 +498,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               maw={360}
                               events={MAPPED_TOOLTIP_EVENTS}
                             >
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
+                              <Text size="sm" className="mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
                             </Tooltip>
@@ -507,7 +507,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               <Text
                                 size="sm"
                                 c="var(--ink-3)"
-                                className="tnum"
                                 truncate="end"
                                 tabIndex={parsedNote ? 0 : undefined}
                               >
@@ -517,7 +516,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                           )}
                         </Table.Td>
                         <Table.Td className="files-cell-size">
-                          <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                          <Text size="sm" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                             {formatBytes(f.size)}
                           </Text>
                         </Table.Td>

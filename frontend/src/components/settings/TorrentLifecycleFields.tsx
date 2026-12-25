@@ -48,7 +48,7 @@ function Elbow() {
         flexShrink: 0,
         borderInlineStart: '2px solid var(--border-strong)',
         borderBottom: '2px solid var(--border-strong)',
-        borderEndStartRadius: 4,
+        borderEndStartRadius: 'var(--mantine-radius-xs)',
       }}
     />
   )

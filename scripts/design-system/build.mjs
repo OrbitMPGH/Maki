@@ -351,7 +351,7 @@ const CLASSES = new RegExp(
       String.raw`brand-mark\b`, 'brand-wordmark', String.raw`panel\b`, 'section-header', 'panel-title', 'status-dot', 'empty-state', 'empty-shelf', 'empty-missing',
       'figure-strip',String.raw`tag-chips?\b`, 'tag-chip-body', 'tag-dot',
       String.raw`cover-(card|poster|placeholder|scrim|corners?|badge|ring|meta|title|progress-row|bar|count|check|state|row|new)`,
-      'reading-card', 'rail-arrow', 'filter-bar', 'settings-summary', 'settings-drill',
+      'progress-bar', 'reading-card', 'rail-arrow', 'filter-bar', 'settings-summary', 'settings-drill',
       String.raw`tip\b`, String.raw`discover-(card|rating|corner|meta|reason|sub|rail|density)`,
       'engine-', 'series-row', 'series-title', String.raw`row-(check|cover|cover-placeholder|body|header|title|year|description|progress|bar)\b`,
       'surface-frame', 'disclosure', String.raw`drill-(row|back|panel-back|choices?|choice-check|choice-text|choice-label|choice-hint|field|group|box|search|range|sliders?|switch|footer)`, 'mono-value', 'meta-list', 'table-panel', 'panel-table', 'ops-table', 'utility-modal', String.raw`modal-(heading|footer|note)`, String.raw`tnum\b`, String.raw`figure\b`, 'score-inline', String.raw`thumb\b`, 'callout', String.raw`note(?![-\w])`, String.raw`note-(icon|body|action)\b`, 'step-strip',
@@ -475,7 +475,8 @@ for (const n of undefinedVars) warn(`bundle or previews read --${n}, which nothi
 const durNotes = motionVars.filter(([k]) => k.startsWith('dur-'))
 for (const [k] of motionVars) if (k !== 'ease' && !notes.motion[`--${k}`]) warn(`no motion note for --${k}`)
 const motion = [
-  `- One easing curve for everything that happens once, \`--ease\`: \`${rootVars.get('ease')}\` (${notes.motion['--ease']}).`,
+  `- One easing curve for what arrives, \`--ease\`: \`${rootVars.get('ease')}\` (${notes.motion['--ease']}).`,
+  `- One for fades and travel, \`--ease-move\`: \`${rootVars.get('ease-move')}\` (${notes.motion['--ease-move']}).`,
   `- One for everything that loops, \`--ease-loop\`: \`${rootVars.get('ease-loop')}\` (${notes.motion['--ease-loop']}).`,
   `- ${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][durNotes.length] ?? durNotes.length} durations: ${durNotes.map(([k, v]) => `\`--${k}\` ${v} (${notes.motion[`--${k}`] ?? ''})`).join(', ')}. Entrance animations keep their own choreographed timings.`,
 ].join('\n')

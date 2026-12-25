@@ -89,7 +89,7 @@ export function TorrentProposalCard({
         <Group gap={6} wrap="wrap">
           <LightBadge color={QUALITY_TIER_COLOR[tier]}>{tierLabel}</LightBadge>
           <LightBadge color="var(--neutral)">{indexer}</LightBadge>
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Text size="xs" c="var(--ink-3)">
             {size}
           </Text>
           {spanText && (

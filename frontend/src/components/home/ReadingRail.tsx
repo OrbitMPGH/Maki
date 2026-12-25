@@ -10,6 +10,7 @@ import { Rail } from '../ui/Rail'
 import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /**
  * Horizontal rail of "open this chapter" posters, for Home's Continue reading.
@@ -41,9 +42,6 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
  */
 export const ReadingCard = memo(function ReadingCard({ item, note }: { item: HomeReadingItem; note?: string }) {
   const { t } = useLingui()
-  // Kavita-imported rows carry no slice length, so there is no honest fraction to draw.
-  const resumePct =
-    item.pageCount > 0 ? Math.min(100, (item.page / item.pageCount) * 100) : null
   const { chapterLabel, unreadChapters, pageCount } = item
   const pageNumber = item.page + 1
 
@@ -95,9 +93,10 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
               )
             )}
           </div>
-          {resumePct !== null ? (
+          {/* Kavita-imported rows carry no slice length, so there is no honest fraction to draw. */}
+          {pageCount > 0 ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}>
-              <div className="home-resume-fill" style={{ width: `${resumePct}%` }} />
+              <ProgressBar kind="read" value={item.page > 0 ? pageNumber : 0} max={pageCount} size={4} />
             </div>
           ) : (
             // Holds the bar's height, so this card's pills line up with its neighbours'.

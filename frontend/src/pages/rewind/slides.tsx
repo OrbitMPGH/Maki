@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { plural, t as now } from '@lingui/core/macro'
@@ -23,13 +23,13 @@ function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }
     if (reduced || !el || typeof el.animate !== 'function') return
     const anim = el.animate(
       [
-        { opacity: 0, transform: 'translateY(26px)' },
-        { opacity: 1, transform: 'translateY(0)' },
+        { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+        { transform: 'translateY(26px)', offset: 0, easing: EASE_CSS },
+        { opacity: 1, transform: 'none' },
       ],
       {
         delay: pacedMs(delay),
         duration: pacedMs(CINEMATIC.fade),
-        easing: EASE_CSS,
         fill: 'backwards',
       },
     )
@@ -362,7 +362,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <Stack gap={6} mt="md" align="flex-start" className="rewind-list">
                 {stats.topRead.slice(1, 5).map((s, i) => (
                   <Text key={s.seriesId ?? s.title} className="rewind-list-line">
-                    <span className="rewind-rank tnum">{i + 2}</span>
+                    <span className="rewind-rank">{i + 2}</span>
                     <Thumb url={s.coverUrl} />
                     <span className="rewind-list-title">{s.title}</span>
                   </Text>
@@ -588,7 +588,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
             <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
               {summary.map((entry) => (
                 <div key={entry.id}>
-                  <Text className="rewind-summary-number tnum">
+                  <Text className="rewind-summary-number">
                     {'shown' in entry ? entry.shown : formatNumber(entry.value)}
                   </Text>
                   <Text className="rewind-summary-label">

@@ -174,12 +174,12 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
       <Stack gap="lg">
         {total > 0 && (
           <Panel p="md">
-            <Group justify="space-between" align="baseline" gap="xs" mb="sm">
+            <Group justify="space-between" align="baseline" gap="xs" className="panel-title-row">
               <PanelTitle icon={IconBookmark}>
                 <Plural value={total} one="Where your # series stands" other="Where your # series stand" />
               </PanelTitle>
               <Text size="sm" c="var(--ink-3)">
-                {t`Fully read owned`} <b className="tnum">{fullyRead}</b>
+                {t`Fully read owned`} <b>{fullyRead}</b>
               </Text>
             </Group>
             <StandBar
@@ -209,7 +209,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         {backlog.unreadChapters > 0 && (
           <Panel p="md">
             <PanelTitle icon={IconBooks}>{t`Backlog`}</PanelTitle>
-            <p className="stats-panel-sub">
+            <p className="panel-title-note stats-panel-sub">
               {backlogDuration ? (
                 <Trans>
                   <Plural value={unread} one="# chapter" other="# chapters" /> you own but

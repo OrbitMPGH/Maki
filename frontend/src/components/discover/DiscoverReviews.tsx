@@ -171,7 +171,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
         ))}
         {likes > 0 && (
           <Tooltip label={helpful}>
-            <span className="review-likes tnum" role="img" aria-label={helpful}>
+            <span className="review-likes" role="img" aria-label={helpful}>
               <IconThumbUp size={12} aria-hidden />
               {formatNumber(likes)}
             </span>

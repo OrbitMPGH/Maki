@@ -75,7 +75,7 @@ export const TagBuckets = memo(function TagBuckets({ tags }: { tags: MangaBakaTa
             <div className="tag-bucket-head">
               <span className="tag-bucket-name">{label(bucket.label)}</span>
               <span className="tag-bucket-rule" />
-              <span className="tag-bucket-count tnum">{inBucket.length}</span>
+              <span className="tag-bucket-count">{inBucket.length}</span>
             </div>
 
             <div className="tag-chips">
@@ -124,7 +124,7 @@ export const TagBuckets = memo(function TagBuckets({ tags }: { tags: MangaBakaTa
                   >
                     <i className="tag-dot" />
                     <IconEyeOff size={12} className="spoiler-tag-glyph" aria-hidden />
-                    <span className="tnum">
+                    <span>
                       <Plural value={spoilers.length} one="# spoiler tag" other="# spoiler tags" />
                     </span>
                   </button>

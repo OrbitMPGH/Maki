@@ -125,7 +125,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
             if (el) views.pills.current.set('map', el)
           }}
           type="button"
-          className="home-pill tnum"
+          className="home-pill"
           aria-expanded={mapOpen}
           aria-controls={`home-map-${item.seriesId}`}
           aria-label={mapOpen ? t`Hide reading map` : t`Show reading map, ${leftText}`}
@@ -164,7 +164,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
               <span className="hhead-l">
                 <IconPhotoScan size={16} aria-hidden />
                 <Trans>Last pages</Trans>
-                <span className="hhead-sub tnum">
+                <span className="hhead-sub">
                   <PagesWhere data={views.pages} />
                 </span>
               </span>
@@ -310,7 +310,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
           <IconLayoutGrid size={16} aria-hidden />
           <Trans>Reading map</Trans>
           {hereTitle && (
-            <span className="hhead-sub tnum">
+            <span className="hhead-sub">
               {started ? <Trans>{hereTitle} in progress</Trans> : <Trans>Next is {hereTitle}</Trans>}
             </span>
           )}
@@ -319,7 +319,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
       </div>
       <div className="cmap-host">
         {before > 0 && (
-          <div className="hmap-end tnum" data-end="before">
+          <div className="hmap-end" data-end="before">
             <Plural value={before} one="# earlier" other="# earlier" />
           </div>
         )}
@@ -343,7 +343,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
           )}
         </div>
         {after > 0 && (
-          <div className="hmap-end tnum" data-end="after">
+          <div className="hmap-end" data-end="after">
             <Plural value={after} one="# more" other="# more" />
           </div>
         )}
@@ -352,20 +352,20 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
         <div className="run-keys home-keys">
           <span className="run-key">
             <CellSwatch kind="read" />
-            <span className="tnum">
+            <span>
               <Plural value={readCount} one="# read" other="# read" />
             </span>
           </span>
           {here >= 0 && (
             <span className="run-key">
               <CellSwatch kind={started ? 'current' : 'next'} />
-              <span className="tnum">{started ? <Trans>1 in progress</Trans> : <Trans>1 up next</Trans>}</span>
+              <span>{started ? <Trans>1 in progress</Trans> : <Trans>1 up next</Trans>}</span>
             </span>
           )}
           {unreadCount > 0 && (
             <span className="run-key">
               <CellSwatch kind="unread" />
-              <span className="tnum">
+              <span>
                 <Plural value={unreadCount} one="# unread" other="# unread" />
               </span>
             </span>

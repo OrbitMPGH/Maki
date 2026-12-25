@@ -18,7 +18,7 @@
   min-height: 56px;
   padding: 12px var(--mantine-spacing-lg);
   color: var(--ink);
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 /* A row's fill runs to the panel's edge, so the panel cuts it to its corners. */
 .panel:has(.settings-rows) {
@@ -73,7 +73,7 @@ button.settings-row-head:hover,
 .settings-row-chevron {
   flex-shrink: 0;
   color: var(--ink-3);
-  transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .settings-row-head:hover .settings-row-chevron {
   color: var(--ink-hi);
@@ -129,6 +129,17 @@ button.settings-row-head:hover,
 }
 .users-load-error {
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+/* The name takes the panel's spare width; the pills, dates and buttons keep their own. */
+@media (min-width: 48em) {
+  .users-table :is(th, td):nth-child(n + 2) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  /* A badge may shrink to nothing, so its column has to be told how wide the words are. */
+  .users-table :is(th, td):nth-child(n + 2) .mantine-Badge-root {
+    min-width: max-content;
+  }
 }
 .users-table thead th:first-child,
 .users-table tbody td:first-child {
@@ -249,7 +260,7 @@ button.settings-row-head:hover,
 .account-setup-qr {
   width: 160px;
   height: 160px;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-thumb);
   background: #fff;
 }
 .account-turn-off {
@@ -262,7 +273,7 @@ button.settings-row-head:hover,
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-thumb);
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--type-body);
   font-variant-numeric: tabular-nums;
@@ -302,7 +313,7 @@ button.settings-row-head:hover,
   gap: 6px;
   color: var(--warn);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .save-control-hint::before {
   flex-shrink: 0;

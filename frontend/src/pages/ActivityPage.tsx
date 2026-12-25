@@ -1,7 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Progress, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -27,7 +27,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
 import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
 import {
@@ -70,6 +70,7 @@ import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 const ImportReviewModal = retryableLazy(() =>
   import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
@@ -461,12 +462,13 @@ const QueueRow = memo(function QueueRow({
       <Table.Td>
         {q.pagesTotal > 0 && (
           <Group gap="xs" wrap="nowrap">
-            <Progress
-              value={(q.pagesDone / q.pagesTotal) * 100}
+            <ProgressBar
+              kind="working"
+              value={q.pagesDone}
+              max={q.pagesTotal}
+              moving={q.status === 'Downloading'}
+              tone={q.status === 'Failed' ? 'danger' : undefined}
               style={{ flex: 1 }}
-              animated={q.status === 'Downloading'}
-              color={q.status === 'Failed' ? 'var(--danger)' : undefined}
-              aria-label={t`Download progress`}
             />
             <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
               {queueProgressText(q)}
@@ -776,7 +778,7 @@ export default function ActivityPage() {
       <Table.Tr key={q.id}>
         {nested ? (
           <Table.Td className="series-cell-indent">
-            <Text size="xs" c="var(--ink-3)" className="tnum">
+            <Text size="xs" c="var(--ink-3)">
               {queueItemLabel(q)}
             </Text>
           </Table.Td>
@@ -810,7 +812,7 @@ export default function ActivityPage() {
           </StatusDot>
         </Table.Td>
         <Table.Td data-priority="low">
-          <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+          <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
             {q.completedAt ? <TimeAgo value={q.completedAt} /> : '-'}
           </Text>
         </Table.Td>
@@ -1018,17 +1020,18 @@ export default function ActivityPage() {
           row.getAnimations().forEach((a) => a.cancel())
           row.animate(
             [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
-            { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+            { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS },
           )
         }
       } else {
         row.getAnimations().forEach((a) => a.cancel())
         row.animate(
           [
-            { opacity: 0, transform: 'translateY(-6px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(-6px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'translateY(0)' },
           ],
-          { duration: pacedMs(DUR.base), easing: EASE_CSS },
+          { duration: pacedMs(DUR.base) },
         )
       }
     }
@@ -1493,7 +1496,7 @@ export default function ActivityPage() {
                                 detail={
                                   <Group component="span" gap={8} wrap="nowrap">
                                     <span>{historyRunRange(entry.items)}</span>
-                                    <Badge size="sm" variant="light" color="var(--neutral)" className="tnum">
+                                    <Badge size="sm" variant="light" color="var(--neutral)">
                                       {plural(count, { one: '# chapter', other: '# chapters' })}
                                     </Badge>
                                   </Group>
@@ -1523,7 +1526,7 @@ export default function ActivityPage() {
                               <StatusDot tone={status.tone}>{status.text}</StatusDot>
                             </Table.Td>
                             <Table.Td data-priority="low">
-                              <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                              <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                 {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
                               </Text>
                             </Table.Td>
@@ -1715,7 +1718,7 @@ export default function ActivityPage() {
                                       </Text>
                                     </Table.Td>
                                     <Table.Td data-priority="low">
-                                      <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                                      <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                         <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
@@ -1785,7 +1788,7 @@ export default function ActivityPage() {
                                       </Text>
                                     </Table.Td>
                                     <Table.Td data-priority="low">
-                                      <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                                      <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                         <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
@@ -1818,7 +1821,7 @@ export default function ActivityPage() {
                                     entry.rows.map((row) => (
                                       <Table.Tr key={row.id}>
                                         <Table.Td colSpan={2} className="series-cell-indent">
-                                          <Text size="xs" c="var(--ink-3)" className="tnum">
+                                          <Text size="xs" c="var(--ink-3)">
                                             <MetaList
                                               inline
                                               items={[chapterRowLabel(row), snapshotLabel(renderLabel, sourceLabel, row.before)]}
@@ -1919,7 +1922,7 @@ export default function ActivityPage() {
                                   <FileQualityBadge quality={row.quality} />
                                 </Table.Td>
                                 <Table.Td data-priority="low">
-                                  <Text size="sm" c="var(--ink-3)" className="tnum">
+                                  <Text size="sm" c="var(--ink-3)">
                                     {row.quality.score ?? '-'}
                                   </Text>
                                 </Table.Td>

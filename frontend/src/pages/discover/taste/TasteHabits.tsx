@@ -53,7 +53,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
         <Text size="sm" fw={600}>
           <Trans>The length you finish</Trans>
         </Text>
-        <Text span className="taste-stops-finished tnum">
+        <Text span className="taste-stops-finished">
           <IconCircleCheck size={16} aria-hidden />
           {finishedCount}
         </Text>
@@ -68,7 +68,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
             {row.label}
           </span>
           <span className="taste-length-track" aria-hidden>
-            <b style={{ width: `${Math.max(2, (row.value / scale) * 100)}%` }} />
+            <b style={{ width: `${(row.value / scale) * 100}%` }} />
           </span>
           <span className="taste-length-value tnum">
             {plural(Math.round(row.value), { one: '# chapter', other: '# chapters' })}
@@ -123,7 +123,7 @@ function StopCurve({
             </span>
           ) : (
             <>
-              <span className="taste-big tnum">
+              <span className="taste-big">
                 <Trans>{stop} in</Trans>
               </span>{' '}
               <span className="taste-big-caption">
@@ -194,7 +194,7 @@ function StopCurve({
                   <span className="taste-cover taste-stops-cover">
                     {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
-                  <span className="tnum">{stopped}</span>
+                  <span>{stopped}</span>
                 </Link>
               )
             })}
@@ -206,7 +206,7 @@ function StopCurve({
         <LengthBars length={behaviour.length} finishedCount={finished} />
       ) : (
         seriesFinished > 0 && (
-          <Text className="taste-stops-finished tnum">
+          <Text className="taste-stops-finished">
             <IconCircleCheck size={16} aria-hidden />
             {finished}
           </Text>
@@ -230,7 +230,7 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
             <span className="taste-cover">
               {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
-            <span className="tnum">{formatReadingTime(item.measure)}</span>
+            <span>{formatReadingTime(item.measure)}</span>
             <VisuallyHidden>{item.title}</VisuallyHidden>
           </Link>
         ))}
@@ -266,10 +266,10 @@ function FormatSwitch({
             aria-pressed={f.format === value}
             onClick={() => onChange(f.format)}
           >
-            <span className="taste-format-time tnum">{formatReadingTime(f.medianSeconds)}</span>
+            <span className="taste-format-time">{formatReadingTime(f.medianSeconds)}</span>
             <span className="taste-format-text">
               <span className="taste-format-name">{names[f.format]}</span>
-              <span className="taste-format-count tnum">{timed}</span>
+              <span className="taste-format-count">{timed}</span>
             </span>
           </UnstyledButton>
         )
@@ -307,7 +307,7 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
           </span>
         ) : (
           <>
-            <span className="taste-big tnum">{formatReadingTime(pace)}</span>{' '}
+            <span className="taste-big">{formatReadingTime(pace)}</span>{' '}
             <span className="taste-big-caption">
               <Trans>a typical chapter</Trans>
             </span>
@@ -327,17 +327,17 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
       <div className="taste-read-figures">
         {biggestDayCount !== null && (
           <span>
-            <b className="tnum">{formatNumber(biggestDayCount)}</b>
+            <b>{formatNumber(biggestDayCount)}</b>
             <Trans>chapters, biggest day</Trans>
           </span>
         )}
         <span>
-          <b className="tnum">{formatNumber(readingDays)}</b>
+          <b>{formatNumber(readingDays)}</b>
           <Trans>reading days</Trans>
         </span>
         {medianChaptersPerReadingDay !== null && (
           <span>
-            <b className="tnum">{formatDecimal(medianChaptersPerReadingDay)}</b>
+            <b>{formatDecimal(medianChaptersPerReadingDay)}</b>
             <Trans>chapters a day</Trans>
           </span>
         )}
@@ -396,7 +396,7 @@ function BingeRow({ example, longest }: { example: BingeHabit['examples'][number
         {example.coverUrl && <img {...fadeInImage} src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-binge-title">{example.title}</span>
-      <span className="taste-binge-summary tnum">{summary}</span>
+      <span className="taste-binge-summary">{summary}</span>
       <span className="taste-binge-days" role="img" aria-label={t`${title}: ${summary}`}>
         <span style={{ width: `${(example.chapters / longest) * 100}%` }}>
           {blocksOf(example.perDay, blockRoom(example.chapters, longest)).map((count, i) => (
@@ -422,7 +422,7 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
     <Panel className="taste-binge">
       <div className="taste-binge-lead">
         <p className="taste-big-line">
-          <span className="taste-big tnum">
+          <span className="taste-big">
             <Trans>
               {binged} of {total}
             </Trans>

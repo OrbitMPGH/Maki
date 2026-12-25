@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
-import { Progress, Table, Text } from '@mantine/core'
+import { Table, Text } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import type { SourceReliabilityDto } from '../../api/stats'
 import type { SourceUsage } from '../../api/hooks'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { formatBytes, formatNumber, formatPercent, formatReadingTime } from '../../format'
 import { PROTOCOL_LABELS, useNameLabel } from './labels'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 interface SourceRow {
   name: string
@@ -122,12 +123,12 @@ export function SourceReliability({
                         <Text size="sm" fw={600} className="tnum" c={low ? 'var(--warn)' : undefined}>
                           {formatPercent(successRate)}
                         </Text>
-                        <Progress
+                        <ProgressBar
+                          kind="share"
                           value={successRate * 100}
+                          tone={low ? 'warn' : undefined}
                           size={4}
-                          color={low ? 'var(--warn)' : 'var(--ok)'}
-                          mt={4}
-                          aria-label={t`Success rate`}
+                          style={{ marginTop: 4 }}
                         />
                       </div>
                     )}

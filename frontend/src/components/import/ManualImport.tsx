@@ -60,7 +60,7 @@ function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => v
       <Stack gap="xs">
         <PanelTitle icon={IconInbox}>
           <Trans>Waiting in the drop folder</Trans>
-          <span className="section-header-count tnum">{formatNumber(status.pending.length)}</span>
+          <span className="section-header-count">{formatNumber(status.pending.length)}</span>
         </PanelTitle>
         {status.pending.map((p) => (
           <Group key={p.path} justify="space-between" wrap="nowrap" gap="sm">
@@ -293,7 +293,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             <Stack gap="sm">
               <PanelTitle icon={IconFileImport}>
                 {plan.data.seriesTitle}
-                <span className="section-header-count tnum">{formatNumber(plan.data.files.length)}</span>
+                <span className="section-header-count">{formatNumber(plan.data.files.length)}</span>
               </PanelTitle>
               <Text size="sm" c="var(--ink-2)">
                 <Plural
@@ -317,10 +317,10 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                       <Table.Th>
                         <Trans>File</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Chapters</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Effect</Trans>
                       </Table.Th>
                     </Table.Tr>

@@ -14,7 +14,7 @@ export function StandBar({ groups }: { groups: StandGroup[] }) {
     <div>
       <div className="stats-stand" aria-hidden>
         {shown.map((g) => (
-          <span key={g.key} className="stats-stand-seg tnum" data-kind={g.key} style={{ flexGrow: g.value }}>
+          <span key={g.key} className="stats-stand-seg" data-kind={g.key} style={{ flexGrow: g.value }}>
             {formatNumber(g.value)}
           </span>
         ))}

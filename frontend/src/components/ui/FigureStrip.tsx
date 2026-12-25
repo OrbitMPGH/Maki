@@ -52,7 +52,7 @@ export function FigureStrip({
         const zero = isZero(f)
         const n = (
           <span
-            className="figure-strip-n tnum"
+            className="figure-strip-n"
             style={f.tone && !zero ? { color: `var(--${f.tone})` } : undefined}
           >
             {typeof f.value === 'number' ? formatNumber(f.value) : f.value}
@@ -75,7 +75,7 @@ export function FigureStrip({
               <div className="figure-strip-value">
                 {n}
                 <span
-                  className="figure-strip-delta tnum"
+                  className="figure-strip-delta"
                   data-tone={f.delta > 0 ? 'up' : 'down'}
                   title={deltaLabel}
                 >

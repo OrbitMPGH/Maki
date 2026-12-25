@@ -29,7 +29,7 @@ export function SettingsSummaryRow({
   return (
     <div className="settings-summary-row" {...attrs}>
       <div className="settings-summary">
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           {label}
         </Text>
         <Text component="div" size="sm" c="var(--ink-3)">

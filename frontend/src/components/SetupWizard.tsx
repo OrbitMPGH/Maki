@@ -55,7 +55,7 @@ import {
 } from '../api/hooks'
 import { languageName } from '../api/titles'
 import { formatBytes } from '../format'
-import { DUR, EASE_CSS, NO_TRANSITION, pacedMs } from '../lib/motion'
+import { DUR, EASE_MOVE_CSS, NO_TRANSITION, pacedMs } from '../lib/motion'
 import { useReduceMotion } from '../lib/a11yPrefs'
 import { useLanguageChoice } from '../i18n-context'
 import { AppearancePicker } from './AppearancePicker'
@@ -203,7 +203,7 @@ function LibraryStep() {
                 <div className="setup-folder-text">
                   <Text className="setup-folder-path">{f.path}</Text>
                   {f.accessible && free && (
-                    <Text className="setup-folder-meta tnum">
+                    <Text className="setup-folder-meta">
                       <Trans>{free} free</Trans>
                     </Text>
                   )}
@@ -938,7 +938,7 @@ function SetupGuide() {
       transitionProps={
         reducedMotion
           ? NO_TRANSITION
-          : { transition: 'fade', duration: pacedMs(DUR.medium), timingFunction: EASE_CSS }
+          : { transition: 'fade', duration: pacedMs(DUR.medium), timingFunction: EASE_MOVE_CSS }
       }
       classNames={{ content: 'setup-modal', body: 'setup-modal-body' }}
       attributes={{ content: { 'aria-label': t`Setup guide` } }}

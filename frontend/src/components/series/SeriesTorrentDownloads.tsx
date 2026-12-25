@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Trans } from '@lingui/react/macro'
 import type { QueueItemDto } from '../../api/types'
 import { queueCoversText, queueErrorMessage } from '../../api/queue'
 import { useLabel } from '../../i18n-context'
@@ -10,6 +10,7 @@ import { ImportReviewModal } from '../ImportReviewModal'
 import { Callout, type CalloutTone } from '../ui/Callout'
 import { StatusDot } from '../ui/StatusDot'
 import { isQueueActive, needsImportReview, queueStatusVisual, statusToken } from '../ui/status'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /**
  * The series' torrent grabs, which have no chapter row to show their state on. One slim banner
@@ -22,7 +23,6 @@ export function SeriesTorrentDownloads({
   items: QueueItemDto[]
   canReview: boolean
 }) {
-  const { t } = useLingui()
   const renderLabel = useLabel()
   const [reviewing, setReviewing] = useState<number | null>(null)
 
@@ -64,14 +64,14 @@ export function SeriesTorrentDownloads({
                       {renderLabel(visual.label)}
                     </StatusDot>
                     {covers && (
-                      <Text size="xs" c="var(--ink-3)" className="tnum">
+                      <Text size="xs" c="var(--ink-3)">
                         {covers}
                       </Text>
                     )}
                     {/* Bar and figure wrap together, so a narrow card moves both under the status. */}
                     {showProgress && (
                       <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 140, maxWidth: 290 }}>
-                        <Progress value={percent} animated style={{ flex: 1 }} aria-label={t`Download progress`} />
+                        <ProgressBar kind="working" value={percent} style={{ flex: 1 }} />
                         <Text size="xs" c="var(--ink-3)" className="tnum">
                           {percent}%
                         </Text>

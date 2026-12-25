@@ -24,7 +24,7 @@ export const ScoresBeforeBareMarks: Story = {
   play: async ({ canvasElement }) => {
     const chips = [...canvasElement.querySelectorAll('.site-chip')]
     // Every chip with a number comes before the one without, whether or not it links anywhere.
-    const scored = chips.map((chip) => chip.querySelector('.tnum') !== null)
+    const scored = chips.map((chip) => /\d/.test(chip.textContent ?? ''))
     await expect(scored).toEqual([true, true, true, false])
   },
 }

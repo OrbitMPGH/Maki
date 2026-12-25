@@ -83,7 +83,7 @@ export default function PageConversionWizardPage() {
   const draft: PageConversionSettings | null = status && rulesReady ? { ...status.settings, ...edits } : null
 
   return (
-    <SurfaceFrame pageStyle="operational">
+    <SurfaceFrame width="narrow" pageStyle="operational">
       <PageHeader
         compact
         className="page-conversion-header"
@@ -236,7 +236,7 @@ function Plan({
               <PanelTitle order={2}>
                 <Trans>Convert pages</Trans>
               </PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Text size="sm" c="var(--ink-3)" className="panel-title-note">
                 {format ? (
                   <Trans>
                     Rules are checked from the top, and the first one a file matches decides what happens to it. A

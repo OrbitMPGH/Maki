@@ -10,7 +10,7 @@ import '@mantine/core/styles.css'
 // the theme's font stack named a face without anything ever loading it. Onest carries Cyrillic, so
 // the Russian locale sets in the same face as the rest.
 import '@fontsource-variable/onest'
-import '@fontsource-variable/bricolage-grotesque'
+import './fonts/bricolage-grotesque.css'
 import './theme.css'
 // Before App: decides whether the window or the shell's <main> scrolls.
 import './lib/pageScroll'
