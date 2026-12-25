@@ -19,7 +19,7 @@
 //                { tap: [x, y] }      fractions of the viewport
 //                { type: 'text', into: '.css' }, { upload: '/abs/file', into: 'input[type=file]' }
 //                { key }, { hover: '.css' }, { waitFor: '.css' }, { wait: ms }, { scroll: y }
-//                { hub: [{ target, arguments }] } SignalR events, { eval: fn }
+//                { hub: [{ target, arguments }] } SignalR events, { eval: fn, arg }
 //              Each step takes settle: ms for the pause after it.
 //   rewrites   made-up answers, see fakes.mjs and the README
 //   signedOut  true opens the page with no key or cookie
@@ -266,7 +266,11 @@ const MADOKAMI_SOURCES = {
   note: 'Faked: Madokami linked with 14 volumes, Atsumaru found later',
 }
 const PANEL_TO_TOP = (title) => ({
-  eval: `(() => { const h = [...document.querySelectorAll('h2, h3')].find((e) => e.textContent.trim().startsWith(${JSON.stringify(title)})); if (h) window.scrollTo(0, h.getBoundingClientRect().top + scrollY - 110) })()`,
+  eval: (title) => {
+    const h = [...document.querySelectorAll('h2, h3')].find((e) => e.textContent.trim().startsWith(title))
+    if (h) window.scrollTo(0, h.getBoundingClientRect().top + scrollY - 110)
+  },
+  arg: title,
 })
 const TRACKER_CARD = {
   path: '/settings?s=scrobbling',

@@ -316,7 +316,7 @@ async function runStep(page, step) {
   else if (step.waitFor) await page.waitForSelector(step.waitFor, { visible: true, timeout: step.timeout ?? 15000 })
   else if (step.wait) await sleep(step.wait)
   else if (step.scroll) await page.evaluate((y) => window.scrollTo(0, y), step.scroll)
-  else if (step.eval) await page.evaluate(step.eval)
+  else if (step.eval) await page.evaluate(step.eval, step.arg)
   await settle(page, step.settle ?? 500)
 }
 

@@ -82,7 +82,7 @@ function scrubPairs() {
   }
   // Old health events and logs keep the folder the config had when they were written, so a config
   // that has moved since still names the earlier place.
-  const name = basename(configDir).replaceAll('.', '\\.')
+  const name = basename(configDir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const anywhere = `[A-Za-z]:(?:(?:\\\\\\\\|/)[^"\\\\/:*?<>|]+)*?(?:\\\\\\\\|/)${name}`
   out.push([new RegExp(`${anywhere}(?:\\\\\\\\|/)library`, 'g'), '/manga'], [new RegExp(anywhere, 'g'), '/config'])
   return out
