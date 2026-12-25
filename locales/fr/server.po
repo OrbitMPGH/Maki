@@ -1772,7 +1772,7 @@ msgstr "Seuls les éléments en échec peuvent être réessayés"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Seuls les téléchargements torrent sont importés comme fichiers"
+msgstr "Seules les versions complètes sont importées comme fichiers"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -6134,7 +6134,7 @@ msgstr "Lecteur : {updated} mis à jour{skipped, plural, =0 {} one {, # déjà �
 #: src/Maki.Api/Services/ScrobbleService.cs
 #, fuzzy
 msgid "scrobble.log.imported"
-msgstr "{count, plural, one {# chapitre marqué} many {# chapitres marqués} other {# chapitres marqués}} comme lu, jusqu'au chapitre {chapter}"
+msgstr "{count, plural, one {# chapitre marqué comme lu} many {# chapitres marqués comme lus} other {# chapitres marqués comme lus}}, jusqu'au chapitre {chapter}"
 
 #. {detail} is the tracker's own error text and is not translated.
 #. English: Could not import progress: {detail}
@@ -7021,7 +7021,7 @@ msgstr "Installer la table « Lus aussi »"
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
 msgid "health.job.pageShare"
-msgstr "Installer la table de partage des pages"
+msgstr "Installer la table de part de pages"
 
 #. English: Install the recommendation ranker
 #: src/Maki.Api/Services/JobLabels.cs
@@ -8014,50 +8014,50 @@ msgstr "La table publiée « Lus aussi » semble tronquée, elle est ignorée."
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.current"
-msgstr "La table locale de partage des pages est déjà à jour."
+msgstr "La table locale de part de pages est déjà à jour."
 
 #. English: The page-share penalty is turned off.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.disabled"
-msgstr "La pénalité de partage des pages est désactivée."
+msgstr "La pénalité de part de pages est désactivée."
 
 #. English: The published page-share table is an evaluation build.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.evaluationBuild"
-msgstr "La table publiée de partage des pages est une version d'évaluation."
+msgstr "La table publiée de part de pages est une version d'évaluation."
 
 #. {rows} is the raw install count.
 #. English: Installed {rows, plural, one {# page-share row} other {# page-share rows}}
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.installed"
-msgstr "Installé : {rows, plural, one {# ligne de partage des pages} many {# lignes de partage des pages} other {# lignes de partage des pages}}"
+msgstr "Installé : {rows, plural, one {# ligne de part de pages} many {# lignes de part de pages} other {# lignes de part de pages}}"
 
 #. English: The page-share table manifest is malformed.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestMalformed"
-msgstr "Le manifeste de la table de partage des pages est mal formé."
+msgstr "Le manifeste de la table de part de pages est mal formé."
 
 #. English: Could not read the page-share table manifest.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestUnavailable"
-msgstr "Impossible de lire le manifeste de la table de partage des pages."
+msgstr "Impossible de lire le manifeste de la table de part de pages."
 
 #. English: The published page-share table uses a newer schema than this build reads.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.schemaNewer"
-msgstr "La table publiée de partage des pages utilise un schéma plus récent que celui que cette version sait lire."
+msgstr "La table publiée de part de pages utilise un schéma plus récent que celui que cette version sait lire."
 
 #. English: The published page-share table looks truncated; ignoring it.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.truncated"
-msgstr "La table publiée de partage des pages semble tronquée, elle est ignorée."
+msgstr "La table publiée de part de pages semble tronquée, elle est ignorée."
 
 #. English: The local recommendation ranker is already current.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
@@ -8076,7 +8076,7 @@ msgstr "Le moteur de classement des recommandations est désactivé."
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
 #, fuzzy
 msgid "install.ranker.installed"
-msgstr "Moteur de classement des recommandations installé ({rows, plural, one {# ligne de partage de pages} many {# lignes de partage de pages} other {# lignes de partage de pages}})"
+msgstr "Moteur de classement des recommandations installé ({rows, plural, one {# ligne de part de pages} many {# lignes de part de pages} other {# lignes de part de pages}})"
 
 #. English: The recommendation ranker manifest is malformed.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs

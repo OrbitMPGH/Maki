@@ -1770,7 +1770,7 @@ msgstr "Yalnızca başarısız öğeler yeniden denenebilir"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Yalnızca torrent indirmeleri dosya olarak içe aktarılır"
+msgstr "Yalnızca tam sürümler dosya olarak içe aktarılır"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
