@@ -4,17 +4,17 @@ import { useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
 import { ActionIcon, Button, Collapse, Group, Skeleton, Stack, Text } from '@mantine/core'
 import {
-  IconAdjustmentsHorizontal, IconArrowBackUp, IconBook, IconBookmark, IconChevronRight, IconClockPause, IconCompass,
-  IconEyeCheck, IconEyeOff, IconInfoCircle, IconRestore, IconStarFilled, IconThumbDown, IconThumbUp,
+  IconAdjustmentsHorizontal, IconArrowBackUp, IconChevronRight, IconClockPause, IconCompass,
+  IconEyeCheck, IconEyeOff, IconInfoCircle, IconRestore, IconThumbDown, IconThumbUp,
 } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import type { AvoidanceLabel, FeedbackActivity, FeedbackLabData } from '../../api/recommendationFeedback'
+import type { AvoidanceLabel, FeedbackActivity } from '../../api/recommendationFeedback'
 import { useFeedbackLab, useUndoFeedback } from '../../api/recommendationFeedback'
 import { DiscoverTasteStrip } from '../../components/discover/DiscoverTasteStrip'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { FigureStrip } from '../../components/ui/FigureStrip'
 import { SeriesThumb } from '../stats/SeriesLink'
-import { formatDate, formatDecimal, formatRecentDate, formatTime } from '../../format'
+import { formatDate, formatRecentDate, formatTime } from '../../format'
 import { useManageSignals } from './useManageSignals'
 import { TasteSignalsTop } from './taste/TasteSignalsTop'
 import { AnimeSignalsSection } from './AnimeSignalsSection'
@@ -30,13 +30,6 @@ import { Tooltip } from '../../components/ui/Tooltip'
 
 /** Actions the undo endpoint can reverse: it replays the event's stored previous state. */
 const UNDOABLE = ['hide', 'dismiss', 'mark-exposed', 'clear-suppression', 'clear-exposure']
-
-/**
- * Mirrors `RecommendationFeedbackPolicy.AvoidRatingCeiling`: a rating at or below this pushes down
- * titles close to it, the same as a thumbs down. 5 stays neutral. Keep the "How signals work" copy
- * above and {@link useShelfPillInfo} reading the same number.
- */
-const AVOID_RATING_CEILING = 4
 
 /**
  * What the reader's own actions did to their recommendations, on the Taste tab.
@@ -72,42 +65,6 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
     }
     return groups
   }, [lab, feedRows])
-  // A reader who has never thumbed anything still has a shelf: pad the card with those signals
-  // so it isn't empty, ranked rated > read > added and never duplicating a real feedback event.
-  const padded = useMemo(() => {
-    const need = feedRows - recent.length
-    if (need <= 0) return []
-    const seen = new Set(recent.map((group) => group[0].mangaBakaId))
-    const sources = lab?.sources ?? []
-    const chosen: (typeof sources[number] & { kind: 'rated' | 'read' | 'added' })[] = []
-
-    const rated = sources
-      .filter((s) => !s.excluded && s.rating != null && !seen.has(s.mangaBakaId))
-      .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    for (const s of rated) {
-      if (chosen.length >= need) break
-      chosen.push({ ...s, kind: 'rated' })
-      seen.add(s.mangaBakaId)
-    }
-
-    const read = sources.filter((s) => !s.excluded && s.isRead && !seen.has(s.mangaBakaId))
-    for (const s of read) {
-      if (chosen.length >= need) break
-      chosen.push({ ...s, kind: 'read' })
-      seen.add(s.mangaBakaId)
-    }
-
-    const added = sources
-      .filter((s) => !s.excluded && s.addedAtUtc != null && !seen.has(s.mangaBakaId))
-      .sort((a, b) => new Date(b.addedAtUtc ?? 0).getTime() - new Date(a.addedAtUtc ?? 0).getTime())
-    for (const s of added) {
-      if (chosen.length >= need) break
-      chosen.push({ ...s, kind: 'added' })
-      seen.add(s.mangaBakaId)
-    }
-
-    return chosen
-  }, [lab, recent, feedRows])
   // Only the newest event for a title can be undone; the endpoint rejects a stale revision anyway,
   // so showing the button on an older row would only ever produce an error.
   const newestPerTitle = useMemo(() => {
@@ -122,7 +79,6 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
   }, [lab])
 
   const statusOf = useEventStatus()
-  const shelfInfo = useShelfInfo()
 
   if (lab && !lab.capabilities.labUi) return null
 
@@ -183,7 +139,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
         }
       />
       <Stack gap="md">
-        {full && <DiscoverTasteStrip />}
+        {full && <DiscoverTasteStrip view="read" />}
 
         <Collapse expanded={howItWorks}>
           <Panel p="md">
@@ -301,7 +257,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
 
             {!full && <TasteSignalsTop lab={lab} />}
 
-            <Panel className="signals-feed" data-columns={!full || undefined}>
+            <Panel className="signals-feed" data-columns={(!full && recent.length > 1) || undefined}>
               <Group justify="space-between" align="center" wrap="nowrap" className="signals-feed-head">
                 <PanelTitle>
                   <Trans>Recent feedback</Trans>
@@ -313,10 +269,10 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                   rightSection={<IconChevronRight size={16} />}
                   onClick={() => setManage('titles')}
                 >
-                  <Trans>Show more</Trans>
+                  <Trans>Show all</Trans>
                 </Button>
               </Group>
-              {recent.length === 0 && padded.length === 0 && (
+              {recent.length === 0 && (
                 <EmptyState
                   compact
                   mood="asleep"
@@ -361,30 +317,6 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                     </div>
                   </div>
                 ))}
-                {padded.length > 0 && (
-                  <div className="signals-feed-group">
-                    <Text className="signals-feed-day">
-                      <Trans>From your shelf</Trans>
-                    </Text>
-                    {padded.map((item) => {
-                      const info = shelfInfo(item)
-                      return (
-                        <div key={item.mangaBakaId} className="signals-feed-row">
-                          <SeriesThumb url={item.coverUrl} alt="" large />
-                          <div className="signals-feed-main">
-                            <Text className="signals-feed-title" truncate>
-                              {item.title ?? untitled(item.mangaBakaId)}
-                            </Text>
-                            <div className="signals-feed-line">
-                              <SignalStatus {...info.status} />
-                              <span className="signals-feed-phrase">{info.phrase}</span>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
               </div>
             </Panel>
 
@@ -529,29 +461,6 @@ function useEventStatus() {
       case 'clear-sentiment': return { icon: IconRestore, label: t`Rating cleared`, color: quiet }
       case 'undo': return { icon: IconArrowBackUp, label: t`Undone`, color: quiet }
       default: return { icon: IconInfoCircle, label: item.action.replaceAll('-', ' '), color: quiet }
-    }
-  }
-}
-
-type ShelfPadItem = FeedbackLabData['sources'][number] & { kind: 'rated' | 'read' | 'added' }
-
-/** Status and phrase for a shelf-derived row padding the recent-feedback card. */
-function useShelfInfo() {
-  const { t } = useLingui()
-  return (item: ShelfPadItem): { status: SignalStatusInfo; phrase: string } => {
-    if (item.kind === 'rated' && item.rating != null) {
-      const score = formatDecimal(item.rating)
-      const status = { icon: IconStarFilled, label: t`Rated ${score}`, color: 'var(--ink-2)', iconColor: 'var(--rating)' }
-      if (item.rating > 5) return { status, phrase: t`counts toward your taste` }
-      if (item.rating <= AVOID_RATING_CEILING) return { status, phrase: t`pushes down titles close to it` }
-      return { status, phrase: t`neutral, seeds at shelf weight` }
-    }
-    if (item.kind === 'read') {
-      return { status: { icon: IconBook, label: t`Read`, color: 'var(--brand-fg)' }, phrase: t`weighted by how far you got` }
-    }
-    return {
-      status: { icon: IconBookmark, label: t`Added by you`, color: 'var(--brand-fg)' },
-      phrase: t`counts a little more than the rest`,
     }
   }
 }

@@ -34,17 +34,10 @@ import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { MidwayList } from '../MidwayList'
 import { RankList } from '../RankList'
-import { delta, type DateRange } from '../StatsRange'
+import { daysInRange, daysSoFar, delta, type DateRange } from '../StatsRange'
 import { deltaHasBase } from '../sampleSize'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
-
-/** Inclusive day count of a local-date range, for "12 of 30 days active". */
-function daysInRange({ from, to }: DateRange): number {
-  const f = new Date(`${from}T00:00:00`)
-  const d = new Date(`${to}T00:00:00`)
-  return Math.round((d.getTime() - f.getTime()) / 86_400_000) + 1
-}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -244,7 +237,7 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
       ? (delta(activity.totals[metric], prevActivity!.totals[metric]) ?? undefined)
       : undefined
 
-  const windowDays = daysInRange(range)
+  const windowDays = daysSoFar(range)
   const primeStartHour =
     insights && insights.rhythm.totalSeconds > 0 ? insights.rhythm.primeStartHour : null
 
@@ -288,7 +281,10 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
   ]
 
   const byBucket = new Map(activity.timeline.map((p) => [p.bucket, p]))
-  const timelineData = bucketsFor(range, activity.timeline[0]?.bucket).map((bucket) => {
+  const buckets = bucketsFor(range, activity.timeline[0]?.bucket)
+  // A month bucket is "2026-12", a day bucket "2026-12-25".
+  const timelineTitle = buckets[0]?.length === 7 ? t`Month by month` : t`Day by day`
+  const timelineData = buckets.map((bucket) => {
     const p = byBucket.get(bucket)
     return {
       bucket: formatStatsBucket(bucket),
@@ -348,9 +344,9 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
         <div className="stats-grid-main" data-empty={timelineEmpty || undefined}>
           <Panel p="md">
             <Group justify="space-between" align="flex-start" mb={timelineEmpty ? 4 : 'sm'}>
-              <PanelTitle icon={IconCalendarStats}>{t`Day by day`}</PanelTitle>
+              <PanelTitle icon={IconCalendarStats}>{timelineTitle}</PanelTitle>
               <SegmentedControl
-                aria-label={t`Day by day`}
+                aria-label={timelineTitle}
                 size="xs"
                 value={metric}
                 onChange={(v) => setMetric(v as 'chapters' | 'time')}

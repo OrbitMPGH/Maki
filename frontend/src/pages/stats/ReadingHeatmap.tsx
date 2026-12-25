@@ -13,12 +13,8 @@ import { isoDate } from './StatsRange'
 const WEEKS = 53
 const DAYS_IN_WEEK = 7
 
-import { HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
+import { EMPTY_RING, HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
 export { HEAT_SHADES, heatLevel }
-
-// Level 0 sits on the card's own ground in several backgrounds, so the fill alone is about 1.05:1.
-// The ring follows the ink colour, which every ground and the light themes redefine.
-const EMPTY_RING = 'inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent)'
 
 /**
  * A GitHub-style year of reading. Columns are weeks, rows are weekdays starting Monday, with the
@@ -177,12 +173,15 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                       />
                     )
                   }
+                  const minutes = Math.max(1, Math.round(cell.seconds / 60))
                   const tip = nothingRead
                     ? t`${cellDate}: nothing read`
-                    : plural(chapters, {
-                        one: `${cellDate}: # chapter`,
-                        other: `${cellDate}: # chapters`,
-                      })
+                    : chapters === 0
+                      ? plural(minutes, { one: `${cellDate}: # minute`, other: `${cellDate}: # minutes` })
+                      : plural(chapters, {
+                          one: `${cellDate}: # chapter`,
+                          other: `${cellDate}: # chapters`,
+                        })
                   return (
                     <span
                       key={cell.date}

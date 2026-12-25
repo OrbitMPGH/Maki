@@ -19,7 +19,7 @@ export function StatsSection({
   sectionKey: StatsSectionKey
   icon: Icon
   title: string
-  /** "All time", "Whole library". */
+  /** "All time", "Everyone". */
   scope?: string
   insight?: ReactNode
   /** True while keeping previous window's data on screen during a range switch. */

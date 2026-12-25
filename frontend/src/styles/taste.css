@@ -169,7 +169,8 @@ a:focus-visible > .taste-cover {
     grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 8px;
   }
-  .taste-portrait-collage > :nth-child(n) {
+  /* Doubled to weigh as much as the stagger rules above. */
+  .taste-portrait-collage > :nth-child(n):nth-child(n) {
     margin-top: 0;
   }
 }
@@ -231,7 +232,7 @@ a:focus-visible > .taste-cover {
   white-space: nowrap;
 }
 .taste-theme-row[aria-pressed='true'] .taste-theme-name {
-  color: var(--brand);
+  color: var(--brand-fg);
 }
 .taste-theme-meta {
   color: var(--ink-4);
@@ -412,6 +413,7 @@ a:focus-visible > .taste-cover {
   margin-top: 22px;
 }
 .taste-stops-bars {
+  position: relative;
   display: grid;
   flex: 1 0 150px;
   grid-template-columns: repeat(10, minmax(0, 1fr));
@@ -426,15 +428,21 @@ a:focus-visible > .taste-cover {
   border-radius: 4px 4px 0 0;
   background: color-mix(in srgb, var(--brand) 32%, var(--surface-2));
 }
-.taste-stops-bar[data-median] {
-  background: var(--brand);
-}
-/* The label sits on its own chip above the bars beside it, so a taller neighbour never cuts it. Near
-   either end of the axis it lines up with the chart edge instead of running past it. */
+/* The median is a line at its own value (`--at`, 0 to 1), not a mark on a bar: the bar it falls in
+   can be empty. Half a bar gap is added at each end, so 0.4 lands between the fourth and fifth. */
 .taste-stops-median {
   position: absolute;
   z-index: 1;
-  bottom: calc(100% + 6px);
+  inset-block: 0;
+  inset-inline-start: calc(var(--at) * (100% + 5px) - 3.5px);
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  pointer-events: none;
+}
+.taste-stops-median > span {
+  position: absolute;
+  top: 0;
   left: 50%;
   translate: -50% 0;
   padding: 1px 6px;
@@ -445,14 +453,14 @@ a:focus-visible > .taste-cover {
   font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
-.taste-stops-bar:nth-child(-n + 2) .taste-stops-median {
-  left: 0;
-  translate: 0 0;
+/* Near either end the label lines up with the line instead of running past the chart. */
+.taste-stops-median[data-edge='start'] > span {
+  inset-inline: 0 auto;
+  translate: none;
 }
-.taste-stops-bar:nth-last-child(-n + 2) .taste-stops-median {
-  right: 0;
-  left: auto;
-  translate: 0 0;
+.taste-stops-median[data-edge='end'] > span {
+  inset-inline: auto 0;
+  translate: none;
 }
 .taste-stops-axis {
   position: relative;
@@ -462,7 +470,7 @@ a:focus-visible > .taste-cover {
 .taste-stops-start {
   position: absolute;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   color: var(--ink-4);
   font-size: var(--type-badge);
 }
@@ -479,6 +487,9 @@ a:focus-visible > .taste-cover {
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   text-decoration: none;
+}
+[dir='rtl'] .taste-stops-pin {
+  translate: 50% 0;
 }
 .taste-stops-pin::before {
   content: '';

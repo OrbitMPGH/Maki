@@ -484,6 +484,8 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
+  /** When it was last read. Only the `abandoned` list carries it. */
+  lastReadAt?: string | null
 }
 
 /**
@@ -493,6 +495,11 @@ export interface BehaviourSeries {
 export interface ReadingBehaviour {
   seriesStarted: number
   seriesFinished: number
+  /** Unfinished and read in the last 30 days. */
+  seriesReading: number
+  /** Unfinished, not read for 30 days, and not marked as dropped: the length of `abandoned`. */
+  seriesQuiet: number
+  /** Finished against finished and stopped. Null under ten of those. */
   finishRate: number | null
   medianStopPoint: number | null
   medianSecondsPerChapter: number | null
@@ -505,6 +512,7 @@ export interface ReadingBehaviour {
   biggestDay: string | null
   savoured: BehaviourSeries[]
   devoured: BehaviourSeries[]
+  /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]

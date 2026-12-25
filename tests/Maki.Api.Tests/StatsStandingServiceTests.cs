@@ -322,7 +322,7 @@ public sealed class StatsStandingServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        Seed(hidden, downloaded: 10, read: 4, userId: target);
+        Seed(hidden, downloaded: 10, read: 4, userId: target, readSeconds: 900);
         Seed(granted, downloaded: 10, read: 4, userId: target);
 
         var settings = new NoSettings();

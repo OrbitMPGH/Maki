@@ -1,6 +1,8 @@
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Data.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -102,17 +104,135 @@ public class ReadingBehaviourServiceTests : IDisposable
     private Task<ReadingBehaviour> BehaviourAsync(int userId = 1) =>
         Service().GetAsync(new TestCurrentUser(userId), refresh: true);
 
-    [Fact]
-    public async Task Finish_rate_counts_series_read_to_the_end_of_what_is_held()
+    private void SetStatus(int seriesId, ReadingStatus status)
     {
-        Seed(SeedSeries("Finished"), downloaded: 5, read: 5);
-        Seed(SeedSeries("Dropped"), downloaded: 20, read: 4);
+        using var db = _db.NewContext();
+        // Reading a chapter already made the row.
+        var state = db.UserSeriesStates.IgnoreQueryFilters().SingleOrDefault(s => s.UserId == 1 && s.SeriesId == seriesId);
+        if (state is null)
+        {
+            state = new UserSeriesState { UserId = 1, SeriesId = seriesId };
+            db.UserSeriesStates.Add(state);
+        }
+
+        state.Status = status;
+        state.UpdatedAt = Now;
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Finish_rate_is_finished_against_finished_and_stopped()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Seed(SeedSeries($"Finished {i}"), downloaded: 5, read: 5);
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            Seed(SeedSeries($"Quiet {i}"), downloaded: 20, read: 4);
+        }
+
+        Seed(SeedSeries("Reading"), downloaded: 20, read: 4, at: DateTime.UtcNow.AddDays(-2));
+
+        var nine = await BehaviourAsync();
+        Assert.Equal(10, nine.SeriesStarted);
+        Assert.Equal(4, nine.SeriesFinished);
+        Assert.Null(nine.FinishRate); // nine finished or stopped is one too few
+
+        Seed(SeedSeries("Quiet 5"), downloaded: 20, read: 4);
+
+        Assert.Equal(0.4, (await BehaviourAsync()).FinishRate);
+    }
+
+    [Theory]
+    [InlineData(29, false)]
+    [InlineData(30, true)]
+    [InlineData(31, true)]
+    public async Task A_series_has_gone_quiet_after_thirty_days_without_reading(int daysAgo, bool quiet)
+    {
+        Seed(SeedSeries("Part read"), downloaded: 20, read: 5, at: DateTime.UtcNow.AddDays(-daysAgo));
 
         var behaviour = await BehaviourAsync();
 
-        Assert.Equal(2, behaviour.SeriesStarted);
-        Assert.Equal(1, behaviour.SeriesFinished);
-        Assert.Equal(0.5, behaviour.FinishRate);
+        Assert.Equal(quiet ? 1 : 0, behaviour.SeriesQuiet);
+        Assert.Equal(quiet ? 0 : 1, behaviour.SeriesReading);
+        Assert.Equal(quiet ? 1 : 0, behaviour.Abandoned.Count);
+        Assert.Equal(quiet ? 0.25 : null, behaviour.MedianStopPoint);
+        Assert.Equal(quiet ? 1 : 0, behaviour.StopPointHistogram.Sum());
+    }
+
+    [Fact]
+    public async Task A_half_read_chapter_keeps_a_series_from_going_quiet()
+    {
+        var seriesId = SeedSeries("Picked up again");
+        Seed(seriesId, downloaded: 20, read: 5);
+        using (var db = _db.NewContext())
+        {
+            var next = db.Chapters.Where(c => c.SeriesId == seriesId).OrderBy(c => c.Number).Skip(5).First();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = next.Id, PageIndex = 3, PageCount = 20,
+                StartedAt = DateTime.UtcNow.AddDays(-1), UpdatedAt = DateTime.UtcNow.AddDays(-1)
+            });
+            db.SaveChanges();
+        }
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Empty(behaviour.Abandoned);
+        Assert.Equal(1, behaviour.SeriesReading);
+    }
+
+    [Fact]
+    public async Task A_bulk_tick_does_not_make_a_quiet_series_current()
+    {
+        var seriesId = SeedSeries("Ticked later");
+        Seed(seriesId, downloaded: 20, read: 5);
+        using (var db = _db.NewContext())
+        {
+            var next = db.Chapters.Where(c => c.SeriesId == seriesId).OrderBy(c => c.Number).Skip(5).First();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = next.Id, Completed = true, BulkMarked = true,
+                StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, CompletedAt = DateTime.UtcNow
+            });
+            db.SaveChanges();
+        }
+
+        Assert.Equal(Now, Assert.Single((await BehaviourAsync()).Abandoned).LastReadAt);
+    }
+
+    [Fact]
+    public async Task Marking_a_series_dropped_takes_it_off_the_quiet_list_but_not_out_of_the_stops()
+    {
+        var dropped = SeedSeries("Dropped");
+        Seed(dropped, downloaded: 20, read: 5);
+        Seed(SeedSeries("Quiet"), downloaded: 20, read: 10);
+
+        // One service throughout: the cached answer must not outlive the change.
+        var service = Service();
+        Assert.Equal(2, (await service.GetAsync(new TestCurrentUser(1), refresh: false)).SeriesQuiet);
+
+        SetStatus(dropped, ReadingStatus.Dropped);
+        var behaviour = await service.GetAsync(new TestCurrentUser(1), refresh: false);
+
+        Assert.Equal("Quiet", Assert.Single(behaviour.Abandoned).Title);
+        Assert.Equal(1, behaviour.SeriesQuiet);
+        Assert.Equal(0, behaviour.SeriesReading);
+        Assert.Equal(2, behaviour.StopPointHistogram.Sum());
+        Assert.Equal(0.375, behaviour.MedianStopPoint);
+    }
+
+    [Fact]
+    public async Task Every_quiet_series_is_listed()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            Seed(SeedSeries($"Quiet {i}"), downloaded: 20, read: 4);
+        }
+
+        Assert.Equal(5, (await BehaviourAsync()).Abandoned.Count);
     }
 
     [Fact]
@@ -267,6 +387,47 @@ public class ReadingBehaviourServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_series_near_the_usual_pace_is_neither_slow_nor_fast()
+    {
+        Seed(SeedSeries("Usual"), downloaded: 12, read: 12, readSeconds: 300);
+        Seed(SeedSeries("A little slower"), downloaded: 4, read: 4, readSeconds: 330);
+        Seed(SeedSeries("A little faster"), downloaded: 4, read: 4, readSeconds: 270);
+        Seed(SeedSeries("Slow"), downloaded: 4, read: 4, readSeconds: 400);
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Equal("Slow", Assert.Single(behaviour.Savoured).Title);
+        Assert.Empty(behaviour.Devoured);
+    }
+
+    [Fact]
+    public async Task Pace_is_judged_against_the_median_of_the_series_own_format()
+    {
+        var strip = SeedSeries("Usual strip");
+        var quickStrip = SeedSeries("Quick strip");
+        using (var db = _db.NewContext())
+        {
+            foreach (var series in db.Series.Where(s => s.Id == strip || s.Id == quickStrip))
+            {
+                series.Type = SeriesTypes.Manhwa;
+            }
+
+            db.SaveChanges();
+        }
+
+        Seed(strip, downloaded: 12, read: 12, readSeconds: 600);
+        Seed(quickStrip, downloaded: 4, read: 4, readSeconds: 450);
+        Seed(SeedSeries("Usual manga"), downloaded: 12, read: 12, readSeconds: 300);
+
+        var behaviour = await BehaviourAsync();
+
+        // Slower than any manga here, and still quick for a strip.
+        Assert.Empty(behaviour.Savoured);
+        Assert.Equal("Quick strip", Assert.Single(behaviour.Devoured).Title);
+        Assert.All(behaviour.PaceByFormat!, f => Assert.Empty(f.Savoured));
+    }
+
+    [Fact]
     public async Task Fully_incognito_reading_is_invisible_here_too()
     {
         Seed(SeedSeries("Secret", IncognitoMode.Full), downloaded: 10, read: 10);
@@ -302,7 +463,7 @@ public class ReadingBehaviourServiceTests : IDisposable
         Assert.Empty(behaviour.Savoured);
     }
     [Fact]
-    public async Task Stop_point_histogram_keeps_every_unfinished_series()
+    public async Task Stop_point_histogram_keeps_every_stopped_series()
     {
         Seed(SeedSeries("Sampled"), downloaded: 40, read: 1);   // 2.5%: bucket 0
         Seed(SeedSeries("Quarter"), downloaded: 20, read: 5);   // 25%: bucket 2
@@ -319,12 +480,12 @@ public class ReadingBehaviourServiceTests : IDisposable
     public async Task Measure_carries_the_number_behind_the_value()
     {
         Seed(SeedSeries("Slow"), downloaded: 6, read: 6, readSeconds: 900);
-        Seed(SeedSeries("Dropped"), downloaded: 20, read: 5);
+        Seed(SeedSeries("Dropped"), downloaded: 20, read: 7);
 
         var behaviour = await BehaviourAsync();
 
         Assert.Equal(900, behaviour.Savoured[0].Measure);
-        Assert.Equal(0.25, behaviour.Abandoned.Single(a => a.Title == "Dropped").Measure, 5);
+        Assert.Equal(0.35, behaviour.Abandoned.Single(a => a.Title == "Dropped").Measure, 5);
     }
 
     [Fact]

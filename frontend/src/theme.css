@@ -15872,6 +15872,25 @@ button.import-plan-folder-head:hover {
   display: flex;
   justify-content: flex-end;
 }
+/* The anime list shares one set of columns between its rows, each as wide as its longest value, so
+   the title takes everything left over. */
+@media (min-width: 48em) {
+  .signals-list {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
+    column-gap: var(--mantine-spacing-md);
+  }
+  .signals-list > .signals-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+  }
+  .signals-list .signals-col {
+    width: auto;
+    max-width: 170px;
+  }
+}
 
 @media (max-width: 47.9375em) {
   .signals-row {

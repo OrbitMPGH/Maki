@@ -123,7 +123,7 @@ export default function StatsPage() {
   const renderLabel = useLabel()
   const currentYear = new Date().getFullYear()
 
-  const { me } = useAuth()
+  const { me, singleUser } = useAuth()
   const isAdmin = me?.isAdmin ?? false
   const usersQuery = useUsers(isAdmin)
   const users = usersQuery.data
@@ -203,10 +203,6 @@ export default function StatsPage() {
   const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
-  const scopes: Partial<Record<StatsSectionKey, string>> = {
-    habits: t`All time`,
-    library: t`Whole library`,
-  }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   return (
@@ -296,13 +292,14 @@ export default function StatsPage() {
       <div className="stats-layout">
         {STATS_SECTIONS.map((s, idx) => {
           const Section = SECTION_COMPONENTS[s.key]
+          const everyone = s.railChip && !singleUser ? renderLabel(s.railChip) : undefined
           return (
             <StatsSection
               key={s.key}
               sectionKey={s.key}
               icon={s.icon}
               title={renderLabel(s.label)}
-              scope={scopes[s.key]}
+              scope={s.key === 'habits' ? t`All time` : everyone}
               stale={rangeStale && windowedSections.has(s.key)}
             >
               {s.key === 'reading' ? (

@@ -296,6 +296,8 @@ export function insightsFor(from: string, to: string, kind: StatsKind): StatsIns
 const behaviour = (rich: boolean): ReadingBehaviour => ({
   seriesStarted: rich ? 24 : 1,
   seriesFinished: rich ? 9 : 0,
+  seriesReading: rich ? 12 : 1,
+  seriesQuiet: rich ? 3 : 0,
   finishRate: rich ? 0.375 : null,
   medianStopPoint: rich ? 0.34 : null,
   medianSecondsPerChapter: rich ? 420 : null,
@@ -320,9 +322,9 @@ const behaviour = (rich: boolean): ReadingBehaviour => ({
     : [],
   abandoned: rich
     ? [
-        { ...ref(7), value: '', measure: 0 },
-        { ...ref(11), value: '', measure: 0 },
-        { ...ref(12), value: '', measure: 0 },
+        { ...ref(7), value: '', measure: 0.31, lastReadAt: daysAgo(74) },
+        { ...ref(11), value: '', measure: 0.24, lastReadAt: daysAgo(41) },
+        { ...ref(12), value: '', measure: 0.12, lastReadAt: daysAgo(120) },
       ]
     : [],
   stopPointHistogram: rich ? [3, 4, 3, 2, 1, 1, 0, 1, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],

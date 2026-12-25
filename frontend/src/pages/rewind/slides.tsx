@@ -382,18 +382,15 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
       return label ? i18n._(label) : name
     }
     const topGenre = genreText(topGenreName)
-    const alsoRead = listOf([
-      ...stats.topGenres.slice(1, 6).map((g) => genreText(g.name)),
-      ...stats.topTags.slice(0, 4).map((tag) => tag.name),
-    ])
+    const alsoRead = listOf(stats.topGenres.slice(1, 6).map((g) => genreText(g.name)))
     slides.push({
       key: 'genres',
       spoken: sentences([
         now`${topGenre} was what you kept coming back to`,
-        (stats.topGenres.length > 1 || stats.topTags.length > 0) &&
+        stats.topGenres.length > 1 &&
           now({
             message: `Also ${alsoRead}`,
-            comment: 'Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list',
+            comment: 'Read out on a Rewind slide after the top genre: the other genres read most, as a list',
           }),
       ]),
       node: (
@@ -406,16 +403,13 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <Trans comment="Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts">was what you kept coming back to</Trans>
             </Text>
           </Reveal>
-          {(stats.topGenres.length > 1 || stats.topTags.length > 0) && (
+          {stats.topGenres.length > 1 && (
             <Reveal delay={0.7}>
               <TagChips className="rewind-chip-row">
                 {stats.topGenres.slice(1, 6).map((g) => (
                   <TagChip key={g.name} dot="var(--brand)">
                     <GenreLabel name={g.name} />
                   </TagChip>
-                ))}
-                {stats.topTags.slice(0, 4).map((tag) => (
-                  <TagChip key={tag.name}>{tag.name}</TagChip>
                 ))}
               </TagChips>
             </Reveal>

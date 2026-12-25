@@ -15,9 +15,6 @@
   contain-intrinsic-size: auto 146px;
   container-type: inline-size;
 }
-.shortlist-row[data-changed] {
-  border-color: color-mix(in srgb, var(--brand) 38%, var(--border));
-}
 .shortlist-cover {
   position: relative;
   display: block;
@@ -104,6 +101,11 @@ button.shortlist-title:hover {
 .shortlist-actions .preview-chapter-button .mantine-Button-label {
   white-space: normal;
   text-align: center;
+}
+/* The empty line for a failed preview still takes its 4px gap, which lifted this button 2px above
+   the one beside it. */
+.shortlist-actions .preview-chapter-button + :empty {
+  margin-top: -4px;
 }
 /* A wide row has room for the actions on one line. 75rem leaves the text column its 62ch note plus
    the cover even with a long translated label; narrower rows fall back to the stack above. */

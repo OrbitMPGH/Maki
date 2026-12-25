@@ -438,7 +438,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
           <AnimeSignalsStatusLine data={data} />
         </Text>
         <Button
-          size="xs" variant="light" loading={sync.isPending} disabled={data.syncing}
+          size="xs" variant="default" loading={sync.isPending} disabled={data.syncing}
           onClick={() => void runSync()}
         >
           <Trans>Sync now</Trans>
@@ -474,11 +474,11 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
       )}
 
       <div style={{ overflowX: 'hidden' }}>
-        <Stack gap={0}>
+        <div className="signals-list">
           {filtered.map((entry) => (
             <AnimeSignalRow key={entry.key} entry={entry} />
           ))}
-        </Stack>
+        </div>
       </div>
 
       <ModalFooter status={shown > 0 && <Trans>Showing {shown} of {total}</Trans>}>
@@ -490,7 +490,7 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
 
 type ClearAction = 'clear-suppression' | 'clear-exposure' | 'clear-sentiment'
 
-/** One row of filter chips with their counts. */
+/** One row of filter chips with their counts. A filter with nothing in it stays away until it is the one on. */
 function SegmentFilters({ value, onChange, items, pending }: {
   value: string
   onChange: (value: string) => void
@@ -498,9 +498,10 @@ function SegmentFilters({ value, onChange, items, pending }: {
   /** Counts stay blank until the list has loaded. */
   pending?: boolean
 }) {
+  const shown = items.filter((item) => pending || item.count > 0 || item.value === 'all' || item.value === value)
   return (
     <TagChips>
-      {items.map((item) => (
+      {shown.map((item) => (
         <TagChip
           key={item.value}
           active={value === item.value}

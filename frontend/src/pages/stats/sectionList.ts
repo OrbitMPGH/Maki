@@ -30,7 +30,7 @@ export const STATS_SECTIONS: StatsSectionDef[] = [
     key: 'library',
     label: msg`Library`,
     icon: IconBooks,
-    railChip: msg({ message: `everyone`, comment: `Beside the Library link: that section covers the whole instance, not one reader.` }),
+    railChip: msg({ message: `Everyone`, comment: `Beside the Library link and heading: that section covers the whole instance, not one reader.` }),
   },
   { key: 'progress', label: msg`Progress`, icon: IconTrophy },
 ]

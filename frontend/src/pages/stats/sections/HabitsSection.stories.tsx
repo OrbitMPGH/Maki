@@ -24,7 +24,8 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Finish rate')).toBeVisible()
+    await expect(await canvas.findByText('Where your 24 series stand')).toBeVisible()
+    await expect(canvas.getAllByRole('button', { name: 'Mark as dropped' })).toHaveLength(3)
     await expect(await canvas.findByText('Where you stop')).toBeVisible()
     await expect(await canvas.findByText('Slowest pace')).toBeVisible()
     await expect(await canvas.findByText('Backlog')).toBeVisible()
@@ -32,11 +33,13 @@ export const Default: Story = {
   },
 }
 
-/** No unfinished series, no lists and no backlog: just the empty finish-rate ring. */
+/** One series, being read: only the bar, with nothing gone quiet under it. */
 export const NewReader: Story = {
   parameters: { msw: [activityHandler('sparse'), standingHandler('sparse')] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing unfinished to chart.')).toBeVisible()
+    await expect(await canvas.findByText('Where your 1 series stands')).toBeVisible()
+    await expect(canvas.queryByText('Gone quiet')).toBeNull()
+    await expect(canvas.queryByText('Where you stop')).toBeNull()
     await expect(canvas.queryByText('Backlog')).toBeNull()
   },
 }

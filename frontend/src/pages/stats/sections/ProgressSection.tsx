@@ -20,6 +20,8 @@ import { useAchievements, useProgressSummary, useLeaderboard } from '../../../ap
 import { useAuth } from '../../../auth/AuthProvider'
 import type { ReadingGoal } from '../../../api/hooks'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatNumber } from '../../../format'
@@ -72,8 +74,13 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   // Only meaningful for your own view: the endpoint answers about who opted in, not about whoever
   // an admin is currently looking at.
   const { singleUser } = useAuth()
-  const showLeaderboard = !userId && !singleUser
-  const { data: leaderboard } = useLeaderboard(showLeaderboard)
+  const mayCompare = !userId && !singleUser
+  const leaderboardQuery = useLeaderboard(mayCompare)
+  const leaderboard = leaderboardQuery.data ?? []
+  const leaderboardPhase = listState(leaderboardQuery)
+  const leaderboardFailed = leaderboardPhase === 'error' || leaderboardPhase === 'offline'
+  // It takes two: until a second reader opts in there is nobody to compare with.
+  const showLeaderboard = mayCompare && (leaderboardFailed || leaderboard.length >= 2)
   const topCols = { base: 1, md: showLeaderboard ? 3 : 2 }
 
   const insight = useMemo(() => {
@@ -116,7 +123,8 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summary, achievements, i18n.locale])
 
-  if (isLoading && !summary) {
+  // The row waits for the leaderboard too, so its columns never change under the reader.
+  if ((isLoading && !summary) || (mayCompare && leaderboardPhase === 'pending')) {
     return (
       <>
         <StatsInsight>
@@ -261,7 +269,9 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
             <PanelTitle icon={IconRanking}>
               <Trans>Leaderboard</Trans>
             </PanelTitle>
-            {leaderboard && leaderboard.length >= 2 ? (
+            {leaderboardFailed ? (
+              <StatsFailed inCard title={t`Couldn't load the leaderboard`} query={leaderboardQuery} />
+            ) : (
               <Table.ScrollContainer minWidth={320}>
                 <Table className="panel-table ops-table" highlightOnHover>
                 <Table.Thead>
@@ -302,8 +312,6 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
                 </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
-            ) : (
-              <EmptyState compact mood="asleep" title={t`No one else on this instance has opted in yet.`} />
             )}
           </Panel>
         )}
