@@ -20,6 +20,9 @@ public interface IGpuRuntime
 
     bool RequestInstall(UpscaleOptions options, IReadOnlyList<IntelGpu> gpus);
 
+    /// <summary>An install or update ended without an error.</summary>
+    event Action? Installed;
+
     /// <inheritdoc cref="GpuRuntime.Snapshot"/>
     GpuRuntimeSnapshot Snapshot(bool needed = true);
 
@@ -146,6 +149,12 @@ public sealed partial class UpscaleGpu : IDisposable
     private DateTimeOffset? _candidateCheckedAt;
     private bool _disposed;
 
+    /// <summary>
+    /// The settings and models of the last save that wanted a GPU. What a save cannot test yet (the device list,
+    /// the runtime or a model file is still on its way) is tested once that arrives.
+    /// </summary>
+    private (UpscaleOptions Options, IReadOnlyList<UpscaleModelInfo> Models)? _saved;
+
     public UpscaleGpu(
         GpuRuntime runtime, UpscaleEngineState state, IUpscaleProbe probe, OpenVinoRuntime openVino, UpscaleModelStore store,
         ILogger<UpscaleGpu> logger)
@@ -171,6 +180,7 @@ public sealed partial class UpscaleGpu : IDisposable
         _engineVariable = UpscaleEngines.ParseVariable(engineVariable);
         _launch = launch;
         _logger = logger;
+        _runtime.Installed += RuntimeInstalled;
     }
 
     /// <summary>How long the sysfs list and the resolved runtime are reused before they are read again.</summary>
@@ -737,12 +747,18 @@ public sealed partial class UpscaleGpu : IDisposable
         return removed;
     }
 
-    /// <summary>Settings were saved: installs the runtime when needed and queues GPU probes for enabled ready models.</summary>
+    /// <summary>Settings were saved: installs the runtime when needed and queues GPU probes for the enabled models.</summary>
     /// <remarks>Stops every shape check ahead: the next page on the GPU starts the ones its device and model still need.</remarks>
     public void SettingsSaved(UpscaleOptions after, IEnumerable<UpscaleModelInfo>? models = null)
     {
         StopPrewarm();
-        if (!after.Enabled || after.Device == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
+        var off = !after.Enabled || after.Device == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable);
+        lock (_gate)
+        {
+            _saved = off ? null : (after, [.. models ?? []]);
+        }
+
+        if (off)
         {
             return;
         }
@@ -754,16 +770,34 @@ public sealed partial class UpscaleGpu : IDisposable
         }
 
         _runtime.RequestInstall(after, gpus);
-        if (models is null || Resolved() is null)
+        TestSaved();
+    }
+
+    /// <summary>Queues the GPU probes the saved settings still need, as far as the runtime, device list and model files are there.</summary>
+    internal void TestSaved()
+    {
+        (UpscaleOptions Options, IReadOnlyList<UpscaleModelInfo> Models)? saved;
+        lock (_gate)
+        {
+            saved = _disposed ? null : _saved;
+        }
+
+        if (saved is not var (options, models) || Resolved() is null)
         {
             return;
         }
 
-        var page = new GpuPage(after, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        var page = new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
         foreach (var variant in models.SelectMany(m => m.Variants()))
         {
-            Choose(variant, after.Threads, page, schedule: true);
+            Choose(variant, options.Threads, page, schedule: true);
         }
+    }
+
+    private void RuntimeInstalled()
+    {
+        Forget();
+        TestSaved();
     }
 
     /// <summary>Stops every shape check ahead; the next page on the GPU starts them again.</summary>
@@ -864,6 +898,7 @@ public sealed partial class UpscaleGpu : IDisposable
             loop = _loop;
         }
 
+        _runtime.Installed -= RuntimeInstalled;
         _stopping.Cancel();
         StopPrewarm();
         foreach (var worker in workers)
@@ -1075,6 +1110,10 @@ public sealed partial class UpscaleGpu : IDisposable
             _logger.LogInformation("Listed the Intel GPUs for upscaling: {Outcome}", entry.Ok
                 ? string.Join(", ", entry.Devices.Select(d => $"{d.Id} {d.Name} ({d.Type}, {d.Pci ?? "no PCI address"})"))
                 : $"{entry.Reason} ({entry.Detail}); listed again after {entry.RetryAfter:u}");
+            if (entry.Ok)
+            {
+                TestSaved();
+            }
         });
 
     /// <summary>A failed or timed-out listing backs off and is tried again, as a timed-out CPU probe is.</summary>

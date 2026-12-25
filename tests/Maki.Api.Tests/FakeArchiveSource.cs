@@ -48,7 +48,8 @@ internal sealed class FakeArchiveSource : ISource, IArchiveReleaseSource, ILogin
     public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<SourceChapter>>([.. Chapters]);
 
-    public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw new NotSupportedException();
+    public Func<IReadOnlyList<SourceSeriesResult>> OnSearch { get; set; } = () => throw new NotSupportedException();
+    public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => Task.FromResult(OnSearch());
     public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => throw new NotSupportedException();
 }

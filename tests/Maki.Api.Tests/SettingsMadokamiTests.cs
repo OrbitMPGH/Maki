@@ -40,6 +40,34 @@ public sealed class SettingsMadokamiTests : IDisposable
         Assert.Equal("reader", await settings.GetAsync(SettingKeys.MadokamiUsername));
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("reader", 2)]
+    public async Task The_first_login_forgets_the_searches_made_without_one(string? saved, int kept)
+    {
+        var settings = new SettingsService(_db.ScopeFactory());
+        if (saved is not null)
+        {
+            await settings.SetAsync(SettingKeys.MadokamiUsername, saved);
+            await settings.SetAsync(SettingKeys.MadokamiPassword, "old");
+        }
+
+        var seriesId = _db.SeedSeries("Kaguya");
+        using (var db = _db.NewContext())
+        {
+            db.SourceSearchStates.AddRange(
+                new Maki.Core.Entities.SourceSearchState { SeriesId = seriesId, SourceName = "madokami" },
+                new Maki.Core.Entities.SourceSearchState { SeriesId = seriesId, SourceName = "toonily" });
+            db.SaveChanges();
+        }
+
+        await Controller(settings).SetMadokami(new("reader", "secret"), CancellationToken.None);
+
+        using var check = _db.NewContext();
+        Assert.Equal(kept, check.SourceSearchStates.Count());
+        Assert.Single(check.SourceSearchStates, s => s.SourceName == "toonily");
+    }
+
     [Fact]
     public async Task Changing_a_saved_login_keeps_a_source_switched_off_by_hand()
     {

@@ -453,9 +453,12 @@ public sealed class UpscaleEngines
     /// <summary>Frees OpenVINO's core once no model holds it.</summary>
     internal void ReleaseCoreIfUnused() => _runtime.ReleaseCoreIfUnused();
 
-    /// <summary>The upscaling settings were saved: Intel's GPU runtime is installed when a GPU would now be used, and ready enabled models queue GPU probes.</summary>
+    /// <summary>The upscaling settings were saved: Intel's GPU runtime is installed when a GPU would now be used, and enabled models queue GPU probes, now or once their file is in.</summary>
     public void SettingsSaved(UpscaleOptions after, IEnumerable<UpscaleModelInfo>? models = null) =>
         _gpu?.SettingsSaved(after, models);
+
+    /// <summary>A model file arrived: the GPU is tested with it when the last save asked for it.</summary>
+    public void ModelReady() => _gpu?.TestSaved();
 
     /// <summary>The GPU workers and their own memory, for <c>GET system/memory</c>.</summary>
     internal IReadOnlyList<object> GpuWorkers() => _gpu?.Diagnostics() ?? [];

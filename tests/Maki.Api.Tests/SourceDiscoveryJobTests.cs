@@ -81,6 +81,22 @@ public class SourceDiscoveryJobTests : IDisposable
         return db.SourceMappings.Where(m => m.SeriesId == seriesId).OrderBy(m => m.Priority).ToList();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_source_switched_on_without_its_login_is_not_recorded_as_searched(bool loggedIn)
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo", monitor: NewChapterMonitorMode.None,
+            mappings: new SourceMapping { SourceName = "old", SourceSeriesId = "o", Priority = 1 });
+        var archives = new FakeArchiveSource { Capabilities = SourceCapabilities.NeedsLogin, LoggedIn = loggedIn, OnSearch = () => [] };
+        var old = new FakeSource { Name = "old", OnListChapters = id => OneChapter("old", id) };
+
+        await Job(sources: [archives, old]).RunAsync(default);
+
+        using var db = _db.NewContext();
+        Assert.Equal(loggedIn ? 1 : 0, db.SourceSearchStates.Count(s => s.SeriesId == seriesId && s.SourceName == archives.Name));
+    }
+
     [Fact]
     public async Task A_new_source_is_found_linked_after_the_existing_ones_and_listed()
     {

@@ -392,6 +392,7 @@ public sealed class TrackerProgressImportTests : IDisposable
         using var db = _db.NewContext();
         var state = db.SeriesScrobbleStates.IgnoreQueryFilters().Single(s => s.SeriesId == series);
         Assert.Equal(("100", 3, ""), (state.RemoteId, state.Chapter, state.Error ?? ""));
+        Assert.False(state.Pushed);
         Assert.Empty(db.TrackerPushes.IgnoreQueryFilters());
     }
 

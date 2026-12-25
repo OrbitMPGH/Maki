@@ -262,6 +262,21 @@ public sealed class RankerInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_that_no_longer_loads_is_downloaded_again()
+    {
+        Publish(WriteBundle("published.db"));
+        var (installer, cache) = Installer();
+        Assert.True((await installer.InstallAsync(ct: CancellationToken.None)).Installed);
+        await File.WriteAllTextAsync(cache.DatabasePath, "damaged");
+        Assert.Null(await cache.GetAsync());
+
+        var repaired = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(repaired.Installed, repaired.Reason);
+        Assert.NotNull(await cache.GetAsync());
+    }
+
+    [Fact]
     public async Task A_corrupted_download_or_an_unreadable_feature_schema_installs_nothing()
     {
         Publish(WriteBundle("published.db"), sha256: new string('0', 64));

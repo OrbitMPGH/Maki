@@ -623,6 +623,7 @@ public class ScrobbleController(
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.UserMismatch));
         }
 
+        var before = await tokens.GetAsync(session.UserId, service, ct);
         try
         {
             switch (service)
@@ -644,13 +645,20 @@ public class ScrobbleController(
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.ExchangeFailed));
         }
 
-        await RereadMangaListAsync(service, ct);
+        await AccountConnectedAsync(service, before?.Username, ct);
         return Redirect(ScrobbleOAuthCodes.ConnectedUrl(service));
     }
 
-    /// <summary>This may be another account than the one the stored manga list came from.</summary>
-    internal async Task RereadMangaListAsync(string service, CancellationToken ct)
+    /// <summary>This may be another account than the one what is stored came from.</summary>
+    /// <param name="previous">The account that was connected until now, if any.</param>
+    internal async Task AccountConnectedAsync(string service, string? previous, CancellationToken ct)
     {
+        if (previous is not null && (await tokens.GetAsync(UserId, service, ct))?.Username is { } name &&
+            !string.Equals(name, previous, StringComparison.OrdinalIgnoreCase))
+        {
+            await TrackerProgressImportService.ForgetPushesAsync(db, UserId, service, ct);
+        }
+
         if (await userSettings.GetAsync(SettingKeys.RecommendationsMangaListsSourceKey(service), ct) == "true")
         {
             await MangaListSignalService.ForgetAsync(db, UserId, service, optOut: false, ct);
@@ -667,6 +675,7 @@ public class ScrobbleController(
         }
 
         await tokens.DeleteAsync(UserId, service, ct);
+        await TrackerProgressImportService.ForgetPushesAsync(db, UserId, service, ct);
         await MangaListSignalService.ForgetAsync(db, UserId, service, optOut: true, ct);
         return Ok(new { message = localizer.Get("scrobble.action.disconnected") });
     }

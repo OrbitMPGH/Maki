@@ -32,6 +32,9 @@ public sealed class RankerCache(RankerOptions options, ILogger<RankerCache> logg
 
     public string DatabasePath => options.DatabasePath;
 
+    /// <summary>False also for a file whose last load failed, so the next install replaces it.</summary>
+    public bool HasArtifact => File.Exists(options.DatabasePath) && !_failed.LastLoadFailed(options.DatabasePath);
+
     public bool IsLoaded => _bundle is not null;
 
     /// <summary>Moves on every swap and invalidation, so pools built against another bundle are keyed apart.</summary>
