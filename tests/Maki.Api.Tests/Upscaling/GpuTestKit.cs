@@ -14,6 +14,15 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime
 
     public List<UpscaleOptions> InstallRequests { get; } = [];
 
+    public event Action? Installed;
+
+    /// <summary>The download is in: <paramref name="runtime"/> resolves from now on.</summary>
+    public void Install(GpuRuntimeResolved? runtime)
+    {
+        Current = runtime;
+        Installed?.Invoke();
+    }
+
     public List<string> Promoted { get; } = [];
 
     public List<string> Rejected { get; } = [];

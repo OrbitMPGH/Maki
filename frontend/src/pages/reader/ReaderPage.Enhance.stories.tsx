@@ -80,7 +80,8 @@ const serverMethod = (
   withManifest({
     ...chapters[1132],
     chapterId,
-    prefs: { ...chapters[1132].prefs, enhance: 'always', enhanceMethod: 'server:span-s', ...prefs },
+    // The small network: each story starts the browser upscaler afresh, and without a GPU its shaders compile on the CPU.
+    prefs: { ...chapters[1132].prefs, enhance: 'always', enhanceMethod: 'server:span-s', enhanceFallback: 'a4k-s', ...prefs },
     enhanceServer,
   })
 

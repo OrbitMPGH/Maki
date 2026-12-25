@@ -534,7 +534,7 @@ public class SeriesController(
                 record.SourceName,
                 present,
                 status,
-                ParsedLabel(parsed),
+                parsed.Label,
                 parsed.IsVolume,
                 mapped,
                 parsed.Number ?? (decimal?)parsed.Volume,
@@ -557,7 +557,7 @@ public class SeriesController(
                 null,
                 true,
                 parsed.IsRecognized ? "unlinked" : "unrecognized",
-                ParsedLabel(parsed),
+                parsed.Label,
                 parsed.IsVolume,
                 [],
                 parsed.Number ?? (decimal?)parsed.Volume,
@@ -709,23 +709,6 @@ public class SeriesController(
 
         await deletion.Bin.ForgetAsync(stuck);
         return (deleted, failed);
-    }
-
-    private static string? ParsedLabel(ParsedReleaseFile parsed)
-    {
-        if (parsed.IsChapter)
-        {
-            return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
-        }
-
-        if (parsed.IsVolume)
-        {
-            return parsed.VolumeEnd is { } end && end != parsed.Volume
-                ? $"Vol.{parsed.Volume}-{end}"
-                : $"Vol.{parsed.Volume}";
-        }
-
-        return null;
     }
 
     /// <summary>

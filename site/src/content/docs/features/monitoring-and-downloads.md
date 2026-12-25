@@ -96,15 +96,25 @@ sends one inbox warning per series. Nothing is downloaded or deleted because of 
 
 ![Chapter rows where one chapter carries a Delisted badge next to Not downloaded, between downloaded and read chapters](../../../assets/ui/chapters/delisted.webp)
 
-Chapters no source has can still come from your indexers: **Search torrents for chapters no source
+Chapters no source has can still come from your indexers: **Search releases for chapters no source
 has** is on by default once an indexer and a download client are set up. See
 [Torrents](/Maki/guides/sources/torrents/#getting-a-release).
 
-![Volume releases card with Search torrents for volume releases and Search torrents for chapters no source has switched on, and Minimum seeders, Auto-grab size limit, Approve automatically and Search limits rows](../../../assets/ui/settings/volume-releases.webp)
+![Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, and Minimum seeders, Auto-grab size limit, Approve automatically and Search limits rows](../../../assets/ui/settings/volume-releases.webp)
 
 A chapter whose file has gone from disk says **File missing**, with a count in the chapter heading,
 a filter and a **Relink files** button. Downloaded counts leave these chapters out. See
 [Health checks](/Maki/guides/running/health-checks/#missing-files-that-moved).
+
+## Stray chapter numbers
+
+A source sometimes lists a chapter with a number far past the end of a series, like a chapter 9000 in
+a series of 52. Maki leaves it out when the number jumps more than the **Stray chapter limit** past
+both the series' total and the chapter before it. Chapters that simply run on past an outdated total
+are kept. The limit is 20, under **Settings → Downloads → Download queue**, and 0 keeps every chapter.
+Strays already in the library go on the next refresh unless they are downloaded or read.
+
+![Download queue card opened on Stray chapter limit, set to 20](../../../assets/ui/settings/stray-chapters.webp)
 
 ## Multilingual libraries
 

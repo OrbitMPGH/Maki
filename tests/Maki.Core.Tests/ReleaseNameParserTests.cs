@@ -284,6 +284,25 @@ public class ReleaseNameParserTests
         Assert.Equal(group, ReleaseNameParser.ExtractTags(name)[^1]);
     }
 
+    [Theory]
+    [InlineData("Title c012.cbz", "Ch.12", "12", null)]
+    [InlineData("Title c001-005.cbz", "Ch.1-5", "1,3,5", null)]
+    [InlineData("Title c006-010 (v02).cbz", "Vol.2 Ch.6-10", "6,8,10", null)]
+    [InlineData("Title v02.cbz", "Vol.2", null, 2)]
+    [InlineData("Title v01-03.cbz", "Vol.1-3", null, 3)]
+    [InlineData("Title.cbz", null, null, null)]
+    public void A_name_says_which_chapters_it_covers(string name, string? label, string? numbers, int? volume)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(name);
+
+        Assert.Equal(label, parsed.Label);
+        Assert.Equal(numbers?.Split(',').Select(decimal.Parse) ?? [],
+            Enumerable.Range(1, 15).Select(n => (decimal)n).Where(n => parsed.Names(n, 2))
+                .Where(n => numbers?.Split(',').Contains($"{n}") == true));
+        Assert.False(parsed.Names(11, 4));
+        Assert.Equal(volume is not null, parsed.Names(11, volume));
+    }
+
     [Fact]
     public void A_lone_surrogate_does_not_throw()
     {

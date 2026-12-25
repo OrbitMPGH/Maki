@@ -444,7 +444,7 @@ public class TorrentImportService(
             files.Add(new ImportPlanFile(
                 source.Name,
                 source.Size,
-                ParsedLabel(parsed),
+                parsed.Label,
                 covered.Select(Label).ToList(),
                 covered.Where(c => c.ChapterFileId == null).Select(Label).ToList(),
                 replaces,
@@ -615,6 +615,12 @@ public class TorrentImportService(
 
         Directory.CreateDirectory(seriesDir);
 
+        // Which file each chapter reads from before anything is linked, so the files this import
+        // actually supersedes can be told apart from ones that were already spare.
+        var backedBefore = await db.Chapters
+            .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
+            .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
+            .ToListAsync(ct);
         var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
         var placed = new List<string>();
         var imported = new List<string>();
@@ -653,6 +659,11 @@ public class TorrentImportService(
                         freshCopies++;
                     }
                 }
+                catch (OperationCanceledException) when (direct is not null)
+                {
+                    await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    throw;
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     // Deliberately every exception: reading somebody else's archive is the part of
@@ -673,12 +684,6 @@ public class TorrentImportService(
             imported.Add(target);
         }
 
-        // Which file each chapter reads from before anything is linked, so the files this import
-        // actually supersedes can be told apart from ones that were already spare.
-        var backedBefore = await db.Chapters
-            .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
-            .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
-            .ToListAsync(ct);
         var upgrade = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson);
 
         // Honor the global "don't modify my files" setting for adopted torrent files. Chapters Maki
@@ -901,7 +906,7 @@ public class TorrentImportService(
                 .Where(f => f.SeriesId == series.Id && relativePaths.Contains(f.RelativePath))
                 .Select(f => f.Id)
                 .ToListAsync(ct);
-            result = await seriesRenameService.RenameFilesAsync(series.Id, fileIds, ct);
+            result = await seriesRenameService.RenameFilesAsync(series.Id, fileIds, ct, duringDownloads: true);
         }
 
         if (!result.Applied)
@@ -1392,26 +1397,6 @@ public class TorrentImportService(
 
     private static string Label(Chapter chapter) =>
         chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title ?? "?";
-
-    private static string? ParsedLabel(ParsedReleaseFile parsed)
-    {
-        if (parsed.IsChapter)
-        {
-            var number = parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture);
-            return parsed.Chapters is var (_, last)
-                ? $"Ch.{number}-{last.ToString("0.###", CultureInfo.InvariantCulture)}"
-                : $"Ch.{number}";
-        }
-
-        if (!parsed.IsVolume)
-        {
-            return null;
-        }
-
-        return parsed.VolumeEnd is { } end && end != parsed.Volume
-            ? $"Vol.{parsed.Volume}-{end}"
-            : $"Vol.{parsed.Volume}";
-    }
 
     /// <summary>
     /// A name in the library for a direct release's file. Two groups may give a volume the same file name, and

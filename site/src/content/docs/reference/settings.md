@@ -72,11 +72,12 @@ Every card on this tab is admin only.
 
 | Card | What it holds |
 |---|---|
-| Download queue | Concurrent chapter downloads, retry attempts, and the time before giving up on a chapter. |
+| Download queue | Concurrent chapter downloads, retry attempts, the time before giving up on a chapter, and the stray chapter limit. |
 | Smart Download | Smart Download and its unread trigger. |
 | Clean up read chapters | Automatic deletion of read chapters, with a retention period. |
 | Languages | The languages to download, and their priority. |
-| Sources | Source order and priority, which sources are on, adult sources, looking for volume releases first, and [custom sources](/Maki/guides/sources/custom-sources/) and their repositories. |
+| Sources | Source order and priority, which sources are on, adult sources, looking for new sources, looking for volume releases first, downloading volumes instead of chapters, and [custom sources](/Maki/guides/sources/custom-sources/) and their repositories. |
+| Madokami | The login for the [Madokami](/Maki/guides/sources/built-in-sources/#madokami) source. |
 | FlareSolverr | The FlareSolverr address, used for Cloudflare-protected sources. |
 | Indexer | The indexer connection (Prowlarr or Jackett) and its categories. |
 | Download client | The torrent client (qBittorrent, Transmission or Deluge), its categories and path mapping, whether finished torrents are hardlinked, whether they are removed right after import or after seeding, the stalled torrent limit, and the declined releases list. |

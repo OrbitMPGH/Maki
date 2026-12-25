@@ -48,8 +48,13 @@ every three months. A site that failed is retried within a week. A source found 
 the series' existing sources and shows a **Found later** badge. Its new chapters download under the
 same rules as a refresh, so a large batch is held back for you to start.
 
+![The Sources section of Frieren's series page, where Atsumaru carries a Found later badge](../../../../assets/ui/series/found-later.webp)
+
 To stop it, turn off **Look for new sources** in **Settings → Downloads → Sources**. Adding a series
-and Auto-match still search every source.
+and Auto-match still search every source. Admins who upgrade from a version before 0.42.0 see this
+notice once, with the same switch in it:
+
+![The notice Maki now finds new sources for your library, warning about extra downloads at first and a few wrong matches, with the Look for new sources switch on](../../../../assets/ui/settings/source-discovery-notice.webp)
 
 ## Priority order
 
@@ -129,7 +134,7 @@ chapters are deleted too.
 Either way, Maki remembers the entry you removed and never links it to that series again on its own.
 Linking the same entry by hand undoes that.
 
-![The Remove Atsumaru? dialog with the Also delete detached files from disk checkbox, a warning that reading progress and bookmarks will be deleted, and Remove without cleanup and Remove and clean up buttons](../../../../assets/ui/series/remove-source.webp)
+![The Remove MangaDex? dialog with the Also delete detached files from disk checkbox, a note that reading progress goes with the removed chapters, and Remove without cleanup and Remove and clean up buttons](../../../../assets/ui/series/remove-source.webp)
 
 ## Turning sources off
 

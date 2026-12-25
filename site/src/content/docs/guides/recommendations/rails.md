@@ -42,7 +42,7 @@ theme name.
 - At most two rows show, and a row needs at least three matching picks.
 - With no vector index, or fewer than six series on your shelf, the section is left out.
 
-![An Another side of your library: Iyashikei row drawn from library series, with cards marked Fans of or Feels like](../../../../assets/ui/discover/side-interests.webp)
+![Another side of your library, with an Iyashikei row drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&! next to a Martial Artist row](../../../../assets/ui/discover/side-interests.webp)
 
 ## Readers like you
 
@@ -56,7 +56,7 @@ matched against groups of readers. If no group matches, the rail is left out.
 
 Titles climbing fastest in popularity, from the catalogue.
 
-![The Trending now rail with numbered cards](../../../../assets/ui/discover/trending.webp)
+![The Trending now rail with ten numbered titles and how many places each climbed this month](../../../../assets/ui/discover/trending.webp)
 
 ## Browse the catalogue
 

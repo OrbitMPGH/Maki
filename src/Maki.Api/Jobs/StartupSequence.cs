@@ -49,6 +49,7 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         DiscoverCacheWarmJob.ScheduledTriggerName,
         "ease-table-trigger",
         "page-share-trigger",
+        "ranker-trigger",
         "reader-cohorts-trigger",
     ];
 

@@ -93,6 +93,14 @@ public sealed class SourceDiscoveryJob(
         var ordered = SourceLanguagePreference.Rank(
             SourceMatchService.OrderSources(registry.All, await settings.GetAsync(SettingKeys.SourcePriorityOrder, ct)),
             languages);
+        foreach (var source in ordered)
+        {
+            if (await SourceAvailability.LacksLoginAsync(source, ct))
+            {
+                disabled.Add(source.Name);
+            }
+        }
+
         var sources = ordered
             .Where(s => !disabled.Contains(s.Name, StringComparer.OrdinalIgnoreCase)
                         && SourceMatchService.IsSearchable(s)

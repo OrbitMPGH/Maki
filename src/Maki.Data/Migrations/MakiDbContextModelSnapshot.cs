@@ -2463,6 +2463,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("KavitaSeriesId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("Pushed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Service")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2891,6 +2894,9 @@ namespace Maki.Data.Migrations
 
                     b.Property<string>("Error")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Pushed")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("RemoteId")
                         .HasColumnType("TEXT");

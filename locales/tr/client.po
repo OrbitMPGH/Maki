@@ -14959,11 +14959,10 @@ msgstr "İleri ok"
 msgid "Found"
 msgstr "Bulundu"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "{0} üzerindeki arka plan kaynak aramasıyla bulundu"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "{discoveredOn} tarihinde arka plan kaynak aramasıyla bulundu"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "Kök klasör kurallarına göre seçildi"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Ayarlardaki içerik derecelendirme kuralınıza göre seçildi."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "{0} için sizin için seçildi"
+msgid "Picked for you on {pickedOn}"
+msgstr "{pickedOn} tarihinde sizin için seçildi"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

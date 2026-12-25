@@ -63,7 +63,7 @@ const steps = [
     id: 'unit',
     name: 'Frontend unit tests',
     cwd: frontend,
-    // Storybook has 24 browser pages open beside these; sixteen more once left the run hanging.
+    // Storybook has up to ten browser pages open beside these. Sixteen more beside its former 24 once left the run hanging.
     cmd: ['npm', 'run', 'test-unit', '--', '--maxWorkers', '4'],
     waitsFor: ['extract'],
   },
@@ -159,7 +159,7 @@ function run(step) {
         console.error(`=== end of ${name}\n`)
       } else {
         console.log(`ok      ${name}, ${seconds(from)}`)
-        for (const line of text.toString().match(/^(retried x\d+: |The catalogues are up to date but not committed).*$/gm) ?? []) console.log(`        ${line}`)
+        for (const line of text.toString().match(/^( ↻ |The catalogues are up to date but not committed).*$/gm) ?? []) console.log(`        ${line}`)
       }
       resolve(code === 0)
     })

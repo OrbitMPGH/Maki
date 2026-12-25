@@ -60,6 +60,15 @@ test('keeps uncommitted files, unmerged commits and the main checkout', (t) => {
   assert.ok(fs.existsSync(path.join(tree, 'wip.txt')))
 })
 
+test('says so when origin cannot be reached, and does not call the branch gone', (t) => {
+  const { dir, main } = setup(t)
+  git(main, 'remote', 'set-url', 'origin', path.join(dir, 'nowhere.git'))
+  const r = remove(main, 'feature/x')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /origin could not be asked/)
+  assert.doesNotMatch(r.stdout, /already gone/)
+})
+
 test('finishes what an earlier run left half deleted', (t) => {
   const { main, tree } = setup(t)
   fs.rmSync(path.join(tree, '.gitignore'))

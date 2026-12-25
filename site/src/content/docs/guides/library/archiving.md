@@ -27,7 +27,7 @@ Archiving a part-read series from its page asks whether to rate it first, if it 
 The score you pick becomes the rating when the archive goes through. If you already set a so-far
 score, the dialog shows it. See [Ratings](/Maki/guides/trackers/ratings/).
 
-![Archive dialog for Frieren: Beyond Journey's End with the Also remove the files checkbox, a warning that another reader is partway through, and rating choices from Bad to Masterpiece](../../../../assets/ui/series/archive-dialog.webp)
+![Archive dialog for Frieren: Beyond Journey's End with the Also remove the files checkbox, a warning that another reader is partway through, and a rating row from 1 to 10](../../../../assets/ui/series/archive-dialog.webp)
 
 When you finish a completed series, its page offers to archive it with the line **You've finished
 this. Archive it?**. It needs the permission to archive series, and it only appears once everyone

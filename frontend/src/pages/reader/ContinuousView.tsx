@@ -910,7 +910,7 @@ export default memo(function ContinuousView({
     // chapter unasked. Here the meter follows how far the finger is from where the strip hit the
     // bottom, so a late event still shows the true pull, and only letting go with it full moves on.
     let touching = false
-    let touchEndedAt = 0
+    let touchEndedAt = -Infinity
     let touchSeenAt = 0
     // A second finger turns the gesture into a pinch, which must never fill the meter.
     let multiTouch = false

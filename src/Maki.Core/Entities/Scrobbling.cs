@@ -48,6 +48,12 @@ public class ScrobbleSyncState : IUserOwned
     public string Title { get; set; } = string.Empty;
     public DateTime SyncedAt { get; set; }
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Whether Maki ever wrote to the entry. False while the row only records progress read from it, so what the
+    /// tracker says about the title is still the reader's own.
+    /// </summary>
+    public bool Pushed { get; set; }
 }
 
 /// <summary>
@@ -70,6 +76,9 @@ public class SeriesScrobbleState : IUserOwned
     public string? Status { get; set; }
     public DateTime SyncedAt { get; set; }
     public string? Error { get; set; }
+
+    /// <summary>As <see cref="ScrobbleSyncState.Pushed"/>, for the entry in <see cref="RemoteId"/>.</summary>
+    public bool Pushed { get; set; }
 
     /// <summary>
     /// The tracker entry the progress above was pushed to. A series matched to another entry since then reads

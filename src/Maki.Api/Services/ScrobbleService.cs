@@ -1280,7 +1280,7 @@ public class ScrobbleService(
         var title = target.Title;
         await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan, ct);
         await SaveStateAsync(userId, target, tracker.Name, plan.Chapter, plan.Volume,
-            StatusName(plan.RecordStatus), null, ct);
+            StatusName(plan.RecordStatus), null, ct, pushed: true);
 
         // Three shapes rather than one string glued together, because where the status goes and
         // whether a volume is named at all differ per language.
@@ -1658,7 +1658,7 @@ public class ScrobbleService(
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         await db.SeriesScrobbleStates.IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.SeriesId == seriesId && s.Service == service)
-            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status), ct);
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status).SetProperty(s => s.Pushed, true), ct);
         var kavitaIds = await db.ReadingStates.IgnoreQueryFilters()
             .Where(r => r.UserId == userId && r.SeriesId == seriesId && r.KavitaSeriesId != null)
             .Select(r => r.KavitaSeriesId!.Value)
@@ -1667,7 +1667,7 @@ public class ScrobbleService(
         {
             await db.ScrobbleSyncStates.IgnoreQueryFilters()
                 .Where(s => s.UserId == userId && kavitaIds.Contains(s.KavitaSeriesId) && s.Service == service)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status), ct);
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status).SetProperty(s => s.Pushed, true), ct);
         }
     }
 
@@ -2429,9 +2429,10 @@ public class ScrobbleService(
     }
 
     /// <summary>Records a push result in whichever state table the target names.</summary>
+    /// <param name="pushed">Maki wrote to the entry, and did not only read it. Once true it stays true.</param>
     private async Task SaveStateAsync(
         int userId, PushTarget target, string service, int chapter, int volume, string status,
-        string? error, CancellationToken ct)
+        string? error, CancellationToken ct, bool pushed = false)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -2457,6 +2458,7 @@ public class ScrobbleService(
             existing.Title = target.Title;
             existing.SyncedAt = DateTime.UtcNow;
             existing.Error = error;
+            existing.Pushed |= pushed;
             await db.SaveChangesAsync(ct);
             target.States?.Kavita[(kavitaSeriesId, service)] = existing;
         }
@@ -2479,6 +2481,9 @@ public class ScrobbleService(
             existing.Status = status;
             existing.SyncedAt = DateTime.UtcNow;
             existing.Error = error;
+            // A write to the entry the series was matched to before says nothing about this one.
+            existing.Pushed = pushed ||
+                              (existing.Pushed && (target.RemoteId is null || existing.RemoteId is null || target.RemoteId == existing.RemoteId));
             existing.RemoteId = target.RemoteId ?? existing.RemoteId;
             await db.SaveChangesAsync(ct);
             target.States?.Native[(seriesId, service)] = existing;

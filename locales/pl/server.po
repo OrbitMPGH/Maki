@@ -1773,7 +1773,7 @@ msgstr "Tylko nieudane elementy można ponowić"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Tylko pobrania torrent są importowane jako pliki"
+msgstr "Tylko całe wydania są importowane jako pliki"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -6135,7 +6135,7 @@ msgstr "Czytnik: zaktualizowano {updated}{skipped, plural, =0 {} one {, # już a
 #: src/Maki.Api/Services/ScrobbleService.cs
 #, fuzzy
 msgid "scrobble.log.imported"
-msgstr "{count, plural, one {Oznaczono # rozdział} few {Oznaczono # rozdziały} many {Oznaczono # rozdziałów} other {Oznaczono # rozdziału}} jako przeczytane, do rozdziału {chapter}"
+msgstr "{count, plural, one {Oznaczono # rozdział jako przeczytany} few {Oznaczono # rozdziały jako przeczytane} many {Oznaczono # rozdziałów jako przeczytane} other {Oznaczono # rozdziału jako przeczytane}}, do rozdziału {chapter}"
 
 #. {detail} is the tracker's own error text and is not translated.
 #. English: Could not import progress: {detail}

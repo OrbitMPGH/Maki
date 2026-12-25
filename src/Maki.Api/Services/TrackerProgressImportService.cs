@@ -152,6 +152,13 @@ public class TrackerProgressImportService(
         return matches;
     }
 
+    /// <summary>
+    /// Deletes what Maki noted of its own writes to one tracker. For when the reader leaves that account: the
+    /// numbers say nothing about another one. Not for a login renewed on the same account, where they still hold.
+    /// </summary>
+    public static Task ForgetPushesAsync(MakiDbContext db, int userId, string service, CancellationToken ct) =>
+        db.TrackerPushes.IgnoreQueryFilters().Where(p => p.UserId == userId && p.Service == service).ExecuteDeleteAsync(ct);
+
     /// <summary>Numbered chapters the reader has neither read nor marked unread, by series.</summary>
     private async Task<ILookup<int, UnreadChapter>> UnreadAsync(
         int userId, IReadOnlyCollection<int> seriesIds, CancellationToken ct)

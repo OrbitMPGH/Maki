@@ -1,0 +1,65 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { TipLayer } from './TipLayer'
+
+let root: Root
+let host: HTMLElement
+
+beforeEach(async () => {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <>
+        <input aria-label="Search" />
+        <span data-tip="Not focusable" id="plain">A</span>
+        <span data-tip="Focusable" id="focusable" tabIndex={0}>B</span>
+        <TipLayer />
+      </>,
+    ),
+  )
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+const tip = () => document.querySelector<HTMLElement>('#tip-layer[data-open] .tip-body:not([data-leaving])')?.textContent ?? null
+const field = () => host.querySelector('input')!
+const badge = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!
+
+/** The browser moves focus after the finger lifts, from the field to the badge or to nothing. */
+const tap = (el: HTMLElement) =>
+  act(async () => {
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))
+    if (el.tabIndex >= 0) el.focus()
+    else field().blur()
+    el.click()
+  })
+
+it('keeps the tip a tap opened when the tap takes focus from a field', async () => {
+  await act(async () => field().focus())
+  await tap(badge('plain'))
+  expect(document.activeElement).toBe(document.body)
+  expect(tip()).toBe('Not focusable')
+
+  await act(async () => field().focus())
+  await tap(badge('focusable'))
+  expect(document.activeElement).toBe(badge('focusable'))
+  expect(tip()).toBe('Focusable')
+})
+
+it('closes a tapped tip on a second tap, and when keyboard focus goes elsewhere', async () => {
+  await tap(badge('plain'))
+  await tap(badge('plain'))
+  expect(tip()).toBeNull()
+
+  await tap(badge('plain'))
+  expect(tip()).toBe('Not focusable')
+  await act(async () => field().focus())
+  expect(tip()).toBeNull()
+})

@@ -13,10 +13,10 @@ to obscure.
 
 ## Discover
 
-![Your taste tab with What shapes your recommendations: tag bars, shelf, read and thumbs counts, tags you seem to avoid and a Recent feedback list with Undo](../../../assets/ui/discover/taste-top.webp)
+![Your taste tab with the biggest themes in large type, tags in most of what you read, tags you seem to avoid, read, rated and thumbs counts, and the start of Recurring themes](../../../assets/ui/discover/taste-top.webp)
 <hr>
 
-![How you read on the Your taste tab, with finish rate, typical chapter time, where you usually stop and your biggest day, lists of series you slow down for, tear through and put down, and the start of Recurring themes](../../../assets/ui/discover/taste-how-you-read.webp)
+![How you read on the Your taste tab, with where you usually stop, a typical chapter time, series you slow down for and tear through, your biggest day, and the start of Where your taste has moved](../../../assets/ui/discover/taste-how-you-read.webp)
 <hr>
 
 Discover has four tabs:
@@ -28,12 +28,12 @@ Discover has four tabs:
   your taste has moved. Each group has **More like this**, which opens Recommended seeded from it.
 - **Shortlist** holds titles you saved for later.
 
-![Another side of your library: Iyashikei rail drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&!, with Fans of and Feels like reasons under each card](../../../assets/ui/discover/side-interests.webp)
+![Another side of your library, with an Iyashikei row drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&! next to a Martial Artist row](../../../assets/ui/discover/side-interests.webp)
 
 Every card shows its rating top left, and titles already in your library carry a check mark top
 right. Every rail has a fullscreen **Show more** view.
 
-![Show more view of Based on your recent activity with Genres and tags, Series and Length, year and rating filter groups, Saved filters, Hidden everywhere, a Compact, Default and Comfortable size switch and a grid of titles](../../../assets/ui/discover/show-more.webp)
+![Show more page of Based on your recent activity with Genres, Creators, Type, Status, Content, Chapters, Year and Rating filters above a grid of titles, each with its reason](../../../assets/ui/discover/show-more.webp)
 
 A detail card opens with a compact header: the reason the card gave (such as "Feels like ...")
 above the title, a line with the year, chapters and volumes, and status, content rating and type as
@@ -74,7 +74,7 @@ browser's or phone's Back, or select an earlier stop to branch off from there. O
 every stop, **Shortlist trail** to save all of them, or **Start over**. Opening a **More like this**
 card on a series page starts the trail from your own series.
 
-![The trail open at the top of a detail card with three stops, SSS-Class Revival Hunter, I'm the Max-Level Newbie and Level Up with the Gods, and Shortlist trail and Start over buttons](../../../assets/ui/discover/where-next-trail.webp)
+![The trail open at the top of a detail card with three stops, SSS-Class Revival Hunter, I'm the Max-Level Newbie and a Swordmaster series, and Shortlist trail and Start over buttons](../../../assets/ui/discover/where-next-trail.webp)
 
 ## Filter by genre and tag
 

@@ -382,8 +382,9 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
         chapterId: 7790,
         prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false },
       }),
-      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
-        offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        // A story before this one can still be flushing its own chapter as it unmounts.
+        if (params.id === '7790') offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
         return new HttpResponse(null, { status: 204 })
       }),
     ],
@@ -631,7 +632,11 @@ export const EndOfFinishedSeries: Story = {
 }
 
 export const EndWithMoreChaptersWanted: Story = {
-  parameters: open(1142),
+  parameters: {
+    ...open(1142),
+    // The shared queue has downloads for this series, which the screen lists instead.
+    msw: [http.get(api('/queue'), () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 200 }))],
+  },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('img', { name: 'Chapter 142 - page 12' })
     await userEvent.keyboard('{ArrowLeft}')

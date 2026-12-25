@@ -183,6 +183,51 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Empty(_probe.Requests);
     }
 
+    [Theory]
+    [InlineData("devices")]
+    [InlineData("runtime")]
+    [InlineData("model")]
+    [InlineData("switched off")]
+    public async Task A_save_tests_the_models_once_what_was_missing_is_there(string missing)
+    {
+        var runtime = _gpuRuntime.Current;
+        var moved = _modelFile + ".part";
+        if (missing is "runtime" or "switched off")
+        {
+            _gpuRuntime.Current = null;
+        }
+        else if (missing == "model")
+        {
+            File.Move(_modelFile, moved);
+        }
+
+        var (engines, gpu) = New();
+        engines.SettingsSaved(Options(), [Maki]);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        if (missing != "devices")
+        {
+            Assert.DoesNotContain(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
+        }
+
+        if (missing == "switched off")
+        {
+            engines.SettingsSaved(Options("cpu"), [Maki]);
+        }
+
+        if (missing == "model")
+        {
+            File.Move(moved, _modelFile);
+            engines.ModelReady();
+        }
+        else if (missing != "devices")
+        {
+            _gpuRuntime.Install(runtime);
+        }
+
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(missing == "switched off" ? 0 : 1, _probe.Requests.Count(r => r.Kind == UpscaleProbeRequest.RunKind));
+    }
+
     [Fact]
     public void An_integrated_gpu_picked_by_hand_asks_for_the_install()
     {

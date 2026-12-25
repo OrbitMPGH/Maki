@@ -121,12 +121,12 @@ public sealed class MangaListSignalTests : IDisposable
         return id;
     }
 
-    private void SyncedByMaki(int seriesId, string service = "anilist")
+    private void SyncedByMaki(int seriesId, string service = "anilist", bool pushed = true)
     {
         using var db = _db.NewContext();
         db.SeriesScrobbleStates.Add(new SeriesScrobbleState
         {
-            UserId = UserId, SeriesId = seriesId, Service = service, Chapter = 40, SyncedAt = DateTime.UtcNow,
+            UserId = UserId, SeriesId = seriesId, Service = service, Chapter = 40, SyncedAt = DateTime.UtcNow, Pushed = pushed,
         });
         db.SaveChanges();
     }
@@ -509,7 +509,7 @@ public sealed class MangaListSignalTests : IDisposable
         }
 
         Row(700);
-        await controller.RereadMangaListAsync("anilist", default);
+        await controller.AccountConnectedAsync("anilist", null, default);
 
         Assert.Equal(on ? 0 : 1, Rows().Count);
         Assert.Equal(on ? "true" : null, Setting(SettingKeys.RecommendationsMangaListsSourceKey("anilist")));
@@ -698,6 +698,61 @@ public sealed class MangaListSignalTests : IDisposable
     }
 
     [Fact]
+    public async Task Progress_only_read_from_a_tracker_leaves_its_score_and_date_the_readers_own()
+    {
+        OptIn();
+        SyncedByMaki(Library(500, addedDaysAgo: 100), pushed: false);
+        SyncedByMaki(Library(501, addedDaysAgo: 100));
+        Row(500, score: 9, daysAgo: 3);
+        Row(501, score: 9, daysAgo: 3);
+
+        var signals = (await SnapshotAsync()).EffectiveSignals!;
+
+        Assert.Equal(Today.AddDays(-3), DateOnly.FromDateTime(signals[500].LastReadAt!.Value));
+        Assert.DoesNotContain(501L, signals.Keys);
+    }
+
+    /// <summary>4 and below is a dislike, so half a point above it is a score like any other.</summary>
+    [Fact]
+    public async Task A_score_just_above_a_dislike_weighs_what_it_says()
+    {
+        OptIn();
+        Row(900, score: 4.5, daysAgo: 3);
+        Row(901, score: 5, daysAgo: 3);
+
+        var weights = (await SnapshotAsync()).Effective.Weights;
+
+        Assert.Equal(0.9, weights[900] / weights[901], 6);
+    }
+
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("Reader", 2)]
+    [InlineData("someone else", 1)]
+    public async Task Connecting_another_account_forgets_what_was_sent_to_the_one_before(string? previous, int kept)
+    {
+        var tokens = new ScrobbleTokenStore(_db.ScopeFactory());
+        await tokens.SaveAsync(new ScrobbleToken { UserId = UserId, Service = "anilist", AccessToken = "t", Username = "reader" });
+        using var db = _db.NewContext(UserId);
+        db.TrackerPushes.AddRange(
+            new TrackerPush { UserId = UserId, Service = "anilist", RemoteId = "1", Chapter = 5 },
+            new TrackerPush { UserId = UserId, Service = "mal", RemoteId = "1", Chapter = 5 });
+        db.SaveChanges();
+        var current = new TestCurrentUser(UserId, permissions: MakiPermission.UseTrackers);
+        var controller = new ScrobbleController(
+            new TestLocalizer(), Scrobbler(tokens), animeSources: null!, tokens, settings: null!,
+            new UserSettingsService(db, current), db, current, schedulerFactory: null!, NullLogger<ScrobbleController>.Instance);
+
+        await controller.AccountConnectedAsync("anilist", previous, default);
+
+        Assert.Equal(kept, db.TrackerPushes.Count());
+
+        await controller.Disconnect("anilist", default);
+
+        Assert.Equal("mal", Assert.Single(db.TrackerPushes.AsNoTracking()).Service);
+    }
+
+    [Fact]
     public async Task A_kavita_push_is_recognised_by_its_mapping()
     {
         OptIn();
@@ -706,7 +761,7 @@ public sealed class MangaListSignalTests : IDisposable
         using (var db = _db.NewContext())
         {
             db.ScrobbleMappings.Add(new ScrobbleMapping { UserId = UserId, KavitaSeriesId = 9, Service = "anilist", RemoteId = "r500" });
-            db.ScrobbleSyncStates.Add(new ScrobbleSyncState { UserId = UserId, KavitaSeriesId = 9, Service = "anilist", SyncedAt = DateTime.UtcNow });
+            db.ScrobbleSyncStates.Add(new ScrobbleSyncState { UserId = UserId, KavitaSeriesId = 9, Service = "anilist", SyncedAt = DateTime.UtcNow, Pushed = true });
             db.SaveChanges();
         }
 

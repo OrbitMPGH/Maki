@@ -23,7 +23,7 @@ const attempt = (cwd, ...a) => {
   try {
     return { ok: true, out: run(cwd, ...a) }
   } catch (e) {
-    return { ok: false, out: String(e.stderr || e.message).trim() }
+    return { ok: false, status: e.status, out: String(e.stderr || e.message).trim() }
   }
 }
 // Git Bash spells X:\a as /x/a.
@@ -88,6 +88,9 @@ console.log(`Removed ${tree.dir}: ${folder}.`)
 if (tree.branch && !args.includes('--keep-branch')) {
   run(main, 'branch', '-D', tree.branch)
   const onOrigin = attempt(main, 'ls-remote', '--exit-code', '--heads', 'origin', tree.branch)
+  // Exit code 2 is "no such branch"; anything else means origin did not answer.
+  if (!onOrigin.ok && onOrigin.status !== 2)
+    stop(`Deleted ${tree.branch} locally, but origin could not be asked whether it still has it: ${onOrigin.out}`)
   const gone = onOrigin.ok ? attempt(main, 'push', '-q', 'origin', '--delete', tree.branch) : { ok: true }
   if (!gone.ok) stop(`Deleted ${tree.branch} locally, but not on origin: ${gone.out}`)
   console.log(`Deleted ${tree.branch} locally${onOrigin.ok ? ' and on origin' : '; it was already gone on origin'}.`)

@@ -1772,7 +1772,7 @@ msgstr "Apenas itens com falha podem ser tentados novamente"
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Apenas downloads torrent são importados como arquivos"
+msgstr "Apenas lançamentos completos são importados como arquivos"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs

@@ -11,15 +11,15 @@ see [Page enhance](/Maki/features/page-enhance/).
 Nothing runs until both steps are done.
 
 1. Open **Settings, Library, Server upscaling** and switch on **Enable server upscaling**.
-2. Pick the models readers may use. Maki 2x ships with Maki and works offline. The
+2. Pick the models readers may use. Maki 2x and Maki 2x Pro ship with Maki and work offline. The
    others download from a Maki GitHub release when you tick them and save, or from their Download
    button, and Maki checks their SHA-256 before using them. Some models are non-commercial only,
    and the licences are listed in `THIRD_PARTY_NOTICES.md` in the Maki repository.
 
-![Server upscaling card with Enable server upscaling on, Real-ESRGAN under Models readers can pick with a Manage models button, and rows for Processing, Page cache and Prepare ahead](../../../../assets/ui/settings/upscaling.webp)
+![Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows](../../../../assets/ui/settings/upscaling.webp)
 
 Readers then turn **Enhance** on under **Enhance** in the reader's settings panel, where the **Method** list shows
-**Maki 2x**, **Real-ESRGAN** and **SPAN-S** under "On the server". They still choose Off, Auto or Always for
+**Maki 2x**, **Maki 2x Pro**, **Real-ESRGAN** and **SPAN-S** under "On the server". They still choose Off, Auto or Always for
 themselves, so enabling the feature changes nobody's reading.
 
 ## What the server needs
@@ -47,7 +47,9 @@ time (about 110 MB). Automatic leaves an integrated Intel GPU alone; pick it in 
 - **Test speed** times a built-in sample page and reports seconds per page, which is how long a
   reader waits for the server method.
 
-Each model shows a speed and quality rating, and Maki 2x is marked Recommended.
+Each model shows a speed and quality rating, and Maki 2x is marked Recommended. Maki 2x Pro looks
+better and is slower, with separate weights for greyscale and colour pages. Setup recommends it on a
+discrete Intel GPU.
 
 Readers can skip chapters by file quality under **Don't enhance** in their reader settings. Skipped
 chapters never reach the queue, so that work stays off the server. A reader who turns on **Whole
