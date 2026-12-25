@@ -2,8 +2,8 @@
 
     # Reuse precomputed Arctic-256 vectors (.npz) + v10 Qwen4 profiles (.jsonl.gz):
     python distribution/build-search-profiles.py \
-      --profiles research/recommender/2026-12-06-colab-catalogue/phase1_outputs/results_c/profiles_qwen4_81k.jsonl.gz \
-      --vectors research/descriptive-search/2026-12-07-v10-benchmark/arctic_profiles_81k.npz \
+      --profiles research/descriptive-search/2026-12-26-profile-publish/profiles_qwen4_81k.jsonl.gz \
+      --vectors research/descriptive-search/2026-12-26-profile-publish/arctic_profiles_81k.npz \
       --out .artifacts/search-profiles.db
 
     # Or embed fresh from the local snowflake-arctic-embed-m-v1.5 ONNX model:

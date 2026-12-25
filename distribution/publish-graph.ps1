@@ -214,7 +214,7 @@ $profiles = @{
     ExportDb   = "search-profiles.db"
     PackOnly   = $true
     MinPairs   = 10000
-    Notes      = "Structured English search profiles (premise, tone, character dynamics, reader appeal) plus Arctic-256 vectors, keyed by MangaBaka id, for Maki's descriptive and semantic search. Built strictly from public catalogue metadata; contains no user data. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "Structured English search profiles (premise, tone, character dynamics, reader appeal) plus Arctic-256 vectors, keyed by MangaBaka id, for Maki's descriptive and semantic search. Written by an AI model (Qwen4) from each series' public catalogue metadata; contains no user data. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"

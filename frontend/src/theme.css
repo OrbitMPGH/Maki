@@ -12741,7 +12741,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-3);
   font-family: inherit;
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
@@ -12814,7 +12814,7 @@ button.import-plan-folder-head:hover {
 }
 .catalogue-ranked-lower strong {
   color: var(--ink-2);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 /* Grid / list, shared by every poster grid. */
 .view-mode-toggle {
