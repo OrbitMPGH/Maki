@@ -72,8 +72,9 @@ shiftClock(NOW)
 // `toBeVisible` race the keyframes. A browser person keeps the motion; Playwright gets none.
 if (navigator.webdriver) {
   // Admin-only UI waits on /initialize.json, then /auth/me, then its own query. On a CI runner that
-  // chain outlasts findBy's default second.
-  configure({ asyncUtilTimeout: 5000 })
+  // chain outlasts findBy's default second. On a machine busy with the .NET tests a lazy modal can
+  // take over five.
+  configure({ asyncUtilTimeout: 15_000 })
   const style = document.createElement('style')
   style.textContent =
     '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}'

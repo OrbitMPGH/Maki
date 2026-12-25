@@ -297,7 +297,7 @@ export const WebtoonChapterOpensContinuous: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })
-    await expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull()
+    await waitFor(() => expect(canvasElement.querySelector('.reader-continuous')).not.toBeNull())
     await summonChrome({ canvasElement, userEvent })
     await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
     const popover = within(canvasElement.ownerDocument.body)
@@ -399,6 +399,9 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     await waitFor(() => expect(image.getBoundingClientRect().height).toBeGreaterThan(surface.clientHeight * 1.3))
     const pause = () => new Promise((resolve) => setTimeout(resolve, 250))
+    // Pages that load late move the reader to another page while the layout settles, and that is saved.
+    await pause()
+    offsetWrites.length = 0
     surface.scrollTop = 150
     await pause()
     surface.scrollTop = 300

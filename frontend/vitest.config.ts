@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin, PluginOption } from 'vite'
 import { defineConfig, mergeConfig } from 'vitest/config'
-import { BaseSequencer, type TestSpecification } from 'vitest/node'
+import { BaseSequencer, type Reporter, type TestSpecification } from 'vitest/node'
 import { playwright } from '@vitest/browser-playwright'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -151,6 +151,15 @@ async function cacheBabelPlugins(plugins: PluginOption[] | undefined): Promise<P
   return out
 }
 
+// Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
+const launchOptions = {
+  args: [
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+  ],
+}
+
 const unitProject = {
   extends: true as const,
   test: {
@@ -161,7 +170,7 @@ const unitProject = {
     isolate: true,
     browser: {
       enabled: true,
-      provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
+      provider: playwright({ contextOptions: { reducedMotion: 'reduce' }, launchOptions }),
       headless: true,
       viewport: { width: 1280, height: 800 },
       instances: [{ browser: 'chromium' as const }],
@@ -170,6 +179,14 @@ const unitProject = {
 }
 
 // vite.config.ts exports a function, which mergeConfig refuses, so it is resolved per env first.
+// Vitest says nothing about a test that passed on a retry. check:all picks these lines out.
+const retriedStories: Reporter = {
+  onTestCaseResult(test) {
+    const retries = test.diagnostic()?.retryCount ?? 0
+    if (retries > 0) console.log(`retried x${retries}: ${test.module.relativeModuleId} > ${test.name}`)
+  },
+}
+
 export default defineConfig(async (env) => {
   if (unitOnly) {
     const [{ default: babel }, { linguiTransformerBabelPreset }] = await Promise.all([
@@ -252,10 +269,13 @@ export default defineConfig(async (env) => {
       ],
       test: {
         name: 'storybook',
+        // Past the 15 s one findBy may wait (.storybook/preview.tsx), so a miss names its element.
+        testTimeout: 30_000,
         // On CI runners MSW intermittently misses a request (it reaches Vite's proxy instead), and
         // whichever story was running fails; a different handful each run. A broken story still
         // fails every attempt.
-        retry: process.env.CI ? 2 : 0,
+        // check:all runs the stories beside the .NET tests, so it gets the same and lists what it retried.
+        retry: process.env.CI || process.env.MAKI_STORY_RETRY ? 2 : 0,
         // A fresh iframe per file reloads the whole app 202 times: 97% of a CI run, and each
         // closing iframe churns MSW's service worker clients. The preview resets state per story.
         isolate: false,
@@ -265,16 +285,9 @@ export default defineConfig(async (env) => {
         browser: {
           enabled: true,
           // Paired with TestMotion in .storybook/preview.tsx: Mantine skips its transitions.
-          // Keep background tabs unthrottled so concurrent worker pages never stall timers/rAF.
           provider: playwright({
             contextOptions: { reducedMotion: 'reduce' },
-            launchOptions: {
-              args: [
-                '--disable-background-timer-throttling',
-                '--disable-backgrounding-occluded-windows',
-                '--disable-renderer-backgrounding',
-              ],
-            },
+            launchOptions,
           }),
           headless: true,
           // Vitest defaults to a 414px phone viewport, which would test every page's mobile
@@ -314,6 +327,7 @@ export default defineConfig(async (env) => {
     },
     test: {
       maxWorkers: workerCount,
+      ...(process.env.MAKI_STORY_RETRY ? { reporters: ['default', retriedStories] } : {}),
       projects: [...storybookProjects, unitProject],
     },
   })

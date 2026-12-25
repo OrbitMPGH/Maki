@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
@@ -66,6 +66,18 @@ export function StoryProviders({
   router?: { path?: string; initialEntries?: MemoryRouterProps['initialEntries'] }
   realMotion?: boolean
 }) {
+  // An error report waits for an inline claim, so it can come due after the story has ended. Its toast
+  // would show in the next story and take that story's first Tab.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const report = (error: unknown, meta?: Record<string, unknown>) => {
+    if (mounted.current) reportError(error, meta)
+  }
   const [client] = useState(
     () =>
       new QueryClient({
@@ -73,10 +85,10 @@ export function StoryProviders({
         // The same failure toasts main.tsx raises, minus its dedupe, so error stories look like the app.
         queryCache: new QueryCache({
           onError: (error, query) => {
-            if (query.state.data === undefined) reportUnlessShownInline(error, () => reportError(error, query.meta))
+            if (query.state.data === undefined) reportUnlessShownInline(error, () => report(error, query.meta))
           },
         }),
-        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => reportError(error, mutation.meta) }),
+        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => report(error, mutation.meta) }),
       }),
   )
   const content = router?.path ? (
