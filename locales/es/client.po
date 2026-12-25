@@ -5327,6 +5327,10 @@ msgstr "Ninja mujer."
 msgid "A feudal lord who ruled a domain in old Japan."
 msgstr "Señor feudal que gobernaba un dominio en el antiguo Japón."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "A few matches may be wrong"
+msgstr ""
+
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -9325,6 +9329,10 @@ msgstr "Capítulos asignados al grupo"
 msgid "Chapters last checked {checked}"
 msgstr "Capítulos revisados por última vez {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Chapters never checked"
@@ -9586,6 +9594,10 @@ msgstr "Buscando una nueva instantánea de metadatos"
 #, fuzzy
 msgid "Checking the rules…"
 msgstr "Comprobando las reglas…"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Checks a few series on each site every half hour."
+msgstr ""
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -10985,6 +10997,10 @@ msgstr ""
 #: src/components/LinkChaptersModal.tsx
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
 msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
@@ -12890,6 +12906,10 @@ msgstr "Cada persona tiene su propia cuenta e historial de lectura."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Cada serie se busca como mucho una vez a la semana, incluso con la búsqueda diaria desactivada."
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -13750,6 +13770,10 @@ msgstr "Expandir {spanLabel}"
 #, fuzzy
 msgid "Expand all"
 msgstr "Expandir todo"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Expect extra downloads at first"
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -14665,6 +14689,7 @@ msgstr ""
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Hasta ahora se han encontrado marcas en {fileCount} {files, plural, one {archivo de capítulo} many {archivos de capítulo} other {archivos de capítulo}} de {seriesCount} {series, plural, one {serie} many {series} other {series}}."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Found later"
 msgstr ""
@@ -15058,6 +15083,7 @@ msgstr "Bueno"
 msgid "Good quality"
 msgstr "Buena calidad"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Got it"
@@ -16056,6 +16082,11 @@ msgstr "Vista previa de la importación"
 msgid "Import progress"
 msgstr "Progreso de la importación"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -16075,6 +16106,11 @@ msgstr "Importar estado de lectura"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "Importar estado de lectura de Kavita"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16160,6 +16196,10 @@ msgstr "Importando…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "Las importaciones se pueden deshacer durante 30 días."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -18002,6 +18042,11 @@ msgstr "Más larga"
 msgid "longest {longestSitting}"
 msgstr "la más larga: {longestSitting}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Look for new sources"
@@ -18412,6 +18457,10 @@ msgstr "Maki está usando {used} de {quota} aquí. Quita algunos capítulos guar
 #, fuzzy
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki cargó la primera página ({0})."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Maki now finds new sources for your library"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -22337,6 +22386,10 @@ msgstr "Desactivado para esta serie"
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 msgstr "Desactivado, las páginas de créditos se siguen buscando al abrir un capítulo, lo que puede tardar unos segundos."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Off. You can turn it back on in Settings, Downloads."
+msgstr ""
+
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24860,11 +24913,6 @@ msgstr "Leer de {clientName}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "Leído en Kavita"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "Leído en Maki"
 
@@ -24932,6 +24980,10 @@ msgstr "Leíste en {daysRead} de los últimos {daysSoFar} días."
 #, fuzzy
 msgid "Read or watched"
 msgstr "Leído o visto"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

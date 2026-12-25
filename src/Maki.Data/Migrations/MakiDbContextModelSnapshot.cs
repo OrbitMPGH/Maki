@@ -3451,6 +3451,37 @@ namespace Maki.Data.Migrations
                     b.ToTable("TorrentProposals");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.TrackerPush", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Before")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Chapter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RemoteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Service", "RemoteId")
+                        .IsUnique();
+
+                    b.ToTable("TrackerPushes");
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.UpgradeAttempt", b =>
                 {
                     b.Property<int>("Id")
@@ -4995,6 +5026,15 @@ namespace Maki.Data.Migrations
                     b.HasOne("Maki.Core.Entities.Series", null)
                         .WithMany()
                         .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.TrackerPush", b =>
+                {
+                    b.HasOne("Maki.Data.Identity.MakiUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

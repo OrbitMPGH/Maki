@@ -70,6 +70,18 @@ export const SoFarSync: Story = {
   },
 }
 
+/** Off until the reader says otherwise, and only this switch's change carries a value for it. */
+export const ImportProgress: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const importProgress = await canvas.findByRole('switch', { name: /Import reading progress/ })
+    await waitFor(() => expect(importProgress).not.toBeChecked())
+    await userEvent.click(importProgress)
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith({ reading: true, ratings: true, anime: true, importProgress: true }),
+    )
+  },
+}
+
 export const NotConnected: Story = {
   args: { connection: disconnectedConnections[0] },
   play: async ({ canvas }) => {

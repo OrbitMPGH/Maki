@@ -6107,6 +6107,18 @@ msgstr "연결된 트래커가 없어 읽기 통계만 추적합니다"
 msgid "scrobble.log.readerPass"
 msgstr "리더: {updated}개 업데이트됨{skipped, plural, =0 {} other {, 이미 최신 상태인 항목 #개}}{errors, plural, =0 {} other {, #개 실패}}"
 
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#. English: {count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.imported"
+msgstr ""
+
+#. {detail} is the tracker's own error text and is not translated.
+#. English: Could not import progress: {detail}
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.importFailed"
+msgstr ""
+
 #. English: Kavita: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}{errors, plural, =0 {} other {, # failed}}{noProgress, plural, =0 {} other {, # with pages read but no finished chapter}}
 #: src/Maki.Api/Services/ScrobbleService.cs
 #, fuzzy

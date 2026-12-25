@@ -334,6 +334,7 @@ function useTrackerText() {
     if (connection.connected) {
       const syncing = [
         connection.syncReading && t`Scrobbles reading`,
+        connection.importProgress && t`Imports progress`,
         connection.syncRatings && t`Syncs ratings`,
         connection.animeList && connection.animeSignals && t`Anime steers recommendations`,
         connection.mangaList && t`Manga list steers recommendations`,

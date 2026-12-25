@@ -1474,6 +1474,8 @@ export interface Announcements {
   language: boolean
   /** Same, for the notice about separate background and accent choices. */
   appearance: boolean
+  /** Same, for the notice that library series are matched to sources automatically. Admins only. */
+  sourceDiscovery: boolean
 }
 
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
@@ -1491,8 +1493,9 @@ function useSeenAnnouncement(key: keyof Announcements) {
   return useMutation({
     mutationFn: () => apiPost<void>(`/settings/announcements/${key}/seen`),
     // Written straight into the cache rather than invalidated: the modal closes on the click, and
-    // a refetch that lost the race would put it back.
-    onSuccess: () =>
+    // a refetch that lost the race would put it back. Written before the request answers, so a failed
+    // one does not hold back the next notice; the server offers this one again on the next load.
+    onMutate: () =>
       queryClient.setQueryData(['settings', 'announcements'], (old?: Announcements) =>
         old ? { ...old, [key]: false } : old,
       ),
@@ -1501,6 +1504,7 @@ function useSeenAnnouncement(key: keyof Announcements) {
 
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
+export const useSeenSourceDiscoveryAnnouncement = () => useSeenAnnouncement('sourceDiscovery')
 
 /** One tag in the Discover tag filter, with where it sits in MangaBaka's tag tree. */
 export interface TagOption {
@@ -5000,6 +5004,8 @@ export interface ScrobbleConnection {
   animeSignals: boolean
   /** Per-tracker: titles read on this service's manga list count in recommendations. Absent on older responses. */
   mangaList?: boolean
+  /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
+  importProgress?: boolean
   /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
@@ -5135,6 +5141,7 @@ export function useScrobblePreferences() {
       anime,
       soFar,
       mangaList,
+      importProgress,
     }: {
       service: string
       reading: boolean
@@ -5145,6 +5152,8 @@ export function useScrobblePreferences() {
       soFar?: boolean
       /** Omitted unless this switch changed. Off deletes what the server stored of the list. */
       mangaList?: boolean
+      /** Omitted unless this switch changed. */
+      importProgress?: boolean
     }) =>
       apiPut<{
         service: string
@@ -5153,9 +5162,10 @@ export function useScrobblePreferences() {
         anime: boolean | null
         soFar: boolean | null
         mangaList: boolean | null
+        importProgress: boolean | null
       }>(
         `/scrobble/preferences/${service}`,
-        { reading, ratings, anime, soFar, mangaList },
+        { reading, ratings, anime, soFar, mangaList, importProgress },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })

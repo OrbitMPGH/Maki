@@ -5291,6 +5291,10 @@ msgstr ""
 msgid "A feudal lord who ruled a domain in old Japan."
 msgstr ""
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "A few matches may be wrong"
+msgstr ""
+
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -9202,6 +9206,10 @@ msgstr "已设置此组的章节"
 msgid "Chapters last checked {checked}"
 msgstr "章节上次检查于 {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Chapters never checked"
@@ -9463,6 +9471,10 @@ msgstr "正在检查新的元数据快照"
 #, fuzzy
 msgid "Checking the rules…"
 msgstr "正在检查规则…"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Checks a few series on each site every half hour."
+msgstr ""
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -10851,6 +10863,10 @@ msgstr ""
 #: src/components/LinkChaptersModal.tsx
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
 msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
@@ -12756,6 +12772,10 @@ msgstr "每个人都有自己的账户和阅读历史。"
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "即使关闭每日扫描，每个系列每周也最多搜索一次。"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -13614,6 +13634,10 @@ msgstr "展开 {spanLabel}"
 #, fuzzy
 msgid "Expand all"
 msgstr "全部展开"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Expect extra downloads at first"
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -14528,6 +14552,7 @@ msgstr ""
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "目前已在 {seriesCount} 个{series, plural, other {系列}}中的 {fileCount} 个{files, plural, other {章节文件}}里找到。"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Found later"
 msgstr ""
@@ -14916,6 +14941,7 @@ msgstr "不错"
 msgid "Good quality"
 msgstr "质量良好"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Got it"
@@ -15912,6 +15938,11 @@ msgstr "导入预览"
 msgid "Import progress"
 msgstr "导入进度"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -15931,6 +15962,11 @@ msgstr "导入阅读状态"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "从 Kavita 导入阅读状态"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16016,6 +16052,10 @@ msgstr "正在导入…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "导入可在 30 天内撤销。"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -17851,6 +17891,11 @@ msgstr "更长"
 msgid "longest {longestSitting}"
 msgstr "最长一次阅读 {longestSitting}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Look for new sources"
@@ -18259,6 +18304,10 @@ msgstr "Maki 在此处已使用 {used}，配额为 {quota}。请移除部分已�
 #, fuzzy
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki 已加载第一页（{0}）。"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Maki now finds new sources for your library"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -22179,6 +22228,10 @@ msgstr "此系列关闭"
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 msgstr "关闭后，打开章节时仍会查找署名页，这可能需要几秒钟。"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Off. You can turn it back on in Settings, Downloads."
+msgstr ""
+
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24701,11 +24754,6 @@ msgstr "从 {clientName} 读取"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "在 Kavita 中阅读"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "在 Maki 中阅读"
 
@@ -24773,6 +24821,10 @@ msgstr "最近 {daysSoFar} 天中有 {daysRead} 天在阅读。"
 #, fuzzy
 msgid "Read or watched"
 msgstr "已读或已看"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

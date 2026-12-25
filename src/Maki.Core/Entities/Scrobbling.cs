@@ -79,6 +79,24 @@ public class SeriesScrobbleState : IUserOwned
     public string? RemoteId { get; set; }
 }
 
+/// <summary>
+/// The last chapter number Maki itself raised a tracker entry to. While the tracker still shows it, the
+/// number is Maki's own words and says nothing about reading done elsewhere: it may be a chapter removed
+/// since, or the full count sent for a series marked Completed. <see cref="Before"/> is what counts then.
+/// Keyed by the tracker's entry and not by the series, so it outlives a series deleted and added again.
+/// </summary>
+public class TrackerPush : IUserOwned
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public string Service { get; set; } = string.Empty;
+    public string RemoteId { get; set; } = string.Empty;
+    public int Chapter { get; set; }
+
+    /// <summary>The last number the entry had that did not come from Maki.</summary>
+    public int Before { get; set; }
+}
+
 /// <summary>A series that could not be matched automatically and needs user review.</summary>
 public class ScrobbleUnmatched : IUserOwned
 {

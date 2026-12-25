@@ -76,6 +76,9 @@ function wrapBabelPluginWithDiskCache(plugin: Plugin): Plugin {
     const key = createHash('sha1')
       .update(linguiStamp)
       .update('\0')
+      // Lingui drops the message text in production, which is how the stories run and the unit tests don't.
+      .update(process.env.NODE_ENV ?? '')
+      .update('\0')
       .update(moduleType)
       .update('\0')
       .update(id)

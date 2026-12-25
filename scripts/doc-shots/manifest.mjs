@@ -85,7 +85,7 @@ export const REWRITES = [
     apply: (body, d) => ({ ...body, ...(d.version ? { version: d.version.replace(/^v/, ''), isDevBuild: false } : {}), upgradedFrom: null }),
   },
   { match: /^\/api\/v1\/settings\/setup$/, apply: (body) => ({ ...body, completed: true }) },
-  { match: /^\/api\/v1\/settings\/announcements$/, apply: (body) => ({ ...body, language: false, appearance: false }) },
+  { match: /^\/api\/v1\/settings\/announcements$/, apply: (body) => ({ ...body, language: false, appearance: false, sourceDiscovery: false }) },
   ...FAKE.SOURCE_SEARCH,
   ...FAKE.TRACKERS,
 ]
