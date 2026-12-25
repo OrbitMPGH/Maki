@@ -2461,7 +2461,7 @@ msgstr "含む{inCount}、除外{outCount}"
 #: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "{inLibrary} of {total} in your library"
-msgstr "ライブラリにある{total}件中{inLibrary}件"
+msgstr "{total}件中{inLibrary}件がライブラリにあります"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3598,7 +3598,7 @@ msgstr "削除 {removedCount}件"
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
-msgstr "{removingCovers, plural, other {その代わりに取られた#章は取得対象のままですが、あなたか Smart Download がキューに入れるまでダウンロードされません。}}"
+msgstr "{removingCovers, plural, other {これが代わりになっていた#章は取得対象のままですが、あなたか Smart Download がキューに入れるまでダウンロードされません。}}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -14959,11 +14959,10 @@ msgstr "進む矢印"
 msgid "Found"
 msgstr "見つかりました"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "{0}で、新しいソースを探すバックグラウンド検索により見つかりました"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "{discoveredOn}に、新しいソースを探すバックグラウンド検索により見つかりました"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "ルートフォルダーのルールで選択"
 msgid "Picked by your content rating rule in Settings."
 msgstr "設定のコンテンツレーティングのルールで選択されます。"
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "{0}に、あなたへのおすすめとして選ばれました"
+msgid "Picked for you on {pickedOn}"
+msgstr "{pickedOn}に、あなたへのおすすめとして選ばれました"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

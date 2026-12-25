@@ -14959,11 +14959,10 @@ msgstr "Strzałka w przód"
 msgid "Found"
 msgstr "Znaleziono"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Znalezione przez wyszukiwanie nowych źródeł w tle, {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Znalezione przez wyszukiwanie nowych źródeł w tle, {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "Wybrane przez reguły folderów głównych"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Wybrane przez regułę klasyfikacji treści w Ustawieniach."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Wybrane dla Ciebie {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Wybrane dla Ciebie {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

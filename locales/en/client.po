@@ -12185,10 +12185,9 @@ msgstr "Forward arrow"
 msgid "Found"
 msgstr "Found"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
-msgid "Found by the background search for new sources on {0}"
-msgstr "Found by the background search for new sources on {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Found by the background search for new sources on {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
@@ -19774,10 +19773,9 @@ msgstr "Picked by the root folder rules"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Picked by your content rating rule in Settings."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
-msgid "Picked for you on {0}"
-msgstr "Picked for you on {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Picked for you on {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 msgid "Picks based on the series you read most recently."

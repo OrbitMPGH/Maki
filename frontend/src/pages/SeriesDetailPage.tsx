@@ -648,7 +648,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const matching = series?.sourceMatchPending ?? false
     if (wasMatching.current && !matching) {
-      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
+      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['direct-releases', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
     }
     wasMatching.current = matching
   }, [series?.sourceMatchPending, seriesId, queryClient])

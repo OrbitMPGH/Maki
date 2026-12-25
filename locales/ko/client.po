@@ -2461,7 +2461,7 @@ msgstr "포함 {inCount}, 제외 {outCount}"
 #: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "{inLibrary} of {total} in your library"
-msgstr "라이브러리에 있는 {total}개 중 {inLibrary}개"
+msgstr "{total}개 중 {inLibrary}개가 라이브러리에 있음"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3598,7 +3598,7 @@ msgstr "{removedCount}개 제거됨"
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
-msgstr "{removingCovers, plural, other {이 챕터를 대신해 빠지는 #개 챕터는 원하는 상태로 남지만, 직접 또는 Smart Download가 큐에 넣기 전까지는 다운로드되지 않습니다.}}"
+msgstr "{removingCovers, plural, other {이 권이 대신하던 챕터 #개는 원하는 상태로 남지만, 직접 또는 Smart Download가 큐에 넣기 전까지는 다운로드되지 않습니다.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -14959,11 +14959,10 @@ msgstr "앞으로 화살표"
 msgid "Found"
 msgstr "발견됨"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "{0}에 백그라운드에서 새 소스를 검색하며 찾음"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "{discoveredOn}에 백그라운드에서 새 소스를 검색하며 찾음"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "루트 폴더 규칙으로 고름"
 msgid "Picked by your content rating rule in Settings."
 msgstr "설정의 내용 등급 규칙으로 고름"
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "{0}에 나를 위해 고른 추천"
+msgid "Picked for you on {pickedOn}"
+msgstr "{pickedOn}에 나를 위해 고른 추천"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

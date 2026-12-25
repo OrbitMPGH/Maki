@@ -722,6 +722,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const toggleDetails = () => setExpanded((prev) => ({ ...prev, [m.id]: !open }))
               const volumes = (directReleases ?? []).filter((r) => r.mappingId === m.id)
               const volumesLabel = volumesText(volumes) ?? plural(volumes.length, { one: '# release', other: '# releases' })
+              const discoveredOn = m.discoveredAt ? formatDateTime(m.discoveredAt) : ''
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.sourceName}>
@@ -802,7 +803,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                           </HoverTooltip>
                         )}
                         {m.discoveredAt && (
-                          <HoverTooltip label={t`Found by the background search for new sources on ${formatDateTime(m.discoveredAt)}`}>
+                          <HoverTooltip label={t`Found by the background search for new sources on ${discoveredOn}`}>
                             <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
                               <Trans>Found later</Trans>
                             </LightBadge>

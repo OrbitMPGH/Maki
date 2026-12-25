@@ -14959,11 +14959,10 @@ msgstr "Flèche avant"
 msgid "Found"
 msgstr "Trouvé"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Trouvé par la recherche en arrière-plan de nouvelles sources le {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Trouvé par la recherche en arrière-plan de nouvelles sources le {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "Choisi par les règles des dossiers racines"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Choisi par votre règle de classification de contenu dans Paramètres."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Choisi pour vous le {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Choisi pour vous le {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy

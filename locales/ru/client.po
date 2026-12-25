@@ -14959,11 +14959,10 @@ msgstr "Стрелка вперёд"
 msgid "Found"
 msgstr "Найдено"
 
-#. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
-msgid "Found by the background search for new sources on {0}"
-msgstr "Найдено фоновым поиском новых источников: {0}"
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Найдено фоновым поиском новых источников: {discoveredOn}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24289,11 +24288,10 @@ msgstr "Выбрано правилами корневых папок"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Выбрано правилом возрастного рейтинга в Настройках."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
-msgid "Picked for you on {0}"
-msgstr "Выбрано для вас {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Выбрано для вас {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
