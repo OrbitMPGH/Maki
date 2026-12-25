@@ -23,7 +23,7 @@ export function useDownloadClientFields(): (values: Record<string, string | null
         label: t`Label`,
         placeholder: 'maki',
       },
-      { key: 'pathMapFrom', label: t`Path as the download client reports it`, placeholder: t`/downloads (optional)` },
+      { key: 'pathMapFrom', label: t`Folder in the client`, placeholder: t`/downloads (optional)` },
       { key: 'pathMapTo', label: t`Path as Maki sees it`, placeholder: t`Z:\\downloads (optional)` },
     ]
   }

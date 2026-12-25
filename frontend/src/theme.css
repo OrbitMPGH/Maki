@@ -1390,7 +1390,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   }
   .app-navbar {
     background: var(--surface-2);
-    box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
   }
   [data-theme='light'] .app-navbar {
     background: var(--surface);
@@ -1420,7 +1419,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-collapsed .app-navbar {
   background: var(--surface-2);
-  box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
 }
 [data-theme='light'] .nav-collapsed .app-navbar {
   background: var(--surface);
@@ -1448,6 +1446,15 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-collapse-toggle {
   margin-inline-start: auto;
+}
+/* Only while the drawer is out: closed it sits just past the window's edge, and its shadow would
+   reach back over the page. A peeked drawer hides itself, so its shadow can fade with it. App.tsx
+   sets `data-reveal` on a drawer only, never on the desktop column. */
+.app-navbar[data-reveal] {
+  transition-property: transform, top, height, box-shadow;
+}
+.app-navbar[data-reveal]:is([data-open], [data-reveal='hover']) {
+  box-shadow: 12px 0 32px -16px rgba(0, 0, 0, 0.8);
 }
 /* A drawer a mouse peeked open fades in where it stands with a short nudge, instead of Mantine's
    slide across its whole width, which reads as a lot of motion for a hover. A tap or a press keeps
@@ -1917,7 +1924,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   min-width: 0 !important;
 }
 /* The keyboard's row has to stand out from a list of near-identical rows, so it takes the accent the
-   active nav link uses, plus an edge bar that does not depend on telling two tints apart. */
+   active nav link uses. */
 .command-palette-rows-wrap {
   position: relative;
 }
@@ -1927,12 +1934,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   inset-inline: var(--mantine-spacing-xs);
   border-radius: var(--radius-thumb);
   background: color-mix(in srgb, var(--brand) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--brand);
   opacity: 0;
   pointer-events: none;
-}
-[dir='rtl'] .command-palette-highlight {
-  box-shadow: inset -3px 0 0 var(--brand);
 }
 .command-palette-highlight[data-animated] {
   transition:
@@ -1949,10 +1952,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--brand);
-}
-[dir='rtl'] .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
-  box-shadow: inset -3px 0 0 var(--brand);
 }
 .command-palette-item[data-active='true'] > svg {
   color: var(--brand-fg);
@@ -8168,6 +8167,10 @@ button.tag-chip.site-chip:hover {
   height: 1px;
   background: var(--border);
 }
+/* Paper's border is made for cards; on the page's own stock it is too faint to see. */
+[data-theme='light'][data-ground='paper'] .section-header-rule {
+  background: var(--border-strong);
+}
 .section-header-action {
   display: flex;
   flex-shrink: 0;
@@ -11253,6 +11256,10 @@ button.upscale-device:focus-visible {
 .page-header[data-compact] .mantine-Text-root {
   font-size: var(--type-meta);
 }
+/* One sentence that fits on one line: PageHeader's inline max-width would break it halfway. */
+.page-header.page-conversion-header .mantine-Text-root {
+  max-width: none !important;
+}
 /* A header that opens its block takes its spacing from the block, not the section rhythm. */
 .surface-frame--operational .section-header {
   margin-bottom: 2px;
@@ -11555,6 +11562,9 @@ tr:hover .mono-value-copy {
 .mantine-Switch-input:is(:disabled, [data-disabled]) + .mantine-Switch-track {
   box-shadow: inset 0 0 0 1px var(--border-control);
 }
+[data-theme='light'] .mantine-Switch-input:is(:disabled, [data-disabled]) + .mantine-Switch-track {
+  --switch-bg: var(--surface-sunken);
+}
 
 /* auto-fill with a floor of one figure's share (`--figures`, set by FigureStrip) fills the row like
    auto-fit, which Safari gives 0px columns in a grid that is its own size container (WebKit 256047). */
@@ -11781,16 +11791,6 @@ button.step-strip-item:disabled {
 .step-strip-item[data-state='current'] {
   background: var(--brand-soft);
   color: var(--ink-hi);
-}
-.step-strip[data-layout='rail'] .step-strip-item[data-state='current']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--brand);
 }
 .step-strip-item[data-state='done'] {
   color: var(--ink-2);
@@ -12105,6 +12105,13 @@ button.import-plan-folder-head:hover {
 :root[data-reduce-motion] .settings-section-saved {
   animation: none;
 }
+/* Mantine's light track is a blue-grey, cold on Paper. */
+:where([data-theme='light']) .mantine-SegmentedControl-root {
+  background-color: var(--surface-sunken);
+}
+:where([data-theme='light']) .mantine-SegmentedControl-indicator {
+  background-color: var(--surface);
+}
 /* A segmented control used as a form field sits under its label, like an input. */
 .mantine-InputWrapper-root > .mantine-SegmentedControl-root:not([data-full-width]) {
   display: flex;
@@ -12182,22 +12189,20 @@ button.import-plan-folder-head:hover {
   position: sticky;
   top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
   display: grid;
-  border-left: 1px solid var(--border);
 }
 .settings-index-link {
-  margin-left: -1px;
   padding: 5px 12px;
-  border-left: 2px solid transparent;
+  border-radius: var(--radius-control);
   color: var(--ink-3);
   font-size: var(--type-meta);
   line-height: 1.35;
-  transition: color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .settings-index-link:hover {
   color: var(--ink);
 }
 .settings-index-link[data-active] {
-  border-left-color: var(--brand);
+  background: var(--surface-hover);
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
 }
@@ -13267,10 +13272,10 @@ button.import-plan-folder-head:hover {
 .notification-date-group + .notification-date-group {
   border-top: 1px solid var(--border);
 }
-/* Inline padding is the row's px="md" plus its 2px unread edge, so the label starts where row text does. */
+/* Inline padding is the row's px="md", so the label starts where row text does. */
 .notification-date-label {
   margin: 0;
-  padding: 0.8rem calc(var(--mantine-spacing-md) + 2px) 0.45rem;
+  padding: 0.8rem var(--mantine-spacing-md) 0.45rem;
   color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
@@ -13307,15 +13312,9 @@ button.import-plan-folder-head:hover {
 }
 .inbox-record,
 .inbox-row[data-read] {
-  border-left: 2px solid transparent;
   transition:
-    border-left-color var(--dur-medium) var(--ease),
     background-color var(--dur-base) var(--ease),
     opacity var(--dur-base) var(--ease);
-}
-.inbox-record[data-read='false'],
-.inbox-row[data-read='false'] {
-  border-left-color: var(--brand);
 }
 .inbox-record[data-leaving] {
   pointer-events: none;
@@ -14126,6 +14125,14 @@ button.import-plan-folder-head:hover {
   background: var(--surface-hover);
   box-shadow: 0 0 0 1px var(--brand);
 }
+/* On a scale with its own colours (content rating) the tiles the choice allows take theirs, so the
+   accent marks the choice alone. */
+.select-card[data-tone]:is([data-included], [data-active]) {
+  background: var(--select-tone-soft);
+}
+.select-card[data-tone]:is([data-included], [data-active]) .select-card-title {
+  color: var(--select-tone);
+}
 .select-card:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -14396,7 +14403,7 @@ button.import-plan-folder-head:hover {
   align-items: flex-start;
 }
 /* With no hint under any input the row lines up on the inputs instead, so a label that wraps to two
-   lines ("Path as the download client reports it") no longer drops its input below its neighbours. */
+   lines no longer drops its input below its neighbours. */
 .settings-section .settings-field-row:not(:has(.mantine-InputWrapper-description)) {
   align-items: flex-end;
 }

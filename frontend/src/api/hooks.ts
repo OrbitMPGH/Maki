@@ -5238,6 +5238,8 @@ export interface ScrobbleSettings {
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null
+  /** Kavita's library names by id, as of its last answer. Read only, and null for a non-admin. */
+  libraryNames?: Record<string, string> | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
   /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */

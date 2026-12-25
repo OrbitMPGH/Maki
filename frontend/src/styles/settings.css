@@ -20,6 +20,10 @@
   color: var(--ink);
   transition: background-color var(--dur-base) var(--ease);
 }
+/* A row's fill runs to the panel's edge, so the panel cuts it to its corners. */
+.panel:has(.settings-rows) {
+  overflow: clip;
+}
 button.settings-row-head:hover,
 .settings-row[data-open] {
   background: var(--surface-hover);

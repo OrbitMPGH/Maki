@@ -1,5 +1,5 @@
 import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
@@ -177,6 +177,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
   const canAdd = can('AddSeries')
+  const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const keyboardMoved = useRef(false)
@@ -186,12 +187,19 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   // Keys pressed before the results for the typed text were there.
   const earlyKeys = useRef<string[]>([])
 
+  // The text stays while the window fades out and goes once it is gone. Opened again before that, it
+  // starts empty too.
+  const clear = () => {
+    setQuery('')
+    setSelected(0)
+  }
+  const [wasOpened, setWasOpened] = useState(opened)
+  if (wasOpened !== opened) {
+    setWasOpened(opened)
+    if (opened) clear()
+  }
   useEffect(() => {
-    if (!opened) {
-      earlyKeys.current = []
-      setQuery('')
-      setSelected(0)
-    }
+    if (!opened) earlyKeys.current = []
   }, [opened])
 
   // Typing the displayed name has to find the series even when a language preference has moved it
@@ -483,6 +491,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   })
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // The rows of a closing window are still there to be picked a second time.
+    if (!opened) return
     // An IME uses Enter and the arrows to pick and commit a candidate (Safari reports keyCode 229).
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
@@ -532,6 +542,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
       <Modal
         opened={opened}
         onClose={close}
+        onExitTransitionEnd={clear}
         centered={false}
         yOffset="min(14dvh, 112px)"
         withCloseButton={false}
@@ -561,7 +572,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
               inputRef.current?.focus()
             }}
             onKeyDown={onKeyDown}
-            placeholder={t`Jump to a series, page or setting…`}
+            placeholder={phone ? t`Search or jump to…` : t`Jump to a series, page or setting…`}
             role="combobox"
             aria-expanded
             aria-controls={listId}

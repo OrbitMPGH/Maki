@@ -17,7 +17,7 @@ import {
   type SettingsEntry,
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
-import { IconArrowRight } from '../lib/icons'
+import { IconArrowRight, IconRoute } from '../lib/icons'
 import { useVisibleSettingsEntries } from './settings/useVisibleSettingsEntries'
 import { useCompleteSetup } from '../api/hooks'
 import { useReaderUsed } from '../api/reader'
@@ -321,11 +321,12 @@ export default function SettingsPage() {
         actions={
           isAdmin && (
             <Button
-              variant="default"
+              variant="light"
+              leftSection={<IconRoute size={16} />}
               loading={completeSetup.isPending}
               onClick={() => completeSetup.mutate(false)}
             >
-              <Trans>Run setup guide</Trans>
+              <Trans>Setup guide</Trans>
             </Button>
           )
         }

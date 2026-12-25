@@ -121,6 +121,8 @@ export const KavitaLibrariesUnavailable: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Could not load libraries from Kavita/)).toBeVisible()
+    // The picked library keeps the name Kavita last gave it.
+    await expect(await canvas.findByText('Manga')).toBeVisible()
   },
 }
 

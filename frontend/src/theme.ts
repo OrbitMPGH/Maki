@@ -290,6 +290,10 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
   light: {
     '--mantine-color-anchor': 'var(--brand-fg)',
     '--mantine-color-text': 'var(--ink)',
+    // Mantine's light fill is a fixed pale tint of the accent, cold on Paper. Mixed into the card colour
+    // rather than transparent, so --brand-fg keeps 4.5:1 on a button that sits straight on the page.
+    '--mantine-color-brand-light': 'color-mix(in srgb, var(--brand) 15%, var(--surface))',
+    '--mantine-color-brand-light-hover': 'color-mix(in srgb, var(--brand) 18%, var(--surface))',
     ...lightVariantText,
   },
   dark: { '--mantine-color-anchor': 'var(--brand-fg)', '--mantine-color-text': 'var(--ink)' },

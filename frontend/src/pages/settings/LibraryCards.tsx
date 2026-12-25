@@ -119,17 +119,9 @@ export function RootFoldersSection() {
                     <ActionIcon
                       variant="subtle"
                       onClick={() => setEditing(f)}
-                      aria-label={t`Change root folder path`}
+                      aria-label={t`Edit root folder`}
                     >
                       <IconPencil size={16} />
-                    </ActionIcon>
-                    <ActionIcon
-                      variant="subtle"
-                      color="var(--danger)"
-                      onClick={() => setDeleting({ id: f.id, path: f.path })}
-                      aria-label={t`Remove root folder`}
-                    >
-                      <IconTrash size={16} />
                     </ActionIcon>
                   </Group>
                 }
@@ -189,7 +181,14 @@ export function RootFoldersSection() {
         initialPath={newPath}
       />
 
-      <RootFolderPathModal folder={editing} onClose={() => setEditing(null)} />
+      <RootFolderPathModal
+        folder={editing}
+        onClose={() => setEditing(null)}
+        onRemove={(folder) => {
+          setEditing(null)
+          setDeleting({ id: folder.id, path: folder.path })
+        }}
+      />
 
       <ConfirmDialog
         opened={deleting !== null}
@@ -665,14 +664,12 @@ export function NamingSection() {
     })
   }
 
-  const chapterTitleExamples =
-    chapterTitleFormat.trim().length > 0 && preview.data?.chapterTitleTitled
-      ? [
-          { label: t`Titled`, value: preview.data.chapterTitleTitled },
-          { label: t`Untitled`, value: preview.data.chapterTitleUntitled ?? '' },
-          { label: t`One-shot`, value: preview.data.chapterTitleOneShot ?? '' },
-        ].filter((e) => e.value.length > 0)
-      : undefined
+  const chapterTitleExample =
+    chapterTitleFormat.trim().length > 0 ? preview.data?.chapterTitleTitled || undefined : undefined
+  const chapterTitleExamples = [
+    { label: t`Untitled`, value: preview.data?.chapterTitleUntitled ?? '' },
+    { label: t`One-shot`, value: preview.data?.chapterTitleOneShot ?? '' },
+  ].filter((e) => e.value.length > 0)
 
   return (
     <SettingsSection
@@ -707,6 +704,7 @@ export function NamingSection() {
             placeholder={t`Automatic`}
             mode="display"
             value={chapterTitleFormat}
+            example={chapterTitleExample}
             examples={chapterTitleExamples}
             error={chapterTitleError}
             onChange={setChapterTitleDraft}

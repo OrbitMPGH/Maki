@@ -3,6 +3,7 @@ import { Button, Group, Progress, Switch, Text } from '@mantine/core'
 import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
 import { notifications } from '../lib/toast'
 import { Note } from './ui/Note'
+import { IconCheck } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
 import { formatDate, formatDateTime, formatNumber } from '../format'
@@ -81,6 +82,8 @@ export function RecommendationModelSwitch({
   const total = status?.recommendableTotal ?? null
   const done = running ? status?.scanned ?? 0 : status?.vectorCount ?? 0
   const pct = total && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null
+  // Every new catalogue entry waits for the next index, so a finished one is seldom at exactly 100%.
+  const complete = !running && !switching && !status?.lastError && selected !== 'off' && pct !== null && pct >= 99
   const disabled = !status || busy || switching
   const download = useDownloadPrebuiltIndex()
   const off = status?.embeddingModel === 'off'
@@ -102,7 +105,7 @@ export function RecommendationModelSwitch({
         onChange={(e) => onSelect(e.currentTarget.checked ? ON_MODEL : 'off')}
       />
 
-      {(running || switching || pct !== null) && selected !== 'off' && (
+      {(running || switching || pct !== null) && !complete && selected !== 'off' && (
         running && pct !== null ? (
           <Progress
             mt="sm"
@@ -127,16 +130,18 @@ export function RecommendationModelSwitch({
           <Progress
             mt="sm"
             value={pct ?? 0}
-            color={status?.lastError ? 'var(--danger)' : undefined}
+            // Blue is work under way; this one stands still.
+            color={status?.lastError ? 'var(--danger)' : 'var(--neutral)'}
             aria-label={t`Model download progress`}
           />
         )
       )}
 
       <Group justify="space-between">
-        <Text size="sm" mt="sm">
-          {line}
-        </Text>
+        <Group gap={6} mt="sm" wrap="nowrap">
+          {complete && <IconCheck size={16} color="var(--ok)" aria-hidden style={{ flexShrink: 0 }} />}
+          <Text size="sm">{line}</Text>
+        </Group>
         <Button
           variant="default"
           size="xs"

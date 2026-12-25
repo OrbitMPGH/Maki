@@ -39,9 +39,10 @@ import { SettingsNumberInput } from '../../components/settings/SettingsNumberInp
 import { Tooltip } from '../../components/ui/Tooltip'
 
 /** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-// The secret-set flags describe the server, not the form: a refetch that flips one must not mark the form dirty.
+// The secret-set flags and library names describe the server, not the form: a refetch that changes one must not
+// mark the form dirty.
 const withoutLibraries = (s: ScrobbleSettings) =>
-  JSON.stringify({ ...s, libraryIds: null, aniListClientSecretSet: null, malClientSecretSet: null })
+  JSON.stringify({ ...s, libraryIds: null, libraryNames: null, aniListClientSecretSet: null, malClientSecretSet: null })
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -94,7 +95,7 @@ export function ScrobbleSection() {
         key={service}
         title={label}
         status={trackerStatus(connection, needsApp && isAdmin)}
-        summary={trackerSummary(connection, needsApp && isAdmin)}
+        summary={trackerSummary(connection, needsApp, isAdmin)}
         opened={open === service}
         onToggle={() => setOpen((current) => (current === service ? null : service))}
       >
@@ -325,7 +326,7 @@ function useTrackerText() {
     return { tone: 'neutral', label: t`Not connected` }
   }
 
-  const trackerSummary = (connection: ScrobbleConnection | undefined, needsApp: boolean): ReactNode => {
+  const trackerSummary = (connection: ScrobbleConnection | undefined, needsApp: boolean, isAdmin: boolean): ReactNode => {
     if (!connection) return null
     if (backingOff(connection)) {
       const when = relativeTime(connection.backOffUntil!)
@@ -348,7 +349,8 @@ function useTrackerText() {
       )
     }
     if (!connection.configured) {
-      return needsApp ? t`Nothing syncs until the API client is set up.` : t`An admin has to set this tracker up first.`
+      if (!isAdmin) return t`An admin has to set this tracker up first.`
+      return needsApp ? t`Nothing syncs until the API client is set up.` : t`Add the sign-in details below.`
     }
     if (connection.savedDetails === false) return t`No sign-in details saved.`
     if (connection.savedDetails === true) return t`The saved details were refused. Check them and save again.`
@@ -364,8 +366,8 @@ const splitLibraryIds = (ids: string | null | undefined) =>
 /**
  * The Kavita library filter for scrobbling, shown inside the Kavita card. Part of the scrobble
  * settings record, saved with the card's Save over the latest server copy. Stored as a comma-separated id list.
- * Ids Kavita no longer reports stay selectable, so a library that is briefly missing isn't dropped
- * from the filter by the next save.
+ * Ids Kavita no longer reports stay selectable, under the name it last gave them, so a library that is
+ * briefly missing isn't dropped from the filter by the next save.
  */
 function KavitaLibrariesField({
   value,
@@ -389,7 +391,7 @@ function KavitaLibrariesField({
     ...(kavitaLibraries ?? []).map((l) => ({ value: String(l.id), label: l.name ?? `#${l.id}` })),
     ...selectedLibraries
       .filter((id) => !(kavitaLibraries ?? []).some((l) => String(l.id) === id))
-      .map((id) => ({ value: id, label: `#${id}` })),
+      .map((id) => ({ value: id, label: data?.libraryNames?.[id] ?? `#${id}` })),
   ]
   const kavitaLibrariesErrorMessage = kavitaLibrariesError?.message ?? null
 

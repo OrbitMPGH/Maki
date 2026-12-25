@@ -102,6 +102,8 @@ export const NothingSaved: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Nothing is saved on this device yet/)).toBeVisible()
     await expect(await canvas.findByText('Storage on this device')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Clear' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Remove everything from this device' })).toBeNull()
   },
 }
 

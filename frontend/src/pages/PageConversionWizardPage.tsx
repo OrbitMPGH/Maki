@@ -86,6 +86,7 @@ export default function PageConversionWizardPage() {
     <SurfaceFrame pageStyle="operational">
       <PageHeader
         compact
+        className="page-conversion-header"
         title={<Trans>Page conversion</Trans>}
         description={
           <Trans>Choose how each kind of file and page is stored, and look at your own pages before anything is rewritten.</Trans>

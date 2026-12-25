@@ -28,7 +28,7 @@ export const AdminAllTabs: Story = {
       await expect(await canvas.findByRole('tab', { name })).toBeVisible()
     }
     await expect(await canvas.findByRole('heading', { name: 'Sign-in' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Run setup guide' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Setup guide' })).toBeVisible()
   },
 }
 
@@ -138,7 +138,7 @@ export const Reader: Story = {
     await expect(await canvas.findByRole('tab', { name: 'Preferences' })).toBeVisible()
     await expect(canvas.queryByRole('tab', { name: 'Downloads' })).toBeNull()
     await expect(canvas.queryByRole('tab', { name: 'System' })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Run setup guide' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Setup guide' })).toBeNull()
   },
 }
 

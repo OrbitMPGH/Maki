@@ -2,6 +2,7 @@ using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Kavita;
 using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +16,7 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private SettingsController Controller(int userId, bool admin = false)
+    private SettingsController Controller(int userId, bool admin = false, KavitaClient? kavita = null)
     {
         var db = _db.NewContext(userId);
         var current = new TestCurrentUser(
@@ -23,7 +24,7 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         return new SettingsController(
             localizer: new TestLocalizer(), userLocales: new TestUserLocaleResolver(),
             settings: new SettingsService(_db.ScopeFactory()), naming: null!, flareSolverr: null!, indexers: null!,
-            torrentClients: null!, kavita: null!, sourceRegistry: null!, sourceAvailability: null!,
+            torrentClients: null!, kavita: kavita!, sourceRegistry: null!, sourceAvailability: null!,
             mangaBakaDump: null!, embeddingModel: null!, embeddingStore: null!, embeddingStatus: null!,
             embeddingIndexer: null!, prebuiltIndex: null!, recoGraph: null!,
             recoGraphCache: null!, coReadInstaller: null!, coReadCache: null!, easeInstaller: null!, easeCache: null!, readerCohortInstaller: null!,
@@ -296,5 +297,58 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         var read = Body(await Controller(userId).GetScrobble(default));
         Assert.False(read.MangaBakaTokenSet);
         Assert.Null(read.MangaBakaToken);
+    }
+
+    private sealed class FakeKavita : HttpMessageHandler, IHttpClientFactory
+    {
+        /// <summary>The library list as JSON, or null while Kavita is away.</summary>
+        public string? Libraries { get; set; }
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Libraries is null)
+            {
+                throw new HttpRequestException("no route");
+            }
+
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/libraries", StringComparison.Ordinal)
+                ? Libraries
+                : """{"token":"jwt"}""";
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task The_library_filter_keeps_the_last_names_while_kavita_is_away()
+    {
+        var userId = _db.SeedUser("admin", MakiPermission.Admin);
+        var readerId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        var settings = new SettingsService(_db.ScopeFactory());
+        await settings.SetAsync(SettingKeys.KavitaUrl, "http://kavita.test");
+        await settings.SetAsync(SettingKeys.KavitaApiKey, "key");
+        await settings.SetAsync(SettingKeys.ScrobbleLibraryIds, "2");
+        var kavita = new FakeKavita { Libraries = """[{"id":2,"name":"Manga"},{"id":5,"name":"Comics"}]""" };
+        SettingsController Admin() => Controller(userId, admin: true, kavita: new KavitaClient(kavita));
+
+        Assert.IsType<OkObjectResult>(await Admin().GetKavitaLibraries(default));
+        kavita.Libraries = null;
+        Assert.Equal(502, Assert.IsType<ObjectResult>(await Admin().GetKavitaLibraries(default)).StatusCode);
+
+        Assert.Equal("Manga", Body(await Admin().GetScrobble(default)).LibraryNames!["2"]);
+        Assert.Null(Body(await Controller(readerId).GetScrobble(default)).LibraryNames);
+
+        // Gone from Kavita: the picked one keeps its name, the other is forgotten. A rename is followed.
+        kavita.Libraries = """[{"id":7,"name":"Novels"}]""";
+        await Admin().GetKavitaLibraries(default);
+        var names = Body(await Admin().GetScrobble(default)).LibraryNames!;
+        Assert.Equal(["2", "7"], names.Keys.Order());
+        kavita.Libraries = """[{"id":2,"name":"Manga (new)"}]""";
+        await Admin().GetKavitaLibraries(default);
+        Assert.Equal("Manga (new)", Body(await Admin().GetScrobble(default)).LibraryNames!["2"]);
     }
 }
