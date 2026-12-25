@@ -67,7 +67,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 | Earlier mockups and the owner's verdicts | `research/mockups/<date>-<topic>/` and `research/design-feedback/<date>-<topic>/` (git-ignored, main checkout only) |
 
 **Fonts.** The kit loads them; nothing to set up.
-- **Bricolage Grotesque** (`--font-display`, the trimmed files in `frontend/src/fonts/`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700, or 800 (`--fw-heavy`) for the largest titles, tracking -0.025em (-0.02em on section titles and figures).
+- **Bricolage Grotesque** (`--font-display`, the trimmed files in `frontend/src/fonts/`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700 at -0.025em, 800 (`--fw-heavy`) at -0.02em for the largest titles, -0.02em on section titles and figures.
 - **Onest** (`--font-sans`, package `@fontsource-variable/onest`): everything read or operated. Body 0.9375rem at 400, labels and meta 0.8125rem, buttons 600.
 - **Monospace** (`--font-mono`, the system's `ui-monospace`): paths, naming tokens, logs only.
 - Fixed-width digits (`.tnum`) only in right-aligned columns and for numbers that change while you look. Headline numbers take `.figure`.
@@ -84,7 +84,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 - Radii: `--radius-control` (6), `--radius-chip`/`--radius-cover` (7), `--radius-thumb` (8), `--radius-surface` (9), `--radius-hero` (12), `--radius-overlay` (13), `--radius-pill`.
 - Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (100rem), `--content-narrow` (72rem, pages of settings), `--content-prose` (42rem).
 - Shadows: `--shadow-card`, `--shadow-cover`, `--shadow-raised`, `--shadow-object`, `--shadow-stuck`.
-- Motion: `--ease`, `--dur-fast` to `--dur-slow`.
+- Motion: `--ease-move` (fades, and travel between two visible places), `--ease` (the distance of something that arrives, press feedback), `--dur-fast` to `--dur-slow`.
 
 ## 1. Where the baseline comes from (reference)
 
@@ -166,7 +166,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 **Covers**
 - Rounded corners, translucent rim, status disc at top right, title and progress on the cover over the "Mild" scrim. Don't move text under the cover or darken the scrim.
 - Hover effects go on the card, never on the image (`filter` or `transform` on the image causes a compositor glitch).
-- On cover cards the download bar stays the main mark and coloured, in the on-disk green (decided; pink until then). With Series cards set to show reading on the bar it is the accent, also when everything is read.
+- On cover cards the download bar stays the main mark and coloured, in the on-disk green. With Series cards set to show reading on the bar it is the accent, also when everything is read.
 
 **Controls and settings**
 - Settings panels that set a few options use the drill-panel grammar: rows showing their current value, sub-pages that slide in, segmented choices with one help line. No dropdowns inside a raised panel.

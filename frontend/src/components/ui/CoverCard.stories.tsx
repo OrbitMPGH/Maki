@@ -106,6 +106,23 @@ export const ReadingBarLeavesOutSwitchedOff: Story = {
   },
 }
 
+/** Everything on disk and not switched off is read, with more still wanted: nothing pale is left. */
+export const ReadingBarNothingUnread: Story = {
+  args: {
+    series: { ...lanterns, progressTotal: 160, progressHave: 80, progressReadable: 60, progressRead: 60 },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toMatch(/^42\.8/)
+    await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
 /** Half on disk, the other half wanted: green, then amber. Without monitoring nothing is waited for. */
 export const WantedChaptersMissing: Story = {
   args: { series: { ...lanterns, monitored: true, wantedChapterCount: 48, progressTotal: 48, progressHave: 24 } },

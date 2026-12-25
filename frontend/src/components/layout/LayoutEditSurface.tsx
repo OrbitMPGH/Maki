@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -858,7 +858,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
             duration,
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
     }
@@ -869,7 +869,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           addBtn.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
             duration,
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
     }
@@ -879,7 +879,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           body.animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: pacedMs(DUR.medium),
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
       }

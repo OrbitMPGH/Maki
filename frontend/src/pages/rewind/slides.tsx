@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { plural, t as now } from '@lingui/core/macro'
@@ -23,13 +23,13 @@ function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }
     if (reduced || !el || typeof el.animate !== 'function') return
     const anim = el.animate(
       [
-        { opacity: 0, transform: 'translateY(26px)' },
-        { opacity: 1, transform: 'translateY(0)' },
+        { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+        { transform: 'translateY(26px)', offset: 0, easing: EASE_CSS },
+        { opacity: 1, transform: 'none' },
       ],
       {
         delay: pacedMs(delay),
         duration: pacedMs(CINEMATIC.fade),
-        easing: EASE_CSS,
         fill: 'backwards',
       },
     )

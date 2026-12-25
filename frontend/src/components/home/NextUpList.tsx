@@ -74,7 +74,6 @@ export function NextUpList({ items }: { items: HomeReadingItem[] }) {
 }
 
 const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
-  const { t } = useLingui()
   const hasProgress = item.pageCount > 0
   const started = item.page > 0
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
@@ -105,7 +104,6 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
                 value={started ? pageNumber : 0}
                 max={pageCount}
                 size={3}
-                label={t`Page ${pageNumber} of ${pageCount}`}
                 className="next-up-bar"
               />
             )}

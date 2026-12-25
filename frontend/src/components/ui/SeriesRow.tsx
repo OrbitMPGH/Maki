@@ -173,7 +173,7 @@ export const SeriesRow = memo(function SeriesRow({
               <Trans>Read</Trans>
             </LightBadge>
           )}
-          <ProgressBar kind="disk" value={have} max={total} rest={waiting} size={4} className="row-bar" />
+          <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} size={4} className="row-bar" />
           {complete && <IconCircleCheckFilled size={13} style={{ color: 'var(--ok)', flexShrink: 0 }} />}
           <span
             className="cover-count"

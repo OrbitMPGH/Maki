@@ -2593,7 +2593,6 @@ msgstr "{inside, plural, one {# seleccionado} many {# seleccionados} other {# se
 msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
 msgstr "{installed, plural, =0 {Todavía no hay fuentes de Suwayomi.} one {# fuente de Suwayomi, {inUse} con el interruptor encendido.} many {# fuentes de Suwayomi, {inUse} con el interruptor encendido.} other {# fuentes de Suwayomi, {inUse} con el interruptor encendido.}}"
 
-#: src/components/UserMenu.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "{intoLevel} / {levelSpan} XP to level {nextLevel}"
@@ -23814,7 +23813,6 @@ msgid "Page {pageNumber}"
 msgstr "Página {pageNumber}"
 
 #: src/components/home/ContinueHero.tsx
-#: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy

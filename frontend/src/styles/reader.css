@@ -829,8 +829,8 @@ body.reader-open {
   visibility: hidden;
 }
 
-/* Server enhance progress (ServerEnhanceStatus): a pill with a sweep while the page waits or
-   runs and a fill once it is loading. */
+/* Server enhance progress (ServerEnhanceStatus): a pill with a sweep while the page waits, runs or
+   loads. None of the three is counted, so the bar never claims a length. */
 .reader-enhance-status {
   position: fixed;
   left: 50%;
@@ -871,17 +871,13 @@ body.reader-open {
   background: var(--info);
   transition: width var(--dur-slow) var(--ease-move);
 }
-.reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-.reader-enhance-status[data-phase='working'] .reader-enhance-status-fill {
+.reader-enhance-status:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill {
   width: 35%;
   animation: reader-enhance-sweep var(--dur-loop) var(--ease-loop) infinite;
 }
 .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill {
   opacity: 0.45;
   animation-duration: calc(var(--dur-loop) * 1.5);
-}
-.reader-enhance-status[data-phase='loading'] .reader-enhance-status-fill {
-  width: 85%;
 }
 .reader-enhance-status[data-phase='failed'] {
   color: var(--reader-ink-2);
@@ -896,7 +892,7 @@ body.reader-open {
 }
 
 /* The quiet form (ServerEnhanceStatus, `line`): a hairline on the screen's bottom edge, sweeping in
-   reading direction while the page waits or runs, filling once it loads. */
+   reading direction while the page waits, runs or loads. */
 .reader-enhance-line {
   position: fixed;
   left: 0;
@@ -917,17 +913,13 @@ body.reader-open {
   background: var(--info);
   transition: width var(--dur-slow) var(--ease-move);
 }
-.reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-.reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
+.reader-enhance-line:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill {
   width: 25%;
   animation: reader-enhance-line-sweep var(--dur-loop) var(--ease-loop) infinite;
 }
 .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill {
   opacity: 0.4;
   animation-duration: calc(var(--dur-loop) * 1.5);
-}
-.reader-enhance-line[data-phase='loading'] .reader-enhance-line-fill {
-  width: 85%;
 }
 .reader-enhance-line[data-phase='done'] {
   animation: reader-enhance-line-out var(--dur-linger) var(--ease-move) forwards;
@@ -1000,12 +992,6 @@ body.reader-open {
   from {
     opacity: 0;
   }
-}
-:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
-  width: 100%;
 }
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after {
   border-color: var(--brand);

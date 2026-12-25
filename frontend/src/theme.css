@@ -57,6 +57,8 @@
      turns brown there, and on a cover's dark scrim all of them are too dark. */
   --ok-bar: var(--ok);
   --warn-bar: var(--warn);
+  --ok-bar-on-art: var(--ok-bar);
+  --warn-bar-on-art: var(--warn-bar);
   --brand-on-art: var(--brand);
   --info: #4c8dff;
   --info-on: #06142b;
@@ -2942,6 +2944,8 @@ img[data-fade] {
 }
 /* Under the count row, so the title and count read as one block. */
 .cover-bar {
+  --ok-bar: var(--ok-bar-on-art);
+  --warn-bar: var(--warn-bar-on-art);
   --bar-track: var(--on-art-chip);
   --bar-read: var(--brand-on-art);
   height: 4px;
@@ -6333,7 +6337,7 @@ button.tag-chip.site-chip:hover {
 .hero-meta {
   margin-top: 10px;
   color: var(--ink-3);
-  font-size: var(--type-body, 0.9375rem);
+  font-size: var(--type-body);
   line-height: 1.45;
 }
 .hero-meta + .hero-meta {
@@ -6499,7 +6503,7 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-control);
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: var(--type-micro, 0.75rem);
+  font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
 }
 .series-progress .series-source-gap {
@@ -10551,8 +10555,8 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .mantine-Button-root[data-loading] .pending-label-busy::after,
 :root[data-reduce-motion] .status-dot[data-live]::before,
 :root[data-reduce-motion] .mantine-Loader-root,
-:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working']) .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
 :root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
@@ -10561,16 +10565,14 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .status-dot[data-live]::before {
   box-shadow: none;
 }
-:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
 :root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   opacity: 0.6;
 }
-:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working'], [data-phase='loading']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
 :root[data-reduce-motion] .progress-bar[data-indeterminate] > .progress-bar-fill {
   width: 100% !important;
@@ -14005,7 +14007,7 @@ button.import-plan-folder-head:hover {
 }
 .metadata-timeline-who {
   color: var(--ink-hi);
-  font-weight: var(--fw-semibold, 600);
+  font-weight: var(--fw-semibold);
 }
 .metadata-timeline-when {
   color: var(--ink-4);
@@ -15426,6 +15428,10 @@ button.import-plan-folder-head:hover {
   --neutral: #b2b8c5;
 }
 :root[data-theme='light'][data-contrast='more'] {
+  --ok-bar: #1f6d30;
+  --warn-bar: #b07a00;
+  --ok-bar-on-art: #3fb950;
+  --warn-bar-on-art: #d6a327;
   --ok: #185425;
   --warn: #614400;
   --info: #1b478e;
@@ -15633,8 +15639,10 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b5442f;
 }
 :root[data-theme='light'][data-cvd='redgreen'] {
-  --ok-bar: #62cfd4;
-  --warn-bar: #fada19;
+  --ok-bar: #0b7d88;
+  --warn-bar: #b38a00;
+  --ok-bar-on-art: #62cfd4;
+  --warn-bar-on-art: #fada19;
   --ok: #1a5b8a;
   --warn: #7e5e0e;
   --danger: #822b2a;
@@ -15694,8 +15702,10 @@ button.import-plan-folder-head:hover {
   --danger-fill: #b8235e;
 }
 :root[data-theme='light'][data-cvd='blueyellow'] {
-  --ok-bar: #3fd68a;
-  --warn-bar: #f9d58c;
+  --ok-bar: #178a50;
+  --warn-bar: #c8781a;
+  --ok-bar-on-art: #3fd68a;
+  --warn-bar-on-art: #f9d58c;
   --ok: #115629;
   --warn: #785f28;
   --danger: #a3141c;
@@ -15717,6 +15727,14 @@ button.import-plan-folder-head:hover {
   --chart-6: #5a2aa0;
   --danger-fg: var(--danger);
   --danger-fill: var(--danger);
+}
+/* With a palette or high contrast on, the amber stretch is solid and a gap splits it from the green
+   one, so the two never need telling apart by colour alone. */
+:root:is([data-cvd], [data-contrast='more']) .progress-bar[data-kind='disk'] {
+  --bar-rest: var(--warn-bar);
+}
+:root:is([data-cvd], [data-contrast='more']) .progress-bar-rest {
+  margin-inline-start: 2px;
 }
 /* With a palette on, the status dot also changes shape: ok stays round, a warning is a triangle,
    danger a square and info a diamond. */
@@ -16085,8 +16103,8 @@ button.import-plan-folder-head:hover {
   opacity: var(--e);
   pointer-events: none;
   transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
+    border-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move);
 }
 @media (hover: hover) {
   .layout-frames[data-editing] .layout-frame {
@@ -16311,7 +16329,7 @@ button.import-plan-folder-head:hover {
     font-weight: 600;
     cursor: pointer;
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   html:not([data-layout-carry]) .layout-insert::before {
     content: '';
@@ -16320,7 +16338,7 @@ button.import-plan-folder-head:hover {
     top: 50%;
     border-top: 1px solid color-mix(in srgb, var(--brand) 50%, transparent);
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
+    transition: opacity var(--dur-base) var(--ease-move);
   }
   .layout-insert:hover .layout-insert-button,
   .layout-insert:hover::before,
@@ -16360,7 +16378,7 @@ html[data-layout-carry] .layout-frame {
   will-change: transform;
 }
 html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
-  transition: transform var(--dur-slide) var(--ease);
+  transition: transform var(--dur-slide) var(--ease-move);
 }
 .layout-frame.is-lifted,
 .layout-frame.is-dropping,
@@ -16375,7 +16393,7 @@ html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
     0 44px 80px -24px rgba(0, 0, 0, 0.9);
   transition:
     scale var(--dur-medium) var(--ease),
-    box-shadow var(--dur-medium) var(--ease);
+    box-shadow var(--dur-medium) var(--ease-move);
 }
 .layout-frame.is-lifted::before,
 .layout-frame.is-dropping::before {
@@ -16383,9 +16401,9 @@ html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
 }
 .layout-frame.is-dropping {
   transition:
-    transform var(--drop, 200ms) var(--ease),
+    transform var(--drop, 200ms) var(--ease-move),
     scale var(--drop, 200ms) var(--ease),
-    box-shadow var(--drop, 200ms) var(--ease);
+    box-shadow var(--drop, 200ms) var(--ease-move);
 }
 html[data-layout-no-anim] .layout-frame,
 html[data-layout-no-anim] .layout-drop-slot {
@@ -16399,7 +16417,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   border: 1.5px dashed var(--brand);
   border-radius: var(--radius-hero);
   background: color-mix(in srgb, var(--brand) 10%, transparent);
-  transition: transform var(--dur-slide) var(--ease);
+  transition: transform var(--dur-slide) var(--ease-move);
 }
 .layout-drop-slot[hidden] {
   display: none;

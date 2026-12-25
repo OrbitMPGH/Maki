@@ -216,6 +216,7 @@ const SCALE_EXCEPTIONS = [
   ['theme.css', ":root :where(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select)", IOS_ZOOM],
   ['theme.css', ':root .mantine-Input-input', IOS_ZOOM],
   ['theme.css', '.page-size-select', IOS_ZOOM],
+  ['theme.css', '.series-hero:not([data-compact]) .series-hero-title', FITS_TITLE],
   ['theme.css', '.series-hero[data-compact] .series-hero-title', FITS_TITLE],
   ['theme.css', ".discover-modal-root .series-hero[data-compact] .series-hero-title[data-length='medium']", FITS_TITLE],
   ['theme.css', ".discover-modal-root .series-hero[data-compact] .series-hero-title[data-length='long']", FITS_TITLE],
@@ -235,17 +236,17 @@ function scaleException(rel, where) {
   return index >= 0
 }
 
-const SCALE_VAR = /var\(\s*--(?:type|rewind-type|radius|mantine-(?:font-size|radius|h[1-6]-font-size))-/
+const SCALE_VAR = /var\(\s*--(?:(?:type|rewind-type|radius|mantine-(?:font-size|radius))-|mantine-h[1-6]-font-size\b)/
 
-/** Splits on spaces outside brackets: `calc(a + b) 0` is two parts. */
-function valueParts(value) {
+/** Splits on spaces and slashes outside brackets, or on another separator: `calc(a + b) 0` is two parts. */
+function valueParts(value, separator = /[\s/]/) {
   const parts = []
   let depth = 0
   let part = ''
   for (const ch of value) {
     if (ch === '(') depth++
     if (ch === ')') depth--
-    if (depth === 0 && /[\s/]/.test(ch)) {
+    if (depth === 0 && separator.test(ch)) {
       if (part) parts.push(part)
       part = ''
     } else part += ch
@@ -254,11 +255,16 @@ function valueParts(value) {
   return parts
 }
 
-/** A length typed by hand. Zero, 50% and 100%, keywords, var() and maths on a scale value are fine. */
+/**
+ * A length typed by hand. Zero, 50% and 100%, keywords, var() and maths on a scale value are fine. The
+ * fallback of a var() counts, and so does a plain length beside a scale value in min(), max() or clamp().
+ */
 function isRawLength(value) {
   return valueParts(value.replace(/!important/, '')).some((part) => {
-    if (/^(?:calc|min|max|clamp)\(/.test(part)) return !SCALE_VAR.test(part)
-    if (/^var\(/.test(part)) return false
+    const [, call, inner] = part.match(/^(calc|min|max|clamp|var)\((.*)\)$/s) ?? []
+    if (call === 'calc') return !SCALE_VAR.test(inner)
+    if (call === 'var') return valueParts(inner, /,/).slice(1).some(isRawLength)
+    if (call) return !SCALE_VAR.test(inner) || valueParts(inner, /,/).some((side) => !/var\(/.test(side) && isRawLength(side.trim()))
     return /^[\d.]/.test(part) && !/^(?:0(?:[a-z]+|%)?|50%|100%)$/.test(part)
   })
 }
@@ -296,20 +302,25 @@ const HEAVY_TITLES = [
   ['styles/discover-weekly.css', '.weekly-title'],
   ['styles/home.css', '.continue-hero-title'],
 ]
-const isTextWeight = (value) => /^(?:400|600|700|normal|bold|inherit)$/.test(value)
+const isTextWeight = (value) => /^(?:400|600|700|normal|bold|inherit|var\(--fw-(?:regular|semibold|bold)\))$/.test(value)
+/** The weight in a `font` shorthand, which stands before the size. */
+const shorthandWeight = (value) =>
+  valueParts(value).find((part) => /^(?:[1-9]\d{0,3}|bold|bolder|lighter|var\(--fw-[\w-]+\)|calc\(.*--fw-.*\))$/.test(part))
 
 function checkCssWeights(rel, clean) {
   for (const m of clean.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
     const selector = m[1].trim().replace(/\s+/g, ' ')
     if (selector === '@font-face') continue
-    for (const d of m[2].matchAll(/(?<![\w-])font-weight\s*:\s*([^;]+)/g)) {
-      const value = d[1].replace(/!important/, '').trim()
+    for (const d of m[2].matchAll(/(?<![\w-])(font-weight|font)\s*:\s*([^;]+)/g)) {
+      const written = d[2].replace(/!important/, '').trim()
+      const value = d[1] === 'font' ? shorthandWeight(written) : written
+      if (value === undefined) continue
       const at = `frontend/src/${rel}:${lineOfOffset(clean, m.index + m[1].length + 1 + d.index)}`
       if (value === 'var(--fw-heavy)') {
         if (/var\(--font-display\)/.test(m[2]) || HEAVY_TITLES.some(([file, key]) => file === rel && key === selector)) continue
         failures.push(`${at}: --fw-heavy is for large titles in the display face. ${WEIGHT_HINT}`)
-      } else if (/^\d/.test(value) && !isTextWeight(value)) {
-        failures.push(`${at}: raw weight ${value}. ${WEIGHT_HINT}`)
+      } else if (!isTextWeight(value)) {
+        failures.push(`${at}: weight ${value} is not on the scale. ${WEIGHT_HINT}`)
       }
     }
   }
@@ -406,8 +417,8 @@ for (const { full, rel } of files) {
   const checkWeight = (node, name, value) => {
     if (rel === 'theme.ts' || !value || (name !== 'fw' && name !== 'fontWeight')) return
     const weigh = (n) => {
-      if ((ts.isNumericLiteral(n) || ts.isStringLiteral(n)) && /^\d/.test(n.text) && !isTextWeight(n.text)) {
-        failures.push(`frontend/src/${rel}:${lineOfNode(sf, n)}: raw weight ${name} ${n.text}. ${WEIGHT_HINT}`)
+      if ((ts.isNumericLiteral(n) || ts.isStringLiteral(n)) && !isTextWeight(n.text)) {
+        failures.push(`frontend/src/${rel}:${lineOfNode(sf, n)}: weight ${name} ${n.text} is not on the scale. ${WEIGHT_HINT}`)
       }
       if (ts.isConditionalExpression(n)) [n.whenTrue, n.whenFalse].forEach(weigh)
       else if (ts.isJsxExpression(n) && n.expression) weigh(n.expression)

@@ -922,7 +922,7 @@ function FolderImport() {
                                 // Done, its files are on disk.
                                 kind={rowProgress.done && rowProgress.success ? 'disk' : 'working'}
                                 value={rowProgress.done ? 1 : indeterminate ? null : (rowProgress.current ?? 0)}
-                                max={rowProgress.done ? 1 : (rowProgress.total ?? 0)}
+                                max={rowProgress.done ? 1 : rowProgress.total || 1}
                                 moving={!rowProgress.done && hasCount}
                                 tone={rowProgress.done && !rowProgress.success ? 'danger' : undefined}
                                 label={hasCount ? undefined : t`Import progress`}

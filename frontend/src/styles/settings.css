@@ -260,7 +260,7 @@ button.settings-row-head:hover,
 .account-setup-qr {
   width: 160px;
   height: 160px;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-thumb);
   background: #fff;
 }
 .account-turn-off {
@@ -273,7 +273,7 @@ button.settings-row-head:hover,
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-thumb);
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--type-body);
   font-variant-numeric: tabular-nums;

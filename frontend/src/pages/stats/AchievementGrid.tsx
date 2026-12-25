@@ -134,7 +134,11 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
 
         {achievement.graded && (
           <>
-            <ProgressBar kind="read" value={next === null ? 1 : achievement.value} max={next ?? 1} />
+            <ProgressBar
+              kind={achievement.track === 'Library' ? 'disk' : 'read'}
+              value={next === null ? 1 : achievement.value}
+              max={next ?? 1}
+            />
             <Group justify="space-between" gap="xs">
               <Text size="xs" c="var(--ink-3)">
                 {formatValue(achievement, achievement.value)}

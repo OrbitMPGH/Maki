@@ -28,6 +28,8 @@
     "brand-on-art": "The accent as a progress bar on cover art. Light keeps the dark-theme value for blush and teal, whose Light accents are too dark on the scrim.",
     "ok-bar": "Green of a progress bar: what is on disk. Same as ok in the dark themes; Light needs a brighter one, since its ok is made for text.",
     "warn-bar": "Amber of a progress bar: chapters you want that are not here yet, or a low success rate. Light's warn is made for text and turns brown as a bar.",
+    "ok-bar-on-art": "ok-bar on a cover, whose scrim is dark in every theme. Differs from ok-bar only on Light with high contrast or a colour-blind palette, where the bars on the page are darker.",
+    "warn-bar-on-art": "warn-bar on a cover. Differs from warn-bar in the same cases as ok-bar-on-art.",
     "brand-fg-on-art": "Brand-tinted text over cover art under the dark scrim (Discover reason lines, the Resume label on Home cards). The scrim stays dark in Light, so Light keeps the pale blush here.",
     "brand-glow": "Text selection, the unread inbox tint and the ring on the active import step. Never a text colour, and not a halo: selected cards take a 2px brand ring only.",
     "primary": "The Mantine primary fill for filled buttons, switches and indicators. It uses the accent palette and the primary shade for the active scheme.",
@@ -328,8 +330,8 @@
           {
             "name": "display",
             "lineHeight": 1,
-            "fontWeight": 700,
-            "letterSpacing": "-0.025em",
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
             "sample": "Frieren",
             "usage": "Hero titles (series hero, Rewind). type-display is clamp(2rem, 5vw, 4rem); shown at its top.",
             "fontSizeVar": "type-display"
@@ -345,11 +347,11 @@
           },
           {
             "name": "page-title",
-            "lineHeight": 1.15,
-            "fontWeight": 700,
-            "letterSpacing": "-0.025em",
+            "lineHeight": 1,
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
             "sample": "Downloads",
-            "usage": "PageHeader title in the display face at 700.",
+            "usage": "PageHeader title. type-page-title is clamp(2rem, 2.6vw, 2.75rem); shown at its top.",
             "fontSizeVar": "type-page-title"
           },
           {
@@ -376,7 +378,7 @@
             "fontWeight": 700,
             "letterSpacing": "-0.02em",
             "sample": "342",
-            "usage": "The .figure class: every FigureStrip (operational counts, Stats and Taste figures), the hero figures and the level. Display face at 700, tabular figures.",
+            "usage": "The .figure class: every FigureStrip (operational counts, Stats and Taste figures), the hero figures and the level. Display face at 700, normal digits.",
             "fontSizeVar": "type-figure"
           }
         ]

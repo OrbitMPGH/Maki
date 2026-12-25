@@ -1,11 +1,10 @@
 import { Avatar, Badge, Menu, Text, UnstyledButton } from '@mantine/core'
 import { IconLogout, IconSelector, IconSettings, IconShieldLock } from '../lib/icons'
 import { useNavigate } from 'react-router-dom'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Trans } from '@lingui/react/macro'
 import { useLogout } from '../api/auth'
 import { useProgressSummary } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
-import { formatNumber } from '../format'
 import { ProgressBar } from './ui/ProgressBar'
 
 /** Two initials from the display name, or the username. */
@@ -18,7 +17,6 @@ function initials(name: string): string {
 
 /** The account row at the foot of the sidebar: who is signed in, their level, and the account menu. */
 export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
-  const { t } = useLingui()
   const { me } = useAuth()
   const navigate = useNavigate()
   const logout = useLogout()
@@ -29,9 +27,6 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
   const name = me.displayName?.trim() || me.userName
   const level = progress?.enabled ? progress.level : null
   const levelNumber = level?.level ?? 0
-  const nextLevel = levelNumber + 1
-  const intoLevel = formatNumber(level?.intoLevel ?? 0)
-  const levelSpan = formatNumber(level?.levelSpan ?? 0)
 
   return (
     <Menu position="top-start" width={220} offset={6} withinPortal>
@@ -50,7 +45,6 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
                   value={level.intoLevel}
                   max={level.levelSpan}
                   size={3}
-                  label={t`${intoLevel} / ${levelSpan} XP to level ${nextLevel}`}
                   className="nav-user-xp"
                 />
               </span>

@@ -103,12 +103,12 @@ export default function ServerEnhanceStatus({
     <>
       <VisuallyHidden role="status">{label}</VisuallyHidden>
       {phase && !chrome && style === 'line' && (
-        <div className="reader-enhance-line" data-phase={phase} data-rtl={rtl || undefined} aria-hidden>
+        <div className="reader-enhance-line reader-dark" data-phase={phase} data-rtl={rtl || undefined} aria-hidden>
           <div className="reader-enhance-line-fill" />
         </div>
       )}
       {phase && !chrome && style === 'detailed' && (
-        <div className="reader-enhance-status" data-phase={phase} aria-hidden>
+        <div className="reader-enhance-status reader-dark" data-phase={phase} aria-hidden>
           <span>
             {info && <span className="reader-enhance-status-method">{renderLabel(info.label)}</span>}
             {label}

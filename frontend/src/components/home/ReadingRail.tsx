@@ -96,13 +96,7 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
           {/* Kavita-imported rows carry no slice length, so there is no honest fraction to draw. */}
           {pageCount > 0 ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}>
-              <ProgressBar
-                kind="read"
-                value={item.page > 0 ? pageNumber : 0}
-                max={pageCount}
-                size={4}
-                label={t`Page ${pageNumber} of ${pageCount}`}
-              />
+              <ProgressBar kind="read" value={item.page > 0 ? pageNumber : 0} max={pageCount} size={4} />
             </div>
           ) : (
             // Holds the bar's height, so this card's pills line up with its neighbours'.

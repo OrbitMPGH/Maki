@@ -771,7 +771,7 @@ export default function HealthPage() {
 
             {selectedCount > 0 && (
               <Panel p="xs" className="health-bulk-bar">
-                <Text size="sm" fw={600}>
+                <Text size="sm" fw={600} className="tnum">
                   <Trans>{selectedCount} selected</Trans>
                 </Text>
                 <Group gap="xs" wrap="wrap">

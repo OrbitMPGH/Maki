@@ -75,7 +75,7 @@ export const CoverCard = memo(function CoverCard({
   const StatusGlyph = seriesStatusGlyph(series.status)
   // Shared with the list row (`SeriesRow`) so the two views can never report different numbers
   // for the same series.
-  const { total, nothingWanted, have, readable, pct, waiting, readPct, unread, read } = seriesProgressVisual(
+  const { total, nothingWanted, have, readable, waiting, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
@@ -119,7 +119,6 @@ export const CoverCard = memo(function CoverCard({
   // On the bar, reading is drawn as a share of the whole series, so it can pass what is downloaded.
   // Downloaded chapters switched off and not read (specials inside a volume) are not left to read.
   const readTotal = total - (have - readable)
-  const readOfTotal = readsOnBar && readTotal > 0 ? Math.min(100, (read / readTotal) * 100) : 0
   const readTip = readThrough ? t`All downloaded chapters read` : t`${{ readChapterCount: read }} of ${{ have: readable }} downloaded read`
   const notMonitoredTip = t`Not monitored`
   const mutedTip = t`Notifications muted`
@@ -139,9 +138,15 @@ export const CoverCard = memo(function CoverCard({
   const bar = (
     <div className="cover-bar-hit" data-empty={total === 0 || undefined} data-tip={barTip}>
       {readsOnBar ? (
-        <ProgressBar kind="read" value={readOfTotal} rest={Math.max(0, pct - readOfTotal)} className="cover-bar" />
+        <ProgressBar
+          kind="read"
+          value={read ?? 0}
+          max={readTotal}
+          rest={nothingWanted ? 0 : (unread ?? 0)}
+          className="cover-bar"
+        />
       ) : (
-        <ProgressBar kind="disk" value={have} max={total} rest={waiting} className="cover-bar" />
+        <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} className="cover-bar" />
       )}
     </div>
   )

@@ -217,10 +217,10 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       }
       case 'chapters': {
-        const { total, have, waiting } = progress
+        const { total, nothingWanted, have, waiting } = progress
         return (
           <span className="library-table-progress">
-            <ProgressBar kind="disk" value={have} max={total} rest={waiting} size={4} className="row-bar" />
+            <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} size={4} className="row-bar" />
             <span>{total > 0 ? `${have}/${total}` : have}</span>
           </span>
         )

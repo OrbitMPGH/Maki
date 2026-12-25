@@ -1056,7 +1056,7 @@
   user-select: none;
   color: var(--on-art-ink);
   background: var(--rewind-ground);
-  animation: rewind-overlay-in var(--dur-slow) var(--ease) both;
+  animation: rewind-overlay-in var(--dur-slow) var(--ease-move) both;
 }
 @keyframes rewind-overlay-in {
   from {
