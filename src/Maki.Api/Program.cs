@@ -1046,6 +1046,8 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PageConversionWorker>());
     builder.Services.AddSingleton<CreditScanWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<CreditScanWorker>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkNet>();
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.IWatermarkNet>(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkNet>());
     builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkPages>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkPages>());
     builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkScanWorker>();

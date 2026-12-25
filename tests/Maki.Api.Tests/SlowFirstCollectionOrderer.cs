@@ -43,7 +43,6 @@ public sealed class SlowFirstCollectionOrderer : ITestCollectionOrderer
         "ReaderService",
         "ReaderCreditsEndpoint",
         "UpgradesController",
-        "WatermarkPages",
         "ChapterDownloadProcessor",
         "SourceProxyTester",
         "ArchiveGuard",

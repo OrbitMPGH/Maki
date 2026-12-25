@@ -3869,7 +3869,6 @@ function RunningRow({ item }: { item: RunningItem }) {
           {doneText} of <Plural value={item.total ?? 0} one="# file searched" other="# files searched" />
         </Trans>,
       )
-      if (item.phase === 'learning') facts.push(<Trans key="phase">Learning the series' stamp</Trans>)
       if (item.phase === 'holding') facts.push(<Trans key="phase">Waiting while pages are read or enhanced</Trans>)
       break
     }

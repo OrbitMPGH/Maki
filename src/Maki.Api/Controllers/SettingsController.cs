@@ -950,18 +950,15 @@ public class SettingsController(
 
     /// <summary>
     /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series and
-    /// chapter files a stamp was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
+    /// chapter files a mark was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
     /// chapter files) and what it is doing now (<c>Working</c>, null when it has no series in hand).
     /// <c>Idle</c>: nothing can be picked now, so files left wait for a later try.
     /// </summary>
     public record WatermarkSettings(
         bool Enabled, int Series = 0, int Files = 0, int Searched = 0, int Total = 0, WatermarkWorking? Working = null, bool Idle = false);
 
-    /// <summary>
-    /// <c>Phase</c> is <c>learning</c> or <c>searching</c>; while searching, <c>File</c> of <c>Files</c> in the
-    /// series (both 0 while it opens them).
-    /// </summary>
-    public record WatermarkWorking(string Series, string Phase, int File, int Files, bool Holding);
+    /// <summary>The series being searched, at <c>File</c> of <c>Files</c> (both 0 while it opens them).</summary>
+    public record WatermarkWorking(string Series, int File, int Files, bool Holding);
 
     public record WatermarkSwitch(bool Enabled);
 
@@ -982,9 +979,7 @@ public class SettingsController(
         var current = worker.Current;
         var working = current.Series is null || current.Idle
             ? null
-            : new WatermarkWorking(current.Series,
-                current.Phase == WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning",
-                current.File, current.Files, current.Holding);
+            : new WatermarkWorking(current.Series, current.File, current.Files, current.Holding);
         return Ok(new WatermarkSettings(enabled, series, files, searched, total, working, current.Idle));
     }
 

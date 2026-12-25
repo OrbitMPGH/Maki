@@ -108,33 +108,6 @@ public sealed class Raster
     }
 
     /// <summary>
-    /// <see cref="Decode"/> with 3 bands, keeping only the columns from <paramref name="left"/> up to
-    /// <paramref name="right"/> (cut to the image), so only that strip is held in memory. Its pixels
-    /// are the ones a whole decode has there. Also gives the whole image's size; no columns when none are left.
-    /// </summary>
-    public static (Raster? Columns, int X, int Width, int Height) DecodeColumns(byte[] bytes, int left, int right)
-    {
-        using var loaded = ImageCodec.Open(bytes);
-        int fullWidth = loaded.Width, fullHeight = loaded.Height;
-        var x0 = Math.Clamp(left, 0, fullWidth);
-        var x1 = Math.Clamp(right, x0, fullWidth);
-        if (x1 == x0)
-        {
-            return (null, x0, fullWidth, fullHeight);
-        }
-
-        using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
-        using var srgb = ToSrgb(cut);
-        if (srgb.HasAlpha())
-        {
-            using var rgb = srgb.ExtractBand(0, n: 3);
-            return (new Raster(rgb.Width, rgb.Height, 3, rgb.WriteToMemory<byte>()), x0, fullWidth, fullHeight);
-        }
-
-        return (new Raster(srgb.Width, srgb.Height, 3, srgb.WriteToMemory<byte>()), x0, fullWidth, fullHeight);
-    }
-
-    /// <summary>
     /// As <see cref="Decode(byte[], int)"/> with 3 bands, keeping the decoded pixels in native memory
     /// rather than a managed large-object array. Caller must dispose the returned <see cref="NativeRaster"/>.
     /// </summary>
@@ -231,163 +204,34 @@ public sealed class Raster
         Download.ImageValidator.SniffMediaType(bytes) is not null;
 
     /// <summary>
-    /// Width, height and band count from the header for non-JXL images in a served format
-    /// (JPEG, PNG, GIF, WebP, or AVIF), or null for JPEG XL, HEIC, BMP, or unreadable bytes.
+    /// Width, height and band count from the header of a page in a format Maki serves, JPEG XL included,
+    /// or null for HEIC, BMP, or unreadable bytes.
     /// </summary>
-    public static (int Width, int Height, int Bands)? TryNonJxlShape(ReadOnlySpan<byte> bytes) =>
-        IsSupportedRasterFormat(bytes) ? ImageCodec.TryShape(bytes) : null;
+    public static (int Width, int Height, int Bands)? TryPageShape(ReadOnlySpan<byte> bytes) =>
+        JpegXl.HasSignature(bytes) || IsSupportedRasterFormat(bytes) ? ImageCodec.TryShape(bytes) : null;
 
     /// <summary>
-    /// As <see cref="DecodeColumns(byte[], int, int)"/>, keeping the column strip in native memory
-    /// rather than a managed large-object array. Caller must dispose the returned <see cref="NativeRaster"/>.
+    /// The page as 3-band sRGB at exactly <paramref name="width"/> x <paramref name="height"/>, in native
+    /// memory and turned the way it is stored. libvips shrinks a large JPEG or WebP while it decodes, so
+    /// the page never exists at full size; a JPEG XL page is decoded whole first.
     /// </summary>
-    public static (NativeRaster? Columns, int X, int Width, int Height) DecodeColumnsNative(byte[] bytes, int left, int right)
+    public static NativeRaster DecodeScaledNative(byte[] bytes, int width, int height)
     {
-        using var loaded = ImageCodec.Open(bytes);
-        int fullWidth = loaded.Width, fullHeight = loaded.Height;
-        var x0 = Math.Clamp(left, 0, fullWidth);
-        var x1 = Math.Clamp(right, x0, fullWidth);
-        if (x1 == x0)
+        using var scaled = Scaled();
+        using var srgb = ToSrgb(scaled);
+        using var rgb = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
+        var ptr = rgb.WriteToMemory(out var size);
+        return NativeRaster.FromVipsMemory(ptr, size, rgb.Width, rgb.Height, 3);
+
+        VipsImage Scaled()
         {
-            return (null, x0, fullWidth, fullHeight);
-        }
-
-        using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
-        using var srgb = ToSrgb(cut);
-        if (srgb.HasAlpha())
-        {
-            using var rgb = srgb.ExtractBand(0, n: 3);
-            var ptr = rgb.WriteToMemory(out var size);
-            return (NativeRaster.FromVipsMemory(ptr, size, rgb.Width, rgb.Height, 3), x0, fullWidth, fullHeight);
-        }
-
-        var srgbPtr = srgb.WriteToMemory(out var srgbSize);
-        return (NativeRaster.FromVipsMemory(srgbPtr, srgbSize, srgb.Width, srgb.Height, 3), x0, fullWidth, fullHeight);
-    }
-
-    /// <summary>Callback receiving one decoded 3-band RGB horizontal band of a page.</summary>
-    public delegate void BandAction(ReadOnlySpan<byte> rgb, int width, int height, int bandTop, int bandHeight);
-
-    /// <summary>
-    /// Streams a 3-band 8-bit sRGB image in overlapping horizontal bands of up to <paramref name="bandHeight"/>
-    /// rows (with <paramref name="overlap"/> shared rows between adjacent bands) in native memory, decoding
-    /// each source scanline once sequentially. Returns false without decoding pixels when the image is smaller
-    /// than <paramref name="minWidth"/> x <paramref name="minHeight"/>. When <paramref name="acquireGate"/> is
-    /// given, it is held only during libvips decode work and released before <paramref name="onBand"/> runs.
-    /// </summary>
-    public static unsafe bool DecodeBandsNative(
-        byte[] bytes, int bandHeight, int overlap, BandAction onBand, out int width, out int height,
-        int minWidth = 1, int minHeight = 1, Func<IDisposable>? acquireGate = null)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(bandHeight, overlap);
-        ArgumentOutOfRangeException.ThrowIfNegative(overlap);
-
-        using var loaded = ImageCodec.Open(bytes);
-        width = loaded.Width;
-        height = loaded.Height;
-        if (width < minWidth || height < minHeight)
-        {
-            return false;
-        }
-
-        using var srgb = ToSrgb(loaded);
-        using var shaped = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
-        width = shaped.Width;
-        height = shaped.Height;
-        if (width < minWidth || height < minHeight)
-        {
-            return false;
-        }
-
-        if (height <= bandHeight)
-        {
-            NativeRaster single;
-            using (acquireGate?.Invoke())
+            if (!JpegXl.HasSignature(bytes))
             {
-                var ptr = shaped.WriteToMemory(out var size);
-                single = NativeRaster.FromVipsMemory(ptr, size, width, height, 3);
+                return VipsImage.ThumbnailBuffer(bytes, width, height: height, size: Enums.Size.Force, noRotate: true);
             }
 
-            using (single)
-            {
-                onBand(single.Span, width, height, 0, height);
-            }
-
-            return true;
-        }
-
-        var stride = checked((long)width * 3);
-        var bandBytes = checked(stride * bandHeight);
-        if (bandBytes > int.MaxValue)
-        {
-            throw new InvalidOperationException("Band buffer exceeds span limit.");
-        }
-
-        var step = bandHeight - overlap;
-        var bandBuf = (byte*)NativeMemory.Alloc((nuint)bandBytes);
-        try
-        {
-            var firstRows = Math.Min(bandHeight, height);
-            using (acquireGate?.Invoke())
-            {
-                CopyStrip(shaped, 0, firstRows, width, bandBuf);
-            }
-
-            onBand(new ReadOnlySpan<byte>(bandBuf, (int)(firstRows * stride)), width, height, 0, firstRows);
-
-            var bandTop = 0;
-            var bandRows = firstRows;
-            while (bandTop + bandRows < height)
-            {
-                var fetchTop = bandTop + bandRows;
-                var fetchRows = Math.Min(step, height - fetchTop);
-                var nextTop = bandTop + step;
-                var keepRows = fetchTop - nextTop;
-                if (keepRows > 0)
-                {
-                    var keepBytes = (int)(keepRows * stride);
-                    new ReadOnlySpan<byte>(bandBuf + (long)(bandRows - keepRows) * stride, keepBytes)
-                        .CopyTo(new Span<byte>(bandBuf, keepBytes));
-                }
-
-                using (acquireGate?.Invoke())
-                {
-                    CopyStrip(shaped, fetchTop, fetchRows, width, bandBuf + keepRows * stride);
-                }
-
-                bandTop = nextTop;
-                bandRows = keepRows + fetchRows;
-                onBand(new ReadOnlySpan<byte>(bandBuf, (int)(bandRows * stride)), width, height, bandTop, bandRows);
-            }
-        }
-        finally
-        {
-            NativeMemory.Free(bandBuf);
-        }
-
-        return true;
-
-        static void CopyStrip(VipsImage image, int top, int rows, int w, byte* dst)
-        {
-            using var strip = image.Crop(0, top, w, rows);
-            var ptr = strip.WriteToMemory(out var size);
-            try
-            {
-                var expected = (ulong)w * (ulong)rows * 3UL;
-                if (ptr == IntPtr.Zero || size != expected)
-                {
-                    throw new InvalidOperationException("Decoded band size mismatch.");
-                }
-
-                Buffer.MemoryCopy((void*)ptr, dst, (long)expected, (long)expected);
-            }
-            finally
-            {
-                if (ptr != IntPtr.Zero)
-                {
-                    global::NetVips.NetVips.Free(ptr);
-                }
-            }
+            using var decoded = ImageCodec.DecodeJpegXl(bytes);
+            return decoded.ThumbnailImage(width, height: height, size: Enums.Size.Force, noRotate: true);
         }
     }
 
@@ -512,119 +356,67 @@ public sealed class Raster
     }
 
     /// <summary>
-    /// Removes <paramref name="hits"/> from <paramref name="page"/> by materializing only the horizontal
-    /// bands covering the matched stamps and splicing them back into the libvips stream for encoding,
-    /// avoiding a full-page native raster allocation on tall strips.
+    /// Runs <paramref name="edit"/> over the rows of <paramref name="page"/> in <paramref name="bands"/> and encodes
+    /// the page again: WebP, or JPEG past WebP's largest side, where only those rows are held in memory and the
+    /// rest streams through. <paramref name="edit"/> gets pixels to change in place and the page row they start
+    /// at, and says whether it changed any. Null when nothing changed.
     /// </summary>
-    public static (byte[] Bytes, string ContentType)? CleanWatermarksEncoded(
-        byte[] page,
-        IReadOnlyList<(Watermarks.WatermarkTemplate Template, int X, int Y)> hits,
-        int quality,
-        int webpEffort = 2)
+    public static (byte[] Bytes, string ContentType)? EditBandsEncoded(
+        byte[] page, IEnumerable<(int Top, int Bottom)> bands, Func<NativeRaster, int, bool> edit, int quality, int webpEffort = 2)
     {
         if (ImageCodec.TryShape(page) is { } shape && Math.Max(shape.Width, shape.Height) <= ImageCodec.MaxWebpEdge)
         {
             using var raster = DecodeNative(page, out _);
-            var changed = false;
-            foreach (var (t, hx, hy) in hits)
-            {
-                if (raster.Width == t.PageWidth)
-                {
-                    changed |= Watermarks.WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, hx, hy);
-                }
-            }
-
-            return changed ? (EncodeWebp(raster, quality, webpEffort), "image/webp") : null;
+            return edit(raster, 0) ? (EncodeWebp(raster, quality, webpEffort), "image/webp") : null;
         }
 
-        // Random access allows materializing stamp bands first before Join streams untouched regions for >16k JPEG.
+        // Random access allows materializing the bands first before Join streams untouched regions for >16k JPEG.
         using var loaded = ImageCodec.Load(page, access: Enums.Access.Random);
         using var srgb = ToSrgb(loaded);
         using var rgb = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
         int width = rgb.Width, height = rgb.Height;
-
-        var applicable = new List<(Watermarks.WatermarkTemplate Template, int X, int Y, int Y0, int Y1)>();
-        foreach (var (t, hx, hy) in hits)
+        var merged = new List<(int Top, int Bottom)>();
+        foreach (var (top, bottom) in bands.Select(b => (Math.Max(0, b.Top), Math.Min(height, b.Bottom))).Where(b => b.Item2 > b.Item1).Order())
         {
-            if (width != t.PageWidth)
+            if (merged.Count > 0 && top <= merged[^1].Bottom)
             {
-                continue;
-            }
-
-            int cx = Math.Max(0, -hx), cy = Math.Max(0, -hy);
-            var cw = Math.Min(t.Width, width - hx) - cx;
-            var ch = Math.Min(t.Height, height - hy) - cy;
-            if (cw < 8 || ch < 8)
-            {
-                continue;
-            }
-
-            // Align band bounds to even rows so WatermarkRemover's 2x2 chroma grid parity and Shifted(+1) stay in-bounds.
-            var y0 = Math.Max(0, hy + cy) & ~1;
-            var y1 = Math.Min(height, hy + cy + ch + 1);
-            if (y1 > y0)
-            {
-                applicable.Add((t, hx, hy, y0, y1));
-            }
-        }
-
-        if (applicable.Count == 0)
-        {
-            return null;
-        }
-
-        applicable.Sort((a, b) => a.Y0.CompareTo(b.Y0));
-        var bands = new List<(int Y0, int Y1, List<(Watermarks.WatermarkTemplate Template, int X, int Y)> Hits)>();
-        foreach (var item in applicable)
-        {
-            if (bands.Count > 0 && item.Y0 <= bands[^1].Y1)
-            {
-                var last = bands[^1];
-                last.Hits.Add((item.Template, item.X, item.Y));
-                bands[^1] = (last.Y0, Math.Max(last.Y1, item.Y1), last.Hits);
+                merged[^1] = (merged[^1].Top, Math.Max(merged[^1].Bottom, bottom));
             }
             else
             {
-                bands.Add((item.Y0, item.Y1, [(item.Template, item.X, item.Y)]));
+                merged.Add((top, bottom));
             }
         }
 
-        var rasters = new List<NativeRaster>(bands.Count);
-        var parts = new List<VipsImage>(bands.Count * 2 + 1);
+        var rasters = new List<NativeRaster>(merged.Count);
+        var parts = new List<VipsImage>(merged.Count * 2 + 1);
         try
         {
             var anyChanged = false;
             var cursor = 0;
-            foreach (var (y0, y1, bandHits) in bands)
+            foreach (var (top, bottom) in merged)
             {
-                if (y0 > cursor)
+                if (top > cursor)
                 {
-                    parts.Add(rgb.Crop(0, cursor, width, y0 - cursor));
+                    parts.Add(rgb.Crop(0, cursor, width, top - cursor));
                 }
 
-                using var bandCrop = rgb.Crop(0, y0, width, y1 - y0);
-                var ptr = bandCrop.WriteToMemory(out var size);
-                var bandRaster = NativeRaster.FromVipsMemory(ptr, size, width, y1 - y0, 3);
-                rasters.Add(bandRaster);
-
-                var changed = false;
-                foreach (var (t, hx, hy) in bandHits)
+                using var cut = rgb.Crop(0, top, width, bottom - top);
+                var ptr = cut.WriteToMemory(out var size);
+                var band = NativeRaster.FromVipsMemory(ptr, size, width, bottom - top, 3);
+                rasters.Add(band);
+                if (edit(band, top))
                 {
-                    changed |= Watermarks.WatermarkRemover.Remove(bandRaster.WritableSpan, width, bandRaster.Height, t, hx, hy - y0);
-                }
-
-                anyChanged |= changed;
-                if (!changed)
-                {
-                    parts.Add(rgb.Crop(0, y0, width, y1 - y0));
+                    anyChanged = true;
+                    using var raw = VipsImage.NewFromMemory(band.Pointer, (ulong)band.ByteLength, width, band.Height, 3, Enums.BandFormat.Uchar);
+                    parts.Add(raw.Copy(interpretation: Enums.Interpretation.Srgb));
                 }
                 else
                 {
-                    using var rawBand = VipsImage.NewFromMemory(bandRaster.Pointer, (ulong)bandRaster.ByteLength, width, bandRaster.Height, 3, Enums.BandFormat.Uchar);
-                    parts.Add(rawBand.Copy(interpretation: Enums.Interpretation.Srgb));
+                    parts.Add(rgb.Crop(0, top, width, bottom - top));
                 }
 
-                cursor = y1;
+                cursor = bottom;
             }
 
             if (!anyChanged)

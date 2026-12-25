@@ -7,49 +7,36 @@ using Maki.Core.Io;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using NetVips;
 
 namespace Maki.Api.Services.Watermarks;
 
 /// <summary>
-/// Learns each series' aggregator stamps and finds them on every page, ahead of time, so pages are cleaned
-/// as they are served (<see cref="WatermarkPages"/>). Off unless an admin turns it on
-/// (<see cref="SettingKeys.WatermarkRemoval"/>).
+/// Finds the marks sites put on pages ahead of time, so pages are cleaned as they are served
+/// (<see cref="WatermarkPages"/>). Off unless an admin turns it on (<see cref="SettingKeys.WatermarkRemoval"/>).
 /// <para>
-/// Per series: when it has no stamp yet, a sample of its newest files is searched for one
-/// (<see cref="WatermarkLearner"/>); a series without one is tried again once it has a few more files.
-/// Then every file without a current answer is searched, page by page, only in the narrow column a stamp
-/// sits in. It runs one page at a time and waits while anyone is served pages or heavier work runs.
+/// Every chapter file without a current answer is searched page by page (<see cref="IWatermarkNet"/>), and
+/// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks. It runs one page at
+/// a time and waits while anyone is served pages or heavier work runs.
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(
-    IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, ReaderArchiveCache archives,
+    IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, IWatermarkNet net, ReaderArchiveCache archives,
     ILogger<WatermarkScanWorker> logger, Upscaling.UpscaleCache? upscaleCache = null,
     Upscaling.UpscaleQueue? upscaleQueue = null, Jobs.ArtifactBuildGate? buildGate = null,
     Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null, PageConversionWorker? conversion = null,
     CreditScanWorker? creditScan = null) : BackgroundService
 {
-    /// <summary>Bump when learning or detection changes what they find; every series is searched again.</summary>
-    public const int Version = 2;
+    /// <summary>Bump when the detector or the filter changes what is found; every file is searched again.</summary>
+    public const int Version = 3;
 
-    /// <summary>Files a series' newest are sampled from when its stamps are learned.</summary>
-    internal const int SampleFiles = 8;
-
-    /// <summary>Pages read from each sampled file.</summary>
-    internal const int SamplePages = 24;
-
-    /// <summary>A stamp more opaque than this hides what is under it; there is nothing to recover.</summary>
-    internal const float MaxOpacity = 0.85f;
-
-    /// <summary>Most encoded bytes a learning sample reads: webtoon strips are large.</summary>
-    internal const long MaxSampleBytes = 192L * 1024 * 1024;
-
-    /// <summary>New files a series without a stamp needs before it is searched again.</summary>
-    internal const int RetryFiles = 3;
+    /// <summary>Pages smaller than this are thumbnails and dividers.</summary>
+    internal const int MinWidth = 300;
+    internal const int MinHeight = 64;
 
     internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan IdleFallback = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan RetryAge = TimeSpan.FromDays(60);
     private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
     private static readonly SemaphoreSlim Wake = new(0, 1);
     private static int _signals;
@@ -59,24 +46,17 @@ public sealed class WatermarkScanWorker(
     private readonly Lock _sync = new();
     private readonly Dictionary<int, DateTime> _backoff = [];
     private volatile bool _enabled;
-    private Snapshot _current = new(null, ScanPhase.Searching, 0, 0, false, false);
+    private Snapshot _current = new(null, 0, 0, false, false);
     private (DateTime At, int Generation, int Searched, int Total)? _progress;
     private int _generation;
 
-    public enum ScanPhase
-    {
-        Learning,
-        Searching
-    }
-
     /// <summary>
-    /// What the scan is doing now: the series in hand, whether it is learning that series' stamps or
-    /// searching its files (<c>File</c> of <c>Files</c>, both 0 while it opens them), and whether it is
-    /// waiting for readers or heavier work to go quiet. The last series stays until the next one is
-    /// picked, so nothing blinks between them. <c>Idle</c>: nothing can be picked now; files left are
-    /// in a series tried again later.
+    /// What the scan is doing now: the series in hand, how far it is in that series' files (<c>File</c> of
+    /// <c>Files</c>, both 0 while it opens them), and whether it is waiting for readers or heavier work to
+    /// go quiet. The last series stays until the next one is picked, so nothing blinks between them.
+    /// <c>Idle</c>: nothing can be picked now; files left are in a series tried again later.
     /// </summary>
-    public sealed record Snapshot(string? Series, ScanPhase Phase, int File, int Files, bool Holding, bool Idle);
+    public sealed record Snapshot(string? Series, int File, int Files, bool Holding, bool Idle);
 
     public Snapshot Current
     {
@@ -238,14 +218,14 @@ public sealed class WatermarkScanWorker(
             try
             {
                 collect.Busy();
-                if (_enabled && await NextSeriesAsync(stoppingToken) is { } seriesId)
+                if (_enabled && net.Available && await NextSeriesAsync(stoppingToken) is { } seriesId)
                 {
                     collect.Worked();
                     await ScanSeriesAsync(seriesId, stoppingToken);
                     continue;
                 }
 
-                SetCurrent(_ => new Snapshot(null, ScanPhase.Searching, 0, 0, false, true));
+                SetCurrent(_ => new Snapshot(null, 0, 0, false, true));
                 collect.Idle();
                 await Wake.WaitAsync(IdleFallback, stoppingToken);
                 SetCurrent(c => c with { Idle = false });
@@ -329,7 +309,7 @@ public sealed class WatermarkScanWorker(
         }
         catch (ScanStoppedException)
         {
-            SetCurrent(_ => new Snapshot(null, ScanPhase.Searching, 0, 0, false, false));
+            SetCurrent(_ => new Snapshot(null, 0, 0, false, false));
             return;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -351,7 +331,7 @@ public sealed class WatermarkScanWorker(
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
         var title = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId).Select(s => s.Title).FirstOrDefaultAsync(ct);
-        SetCurrent(_ => new Snapshot(title, ScanPhase.Searching, 0, 0, false, false));
+        SetCurrent(_ => new Snapshot(title, 0, 0, false, false));
         var rows = await db.Chapters.IgnoreQueryFilters()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
             .Where(c => c.ChapterFile!.ConversionQueuedAtUtc == null)
@@ -366,96 +346,41 @@ public sealed class WatermarkScanWorker(
             .ToList();
         var unreadable = firsts.Where(r => !slices.ContainsKey(r.Id)).Select(r => (r.FileId, r.Size)).ToList();
 
-        var stamps = await db.WatermarkStamps.IgnoreQueryFilters()
-            .Where(s => s.SeriesId == seriesId && s.Version == Version)
-            .ToListAsync(ct);
-        var learning = await db.WatermarkLearnings.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.SeriesId == seriesId, ct);
-        var touched = new HashSet<string>();
-        try
-        {
-            await LearnAndSearchAsync(db, seriesId, files, unreadable, stamps, learning, touched, ct);
-        }
-        finally
-        {
-            foreach (var path in touched)
-            {
-                DropScanned(path);
-            }
-        }
-    }
-
-    private async Task LearnAndSearchAsync(
-        MakiDbContext db, int seriesId, List<FileSlice> files, List<(int FileId, long Size)> unreadable, List<WatermarkStamp> stamps, WatermarkLearning? learning,
-        HashSet<string> touched, CancellationToken ct)
-    {
-        if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, DateTime.UtcNow))
-        {
-            SetCurrent(c => c with { Phase = ScanPhase.Learning });
-            stamps = await LearnAsync(db, seriesId, files, touched, ct);
-            if (learning is null)
-            {
-                learning = new WatermarkLearning { SeriesId = seriesId };
-                db.WatermarkLearnings.Add(learning);
-            }
-
-            learning.TriedAtUtc = DateTime.UtcNow;
-            learning.Files = files.Count;
-            learning.Version = Version;
-            await db.SaveChangesAsync(ct);
-            if (stamps.Count > 0)
-            {
-                // Every file is searched again for the new stamps, and serves none of its old hits meanwhile.
-                var scanned = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId);
-                var forgotten = await scanned.Select(r => r.ChapterFileId).ToListAsync(ct);
-                await scanned.ExecuteDeleteAsync(ct);
-                pages.Forget(forgotten);
-                pages.ForgetTemplates();
-            }
-        }
-
-        // Files that cannot be read get an empty answer, or they would keep the series due. Saved after
-        // learning, whose reset would otherwise delete these too.
+        // Files that cannot be read get an empty answer, or they would keep the series due.
         foreach (var missing in unreadable)
         {
             await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], ct);
         }
 
-        var finders = stamps
-            .Select(s => (Stamp: s, Template: WatermarkTemplate.Deserialize(s.Template)))
-            .Where(s => s.Template is not null)
-            .Select(s => (s.Stamp.Id, s.Template!, Finder: new WatermarkFinder(s.Template!)))
-            .ToList();
         var current = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
             .ToDictionaryAsync(r => r.ChapterFileId, ct);
         var due = files.Where(f => !(current.TryGetValue(f.FileId, out var row) && row.FileSize == f.Size)).ToList();
-        bool Searched(FileSlice f) => finders.Count > 0 && !ComicFile.IsPdf(f.Slice.ArchivePath);
-
-        // A file learning read that the search will not read again leaves the page cache now.
-        var searchedNext = due.Where(Searched).Select(f => f.Slice.ArchivePath).ToHashSet();
-        foreach (var path in touched.Where(p => !searchedNext.Contains(p)).ToList())
-        {
-            DropScanned(path);
-            touched.Remove(path);
-        }
-
-        SetCurrent(c => c with { Phase = ScanPhase.Searching, File = 0, Files = due.Count });
         for (var n = 0; n < due.Count; n++)
         {
             var file = due[n];
             var at = n + 1;
-            SetCurrent(c => c with { Phase = ScanPhase.Searching, File = at, Files = due.Count });
-
-            List<(int Page, WatermarkPages.Hit Hit)> hits = [];
-            if (Searched(file))
+            SetCurrent(c => c with { File = at, Files = due.Count });
+            List<WatermarkSeen> marks = [];
+            if (!ComicFile.IsPdf(file.Slice.ArchivePath))
             {
-                touched.Add(file.Slice.ArchivePath);
-                hits = await FindAsync(file.Slice, finders, ct);
-                DropScanned(file.Slice.ArchivePath);
-                touched.Remove(file.Slice.ArchivePath);
+                try
+                {
+                    marks = WatermarkFilter.Keep(await FindAsync(file.Slice, ct));
+                }
+                finally
+                {
+                    DropScanned(file.Slice.ArchivePath);
+                }
+
+                if (!net.Available)
+                {
+                    // The detector is missing or broken, so this is no answer.
+                    throw new ScanStoppedException();
+                }
             }
 
-            await SaveAsync(db, seriesId, file.FileId, file.Size, hits, ct);
+            await SaveAsync(db, seriesId, file.FileId, file.Size, marks, ct);
         }
     }
 
@@ -468,10 +393,7 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    internal static bool ShouldLearn(WatermarkLearning? learning, int files, DateTime now) =>
-        learning is null || learning.Version != Version || files >= learning.Files + RetryFiles || now - learning.TriedAtUtc > RetryAge;
-
-    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<(int Page, WatermarkPages.Hit Hit)> hits, CancellationToken ct)
+    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<WatermarkSeen> marks, CancellationToken ct)
     {
         var row = await db.WatermarkScans.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.ChapterFileId == fileId, ct);
         var hadHits = row is { Hits.Length: > 0 };
@@ -484,309 +406,43 @@ public sealed class WatermarkScanWorker(
         row.SeriesId = seriesId;
         row.FileSize = size;
         row.Version = Version;
-        row.Hits = WatermarkPages.Format(hits);
+        row.Hits = WatermarkPages.Format(marks.Select(m => (m.Page, m.Find.Box)));
         row.ScannedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         pages.Update(row);
-        if ((hadHits || hits.Count > 0) && _enabled && upscaleCache is not null)
+        if ((hadHits || marks.Count > 0) && _enabled && upscaleCache is not null)
         {
             await upscaleCache.RemoveFilesAsync([fileId], ct);
         }
     }
 
-    /// <summary>
-    /// Learns the stamps of a series from a sample of its newest files. Only translucent ones are kept:
-    /// under an opaque badge there is nothing to recover.
-    /// </summary>
-    private async Task<List<WatermarkStamp>> LearnAsync(
-        MakiDbContext db, int seriesId, List<FileSlice> files, HashSet<string> touched, CancellationToken ct)
+    private async Task<List<WatermarkSeen>> FindAsync(ReaderService.ChapterSlice slice, CancellationToken ct)
     {
-        // The sample is a list of pages, not their bytes: each pass reads and decodes one page at a time.
-        // Enumerated on a pool thread inside the learner, so the reads, the quiet checks and the image gate are waited on there.
-        var sample = new List<(FileSlice File, int Page, int Width, int Height)>();
-        var scratch = new WatermarkLearner.Scratch();
-
-        // Nothing per page is kept across the next read: it may wait out heavier work, so discovery's
-        // scratch arrays are let go first, and each page's bytes and native band buffer are dropped once scanned.
-        IEnumerable<WatermarkBandedPage> Sampled()
-        {
-            long held = 0;
-            foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
-            {
-                touched.Add(file.Slice.ArchivePath);
-                var count = file.Slice.Pages.Count;
-                var step = Math.Max(1, count / SamplePages);
-                var taken = 0;
-                for (var i = 0; i < count && taken < SamplePages && held < MaxSampleBytes; i += step)
-                {
-                    var bytes = Read(file, i, scratch.Release);
-                    if (bytes is null)
-                    {
-                        continue;
-                    }
-
-                    taken++;
-                    held += bytes.Length;
-                    if (Raster.TryNonJxlShape(bytes) is not { Width: >= 300, Height: >= 64 } shape)
-                    {
-                        bytes = null;
-                        continue;
-                    }
-
-                    var pageBytes = bytes;
-                    bytes = null;
-                    var decoded = false;
-                    WatermarkBandedPage? yielded = new(file.FileId, shape.Width, shape.Height, (bandHeight, overlap, onBand) =>
-                    {
-                        decoded = DecodeBands(pageBytes, shape.Width, shape.Height, bandHeight, overlap, onBand, ct);
-                        return decoded;
-                    });
-                    yield return yielded;
-                    yielded = null;
-                    pageBytes = null!;
-                    if (decoded)
-                    {
-                        sample.Add((file, i, shape.Width, shape.Height));
-                    }
-                }
-            }
-        }
-
-        // The fit only looks at pages of its seed group's width, decoding only the union of columns
-        // those seeds read into native memory so same-width seeds share one decode per sample page.
-        IEnumerable<WatermarkColumnPage> Again(int pageWidth, int colLeft, int colRight)
-        {
-            foreach (var (file, i, width, height) in sample.Where(s => s.Width == pageWidth))
-            {
-                var bytes = Read(file, i, null);
-                if (bytes is null)
-                {
-                    continue;
-                }
-
-                (NativeRaster Columns, int X, int Width, int Height)? strip;
-                using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(width, height), ct).GetAwaiter().GetResult())
-                {
-                    strip = DecodeColumns(bytes, colLeft, colRight, skipFormatCheck: true);
-                }
-
-                bytes = null;
-                if (strip is { } s)
-                {
-                    yield return new WatermarkColumnPage(s.Width, s.Height, s.X, s.Columns.Width, s.Columns);
-                }
-            }
-        }
-
-        byte[]? Read(FileSlice file, int index, Action? beforeWait)
-        {
-            QuietAsync(ct, beforeWait).GetAwaiter().GetResult();
-            try
-            {
-                return ReadAsync(file.Slice, index, ct).GetAwaiter().GetResult();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
-        }
-
-        var learned = new List<WatermarkStamp>();
-        var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled(), scratch), ct);
-        scratch.Release();
-        var topSeeds = seeds.Take(2).ToList();
-        var seedGroups = new List<(List<WatermarkSeed> Seeds, int ColLeft, int ColRight)>();
-        foreach (var seed in topSeeds)
-        {
-            var (left, right) = WatermarkLearner.FitColumns(seed);
-            var merged = false;
-            for (var g = 0; g < seedGroups.Count; g++)
-            {
-                var grp = seedGroups[g];
-                if (grp.Seeds[0].PageWidth != seed.PageWidth)
-                {
-                    continue;
-                }
-
-                // Only combine same-width seeds whose column strips overlap or nearly touch so a tall
-                // strip never widens its decoded column buffer to span opposite sides of the page.
-                var unionLeft = Math.Min(grp.ColLeft, left);
-                var unionRight = Math.Max(grp.ColRight, right);
-                var maxSingle = Math.Max(grp.ColRight - grp.ColLeft, right - left);
-                if (unionRight - unionLeft <= maxSingle + 64)
-                {
-                    grp.Seeds.Add(seed);
-                    seedGroups[g] = (grp.Seeds, unionLeft, unionRight);
-                    merged = true;
-                    break;
-                }
-            }
-
-            if (!merged)
-            {
-                seedGroups.Add(([seed], left, right));
-            }
-        }
-
-        foreach (var (group, colLeft, colRight) in seedGroups)
-        {
-            var pageWidth = group[0].PageWidth;
-            var fits = await Task.Run(() => WatermarkLearner.Fit(Again(pageWidth, colLeft, colRight), group), ct);
-            for (var idx = 0; idx < group.Count; idx++)
-            {
-                var seed = group[idx];
-                var fit = fits[idx];
-                if (fit.Template is not { } t)
-                {
-                    logger.LogInformation(
-                        "Watermark in series {SeriesId} at x {X} not learned: {Reason} (seen alone on {Pages} pages, found on {Found}, {Flat} over a flat background)",
-                        seriesId, seed.MarkX, fit.Reason, seed.Pages, fit.Found, fit.Flat);
-                    continue;
-                }
-
-                if (t.MaxOpacity > MaxOpacity)
-                {
-                    logger.LogInformation("Watermark in series {SeriesId} at x {X} is opaque; left in place", seriesId, seed.MarkX);
-                    continue;
-                }
-
-                var stamp = new WatermarkStamp
-                {
-                    SeriesId = seriesId,
-                    PageWidth = t.PageWidth,
-                    Template = t.Serialize(),
-                    Pages = seed.Pages,
-                    LearnedAtUtc = DateTime.UtcNow,
-                    Version = Version,
-                };
-                db.WatermarkStamps.Add(stamp);
-                learned.Add(stamp);
-                logger.LogInformation(
-                    "Learned a watermark in series {SeriesId}: {Width}x{Height} at x {X} on pages {PageWidth} wide, seen alone on {Pages} pages",
-                    seriesId, t.Mark.Width, t.Mark.Height, t.Left + t.Mark.X, t.PageWidth, seed.Pages);
-            }
-        }
-
-        if (learned.Count > 0)
-        {
-            await db.SaveChangesAsync(ct);
-        }
-
-        return learned;
-    }
-
-    private async Task<List<(int Page, WatermarkPages.Hit Hit)>> FindAsync(
-        ReaderService.ChapterSlice slice, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, CancellationToken ct)
-    {
-        var widths = finders.Select(f => f.Template.PageWidth).ToHashSet();
-        var hits = new List<(int Page, WatermarkPages.Hit Hit)>();
+        var finds = new List<WatermarkSeen>();
         for (var i = 0; i < slice.Pages.Count; i++)
         {
             await QuietAsync(ct);
             // A read failure throws, so the file is not saved as searched; the series is tried again later.
             if (await ReadAsync(slice, i, ct) is not { } bytes
-                || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
-                || !widths.Contains(shape.Width))
+                || Raster.TryPageShape(bytes) is not { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape)
             {
                 continue;
             }
 
-            var found = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(FindCore(bytes, shape.Width, finders, skipFormatCheck: true)),
-                ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
-            hits.AddRange(found.Select(h => (i, h)));
-        }
-
-        return hits;
-    }
-
-    /// <summary>
-    /// The stamps on one page. Only the columns this width's finders read are decoded into memory, so a
-    /// tall strip costs its stamp column, not the whole page; the hits are the same as on the whole page.
-    /// </summary>
-    internal static List<WatermarkPages.Hit> Find(
-        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders) =>
-        FindCore(bytes, width, finders, skipFormatCheck: false);
-
-    private static List<WatermarkPages.Hit> FindCore(
-        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, bool skipFormatCheck)
-    {
-        var hits = new List<WatermarkPages.Hit>();
-        var fitting = finders.Where(f => f.Template.PageWidth == width).ToList();
-        if (fitting.Count == 0
-            || DecodeColumns(bytes, fitting.Min(f => f.Finder.ColumnsRead.Left), fitting.Max(f => f.Finder.ColumnsRead.Right), skipFormatCheck) is not { } page)
-        {
-            return hits;
-        }
-
-        var (r, x, w, h) = page;
-        using (r)
-        {
-            foreach (var (id, t, finder) in fitting)
-            {
-                foreach (var hit in finder.Find(r.Span, w, h, x, r.Width))
-                {
-                    hits.Add(new WatermarkPages.Hit(id, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
-                }
-            }
-        }
-
-        return hits;
-    }
-
-    /// <summary>Columns of a page in native memory, with the whole page's size, or null when unreadable or too small.</summary>
-    private static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right, bool skipFormatCheck = false)
-    {
-        try
-        {
-            if (!skipFormatCheck && !Raster.IsSupportedRasterFormat(bytes))
-            {
-                return null;
-            }
-
-            var (columns, x, width, height) = Raster.DecodeColumnsNative(bytes, left, right);
-            if (columns is null || width < 300 || height < 64)
-            {
-                columns?.Dispose();
-                return null;
-            }
-
-            return (columns, x, width, height);
-        }
-        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
-        {
-            return null;
-        }
-    }
-
-    internal static bool DecodeBands(
-        byte[] bytes, int width, int height, int bandHeight, int overlap, Raster.BandAction onBand, CancellationToken ct)
-    {
-        var weight = ImageWorkGate.Weigh(width, height);
-        Exception? callbackError = null;
-        void GuardedOnBand(ReadOnlySpan<byte> rgb, int w, int h, int top, int rows)
-        {
             try
             {
-                onBand(rgb, w, h, top, rows);
+                foreach (var find in await net.FindAsync(bytes, shape.Width, shape.Height, ct))
+                {
+                    finds.Add(new WatermarkSeen(i, shape.Width, shape.Height, find));
+                }
             }
-            catch (Exception ex)
+            catch (VipsException e)
             {
-                callbackError = ex;
-                throw;
+                logger.LogDebug(e, "Could not decode page {Page} of {Archive}", i, slice.ArchivePath);
             }
         }
 
-        try
-        {
-            return Raster.DecodeBandsNative(
-                bytes, bandHeight, overlap, GuardedOnBand, out _, out _, minWidth: 300, minHeight: 64,
-                acquireGate: () => ImageWorkGate.HoldAsync(weight, ct).GetAwaiter().GetResult());
-        }
-        catch (Exception e) when (callbackError is null && e is not OperationCanceledException and not OutOfMemoryException)
-        {
-            return false;
-        }
+        return finds;
     }
 
     /// <summary>
@@ -822,9 +478,9 @@ public sealed class WatermarkScanWorker(
 
     /// <summary>
     /// Waits while <see cref="Busy"/>, polling so that turning the switch off ends the pass here even
-    /// during a long build. <paramref name="beforeWait"/> runs before it waits.
+    /// during a long build.
     /// </summary>
-    private async Task QuietAsync(CancellationToken ct, Action? beforeWait = null)
+    private async Task QuietAsync(CancellationToken ct)
     {
         while (true)
         {
@@ -839,8 +495,6 @@ public sealed class WatermarkScanWorker(
                 return;
             }
 
-            beforeWait?.Invoke();
-            beforeWait = null;
             SetCurrent(c => c.Holding ? c : c with { Holding = true });
             await Task.Delay(QuietPoll, ct);
         }

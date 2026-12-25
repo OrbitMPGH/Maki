@@ -530,7 +530,7 @@ export function WatermarkSection() {
     >
       <Switch
         label={t`Remove aggregator watermarks`}
-        description={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}
+        description={t`Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are.`}
         checked={data?.enabled ?? false}
         disabled={data == null}
         onChange={(e) => save.mutate({ enabled: e.currentTarget.checked })}
@@ -567,8 +567,6 @@ export function WatermarkSection() {
                   )
                 ) : working.holding ? (
                   <Trans>Waiting while pages are read or enhanced: {workingSeries}</Trans>
-                ) : working.phase === 'learning' ? (
-                  <Trans>Learning the stamp of {workingSeries}</Trans>
                 ) : working.files > 0 ? (
                   <Trans>
                     File {file} of {fileTotal} in {workingSeries}

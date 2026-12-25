@@ -4545,10 +4545,9 @@ export function useSaveLibrarySettings() {
   })
 }
 
-/** What the watermark scan has in hand: a series it is learning the stamp of, or searching file `file` of `files`. */
+/** The series the watermark scan is searching, at file `file` of `files` (both 0 while it opens them). */
 export interface WatermarkWorking {
   series: string
-  phase: 'learning' | 'searching'
   file: number
   files: number
   /** Waiting for readers or the upscaler to go quiet. */

@@ -153,8 +153,8 @@ export interface RunningItem {
   /** What the page may offer: stop (with `stopId`), pause or resume. Null for work nobody should cut short. */
   control?: 'stop' | 'pause' | 'resume' | null
   stopId?: string | null
-  /** The step a multi-step worker is on: the watermark scan learns a series' stamp, searches its files, or holds for readers. */
-  phase?: 'learning' | 'searching' | 'holding' | null
+  /** The step a multi-step worker is on: the watermark scan searches a series' files, or holds for readers. */
+  phase?: 'searching' | 'holding' | null
 }
 
 /** A Quartz job (`GET health/scheduled`). `intervalSeconds` is null for a job that only runs when started. */

@@ -412,7 +412,7 @@ export const WatermarksSearching: Story = {
       files: 142,
       searched: 1204,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 7, files: 31, holding: false },
+      working: { series: 'Tower of the Pale Moon', file: 7, files: 31, holding: false },
     }),
   },
   play: async ({ canvas }) => {
@@ -421,17 +421,17 @@ export const WatermarksSearching: Story = {
   },
 }
 
-export const WatermarksLearning: Story = {
+export const WatermarksOpening: Story = {
   render: () => <WatermarkSection />,
   parameters: {
     msw: watermarks({
       searched: 212,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'learning', file: 0, files: 0, holding: false },
+      working: { series: 'Tower of the Pale Moon', file: 0, files: 0, holding: false },
     }),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Learning the stamp of Tower of the Pale Moon')).toBeVisible()
+    await expect(await canvas.findByText('Searching Tower of the Pale Moon')).toBeVisible()
     await expect(canvas.getByText('No watermark found yet.')).toBeVisible()
   },
 }
@@ -442,7 +442,7 @@ export const WatermarksHolding: Story = {
     msw: watermarks({
       searched: 212,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 2, files: 31, holding: true },
+      working: { series: 'Tower of the Pale Moon', file: 2, files: 31, holding: true },
     }),
   },
   play: async ({ canvas }) => {

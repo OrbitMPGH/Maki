@@ -18,7 +18,7 @@ public sealed record RunningProcess(double CpuPercent, long MemoryBytes, int Cor
 /// only for a scheduled job, already in the reader's language. <c>Control</c> is what the page may offer:
 /// <c>stop</c> (with <c>StopId</c>), <c>pause</c> or <c>resume</c>, or null for work nobody should cut short.
 /// <c>Phase</c> is a word the page has a case for, set by work that goes through steps (the watermark scan:
-/// <c>learning</c>, <c>searching</c>, <c>holding</c>).
+/// <c>searching</c>, <c>holding</c>).
 /// </summary>
 public sealed record RunningItem(
     string Kind,
@@ -339,7 +339,7 @@ public sealed class HealthRunningWork(
         }
 
         var (searched, total) = await watermarkScan.ProgressAsync(ct);
-        var phase = scan.Holding ? "holding" : scan.Phase == Watermarks.WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning";
+        var phase = scan.Holding ? "holding" : "searching";
         items.Add(new RunningItem("watermarkScan", Done: searched, Total: total, Detail: scan.Series, Phase: phase));
     }
 
