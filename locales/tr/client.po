@@ -51,8 +51,9 @@ msgid "(blank when unset)"
 msgstr "(ayarlanmadığında boş)"
 
 #: src/pages/CreatorPage.tsx
+#, fuzzy
 msgid "(works listed below)"
-msgstr ""
+msgstr "(aşağıdaki eserler)"
 
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
@@ -238,8 +239,9 @@ msgstr "{0, plural, one {# gün} other {# gün}}"
 
 #. placeholder {0}: state.debouncedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# debounced} other {# debounced}}"
-msgstr ""
+msgstr "{0, plural, one {# elendi} other {# elendi}}"
 
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
@@ -351,13 +353,15 @@ msgstr "{0, plural, one {Başka bir seri hâlâ kullandığı için diskte tutul
 
 #. placeholder {0}: r.deleted
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# file moved to the recycle bin} other {# files moved to the recycle bin}}"
-msgstr ""
+msgstr "{0, plural, one {# dosya geri dönüşüm kutusuna taşındı} other {# dosya geri dönüşüm kutusuna taşındı}}"
 
 #. placeholder {0}: r.failed
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# file stays on disk: the recycle bin could not take it} other {# files stay on disk: the recycle bin could not take them}}"
-msgstr ""
+msgstr "{0, plural, one {# dosya diskte kaldı: geri dönüşüm kutusu onu alamadı} other {# dosya diskte kaldı: geri dönüşüm kutusu onları alamadı}}"
 
 #. placeholder {0}: passed.alreadyChecked
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -449,8 +453,9 @@ msgstr "{0, plural, one {# satır} other {# satır}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
+#, fuzzy
 msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
-msgstr ""
+msgstr "{0, plural, one {# liste girişi yok sayıldı.} other {# liste girişi yok sayıldı.}}"
 
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
@@ -486,8 +491,9 @@ msgstr "{0, plural, one {Aynı cilt dosyasındaki # bölüm de dosyasını kaybe
 
 #. placeholder {0}: site.pages.count
 #: src/pages/settings/CustomSourceWizard.tsx
+#, fuzzy
 msgid "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
-msgstr ""
+msgstr "{0, plural, one {Örnek bölümde # sayfa.} other {Örnek bölümde # sayfa.}}"
 
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
@@ -500,8 +506,9 @@ msgstr "{0, plural, one {# sayfa} other {# sayfa}}"
 #. placeholder {0}: picks.length
 #. placeholder {0}: w.count
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "{0, plural, one {# pick} other {# picks}}"
-msgstr ""
+msgstr "{0, plural, one {# öneri} other {# öneri}}"
 
 #. placeholder {0}: status.recoveryCodesLeft
 #: src/components/settings/AccountSection.tsx
@@ -511,15 +518,17 @@ msgstr "{0, plural, one {# kurtarma kodu kaldı. Yeni bir kod seti eskilerin yer
 
 #. placeholder {0}: rows.length
 #: src/components/settings/DeclinedReleasesModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
-msgstr ""
+msgstr "{0, plural, one {# yayın atlandı} other {# yayın atlandı}}"
 
 #. placeholder {0}: declined.data.length
 #. placeholder {0}: volumes.length
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "{0, plural, one {# release} other {# releases}}"
-msgstr ""
+msgstr "{0, plural, one {# yayın} other {# yayın}}"
 
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -591,8 +600,9 @@ msgstr "{0, plural, one {# kaynak kontrol edildi} other {# kaynak kontrol edildi
 
 #. placeholder {0}: foldCheck.folded
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "{0, plural, one {# split chapter merged so far} other {# split chapters merged so far}}"
-msgstr ""
+msgstr "{0, plural, one {Şimdiye kadar # bölünmüş bölüm birleştirildi} other {Şimdiye kadar # bölünmüş bölüm birleştirildi}}"
 
 #. placeholder {0}: spoilers.length
 #: src/components/TagBuckets.tsx
@@ -602,8 +612,9 @@ msgstr "{0, plural, one {# spoiler etiketi} other {# spoiler etiketi}}"
 
 #. placeholder {0}: row.children
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# tag} other {# tags}}"
-msgstr ""
+msgstr "{0, plural, one {# etiket} other {# etiket}}"
 
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
@@ -647,8 +658,9 @@ msgstr "{0, plural, one {#× bölüm satırı} other {#× bölüm satırı}}"
 
 #. placeholder {0}: unsettled.length
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
-msgstr ""
+msgstr "{0, plural, one {Tümünü onayla (#)} other {Tümünü onayla (#)}}"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -688,8 +700,9 @@ msgstr "{0, plural, one {Kuyruktaki # indirme temizlensin mi?} other {Kuyruktaki
 
 #. placeholder {0}: foldCheck.hashed
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
-msgstr ""
+msgstr "{0, plural, one {Sayfalar karşılaştırılıyor (# bölüm kontrol edildi)} other {Sayfalar karşılaştırılıyor (# bölüm kontrol edildi)}}"
 
 #. placeholder {0}: r.failed
 #: src/components/settings/RecycleBinModal.tsx
@@ -706,8 +719,9 @@ msgstr "{0, plural, one {# dosya tamamlanamadı, günlüğe bakın} other {# dos
 
 #. placeholder {0}: foldCheck.counted
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
-msgstr ""
+msgstr "{0, plural, one {Sayfalar sayılıyor (# bölüm kontrol edildi)} other {Sayfalar sayılıyor (# bölüm kontrol edildi)}}"
 
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
@@ -994,13 +1008,15 @@ msgstr "{0, plural, one {alt etiket} other {alt etiket}}"
 
 #. placeholder {0}: result.series
 #: src/components/settings/RootFolderPathModal.tsx
+#, fuzzy
 msgid "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
-msgstr ""
+msgstr "{0, plural, one {Seri klasörü eksik. Klasör yerine konana kadar dosyaları eksik görünecek.} other {# seri klasöründen {found} tanesi yerinde. Diğerlerinin dosyaları, klasörleri yerine konana kadar eksik görünecek.}}"
 
 #. placeholder {0}: result.series
 #: src/components/settings/RootFolderPathModal.tsx
+#, fuzzy
 msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
-msgstr ""
+msgstr "{0, plural, one {Seri klasörü yerinde.} other {Tüm # seri klasörü yerinde.}}"
 
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
@@ -1053,8 +1069,9 @@ msgstr "{0, plural, one {# önde} other {# önde}}"
 #. placeholder {0}: sourceLabel(pair.sub)
 #. placeholder {1}: sourceLabel(pair.whole)
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "{0} → {1}"
-msgstr ""
+msgstr "{0} → {1}"
 
 #. placeholder {0}: site.hostTaken.displayName
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -1194,8 +1211,9 @@ msgid "{affected, plural, one {Retrying # failed download} other {Retrying # fai
 msgstr "{affected, plural, one {# başarısız indirme yeniden deneniyor} other {# başarısız indirme yeniden deneniyor}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{after, plural, one {# more} other {# more}}"
-msgstr ""
+msgstr "{after, plural, one {# daha} other {# daha}}"
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -1243,9 +1261,10 @@ msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, one {# puan içe aktarıldı} other {# puan içe aktarıldı}}"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
-msgstr ""
+msgstr "{approvingTitle}: {approvingRange}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -1284,8 +1303,9 @@ msgid "{backupCount, plural, one {# backup, {totalSize}} other {# backups, {tota
 msgstr "{backupCount, plural, one {# yedek, {totalSize}} other {# yedek, {totalSize}}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{before, plural, one {# earlier} other {# earlier}}"
-msgstr ""
+msgstr "{before, plural, one {# önceki} other {# önceki}}"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -1340,8 +1360,9 @@ msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters
 msgstr "{busiestChapters, plural, one {bir ayda # bölüm.} other {bir ayda # bölüm.}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{busiestMonth} was your busiest month"
-msgstr ""
+msgstr "{busiestMonth} en yoğun ayınızdı"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -1355,26 +1376,31 @@ msgid "{cellDate}: nothing read"
 msgstr "{cellDate}: bir şey okunmadı"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{chapter} · {share} in"
-msgstr ""
+msgstr "{chapter} · {share} tamamlandı"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{chapter} · p. {pageNumber}"
-msgstr ""
+msgstr "{chapter} · s. {pageNumber}"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{chapter} finished"
-msgstr ""
+msgstr "{chapter} bitti"
 
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{chapter} finished · {next} is next"
-msgstr ""
+msgstr "{chapter} bitti · sırada {next} var"
 
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{chapter}, {share} in"
-msgstr ""
+msgstr "{chapter}, {share} tamamlandı"
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -1382,8 +1408,9 @@ msgid "{chapter}, page {page}"
 msgstr "{chapter}, sayfa {page}"
 
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{chapter}, page {page} of {pageCount}"
-msgstr ""
+msgstr "{chapter}, sayfa {page} / {pageCount}"
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -1391,12 +1418,14 @@ msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapterCount, plural, one {# bölüm} other {# bölüm}}"
 
 #: src/components/OfflineRemoval.tsx
+#, fuzzy
 msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
-msgstr ""
+msgstr "{chapterCount, plural, one {Kaydedilmiş bölüm ({size}) bu cihazdan çıkarılır. Çevrimdışı okumak için yeniden kaydedilmesi gerekir. Sunucuda hiçbir şey değişmez.} other {Kaydedilmiş # bölüm ({size}) bu cihazdan çıkarılır. Çevrimdışı okumak için yeniden kaydedilmeleri gerekir. Sunucuda hiçbir şey değişmez.}}"
 
 #: src/components/OfflineRemoval.tsx
+#, fuzzy
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
-msgstr ""
+msgstr "{chapterCount, plural, one {# bölümü kaldır} other {# bölümü kaldır}}"
 
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
@@ -1793,8 +1822,9 @@ msgid "{count, plural, one {Delete # archive?} other {Delete # archives?}}"
 msgstr "{count, plural, one {# arşiv silinsin mi?} other {# arşiv silinsin mi?}}"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "{count, plural, one {Delete # archive} other {Delete # archives}}"
-msgstr ""
+msgstr "{count, plural, one {# arşiv dosyasını sil} other {# arşiv dosyasını sil}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -1832,8 +1862,9 @@ msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I
 msgstr "{count, plural, one {# arşivin kalıcı olarak silinmesini onaylıyorum.} other {# arşivin kalıcı olarak silinmesini onaylıyorum.}}"
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
-msgstr ""
+msgstr "{count, plural, one {# bölümün yerine} other {# bölümün yerine}}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -1841,8 +1872,9 @@ msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} 
 msgstr "{count, plural, one {Ölçülen # bölümün medyanı: {width}px genişlik, piksel başına {bpp} bit (JPG eşdeğeri).} other {Ölçülen # bölümün medyanı: {width}px genişlik, piksel başına {bpp} bit (JPG eşdeğeri).}}"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "{count, plural, one {No chapter reads from it} other {No chapter reads from them}}, so deleting frees the space and clears the duplicate findings. This can't be undone."
-msgstr ""
+msgstr "{count, plural, one {Hiçbir bölüm ondan okunmuyor} other {Hiçbir bölüm onlardan okunmuyor}}, bu yüzden silmek yer açar ve yinelenen bulguları temizler. Bu geri alınamaz."
 
 #: src/components/discover/DiscoverReviews.tsx
 msgid "{count, plural, one {No reviews right now. {names} didn't respond.} other {No reviews right now. {names} didn't respond.}}"
@@ -1883,8 +1915,9 @@ msgid "{count, plural, one {The next unread chapter} other {The next # unread ch
 msgstr "{count, plural, one {Sonraki okunmamış bölüm} other {Sonraki # okunmamış bölüm}}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{count, plural, one {The one chapter is read} other {All # read}}"
-msgstr ""
+msgstr "{count, plural, one {Tek bölüm okundu} other {Tüm # bölüm okundu}}"
 
 #: src/components/import/RecentImports.tsx
 #, fuzzy
@@ -1945,8 +1978,9 @@ msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak
 msgstr "{currentStreak, plural, one {Mevcut okuma zinciri: # gün} other {Mevcut okuma zinciri: # gün}}"
 
 #: src/components/pageconversion/SplitPreview.tsx
+#, fuzzy
 msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
-msgstr ""
+msgstr "{cutsBelow, plural, one {Aşağıda # kesim daha var} other {Aşağıda # kesim daha var}}"
 
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
@@ -1959,12 +1993,14 @@ msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Yeni bir kopya al} other {# yeni kopya al}}"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "{day}, day {n} of 7"
-msgstr ""
+msgstr "{day}, 7 günün {n}. günü"
 
 #: src/components/series/SeriesActionsMenu.tsx
+#, fuzzy
 msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
-msgstr ""
+msgstr "{days, plural, one {Son bir günde okuyan her okuyucu için {defaultChapters}.} other {Son # günde okuyan her okuyucu için {defaultChapters}.}}"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -1992,8 +2028,9 @@ msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, one {# gün içinde kaldırılacak} other {# gün içinde kaldırılacak}}"
 
 #: src/pages/stats/ReadingHeatmap.tsx
+#, fuzzy
 msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
-msgstr ""
+msgstr "{daysSoFar, plural, one {Son bir günde hiçbir şey okunmadı.} other {Son # günde hiçbir şey okunmadı.}}"
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -2021,12 +2058,14 @@ msgid "{deletedCount} deleted, {failedCount} refused:"
 msgstr "{deletedCount} silindi, {failedCount} reddedildi:"
 
 #: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
 msgid "{deletingCount, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
-msgstr ""
+msgstr "{deletingCount, plural, one {# dosya kalıcı olarak silinsin mi?} other {# dosya kalıcı olarak silinsin mi?}}"
 
 #: src/components/TagManagerModal.tsx
+#, fuzzy
 msgid "{deletingSeriesCount, plural, one {It comes off # series. This can't be undone.} other {It comes off # series. This can't be undone.}}"
-msgstr ""
+msgstr "{deletingSeriesCount, plural, one {# seriden çıkarılır. Bu geri alınamaz.} other {# seriden çıkarılır. Bu geri alınamaz.}}"
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -2144,20 +2183,24 @@ msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 msgstr "{emptied, plural, one {bu dosyayı tut} other {# dosyayı tut}}"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{emptied, plural, one {Move # file to the recycle bin?} other {Move # files to the recycle bin?}}"
-msgstr ""
+msgstr "{emptied, plural, one {# dosya geri dönüşüm kutusuna taşınsın mı?} other {# dosya geri dönüşüm kutusuna taşınsın mı?}}"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
-msgstr ""
+msgstr "{emptied, plural, one {Hiçbir bölüm ondan okunmayacak. Geri dönüşüm kutusuna ({emptiedSize}) taşınır ve kutu boşalana kadar Ayarlar'dan geri yüklenebilir.} other {Hiçbir bölüm onlardan okunmayacak. Geri dönüşüm kutusuna ({emptiedSize}) taşınırlar ve kutu boşalana kadar Ayarlar'dan geri yüklenebilir.}}"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{emptied, plural, one {Relink and remove # file} other {Relink and remove # files}}"
-msgstr ""
+msgstr "{emptied, plural, one {# dosyayı yeniden bağla ve kaldır} other {# dosyayı yeniden bağla ve kaldır}}"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{emptied, plural, one {Remove # file} other {Remove # files}}"
-msgstr ""
+msgstr "{emptied, plural, one {# dosyayı kaldır} other {# dosyayı kaldır}}"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -2165,8 +2208,9 @@ msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
 msgstr "{enabledCount, plural, one {# etkin} other {# etkin}}"
 
 #: src/components/settings/RatingCategoriesModal.tsx
+#, fuzzy
 msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
-msgstr ""
+msgstr "{MAX_ENABLED_CATEGORIES} içinden {enabledCount} açık"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -2189,8 +2233,9 @@ msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} başka yerde okundu veya izlendi"
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
-msgstr ""
+msgstr "{failed, plural, one {# indirme başarısız oldu} other {# indirme başarısız oldu}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -2218,8 +2263,9 @@ msgid "{feel}, {feelReasons}"
 msgstr "{feel}, {feelReasons}"
 
 #: src/components/SeriesFilesSection.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
-msgstr ""
+msgstr "{fileCount, plural, one {Bu seri için listelenen # dosyadan {missingCount} tanesi diskte yok.} other {Bu seri için listelenen # dosyadan {missingCount} tanesi diskte yok.}}"
 
 #: src/pages/HealthPage.tsx
 msgid "{fileCount, plural, one {# file was scanned {lastFullScanAt}.} other {All # files were scanned {lastFullScanAt}.}}"
@@ -2272,8 +2318,9 @@ msgid "{finishedCount, plural, one {# series finished} other {# series finished}
 msgstr "{finishedCount, plural, one {# seri bitirildi} other {# seri bitirildi}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{finishedTitle}, seen through to the end"
-msgstr ""
+msgstr "{finishedTitle}, sonuna kadar okundu"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -2357,8 +2404,9 @@ msgid "{from} to {upTo}"
 msgstr "{from} ile {upTo}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{gapCount, plural, one {# not at any source} other {# not at any source}}"
-msgstr ""
+msgstr "{gapCount, plural, one {Hiçbir kaynakta olmayan # bölüm} other {Hiçbir kaynakta olmayan # bölüm}}"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -2371,8 +2419,9 @@ msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files
 msgstr "{gone, plural, one {# dosya geri dönüşüm kutusuna taşındı} other {# dosya geri dönüşüm kutusuna taşındı}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
-msgstr ""
+msgstr "{gpuName}, en yüksek kaliteli model olan Maki 2x Pro için yeterince hızlı. Sayfalar işlemciye geri dönerse hızlı model olduğu için Maki 2x işaretli kalır."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -2455,8 +2504,9 @@ msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health
 msgstr "{healthIssues, plural, one {Menü, # sağlık sorunu} other {Menü, # sağlık sorunu}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{hereTitle} in progress"
-msgstr ""
+msgstr "{hereTitle} sürüyor"
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -2524,8 +2574,9 @@ msgid "{inCount} in, {outCount} out"
 msgstr "İçeride {inCount}, dışarıda {outCount}"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "{inLibrary} of {total} in your library"
-msgstr ""
+msgstr "{total} içinden {inLibrary} kitaplığınızda"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -2553,8 +2604,9 @@ msgid "{inTrash, plural, one {# of them still has its original in the trash. Und
 msgstr "{inTrash, plural, one {Bunlardan # tanesinin orijinali hâlâ geri dönüşüm kutusunda. Bunu seri sayfasından geri alabilirsiniz.} other {Bunlardan # tanesinin orijinalleri hâlâ geri dönüşüm kutusunda. Bunları seri sayfasından geri alabilirsiniz.}}"
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "{involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates."
-msgstr ""
+msgstr "{involvedCount} kaynak, ara bölümler ile tam bölümler konusunda uyuşmuyor, bu yüzden birleştirilmemiş bölümler ayrı satırlar olarak görünür. Aşağıdaki her satırın rozeti kendi tarafını gösterir; ihtiyacınız olmayan kaynakları kapatmak yinelenenleri kaldırır."
 
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
@@ -2619,8 +2671,9 @@ msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
 #: src/components/library/LibraryTable.tsx
+#, fuzzy
 msgid "{label} (disabled)"
-msgstr ""
+msgstr "{label} (devre dışı)"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -2688,20 +2741,24 @@ msgstr "{label}, {source}, {time}"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{label}, not on disk"
-msgstr ""
+msgstr "{label}, diskte yok"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{label}, page {page}"
-msgstr ""
+msgstr "{label}, sayfa {page}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{label}, page {page} of {pageCount}"
-msgstr ""
+msgstr "{label}, sayfa {page} / {pageCount}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{label}, page {page} of {pages}"
-msgstr ""
+msgstr "{label}, sayfa {page} / {pages}"
 
 #: src/components/pageconversion/labels.ts
 #, fuzzy
@@ -2754,8 +2811,9 @@ msgid "{left, plural, one {# chapter file could not be searched yet and is tried
 msgstr "{left, plural, one {# bölüm dosyası henüz taranamadı, sonra yeniden denenecek.} other {# bölüm dosyası henüz taranamadı, sonra yeniden denenecek.}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{left, plural, one {# chapter left} other {# chapters left}}"
-msgstr ""
+msgstr "{left, plural, one {# bölüm kaldı} other {# bölüm kaldı}}"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -2889,12 +2947,14 @@ msgid "{matchingCount, plural, one {# failed download matches} other {# failed d
 msgstr "{matchingCount, plural, one {# başarısız indirme eşleşiyor} other {# başarısız indirme eşleşiyor}}"
 
 #: src/components/QueueActions.tsx
+#, fuzzy
 msgid "{matchingCount, plural, one {Remove # download} other {Remove # downloads}}"
-msgstr ""
+msgstr "{matchingCount, plural, one {# indirmeyi kaldır} other {# indirmeyi kaldır}}"
 
 #: src/components/QueueActions.tsx
+#, fuzzy
 msgid "{matchingCount, plural, one {Remove # failed download?} other {Remove # failed downloads?}}"
-msgstr ""
+msgstr "{matchingCount, plural, one {# başarısız indirme kaldırılsın mı?} other {# başarısız indirme kaldırılsın mı?}}"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -3013,8 +3073,9 @@ msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download 
 msgstr "{missingWanted, plural, one {İstenen # bölüm indirilsin mi?} other {İstenen # bölüm indirilsin mi?}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{missingWanted} wanted"
-msgstr ""
+msgstr "{missingWanted} istenen"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -3183,9 +3244,10 @@ msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
+#, fuzzy
 msgctxt "failed install step"
 msgid "{name}: {reason}"
-msgstr ""
+msgstr "{name}: {reason}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -3246,8 +3308,9 @@ msgid "{notWanted, plural, one {# more listed, not wanted} other {# more listed,
 msgstr "{notWanted, plural, one {Listede # tane daha var, istenmiyor} other {Listede # tane daha var, istenmiyor}}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{notWanted, plural, one {# not wanted} other {# not wanted}}"
-msgstr ""
+msgstr "{notWanted, plural, one {# istenmiyor} other {# istenmiyor}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -3290,14 +3353,16 @@ msgid "{otherReaders, plural, one {# other reader is partway through this series
 msgstr "{otherReaders, plural, one {Bu seriyi okumaya devam eden # başka okuyucu var. Arşivlemek herkes için yeni bölümleri durdurur.} other {Bu seriyi okumaya devam eden # başka okuyucu var. Arşivlemek herkes için yeni bölümleri durdurur.}}"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
-msgstr ""
+msgstr "{outcome}, {queued}"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
-msgstr ""
+msgstr "{outcomeLine}. {resolutionNote}"
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -3305,12 +3370,14 @@ msgid "{owned} owned, {read} read"
 msgstr "{owned} sahip, {read} okundu"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "{pageChapter} · p. {pageNumber}"
-msgstr ""
+msgstr "{pageChapter} · s. {pageNumber}"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "{pageChapter}, page {pageNumber}"
-msgstr ""
+msgstr "{pageChapter}, sayfa {pageNumber}"
 
 #: src/components/series/FileQualityBadge.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -3331,8 +3398,9 @@ msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} 
 msgstr "{pageCount, plural, one {{source} kaynağından alınıyor, {readyPages} / # sayfa} other {{source} kaynağından alınıyor, {readyPages} / # sayfa}}"
 
 #: src/components/discover/SeriesPreviewReader.tsx
+#, fuzzy
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
-msgstr ""
+msgstr "{pageCount, plural, one {Alınıyor, {readyPages} / # sayfa} other {Alınıyor, {readyPages} / # sayfa}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -3389,8 +3457,9 @@ msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Con
 msgstr "{pendingFiles, plural, one {Dönüştürülüyor, kontrol edilecek # dosya kaldı.} other {Dönüştürülüyor, kontrol edilecek # dosya kaldı.}}"
 
 #: src/components/discover/DiscoverTasteStrip.tsx
+#, fuzzy
 msgid "{percent}% of your series carry {tag}"
-msgstr ""
+msgstr "Serilerinizin %{percent} kadarı {tag} etiketini taşıyor"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -3398,8 +3467,9 @@ msgid "{perSitting} ch. per sitting"
 msgstr "Oturum başına {perSitting} bl."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "{picksText}, {savedCount} shortlisted"
-msgstr ""
+msgstr "{picksText}, {savedCount} kısa listeye alındı"
 
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
@@ -3478,8 +3548,9 @@ msgid "{quiet, plural, one {# has gone quiet.} other {# have gone quiet.}}"
 msgstr ""
 
 #: src/api/directReleases.ts
+#, fuzzy
 msgid "{range} with gaps"
-msgstr ""
+msgstr "{range}, boşluklarla"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -3507,8 +3578,9 @@ msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "{rating}/10, sizin puanınız, {chapter}. bölümde"
 
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "{ratingName}, pages hidden"
-msgstr ""
+msgstr "{ratingName}, sayfalar gizli"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -3532,8 +3604,9 @@ msgid "{readCount, plural, one {# chapter read} other {# chapters read}}"
 msgstr "{readCount, plural, one {# bölüm okundu} other {# bölüm okundu}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{readCount, plural, one {# read} other {# read}}"
-msgstr ""
+msgstr "{readCount, plural, one {# okundu} other {# okundu}}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -3575,8 +3648,9 @@ msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the
 msgstr "{readGenreName}, okuduklarının {readShare} kadarını ve kitaplığının {libraryShare} kadarını oluşturuyor."
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{readingTime} spent in the reader"
-msgstr ""
+msgstr "Okuyucuda harcanan {readingTime}"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -3647,8 +3721,9 @@ msgid "{removedCount} removed"
 msgstr "{removedCount} kaldırıldı"
 
 #: src/pages/ActivityPage.tsx
+#, fuzzy
 msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
-msgstr ""
+msgstr "{removingCovers, plural, one {Yerine alındığı bölüm istenen olarak kalır, ama siz veya Smart Download kuyruğa almadıkça indirilmez.} other {Yerine alındıkları # bölüm istenen olarak kalır, ama siz veya Smart Download kuyruğa almadıkça indirilmez.}}"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -3686,9 +3761,10 @@ msgid "{requested, plural, one {Requested # replacement} other {Requested # repl
 msgstr "{requested, plural, one {# yerine geçen kopya istendi} other {# yerine geçen kopya istendi}}"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
-msgstr ""
+msgstr "{requestedBy}, <0/>"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -3721,8 +3797,9 @@ msgid "{rest, plural, one {and # more} other {and # more}}"
 msgstr "{rest, plural, one {ve # tane daha} other {ve # tane daha}}"
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "{resultCount, plural, one {# result} other {# results}} from {sourceCount, plural, one {# source} other {# sources}}"
-msgstr ""
+msgstr "{resultCount, plural, one {# sonuç} other {# sonuç}} ({sourceCount, plural, one {# kaynak} other {# kaynak}})"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -3755,12 +3832,14 @@ msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, one {# kural} other {# kural}}"
 
 #: src/pages/discover/taste/TasteDrift.tsx
+#, fuzzy
 msgid "{same} the same as the quarter before"
-msgstr ""
+msgstr "{same} önceki çeyrekle aynı"
 
 #: src/pages/discover/taste/TasteDrift.tsx
+#, fuzzy
 msgid "{same} the same as the quarter before, toward {toward}"
-msgstr ""
+msgstr "{same} önceki çeyrekle aynı, {toward} yönünde"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -3778,8 +3857,9 @@ msgid "{samples, plural, one {Measured from # chapter across {series} series in 
 msgstr "{samples, plural, one {Kitaplığınızdaki {series} seride # bölüm üzerinden ölçüldü: piksel başına {bpp} bit, JPG eşdeğeri.} other {Kitaplığınızdaki {series} seride # bölüm üzerinden ölçüldü: piksel başına {bpp} bit, JPG eşdeğeri.}}"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "{saved} shortlisted"
-msgstr ""
+msgstr "{saved} kısa listeye alındı"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -3858,12 +3938,14 @@ msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selecte
 msgstr "{selectedCount, plural, one {Seçili # öğeyi önizle} other {Seçili # öğeyi önizle}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Remove # chapter?} other {Remove # chapters?}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {# bölüm kaldırılsın mı?} other {# bölüm kaldırılsın mı?}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Remove # chapter} other {Remove # chapters}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {# bölümü kaldır} other {# bölümü kaldır}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3871,8 +3953,9 @@ msgid "{selectedCount, plural, one {Remove # series?} other {Remove # series?}}"
 msgstr "{selectedCount, plural, one {# seri kaldırılsın mı?} other {# seri kaldırılsın mı?}}"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Remove # series} other {Remove # series}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {# seriyi kaldır} other {# seriyi kaldır}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3885,12 +3968,14 @@ msgid "{selectedCount, plural, one {Rename files of # series} other {Rename file
 msgstr "{selectedCount, plural, one {# serinin dosyalarının adını değiştir} other {# serinin dosyalarının adını değiştir}}"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Restore # folder?} other {Restore # folders?}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {# klasör geri yüklensin mi?} other {# klasör geri yüklensin mi?}}"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Restore # selected} other {Restore # selected}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {Seçilen # öğeyi geri yükle} other {Seçilen # öğeyi geri yükle}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3940,8 +4025,9 @@ msgid "{selectedCount} selected"
 msgstr "{selectedCount} seçildi"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{selectedNoteCount, plural, one {# note on them is deleted too.} other {# notes on them are deleted too.}}"
-msgstr ""
+msgstr "{selectedNoteCount, plural, one {Onlardaki # not da silinir.} other {Onlardaki # not da silinir.}}"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -3959,8 +4045,9 @@ msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chapt
 msgstr "{seriesChapterCount, plural, one {{chaptersRead} / # okundu} other {{chaptersRead} / # okundu}}"
 
 #: src/pages/reader/ReaderToolbar.tsx
+#, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr ""
+msgstr "{seriesChapterCount, plural, one {{chaptersRead}/# okundu} other {{chaptersRead}/# okundu}}"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -4019,8 +4106,9 @@ msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you
 msgstr "Kitaplığınızın {shelfPct} kadarı kataloğun ilk {top1000} içinde. Okuduklarınızın {readPct} kadarı."
 
 #: src/components/discover/RailExpandView.tsx
+#, fuzzy
 msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
-msgstr ""
+msgstr "{shown, plural, one {Tek başlık gösteriliyor} other {Tüm # başlık gösteriliyor}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4033,8 +4121,9 @@ msgid "{shown} +{more} more"
 msgstr "{shown} +{more} daha"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{shown} in the reader"
-msgstr ""
+msgstr "{shown} okuyucuda gösterildi"
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -4084,8 +4173,9 @@ msgid "{skippedNonLibrary, plural, one {# manga that is not in the library was s
 msgstr "{skippedNonLibrary, plural, one {Kitaplıkta olmayan # manga atlandı.} other {Kitaplıkta olmayan # manga atlandı.}}"
 
 #: src/sourceLabels.ts
+#, fuzzy
 msgid "{source} (volume)"
-msgstr ""
+msgstr "{source} (cilt)"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -4098,12 +4188,14 @@ msgid "{source} {tierLabel} {medianWidth}px ({score})"
 msgstr "{source} {tierLabel} {medianWidth}px ({score})"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
+#, fuzzy
 msgid "{source}, last read long ago"
-msgstr ""
+msgstr "{source}, en son okunma çok önce"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
+#, fuzzy
 msgid "{source}, read date unknown"
-msgstr ""
+msgstr "{source}, okunma tarihi bilinmiyor"
 
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
@@ -4121,8 +4213,9 @@ msgid "{sourceName} enabled"
 msgstr "{sourceName} etkin"
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "{sourceName} hosts whole volumes. Open to grab one."
-msgstr ""
+msgstr "{sourceName} tam ciltleri barındırır. Birini almak için açın."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -4140,12 +4233,14 @@ msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {
 msgstr "{sources, plural, one {{chapters} bölümlerinde # kaynak ölçülüyor} other {{chapters} bölümlerinde # kaynak ölçülüyor}}"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "{spareCount, plural, one {Delete spare copy} other {Delete # spare copies}}"
-msgstr ""
+msgstr "{spareCount, plural, one {Yedek kopyayı sil} other {# yedek kopyayı sil}}"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "{spareCount, plural, one {Delete the spare copy?} other {Delete # spare copies?}}"
-msgstr ""
+msgstr "{spareCount, plural, one {Yedek kopya silinsin mi?} other {# yedek kopya silinsin mi?}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4173,8 +4268,9 @@ msgid "{speed}/s"
 msgstr "{speed}/sn"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{spoken}, {spokenState}"
-msgstr ""
+msgstr "{spoken}, {spokenState}"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -4212,8 +4308,9 @@ msgid "{stopKind, select, early {When you stop, it is usually early in, around {
 msgstr "{stopKind, select, early {Okumayı genellikle serinin başlarında, %{stopPointPct} civarında bırakıyorsun.} midway {Okumayı genellikle serinin ortalarında, %{stopPointPct} civarında bırakıyorsun.} late {Okumayı genellikle serinin sonlarına doğru, %{stopPointPct} civarında bırakıyorsun.} other {}}"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr ""
+msgstr "{strayLimit, plural, one {# bölümü atlar} other {# bölümü atlar}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -4255,8 +4352,9 @@ msgid "{target} is back to its default keys"
 msgstr "{target} varsayılan tuşlarına döndü"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "{term}, like {title}"
-msgstr ""
+msgstr "{term}, {title} gibi"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -4299,20 +4397,24 @@ msgid "{timeout, plural, one {# minute} other {# minutes}}"
 msgstr "{timeout, plural, one {# dakika} other {# dakika}}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{tip} · page {page}"
-msgstr ""
+msgstr "{tip} · s. {page}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{tip} · page {page} of {pageCount}"
-msgstr ""
+msgstr "{tip} · sayfa {page} / {pageCount}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "{tip} · page {page} of {pages}"
-msgstr ""
+msgstr "{tip} · sayfa {page} / {pages}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{title} · {spokenState} · not on disk"
-msgstr ""
+msgstr "{title} · {spokenState} · diskte yok"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -4325,8 +4427,9 @@ msgid "{title} is reachable"
 msgstr "{title} erişilebilir durumda"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{title}, {spokenState}"
-msgstr ""
+msgstr "{title}, {spokenState}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -4359,8 +4462,9 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "Bunun {topByTimeSpent} kadarı {topByTimeTitle} üzerinde."
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{topGenre} was what you kept coming back to"
-msgstr ""
+msgstr "{topGenre}, dönüp dönüp okuduğunuz tür oldu"
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -4368,8 +4472,9 @@ msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, one {# bölüm} other {# bölüm}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{topReadTitle} was your most read series"
-msgstr ""
+msgstr "{topReadTitle}, en çok okuduğunuz seriydi"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -4424,8 +4529,9 @@ msgid "{total, plural, one {All # chapter wanted} other {All # chapters wanted}}
 msgstr "{total, plural, one {# bölümün tümü istendi} other {# bölümün tümü istendi}}"
 
 #: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
 msgid "{total, plural, one {Delete # file} other {Delete # files}}"
-msgstr ""
+msgstr "{total, plural, one {# dosyayı sil} other {# dosyayı sil}}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -4448,8 +4554,9 @@ msgid "{total, plural, one {None of the # chapter wanted} other {None of the # c
 msgstr "{total, plural, one {# bölümün hiçbiri istenmedi} other {# bölümün hiçbiri istenmedi}}"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "{total, plural, one {Relink # chapter and remove} other {Relink # chapters and remove}}"
-msgstr ""
+msgstr "{total, plural, one {# bölümü yeniden bağla ve kaldır} other {# bölümü yeniden bağla ve kaldır}}"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -4482,8 +4589,9 @@ msgid "{total, plural, one {Show all #} other {Show all #}}"
 msgstr "{total, plural, one {Tümünü göster: #} other {Tümünü göster: #}}"
 
 #: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
 msgid "{total, plural, one {The one file in the bin, {totalSize}, goes from disk. This can't be undone.} other {Every file in the bin, # files and {totalSize}, goes from disk. This can't be undone.}}"
-msgstr ""
+msgstr "{total, plural, one {Geri dönüşüm kutusundaki tek dosya, {totalSize}, diskten silinir. Bu geri alınamaz.} other {Geri dönüşüm kutusundaki bütün dosyalar (# dosya, {totalSize}) diskten silinir. Bu geri alınamaz.}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4581,8 +4689,9 @@ msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other 
 msgstr "{unmatched, plural, one {Maki # dosyayı bir bölümle eşleştiremedi} other {Maki # dosyayı bir bölümle eşleştiremedi}}"
 
 #: src/components/ImportListsSection.tsx
+#, fuzzy
 msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
-msgstr ""
+msgstr "{unmatched, plural, one {# liste girişi eşleştirilemedi ve kitaplığa eklenmedi.} other {# liste girişi eşleştirilemedi ve kitaplığa eklenmedi.}}"
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -4616,8 +4725,9 @@ msgid "{unreadChapters, plural, one {# unread} other {# unread}}"
 msgstr "{unreadChapters, plural, one {# okunmamış} other {# okunmamış}}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "{unreadCount, plural, one {# unread} other {# unread}}"
-msgstr ""
+msgstr "{unreadCount, plural, one {# okunmamış} other {# okunmamış}}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -4690,12 +4800,14 @@ msgid "{used} of {quota} used"
 msgstr "{used} / {quota} kullanıldı"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
-msgstr ""
+msgstr "{value, plural, one {# bölüm indirildi} other {# bölüm indirildi}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
-msgstr ""
+msgstr "{value, plural, one {# bölüm okundu} other {# bölüm okundu}}"
 
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -4703,20 +4815,24 @@ msgid "{value, plural, one {# place this month} other {# places this month}}"
 msgstr "{value, plural, one {Bu ay # sıra} other {Bu ay # sıra}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# series added} other {# series added}}"
-msgstr ""
+msgstr "{value, plural, one {# seri eklendi} other {# seri eklendi}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# series dropped} other {# series dropped}}"
-msgstr ""
+msgstr "{value, plural, one {# seri bırakıldı} other {# seri bırakıldı}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# series finished} other {# series finished}}"
-msgstr ""
+msgstr "{value, plural, one {# seri bitirildi} other {# seri bitirildi}}"
 
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "{value, plural, one {# volume read} other {# volumes read}}"
-msgstr ""
+msgstr "{value, plural, one {# cilt okundu} other {# cilt okundu}}"
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -4764,8 +4880,9 @@ msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# cilt} other {# cilt}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
-msgstr ""
+msgstr "{volumes, plural, one {# cilt kuyruğa alındı} other {# cilt kuyruğa alındı}}"
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -4884,8 +5001,9 @@ msgid "{zone} (this browser)"
 msgstr "{zone} (bu tarayıcı)"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
-msgstr ""
+msgstr "{zoomName}, satır {zoomRowNumber} / {zoomTotalPages}"
 
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
@@ -4946,8 +5064,9 @@ msgstr ""
 #. placeholder {0}: sourceLabel(numberingClashes[0].sub)
 #. placeholder {1}: sourceLabel(numberingClashes[0].whole)
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
-msgstr ""
+msgstr "<0>{0}</0> ara bölümleri (1.1, 1.2, …) listelerken <1>{1}</1> tam bölümleri listeler. Maki, bölünmüş bölümleri sayfaları eşleştiğinde birleştirir; iki kaynaktan birini devre dışı bırakmak, yinelenen satırları kaldırır."
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -5065,12 +5184,14 @@ msgid "1 (lowest) to 5 (highest)."
 msgstr "1 (en düşük) ile 5 (en yüksek) arası."
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "1 in progress"
-msgstr ""
+msgstr "1 devam ediyor"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "1 up next"
-msgstr ""
+msgstr "Sırada 1 var"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -5449,8 +5570,9 @@ msgid "A feudal lord who ruled a domain in old Japan."
 msgstr "Eski Japonya'da bir bölgeyi yöneten feodal lord."
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "A few matches may be wrong"
-msgstr ""
+msgstr "Bazı eşleşmeler yanlış olabilir"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -5478,8 +5600,9 @@ msgid "A file move is blocked for any series with an active download."
 msgstr "Devam eden bir indirmesi olan herhangi bir seri için dosya taşıma engellenir."
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "A file with an identical copy in the same series folder hands its chapters to that copy, and an archive already gone from disk only loses the record that says its chapters are downloaded."
-msgstr ""
+msgstr "Aynı seri klasöründe birebir kopyası olan bir dosya bölümlerini o kopyaya devreder; diskten zaten silinmiş bir arşiv ise yalnızca bölümlerinin indirildiğini gösteren kaydı kaybeder."
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -5870,12 +5993,14 @@ msgid "A series added without a chosen folder goes to the first rule it matches.
 msgstr "Klasör seçilmeden eklenen bir seri, eşleştiği ilk kurala gider. Eşleşen kural yoksa, eskisi gibi ilk kök klasöre gider."
 
 #: src/components/import/RecentImports.tsx
+#, fuzzy
 msgid "A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote inside your own CBZs stay."
-msgstr ""
+msgstr "O tarihten beri indirilen veya okunan seriler olduğu gibi kalır; Maki'nin sizin CBZ dosyalarınızın içine yazdığı ComicInfo.xml değişiklikleri de kalır."
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "A series has to pass every rule."
-msgstr ""
+msgstr "Bir seri her kuralı geçmek zorundadır."
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -5928,8 +6053,9 @@ msgid "A snow woman, a pale spirit who appears in winter storms."
 msgstr "Kar kadın, kış fırtınalarında beliren solgun bir ruh."
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "A source that still lists them adds them back on its next refresh, without their history, so fix or remove its mapping first."
-msgstr ""
+msgstr "Hâlâ bunları listeleyen bir kaynak, bir sonraki yenilemede geçmişleri olmadan onları geri ekler; bu yüzden önce eşlemesini düzeltin veya kaldırın."
 
 #. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -6097,8 +6223,9 @@ msgid "A water creature with a shell and a water-filled dish on its head."
 msgstr "Kabuğu ve başının üstünde su dolu bir tabağı olan su yaratığı."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "A week keeps its picks and their order."
-msgstr ""
+msgstr "Bir hafta, önerilerini ve sıralarını korur."
 
 #. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -6304,8 +6431,9 @@ msgid "Acknowledge"
 msgstr "Onayla"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Acknowledge all issues"
-msgstr ""
+msgstr "Tüm sorunları onayla"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6368,8 +6496,9 @@ msgid "Actions for {title}"
 msgstr "{title} için işlemler"
 
 #: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
 msgid "Actions for rule {position}"
-msgstr ""
+msgstr "{position}. kural için işlemler"
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -6399,8 +6528,9 @@ msgid "Adaptation"
 msgstr "Uyarlama"
 
 #: src/components/AnimeCoverageBar.tsx
+#, fuzzy
 msgid "Adaptations by chapter"
-msgstr ""
+msgstr "Bölüme göre uyarlamalar"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -6470,8 +6600,9 @@ msgid "Add a root folder first"
 msgstr "Önce bir kök klasör ekleyin"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgid "Add a root folder first, in Settings under Library."
-msgstr ""
+msgstr "Önce Ayarlar'da, Kitaplık altında bir kök klasör ekleyin."
 
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
@@ -6635,8 +6766,9 @@ msgstr "Elle eklendi"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/SourceReleases.tsx
 #: src/components/upgrades/TorrentProposalCard.tsx
+#, fuzzy
 msgid "Added to the queue: {title}"
-msgstr ""
+msgstr "Kuyruğa eklendi: {title}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -6659,8 +6791,9 @@ msgid "Adds chapters you don't have yet"
 msgstr "Henüz sahip olmadığınız bölümleri ekler"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
-msgstr ""
+msgstr "Seriyi kitaplığınıza ekler, ardından bölümleri kuyruğa alır."
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -6915,12 +7048,14 @@ msgid "All time"
 msgstr "Tüm zamanlar"
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "All trackers"
-msgstr ""
+msgstr "Tüm takip servisleri"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "All wanted"
-msgstr ""
+msgstr "Tüm istenenler"
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -7011,8 +7146,9 @@ msgstr "Zaten sizde"
 
 #. Read out on a Rewind slide after the top genre: the other genres read most, as a list
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "Also {alsoRead}"
-msgstr ""
+msgstr "Ayrıca {alsoRead}"
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -7944,8 +8080,9 @@ msgid "Automatic downloads from sources wait for it until {holdUntil}."
 msgstr "Kaynaklardan otomatik indirmeler {holdUntil} tarihine kadar bekler."
 
 #: src/pages/settings/PreferenceCards.tsx
+#, fuzzy
 msgid "Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30."
-msgstr ""
+msgstr "Otomatik, son 30 günün en az 3 gününde Maki'nin okuyucusunda okuduğunuz için Çubuk kullanıyor."
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -8076,8 +8213,9 @@ msgid "Back to the series"
 msgstr "Seriye dön"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Back to this week"
-msgstr ""
+msgstr "Bu haftaya dön"
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -8199,8 +8337,9 @@ msgid "Barely touched"
 msgstr "Neredeyse hiç dokunulmadı"
 
 #: src/components/series/SeriesHero.tsx
+#, fuzzy
 msgid "Bars"
-msgstr ""
+msgstr "Çubuklar"
 
 #. placeholder {0}: formatNumber(group.shared)
 #: src/components/discover/DiscoverCohortColumns.tsx
@@ -8255,8 +8394,9 @@ msgid "Before 2000"
 msgstr "2000'den önce"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
-msgstr ""
+msgstr "Kaynaklardan indirmeden önce yeni bir seri bir cilt sürümü arar. Onay bekleyene (en fazla 48 saat) veya indirilene (en fazla 72 saat) kadar kaynaklar, kapsadığı bölümleri atlar. Prowlarr veya Jackett ya da cilt barındıran bağlı bir kaynak ve ciltlere yükseltme yapan bir kalite profili gerekir. Kendiniz başlattığınız indirmeler asla beklemeye alınmaz."
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -8378,12 +8518,14 @@ msgid "Black-and-white pages, {rowLabel}"
 msgstr "Siyah beyaz sayfalar, {rowLabel}"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Block"
-msgstr ""
+msgstr "Engelle"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Block {title}"
-msgstr ""
+msgstr "{title} engelle"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -8391,8 +8533,9 @@ msgid "Block a group"
 msgstr "Bir grubu engelle"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Blocked"
-msgstr ""
+msgstr "Engellendi"
 
 #: src/components/settings/PushNotificationsSection.tsx
 #, fuzzy
@@ -8959,8 +9102,9 @@ msgid "ch. {nextChapter} onward not adapted"
 msgstr "b. {nextChapter} ve sonrası uyarlanmadı"
 
 #: src/api/directReleases.ts
+#, fuzzy
 msgid "Ch. {range}"
-msgstr ""
+msgstr "Böl. {range}"
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -9022,8 +9166,9 @@ msgid "Change chapter languages for {sourceName}"
 msgstr "{sourceName} için bölüm dillerini değiştir"
 
 #: src/components/TagManagerModal.tsx
+#, fuzzy
 msgid "Change colour"
-msgstr ""
+msgstr "Rengi değiştir"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -9041,8 +9186,9 @@ msgid "Change linked chapters"
 msgstr "Bağlı bölümleri değiştir"
 
 #: src/components/SeriesFilesSection.tsx
+#, fuzzy
 msgid "Change linked chapters of {fileName}"
-msgstr ""
+msgstr "{fileName} dosyasının bağlı bölümlerini değiştir"
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -9065,8 +9211,9 @@ msgid "Change the chapter range"
 msgstr "Bölüm aralığını değiştir"
 
 #: src/components/TagManagerModal.tsx
+#, fuzzy
 msgid "Change the colour of {label}"
-msgstr ""
+msgstr "{label} rengini değiştir"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -9079,8 +9226,9 @@ msgid "Change this title only"
 msgstr "Yalnızca bu başlığı değiştir"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Change week"
-msgstr ""
+msgstr "Haftayı değiştir"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -9148,8 +9296,9 @@ msgid "Chapter {0}"
 msgstr "Bölüm {0}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Chapter {chapterId}"
-msgstr ""
+msgstr "Bölüm {chapterId}"
 
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
@@ -9162,8 +9311,9 @@ msgid "Chapter {chapterLabel} of {title} is ready to read."
 msgstr "{title}: Bölüm {chapterLabel} okunmaya hazır."
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Chapter {chapterNumber}, {spokenState}"
-msgstr ""
+msgstr "Bölüm {chapterNumber}, {spokenState}"
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -9187,8 +9337,9 @@ msgid "Chapter {number}"
 msgstr "{number}. Bölüm"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Chapter {number}, {state}"
-msgstr ""
+msgstr "Bölüm {number}, {state}"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -9252,8 +9403,9 @@ msgid "Chapter list"
 msgstr "Bölüm listesi"
 
 #: src/components/series/SeriesHero.tsx
+#, fuzzy
 msgid "Chapter map"
-msgstr ""
+msgstr "Bölüm haritası"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -9297,12 +9449,14 @@ msgid "Chapter progress"
 msgstr "Bölüm ilerlemesi"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Chapter range"
-msgstr ""
+msgstr "Bölüm aralığı"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded again. This can't be undone."
-msgstr ""
+msgstr "Bölüm kayıtları, istenen işaretleri ve okuma geçmişi kalır; böylece hâlâ istenen her şey yeniden indirilebilir. Bu geri alınamaz."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -9358,8 +9512,9 @@ msgid "Chapters {currentPageLabel} of {visibleAllCount} matching"
 msgstr "Eşleşen {visibleAllCount} bölümün {currentPageLabel}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Chapters {firstShown} to {lastShown}, of {count}"
-msgstr ""
+msgstr "Bölüm {firstShown} - {lastShown}, toplam {count}"
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -9427,8 +9582,9 @@ msgid "Chapters last checked {checked}"
 msgstr "Bölümler en son {checked} tarihinde kontrol edildi"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Chapters Maki didn't know about yet can download on their own."
-msgstr ""
+msgstr "Maki'nin henüz bilmediği bölümler kendiliğinden indirilebilir."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -9441,8 +9597,9 @@ msgid "Chapters not listed by another enabled source will be removed. Files down
 msgstr "Başka bir etkin kaynak tarafından listelenmeyen bölümler kaldırılacak. Bu kaynaktan indirilen dosyalar, doğru bölüm olarak okunamamaları için ayrılacak."
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "chapters not read yet"
-msgstr ""
+msgstr "henüz okunmamış bölümler"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -9500,8 +9657,9 @@ msgid "Chapters to fetch each time"
 msgstr "Her seferinde alınacak bölüm sayısı"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "chapters unknown"
-msgstr ""
+msgstr "bilinmeyen bölümler"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -9529,8 +9687,9 @@ msgid "Chapters with Wanted switched on, downloaded or not."
 msgstr "İndirilmiş ya da indirilmemiş, İsteniyor açık olan bölümler."
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Chapters you can read"
-msgstr ""
+msgstr "Okuyabileceğiniz bölümler"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9574,8 +9733,9 @@ msgid "Check again"
 msgstr "Yeniden kontrol et"
 
 #: src/components/settings/RootFolderPathModal.tsx
+#, fuzzy
 msgid "Check again once it has finished."
-msgstr ""
+msgstr "Bittiğinde yeniden kontrol edin."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -9621,12 +9781,14 @@ msgid "Check quiet series less often"
 msgstr "Sessiz serileri daha seyrek kontrol et"
 
 #: src/components/RatingImportModal.tsx
+#, fuzzy
 msgid "Check the connection"
-msgstr ""
+msgstr "Bağlantıyı kontrol edin"
 
 #: src/components/settings/RootFolderPathModal.tsx
+#, fuzzy
 msgid "Check the new path before saving."
-msgstr ""
+msgstr "Kaydetmeden önce yeni yolu kontrol edin."
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -9694,8 +9856,9 @@ msgid "Checking the rules…"
 msgstr "Kurallar kontrol ediliyor…"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Checks a few series on each site every half hour."
-msgstr ""
+msgstr "Her sitedeki birkaç seriyi yarım saatte bir kontrol eder."
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -9880,8 +10043,9 @@ msgid "Clear default"
 msgstr "Varsayılanı temizle"
 
 #: src/pages/NotificationsPage.tsx
+#, fuzzy
 msgid "Clear everything"
-msgstr ""
+msgstr "Hepsini temizle"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -9942,8 +10106,9 @@ msgid "Clear the record"
 msgstr "Kaydı temizle"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Clear the record for {span}?"
-msgstr ""
+msgstr "{span} için kayıt temizlensin mi?"
 
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -10054,8 +10219,9 @@ msgid "Close rule {number}"
 msgstr "{number} numaralı kuralı kapat"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Close to what you read"
-msgstr ""
+msgstr "Okuduklarınıza yakın"
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
@@ -10182,8 +10348,9 @@ msgid "Comedy"
 msgstr "Komedi"
 
 #: src/components/series/ChapterTableRows.tsx
+#, fuzzy
 msgid "Comes with {release}"
-msgstr ""
+msgstr "{release} ile gelir"
 
 #: src/components/ui/viewPrefs.tsx
 #, fuzzy
@@ -10274,8 +10441,9 @@ msgid "Compare with other users on this instance"
 msgstr "Bu kurulumdaki diğer kullanıcılarla karşılaştır"
 
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "Comparing pages to confirm matches…"
-msgstr ""
+msgstr "Eşleşmeleri doğrulamak için sayfalar karşılaştırılıyor…"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -10434,8 +10602,9 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "Bunu kullanmak için bir AniList veya MyAnimeList izleyicisi bağlayın. <0>İzleyici ayarlarını aç</0>"
 
 #: src/components/TrackerSyncControls.tsx
+#, fuzzy
 msgid "Connect on the Scrobble page to sync and import."
-msgstr ""
+msgstr "Eşitlemek ve içe aktarmak için Scrobble sayfasında bağlanın."
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -10647,8 +10816,9 @@ msgid "Converted page"
 msgstr "Dönüştürülmüş sayfa"
 
 #: src/components/series/UndoConversionModal.tsx
+#, fuzzy
 msgid "Converted with"
-msgstr ""
+msgstr "Dönüştürücü"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -10826,12 +10996,14 @@ msgid "Could not load more recommendations."
 msgstr "Daha fazla öneri yüklenemedi."
 
 #: src/components/discover/RailExpandView.tsx
+#, fuzzy
 msgid "Could not load more titles."
-msgstr ""
+msgstr "Daha fazla başlık yüklenemedi."
 
 #: src/pages/reader/ReaderPage.tsx
+#, fuzzy
 msgid "Could not load this chapter"
-msgstr ""
+msgstr "Bu bölüm yüklenemedi"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10929,41 +11101,50 @@ msgid "Couldn't be measured"
 msgstr "Ölçülemedi"
 
 #: src/components/SectionErrorBoundary.tsx
+#, fuzzy
 msgid "Couldn't load {label}"
-msgstr ""
+msgstr "{label} yüklenemedi"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "Couldn't load anime signals"
-msgstr ""
+msgstr "Anime sinyalleri yüklenemedi"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "Couldn't load backups"
-msgstr ""
+msgstr "Yedekler yüklenemedi"
 
 #: src/components/settings/DeclinedReleasesModal.tsx
+#, fuzzy
 msgid "Couldn't load declined releases"
-msgstr ""
+msgstr "Reddedilen yayınlar yüklenemedi"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Couldn't load earlier weeks. Try again"
-msgstr ""
+msgstr "Önceki haftalar yüklenemedi. Yeniden deneyin"
 
 #: src/components/ImportListsSection.tsx
+#, fuzzy
 msgid "Couldn't load import lists"
-msgstr ""
+msgstr "İçe aktarma listeleri yüklenemedi"
 
 #: src/pages/stats/sections/LibrarySection.tsx
+#, fuzzy
 msgid "Couldn't load library growth"
-msgstr ""
+msgstr "Kitaplık büyümesi yüklenemedi"
 
 #: src/pages/stats/sections/LibrarySection.tsx
+#, fuzzy
 msgid "Couldn't load library stats"
-msgstr ""
+msgstr "Kitaplık istatistikleri yüklenemedi"
 
 #: src/components/discover/FollowingRail.tsx
+#, fuzzy
 msgid "Couldn't load new titles from creators you follow"
-msgstr ""
+msgstr "Takip ettiğiniz yaratıcıların yeni başlıkları yüklenemedi"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -10971,25 +11152,30 @@ msgid "Couldn't load notification connections"
 msgstr "Bildirim bağlantıları yüklenemedi"
 
 #: src/components/NotificationBell.tsx
+#, fuzzy
 msgid "Couldn't load notifications"
-msgstr ""
+msgstr "Bildirimler yüklenemedi"
 
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
+#, fuzzy
 msgid "Couldn't load page conversion"
-msgstr ""
+msgstr "Sayfa dönüştürme yüklenemedi"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
+#, fuzzy
 msgid "Couldn't load quality formats"
-msgstr ""
+msgstr "Kalite biçimleri yüklenemedi"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
+#, fuzzy
 msgid "Couldn't load quality profiles"
-msgstr ""
+msgstr "Kalite profilleri yüklenemedi"
 
 #: src/pages/DiscoverPage.tsx
+#, fuzzy
 msgid "Couldn't load recommendations"
-msgstr ""
+msgstr "Öneriler yüklenemedi"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -10997,8 +11183,9 @@ msgid "Couldn't load requests"
 msgstr "İstekler yüklenemedi"
 
 #: src/components/discover/DiscoverReviews.tsx
+#, fuzzy
 msgid "Couldn't load reviews"
-msgstr ""
+msgstr "Yorumlar yüklenemedi"
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -11006,25 +11193,30 @@ msgid "Couldn't load scrobbling"
 msgstr "Scrobble yüklenemedi"
 
 #: src/pages/stats/sections/ReadingSection.tsx
+#, fuzzy
 msgid "Couldn't load series read mid-way"
-msgstr ""
+msgstr "Yarıda okunan seriler yüklenemedi"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Couldn't load tags"
-msgstr ""
+msgstr "Etiketler yüklenemedi"
 
 #: src/components/settings/UsersSection.tsx
+#, fuzzy
 msgid "Couldn't load the accounts"
-msgstr ""
+msgstr "Hesaplar yüklenemedi"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Couldn't load the chapter map"
-msgstr ""
+msgstr "Bölüm haritası yüklenemedi"
 
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Couldn't load the chapters"
-msgstr ""
+msgstr "Bölümler yüklenemedi"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -11032,60 +11224,73 @@ msgid "Couldn't load the details for this title."
 msgstr "Bu eserin ayrıntıları yüklenemedi."
 
 #: src/components/import/IgnoredFoldersModal.tsx
+#, fuzzy
 msgid "Couldn't load the ignored folders"
-msgstr ""
+msgstr "Yoksayılan klasörler yüklenemedi"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Couldn't load the image cache size"
-msgstr ""
+msgstr "Resim önbelleği boyutu yüklenemedi"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 msgid "Couldn't load the leaderboard"
 msgstr ""
 
 #: src/components/series/CoverPicker.tsx
+#, fuzzy
 msgid "Couldn't load the linked sources"
-msgstr ""
+msgstr "Bağlı kaynaklar yüklenemedi"
 
 #: src/components/series/MetadataHistoryModal.tsx
+#, fuzzy
 msgid "Couldn't load the metadata history"
-msgstr ""
+msgstr "Meta veri geçmişi yüklenemedi"
 
 #: src/components/settings/SecuritySection.tsx
+#, fuzzy
 msgid "Couldn't load the network settings"
-msgstr ""
+msgstr "Ağ ayarları yüklenemedi"
 
 #: src/components/notes/NotesPanel.tsx
+#, fuzzy
 msgid "Couldn't load the notes"
-msgstr ""
+msgstr "Notlar yüklenemedi"
 
 #: src/pages/reader/NotesMargin.tsx
+#, fuzzy
 msgid "Couldn't load the notes on this chapter."
-msgstr ""
+msgstr "Bu bölümdeki notlar yüklenemedi."
 
 #: src/components/pageconversion/SplitPreview.tsx
+#, fuzzy
 msgid "Couldn't load the page image."
-msgstr ""
+msgstr "Sayfa resmi yüklenemedi."
 
 #: src/components/pageconversion/TargetSheet.tsx
+#, fuzzy
 msgid "Couldn't load the pages for this row. Pick a page from your library instead."
-msgstr ""
+msgstr "Bu satırın sayfaları yüklenemedi. Bunun yerine kitaplığınızdan bir sayfa seçin."
 
 #: src/components/pageconversion/SplitPreview.tsx
+#, fuzzy
 msgid "Couldn't load the preview"
-msgstr ""
+msgstr "Önizleme yüklenemedi"
 
 #: src/pages/settings/ManageSourcesModal.tsx
+#, fuzzy
 msgid "Couldn't load the priority order"
-msgstr ""
+msgstr "Öncelik sırası yüklenemedi"
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "Couldn't load the queue"
-msgstr ""
+msgstr "Kuyruk yüklenemedi"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Couldn't load the reading map"
-msgstr ""
+msgstr "Okuma haritası yüklenemedi"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -11098,33 +11303,40 @@ msgid "Couldn't load the release groups"
 msgstr "Yayın grupları yüklenemedi"
 
 #: src/components/releases/ReleaseOutlookSummary.tsx
+#, fuzzy
 msgid "Couldn't load the release outlook"
-msgstr ""
+msgstr "Yayın görünümü yüklenemedi"
 
 #: src/components/LinkChaptersModal.tsx
 #: src/components/SeriesFilesSection.tsx
+#, fuzzy
 msgid "Couldn't load the series folder"
-msgstr ""
+msgstr "Seri klasörü yüklenemedi"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Couldn't load the setting"
-msgstr ""
+msgstr "Ayar yüklenemedi"
 
 #: src/components/settings/SecuritySection.tsx
+#, fuzzy
 msgid "Couldn't load the sign-in page settings"
-msgstr ""
+msgstr "Oturum açma sayfası ayarları yüklenemedi"
 
 #: src/components/settings/SecuritySection.tsx
+#, fuzzy
 msgid "Couldn't load the sign-in policy"
-msgstr ""
+msgstr "Oturum açma ilkesi yüklenemedi"
 
 #: src/components/settings/SecuritySection.tsx
+#, fuzzy
 msgid "Couldn't load the single sign-on settings"
-msgstr ""
+msgstr "Tek oturum açma ayarları yüklenemedi"
 
 #: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
 msgid "Couldn't load the upscaling settings"
-msgstr ""
+msgstr "Yükseltme ayarları yüklenemedi"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -11132,8 +11344,9 @@ msgid "Couldn't load these notices"
 msgstr "Bu bildirimler yüklenemedi"
 
 #: src/components/discover/RailExpandView.tsx
+#, fuzzy
 msgid "Couldn't load these picks"
-msgstr ""
+msgstr "Bu öneriler yüklenemedi"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -11156,8 +11369,9 @@ msgid "Couldn't load this series' chapters"
 msgstr "Bu serinin bölümleri yüklenemedi"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Couldn't load this source's pages."
-msgstr ""
+msgstr "Bu kaynağın sayfaları yüklenemedi."
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -11165,20 +11379,24 @@ msgid "Couldn't load this title"
 msgstr "Bu eser yüklenemedi"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Couldn't load this week's picks"
-msgstr ""
+msgstr "Bu haftanın önerileri yüklenemedi"
 
 #: src/components/releases/UpcomingView.tsx
+#, fuzzy
 msgid "Couldn't load upcoming releases"
-msgstr ""
+msgstr "Yaklaşan yayınlar yüklenemedi"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Couldn't load your habits"
-msgstr ""
+msgstr "Alışkanlıklarınız yüklenemedi"
 
 #: src/pages/HomePage.tsx
+#, fuzzy
 msgid "Couldn't load your Home layout. Showing the default one."
-msgstr ""
+msgstr "Ana Sayfa düzeniniz yüklenemedi. Varsayılan düzen gösteriliyor."
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HomePage.tsx
@@ -11192,32 +11410,39 @@ msgid "Couldn't load your notifications"
 msgstr "Bildirimleriniz yüklenemedi"
 
 #: src/components/settings/ProgressSection.tsx
+#, fuzzy
 msgid "Couldn't load your progress settings"
-msgstr ""
+msgstr "İlerleme ayarlarınız yüklenemedi"
 
 #: src/components/settings/RatingPromptsSection.tsx
+#, fuzzy
 msgid "Couldn't load your rating prompt settings"
-msgstr ""
+msgstr "Puanlama istemi ayarlarınız yüklenemedi"
 
 #: src/pages/stats/sections/TasteSection.tsx
+#, fuzzy
 msgid "Couldn't load your ratings"
-msgstr ""
+msgstr "Puanlarınız yüklenemedi"
 
 #: src/components/settings/ReadingProfilesSection.tsx
+#, fuzzy
 msgid "Couldn't load your reader profiles"
-msgstr ""
+msgstr "Okuyucu profilleriniz yüklenemedi"
 
 #: src/pages/stats/sections/ReadingSection.tsx
+#, fuzzy
 msgid "Couldn't load your reading"
-msgstr ""
+msgstr "Okumalarınız yüklenemedi"
 
 #: src/pages/stats/sections/TasteSection.tsx
+#, fuzzy
 msgid "Couldn't load your reading insights"
-msgstr ""
+msgstr "Okuma içgörüleriniz yüklenemedi"
 
 #: src/pages/MetadataGatePage.tsx
+#, fuzzy
 msgid "Couldn't load your reading list"
-msgstr ""
+msgstr "Okuma listeniz yüklenemedi"
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -11225,25 +11450,30 @@ msgid "Couldn't load your reading progress"
 msgstr "Okuma ilerlemeniz yüklenemedi"
 
 #: src/pages/stats/sections/RhythmSection.tsx
+#, fuzzy
 msgid "Couldn't load your reading rhythm"
-msgstr ""
+msgstr "Okuma ritminiz yüklenemedi"
 
 #: src/components/settings/ReadingStatusSection.tsx
+#, fuzzy
 msgid "Couldn't load your reading status rules"
-msgstr ""
+msgstr "Okuma durumu kurallarınız yüklenemedi"
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
+#, fuzzy
 msgid "Couldn't load your repositories"
-msgstr ""
+msgstr "Depolarınız yüklenemedi"
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
 msgid "Couldn't load your rules"
-msgstr ""
+msgstr "Kurallarınız yüklenemedi"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#, fuzzy
 msgid "Couldn't load your series"
-msgstr ""
+msgstr "Serileriniz yüklenemedi"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -11252,20 +11482,24 @@ msgstr "Kısayollarınız yüklenemedi."
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "Couldn't load your signals"
-msgstr ""
+msgstr "Sinyalleriniz yüklenemedi"
 
 #: src/components/TagManagerModal.tsx
+#, fuzzy
 msgid "Couldn't load your tags"
-msgstr ""
+msgstr "Etiketleriniz yüklenemedi"
 
 #: src/pages/stats/sections/TasteSection.tsx
+#, fuzzy
 msgid "Couldn't load your taste"
-msgstr ""
+msgstr "Zevkleriniz yüklenemedi"
 
 #: src/components/settings/FolderBrowserModal.tsx
+#, fuzzy
 msgid "Couldn't open this folder"
-msgstr ""
+msgstr "Bu klasör açılamadı"
 
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
@@ -11275,12 +11509,14 @@ msgid "Couldn't pause the downloads"
 msgstr "İndirmeler duraklatılamadı"
 
 #: src/components/RenameSeriesModal.tsx
+#, fuzzy
 msgid "Couldn't preview the renames"
-msgstr ""
+msgstr "Yeniden adlandırmalar önizlenemedi"
 
 #: src/pages/ActivityPage.tsx
+#, fuzzy
 msgid "Couldn't put {itemName} back in the queue."
-msgstr ""
+msgstr "{itemName} kuyruğa geri konulamadı."
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -11288,16 +11524,19 @@ msgid "Couldn't reach {label}."
 msgstr "{label} ile bağlantı kurulamadı."
 
 #: src/pages/discover/TasteTab.tsx
+#, fuzzy
 msgid "Couldn't read your profile"
-msgstr ""
+msgstr "Profiliniz okunamadı"
 
 #: src/components/ui/ListState.tsx
+#, fuzzy
 msgid "Couldn't refresh this list. Showing what was loaded before."
-msgstr ""
+msgstr "Bu liste yenilenemedi. Daha önce yüklenenler gösteriliyor."
 
 #: src/pages/discover/FeedbackLab.tsx
+#, fuzzy
 msgid "Couldn't refresh your signals. Showing what was loaded before."
-msgstr ""
+msgstr "Sinyalleriniz yenilenemedi. Daha önce yüklenenler gösteriliyor."
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -11343,20 +11582,23 @@ msgid "Couldn't save the shortcuts"
 msgstr "Kısayollar kaydedilemedi"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Couldn't scan the folder"
-msgstr ""
+msgstr "Klasör taranamadı"
 
 #: src/components/ReleaseSearchModal.tsx
 msgid "Couldn't search for releases"
 msgstr ""
 
 #: src/components/import/ImportMatchFinder.tsx
+#, fuzzy
 msgid "Couldn't search for that title"
-msgstr ""
+msgstr "Bu başlık aranamadı"
 
 #: src/components/CommandPalette.tsx
+#, fuzzy
 msgid "Couldn't search your library"
-msgstr ""
+msgstr "Kitaplığınız aranamadı"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -11377,8 +11619,9 @@ msgid "Counting files"
 msgstr "Dosyalar sayılıyor"
 
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "Counting pages across split chapters…"
-msgstr ""
+msgstr "Bölünmüş bölümlerdeki sayfalar sayılıyor…"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -11567,8 +11810,9 @@ msgid "Ctrl"
 msgstr "Ctrl"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "current"
-msgstr ""
+msgstr "Güncel"
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -11875,8 +12119,9 @@ msgid "Delete"
 msgstr "Sil"
 
 #: src/components/TagManagerModal.tsx
+#, fuzzy
 msgid "Delete {deletingLabel}?"
-msgstr ""
+msgstr "{deletingLabel} silinsin mi?"
 
 #: src/components/NotificationsSection.tsx
 #: src/components/settings/UsersSection.tsx
@@ -11957,8 +12202,9 @@ msgid "Delete format"
 msgstr "Biçimi sil"
 
 #: src/components/notes/NoteThread.tsx
+#, fuzzy
 msgid "Delete note"
-msgstr ""
+msgstr "Notu sil"
 
 #: src/components/PermanentDeleteFallback.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -11990,8 +12236,9 @@ msgid "delete read, auto delete, cleanup, clean up, disk space, retention, remov
 msgstr "okunmuşları sil, otomatik sil, temizlik, temizle, disk alanı, saklama, okunmuş bölümleri kaldır"
 
 #: src/components/notes/NoteThread.tsx
+#, fuzzy
 msgid "Delete reply"
-msgstr ""
+msgstr "Yanıtı sil"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -12031,12 +12278,14 @@ msgid "Delete the first {sparesShown}"
 msgstr "İlk {sparesShown} tanesini sil"
 
 #: src/components/rails/DeleteRailDialog.tsx
+#, fuzzy
 msgid "Delete the rail {railName}?"
-msgstr ""
+msgstr "{railName} şeridi silinsin mi?"
 
 #: src/components/settings/AutoTagRulesModal.tsx
+#, fuzzy
 msgid "Delete the rule that adds {deletingTag}?"
-msgstr ""
+msgstr "{deletingTag} ekleyen kural silinsin mi?"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -12044,8 +12293,9 @@ msgid "Delete this copy"
 msgstr "Bu kopyayı sil"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Delete this copy?"
-msgstr ""
+msgstr "Bu kopya silinsin mi?"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -12058,8 +12308,9 @@ msgid "Delete this note?"
 msgstr "Bu not silinsin mi?"
 
 #: src/components/notes/NoteThread.tsx
+#, fuzzy
 msgid "Delete this reply?"
-msgstr ""
+msgstr "Bu yanıt silinsin mi?"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -12067,12 +12318,14 @@ msgid "Delete this request?"
 msgstr "Bu istek silinsin mi?"
 
 #: src/components/settings/AutoTagRulesModal.tsx
+#, fuzzy
 msgid "Delete this rule?"
-msgstr ""
+msgstr "Bu kural silinsin mi?"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Delete this spare copy?"
-msgstr ""
+msgstr "Bu yedek kopya silinsin mi?"
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -12142,8 +12395,9 @@ msgid "Deleting"
 msgstr "Siliniyor"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "Deleting files needs the Delete series permission."
-msgstr ""
+msgstr "Dosyaları silmek için Seriyi sil izni gerekir."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -12240,8 +12494,9 @@ msgid "Dim"
 msgstr "Karart"
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "Direct"
-msgstr ""
+msgstr "Doğrudan"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -12325,26 +12580,31 @@ msgstr "Keşfet"
 
 #: src/api/hooks.ts
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Discover Weekly"
-msgstr ""
+msgstr "Discover Weekly"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week."
-msgstr ""
+msgstr "Discover Weekly, okuduğunuz veya puanladığınız serilerden seçim yapar. Birkaçını okuyun veya puanlayın; öneriler bir sonraki hafta gelir."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed."
-msgstr ""
+msgstr "Discover Weekly, yerel MangaBaka veritabanından seçim yapar (Ayarlar, ardından Meta veri). Veritabanı kurulduktan sonra öneriler gelir."
 
 #: src/api/inbox.ts
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Discover Weekly is ready"
-msgstr ""
+msgstr "Discover Weekly hazır"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "discover weekly, weekly picks, new series, recommendations, monday, notification"
-msgstr ""
+msgstr "discover weekly, haftalık öneriler, yeni seriler, öneriler, pazartesi, bildirim"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -12444,8 +12704,9 @@ msgid "Don't enhance"
 msgstr "İyileştirme yapma"
 
 #: src/components/QueueActions.tsx
+#, fuzzy
 msgid "Don't grab removed releases again"
-msgstr ""
+msgstr "Kaldırılan yayınları bir daha alma"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -12541,8 +12802,9 @@ msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Download a volume instead of its chapters"
-msgstr ""
+msgstr "Bölümleri yerine bir cilt indir"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -12819,8 +13081,9 @@ msgid "Downloads for this series are paused. Queued chapters wait until you resu
 msgstr "Bu serinin indirmeleri duraklatıldı. Sıradaki bölümler siz devam ettirene kadar bekler; diğer seriler indirmeye devam eder."
 
 #: src/components/series/SeriesQueuePause.tsx
+#, fuzzy
 msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
-msgstr ""
+msgstr "Bu serinin indirmeleri duraklatıldı. İndirme kuyruğunu yöneten biri devam ettirebilir."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -12938,8 +13201,9 @@ msgid "Due"
 msgstr "Son tarih"
 
 #: src/pages/ScrobblePage.tsx
+#, fuzzy
 msgid "Due now"
-msgstr ""
+msgstr "Şimdi eşitlenecek"
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
@@ -13004,12 +13268,14 @@ msgid "Each series is searched at most once a week, even with the daily scan off
 msgstr "Günlük tarama kapalı olsa bile her seri haftada en fazla bir kez aranır."
 
 #: src/components/TrackerSyncControls.tsx
+#, fuzzy
 msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
-msgstr ""
+msgstr "Her eşitleme, {label} üzerindeki sayıya kadar her bölümü okundu olarak işaretler; okuma istatistiklerinize eklenmez."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Earlier week"
-msgstr ""
+msgstr "Önceki hafta"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
@@ -13375,12 +13641,14 @@ msgid "Enjoyment"
 msgstr "Keyif"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Enlarge"
-msgstr ""
+msgstr "Büyüt"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Enlarge last pages"
-msgstr ""
+msgstr "Son sayfaları büyüt"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -13398,12 +13666,14 @@ msgid "Enter a title"
 msgstr "Bir başlık girin"
 
 #: src/pages/LoginPage.tsx
+#, fuzzy
 msgid "Enter one of the recovery codes you saved when you turned on two-factor."
-msgstr ""
+msgstr "İki adımlı doğrulamayı açarken kaydettiğiniz kurtarma kodlarından birini girin."
 
 #: src/pages/LoginPage.tsx
+#, fuzzy
 msgid "Enter the 6-digit code from your authenticator app."
-msgstr ""
+msgstr "Kimlik doğrulayıcı uygulamanızdaki 6 haneli kodu girin."
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -13554,8 +13824,9 @@ msgid "Every file already meets the cutoff"
 msgstr "Her dosya eşiği zaten karşılıyor"
 
 #: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
 msgid "Every file from {deletingTitle} in the bin goes from disk. This can't be undone."
-msgstr ""
+msgstr "Geri dönüşüm kutusundaki {deletingTitle} dosyalarının tümü diskten silinir. Bu geri alınamaz."
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -13588,8 +13859,9 @@ msgid "Every genre"
 msgstr "Her tür"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Every half hour, searches a few series on each site for sources they are not linked to yet."
-msgstr ""
+msgstr "Her yarım saatte bir, her sitedeki birkaç seri için henüz bağlı olmadıkları kaynakları arar."
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -13668,8 +13940,9 @@ msgid "Every week"
 msgstr "Her hafta"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Every week you have had"
-msgstr ""
+msgstr "Sahip olduğunuz her hafta"
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -13724,8 +13997,9 @@ msgid "Everything saves as you go."
 msgstr "Her şey yaptıkça kaydedilir."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from."
-msgstr ""
+msgstr "Sığan her şey zaten kitaplığınızda, kısa listenizde veya daha önce seçilmişti. Daha fazla başlık keşfetmek, bir sonraki hafta seçim için daha fazla şey verir."
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -13873,8 +14147,9 @@ msgid "Expand all"
 msgstr "Hepsini genişlet"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Expect extra downloads at first"
-msgstr ""
+msgstr "Başta fazladan indirmeler bekleyin"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -14070,8 +14345,9 @@ msgid "Feels like {becauseOfTitle}"
 msgstr "{becauseOfTitle} gibi hissettiriyor"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Feels like {title}"
-msgstr ""
+msgstr "{title} gibi hissettiriyor"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -14712,8 +14988,9 @@ msgid "Follows the default profile set in Settings."
 msgstr "Ayarlar'da belirlenen varsayılan profili takip eder."
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
-msgstr ""
+msgstr "Ayarlar'da belirlenen sıralamayı izler; ancak başka bir kaynak daha iyi ölçülmedikçe Madokami'nin dijital bölümleri önce gelir."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -14791,8 +15068,9 @@ msgstr "Bulundu"
 
 #. placeholder {0}: formatDateTime(m.discoveredAt)
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Found by the background search for new sources on {0}"
-msgstr ""
+msgstr "{0} üzerindeki arka plan kaynak aramasıyla bulundu"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -14801,8 +15079,9 @@ msgstr "Şimdiye kadar {seriesCount} {series, plural, one {seride} other {seride
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Found later"
-msgstr ""
+msgstr "Sonra bulundu"
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -15089,8 +15368,9 @@ msgid "Go back"
 msgstr "Geri dön"
 
 #: src/components/discover/SeriesPreviewReader.tsx
+#, fuzzy
 msgid "Go back to the series to add or request it."
-msgstr ""
+msgstr "Eklemek veya istemek için seriye geri dönün."
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -15229,8 +15509,9 @@ msgid "Grab"
 msgstr "Al"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Grab {title}"
-msgstr ""
+msgstr "{title} indir"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -15243,12 +15524,14 @@ msgid "Grabbed from {indexer}: {releaseName}"
 msgstr "{indexer}'dan alındı: {releaseName}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Grabbed from {label}"
-msgstr ""
+msgstr "{label} kaynağından alındı"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Grabbed from {label}: {releaseName}"
-msgstr ""
+msgstr "{label} kaynağından alındı: {releaseName}"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -15525,8 +15808,9 @@ msgid "Helps Kavita group these files with later downloads."
 msgstr "Kavita'nın bu dosyaları sonraki indirmelerle gruplamasına yardımcı olur."
 
 #: src/components/series/LastPagesWindow.tsx
+#, fuzzy
 msgid "Here"
-msgstr ""
+msgstr "Burada"
 
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
@@ -15642,16 +15926,19 @@ msgstr "Keşfet'te her yerde gizle"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesLastPages.tsx
+#, fuzzy
 msgid "Hide last pages"
-msgstr ""
+msgstr "Son sayfaları gizle"
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Hide pairs"
-msgstr ""
+msgstr "Çiftleri gizle"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Hide reading map"
-msgstr ""
+msgstr "Okuma haritasını gizle"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -15785,8 +16072,9 @@ msgid "Home"
 msgstr "Ana Sayfa"
 
 #: src/components/home/OfflineHome.tsx
+#, fuzzy
 msgid "Home comes back once Maki can reach the server. This browser can't save chapters to read offline here; it needs Maki opened over HTTPS, outside a private window."
-msgstr ""
+msgstr "Maki sunucuya ulaşabilene kadar Ana Sayfa geri gelmez. Bu tarayıcı burada bölümleri çevrimdışı okumak için kaydedemez; Maki'nin HTTPS üzerinden, gizli pencere dışında açılmış olması gerekir."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -15855,8 +16143,9 @@ msgid "How many"
 msgstr "Kaç tane"
 
 #: src/components/releases/UpcomingView.tsx
+#, fuzzy
 msgid "How many recent chapters came out inside their window"
-msgstr ""
+msgstr "Yakın zamanda yayımlanan kaç bölümün pencereleri içinde çıktığı"
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -16194,8 +16483,9 @@ msgstr "İçe aktarma ilerlemesi"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
-msgstr ""
+msgstr "ilerleme içe aktar, okundu işaretle, başka yerde okundu, iki yönlü eşitleme, ilerlemeyi çek, anilist, takipçi ilerlemesi"
 
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
@@ -16219,8 +16509,9 @@ msgstr "Okuma durumunu Kavita'dan içe aktar"
 
 #: src/components/TrackerSyncControls.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Import reading progress"
-msgstr ""
+msgstr "İlerlemeyi içe aktar"
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16302,8 +16593,9 @@ msgid "Imports can be undone for 30 days."
 msgstr "İçe aktarmalar 30 gün boyunca geri alınabilir."
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "Imports progress"
-msgstr ""
+msgstr "İlerlemeyi içe aktarır"
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -16363,8 +16655,9 @@ msgid "In minutes. 0 means no limit."
 msgstr "Dakika cinsinden. 0 sınır olmadığı anlamına gelir."
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "in progress"
-msgstr ""
+msgstr "devam ediyor"
 
 #: src/components/series/SeriesChapterMap.tsx
 #, fuzzy
@@ -16372,16 +16665,19 @@ msgid "In progress"
 msgstr "Devam ediyor"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "In progress, page {page}"
-msgstr ""
+msgstr "Devam ediyor, sayfa {page}"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "In progress, page {page} of {pageCount}"
-msgstr ""
+msgstr "Devam ediyor, sayfa {page} / {pageCount}"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "In progress, page {page} of {pages}"
-msgstr ""
+msgstr "Devam ediyor, sayfa {page} / {pages}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16394,8 +16690,9 @@ msgid "In the library"
 msgstr "Kitaplıkta"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "In the queue"
-msgstr ""
+msgstr "Kuyrukta"
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -16409,8 +16706,9 @@ msgid "in under a minute"
 msgstr "bir dakikadan kısa sürede"
 
 #: src/components/discover/DiscoverCohortColumns.tsx
+#, fuzzy
 msgid "in your library"
-msgstr ""
+msgstr "kitaplığınızda"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/SourceReleases.tsx
@@ -16810,13 +17108,15 @@ msgid "Items {start}–{end}"
 msgstr "Öğeler {start}–{end}"
 
 #: src/api/upgrades.ts
+#, fuzzy
 msgid "Its chapter numbers don't match this series"
-msgstr ""
+msgstr "Bölüm numaraları bu seriyle eşleşmiyor"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Its chapters go with it, and Maki stops monitoring it."
-msgstr ""
+msgstr "Bölümleri de gider ve Maki onu izlemeyi bırakır."
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -16828,8 +17128,9 @@ msgid "Its file is missing from the disk or damaged."
 msgstr ""
 
 #: src/components/rails/DeleteRailDialog.tsx
+#, fuzzy
 msgid "Its filters go with it. This can't be undone."
-msgstr ""
+msgstr "Filtreleri de gider. Bu geri alınamaz."
 
 #: src/pages/HealthPage.tsx
 msgid "Its library folder is offline, so Maki can't tell if the file is really gone."
@@ -17002,12 +17303,14 @@ msgid "Keep editing"
 msgstr "Düzenlemeye devam et"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Keep every chapter"
-msgstr ""
+msgstr "Tüm bölümleri tut"
 
 #: src/components/settings/RootFolderMinFreeInput.tsx
+#, fuzzy
 msgid "Keep free"
-msgstr ""
+msgstr "Boş alanı koru"
 
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
@@ -17290,8 +17593,9 @@ msgid "Larger than the auto-grab size limit"
 msgstr "Otomatik alma boyut sınırından büyük"
 
 #: src/pages/ScrobblePage.tsx
+#, fuzzy
 msgid "Last <0/>"
-msgstr ""
+msgstr "Son <0/>"
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -17374,12 +17678,14 @@ msgstr "Son sayfa"
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/SeriesLastPages.tsx
+#, fuzzy
 msgid "Last pages"
-msgstr ""
+msgstr "Son sayfalar"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Last pages of {chapter}"
-msgstr ""
+msgstr "{chapter} bölümünün son sayfaları"
 
 #: src/pages/HealthPage.tsx
 msgid "Last partial scan: {stored}"
@@ -17474,8 +17780,9 @@ msgid "Later than expected. Maki guessed {range}."
 msgstr "Beklenenden geç. Maki {range} tahmin etti."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Later week"
-msgstr ""
+msgstr "Sonraki hafta"
 
 #: src/components/RequestForm.tsx
 #: src/pages/RequestsPage.tsx
@@ -17627,8 +17934,9 @@ msgid "Leave scraped chapters alone"
 msgstr "Kazınmış bölümleri olduğu gibi bırak"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
-msgstr ""
+msgstr "Numarası, serinin toplam bölüm sayısının ve önceki bölümün bu kadar üzerine çıkan bir bölümü dışarıda bırakır; örneğin 52 bölümlük bir serinin 9000. bölümü gibi. Her bölümü tutmak için 0 yapın."
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -18046,8 +18354,9 @@ msgid "Loading the upscaled page"
 msgstr "Büyütülmüş sayfa yükleniyor"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Loading weeks"
-msgstr ""
+msgstr "Haftalar yükleniyor"
 
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
@@ -18103,8 +18412,9 @@ msgid "Log source"
 msgstr "Günlük kaynağı"
 
 #: src/pages/settings/ManageSourcesModal.tsx
+#, fuzzy
 msgid "Login"
-msgstr ""
+msgstr "Giriş"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -18151,14 +18461,16 @@ msgid "longest {longestSitting}"
 msgstr "en uzun oturum {longestSitting}"
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
-msgstr ""
+msgstr "Bir seride <0>{foundLater}</0> arayın. Yanlış olanı kaldırırsanız Maki onu bir daha bağlamaz."
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Look for new sources"
-msgstr ""
+msgstr "Yeni kaynakları ara"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -18303,17 +18615,20 @@ msgid "Made for a male audience."
 msgstr "Erkek izleyiciler için yapılmış."
 
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Madokami"
-msgstr ""
+msgstr "Madokami"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "madokami, login, account, username, password, source login"
-msgstr ""
+msgstr "madokami, giriş, hesap, kullanıcı adı, parola, kaynak girişi"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
-msgstr ""
+msgstr "Başka bir kaynak daha iyi ölçülmedikçe Madokami'nin dijital bölümleri önce gelir; elle öncelik ayarlanmış seriler hariç."
 
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -18363,8 +18678,9 @@ msgid "Main stories"
 msgstr "Ana hikayeler"
 
 #: src/components/RelatedSeriesSection.tsx
+#, fuzzy
 msgid "Main story"
-msgstr ""
+msgstr "Ana hikâye"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -18407,12 +18723,14 @@ msgid "Maki 2x"
 msgstr "Maki 2x"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
-msgstr ""
+msgstr "Maki 2x, işlemci için en uygun seçenek. Maki 2x Pro daha iyi görünür ama daha yavaştır."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
-msgstr ""
+msgstr "Maki 2x, entegre grafik için en uygun seçenek. Maki 2x Pro daha iyi görünür ama daha yavaştır."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18421,13 +18739,15 @@ msgstr "Örnek sayfada Maki 2x."
 
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Maki 2x Pro"
-msgstr ""
+msgstr "Maki 2x Pro"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
-msgstr ""
+msgstr "maki 2x pro, pro model, büyütme modeli, keskin, renk, colour, color, siyah beyaz, manga, webtoon"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18492,8 +18812,9 @@ msgid "Maki downloads from the first column first."
 msgstr "Maki önce ilk sütundan indirir."
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "Maki downloads it from the source itself, without seeders."
-msgstr ""
+msgstr "Maki bunu kaynağın kendisinden, seeder olmadan indirir."
 
 #: src/components/series/CoverPicker.tsx
 #, fuzzy
@@ -18567,8 +18888,9 @@ msgid "Maki loaded the first page ({0})."
 msgstr "Maki ilk sayfayı yükledi ({0})."
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Maki now finds new sources for your library"
-msgstr ""
+msgstr "Maki artık kitaplığınız için yeni kaynakları bulur"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -18612,8 +18934,9 @@ msgid "Maki uses OpenVINO"
 msgstr "Maki OpenVINO kullanır"
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Maki will not link this entry again on its own. Linking it by hand undoes that."
-msgstr ""
+msgstr "Maki bu girişi kendi başına bir daha bağlamaz. Bunu elle bağlamak bu değişikliği geri alır."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -18621,8 +18944,9 @@ msgid "Maki won't find series on this site by itself. You'll link each series by
 msgstr "Maki bu sitedeki serileri kendi başına bulamaz. Her seriyi, seri sayfasında adresini yapıştırarak bağlarsınız."
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Maki won't grab this release on its own. You can still grab it here."
-msgstr ""
+msgstr "Maki bu yayını kendi başına almaz. Yine de buradan alabilirsiniz."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18635,8 +18959,9 @@ msgid "MAKI_UPSCALE_GPU is set to 0."
 msgstr "MAKI_UPSCALE_GPU 0 olarak ayarlı."
 
 #: src/pages/reader/enhanceMethods.ts
+#, fuzzy
 msgid "Maki's highest quality model; separate weights for greyscale and colour"
-msgstr ""
+msgstr "Maki'nin en yüksek kaliteli modeli; gri tonlamalar ve renkler için ayrı ağırlıklar"
 
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
@@ -18741,13 +19066,15 @@ msgid "Manga aimed at young children."
 msgstr "Küçük çocuklara yönelik manga."
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "Manga list steers recommendations"
-msgstr ""
+msgstr "Manga listesi önerileri yönlendirir"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
-msgstr ""
+msgstr "manga listesi, zaten okunmuş, başka yerde okundu, öneriler, zevk, takipçi listesi, öneri vermeyi durdur"
 
 #: src/App.tsx
 #, fuzzy
@@ -18814,8 +19141,9 @@ msgid "Manual priority"
 msgstr "Elle öncelik"
 
 #: src/components/series/SeriesHero.tsx
+#, fuzzy
 msgid "Map"
-msgstr ""
+msgstr "Harita"
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -18844,8 +19172,9 @@ msgid "Mark ch. 1 to {coveredTo} watched"
 msgstr "1. bölümden {coveredTo}. bölüme kadar izlendi olarak işaretle"
 
 #: src/components/series/AnimeResumeCallout.tsx
+#, fuzzy
 msgid "Mark ch. 1 to {markTo} watched?"
-msgstr ""
+msgstr "Bölüm 1 ile {markTo} arası izlendi olarak işaretlensin mi?"
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -18853,8 +19182,9 @@ msgid "Mark chapters read in Mihon as read"
 msgstr "Mihon'da okunmuş olarak işaretlenen bölümleri okundu olarak işaretle"
 
 #: src/components/series/AnimeResumeCallout.tsx
+#, fuzzy
 msgid "Mark chapters watched?"
-msgstr ""
+msgstr "Bölümler izlendi olarak işaretlensin mi?"
 
 #: src/components/series/CompleteHint.tsx
 #: src/pages/reader/ChapterEnd.tsx
@@ -18863,8 +19193,9 @@ msgid "Mark completed"
 msgstr "Tamamlandı olarak işaretle"
 
 #: src/pages/NotificationsPage.tsx
+#, fuzzy
 msgid "Mark everything read"
-msgstr ""
+msgstr "Hepsini okundu olarak işaretle"
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -18914,8 +19245,9 @@ msgid "Marked ch. 1 to {to} watched"
 msgstr "1. bölümden {to}. bölüme kadar izlendi olarak işaretlendi"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
+#, fuzzy
 msgid "Marked completed"
-msgstr ""
+msgstr "Tamamlandı olarak işaretlendi"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -19226,8 +19558,9 @@ msgid "Merged {from} into {into}"
 msgstr "{from}, {into} ile birleştirildi"
 
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "Merging confirmed split chapters…"
-msgstr ""
+msgstr "Onaylanan bölünmüş bölümler birleştiriliyor…"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -19235,8 +19568,9 @@ msgid "Merging folder"
 msgstr "Klasör birleştiriliyor"
 
 #: src/components/SourceMeasurePanel.tsx
+#, fuzzy
 msgid "Merging split chapters…"
-msgstr ""
+msgstr "Bölünmüş bölümler birleştiriliyor…"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -19497,8 +19831,9 @@ msgid "More"
 msgstr "Çok"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "More {term}"
-msgstr ""
+msgstr "Daha fazla {term}"
 
 #: src/components/ui/OverflowButton.tsx
 #: src/pages/LibraryPage.tsx
@@ -19743,12 +20078,14 @@ msgid "Move {name} down"
 msgstr "{name} aşağı taşı"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Move {name} left"
-msgstr ""
+msgstr "{name} sola taşı"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Move {name} right"
-msgstr ""
+msgstr "{name} sağa taşı"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -19818,8 +20155,9 @@ msgid "Move the files on disk to the new root folder"
 msgstr "Diskteki dosyaları yeni kök klasöre taşı"
 
 #: src/components/RelinkFilesModal.tsx
+#, fuzzy
 msgid "Move them to the recycle bin ({emptiedSize})"
-msgstr ""
+msgstr "Geri dönüşüm kutusuna taşı ({emptiedSize})"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -19878,8 +20216,9 @@ msgid "Multi-user mode is on because more than one account is enabled. Disable o
 msgstr "Birden fazla hesap etkin olduğu için çok kullanıcılı mod açık. Geri dönmek için diğerlerini devre dışı bırakın veya silin."
 
 #: src/components/RequestForm.tsx
+#, fuzzy
 msgid "Must be at least From"
-msgstr ""
+msgstr "Başlangıç değerinden küçük olamaz"
 
 #: src/components/ui/CoverCardMenu.tsx
 #, fuzzy
@@ -19996,8 +20335,9 @@ msgid "names more than one series"
 msgstr "birden fazla seri adı içerir"
 
 #: src/components/pageconversion/RuleEditor.tsx
+#, fuzzy
 msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:* or direct:*."
-msgstr ""
+msgstr "Adlar, örneğin import veya mangafire. Bir önekle eşleştirmek için sonuna * ekleyin; örneğin torrent:* veya direct:*."
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -20026,8 +20366,9 @@ msgid "Needs a newer Maki"
 msgstr "Daha yeni bir Maki gerekiyor"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami."
-msgstr ""
+msgstr "Bir indexer ve bir indirme istemcisi ya da Madokami gibi cilt barındıran bağlı bir kaynak gerekir."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -20245,8 +20586,9 @@ msgid "New from creators you follow"
 msgstr "Takip ettiğiniz yaratıcılardan yeni"
 
 #: src/components/settings/ProgressSection.tsx
+#, fuzzy
 msgid "New goal"
-msgstr ""
+msgstr "Yeni hedef"
 
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
@@ -20280,8 +20622,9 @@ msgid "New path of a missing file"
 msgstr "Eksik bir dosyanın yeni yolu"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "New picks every Monday"
-msgstr ""
+msgstr "Her Pazartesi yeni öneriler"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -20333,13 +20676,15 @@ msgid "New series from creators you follow"
 msgstr "Takip ettiğiniz yaratıcılardan yeni seriler"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "New series need a root folder to go in."
-msgstr ""
+msgstr "Yeni seriler, içine konacakları bir kök klasör gerektirir."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
-msgstr ""
+msgstr "yeni kaynaklar, kaynak bul, yeni kaynak keşfet, yeniden eşleştir, re-match, otomatik eşleştir, arka plan araması"
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -20385,8 +20730,9 @@ msgid "Next"
 msgstr "İleri"
 
 #: src/pages/ScrobblePage.tsx
+#, fuzzy
 msgid "Next {when}"
-msgstr ""
+msgstr "Sonraki {when}"
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -20418,8 +20764,9 @@ msgstr "Sonraki kontrol: {nextAttemptTime}"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Next is {hereTitle}"
-msgstr ""
+msgstr "Sırada {hereTitle} var"
 
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
@@ -20429,8 +20776,9 @@ msgid "Next page"
 msgstr "Sonraki sayfa"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Next range"
-msgstr ""
+msgstr "Sonraki aralık"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20438,8 +20786,9 @@ msgid "Next run"
 msgstr "Sonraki çalıştırma"
 
 #: src/pages/rewind/RewindIntro.tsx
+#, fuzzy
 msgid "Next slide"
-msgstr ""
+msgstr "Sonraki slayt"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -20499,8 +20848,9 @@ msgid "No anime"
 msgstr "Anime yok"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "No backups yet"
-msgstr ""
+msgstr "Henüz yedek yok"
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20697,8 +21047,9 @@ msgid "No feedback yet"
 msgstr "Henüz geri bildirim yok"
 
 #: src/components/LinkChaptersModal.tsx
+#, fuzzy
 msgid "No file matches \"{query}\""
-msgstr ""
+msgstr "«{query}» ile eşleşen dosya yok"
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -20792,8 +21143,9 @@ msgid "No indexer set up"
 msgstr "Kurulu dizinleyici yok"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "No indexers configured in {backendName}"
-msgstr ""
+msgstr "{backendName} içinde yapılandırılmış indexer yok"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20996,8 +21348,9 @@ msgid "No page copies for browsing offline"
 msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
+#, fuzzy
 msgid "No page to preview yet."
-msgstr ""
+msgstr "Henüz önizlenecek sayfa yok."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21010,8 +21363,9 @@ msgid "No pending requests"
 msgstr "Bekleyen istek yok"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "No picks this week"
-msgstr ""
+msgstr "Bu hafta öneri yok"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -21034,8 +21388,9 @@ msgid "No quality profile assigned yet"
 msgstr "Henüz atanmış kalite profili yok"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
+#, fuzzy
 msgid "No quality profiles yet"
-msgstr ""
+msgstr "Henüz kalite profili yok"
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -21064,8 +21419,9 @@ msgid "No releases found"
 msgstr "Sürüm bulunamadı"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "No repairs or deletions requested"
-msgstr ""
+msgstr "Onarım veya silme istenmedi"
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -21078,12 +21434,14 @@ msgid "No repositories yet"
 msgstr "Henüz depo yok"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgid "No requests yet"
-msgstr ""
+msgstr "Henüz istek yok"
 
 #: src/pages/RequestsPage.tsx
+#, fuzzy
 msgid "No resolved requests"
-msgstr ""
+msgstr "Çözümlenmiş istek yok"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -21149,8 +21507,9 @@ msgid "No series found"
 msgstr "Seri bulunamadı"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#, fuzzy
 msgid "No series match that search"
-msgstr ""
+msgstr "Bu aramayla eşleşen seri yok"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21163,20 +21522,24 @@ msgid "No series use this root folder yet."
 msgstr "Henüz bu kök klasörü kullanan seri yok."
 
 #: src/components/pageconversion/ComparePicker.tsx
+#, fuzzy
 msgid "No series yet"
-msgstr ""
+msgstr "Henüz seri yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No shows in this role"
-msgstr ""
+msgstr "Bu rolde dizi yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No shows match \"{search}\""
-msgstr ""
+msgstr "«{search}» ile eşleşen dizi yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No shows yet"
-msgstr ""
+msgstr "Henüz dizi yok"
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -21229,8 +21592,9 @@ msgid "No sources linked. Chapters cannot be synced or downloaded."
 msgstr "Bağlı kaynak yok. Bölümler senkronize edilemez veya indirilemez."
 
 #: src/pages/settings/ManageSourcesModal.tsx
+#, fuzzy
 msgid "No sources match"
-msgstr ""
+msgstr "Eşleşen kaynak yok"
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -21238,8 +21602,9 @@ msgid "No sources to compare against."
 msgstr "Karşılaştırılacak kaynak yok."
 
 #: src/pages/stats/sections/LibrarySection.tsx
+#, fuzzy
 msgid "No status, type or rating data yet."
-msgstr ""
+msgstr "Henüz durum, tür veya puan verisi yok."
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -21282,16 +21647,19 @@ msgid "No timed reading yet"
 msgstr "Henüz zamanlı okuma kaydı yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No titles match \"{search}\""
-msgstr ""
+msgstr "«{search}» ile eşleşen başlık yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No titles under {filterLabel}"
-msgstr ""
+msgstr "{filterLabel} altında başlık yok"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "No titles yet"
-msgstr ""
+msgstr "Henüz başlık yok"
 
 #: src/components/SeriesScrobbleSection.tsx
 #, fuzzy
@@ -21338,8 +21706,9 @@ msgid "Nobody by that name is credited in the local MangaBaka database."
 msgstr "Yerel MangaBaka veritabanında bu adla kayıtlı kimse yok."
 
 #: src/components/series/SeriesReviews.tsx
+#, fuzzy
 msgid "Nobody has reviewed this yet"
-msgstr ""
+msgstr "Bunu henüz kimse yorumlamadı"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21397,8 +21766,9 @@ msgid "None of your series have gone quiet"
 msgstr ""
 
 #: src/components/settings/RatingsSection.tsx
+#, fuzzy
 msgid "None selected"
-msgstr ""
+msgstr "Hiçbiri seçilmedi"
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -21471,12 +21841,14 @@ msgid "Not analyzed"
 msgstr "Analiz edilmedi"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "not at any source"
-msgstr ""
+msgstr "hiçbir kaynakta yok"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Not at any source"
-msgstr ""
+msgstr "Hiçbir kaynakta yok"
 
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -21721,8 +22093,9 @@ msgid "Not muted"
 msgstr "Sessize alınmamış"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "not on disk"
-msgstr ""
+msgstr "diskte yok"
 
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
@@ -21848,8 +22221,9 @@ msgid "Not upscaled"
 msgstr "Büyütülmedi"
 
 #: src/components/series/UndoConversionModal.tsx
+#, fuzzy
 msgid "Not used when converting again."
-msgstr ""
+msgstr "Yeniden dönüştürmede kullanılmaz."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21857,12 +22231,14 @@ msgid "Not verified yet. Replacing or deleting this file needs a verify first."
 msgstr "Henüz doğrulanmadı. Bu dosyayı değiştirmek ya da silmek için önce doğrulama gerekir."
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "not wanted"
-msgstr ""
+msgstr "istenmiyor"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Not wanted"
-msgstr ""
+msgstr "İstenmiyor"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -21986,8 +22362,9 @@ msgid "Nothing downloaded yet."
 msgstr "Henüz bir şey indirilmedi."
 
 #: src/pages/settings/ManageSourcesModal.tsx
+#, fuzzy
 msgid "Nothing enabled"
-msgstr ""
+msgstr "Hiçbiri etkin değil"
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -22000,8 +22377,9 @@ msgid "Nothing from this series. Admins still get download failures."
 msgstr "Bu seriden hiçbir şey gelmez. Yöneticiler yine de indirme hatalarını görür."
 
 #: src/components/pageconversion/SaveActions.tsx
+#, fuzzy
 msgid "Nothing has changed yet"
-msgstr ""
+msgstr "Henüz bir değişiklik yok"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -22029,8 +22407,9 @@ msgid "Nothing in the file explains these chapters, so the link you have today i
 msgstr "Dosyadaki hiçbir bilgi bu bölümleri açıklamıyor, bu yüzden mevcut bağlantıya güveniliyor."
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Nothing in the history yet"
-msgstr ""
+msgstr "Geçmişte henüz bir şey yok"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -22048,8 +22427,9 @@ msgid "Nothing in the queue"
 msgstr "Kuyrukta bir şey yok"
 
 #: src/components/discover/DiscoverCatalogue.tsx
+#, fuzzy
 msgid "Nothing in this feed right now"
-msgstr ""
+msgstr "Bu akışta şu an bir şey yok"
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -22092,8 +22472,9 @@ msgid "Nothing left to queue. Every wanted chapter is on disk or already queued.
 msgstr "Kuyruğa alınacak bir şey kalmadı. İstenen her bölüm diskte veya zaten kuyrukta."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Nothing left to show this week"
-msgstr ""
+msgstr "Bu hafta gösterilecek başka bir şey kalmadı"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
@@ -22107,12 +22488,14 @@ msgid "Nothing matches these filters"
 msgstr "Hiçbir şey bu filtrelerle eşleşmiyor"
 
 #: src/components/import/MihonReview.tsx
+#, fuzzy
 msgid "Nothing matches this filter"
-msgstr ""
+msgstr "Bu filtreyle eşleşen bir şey yok"
 
 #: src/components/rails/CustomRailSection.tsx
+#, fuzzy
 msgid "Nothing matches this rail right now"
-msgstr ""
+msgstr "Bu şerit şu an hiçbir şeyle eşleşmiyor"
 
 #: src/pages/ScrobblePage.tsx
 msgid "Nothing needs review"
@@ -22129,8 +22512,9 @@ msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you
 msgstr "Son {FOLLOWING_RAIL_MONTHS} ayda, daha önce görmediğiniz yeni bir şey yok."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Nothing new matched this week"
-msgstr ""
+msgstr "Bu hafta yeni eşleşen bir şey yok"
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -22143,8 +22527,9 @@ msgid "Nothing on your shortlist"
 msgstr "Kısa listenizde hiçbir şey yok"
 
 #: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
 msgid "Nothing on your shortlist matches this filter"
-msgstr ""
+msgstr "Kısa listenizdeki hiçbir şey bu filtreyle eşleşmiyor"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -22172,8 +22557,9 @@ msgid "Nothing sits half read right now."
 msgstr "Şu anda yarım kalmış seri yok."
 
 #: src/pages/discover/taste/TasteReach.tsx
+#, fuzzy
 msgid "Nothing stands out against your shelf or the catalogue yet"
-msgstr ""
+msgstr "Rafınızda ya da kataloğda henüz öne çıkan bir şey yok"
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -22223,8 +22609,9 @@ msgid "Nothing to import"
 msgstr "İçe aktarılacak bir şey yok"
 
 #: src/components/home/ContinueHero.tsx
+#, fuzzy
 msgid "Nothing to pick up right now"
-msgstr ""
+msgstr "Şu an devam edilecek bir şey yok"
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -22277,8 +22664,9 @@ msgid "Nothing was installed from it."
 msgstr "Bundan hiçbir şey kurulmadı."
 
 #: src/components/RenameSeriesModal.tsx
+#, fuzzy
 msgid "Nothing was renamed"
-msgstr ""
+msgstr "Hiçbir şey yeniden adlandırılmadı"
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -22522,8 +22910,9 @@ msgid "Off, credit pages are still found when a chapter is opened, which can tak
 msgstr "Kapalıyken katkı sayfaları bir bölüm açıldığında yine de bulunur; birkaç saniye sürebilir."
 
 #: src/components/SourceDiscoveryAnnouncementModal.tsx
+#, fuzzy
 msgid "Off. You can turn it back on in Settings, Downloads."
-msgstr ""
+msgstr "Kapalı. Ayarlar'daki İndirmeler bölümünden yeniden açabilirsiniz."
 
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -22567,8 +22956,9 @@ msgid "OK"
 msgstr "Tamam"
 
 #: src/pages/ActivityPage.tsx
+#, fuzzy
 msgid "Old copy gone"
-msgstr ""
+msgstr "Eski kopya gitti"
 
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
@@ -22628,8 +23018,9 @@ msgid "On demand"
 msgstr "İsteğe bağlı"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "on disk"
-msgstr ""
+msgstr "diskte"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
@@ -22705,12 +23096,14 @@ msgid "On your shortlist"
 msgstr "Kısa listenizde"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#, fuzzy
 msgid "On your tracker's manga list, so your reading there counts instead"
-msgstr ""
+msgstr "Takipçinizin manga listesinde, bu yüzden oradaki okumalarınız sayılır"
 
 #: src/api/inbox.ts
+#, fuzzy
 msgid "Once a week, when new picks arrive. Never names the titles."
-msgstr ""
+msgstr "Haftada bir, yeni öneriler geldiğinde. Başlıkları asla adıyla anmaz."
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -22881,8 +23274,9 @@ msgid "Only the name matches, so open the file and check it is the same chapter 
 msgstr "Yalnızca ad eşleşiyor, bu yüzden önce dosyayı açıp aynı bölüm olduğunu kontrol edin. Yeniden bağlamak {span} için {targetPath} yolunu gösterir."
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Only the source mapping goes. Chapter rows and files stay exactly as they are and may need cleaning up by hand later. This can't be undone."
-msgstr ""
+msgstr "Yalnızca kaynak eşlemesi gider. Bölüm satırları ve dosyalar olduğu gibi kalır ve sonradan elle temizlenmesi gerekebilir. Bu geri alınamaz."
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -22900,8 +23294,9 @@ msgid "Only turn this on once Maki is behind TLS."
 msgstr "Bunu yalnızca Maki TLS arkasında olduğunda açın."
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Only want the mapping gone?"
-msgstr ""
+msgstr "Yalnızca eşleme mi gitsin?"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -22948,12 +23343,14 @@ msgid "Open"
 msgstr "Aç"
 
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "Open {chapter} at page {pageNumber}"
-msgstr ""
+msgstr "{chapter} bölümünü {pageNumber}. sayfada aç"
 
 #: src/components/series/LastPagesWindow.tsx
+#, fuzzy
 msgid "Open {chapter} where you stopped"
-msgstr ""
+msgstr "{chapter} bölümünü bıraktığınız yerden aç"
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -22961,8 +23358,9 @@ msgid "Open {label}"
 msgstr "{label} öğesini aç"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Open {pageChapter} at page {pageNumber}"
-msgstr ""
+msgstr "{pageChapter} bölümünü {pageNumber}. sayfada aç"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -23016,8 +23414,9 @@ msgid "Open health"
 msgstr "Sağlığı aç"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Open in reader"
-msgstr ""
+msgstr "Okuyucuda aç"
 
 #: src/components/import/MihonSummary.tsx
 #: src/pages/ActivityPage.tsx
@@ -23026,8 +23425,9 @@ msgid "Open library"
 msgstr "Kitaplığı aç"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#, fuzzy
 msgid "Open library settings"
-msgstr ""
+msgstr "Kitaplık ayarlarını aç"
 
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
@@ -23055,8 +23455,9 @@ msgid "Open on {label}, rated {score}"
 msgstr "{label} üzerinde, {score} puanlı olarak aç"
 
 #: src/components/ReleaseNotesModal.tsx
+#, fuzzy
 msgid "Open on GitHub"
-msgstr ""
+msgstr "GitHub'da aç"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -23069,8 +23470,9 @@ msgid "Open recycle bin"
 msgstr "Geri dönüşüm kutusunu aç"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Open row {rowNumber} from {name} at full size"
-msgstr ""
+msgstr "{name} kaynağından {rowNumber}. satırı tam boyutta aç"
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -23092,8 +23494,9 @@ msgstr "Seriyi aç"
 
 #. placeholder {0}: item.title
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Open series: {0}"
-msgstr ""
+msgstr "Seriyi aç: {0}"
 
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/ImportPage.tsx
@@ -23231,8 +23634,9 @@ msgid "Order changed"
 msgstr "Sıralama değişti"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Order saved."
-msgstr ""
+msgstr "Sıra kaydedildi."
 
 #: src/components/pageconversion/CompareView.tsx
 #: src/components/pageconversion/TargetSheet.tsx
@@ -23375,13 +23779,15 @@ msgid "Own settings"
 msgstr "Kendi ayarları"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "p. {herePage}"
-msgstr ""
+msgstr "s. {herePage}"
 
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
+#, fuzzy
 msgid "p. {pageNumber}"
-msgstr ""
+msgstr "s. {pageNumber}"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -23434,8 +23840,9 @@ msgid "Page {pageNumber} of {pageCount}"
 msgstr "Sayfa {pageNumber} / {pageCount}"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Page at full size"
-msgstr ""
+msgstr "Sayfa tam boyutta"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -23896,8 +24303,9 @@ msgid "Phones and other computers can open Maki at this computer's address, port
 msgstr "Telefonlar ve diğer bilgisayarlar Maki'yi bu bilgisayarın adresinde, {port} numaralı bağlantı noktasından açabilir. Kapalıyken yalnızca bu bilgisayar açabilir."
 
 #: src/components/series/CoverPicker.tsx
+#, fuzzy
 msgid "Pick a chapter"
-msgstr ""
+msgstr "Bir bölüm seçin"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24014,8 +24422,9 @@ msgstr "Ayarlardaki içerik derecelendirme kuralınıza göre seçildi."
 
 #. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Picked for you on {0}"
-msgstr ""
+msgstr "{0} için sizin için seçildi"
 
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
@@ -24024,8 +24433,9 @@ msgstr "En son okuduğunuz serilere göre öneriler."
 
 #. placeholder {0}: formatWeekRange(issue.week, true)
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Picks for {0}"
-msgstr ""
+msgstr "{0} için öneriler"
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -24038,8 +24448,9 @@ msgid "Picks from the recommender, based on your whole library."
 msgstr "Tüm kitaplığınıza göre öneri sisteminden seçilenler."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Picks need the local catalogue"
-msgstr ""
+msgstr "Öneriler için yerel katalog gerekir"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -24230,8 +24641,9 @@ msgid "Preparing model…"
 msgstr "Model hazırlanıyor…"
 
 #: src/components/RelatedSeriesSection.tsx
+#, fuzzy
 msgid "Prequel"
-msgstr ""
+msgstr "Önceki hikâye"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -24307,12 +24719,14 @@ msgid "Previous page"
 msgstr "Önceki sayfa"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Previous range"
-msgstr ""
+msgstr "Önceki aralık"
 
 #: src/pages/rewind/RewindIntro.tsx
+#, fuzzy
 msgid "Previous slide"
-msgstr ""
+msgstr "Önceki slayt"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -24320,8 +24734,9 @@ msgid "Previous source"
 msgstr "Önceki kaynak"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Previous weeks"
-msgstr ""
+msgstr "Önceki haftalar"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -24632,8 +25047,9 @@ msgid "Queued {outstanding}"
 msgstr "{outstanding} kuyrukta"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
-msgstr ""
+msgstr "{volumes, plural, one {# cilt} other {# cilt}} ve {queued, plural, one {# bölüm} other {# bölüm}} kuyruğa alındı"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -24760,8 +25176,9 @@ msgid "Rate limited. Retrying soon."
 msgstr "İstek sınırına takıldı. Yakında tekrar denenecek."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Rate series"
-msgstr ""
+msgstr "Seriyi puanla"
 
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
@@ -24775,8 +25192,9 @@ msgid "Rate this series so far"
 msgstr "Bu seriyi şimdiye kadar puanla"
 
 #: src/pages/discover/ManageSignalsModal.tsx
+#, fuzzy
 msgid "Rate, thumb or hide a title and it shows here."
-msgstr ""
+msgstr "Bir başlığı puanlayın, beğenin veya gizleyin; burada görünür."
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -24979,8 +25397,9 @@ msgid "Read a few chapters and this fills in."
 msgstr "Birkaç bölüm okuyun, bu dolacaktır."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Read by people with a shelf like yours"
-msgstr ""
+msgstr "Sizinkine benzer bir rafa sahip kişiler tarafından okunur"
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -25103,8 +25522,9 @@ msgid "Read or watched"
 msgstr "Okundu veya izlendi"
 
 #: src/components/series/ChapterTableRows.tsx
+#, fuzzy
 msgid "Read outside Maki"
-msgstr ""
+msgstr "Maki dışında okundu"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -25133,8 +25553,9 @@ msgstr "Okunan (gün içinde)"
 
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Read, not on disk"
-msgstr ""
+msgstr "Okundu, diskte yok"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -25225,8 +25646,9 @@ msgid "Readers of {from} recommend this"
 msgstr "{from} okurları bunu öneriyor"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Readers of {title} also read this"
-msgstr ""
+msgstr "{title} okuyanlar bunu da okudu"
 
 #: src/components/discover/hopLens.ts
 #, fuzzy
@@ -25244,8 +25666,9 @@ msgid "Readers who finished {finished} also finished this"
 msgstr "{finished} serisini bitirenler bunu da bitirdi"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Readers who finished {title} finished this too"
-msgstr ""
+msgstr "{title} serisini bitirenler bunu da bitirdi"
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -25316,8 +25739,9 @@ msgid "Reading history stays visible when a source is excluded from recommendati
 msgstr "Bir kaynak önerilerden çıkarıldığında okuma geçmişi görünür kalır."
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Reading map"
-msgstr ""
+msgstr "Okuma haritası"
 
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
@@ -25343,8 +25767,9 @@ msgid "Reading progress"
 msgstr "Okuma ilerlemesi"
 
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone."
-msgstr ""
+msgstr "Kaldırılan bölüm satırlarına ait okuma ilerlemesi ve yer imleri de gider. Bu geri alınamaz."
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -25382,8 +25807,9 @@ msgid "Reading status: {currentLabel}"
 msgstr "Okuma durumu: {currentLabel}"
 
 #: src/components/series/ReadingStatus.tsx
+#, fuzzy
 msgid "Reading status: {currentLabel}, set automatically"
-msgstr ""
+msgstr "Okuma durumu: {currentLabel}, otomatik ayarlandı"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -25396,8 +25822,9 @@ msgid "Reading the folders…"
 msgstr "Klasörler okunuyor…"
 
 #: src/pages/stats/charts/HourMatrix.tsx
+#, fuzzy
 msgid "Reading time by weekday and hour"
-msgstr ""
+msgstr "Haftanın gününe ve saate göre okuma süresi"
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -25952,12 +26379,14 @@ msgid "Relink"
 msgstr "Yeniden bağla"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Relink {span}"
-msgstr ""
+msgstr "{span} yeniden bağla"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Relink {span} to this file?"
-msgstr ""
+msgstr "{span}, bu dosyaya yeniden bağlansın mı?"
 
 #: src/components/RelinkFilesModal.tsx
 #: src/components/SeriesFilesSection.tsx
@@ -26059,13 +26488,15 @@ msgid "Remove {seriesTitle} from this device"
 msgstr "{seriesTitle} bu cihazdan kaldır"
 
 #: src/components/OfflineRemoval.tsx
+#, fuzzy
 msgid "Remove {seriesTitle} from this device?"
-msgstr ""
+msgstr "{seriesTitle} bu cihazdan kaldırılsın mı?"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Remove {seriesTitle}?"
-msgstr ""
+msgstr "{seriesTitle} kaldırılsın mı?"
 
 #: src/components/settings/RatingCategoriesModal.tsx
 #, fuzzy
@@ -26221,8 +26652,9 @@ msgid "Remove rule {number}"
 msgstr "{number}. kuralı kaldır"
 
 #: src/components/series/RemoveSeriesDialog.tsx
+#, fuzzy
 msgid "Remove series"
-msgstr ""
+msgstr "Seriyi kaldır"
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -26270,16 +26702,19 @@ msgid "Remove the record"
 msgstr "Kaydı kaldır"
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "Remove the saved client secret"
-msgstr ""
+msgstr "Kayıtlı istemci gizli anahtarını kaldır"
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "Remove the saved password"
-msgstr ""
+msgstr "Kayıtlı parolayı kaldır"
 
 #: src/pages/settings/IntegrationCards.tsx
+#, fuzzy
 msgid "Remove the saved token"
-msgstr ""
+msgstr "Kayıtlı belirteci kaldır"
 
 #: src/components/settings/RuleConditions.tsx
 #, fuzzy
@@ -26292,8 +26727,9 @@ msgid "Remove this reading goal?"
 msgstr "Bu okuma hedefi kaldırılsın mı?"
 
 #: src/pages/ActivityPage.tsx
+#, fuzzy
 msgid "Remove this release?"
-msgstr ""
+msgstr "Bu yayın kaldırılsın mı?"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -26343,12 +26779,14 @@ msgid "Removed"
 msgstr "Kaldırıldı"
 
 #: src/pages/ActivityPage.tsx
+#, fuzzy
 msgid "Removed {itemName} from the queue."
-msgstr ""
+msgstr "{itemName} kuyruktan kaldırıldı."
 
 #: src/components/OfflineRemoval.tsx
+#, fuzzy
 msgid "Removed {label} of {seriesTitle} from this device."
-msgstr ""
+msgstr "{seriesTitle} serisinin {label} bu cihazdan kaldırıldı."
 
 #: src/components/home/ReadingCardMenu.tsx
 #, fuzzy
@@ -26401,12 +26839,14 @@ msgid "Removed series"
 msgstr "Kaldırılan seriler"
 
 #: src/components/series/RemoveSeriesDialog.tsx
+#, fuzzy
 msgid "Removing a series from Maki can't be undone."
-msgstr ""
+msgstr "Maki'den bir seriyi kaldırmak geri alınamaz."
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Removing the rows and everyone's read history for them can't be undone."
-msgstr ""
+msgstr "Satırları ve herkesin bunlara ait okuma geçmişini kaldırmak geri alınamaz."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -26527,8 +26967,9 @@ msgid "Repairs"
 msgstr "Onarımlar"
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Repairs and deletions you start on the Files tab show here."
-msgstr ""
+msgstr "Dosyalar sekmesinde başlattığınız onarımlar ve silmeler burada görünür."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26541,8 +26982,9 @@ msgid "Replace"
 msgstr "Değiştirme"
 
 #: src/components/settings/AccountSection.tsx
+#, fuzzy
 msgid "Replace codes"
-msgstr ""
+msgstr "Kodları yenile"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -26581,8 +27023,9 @@ msgid "Replacement"
 msgstr "Değiştirme"
 
 #: src/components/notes/NoteThread.tsx
+#, fuzzy
 msgid "Replies from other people stay under a \"Note deleted\" line. This can't be undone."
-msgstr ""
+msgstr "Diğer kişilerin yanıtları «Not silindi» satırının altında kalır. Bu geri alınamaz."
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -26666,8 +27109,9 @@ msgstr "İstek gönderildi"
 
 #. placeholder {0}: item.title
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Request: {0}"
-msgstr ""
+msgstr "İstek: {0}"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -26709,12 +27153,14 @@ msgid "Requests"
 msgstr "İstekler"
 
 #: src/pages/stats/sections/LibrarySection.tsx
+#, fuzzy
 msgid "Requests and monitoring"
-msgstr ""
+msgstr "İstekler ve izleme"
 
 #: src/pages/stats/sections/LibrarySection.tsx
+#, fuzzy
 msgid "Requests resolved in the last 90 days."
-msgstr ""
+msgstr "Son 90 günde çözümlenen istekler."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -26928,8 +27374,9 @@ msgid "Restore"
 msgstr "Geri yükle"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "Restore {backupName}?"
-msgstr ""
+msgstr "{backupName} geri yüklensin mi?"
 
 #: src/components/library/ArchivedList.tsx
 #, fuzzy
@@ -27062,8 +27509,9 @@ msgid "Restored to the library, but the removed chapters were not queued: {queue
 msgstr "Kitaplığa geri yüklendi, ama kaldırılan bölümler kuyruğa alınamadı: {queueError}"
 
 #: src/components/series/RestoreSeriesDialog.tsx
+#, fuzzy
 msgid "Restores the series without downloading anything."
-msgstr ""
+msgstr "Seriyi hiçbir şey indirmeden geri yükler."
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -27558,8 +28006,9 @@ msgid "Rules are checked from the top, and the first one a file matches decides 
 msgstr "Kurallar yukarıdan aşağıya kontrol edilir ve bir dosyanın eşleştiği ilk kural o dosyanın ne olacağına karar verir. Menüsünde Asla ya da sabit bir kaliteye ayarlanmış seriler kuralları yok sayar."
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Run a scan to inventory the library."
-msgstr ""
+msgstr "Kitaplığı envanterlemek için bir tarama çalıştırın."
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -27792,8 +28241,9 @@ msgid "Save and pause"
 msgstr "Kaydet ve duraklat"
 
 #: src/components/pageconversion/SaveActions.tsx
+#, fuzzy
 msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
-msgstr ""
+msgstr "Kaydet ve duraklat, yeni planı kaydeder ve geçişi Ayarlar'dan devam ettirene kadar duraklatılmış bırakır. Yeniden başlat, kaydeder ve geçişi yeni planla yeniden çalıştırır."
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -27983,8 +28433,9 @@ msgid "Saved filters"
 msgstr "Kaydedilen filtreler"
 
 #: src/pages/settings/LogsSection.tsx
+#, fuzzy
 msgid "Saved in <0/>"
-msgstr ""
+msgstr "<0/> içinde kaydedildi"
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -28064,8 +28515,9 @@ msgid "Saving on this device for offline reading"
 msgstr "Çevrimdışı okuma için bu cihaza kaydediliyor"
 
 #: src/components/pageconversion/SaveActions.tsx
+#, fuzzy
 msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
-msgstr ""
+msgstr "Kaydetmek dönüştürmeyi kapatır, bu yüzden geçiş duraklatılmış kalır. Daha önce dönüştürülmüş dosyalar dönüştürülmüş kalır."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -28274,8 +28726,9 @@ msgstr "Scraper"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, madokami, custom source, add site, set up a site, scanlator, website, definition, import definition"
-msgstr ""
+msgstr "scrapers, kaynakları yönet, öncelik, kaynak önceliği, kaynak sırası, en iyi kalite, 18+, yetişkin kaynaklar, mangadex, mangafire, webtoons, asura, tcb, flame comics, kaynakları sırala, kaynağı devre dışı bırak, otomatik eşleştir, yeniden sırala, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, madokami, özel kaynak, site ekle, site kur, scanlator, web sitesi, tanım, tanım içe aktar"
 
 #: src/components/pageconversion/labels.ts
 #, fuzzy
@@ -28350,12 +28803,14 @@ msgid "Scroll forward"
 msgstr "İleri kaydır"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Scroll left"
-msgstr ""
+msgstr "Sola kaydır"
 
 #: src/components/series/LastPagesEnlarged.tsx
+#, fuzzy
 msgid "Scroll right"
-msgstr ""
+msgstr "Sağa kaydır"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -28456,8 +28911,9 @@ msgid "Search for “{typed}”"
 msgstr "“{typed}” için ara"
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Search for volume releases"
-msgstr ""
+msgstr "Cilt sürümlerini ara"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -28521,8 +28977,9 @@ msgstr "Sürümlerde ara"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Search releases for chapters no source has"
-msgstr ""
+msgstr "Hiçbir kaynağın olmadığı bölümler için sürümleri ara"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -28637,8 +29094,9 @@ msgstr "Kaynaklarda eşleşme aranıyor…"
 
 #: src/components/CreditPicker.tsx
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "Searching…"
-msgstr ""
+msgstr "Aranıyor…"
 
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
@@ -28835,8 +29293,9 @@ msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "\"Şimdiye kadar\" puanları {trackers} servislerine de gönderilsin mi?"
 
 #: src/pages/settings/ReadingCards.tsx
+#, fuzzy
 msgid "Send read marks to Kavita"
-msgstr ""
+msgstr "Okuma işaretlerini Kavita'ya gönder"
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -28901,8 +29360,9 @@ msgid "Sepia"
 msgstr "Sepya"
 
 #: src/components/RelatedSeriesSection.tsx
+#, fuzzy
 msgid "Sequel"
-msgstr ""
+msgstr "Devamı"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -29008,8 +29468,9 @@ msgid "Series it already placed stay where they are."
 msgstr "Daha önce yerleştirdikleri seriler olduğu yerde kalır."
 
 #: src/components/settings/AutoTagRulesModal.tsx
+#, fuzzy
 msgid "Series it already tagged keep the tag. This can't be undone."
-msgstr ""
+msgstr "Zaten etiketlemiş olduğu seriler etiketi korur. Bu geri alınamaz."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29022,8 +29483,9 @@ msgid "Series moved"
 msgstr "Seri taşındı"
 
 #: src/components/SetupWizard.tsx
+#, fuzzy
 msgid "Series need a library folder to download into."
-msgstr ""
+msgstr "Seriler indirilecek bir kitaplık klasörü gerektirir."
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -29129,8 +29591,9 @@ msgid "Series without a year drop out once one is set."
 msgstr "Bir yıl ayarlandığında, yılı olmayan seriler listeden çıkar."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
+#, fuzzy
 msgid "Series without one use whatever the instance default is set to."
-msgstr ""
+msgstr "Kendisine ait olmayan seriler, örnek için ayarlanan varsayılanı kullanır."
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -29200,12 +29663,14 @@ msgid "Set"
 msgstr "Ayarlandı"
 
 #: src/pages/stats/sections/ProgressSection.tsx
+#, fuzzy
 msgid "Set a goal"
-msgstr ""
+msgstr "Bir hedef belirleyin"
 
 #: src/components/series/ReadingStatus.tsx
+#, fuzzy
 msgid "Set automatically"
-msgstr ""
+msgstr "Otomatik ayarlandı"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -29596,8 +30061,9 @@ msgid "Show all unlinked files"
 msgstr "Bağlanmamış tüm dosyaları göster"
 
 #: src/components/series/SeriesHero.tsx
+#, fuzzy
 msgid "Show chapter map"
-msgstr ""
+msgstr "Bölüm haritasını göster"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -29625,12 +30091,14 @@ msgid "Show folders"
 msgstr "Klasörleri göster"
 
 #: src/components/series/ChapterMap.tsx
+#, fuzzy
 msgid "Show in Chapters"
-msgstr ""
+msgstr "Bölümler'de göster"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Show last pages"
-msgstr ""
+msgstr "Son sayfaları göster"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
@@ -29665,8 +30133,9 @@ msgid "Show notes beside the page when there is room"
 msgstr "Yer varsa notları sayfanın yanında göster"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "Show older weeks"
-msgstr ""
+msgstr "Daha eski haftaları göster"
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -29691,8 +30160,9 @@ msgstr "Sayfa numarasını göster"
 
 #. placeholder {0}: numberingClashes.length
 #: src/components/SourceMappingsSection.tsx
+#, fuzzy
 msgid "Show pairs ({0})"
-msgstr ""
+msgstr "Çiftleri göster ({0})"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -29710,8 +30180,9 @@ msgid "Show picks from every series"
 msgstr "Her seriden önerileri göster"
 
 #: src/components/home/ContinueHeroViews.tsx
+#, fuzzy
 msgid "Show reading map, {leftText}"
-msgstr ""
+msgstr "Okuma haritasını göster, {leftText}"
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -29799,8 +30270,9 @@ msgid "Side stories"
 msgstr "Yan hikayeler"
 
 #: src/components/RelatedSeriesSection.tsx
+#, fuzzy
 msgid "Side story"
-msgstr ""
+msgstr "Yan hikâye"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -30153,8 +30625,9 @@ msgid "Slice of Life"
 msgstr "Günlük Yaşam"
 
 #: src/pages/rewind/RewindIntro.tsx
+#, fuzzy
 msgid "Slide {slideNumber} of {slideCount}"
-msgstr ""
+msgstr "Slayt {slideNumber} / {slideCount}"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -30541,8 +31014,9 @@ msgid "spent in the reader"
 msgstr "okuyucuda harcanan"
 
 #: src/components/RelatedSeriesSection.tsx
+#, fuzzy
 msgid "Spin-off"
-msgstr ""
+msgstr "Spin-off"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -30655,8 +31129,9 @@ msgid "Start {shortLabel}"
 msgstr ""
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Start at {hereTitle}"
-msgstr ""
+msgstr "{hereTitle} bölümünden başla"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -30730,8 +31205,9 @@ msgid "Started {started}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Started <0/>"
-msgstr ""
+msgstr "<0/> tarihinde başladı"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -30851,8 +31327,9 @@ msgid "Still a {soFar}"
 msgstr "Hâlâ {soFar}"
 
 #: src/auth/OfflineStartPage.tsx
+#, fuzzy
 msgid "Still can't reach the server."
-msgstr ""
+msgstr "Sunucuya hâlâ ulaşılamıyor."
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -30867,8 +31344,9 @@ msgstr "Keşfet şeritlerinde hâlâ gösteriliyor"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#, fuzzy
 msgid "Still stops when chapters in between aren't downloaded."
-msgstr ""
+msgstr "Aradaki bölümler indirilmediğinde yine durur."
 
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -30971,13 +31449,15 @@ msgstr "Gerçeklikle bağı kopmuş görünen karakterler hakkında tuhaf ve rah
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Stray chapter limit"
-msgstr ""
+msgstr "Dağınık bölüm sınırı"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr ""
+msgstr "dağınık bölüm, yanlış bölüm numarası, sahte bölüm, bölüm 9000, toplam bölüm, bölüm boşluğu"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -31238,8 +31718,9 @@ msgid "Tags that keep showing up"
 msgstr "Sık karşılaşılan etiketler"
 
 #: src/pages/settings/ReadingCards.tsx
+#, fuzzy
 msgid "Take read marks from Kavita as they happen"
-msgstr ""
+msgstr "Kavita'daki okuma işaretlerini oluştukları anda al"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -31521,8 +32002,9 @@ msgid "The automatic search skips these. Allow one again to let the next search 
 msgstr "Otomatik arama bunları atlar. Birine yeniden izin verirseniz bir sonraki arama onu alır."
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "The backup file goes from disk. This can't be undone."
-msgstr ""
+msgstr "Yedek dosyası diskten silinir. Bu geri alınamaz."
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -31598,8 +32080,9 @@ msgid "The chapter numbers are in the archive's page file names. Certain."
 msgstr "Bölüm numaraları arşivdeki sayfa dosyalarının adlarında yer alıyor. Kesin."
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The chapter numbers inside this file don't match this series. Check it before importing."
-msgstr ""
+msgstr "Bu dosyanın içindeki bölüm numaraları bu seriyle eşleşmiyor. İçe aktarmadan önce kontrol edin."
 
 #. placeholder {0}: site.chapterError
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -31669,8 +32152,9 @@ msgid "The crispest line art; flattens screentone"
 msgstr "En keskin çizgi sanatı; ekran tonunu düzleştirir"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "The current database stays in the config folder for 7 days as maki.db.pre-restore, but putting it back is done by hand, so back up first if you want an easy way back. Docker and systemd start Maki again on their own; otherwise start it yourself."
-msgstr ""
+msgstr "Mevcut veritabanı yapılandırma klasöründe 7 gün boyunca maki.db.pre-restore olarak kalır, ancak geri koymak elle yapılır; bu yüzden kolay bir geri dönüş istiyorsanız önce yedekleyin. Docker ve systemd Maki'yi kendiliğinden yeniden başlatır; aksi halde siz başlatın."
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -31776,8 +32260,9 @@ msgid "The file has not changed since, so you can run this again."
 msgstr "Dosya o zamandan beri değişmedi, bu yüzden bunu yeniden çalıştırabilirsiniz."
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The file holds different chapters than the source showed. Check it before importing."
-msgstr ""
+msgstr "Dosya, kaynağın gösterdiğinden farklı bölümler içeriyor. İçe aktarmadan önce kontrol edin."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31881,8 +32366,9 @@ msgid "The identity provider returned no subject"
 msgstr "Kimlik sağlayıcısı bir konu döndürmedi"
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "The indexer did not answer. These are the releases your linked sources have."
-msgstr ""
+msgstr "İndexer yanıt vermedi. Bunlar bağlı kaynaklarınızdaki yayınlar."
 
 #. Glossary: what the manga term "Ainu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -31908,8 +32394,9 @@ msgid "The Kavita path mapping still names the old path. Update it in Settings a
 msgstr "Kavita yol eşlemesi hâlâ eski yolu gösteriyor. Kaydettikten sonra Ayarlar'dan güncelleyin."
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "The kept copy stays and no chapter changes. This can't be undone."
-msgstr ""
+msgstr "Tutulan kopya kalır ve hiçbir bölüm değişmez. Bu geri alınamaz."
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -31989,8 +32476,9 @@ msgid "The local MangaBaka database is still downloading. Setup finishes once it
 msgstr "Yerel MangaBaka veritabanı hâlâ indiriliyor. Kurulum o indiğinde tamamlanır."
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "The Madokami source signs in with this account."
-msgstr ""
+msgstr "Madokami kaynağı bu hesapla oturum açar."
 
 #. Glossary: what the manga term "Meiji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -32069,8 +32557,9 @@ msgid "The next chapter is likely any day now"
 msgstr "Sonraki bölüm her an gelebilir"
 
 #: src/components/home/ContinueHero.tsx
+#, fuzzy
 msgid "The next chapter of a series you've started shows up here."
-msgstr ""
+msgstr "Başladığınız bir serinin sonraki bölümü burada görünür."
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 #, fuzzy
@@ -32144,8 +32633,9 @@ msgid "The preview expired. Try again."
 msgstr "Önizlemenin süresi doldu. Yeniden deneyin."
 
 #: src/components/pageconversion/SplitPreview.tsx
+#, fuzzy
 msgid "The preview uses the tallest page in your library."
-msgstr ""
+msgstr "Önizleme, kitaplığınızdaki en uzun sayfayı kullanır."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -32214,8 +32704,9 @@ msgid "The replacement was applied."
 msgstr "Değiştirme uygulandı."
 
 #: src/components/notes/NoteThread.tsx
+#, fuzzy
 msgid "The replies under it go with it. This can't be undone."
-msgstr ""
+msgstr "Altındaki yanıtlar da onunla birlikte gider. Bu geri alınamaz."
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -32274,8 +32765,9 @@ msgid "The send failed"
 msgstr "Gönderim başarısız oldu"
 
 #: src/components/import/RecentImports.tsx
+#, fuzzy
 msgid "The series and files it added go, with the CBZs Maki built from other formats, and each folder gets its old name back. Files you had before the import stay where they were."
-msgstr ""
+msgstr "Seriler ve eklediği dosyalar gider; Maki'nin diğer biçimlerden oluşturduğu CBZ dosyaları da gider ve her klasör eski adını geri alır. İçe aktarmadan önce sahip olduğunuz dosyalar yerinde kalır."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32314,8 +32806,9 @@ msgid "The server keeps working through every page of the open chapter, not only
 msgstr "Sunucu, açık bölümün yalnızca birkaç sonrakisini değil, her sayfasını işlemeye devam eder; böylece hızlı bölümler onu yakalayamaz. Bölümden çıktığınızda kalan sayfalar iptal edilir."
 
 #: src/components/pageconversion/PlanEstimate.tsx
+#, fuzzy
 msgid "The server log says why."
-msgstr ""
+msgstr "Nedeni sunucu günlüğünde yazar."
 
 #: src/api/client.ts
 #: src/api/reader.ts
@@ -32381,12 +32874,14 @@ msgid "The source needs FlareSolverr to get past its anti-bot check (Settings �
 msgstr "Kaynağın bot denetimini geçmesi için FlareSolverr gerekiyor (Ayarlar → İndirmeler)"
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The source no longer has this release."
-msgstr ""
+msgstr "Kaynakta bu sürüm artık yok."
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The source of this release is disabled, unlinked or not signed in."
-msgstr ""
+msgstr "Bu sürümün kaynağı devre dışı, bağlantısı kesilmiş veya oturum açılmamış."
 
 #: src/api/queue.ts
 #, fuzzy
@@ -32394,8 +32889,9 @@ msgid "The source refused the request"
 msgstr "Kaynak isteği reddetti"
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The source replaced this file since you chose it. Search again to grab the new one."
-msgstr ""
+msgstr "Kaynak, siz seçtikten sonra bu dosyayı değiştirdi. Yenisini almak için yeniden arayın."
 
 #: src/api/queue.ts
 #, fuzzy
@@ -32435,8 +32931,9 @@ msgid "The Taisho era (1912 to 1926), a short period of growing democracy and We
 msgstr "Taisho dönemi (1912-1926): Japonya'da demokrasinin ve Batı tarzı kent yaşamının kısa süre büyüdüğü dönem."
 
 #: src/pages/PageConversionWizardPage.tsx
+#, fuzzy
 msgid "The targets for files no rule covers match none of these places; picking one replaces them."
-msgstr ""
+msgstr "Hiçbir kurala uymayan dosyaların hedefleri bu yerlerin hiçbirine uymaz; birini seçmek bunları değiştirir."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -32542,8 +33039,9 @@ msgid "The upscaling settings were saved while measuring. Try again to measure w
 msgstr "Büyütme ayarları ölçüm sırasında kaydedildi. Bu ayarlarla ölçmek için yeniden deneyin."
 
 #: src/api/queue.ts
+#, fuzzy
 msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
-msgstr ""
+msgstr "Cilt, kaynağın gösterdiğinden farklı bölümler içeriyor, bu yüzden bölümler tek tek indirilir."
 
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -32558,8 +33056,9 @@ msgid "The world of martial artists, sects and clans in Korean stories."
 msgstr "Kore hikayelerinde dövüş sanatçılarının, tarikatların ve klanların dünyası."
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "Their chapters go with them, and Maki stops monitoring them."
-msgstr ""
+msgstr "Bölümleri de gider ve Maki onları izlemeyi bırakır."
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -32579,12 +33078,14 @@ msgstr "tema, koyu mod, açık mod, vurgu rengi, renk, sistemle eşleştir, otom
 
 #. Read out on a Rewind slide after the most read series: the next most read titles, as a list
 #: src/pages/rewind/slides.tsx
+#, fuzzy
 msgid "Then {runnersUp}"
-msgstr ""
+msgstr "Sonra {runnersUp}"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#, fuzzy
 msgid "There is no root folder to add series to yet. Add one in Settings, Library."
-msgstr ""
+msgstr "Seri eklenebilecek bir kök klasör henüz yok. Ayarlar'da, Kitaplık bölümünden bir tane ekleyin."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32641,8 +33142,9 @@ msgid "They are still on this device. Reload the page, or remove and save them a
 msgstr "Hâlâ bu cihazda. Sayfayı yenileyin ya da yeniden çevrimiçi olduğunuzda kaldırıp yeniden kaydedin."
 
 #: src/components/QueueActions.tsx
+#, fuzzy
 msgid "They leave the queue with their failure details. This can't be undone."
-msgstr ""
+msgstr "Hata ayrıntılarıyla birlikte kuyruktan çıkarılırlar. Bu geri alınamaz."
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -32718,12 +33220,14 @@ msgstr "Bu, sunucuda arama dizinini oluşturur ve işlemciyi bir saat ya da daha
 
 #: src/components/notes/NoteThread.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
 msgid "This can't be undone."
-msgstr ""
+msgstr "Bu geri alınamaz."
 
 #: src/pages/reader/UnreadableChapter.tsx
+#, fuzzy
 msgid "This chapter has no readable file"
-msgstr ""
+msgstr "Bu bölümün okunabilir bir dosyası yok"
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -32751,8 +33255,9 @@ msgid "This device could not subscribe to push notifications."
 msgstr "Bu cihaz push bildirimlerine abone olamadı."
 
 #: src/pages/settings/PreferenceCards.tsx
+#, fuzzy
 msgid "This device only."
-msgstr ""
+msgstr "Yalnızca bu cihaz."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32775,8 +33280,9 @@ msgid "This file is byte for byte the same as the copy marked Keep, and no chapt
 msgstr "Bu dosya, Tut olarak işaretli kopyayla bayt bazında aynı ve hiçbir bölüm ondan okumuyor. Silmekle bir şey kaybedilmez."
 
 #: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "This file stays and no chapter changes. This can't be undone."
-msgstr ""
+msgstr "Bu dosya yerinde kalır ve hiçbir bölüm değişmez. Bu geri alınamaz."
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -32784,12 +33290,14 @@ msgid "This files a request for every matching entry from your {label} list, up 
 msgstr "Bu, {label} listendeki her eşleşen kayıt için çalıştırma başına sınıra kadar istek oluşturur."
 
 #: src/components/import/ManualImport.tsx
+#, fuzzy
 msgid "This folder is empty"
-msgstr ""
+msgstr "Bu klasör boş"
 
 #: src/components/settings/RootFolderPathModal.tsx
+#, fuzzy
 msgid "This is already the root folder's path."
-msgstr ""
+msgstr "Bu zaten kök klasörün yolu."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -32855,8 +33363,9 @@ msgid "This page is kept as it is."
 msgstr "Bu sayfa olduğu gibi bırakılır."
 
 #: src/components/LazyOverlay.tsx
+#, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
-msgstr ""
+msgstr "Maki'nin bu bölümü yüklenemedi. Bağlantıyı kontrol edin ve yeniden açın."
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -32889,8 +33398,9 @@ msgid "This repository lists no definitions."
 msgstr "Bu depo hiçbir tanım listelemiyor."
 
 #: src/components/pageconversion/ComparePicker.tsx
+#, fuzzy
 msgid "This series has no chapter files to compare"
-msgstr ""
+msgstr "Bu serinin karşılaştırılacak bölüm dosyası yok"
 
 #: src/api/queue.ts
 #, fuzzy
@@ -33006,8 +33516,9 @@ msgid "This week: {currentTime}"
 msgstr "Bu hafta: {currentTime}"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#, fuzzy
 msgid "This week's picks are hidden or no longer available to you."
-msgstr ""
+msgstr "Bu haftanın önerileri gizli ya da artık size açık değil."
 
 #: src/lib/readingMetrics.ts
 #, fuzzy
@@ -33274,8 +33785,9 @@ msgid "Titles on the shelf"
 msgstr "Rafta olan başlıklar"
 
 #: src/components/TrackerSyncControls.tsx
+#, fuzzy
 msgid "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
-msgstr ""
+msgstr "Orada okuduğunuz başlıklar önerilerinizi şekillendirir ve artık önerilmez, ancak kitaplığınıza eklenmez."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -33796,8 +34308,9 @@ msgid "Unavailable"
 msgstr "Kullanılamıyor"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Unblock"
-msgstr ""
+msgstr "Engeli kaldır"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -33805,8 +34318,9 @@ msgid "Unblock {name}"
 msgstr "{name} engelini kaldır"
 
 #: src/components/SourceReleases.tsx
+#, fuzzy
 msgid "Unblock {title}"
-msgstr ""
+msgstr "{title} engelini kaldır"
 
 #: src/components/ImportReviewModal.tsx
 #: src/components/RelinkFilesModal.tsx
@@ -34048,8 +34562,9 @@ msgid "Unreachable"
 msgstr "Ulaşılamıyor"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "unread"
-msgstr ""
+msgstr "okunmamış"
 
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
@@ -34178,12 +34693,14 @@ msgid "Up"
 msgstr "Yukarı"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "up next"
-msgstr ""
+msgstr "sırada"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Up next"
-msgstr ""
+msgstr "Sırada"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -34231,8 +34748,9 @@ msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "Güncel, son kontrol {checkedAtLabel}"
 
 #: src/components/discover/discoverSectionDefs.ts
+#, fuzzy
 msgid "Up to five new series every Monday."
-msgstr ""
+msgstr "Her Pazartesi en fazla beş yeni seri."
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -34557,8 +35075,9 @@ msgstr "Kapağını kullan"
 
 #: src/components/TrackerSyncControls.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Use manga list for recommendations"
-msgstr ""
+msgstr "Öneriler için manga listesini kullan"
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -34644,8 +35163,9 @@ msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank 
 msgstr "Komga ve OPDS istemcileri tarafından kullanılır ve ComicInfo.xml dosyasına yazılır. Otomatik için boş bırakın."
 
 #: src/pages/settings/DownloadCards.tsx
+#, fuzzy
 msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
-msgstr ""
+msgstr "Madokami gibi bağlı bir kaynakta daha iyi bir kopya cilt olarak varsa kullanılır. İstediğinizden fazla bölüm getirebilir. Elle öncelik ayarlanmış seriler dışarıda bırakılır."
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -34946,8 +35466,9 @@ msgid "Vol. {fileVolume}"
 msgstr "C. {fileVolume}"
 
 #: src/api/directReleases.ts
+#, fuzzy
 msgid "Vol. {range}"
-msgstr ""
+msgstr "Cilt {range}"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/series/chapterTable.ts
@@ -35017,8 +35538,9 @@ msgid "volume first, volume release, new series, torrent, indexer, hold sources"
 msgstr "önce cilt, cilt sürümü, yeni seriler, torrent, dizinleyici, kaynakları beklet"
 
 #: src/pages/stats/labels.ts
+#, fuzzy
 msgid "Volume from a source"
-msgstr ""
+msgstr "Bir kaynaktan cilt"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -35070,8 +35592,9 @@ msgstr "cilt, cilt paketleri, cilt araması, otomatik alım, öneriler, torrent,
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
-msgstr ""
+msgstr "cilt, tam cilt, sonraki bölümler, smart download, madokami, daha iyi kalite"
 
 #: src/components/discover/DiscoverGlance.tsx
 #: src/components/SourceReleases.tsx
@@ -35196,8 +35719,9 @@ msgid "Want to rate it before it goes? You had it at {soFar} so far."
 msgstr "Gitmeden önce puanlamak ister misiniz? Şimdiye kadar {soFar} vermiştiniz."
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "wanted"
-msgstr ""
+msgstr "istenen"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -35431,12 +35955,14 @@ msgid "What you've read"
 msgstr "Okuduklarınız"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "What's new in {version}"
-msgstr ""
+msgstr "{version} sürümündeki yenilikler"
 
 #: src/components/ReleaseNotesModal.tsx
+#, fuzzy
 msgid "What's new in Maki {version}"
-msgstr ""
+msgstr "Maki {version} sürümündeki yenilikler"
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy
@@ -35529,8 +36055,9 @@ msgid "Where to go next"
 msgstr "Sonraki adım"
 
 #: src/components/series/SeriesLastPages.tsx
+#, fuzzy
 msgid "Where you left off"
-msgstr ""
+msgstr "Kaldığınız yer"
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -35833,8 +36360,9 @@ msgid "You"
 msgstr "Sen"
 
 #: src/pages/stats/charts/RatingDumbbell.tsx
+#, fuzzy
 msgid "You {yours}, the crowd {crowd}"
-msgstr ""
+msgstr "Siz {yours}, kalabalık {crowd}"
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
@@ -35842,8 +36370,9 @@ msgid "You added it from a recommendation."
 msgstr "Bunu bir öneriden eklediniz."
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "You are at {hereTitle}"
-msgstr ""
+msgstr "Şu an {hereTitle} bölümündesiniz"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -36118,8 +36647,9 @@ msgid "Your library"
 msgstr "Kitaplığınız"
 
 #: src/components/CommandPalette.tsx
+#, fuzzy
 msgid "Your library can't be searched offline."
-msgstr ""
+msgstr "Kitaplığınızda çevrimdışıyken arama yapılamaz."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -36127,8 +36657,9 @@ msgid "Your library is empty"
 msgstr "Kitaplığınız boş"
 
 #: src/pages/settings/SystemCards.tsx
+#, fuzzy
 msgid "Your library, settings and accounts go back to how they were in that backup, then Maki restarts. A password you changed or a single sign-on link you removed since comes back, so redo those afterwards; API keys you revoked stay revoked."
-msgstr ""
+msgstr "Kitaplığınız, ayarlarınız ve hesaplarınız o yedekteki haline döner; ardından Maki yeniden başlar. Bu tarihten sonra değiştirdiğiniz bir parola veya kaldırdığınız tek oturum açma bağlantısı geri gelir; bunları sonradan yeniden yapın. İptal ettiğiniz API anahtarları iptal edilmiş kalır."
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -36152,12 +36683,14 @@ msgid "Your priority order"
 msgstr "Öncelik sıranız"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "your range"
-msgstr ""
+msgstr "aralığınız"
 
 #: src/components/series/SeriesChapterMap.tsx
+#, fuzzy
 msgid "Your range"
-msgstr ""
+msgstr "Sizin aralığınız"
 
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx
