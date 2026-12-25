@@ -43,6 +43,7 @@ const matches = trees.filter((t) => same(t.dir, real(wanted)) || t.branch === wa
 if (matches.length !== 1) stop(`${matches.length ? 'More than one' : 'No'} worktree matches "${wanted}". Worktrees:\n${trees.map((t) => `  ${t.dir}  ${t.branch ?? '(detached)'}`).join('\n')}`)
 const [tree] = matches
 if (tree.dir === main) stop('That is the main checkout.')
+if (['dev', 'main'].includes(tree.branch)) stop(`${tree.dir} has ${tree.branch} checked out, which this script never deletes.`)
 if (tree.locked) stop(`${tree.dir} is locked. Unlock it first with: git worktree unlock "${tree.dir}"`)
 
 attempt(main, 'fetch', '-q', 'origin')
@@ -51,8 +52,11 @@ if (!force) {
   const dirty = run(tree.dir, 'status', '--porcelain')
   if (dirty) stop(`${tree.dir} has uncommitted files, nothing was removed:\n${dirty.split('\n').slice(0, 20).join('\n')}`)
   const bases = ['origin/dev', 'dev', 'origin/main'].filter((r) => attempt(main, 'rev-parse', '-q', '--verify', r).ok)
-  if (!bases.some((b) => attempt(main, 'merge-base', '--is-ancestor', head, b).ok))
-    stop(`${tree.branch ?? head} has commits that are not on ${bases.join(', ')}, nothing was removed.`)
+  const merged = (commit) => bases.some((b) => attempt(main, 'merge-base', '--is-ancestor', commit, b).ok)
+  if (!merged(head)) stop(`${tree.branch ?? head} has commits that are not on ${bases.join(', ')}, nothing was removed.`)
+  const pushed = tree.branch && attempt(main, 'rev-parse', '-q', '--verify', `refs/remotes/origin/${tree.branch}`)
+  if (pushed && pushed.ok && !merged(pushed.out))
+    stop(`origin/${tree.branch} has commits that are not on ${bases.join(', ')}, nothing was removed.`)
 }
 
 process.chdir(main)
