@@ -19,11 +19,12 @@ const baseIndex = args.indexOf('--base')
 const baseArgs = baseIndex >= 0 ? ['--base', args[baseIndex + 1]] : []
 const serial = args.includes('--serial') || os.availableParallelism() < 12
 
-// `after` names the steps that must pass first. Extracting rewrites every client.po, so whatever reads
-// the catalogues waits for it. .NET reads only server.po, which it leaves alone. `yields` steps run at a
-// lower priority: the stories wait a limited time for things to appear, and miss it when the .NET tests hold every core.
+// `after` names the steps that must pass first, `waitsFor` those that only have to be done. Extracting
+// rewrites every client.po, so whatever reads the catalogues waits for it, even when it found them stale.
+// .NET reads only server.po, which it leaves alone. `yields` steps run at a lower priority: the stories
+// wait a limited time for things to appear, and miss it when the .NET tests hold every core.
 const steps = [
-  { id: 'extract', name: 'Extract catalogues', cwd: frontend, cmd: ['npx', 'lingui', 'extract', '--clean'] },
+  { id: 'extract', name: 'Catalogues up to date', cwd: root, cmd: ['node', 'scripts/i18n/check-extracted.mjs'] },
   !skip('dotnet') && {
     id: 'dotnet-build',
     name: 'Release build, warnings as errors',
@@ -44,19 +45,11 @@ const steps = [
     name: 'Repo conventions',
     cwd: root,
     cmd: ['node', 'scripts/ci/check-conventions.mjs', ...baseArgs],
-    after: ['extract'],
+    waitsFor: ['extract'],
   },
-  { id: 'server-keys', name: 'Server catalogue keys', cwd: frontend, cmd: ['npm', 'run', 'i18n:check'], after: ['extract'] },
-  {
-    id: 'committed',
-    name: 'Catalogues committed',
-    cwd: root,
-    cmd: ['git', 'diff', '--exit-code', '--stat', 'locales'],
-    after: ['extract'],
-    hint: 'commit the updated locales/',
-  },
-  { id: 'validate', name: 'Translations sound', cwd: frontend, cmd: ['npm', 'run', 'i18n:validate'], after: ['extract'] },
-  { id: 'build', name: 'Type-check and build', cwd: frontend, cmd: ['npm', 'run', 'build'], after: ['extract'] },
+  { id: 'server-keys', name: 'Server catalogue keys', cwd: frontend, cmd: ['npm', 'run', 'i18n:check'], waitsFor: ['extract'] },
+  { id: 'validate', name: 'Translations sound', cwd: frontend, cmd: ['npm', 'run', 'i18n:validate'], waitsFor: ['extract'] },
+  { id: 'build', name: 'Type-check and build', cwd: frontend, cmd: ['npm', 'run', 'build'], waitsFor: ['extract'] },
   !skip('storybook') && {
     id: 'storybook',
     name: 'Storybook stories',
@@ -64,7 +57,7 @@ const steps = [
     cmd: ['npm', 'run', 'test-storybook'],
     // Two retries, as in CI.
     env: { MAKI_STORY_RETRY: '1' },
-    after: ['extract'],
+    waitsFor: ['extract'],
   },
   {
     id: 'unit',
@@ -72,7 +65,7 @@ const steps = [
     cwd: frontend,
     // Storybook has 24 browser pages open beside these; sixteen more once left the run hanging.
     cmd: ['npm', 'run', 'test-unit', '--', '--maxWorkers', '4'],
-    after: ['extract'],
+    waitsFor: ['extract'],
   },
   { id: 'boot-budget', name: 'Boot bundle budget', cwd: frontend, cmd: ['npm', 'run', 'check:boot-budget'], after: ['build'] },
   { id: 'eager', name: 'English-only eager bundle', cwd: frontend, cmd: ['npm', 'run', 'i18n:bundle'], after: ['build'] },
@@ -120,7 +113,7 @@ function start({ cmd, yields }, options) {
 }
 
 function run(step) {
-  const { id, name, cwd, cmd, hint, env } = step
+  const { id, name, cwd, cmd, env } = step
   return new Promise((resolve) => {
     const from = performance.now()
     const output = []
@@ -146,12 +139,12 @@ function run(step) {
       const text = Buffer.concat(output)
       writeFileSync(path.join(logs, `${id}.log`), text)
       if (code !== 0) {
-        console.error(`\n=== FAILED: ${name}${hint ? ` (${hint})` : ''}, ${seconds(from)}: ${cmd.join(' ')}`)
+        console.error(`\n=== FAILED: ${name}, ${seconds(from)}: ${cmd.join(' ')}`)
         process.stderr.write(text)
         console.error(`=== end of ${name}\n`)
       } else {
         console.log(`ok      ${name}, ${seconds(from)}`)
-        for (const line of text.toString().match(/^retried x\d+: .*$/gm) ?? []) console.log(`        ${line}`)
+        for (const line of text.toString().match(/^(retried x\d+: |The catalogues are up to date but not committed).*$/gm) ?? []) console.log(`        ${line}`)
       }
       resolve(code === 0)
     })
@@ -162,10 +155,10 @@ console.log(`${steps.length} checks${serial ? ', one at a time' : ''}. Full outp
 const results = new Map()
 let last = Promise.resolve()
 for (const step of steps) {
-  const needs = (step.after ?? []).map((id) => results.get(id))
-  if (serial) needs.push(last)
+  const waits = (step.waitsFor ?? []).map((id) => results.get(id))
+  if (serial) waits.push(last)
   const result = Promise.all((step.after ?? []).map((id) => results.get(id)))
-    .then((passed) => Promise.all(needs).then(() => passed))
+    .then((passed) => Promise.all(waits).then(() => passed))
     .then((passed) => {
       if (passed.every((r) => r === 'passed')) return run(step).then((ok) => (ok ? 'passed' : 'failed'))
       console.error(`skipped ${step.name}: a step it needs did not pass`)
