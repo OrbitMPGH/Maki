@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
@@ -47,6 +48,12 @@ internal static partial class KeywordPostings
                 meta.ExecuteNonQuery();
             }
 
+            // Written without syncing, so a power cut after the move could otherwise leave a readable stamp on torn pages.
+            using (var written = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite))
+            {
+                written.Flush(flushToDisk: true);
+            }
+
             File.Move(temp, path, overwrite: true);
         }
         finally
@@ -55,13 +62,52 @@ internal static partial class KeywordPostings
         }
     }
 
+    private static readonly ConcurrentDictionary<string, (DateTime Written, long Length, string? Stamp)> Stamps = new(StringComparer.Ordinal);
+
+    /// <summary>What <see cref="Build"/> was given, or null without a readable file. Opens the file only when it has changed.</summary>
     internal static string? ReadStamp(string path)
     {
-        if (!File.Exists(path))
+        var file = new FileInfo(path);
+        if (!file.Exists)
         {
             return null;
         }
 
+        if (Stamps.TryGetValue(path, out var known) && known.Written == file.LastWriteTimeUtc && known.Length == file.Length)
+        {
+            return known.Stamp;
+        }
+
+        var stamp = OpenStamp(path);
+        Stamps[path] = (file.LastWriteTimeUtc, file.Length, stamp);
+        return stamp;
+    }
+
+    /// <summary>What reading a damaged file throws: SQLite's own errors, or a list that points past the documents.</summary>
+    internal static bool IsReadFailure(Exception ex) =>
+        ex is SqliteException or IndexOutOfRangeException or ArgumentException or InvalidCastException or InvalidOperationException;
+
+    /// <summary>Deletes a file that could not be read, so the next search builds it again. A busy one is fine.</summary>
+    internal static void Discard(string path, Exception failure)
+    {
+        const int corrupt = 11, notADatabase = 26;
+        if (failure is SqliteException { SqliteErrorCode: not (corrupt or notADatabase) })
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Another search still has it open; that one or the next deletes it.
+        }
+    }
+
+    private static string? OpenStamp(string path)
+    {
         try
         {
             using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");

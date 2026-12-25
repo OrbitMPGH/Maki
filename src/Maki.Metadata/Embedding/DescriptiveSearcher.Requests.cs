@@ -94,7 +94,7 @@ public partial class DescriptiveSearcher
             return null;
         }
 
-        if (request.WorksOf is { } work && await FindSeriesAsync(index, work, ct) is { } made)
+        if (request.WorksOf is { } work && await FindSeriesAsync(index, work, VisibleTo(index, filters), ct) is { } made)
         {
             var works = WorksOfSameCreators(index, made, index.Plan(filters), limit);
             if (works.Count > 0)
@@ -196,7 +196,7 @@ public partial class DescriptiveSearcher
         var plan = index.Plan(filters);
         async Task<List<long>> HoldingAsync(string[] terms)
         {
-            var ids = await synopses.HoldingAsync(terms, CharacterSynopses, id => index.TryGetRow(id, out _), ct);
+            var ids = await synopses.HoldingAsync(terms, CharacterSynopses, id => index.TryGetRow(id, out _), index.Count, ct);
             return [.. ids.Where(id => index.TryGetRow(id, out var row) && index.Matches(row, plan))
                     .OrderBy(id => MostPopular(index, [id])!.Value.Rank)];
         }
@@ -389,13 +389,23 @@ public partial class DescriptiveSearcher
         return null;
     }
 
-    /// <summary>The most popular series a piece of text names, or null.</summary>
-    private async Task<long?> FindSeriesAsync(VectorIndex index, string text, CancellationToken ct)
+    /// <summary>
+    /// Whether the viewer may know a series exists. The series a request names is shown back on every card as
+    /// its reason, so it is held to their rating limit and never-show list like the results are.
+    /// </summary>
+    internal static Func<long, bool> VisibleTo(VectorIndex index, RecommendationFilters? filters)
     {
-        IReadOnlyCollection<long> titles = await semanticSearcher.ExactTitlesAsync([text], ct);
+        var plan = index.Plan(RecommendationFilters.None with { ContentRatings = filters?.ContentRatings, Hidden = filters?.Hidden });
+        return id => !plan.Impossible && index.TryGetRow(id, out var row) && index.Matches(row, plan);
+    }
+
+    /// <summary>The most popular series a piece of text names, or null.</summary>
+    private async Task<long?> FindSeriesAsync(VectorIndex index, string text, Func<long, bool> visible, CancellationToken ct)
+    {
+        List<long> titles = [.. (await semanticSearcher.ExactTitlesAsync([text], ct)).Where(visible)];
         if (titles.Count == 0)
         {
-            titles = await semanticSearcher.CloseTitlesAsync(text, ct);
+            titles = [.. (await semanticSearcher.CloseTitlesAsync(text, ct)).Where(visible)];
         }
 
         return MostPopular(index, titles) is { } found ? found.Id : null;
@@ -448,7 +458,7 @@ public partial class DescriptiveSearcher
     private async Task<DescriptiveSearchOutcome?> AnswerLikeAsync(
         VectorIndex index, SearchRequest request, string text, RecommendationFilters? filters, int limit, CancellationToken ct)
     {
-        var (seeds, rest) = await ReadLikedAsync(index, text, request.Weak ? WeakTitleRank : int.MaxValue, ct);
+        var (seeds, rest) = await ReadLikedAsync(index, text, request.Weak ? WeakTitleRank : int.MaxValue, VisibleTo(index, filters), ct);
         if (seeds.Count == 0)
         {
             return null;
@@ -463,15 +473,21 @@ public partial class DescriptiveSearcher
         var wished = Merge(request, condition);
         var parsed = ParseQuery($"{request.Text} , {condition.Text}");
         var vocabulary = Themes(index);
-        var rules = new List<CatalogueRule>(vocabulary.Read(parsed.PositiveText).Rules.Take(MaxThemes));
-        rules.AddRange(Exclusions(vocabulary, parsed.NegatedTerms));
+        var themes = vocabulary.Read(parsed.PositiveText).Rules.Take(MaxThemes).ToList();
         var own = filters ?? RecommendationFilters.None;
-        var narrowed = wished.Narrow(own);
-        var items = await similar!.LikeAsync(
-            seeds, rules.Count > 0 ? narrowed with { Rules = [.. own.Rules ?? [], .. rules] } : narrowed, limit, ct);
-        if (items.Count < Math.Min(limit, ThinAnswer) && (rules.Count > 0 || wished.HasFacts))
+        var allowed = own with { Rules = [.. own.Rules ?? [], .. Exclusions(vocabulary, parsed.NegatedTerms)] };
+        var stated = wished.Narrow(allowed);
+        var items = await similar!.LikeAsync(seeds, stated with { Rules = [.. stated.Rules!, .. themes] }, limit, ct);
+
+        // A theme is a matter of degree, so it gives way first. A stated fact holds unless nothing fits it.
+        if (items.Count < Math.Min(limit, ThinAnswer) && themes.Count > 0)
         {
-            items = Merge(items, await similar.LikeAsync(seeds, own, limit, ct), limit);
+            items = Merge(items, await similar.LikeAsync(seeds, stated, limit, ct), limit);
+        }
+
+        if (items.Count == 0 && wished.HasFacts)
+        {
+            items = await similar.LikeAsync(seeds, allowed, limit, ct);
         }
 
         // Somebody asking for something like X has X, its sequels and its spin-offs.
@@ -479,7 +495,7 @@ public partial class DescriptiveSearcher
             .Where(f => f != VectorIndex.Unknown).ToHashSet();
         items = [.. items.Where(i => !long.TryParse(i.ProviderId, out var id)
             || (!seeds.Contains(id) && !(index.TryGetRow(id, out var row) && franchises.Contains(index.FranchiseAt(row)))))];
-        return items.Count == 0 ? null : Answer(items, parsed.NegatedTerms);
+        return items.Count == 0 ? null : Answer(items, [.. parsed.NegatedTerms.Where(t => Reads(vocabulary, t))]);
     }
 
     private static SearchRequest Merge(SearchRequest a, SearchRequest b) => a with
@@ -493,7 +509,8 @@ public partial class DescriptiveSearcher
     };
 
     /// <summary>Titles from the left as far as they go, longest first, then whatever condition follows them.</summary>
-    private async Task<(List<long> Seeds, string Condition)> ReadLikedAsync(VectorIndex index, string text, int worstRank, CancellationToken ct)
+    private async Task<(List<long> Seeds, string Condition)> ReadLikedAsync(
+        VectorIndex index, string text, int worstRank, Func<long, bool> visible, CancellationToken ct)
     {
         var seeds = new List<long>();
         var rest = text.Trim(' ', '?', '.', '!');
@@ -514,7 +531,7 @@ public partial class DescriptiveSearcher
                 {
                     // "pandora hearts" is PandoraHearts, not the one obscure series spelt with the space.
                     var joined = form.Contains(' ') ? form.Replace(" ", string.Empty) : null;
-                    if (MostPopular(index, await semanticSearcher.ExactTitlesAsync(joined is null ? [form] : [form, joined], ct)) is { } title
+                    if (MostPopular(index, (await semanticSearcher.ExactTitlesAsync(joined is null ? [form] : [form, joined], ct)).Where(visible)) is { } title
                         && title.Rank <= worstRank)
                     {
                         seeds.Add(title.Id);
@@ -541,7 +558,7 @@ public partial class DescriptiveSearcher
 
                 var guess = string.Join(' ', words, 0, end).Trim(',', '"', ' ');
                 if (worstRank == int.MaxValue && guess.Length >= 3 && !ConditionStartRegex().IsMatch(guess)
-                    && MostPopular(index, await semanticSearcher.CloseTitlesAsync(guess, ct)) is { } close)
+                    && MostPopular(index, (await semanticSearcher.CloseTitlesAsync(guess, ct)).Where(visible)) is { } close)
                 {
                     seeds.Add(close.Id);
                     rest = string.Join(' ', words[end..]);
@@ -568,8 +585,10 @@ public partial class DescriptiveSearcher
     }
 
     private static IEnumerable<CatalogueRule> Exclusions(ThemeVocabulary vocabulary, IReadOnlyList<string> negated) =>
-        negated.SelectMany(term => vocabulary.Read(term) is { Unread.Count: 0 } reading ? reading.Rules : [])
+        negated.Where(term => Reads(vocabulary, term)).SelectMany(term => vocabulary.Read(term).Rules)
             .Select(rule => rule with { Mode = CatalogueRules.None });
+
+    private static bool Reads(ThemeVocabulary vocabulary, string term) => vocabulary.Read(term) is { Unread.Count: 0, Rules.Count: > 0 };
 
     private ThemeVocabulary Themes(VectorIndex index) => _themes.GetValue(
         index, i => new ThemeVocabulary(store.GetVocab().Values, i.GenreVocabulary.Keys));
@@ -587,7 +606,7 @@ public partial class DescriptiveSearcher
         var excluded = Exclusions(vocabulary, parsed.NegatedTerms).ToList();
         var stated = facts.HasFacts || facts.Best || facts.Manga;
         if (themes.Unread.Count > 0 || themes.Rules.Count > MaxThemes || (themes.Rules.Count == 0 && !stated)
-            || parsed.NegatedTerms.Count > excluded.Count)
+            || !parsed.NegatedTerms.All(t => Reads(vocabulary, t)))
         {
             return null;
         }
@@ -620,11 +639,13 @@ public partial class DescriptiveSearcher
 
         var own = filters ?? RecommendationFilters.None;
         var plan = index.Plan(facts.Narrow(own) with { Rules = [.. own.Rules ?? [], .. themes.Rules, .. excluded] });
-        var ranked = RankThemes(index, plan, own.Rules?.Count ?? 0, themes, facts, limit + CollapseHeadroom, ct);
+        var ranked = RankThemes(index, plan, themes, facts, limit + CollapseHeadroom, ct);
         var items = CollapseSameWork(await semanticSearcher.HydrateAsync(ranked, ct), index).Take(limit).ToList();
         if (items.Count < Math.Min(limit, ThinAnswer))
         {
-            var rest = await SearchAsync(query, filters, limit, refine: false, smart: null, hint: facts, remember: null, ct);
+            // What was said outright still holds here; "short" and "new" are too loose to insist on.
+            var kept = (facts.Vague ? own : facts.Narrow(own)) with { Rules = [.. own.Rules ?? [], .. excluded] };
+            var rest = await SearchAsync(query, kept, limit, refine: false, smart: null, hint: facts, remember: null, ct);
             items = Merge(items, rest.Items, limit);
         }
 
@@ -632,15 +653,15 @@ public partial class DescriptiveSearcher
     }
 
     private static List<long> RankThemes(
-        VectorIndex index, FilterPlan plan, int ownRules, ThemeVocabulary.Reading themes, SearchRequest facts, int limit, CancellationToken ct)
+        VectorIndex index, FilterPlan plan, ThemeVocabulary.Reading themes, SearchRequest facts, int limit, CancellationToken ct)
     {
         if (plan.Impossible)
         {
             return [];
         }
 
-        // The reader's own filter rules come first in the plan and do not count towards the ranking.
-        var rules = (plan.Rules ?? []).Skip(ownRules).Take(themes.Rules.Count).ToArray();
+        // Planned apart from the reader's own rules, which do not count towards the ranking.
+        var rules = (index.Plan(new RecommendationFilters(Rules: themes.Rules)).Rules ?? []).ToArray();
         var written = (index.Plan(new RecommendationFilters(Rules:
         [
             .. themes.Rules.Select(r => new CatalogueRule(CatalogueRules.Any, [.. r.Terms.Where(t => themes.Written.Contains(t.Name))]))

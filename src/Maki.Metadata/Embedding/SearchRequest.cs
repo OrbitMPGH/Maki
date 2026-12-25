@@ -55,14 +55,48 @@ internal sealed partial record SearchRequest(
     [GeneratedRegex(@"\bnot\s+(?:an?\s+)?(?:manhwas?|manhuas?|mangas?|web\s?toons?)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NotTypeRegex();
 
-    /// <summary>A status only counts beside the thing it describes: "he finished school" says nothing about the series.</summary>
-    [GeneratedRegex(@"(?:\b(?:that(?:'s|\s+is|\s+are|\s+has|\s+have)|which\s+(?:is|are)|is|are|has|must\s+be|should\s+be|already|been|and|but|preferably|ideally|only)\s+(?:already\s+|been\s+|fully\s+|is\s+)*)?(?<!\b(?:he|she|they|i|you|we|never|had|gets?|got|just)\s+)\b(?:completed?|finished|concluded|ended)\b(?:\s+(?:series|stories|story|works?|ones?|only|preferred))?", RegexOptions.IgnoreCase)]
+    private const string StatusLead =
+        @"(?<lead>\b(?:it(?:'s|\s+is)|that(?:'s|\s+is|\s+are|\s+has|\s+have)|which\s+(?:is|are)|is|are|has|must\s+be|should\s+be|already|been|and|but|preferably|ideally|only)\s+(?:already\s+|been\s+|fully\s+|is\s+)*)?";
+
+    /// <summary>What follows when the word is about somebody's life: "finished school", "ended up", "still running from".</summary>
+    private const string StatusStop =
+        @"(?!\s+(?:up|off|with\s+(?:his|her|their)|his|her|their|its|my|the|an?|(?:high\s+)?school|college|university|training|work(?:ing)?\b|away|from|into|after)\b)";
+
+    [GeneratedRegex(StatusLead + @"(?<!\b(?:he|she|they|i|you|we|never|had|gets?|got|just)\s+)\b(?<word>completed?|finished|concluded|ended)\b" + StatusStop + @"(?<noun>\s+(?:series|stories|story|works?|ones?|only|preferred))?", RegexOptions.IgnoreCase)]
     private static partial Regex CompletedRegex();
 
-    [GeneratedRegex(@"\b(?:(?:that(?:'s|\s+is|\s+are)|which\s+is|is|still)\s+)*(?:ongoing|on-going|still\s+(?:running|releasing|publishing|updating)|currently\s+(?:running|releasing|publishing))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(StatusLead + @"\b(?<word>ongoing|on-going|still\s+(?:running|releasing|publishing|updating)|currently\s+(?:running|releasing|publishing))\b" + StatusStop + @"(?<noun>\s+(?:series|stories|story|works?|ones?|only|preferred))?", RegexOptions.IgnoreCase)]
     private static partial Regex OngoingRegex();
 
-    [GeneratedRegex(@"\b(?:(?:from|in|of|since|during)\s+)?(?:the\s+)?(?:(?<part>early|mid|late)[\s-]+)?(?:(?<century>19|20)?(?<decade>[0-9])0)(?:'?s|’s)\b", RegexOptions.IgnoreCase)]
+    private const string WorkWords =
+        @"(?:mangas?|manhwas?|manhuas?|web\s?toons?|comics?|series|stories|story|titles?|works?|ones?|romances?|romcoms?|comed(?:y|ies)|shoujo|shounen|shonen|seinen|josei|isekai|fantasy|horror|action|thrillers?|psychological|harem|yuri|yaoi|bl|gl|drama|adventure|mystery|slice\s+of\s+life|sci-?fi|mechas?|sports|murim|historical|villainess|regression)";
+
+    [GeneratedRegex(WorkWords + @"[\s,;:(-]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex WorkBeforeRegex();
+
+    [GeneratedRegex(@"^[\s-]*" + WorkWords + @"\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WorkAfterRegex();
+
+    /// <summary>
+    /// A status only counts where it is said of the series: beside a word for one or a genre, set apart by a comma,
+    /// or in a phrase such as "that is". "After the world ended" and "a knight who has finished" are the story.
+    /// </summary>
+    private static bool IsAboutTheSeries(Match match, string text)
+    {
+        var before = text[..match.Index].TrimEnd();
+        var after = text[(match.Index + match.Length)..].TrimStart();
+        var lead = match.Groups["lead"].Value.TrimStart().ToLowerInvariant();
+        var wholeEnd = after.Length == 0 || ",;.!?)".Contains(after[0]);
+        return match.Groups["noun"].Success
+            || before.Length == 0 || ",;.(-".Contains(before[^1])
+            || WorkBeforeRegex().IsMatch(before) || WorkAfterRegex().IsMatch(after)
+            || (wholeEnd && (lead.Length == 0
+                ? match.Groups["word"].Value.StartsWith("complete", StringComparison.OrdinalIgnoreCase) || match.Groups["word"].Value.StartsWith("on", StringComparison.OrdinalIgnoreCase)
+                : lead.Split(' ')[0] is "it's" or "it" or "that's" or "that" or "which" or "must" or "should" or "preferably" or "ideally" or "only" or "but" or "and"));
+    }
+
+    /// <summary>"In his 20s" is an age, and so is a bare "20s" to "50s": as years those are only ever written "the 20s".</summary>
+    [GeneratedRegex(@"\b(?:(?:from|in|of|since|during)\s+)?(?:the\s+)?(?:(?<part>early|mid|late)[\s-]+)?(?:(?<century>19|20)(?<decade>[0-9])0|(?<!\b(?:his|her|their|my|your|its)\s+(?:(?:early|mid|late)[\s-]+)?)(?:(?<decade>[016-9])0|(?<=\bthe\s+(?:(?:early|mid|late)[\s-]+)?)(?<decade>[2-5])0))(?:'?s|’s)\b", RegexOptions.IgnoreCase)]
     private static partial Regex DecadeRegex();
 
     [GeneratedRegex(@"\b(?<how>before|pre|prior\s+to|older\s+than|after|post|since|newer\s+than|later\s+than|from|in|released\s+in|published\s+in)[\s-]+(?<year>19[5-9][0-9]|20[0-4][0-9])\b(?:\s+(?<onward>onwards?|or\s+(?:later|newer)|and\s+(?:later|newer)|\+))?", RegexOptions.IgnoreCase)]
@@ -186,6 +220,30 @@ internal sealed partial record SearchRequest(
             return match.Success;
         }
 
+        // Before the types go, since "completed manhwa" is what tells it from "completed his training".
+        bool TakeStatus(Regex pattern)
+        {
+            for (var match = pattern.Match(left); match.Success; match = match.NextMatch())
+            {
+                if (IsAboutTheSeries(match, left))
+                {
+                    left = string.Concat(left.AsSpan(0, match.Index), " ", left.AsSpan(match.Index + match.Length));
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (TakeStatus(CompletedRegex()))
+        {
+            request = request with { Statuses = ["completed"] };
+        }
+        else if (TakeStatus(OngoingRegex()))
+        {
+            request = request with { Statuses = ["releasing"] };
+        }
+
         Take(NotTypeRegex(), out _);
         var manhwa = Take(ManhwaRegex(), out _);
         var manhua = Take(ManhuaRegex(), out _);
@@ -206,15 +264,6 @@ internal sealed partial record SearchRequest(
         else if (manga && !manhwa && !manhua)
         {
             request = request with { Manga = true };
-        }
-
-        if (Take(CompletedRegex(), out _))
-        {
-            request = request with { Statuses = ["completed"] };
-        }
-        else if (Take(OngoingRegex(), out _))
-        {
-            request = request with { Statuses = ["releasing"] };
         }
 
         if (Take(CountRegex(), out var count))

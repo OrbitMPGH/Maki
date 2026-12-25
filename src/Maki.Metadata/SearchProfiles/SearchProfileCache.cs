@@ -32,7 +32,13 @@ public class SearchProfileCache(
 
     public bool IsLoaded => Volatile.Read(ref _index) is not null;
 
-    public bool HasFile => File.Exists(options.DatabasePath);
+    /// <summary>A usable file is in place. One that failed to load counts as missing, so the installer replaces it.</summary>
+    public bool HasArtifact => File.Exists(options.DatabasePath) && !_failed.LastLoadFailed(options.DatabasePath);
+
+    /// <summary>Goes up when the profiles are replaced, for whoever keeps something made from them.</summary>
+    public int Generation => Volatile.Read(ref _generation);
+
+    private int _generation;
 
     public TimeSpan IdleFor => _idle.Idle;
 
@@ -116,6 +122,8 @@ public class SearchProfileCache(
             Volatile.Write(ref _index, null);
             _failed.Clear();
         }
+
+        Interlocked.Increment(ref _generation);
     }
 
     public bool ReleaseIfIdle(TimeSpan idleFor)
@@ -140,11 +148,18 @@ public class SearchProfileCache(
 
     public async Task SwapDatabaseAsync(string stagedPath, CancellationToken ct = default)
     {
-        // It holds the file open, which on Windows blocks the replacement.
-        await BuildingPostings.WaitAsync(ct);
         await _lock.WaitAsync(ct);
         try
         {
+            // It holds the file open, which on Windows blocks the replacement.
+            Task building;
+            lock (_postingsGate)
+            {
+                _swapping = true;
+                building = _postingsBuild;
+            }
+
+            await building.WaitAsync(ct);
             lock (_publish)
             {
                 Volatile.Write(ref _index, null);
@@ -161,10 +176,16 @@ public class SearchProfileCache(
 
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
+            Interlocked.Increment(ref _generation);
             logger.LogInformation("Swapped in new search profiles at {Path}", options.DatabasePath);
         }
         finally
         {
+            lock (_postingsGate)
+            {
+                _swapping = false;
+            }
+
             _lock.Release();
         }
     }
@@ -179,7 +200,10 @@ public class SearchProfileCache(
 
     private readonly object _postingsGate = new();
     private Task _postingsBuild = Task.CompletedTask;
-    private string? _postingsFailed;
+    private static readonly TimeSpan PostingsRetry = TimeSpan.FromMinutes(30);
+
+    private (string Stamp, DateTime RetryAtUtc) _postingsFailed;
+    private bool _swapping;
 
     private string PostingsPath => Path.ChangeExtension(options.DatabasePath, ".keywords");
 
@@ -210,15 +234,17 @@ public class SearchProfileCache(
                 return await Task.Run(() => KeywordPostings.Search(PostingsPath, terms, limit).ConvertAll(hit => hit.Id), ct);
             }
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (KeywordPostings.IsReadFailure(ex))
         {
+            KeywordPostings.Discard(PostingsPath, ex);
             logger.LogDebug(ex, "Profile postings skipped");
             return null;
         }
 
         lock (_postingsGate)
         {
-            if (_postingsBuild.IsCompleted && _postingsFailed != stamp)
+            if (_postingsBuild.IsCompleted && !_swapping
+                && (_postingsFailed.Stamp != stamp || DateTime.UtcNow >= _postingsFailed.RetryAtUtc))
             {
                 _postingsBuild = Task.Run(() => BuildPostings(stamp), CancellationToken.None);
             }
@@ -238,7 +264,11 @@ public class SearchProfileCache(
         }
         catch (Exception ex)
         {
-            _postingsFailed = stamp;
+            lock (_postingsGate)
+            {
+                _postingsFailed = (stamp, DateTime.UtcNow + PostingsRetry);
+            }
+
             logger.LogWarning(ex, "Building the profile keyword index failed; searches read the profiles' own index");
         }
     }

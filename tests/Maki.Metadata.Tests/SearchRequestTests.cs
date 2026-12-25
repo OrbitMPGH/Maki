@@ -52,6 +52,7 @@ public class SearchRequestTests
     [InlineData("horror after 2015", 2015, null)]
     [InlineData("horror from 2012", 2012, 2012)]
     [InlineData("early 2000s horror", 2000, 2004)]
+    [InlineData("horror from the 20s", 2020, 2029)]
     public void ReadFacts_ReadsYears(string query, int? from, int? to)
     {
         var facts = SearchRequest.ReadFacts(query, Year);
@@ -65,8 +66,33 @@ public class SearchRequestTests
     [InlineData("a new school")]
     [InlineData("he finds his long lost brother")]
     [InlineData("the web novel only he finished")]
+    [InlineData("romance about a guy in his 20s")]
+    [InlineData("romance about a woman in her late 30s")]
+    [InlineData("office life with a mc in 20s")]
+    [InlineData("a boy survives alone after the world ended")]
+    [InlineData("a knight who has finished his quest returns home")]
+    [InlineData("the quest is finished and he goes home")]
+    [InlineData("she ended up in another world")]
+    [InlineData("finished high school and found a dungeon")]
+    [InlineData("while the war is ongoing two soldiers meet")]
+    [InlineData("a girl still running from her past")]
     public void ReadFacts_LeavesPeopleAndPlacesAlone(string query) =>
         Assert.False(SearchRequest.ReadFacts(query, Year).HasFacts);
+
+    [Theory]
+    [InlineData("completed manhwa about revenge", "completed")]
+    [InlineData("revenge manhwa completed", "completed")]
+    [InlineData("completed high stakes game manga", "completed")]
+    [InlineData("time travel with a strong fl completed", "completed")]
+    [InlineData("time travel, finished, with a strong fl", "completed")]
+    [InlineData("a cooking story that is finished", "completed")]
+    [InlineData("but it's finished", "completed")]
+    [InlineData("a finished one about cooking", "completed")]
+    [InlineData("isekai but only finished ones", "completed")]
+    [InlineData("ongoing romance", "releasing")]
+    [InlineData("a murim series still running", "releasing")]
+    public void ReadFacts_ReadsAStatusSaidOfTheSeries(string query, string status) =>
+        Assert.Equal([status], SearchRequest.ReadFacts(query, Year).Statuses!);
 
     [Theory]
     [InlineData("best friends", false)]
@@ -93,6 +119,20 @@ public class SearchRequestTests
     [InlineData("Houseki no Kuni", "hk")]
     public void Initials_CountWithAndWithoutSmallWords(string title, string expected) =>
         Assert.Contains(expected, DescriptiveSearcher.Initials(title));
+
+    [Fact]
+    public void VisibleTo_HoldsANamedSeriesToTheViewersLimits()
+    {
+        var index = CatalogueRuleTests.BuildIndex();
+        bool Visible(long id, RecommendationFilters? filters) => DescriptiveSearcher.VisibleTo(index, filters)(id);
+
+        Assert.True(Visible(100, null));
+        Assert.True(Visible(100, new RecommendationFilters(Types: ["manhwa"], ContentRatings: ["safe"])));
+        Assert.False(Visible(100, new RecommendationFilters(ContentRatings: ["suggestive"])));
+        Assert.False(Visible(100, new RecommendationFilters(ContentRatings: [])));
+        Assert.False(Visible(100, new RecommendationFilters(Hidden: [new CatalogueTerm(CatalogueRules.Tag, "College")])));
+        Assert.False(Visible(999, null));
+    }
 
     [Theory]
     [InlineData("romance with samurais", "Romance", "Samurai")]

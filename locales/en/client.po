@@ -2683,12 +2683,16 @@ msgid "{name}: {value}"
 msgstr "{name}: {value}"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "{name}: excluded"
-msgstr "{name}: excluded"
+msgid "{name}: excluded, press to clear"
+msgstr "{name}: excluded, press to clear"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "{name}: required"
-msgstr "{name}: required"
+msgid "{name}: press to require"
+msgstr "{name}: press to require"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr "{name}: required, press to exclude"
 
 #: src/pages/LibraryPage.tsx
 msgid "{name}: stopped after {ok}/{total}"

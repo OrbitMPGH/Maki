@@ -193,24 +193,31 @@ public class DescriptiveSearchTests : IDisposable
         WriteDump("He inherits an unlabeled CD of jazz");
         var index = new SynopsisIndex(new MangaBakaDumpOptions(dump, _dir), NullLogger<SynopsisIndex>.Instance);
 
-        Assert.Empty(await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true));
+        Assert.Empty(await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true, 2));
         await index.Building;
-        var hits = await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true);
+        var hits = await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true, 2);
         Assert.Equal([1L, 2L], hits.Select(h => h.Id));
         Assert.True(hits[0].Score > hits[1].Score);
 
-        Assert.Equal([1L, 2L], await index.HoldingAsync(["jazz"], 5, _ => true));
-        Assert.Empty(await index.HoldingAsync(["jazz"], 1, _ => true));
-        Assert.Equal([1L], await index.HoldingAsync(["jazz", "unlabeled"], 5, _ => true));
-        Assert.Equal([2L], await index.HoldingAsync(["jazz bars"], 5, _ => true));
-        Assert.Empty(await index.HoldingAsync(["jazz cd"], 5, _ => true));
-        Assert.Empty(await index.HoldingAsync(["jazz", "missing"], 5, _ => true));
+        Assert.Equal([1L, 2L], await index.HoldingAsync(["jazz"], 5, _ => true, 2));
+        Assert.Empty(await index.HoldingAsync(["jazz"], 1, _ => true, 2));
+        Assert.Equal([1L], await index.HoldingAsync(["jazz", "unlabeled"], 5, _ => true, 2));
+        Assert.Equal([2L], await index.HoldingAsync(["jazz bars"], 5, _ => true, 2));
+        Assert.Empty(await index.HoldingAsync(["jazz cd"], 5, _ => true, 2));
+        Assert.Empty(await index.HoldingAsync(["jazz", "missing"], 5, _ => true, 2));
+
+        // A local embedding build finds more series over time, which the file has to follow.
+        await index.SearchAsync(["jazz"], 10, _ => true, 2);
+        Assert.True(index.Building.IsCompleted);
+        await index.SearchAsync(["jazz"], 10, _ => true, 40);
+        await index.Building;
+        Assert.EndsWith("|40", KeywordPostings.ReadStamp(index.IndexPath));
 
         WriteDump("A chauffeur leaves his body");
         File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(5));
-        Assert.Equal([1L, 2L], (await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true)).Select(h => h.Id));
+        Assert.Equal([1L, 2L], (await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true, 2)).Select(h => h.Id));
         await index.Building;
-        Assert.Equal([1L], (await index.SearchAsync(["chauffeur"], 10, _ => true)).Select(h => h.Id));
+        Assert.Equal([1L], (await index.SearchAsync(["chauffeur"], 10, _ => true, 2)).Select(h => h.Id));
     }
 
     [Fact]

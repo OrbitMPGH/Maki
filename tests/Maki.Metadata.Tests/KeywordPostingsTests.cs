@@ -52,6 +52,22 @@ public sealed class KeywordPostingsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Discard_DeletesADamagedFileAndKeepsABusyOne()
+    {
+        var path = Path.Combine(_dir, "bad.keywords");
+        File.WriteAllText(path, new string('x', 4096));
+        Assert.Null(KeywordPostings.ReadStamp(path));
+
+        KeywordPostings.Discard(path, new SqliteException("busy", 5));
+        Assert.True(File.Exists(path));
+
+        var failure = Assert.ThrowsAny<Exception>(() => KeywordPostings.Search(path, ["jazz"], 5));
+        Assert.True(KeywordPostings.IsReadFailure(failure));
+        KeywordPostings.Discard(path, failure);
+        Assert.False(File.Exists(path));
+    }
+
     private static void Execute(SqliteConnection conn, string sql)
     {
         using var cmd = conn.CreateCommand();

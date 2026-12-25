@@ -32,6 +32,9 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
     /// <summary>Words more synopses than this have in common are ordinary ones, and reading them all takes too long.</summary>
     private const int MaxPhraseChecks = 1000;
 
+    /// <summary>A build is 12 s of work, so a few newly embedded series wait for the next dump.</summary>
+    private const double MaxCountDrift = 0.05;
+
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(30);
 
     private readonly object _gate = new();
@@ -58,12 +61,12 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
     /// <summary>
     /// Series whose synopsis matches any of <paramref name="terms"/>, best first, with their BM25
     /// strength (higher is better). Empty while no index exists yet. <paramref name="include"/>
-    /// limits which rows a build indexes.
+    /// limits which rows a build indexes, <paramref name="included"/> of them.
     /// </summary>
     public virtual async Task<IReadOnlyList<(long Id, double Score)>> SearchAsync(
-        IReadOnlyList<string> terms, int limit, Func<long, bool> include, CancellationToken ct = default)
+        IReadOnlyList<string> terms, int limit, Func<long, bool> include, int included, CancellationToken ct = default)
     {
-        EnsureCurrent(include);
+        EnsureCurrent(include, included);
         if (terms.Count == 0 || !File.Exists(IndexPath))
         {
             return [];
@@ -73,8 +76,9 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
         {
             return await Task.Run(() => KeywordPostings.Search(IndexPath, terms, limit), ct);
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (KeywordPostings.IsReadFailure(ex))
         {
+            KeywordPostings.Discard(IndexPath, ex);
             logger.LogDebug(ex, "Synopsis search skipped");
             return [];
         }
@@ -85,9 +89,9 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
     /// stand next to each other. Empty when more than <paramref name="most"/> do.
     /// </summary>
     public virtual async Task<IReadOnlyList<long>> HoldingAsync(
-        IReadOnlyList<string> terms, int most, Func<long, bool> include, CancellationToken ct = default)
+        IReadOnlyList<string> terms, int most, Func<long, bool> include, int included, CancellationToken ct = default)
     {
-        EnsureCurrent(include);
+        EnsureCurrent(include, included);
         if (terms.Count == 0 || !File.Exists(IndexPath))
         {
             return [];
@@ -109,8 +113,9 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
                 },
                 ct);
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (KeywordPostings.IsReadFailure(ex))
         {
+            KeywordPostings.Discard(IndexPath, ex);
             logger.LogDebug(ex, "Synopsis search skipped");
             return [];
         }
@@ -157,8 +162,11 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
         return holding;
     }
 
-    /// <summary>Starts a background build when the file is missing or was made from another dump.</summary>
-    private void EnsureCurrent(Func<long, bool> include)
+    /// <summary>
+    /// Starts a background build when the file is missing, was made from another dump, or was made while
+    /// noticeably fewer series could be found, as during a local embedding build.
+    /// </summary>
+    private void EnsureCurrent(Func<long, bool> include, int included)
     {
         var dump = new FileInfo(dumpOptions.DatabasePath);
         if (!dump.Exists)
@@ -174,10 +182,14 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
             }
 
             var stamp = Stamp(dump);
-            if (KeywordPostings.ReadStamp(IndexPath) == stamp)
+            if (KeywordPostings.ReadStamp(IndexPath)?.Split('|') is [var made, var count] && made == stamp
+                && int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var then)
+                && Math.Abs(included - then) <= then * MaxCountDrift)
             {
                 return;
             }
+
+            stamp = string.Create(CultureInfo.InvariantCulture, $"{stamp}|{included}");
 
             _build = Task.Run(() =>
             {

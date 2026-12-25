@@ -33,6 +33,7 @@ public class CrossEncoderReranker(
     private static readonly int Workers = Math.Min(4, Environment.ProcessorCount);
     private static readonly string[] InputNames = ["input_ids", "attention_mask"];
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan DisposeWait = TimeSpan.FromSeconds(5);
 
     private static readonly ConcurrentDictionary<string, byte> DeletedCorruptModels =
         new(StringComparer.OrdinalIgnoreCase);
@@ -40,6 +41,9 @@ public class CrossEncoderReranker(
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private readonly ReaderWriterLockSlim _sessionLock = new();
 
+    private readonly CancellationTokenSource _stopping = new();
+    private volatile bool _disposed;
+    private int _warming;
     private long _lastUsedTicks = DateTime.UtcNow.Ticks;
     private long _failedUntilTicks;
     private volatile InferenceSession? _session;
@@ -53,24 +57,42 @@ public class CrossEncoderReranker(
 
     public bool IsEnabled => options.Enabled && embeddingOptions.Enabled;
 
+    /// <summary>A rerank asked for now can run: the files are here and loading them has not just failed.</summary>
+    public bool CanRerank => IsEnabled && (IsReady || (!InFailureBackoff() && IsPresent()));
+
     public bool IsPresent() =>
         FileAtLeast(options.ModelPath, MinModelBytes) &&
         FileAtLeast(options.VocabPath, MinVocabBytes) &&
         FileAtLeast(options.MergesPath, MinMergesBytes);
 
-    /// <summary>Loads the model in the background, for a rerank about to be asked for.</summary>
+    /// <summary>
+    /// Downloads and loads the model in the background, for a rerank about to be asked for. A download never
+    /// belongs to a search: the next keystroke cancels that, and 38 MB would start from nothing every time.
+    /// </summary>
     public void Warm()
     {
-        if (_session is null && IsPresent() && !InFailureBackoff())
+        if (!IsEnabled || _disposed || _session is not null || InFailureBackoff() || Interlocked.Exchange(ref _warming, 1) == 1)
         {
-            _ = Task.Run(() => EnsureReadyAsync());
+            return;
         }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await EnsureReadyAsync(_stopping.Token);
+            }
+            finally
+            {
+                Volatile.Write(ref _warming, 0);
+            }
+        });
     }
 
     /// <summary>Downloads the reranker files if needed and loads the ONNX session. Idempotent.</summary>
     public virtual async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
     {
-        if (!IsEnabled)
+        if (!IsEnabled || _disposed)
         {
             return false;
         }
@@ -133,6 +155,7 @@ public class CrossEncoderReranker(
 
             PageCache.DropAfterScan(options.ModelPath);
 
+            ObjectDisposedException.ThrowIf(_disposed, this);
             _outputNames = loading.OutputMetadata.ContainsKey("logits")
                 ? ["logits"]
                 : [loading.OutputMetadata.Keys.First()];
@@ -151,7 +174,7 @@ public class CrossEncoderReranker(
                 arena?.Dispose();
             }
 
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested || _disposed)
             {
                 logger.LogDebug(ex, "Cross-encoder reranker initialization cancelled");
                 return false;
@@ -468,9 +491,46 @@ public class CrossEncoderReranker(
         }
     }
 
+    /// <summary>
+    /// Waits for a load and for running reranks, which use the native session. One that outlasts the wait
+    /// keeps its session: the process is ending, and freeing it under a running card would crash it.
+    /// </summary>
     public void Dispose()
     {
-        _session?.Dispose();
-        _arena?.Dispose();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _stopping.Cancel();
+        if (!_initLock.Wait(DisposeWait))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_sessionLock.TryEnterWriteLock(DisposeWait))
+            {
+                return;
+            }
+
+            try
+            {
+                _session?.Dispose();
+                _session = null;
+                _arena?.Dispose();
+                _arena = null;
+            }
+            finally
+            {
+                _sessionLock.ExitWriteLock();
+            }
+        }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 }

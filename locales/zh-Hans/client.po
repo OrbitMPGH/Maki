@@ -3255,11 +3255,15 @@ msgid "{name}: {value}"
 msgstr "{name}：{value}"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "{name}: excluded"
+msgid "{name}: excluded, press to clear"
 msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
-msgid "{name}: required"
+msgid "{name}: press to require"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
 msgstr ""
 
 #: src/pages/LibraryPage.tsx

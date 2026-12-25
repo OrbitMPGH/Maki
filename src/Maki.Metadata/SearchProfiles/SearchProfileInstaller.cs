@@ -149,7 +149,7 @@ public class SearchProfileInstaller(
 
     private async Task<bool> IsNewerThanLocalAsync(SearchProfileManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }

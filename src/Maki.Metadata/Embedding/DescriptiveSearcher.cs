@@ -473,6 +473,7 @@ public partial class DescriptiveSearcher(
 
         var indexTask = cache.GetAsync(ct);
         var embedderTask = embedder.EnsureReadyAsync(ct);
+        var profileGeneration = searchProfiles.Generation;
         var profileTask = searchProfiles.GetAsync(ct);
 
         var index = await indexTask;
@@ -501,7 +502,7 @@ public partial class DescriptiveSearcher(
         var ftsTask = searchProfiles.SearchFtsAsync(parsed.Keywords, 120, ct);
 
         // Over-fetched because the filters are applied afterwards.
-        var synopsisTask = synopses?.SearchAsync(parsed.Keywords, SynopsisDepth * 4, id => index.TryGetRow(id, out _), ct)
+        var synopsisTask = synopses?.SearchAsync(parsed.Keywords, SynopsisDepth * 4, id => index.TryGetRow(id, out _), index.Count, ct)
             ?? Task.FromResult<IReadOnlyList<(long Id, double Score)>>([]);
 
         // Smart's answer to the same text (exclusions removed) is a strong prior for the obvious
@@ -810,7 +811,7 @@ public partial class DescriptiveSearcher(
         // Not while the synopses are still being indexed: asking again after that should find more.
         if (remember is { } asked && synopses?.Building.IsCompleted != false)
         {
-            _remembered = new Remembered(asked.Query, FilterKey(asked.Filters), Environment.TickCount64, stage1);
+            _remembered = new Remembered(asked.Query, FilterKey(asked.Filters), Environment.TickCount64, profileGeneration, stage1);
         }
 
         logger.LogDebug(
@@ -825,7 +826,7 @@ public partial class DescriptiveSearcher(
         float[] SmartPriors, float[] NegPenalties, float[] TropeStrength, float[] Synopsis, float[] Keywords,
         float[][]? TraceTerms, IReadOnlyList<InferredTrope> Tropes, float[]? Bonuses, WeakReference<VectorIndex> Index, bool UsedProfiles);
 
-    private sealed record Remembered(string Query, string Filters, long At, Stage1 Stage1);
+    private sealed record Remembered(string Query, string Filters, long At, int Profiles, Stage1 Stage1);
 
     private const long RememberMilliseconds = 120_000;
 
@@ -841,6 +842,7 @@ public partial class DescriptiveSearcher(
         string query, RecommendationFilters? filters, CancellationToken ct)
     {
         if (_remembered is not { } last || last.Query != query || last.Filters != FilterKey(filters)
+            || last.Profiles != searchProfiles.Generation
             || Environment.TickCount64 - last.At > RememberMilliseconds)
         {
             return null;
@@ -864,11 +866,18 @@ public partial class DescriptiveSearcher(
         var rerankCount = refine && reranker is { IsEnabled: true }
             ? Math.Min(reranker.RerankDepth, orderedPoolIndices.Length)
             : 0;
+        if (rerankCount >= 2 && !reranker!.CanRerank)
+        {
+            reranker.Warm();
+            rerankCount = 0;
+        }
+
         if (rerankCount >= 2 && await reranker!.EnsureReadyAsync(ct))
         {
+            int[] reserved = [.. orderedPoolIndices];
             ReserveChannelLeaders(
-                orderedPoolIndices, rerankCount, negPenalties, tropeStrength, synopsis, smartPriors, fdNorm);
-            var topSlice = orderedPoolIndices[..rerankCount];
+                reserved, rerankCount, negPenalties, tropeStrength, synopsis, smartPriors, fdNorm);
+            var topSlice = reserved[..rerankCount];
             var rerankIds = new long[rerankCount];
             for (var i = 0; i < rerankCount; i++)
             {
@@ -925,7 +934,8 @@ public partial class DescriptiveSearcher(
                     smartPriors,
                     poolIdx => synopsis[poolIdx],
                     bonuses is null ? null : poolIdx => bonuses[poolIdx]);
-                Array.Copy(reranked, 0, orderedPoolIndices, 0, rerankCount);
+                Array.Copy(reranked, 0, reserved, 0, rerankCount);
+                orderedPoolIndices = reserved;
                 usedReranker = true;
             }
         }
@@ -938,11 +948,12 @@ public partial class DescriptiveSearcher(
         var hydrated = await semanticSearcher.HydrateAsync(winnerIds, ct);
         var items = CollapseSameWork(hydrated, index).Take(limit).ToList();
 
-        var canRefine = !refine && reranker is { IsEnabled: true } && items.Count > 1;
-        if (canRefine)
+        if (!refine && items.Count > 1)
         {
-            reranker!.Warm();
+            reranker?.Warm();
         }
+
+        var canRefine = !refine && reranker is { CanRerank: true } && items.Count > 1;
 
         return new DescriptiveSearchOutcome(
             items, tropes, parsed.NegatedTerms, usedProfiles, usedReranker)

@@ -63,7 +63,7 @@ if (!await embedder.EnsureReadyAsync() || !await reranker.EnsureReadyAsync() || 
 await catalogue.GetAsync();
 // The first call only starts the build; the second waits for it.
 var index = (await cache.GetAsync())!;
-await synopses.SearchAsync(["warm"], 1, id => index.TryGetRow(id, out _));
+await synopses.SearchAsync(["warm"], 1, id => index.TryGetRow(id, out _), index.Count);
 await synopses.Building;
 await profiles.SearchFtsAsync(["warm"], 1);
 await profiles.BuildingPostings;

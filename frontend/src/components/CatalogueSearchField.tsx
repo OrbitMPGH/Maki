@@ -1,4 +1,5 @@
 import { ActionIcon, Textarea } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import type { KeyboardEvent } from 'react'
 import { IconSearch, IconX } from '../lib/icons'
@@ -32,6 +33,8 @@ export function CatalogueSearchField({
   placeholder?: string
 }) {
   const { t } = useLingui()
+  // The selector is the field's first row on a phone, so it also comes first for the keyboard there.
+  const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
 
   const modes: { value: SearchMode; label: string; tip: string }[] = [
     {
@@ -49,9 +52,28 @@ export function CatalogueSearchField({
     onSubmit()
   }
 
+  const modeSelector = (
+    <div className="catalogue-search-modes" role="group" aria-label={t`Search mode`}>
+      {modes.map((m) => (
+        <Tooltip key={m.value} label={m.tip} maw={240} openDelay={200}>
+          <button
+            type="button"
+            className="catalogue-search-mode-option"
+            data-active={mode === m.value || undefined}
+            aria-pressed={mode === m.value}
+            onClick={() => onModeChange(m.value)}
+          >
+            {m.label}
+          </button>
+        </Tooltip>
+      ))}
+    </div>
+  )
+
   return (
     <div className="catalogue-search">
       <div className="catalogue-search-main">
+        {phone && modeSelector}
         <IconSearch size={18} className="catalogue-search-icon" aria-hidden />
         <Textarea
           variant="unstyled"
@@ -79,21 +101,7 @@ export function CatalogueSearchField({
             <IconX size={16} />
           </ActionIcon>
         )}
-        <div className="catalogue-search-modes" role="group" aria-label={t`Search mode`}>
-          {modes.map((m) => (
-            <Tooltip key={m.value} label={m.tip} maw={240} openDelay={200}>
-              <button
-                type="button"
-                className="catalogue-search-mode-option"
-                data-active={mode === m.value || undefined}
-                aria-pressed={mode === m.value}
-                onClick={() => onModeChange(m.value)}
-              >
-                {m.label}
-              </button>
-            </Tooltip>
-          ))}
-        </div>
+        {!phone && modeSelector}
       </div>
       {pending && <span className="catalogue-search-progress" aria-hidden />}
     </div>

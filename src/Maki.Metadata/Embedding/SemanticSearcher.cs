@@ -370,7 +370,6 @@ public class SemanticSearcher(
 
         var started = DateTime.UtcNow;
         lexicalTask ??= Task.Run(() => GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct), ct);
-        var profileTask = searchProfiles?.GetAsync(ct);
         var tokens = CatalogueText.Tokenize(text);
 
         // Only when no explicit credit term was given, since one of those has already narrowed everything.
@@ -402,8 +401,8 @@ public class SemanticSearcher(
             return new SemanticSearchOutcome([], null, chips);
         }
 
+        var profileIndex = searchProfiles is null ? null : await searchProfiles.GetAsync(ct);
         var queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
-        var profileIndex = profileTask is not null ? await profileTask : null;
         var namedTag = parsed.HasCredits ? null : FindTag(index, text);
         var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, profileIndex, namedTag, ct);
         var (lexical, corrected, exactTitles, nearTitles, partOfTitle) = await lexicalTask;

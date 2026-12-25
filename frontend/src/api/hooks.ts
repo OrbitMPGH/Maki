@@ -1118,14 +1118,17 @@ export function useDiscoverSearch(
     enabled,
     // Paging raises `limit`; keep the shorter page on screen while the wider one loads, but never
     // carry results over to a different query. A refined search keeps the quick answer up, and the last
-    // one across a filter change, since it takes a second or two and a blank grid reads as no matches.
+    // one across a filter change, since it takes a second or two and a blank grid reads as no matches. A
+    // new rating limit clears it, so nothing the reader just ruled out stays up.
     placeholderData: (previous, previousQuery) => {
       const before = previousQuery?.queryKey[1] as DiscoverSearchRequest | null | undefined
       return before &&
         request &&
         before.query === request.query &&
         before.engine === request.engine &&
-        (request.refine || JSON.stringify(before.filters) === JSON.stringify(request.filters))
+        (request.refine
+          ? JSON.stringify(before.filters?.contentRatings) === JSON.stringify(request.filters?.contentRatings)
+          : JSON.stringify(before.filters) === JSON.stringify(request.filters))
         ? previous
         : undefined
     },

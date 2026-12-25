@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
-import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
@@ -270,6 +270,8 @@ export function CatalogueBrowser({
     setRefineFailed(trimmed)
     setRefined('')
   }, [refining, search.error, trimmed, setRefined])
+  // Another filter is another request, so it gets its own second pass.
+  useEffect(() => setRefineFailed(''), [filters])
   const stillWarming = useSearchStillWarming(searchRequest)
   // Paged by raising `limit`, so the previous page stays on screen while the wider one loads.
   // Dropping back to skeletons would shorten the document and bounce the reader to the top.
@@ -297,16 +299,15 @@ export function CatalogueBrowser({
   const tropeStateOf = (name: string): 'include' | 'exclude' | 'none' =>
     tropeState(catalogue.controls.terms.state, name)
 
-  // Edits whichever editor is showing, so a click never throws away rules the simple view can't hold.
+  // Edits whichever editor is showing, so a click never throws away rules the simple view can't hold. In the
+  // rule editor a chip only owns rules holding nothing but its trope: "A or B" stays as the reader wrote it.
   const cycleTropeChip = (name: string) => {
     catalogue.controls.terms.setState((prev) => {
       const current = tropeState(prev, name)
       const same = (term: { kind: string; name: string }) => term.kind === 'tag' && term.name.toLowerCase() === name.toLowerCase()
       const term = { kind: 'tag' as const, name }
       if (prev.view === 'rules') {
-        const rules = prev.rules
-          .map((rule) => ({ ...rule, terms: rule.terms.filter((t) => !same(t)) }))
-          .filter((rule) => rule.terms.length > 0)
+        const rules = prev.rules.filter((rule) => !(rule.terms.length === 1 && same(rule.terms[0])))
         if (current === 'none') rules.push({ mode: 'all', terms: [term] })
         if (current === 'include') rules.push({ mode: 'none', terms: [term] })
         return { ...prev, rules }
@@ -377,7 +378,10 @@ export function CatalogueBrowser({
             value={query}
             onChange={setQuery}
             onClear={() => setQuery('')}
-            onSubmit={() => setEntered(query)}
+            onSubmit={() => {
+              setEntered(query)
+              setRefineFailed('')
+            }}
             pending={reordering}
             placeholder={placeholder}
           />
@@ -413,6 +417,7 @@ export function CatalogueBrowser({
         <>
           <Group gap="xs" mb="sm" justify="space-between" wrap="wrap">
             <Group gap="xs">
+              <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
               {searching && !loading && (
                 <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
                   {reordering ? (
@@ -557,8 +562,9 @@ function tropeState(terms: TermFilterState, name: string): 'include' | 'exclude'
   const key = name.toLowerCase()
   const same = (term: { kind: string; name: string }) => term.kind === 'tag' && term.name.toLowerCase() === key
   if (terms.view === 'rules') {
-    if (terms.rules.some((rule) => rule.mode === 'none' && rule.terms.some(same))) return 'exclude'
-    if (terms.rules.some((rule) => rule.mode !== 'none' && rule.terms.some(same))) return 'include'
+    const alone = (rule: { terms: { kind: string; name: string }[] }) => rule.terms.length === 1 && same(rule.terms[0])
+    if (terms.rules.some((rule) => rule.mode === 'none' && alone(rule))) return 'exclude'
+    if (terms.rules.some((rule) => rule.mode !== 'none' && alone(rule))) return 'include'
     return 'none'
   }
   if (terms.tagsIn.some(same)) return 'include'
@@ -579,6 +585,11 @@ function TropeFilterChip({
   const { t } = useLingui()
   const name = trope.name
   const set = state !== 'none'
+  const label = {
+    none: t`${name}: press to require`,
+    include: t`${name}: required, press to exclude`,
+    exclude: t`${name}: excluded, press to clear`,
+  }[state]
   return (
     <button
       type="button"
@@ -586,7 +597,7 @@ function TropeFilterChip({
       data-size="sm"
       data-interactive
       data-state={set ? state : undefined}
-      aria-label={state === 'include' ? t`${name}: required` : state === 'exclude' ? t`${name}: excluded` : name}
+      aria-label={label}
       onClick={onClick}
     >
       <span className="tag-chip-body">
