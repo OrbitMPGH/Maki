@@ -29,6 +29,7 @@ const BUNDLES = [
     match: /^\/api\/v1\/series\/(\d+)\/page$/,
     parts: ([, id]) => ({
       series: `/api/v1/series/${id}`,
+      lastPages: `/api/v1/reader/series/${id}/last-pages`,
       queue: `/api/v1/queue?page=1&pageSize=200&seriesId=${id}`,
       sources: '/api/v1/search/sources',
       sourceMappings: `/api/v1/sourcemapping?seriesId=${id}`,

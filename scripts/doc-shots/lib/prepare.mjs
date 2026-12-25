@@ -11,7 +11,8 @@ const SHIFT_BEFORE = 400 * DAY
 // unaligned run, so they stay put too.
 const SHIFT_AFTER = 21 * DAY
 
-const SKIP_TABLES = new Set(['AppConfig', 'UserSettings', 'sqlite_stat1', '__EFMigrationsHistory', '__EFMigrationsLock'])
+// WeeklyIssues.WeekStart has to stay a Monday; the backend picks the current week's issue itself.
+const SKIP_TABLES = new Set(['WeeklyIssues', 'AppConfig', 'UserSettings', 'sqlite_stat1', '__EFMigrationsHistory', '__EFMigrationsLock'])
 // Facts about the world rather than about this library's activity.
 const SKIP_COLUMNS = new Set(['AnimeSignals.StartDate', 'AnimeSignals.EndDate'])
 
