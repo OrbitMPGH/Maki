@@ -24,9 +24,8 @@ const steps = [
   ['Boot bundle budget', frontend, 'npm', ['run', 'check:boot-budget']],
   args.includes('--release') && ['Settings since values stamped', frontend, 'npm', ['run', 'settings:stamp-since', '--', '--check']],
   ['Repo conventions', root, 'node', ['scripts/ci/check-conventions.mjs', ...baseArgs]],
-  ['Extract catalogues', frontend, 'npx', ['lingui', 'extract', '--clean']],
+  ['Catalogues up to date', root, 'node', ['scripts/i18n/check-extracted.mjs']],
   ['Server catalogue keys', frontend, 'npm', ['run', 'i18n:check']],
-  ['Catalogues committed', root, 'git', ['diff', '--exit-code', '--stat', 'locales']],
   ['Translations sound', frontend, 'npm', ['run', 'i18n:validate']],
   ['English-only eager bundle', frontend, 'npm', ['run', 'i18n:bundle']],
   ['Frontend unit tests', frontend, 'npm', ['run', 'test-unit']],
@@ -37,7 +36,7 @@ for (const [name, cwd, cmd, cmdArgs] of steps) {
   console.log(`\n=== ${name}: ${cmd} ${cmdArgs.join(' ')}`)
   const r = spawnSync(cmd, cmdArgs, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
   if (r.status !== 0) {
-    console.error(`\nFAILED: ${name}${name === 'Catalogues committed' ? ' (commit the updated locales/)' : ''}`)
+    console.error(`\nFAILED: ${name}`)
     process.exit(r.status ?? 1)
   }
 }
