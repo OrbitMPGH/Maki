@@ -6081,6 +6081,7 @@ button.tag-chip.site-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  margin-top: 8px;
 }
 
 .series-hero-content {
@@ -12046,8 +12047,8 @@ button.import-plan-folder-head:hover {
 .health-filter-rail {
   align-items: center;
   gap: var(--mantine-spacing-sm);
-  padding-block: 0.75rem;
-  border-block: 1px solid var(--line-soft);
+  padding-block-end: 0.75rem;
+  border-block-end: 1px solid var(--line-soft);
 }
 .health-filter-rail > * {
   min-width: 0;
@@ -14266,15 +14267,16 @@ button.import-plan-folder-head:hover {
     row-gap: 6px;
     margin-top: 4px;
   }
-  /* One column: the rule moves to the whole exception, which now stacks what over who. */
+  .scrobble-result-head-who {
+    display: none;
+  }
+  /* One column: the indent moves to the whole exception, which now stacks what over who. */
   .scrobble-result-line[data-exception] {
-    padding-left: 10px;
-    border-left: 2px solid var(--border-strong);
+    padding-inline-start: 10px;
   }
   /* Scoped one level deeper so it outranks the two-column rule below it in the file. */
   .scrobble-result .scrobble-result-line[data-exception] .scrobble-result-what {
-    padding-left: 0;
-    border-left: 0;
+    padding-inline-start: 0;
   }
 }
 /* Subgrid lines, so every line's columns line up with the main line's. */
@@ -14301,12 +14303,10 @@ button.import-plan-folder-head:hover {
   min-height: 24px;
 }
 .scrobble-result-line[data-exception] .scrobble-result-what {
-  padding-left: 10px;
-  border-left: 2px solid var(--border-strong);
+  padding-inline-start: 10px;
 }
 .scrobble-exceptions[data-flat] .scrobble-result-what {
-  padding-left: 0;
-  border-left: 0;
+  padding-inline-start: 0;
 }
 .scrobble-marks {
   display: inline-flex;
@@ -14727,7 +14727,8 @@ button.import-plan-folder-head:hover {
   flex: 1;
   min-width: 0;
 }
-.requests-row-actions {
+.requests-row-actions,
+.requests-row-more {
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-xs);
@@ -15827,15 +15828,17 @@ button.import-plan-folder-head:hover {
     flex-wrap: wrap;
     gap: 0.75rem;
   }
-  /* Cover and text share the first line; approve/reject get the second, where
-     they are wide enough to hit. */
+  /* Cover, text and menu share the first line at whatever width the cover has;
+     approve/reject fill the second, where they are wide enough to hit. */
   .requests-row-main {
-    flex-basis: calc(100% - 48px - 0.75rem);
+    flex-basis: 0;
   }
   .requests-row-actions {
+    order: 1;
     flex-basis: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  }
+  .requests-row-actions > * {
+    flex: 1;
   }
   .requests-form-field {
     width: 100%;

@@ -97,6 +97,7 @@ import {
   queueEtaText,
   queueHold,
   queueCoversText,
+  queueDownloading,
   queueItemLabel,
   queueProgressText,
   queueOriginOrUnknown,
@@ -458,7 +459,7 @@ const QueueRow = memo(function QueueRow({
         )}
       </Table.Td>
       <Table.Td>
-        {q.pagesTotal > 0 ? (
+        {q.pagesTotal > 0 && (
           <Group gap="xs" wrap="nowrap">
             <Progress
               value={(q.pagesDone / q.pagesTotal) * 100}
@@ -471,10 +472,6 @@ const QueueRow = memo(function QueueRow({
               {queueProgressText(q)}
             </Text>
           </Group>
-        ) : (
-          <Text size="xs" c="var(--ink-3)">
-            -
-          </Text>
         )}
       </Table.Td>
       <Table.Td>
@@ -500,7 +497,7 @@ const QueueRow = memo(function QueueRow({
       </Table.Td>
       <Table.Td>
         <Group gap={4} wrap="nowrap" justify="flex-end">
-          {reorderable && !exiting && (
+          {canManageQueue && reorderable && !exiting && (
             <>
               <ActionIcon
                 variant="subtle"
@@ -552,7 +549,7 @@ const QueueRow = memo(function QueueRow({
               <Trans>Review</Trans>
             </Button>
           )}
-          {q.status === 'Failed' && (
+          {canManageQueue && q.status === 'Failed' && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -563,7 +560,7 @@ const QueueRow = memo(function QueueRow({
               <IconRefresh size={16} />
             </ActionIcon>
           )}
-          {!exiting && (
+          {canManageQueue && !exiting && (
             <ActionIcon
               variant="subtle"
               color="var(--danger)"
@@ -1166,16 +1163,16 @@ export default function ActivityPage() {
   const stats = useMemo(() => {
     const listedReview = queueItems.filter((q) => needsImportReview(q.status)).length
     const listedFailed = queueItems.filter((q) => q.status === 'Failed').length
-    const listedActive = queueItems.filter((q) => isQueueActive(q.status)).length
+    const listedDownloading = queueItems.filter((q) => isQueueActive(q.status) && q.status !== 'Queued').length
     const listedQueued = queueItems.filter((q) => q.status === 'Queued').length
     return {
-      active: Math.max(summary?.active ?? 0, listedActive),
+      downloading: Math.max(queueDownloading(summary), listedDownloading),
       queued: Math.max(summary?.queued ?? 0, listedQueued),
       review: Math.max(summary?.awaitingImport ?? 0, listedReview),
       failed: Math.max(summary?.failed ?? 0, listedFailed),
     }
   }, [queueItems, summary])
-  const stripShown = stats.active + stats.queued + stats.review + stats.failed > 0
+  const stripShown = stats.downloading + stats.queued + stats.review + stats.failed > 0
   const tabSwitched = useTabSwitched(tab)
 
   return (
@@ -1222,7 +1219,7 @@ export default function ActivityPage() {
         <FigureStripReveal shown={stripShown}>
           <FigureStrip
             figures={[
-              { label: t`In progress`, value: stats.active, tone: 'info' },
+              { label: t`Downloading`, value: stats.downloading, tone: 'info' },
               { label: t`Queued`, value: stats.queued },
               { label: t`Needs review`, value: stats.review, tone: 'warn' },
               { label: t`Failed`, value: stats.failed, tone: 'danger' },

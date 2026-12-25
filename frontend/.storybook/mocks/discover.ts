@@ -176,6 +176,10 @@ export const discoverHandlers: HttpHandler[] = [
       name: body.name,
       roles: body.role ? [body.role] : ['author', 'artist'],
       workCount: works.length,
+      inLibrary: 2,
+      activeSince: 2009,
+      averageScore: 81,
+      sort: body.sort ?? (body.role === 'studio' ? 'newest' : 'popular'),
       items: works.slice(body.offset ?? 0, (body.offset ?? 0) + (body.limit ?? 60)),
     } satisfies CreatorProfile)
   }),

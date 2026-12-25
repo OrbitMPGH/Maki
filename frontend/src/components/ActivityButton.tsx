@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useQueue, useQueuePause, useQueueSummary } from '../api/hooks'
-import { queueHold, queueItemLabel, queueProgressText } from '../api/queue'
+import { queueDownloading, queueHold, queueItemLabel, queueProgressText } from '../api/queue'
 import type { QueueItemDto } from '../api/types'
 import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
@@ -31,11 +31,12 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
   const triggerRef = useRef<HTMLDivElement>(null)
   const { data: summary } = useQueueSummary()
   const active = summary?.active ?? 0
+  const downloading = queueDownloading(summary)
   // A download waiting on an import decision outranks work in progress: progress finishes on its
   // own, this does not, and the count is the only thing telling anyone it is there.
   const review = summary?.awaitingImport ?? 0
   const failed = summary?.failed ?? 0
-  const count = review > 0 ? review : active
+  const count = review > 0 ? review : downloading
   const hasActivity = active > 0 || review > 0
   // Once opened, keep the popover alive until dismissed so the last finishing download settles
   // gracefully into an empty state instead of slamming shut under the user's cursor.
@@ -56,12 +57,17 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
           one: 'Activity, # download waiting for an import decision',
           other: 'Activity, # downloads waiting for an import decision',
         })
-      : active > 0
-        ? plural(active, {
+      : downloading > 0
+        ? plural(downloading, {
             one: 'Activity, # download in progress',
             other: 'Activity, # downloads in progress',
           })
-        : t`Activity`
+        : active > 0
+          ? plural(active, {
+              one: 'Activity, # download queued',
+              other: 'Activity, # downloads queued',
+            })
+          : t`Activity`
 
   const icon = (
     <Tooltip
@@ -69,8 +75,10 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
         review > 0 ? (
           <Plural value={review} one="# download waiting for an import decision"
             other="# downloads waiting for an import decision" />
+        ) : downloading > 0 ? (
+          <Plural value={downloading} one="# download in progress" other="# downloads in progress" />
         ) : active > 0 ? (
-          <Plural value={active} one="# download in progress" other="# downloads in progress" />
+          <Plural value={active} one="# download queued" other="# downloads queued" />
         ) : (
           <Trans>Activity</Trans>
         )
@@ -108,14 +116,14 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
     >
       <Popover.Target>{icon}</Popover.Target>
       <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Activity`}>
-        <ActivityDropdown active={active} failed={failed} onClose={handleClose} />
+        <ActivityDropdown downloading={downloading} failed={failed} onClose={handleClose} />
       </Popover.Dropdown>
     </Popover>
   )
 }
 
 /** Its own component so the queue page and pause state are only fetched while the dropdown is open. */
-function ActivityDropdown({ active, failed, onClose }: { active: number; failed: number; onClose: () => void }) {
+function ActivityDropdown({ downloading, failed, onClose }: { downloading: number; failed: number; onClose: () => void }) {
   const { t } = useLingui()
   const navigate = useNavigate()
   const queueQuery = useQueue()
@@ -141,9 +149,9 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
         <Text fw={650} size="sm">
           <Trans>Activity</Trans>
         </Text>
-        {active > 0 && (
+        {downloading > 0 && (
           <Text size="xs" c="var(--ink-3)" className="tnum">
-            <Plural value={active} one="# in progress" other="# in progress" />
+            <Plural value={downloading} one="# in progress" other="# in progress" />
           </Text>
         )}
       </Group>

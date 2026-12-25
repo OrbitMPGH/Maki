@@ -13,7 +13,8 @@ import { useShownInline } from '../lib/inlineErrors'
 export const CREDIT_ROLE_LABELS: Record<string, MessageDescriptor> = {
   author: msg`Story`,
   artist: msg`Art`,
-  studio: msg`Studio`,
+  // MangaBaka sends publishers under this role; "studio" is only its name on the wire.
+  studio: msg`Publisher`,
 }
 
 const SEP = '\u0001'
@@ -24,9 +25,9 @@ function creditOf(value: string): CatalogueCredit {
 }
 
 /**
- * Creators and studios for a catalogue filter, searched against the credit index. A pick from the
+ * Creators and publishers for a catalogue filter, searched against the credit index. A pick from the
  * search covers every role the name holds; a role-specific credit (one followed from a creator page
- * opened as "Story" or "Studio") keeps its role and says so in its label.
+ * opened as "Story" or "Publisher") keeps its role and says so in its label.
  */
 export function CreditPicker({
   value,
@@ -60,7 +61,7 @@ export function CreditPicker({
 
   return (
     <MultiSelect
-      label={t`Creators and studios`}
+      label={t`Creators and publishers`}
       description={t`Titles credited to any of them.`}
       placeholder={value.length ? undefined : t`Search by name`}
       data={data}

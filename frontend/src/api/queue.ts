@@ -2,7 +2,7 @@ import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import { chapterLabel, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
-import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
+import type { QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
 const QUEUE_ORIGINS: QueueOrigin[] = [
@@ -33,6 +33,14 @@ export function queueHold(
   }
   if ((pause.diskHolds ?? []).some((h) => h.rootFolderId === item.rootFolderId)) return 'disk'
   return null
+}
+
+/**
+ * Rows being worked on right now. The summary's `active` also holds the ones still waiting their
+ * turn, which are counted as queued wherever both numbers show.
+ */
+export function queueDownloading(summary: QueueSummaryDto | undefined): number {
+  return Math.max(0, (summary?.active ?? 0) - (summary?.queued ?? 0))
 }
 
 /** Whether this series' own pause is on, as opposed to one on everything or on a source. */

@@ -1,21 +1,20 @@
 /* Activity. Same idea: column widths in CSS so the queue can collapse to the
-   three columns that matter. The series column takes what is left. */
-.activity-queue-table thead th:nth-child(2) {
+   three columns that matter. The series column takes what is left. The history below
+   shares the widths, so its columns stand under the queue's. */
+.activity-queue-table thead th:nth-child(2),
+.activity-history-table thead th:nth-child(2) {
   width: 240px;
 }
-.activity-queue-table thead th:nth-child(3) {
+.activity-queue-table thead th:nth-child(3),
+.activity-history-table thead th:nth-child(3) {
   width: 200px;
 }
-.activity-queue-table thead th:nth-child(4) {
+.activity-queue-table thead th:nth-child(4),
+.activity-history-table thead th:nth-child(4) {
   width: 270px;
 }
-.activity-queue-table thead th:nth-child(5) {
-  width: 140px;
-}
-.activity-history-table thead th:nth-child(3) {
-  width: 160px;
-}
-.activity-history-table thead th:nth-child(4) {
+.activity-queue-table thead th:nth-child(5),
+.activity-history-table thead th:nth-child(5) {
   width: 190px;
 }
 

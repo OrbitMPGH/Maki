@@ -73,8 +73,24 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     public static string ReclaimStatus(IReadOnlyDictionary<string, long> bytesByDrive, IReadOnlyDictionary<string, long> shortfallByDrive) =>
         shortfallByDrive.Any(d => d.Value > 0 && bytesByDrive.TryGetValue(d.Key, out var bytes) && bytes >= d.Value) ? "warning" : "healthy";
 
+    /// <summary>
+    /// The root folders the last check could not find on disk. A folder that is there but refuses a
+    /// write fails the same check without being offline, so its files can still be judged.
+    /// </summary>
+    public static async Task<HashSet<int>> OfflineRootsAsync(MakiDbContext db, CancellationToken ct) =>
+        (await db.HealthChecks.AsNoTracking().Where(c => c.Id.StartsWith(RootCheckPrefix) && c.Status != "healthy")
+            .Select(c => new { c.Id, c.ParamsJson }).ToListAsync(ct))
+        .Where(c => IsOffline(c.ParamsJson))
+        .Select(c => int.Parse(c.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture))
+        .ToHashSet();
+
+    private const string RootCheckPrefix = "root:";
+
+    private static bool IsOffline(string? paramsJson) => HealthParams(paramsJson).GetValueOrDefault("offline") is true;
+
     /// <summary>Runs the checks, or returns false at once when another run already holds the gate.</summary>
-    public async Task<bool> RefreshAsync(CancellationToken ct)
+    /// <param name="asked">Someone pressed the button, rather than the timer running it.</param>
+    public async Task<bool> RefreshAsync(CancellationToken ct, bool asked = false)
     {
         if (!await Gate.WaitAsync(0, ct)) return false;
         try
@@ -106,13 +122,15 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var shortfalls = new Dictionary<string, long>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             var drives = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            foreach (var (id, directory) in roots.Select(r => ($"root:{r.Id}", r.Path)).Append(("config", paths.ConfigDir)))
+            foreach (var (id, directory) in roots.Select(r => ($"{RootCheckPrefix}{r.Id}", r.Path)).Append(("config", paths.ConfigDir)))
             {
                 string? probe = null;
+                var online = false;
                 var probedAt = DateTime.UtcNow;
                 try
                 {
-                    if (!Directory.Exists(directory)) throw new IOException();
+                    online = Directory.Exists(directory);
+                    if (!online) throw new IOException();
                     if (writeProbe.WriteDue(directory, probedAt))
                     {
                         HealthPaths.Resolve(directory, ".maki-health-check");
@@ -127,7 +145,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 catch
                 {
                     writeProbe.RecordWrite(directory, false, probedAt);
-                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory }, "/settings");
+                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory, offline = !online }, "/settings");
                 }
                 finally { if (probe != null) { try { File.Delete(probe); } catch { } } }
                 try
@@ -141,7 +159,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     var gib = drive.AvailableFreeSpace / Math.Pow(1024, 3);
                     var percent = 100.0 * drive.AvailableFreeSpace / drive.TotalSize;
                     var status = gib < options.ErrorGiB || percent < options.ErrorPercent ? "error" : gib < options.WarningGiB || percent < options.WarningPercent ? "warning" : "healthy";
-                    if (id.StartsWith("root:", StringComparison.Ordinal) && status != "healthy")
+                    if (id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && status != "healthy")
                         shortfalls[drive.Name] = Shortfall(drive.AvailableFreeSpace, drive.TotalSize, options);
                     Add($"disk:{drive.Name}", "storage", status, "health.check.diskFree", new
                     {
@@ -373,10 +391,18 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
             await CheckSuwayomiAsync();
+            var lookAgain = false;
             foreach (var check in checks)
             {
                 var row = old.FirstOrDefault(r => r.Id == check.Id);
                 if (row == null) { row = new() { Id = check.Id }; db.HealthChecks.Add(row); old.Add(row); }
+                // A folder that is back: what its last scan called missing was only out of reach.
+                if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson)
+                    && (asked || options.AutomaticScanning))
+                {
+                    db.HealthScans.Add(new() { RootFolderId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture) });
+                    lookAgain = true;
+                }
                 row.Category = check.Category;
                 row.MessageKey = check.MessageKey;
                 row.ParamsJson = check.ParamsJson;
@@ -414,6 +440,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     await NotifyAsync(row, true, announced, ct);
                 }
             await db.SaveChangesAsync(ct);
+            if (lookAgain) HealthWorker.Wake();
 
             // Only while a Suwayomi source is in use: an add-on nobody switched on gets no rows at all,
             // and one switched off again takes its rows with it. One call answers both questions, since

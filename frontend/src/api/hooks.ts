@@ -1124,12 +1124,13 @@ export function useDiscoverSearch(
   })
 }
 
-/** One creator, artist or studio and the works credited to them. */
+/** One creator, artist or publisher and the works credited to them. */
 export interface CreatorRequest {
   name: string
   /** `author`, `artist`, `studio`, or omitted for any. */
   role?: string | null
   filters?: RecommendationFilters
+  /** Left out, the server picks: newest first for a publisher, most popular for a person. */
   sort?: BrowseSort
   offset?: number
   limit?: number
@@ -1138,8 +1139,14 @@ export interface CreatorRequest {
 export interface CreatorProfile {
   name: string
   roles: string[]
-  /** Everything credited to them, before filters and paging. */
+  /** Everything credited to them, before filters and paging. The three figures cover the same works. */
   workCount: number
+  inLibrary: number
+  activeSince: number | null
+  /** Out of 100. */
+  averageScore: number | null
+  /** The order `items` came in. */
+  sort: BrowseSort
   items: RecommendationItem[]
 }
 
@@ -5021,7 +5028,7 @@ export interface ScrobbleConnection {
   mangaList?: boolean
   /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
   importProgress?: boolean
-  /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
+  /** Whether this reader has saved details or a sign-in, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
   backOffUntil?: string | null

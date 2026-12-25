@@ -47,12 +47,17 @@ type PausePage = 'main' | 'scope' | 'resume'
 
 const PAUSE_PARENTS: Record<PausePage, PausePage> = { main: 'main', scope: 'main', resume: 'main' }
 
-/** A drill panel for pausing every scraper download, or one source's. */
+/**
+ * A drill panel for pausing every scraper download, or one source's. While everything is paused the
+ * button resumes instead.
+ */
 export function QueuePauseButton() {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const sources = useSources().data
   const pause = usePauseQueue()
+  const paused = useQueuePause().data?.all != null
+  const resume = useResumeQueue()
   const pages = useDrillPages<PausePage>('main', PAUSE_PARENTS)
 
   const [open, setOpen] = useState(false)
@@ -105,6 +110,11 @@ export function QueuePauseButton() {
       },
     )
 
+  const resumeAll = () =>
+    resume.mutate(undefined, {
+      onError: () => notifications.show({ message: t`Couldn't resume the downloads`, color: 'var(--danger)' }),
+    })
+
   return (
     <Popover
       opened={open}
@@ -115,15 +125,18 @@ export function QueuePauseButton() {
       trapFocus
       returnFocus
       closeOnEscape={false}
+      withRoles={!paused}
     >
       <Popover.Target>
+        {/* One button for both, so focus still has a place to return to when a pause closes the panel. */}
         <Button
-          variant="default"
-          leftSection={<IconPlayerPause size={16} />}
-          aria-expanded={open}
-          onClick={() => (open ? setOpen(false) : openPanel())}
+          variant={paused ? 'light' : 'default'}
+          leftSection={paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
+          loading={resume.isPending}
+          aria-expanded={paused ? undefined : open}
+          onClick={() => (open ? setOpen(false) : paused ? resumeAll() : openPanel())}
         >
-          <Trans>Pause downloads</Trans>
+          {paused ? <Trans>Resume downloads</Trans> : <Trans>Pause downloads</Trans>}
         </Button>
       </Popover.Target>
       <Popover.Dropdown
@@ -285,8 +298,9 @@ export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
                 leftSection={<IconPlayerPlay size={16} />}
                 loading={line.pending}
                 onClick={line.resume}
+                style={{ flexShrink: 0 }}
               >
-                <Trans>Resume</Trans>
+                {line.key === ALL_SOURCES ? <Trans>Resume downloads</Trans> : <Trans>Resume</Trans>}
               </Button>
             )}
           </Group>

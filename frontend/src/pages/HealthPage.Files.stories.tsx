@@ -4,7 +4,10 @@ import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import type { FileDetail } from '../api/health'
 import {
+  heldFilesPage,
   keptDuplicateDetail,
+  missingMovedDetail,
+  overview,
   spareDuplicateDetail,
 } from '../../.storybook/mocks/operations/health'
 import { AfterSignIn } from '../../.storybook/AfterSignIn'
@@ -45,8 +48,63 @@ export const FilesSearch: Story = {
 
 export const FilesEmpty: Story = {
   parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => HttpResponse.json(emptyList))] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('No open file problems')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Corrupt' }))
+    await expect(await canvas.findByText('No corrupt files')).toBeVisible()
+    await expect(await canvas.findByText('All 6,200 files were scanned 3 hours ago.')).toBeVisible()
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Search file paths' }), 'Starlit')
     await expect(await canvas.findByText('No files match')).toBeVisible()
+  },
+}
+
+/** Nothing was ever scanned, so an empty list says nothing about the library yet. */
+export const FilesNeverScanned: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.get(api('/health/files'), () => HttpResponse.json(emptyList)),
+      http.get(api('/health'), () => HttpResponse.json(overview({ files: 0, scans: [], lastFullScan: null }))),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Run a scan to inventory the library.')).toBeVisible()
+  },
+}
+
+/** A folder is offline: one note holds its files, its rows offer no fix, and the rest say how many files a press takes. */
+export const FilesOnHold: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.get(api('/health/files'), () => HttpResponse.json(heldFilesPage)),
+      http.get(api('/health/files/:id'), () => HttpResponse.json({ ...missingMovedDetail, moved: null, rootOffline: true })),
+      http.get(api('/health'), () =>
+        HttpResponse.json(
+          overview({
+            scanNotes: ['The last scan skipped /library/manga: it was offline.'],
+            roots: [
+              { id: 1, path: '/library/manga', offline: true, onHold: 147 },
+              { id: 2, path: '/library/manhwa', offline: false, onHold: 0 },
+            ],
+          }),
+        ),
+      ),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByText('147 files are on hold')).toBeVisible()
+    await expect(canvas.queryByText(/The last scan skipped/)).toBeNull()
+    await filterBy(canvas, (el) => userEvent.click(el), 'Missing')
+    await waitFor(() => expect(canvas.getAllByText('On hold')).toHaveLength(2))
+    await expect(await canvas.findByRole('button', { name: 'Download 2 of 187' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Clear 2 of 187' })).toBeVisible()
+    await expect(await canvas.findByText('2 at a time. The other 185 stay in the list.')).toBeVisible()
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Review archive' })
+    await expect(await within(dialog).findByText('File is on hold')).toBeVisible()
+    await expect(within(dialog).queryByRole('button', { name: 'Clear the record' })).toBeNull()
+    await expect(within(dialog).queryByRole('button', { name: 'Other actions' })).toBeNull()
   },
 }
 

@@ -53,9 +53,11 @@ const PAGE_SIZE = 60
 // Creator links come from Discover's detail card, so a page opened cold walks back there.
 const DISCOVER_FALLBACK = { to: '/discover', label: msg`Discover` }
 const MAX_WORKS = 600
+/** Fewer works than this fit on a screen or two, so there is nothing for filters to narrow. */
+const MIN_WORKS_TO_FILTER = 12
 
 /**
- * One author, artist or studio and everything they are credited on.
+ * One author, artist or publisher and everything they are credited on.
  *
  * A route rather than a modal. Junji Ito has around eighty works and Shueisha has twelve thousand,
  * which needs a grid, filters and paging; and it is reached from inside `DiscoverDetailModal`,
@@ -95,14 +97,14 @@ export default function CreatorPage() {
 
   const prefs = useViewPrefs('discover')
   // Scoped per creator, so coming back to Junji Ito restores his filters and not the ones left on
-  // the last studio looked at.
+  // the last publisher looked at.
   const scope = `creator:${decoded}:${role ?? ''}`
   const catalogue = useCatalogueFilters(undefined, scope)
   const [applied, setApplied] = usePageState<RecommendationFilters>(`${scope}:applied`, {})
-  const [sort, setSort] = usePageState<BrowseSort>(`${scope}:sort`, 'popular')
+  const [sort, setSort] = usePageState<BrowseSort | null>(`${scope}:sort`, null)
   const [pages, setPages] = usePageState(`${scope}:pages`, 1)
   useLiveApply(catalogue.build, setApplied)
-  const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
+  const filterSlots = useCatalogueFilterSlots(catalogue.controls)
 
   // New filters start the list over, but not on mount: restored filters arrive looking like a
   // change, and resetting there would drop pages loaded before opening one of the results.
@@ -133,7 +135,7 @@ export default function CreatorPage() {
       name: decoded,
       role,
       filters: appliedCount > 0 ? applied : undefined,
-      sort,
+      sort: sort ?? undefined,
       limit: Math.min(MAX_WORKS, PAGE_SIZE * pages),
     }),
     [decoded, role, applied, appliedCount, sort, pages],
@@ -141,7 +143,7 @@ export default function CreatorPage() {
 
   const { data, isFetching, isPlaceholderData, error, refetch } = useCreator(decoded.length > 0 ? request : null)
   // Followed under the catalogue's own spelling, and the role the page was opened for: following
-  // Shueisha from its studio page must not also follow a person who happens to share the name.
+  // Shueisha from its publisher page must not also follow a person who happens to share the name.
   const followRole = roleKey === 'author' || roleKey === 'artist' || roleKey === 'studio' ? roleKey : null
   const followCredit: CatalogueCredit | null = data ? { name: data.name, role: followRole } : null
   const follow = useFollowToggle(followCredit)
@@ -162,40 +164,16 @@ export default function CreatorPage() {
     }
   }
 
-  // The header's figures need every work, not the filtered page on screen. The page's own answer
-  // serves when it is unfiltered and already complete; otherwise one capped, unfiltered read.
-  const pageCoversAll = appliedCount === 0 && data != null && !isPlaceholderData && data.items.length < request.limit
-  const overviewRequest = useMemo(
-    () => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null),
-    [decoded, role],
-  )
-  const { data: overview, isError: overviewFailed } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
-  const works = pageCoversAll ? data.items : overview && overview.items.length < MAX_WORKS ? overview.items : null
-  // Until the page and, when filtered, the overview answer, the strip keeps its four labels.
-  const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
-  const figures = useMemo(() => {
-    // Before the first page, the usual four cells. Once it is here, only the cells the full list can
-    // fill: past the cap there is no list, and a page with years or scores means the list has them.
-    if (!data || figuresLoading) {
-      const labels = [t`Titles`]
-      if (!data || data.workCount < MAX_WORKS) labels.push(t`In library`)
-      if (!data || data.items.some((w) => w.year != null && w.year > 0)) labels.push(t`Active since`)
-      if (!data || data.items.some((w) => w.rating != null)) labels.push(t`Average score`)
-      if (data && data.workCount >= MAX_WORKS) labels.splice(1)
-      return labels.map((label): Figure => ({ label, value: '' }))
-    }
-    const list: Figure[] = [{ label: t`Titles`, value: data.workCount }]
-    if (!works) return list
-    list.push({ label: t`In library`, value: works.filter((w) => seriesIdFor(w) != null).length })
-    const years = works.map((w) => w.year).filter((y): y is number => y != null && y > 0)
-    if (years.length > 0) list.push({ label: t`Active since`, value: String(Math.min(...years)) })
-    const ratings = works.map((w) => w.rating).filter((r): r is number => r != null)
-    if (ratings.length > 0) {
-      const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length
-      list.push({ label: t`Average score`, value: formatFixedDecimal(mean / 10, 1) })
-    }
-    return list
-  }, [data, works, figuresLoading, seriesIdFor, t])
+  const figures = useMemo((): Figure[] => {
+    const since = data?.activeSince
+    const score = data?.averageScore
+    return [
+      { label: t`Titles`, value: data?.workCount ?? '' },
+      { label: t`In library`, value: data?.inLibrary ?? '' },
+      { label: t`Active since`, value: since != null ? String(since) : '-', zero: since == null },
+      { label: t`Average score`, value: score != null ? formatFixedDecimal(score / 10, 1) : '-', zero: score == null },
+    ]
+  }, [data, t])
 
   const items = data?.items ?? []
   const canLoadMore =
@@ -261,6 +239,12 @@ export default function CreatorPage() {
   // Named for Lingui: a member access would extract as an unlabelled {0}.
   const workCount = data?.workCount ?? 0
   const shownCount = items.length
+  // Applied filters keep their bar, or there would be no way to take them off.
+  // Until the count is here, a publisher is taken to have many works and a person few.
+  const isPublisher = roleKey === 'studio' || roleKey === 'publisher'
+  const showFilters =
+    (data ? data.workCount >= MIN_WORKS_TO_FILTER : isPublisher) || appliedCount > 0 || catalogue.isCustomized
+  const shownSort = sort ?? data?.sort ?? (isPublisher ? 'newest' : 'popular')
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -314,29 +298,31 @@ export default function CreatorPage() {
         }
       />
 
-      <FigureStrip className="creator-figures" figures={figures} loading={figuresLoading} />
+      <FigureStrip className="creator-figures" figures={figures} loading={!data} />
 
-      <CatalogueFilterBar
-        slots={filterSlots}
-        isCustomized={catalogue.isCustomized || appliedCount > 0}
-        onReset={() => {
-          catalogue.reset()
-          setApplied({})
-        }}
-        saved={
-          <PresetMenu
-            compact
-            current={catalogue.build}
-            onLoad={(f) => {
-              catalogue.hydrate(f)
-              setApplied(f)
-              setPages(1)
-            }}
-          />
-        }
-      />
+      {showFilters && (
+        <CatalogueFilterBar
+          slots={filterSlots}
+          isCustomized={catalogue.isCustomized || appliedCount > 0}
+          onReset={() => {
+            catalogue.reset()
+            setApplied({})
+          }}
+          saved={
+            <PresetMenu
+              compact
+              current={catalogue.build}
+              onLoad={(f) => {
+                catalogue.hydrate(f)
+                setApplied(f)
+                setPages(1)
+              }}
+            />
+          }
+        />
+      )}
       <Group gap="xs" mb="md" justify="flex-end">
-        <SortControl value={sort} options={sortOptions} onChange={setSort} />
+        <SortControl value={shownSort} options={sortOptions} onChange={setSort} />
         <ViewPrefsControls prefs={prefs} />
       </Group>
 

@@ -36,7 +36,7 @@ export const Empty: Story = {}
 
 export const SearchAndPick: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText('Creators and studios'), 'Aoi')
+    await userEvent.type(await canvas.findByLabelText('Creators and publishers'), 'Aoi')
     const option = await within(canvasElement.ownerDocument.body).findByRole('option', { name: /Aoi/ }, { timeout: 4000 })
     await userEvent.click(option)
     await waitFor(() => expect(args.onChange).toHaveBeenCalledWith([expect.objectContaining({ name: expect.stringContaining('Aoi') })]))
@@ -52,7 +52,7 @@ export const WithPickedCredits: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Studio Lark (Studio)')).toBeVisible()
+    await expect(await canvas.findByText('Studio Lark (Publisher)')).toBeVisible()
     await expect(await canvas.findByText('Mio Tachibana')).toBeVisible()
     await expect(await canvas.findByText('Aoi Mizuhara (Story)')).toBeVisible()
   },
@@ -64,7 +64,7 @@ export const SearchFails: Story = {
     msw: discoverPage(http.get(api('/recommendations/credits'), () => failWith(500, 'Credit index unavailable'))),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText('Creators and studios'), 'Aoi')
+    await userEvent.type(await canvas.findByLabelText('Creators and publishers'), 'Aoi')
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText('Credit index unavailable', {}, { timeout: 4000 })).toBeVisible()
     await expect(body.queryByText('No matches')).toBeNull()

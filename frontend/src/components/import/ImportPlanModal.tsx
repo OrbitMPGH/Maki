@@ -291,12 +291,12 @@ function FolderHead({ plan }: { plan: ImportPlan }) {
         </>
       )}
       {plan.kind === 'restore' ? (
-        <Badge size="sm" variant="light" color="var(--brand)">
+        <Badge size="sm" variant="light" color="var(--neutral)">
           {t({ message: `Restore ${title}`, context: 'series' })}
         </Badge>
       ) : (
         plan.existingSeriesId !== null && (
-          <Badge size="sm" variant="light" color="var(--brand)">
+          <Badge size="sm" variant="light" color="var(--neutral)">
             <Trans>In library</Trans>
           </Badge>
         )
