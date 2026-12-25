@@ -1,5 +1,6 @@
 import type { Decorator, Preview } from '@storybook/react-vite'
 import { mswLoader } from 'msw-storybook-addon/csf3'
+import { delay, http } from 'msw'
 import { configure } from 'storybook/test'
 import { notifications } from '../src/lib/toast'
 import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
@@ -123,6 +124,14 @@ const withProviders: Decorator = (Story, { globals, parameters }) => {
   )
 }
 
+// Mocked answers arrive within a millisecond. A toast shown from a `userEvent` click is drawn 4 ms later (the browser
+// holds back timers set from a chain of timers), so an answer that updates that toast has to come after it. With no
+// answer of their own, these leave the request to the next handler.
+const waitFirst = async () => {
+  await delay(10)
+}
+const slowWrites = [http.post('/api/*', waitFirst), http.put('/api/*', waitFirst), http.patch('/api/*', waitFirst), http.delete('/api/*', waitFirst)]
+
 const preview: Preview = {
   decorators: [withProviders],
   loaders: [
@@ -187,6 +196,7 @@ const preview: Preview = {
     // Admin comes from the default `/auth/me` handler, so a `signedInAs` in `parameters.msw` still wins.
     if (parameters.auth === 'reader') msw.use(signedInAs(readerMe))
     else if (parameters.auth === 'signedOut') msw.use(signedInAs(null))
+    msw.use(...slowWrites)
   },
   async afterEach({ parameters }) {
     if (parameters.allowUnmocked || unmockedRequests.length === 0) return
