@@ -86,6 +86,7 @@ export const REWRITES = [
   },
   { match: /^\/api\/v1\/settings\/setup$/, apply: (body) => ({ ...body, completed: true }) },
   { match: /^\/api\/v1\/settings\/announcements$/, apply: (body) => ({ ...body, language: false, appearance: false, sourceDiscovery: false }) },
+  ...FAKE.DOWNLOAD_SETTINGS,
   ...FAKE.SOURCE_SEARCH,
   ...FAKE.TRACKERS,
 ]
@@ -255,6 +256,29 @@ const RENUMBER = {
     { key: '2' },
     { wait: 800 },
   ],
+}
+
+// Frieren's Sources panel with Madokami's volumes folded out.
+const MADOKAMI_SOURCES = {
+  path: frieren,
+  rewrites: FAKE.MADOKAMI_VOLUMES,
+  steps: [{ wait: 1000 }, { click: { css: '.source-volumes-toggle' } }, { waitFor: '.source-releases' }, { wait: 600 }],
+  note: 'Faked: Madokami linked with 14 volumes, Atsumaru found later',
+}
+const PANEL_TO_TOP = (title) => ({
+  eval: `(() => { const h = [...document.querySelectorAll('h2, h3')].find((e) => e.textContent.trim().startsWith(${JSON.stringify(title)})); if (h) window.scrollTo(0, h.getBoundingClientRect().top + scrollY - 110) })()`,
+})
+const TRACKER_CARD = {
+  path: '/settings?s=scrobbling',
+  rewrites: FAKE.TRACKER_SWITCHES,
+  steps: [{ wait: 1500 }, { click: { css: '#setting-scrobbling button[aria-expanded]', text: 'AniList' } }, { wait: 1000 }],
+  note: 'Faked: AniList connected, both new switches on',
+}
+const MISSING_CHAPTER = {
+  path: reader,
+  rewrites: FAKE.MISSING_CHAPTER,
+  steps: [{ waitFor: '.reader-bar-bottom' }, { wait: 1200 }, { key: 'End' }, { wait: 1200 }, { key: 'ArrowLeft' }, { wait: 1500 }],
+  note: 'Faked: Ch. 64 is not on disk',
 }
 
 export const SHOTS = [
@@ -506,7 +530,7 @@ export const SHOTS = [
     pad: 0,
   },
   { name: 'settings/quality-profile', path: '/settings?s=profiles', steps: [{ wait: 1500 }, { click: { css: '#setting-profiles button, #setting-profiles [role=button]', text: 'Best copy' } }, { wait: 800 }], capture: { css: '#setting-profiles' } },
-  { name: 'pages/settings-new', path: '/settings?tab=new', rewrites: [{ match: /^\/api\/v1\/system\/status$/, apply: (b) => ({ ...b, upgradedFrom: '0.36.0' }) }], capture: 'full', note: 'Faked: upgraded from 0.36.0' },
+  { name: 'pages/settings-new', path: '/settings?tab=new', rewrites: [...FAKE.UPSCALING_DONE, { match: /^\/api\/v1\/system\/status$/, apply: (b) => ({ ...b, upgradedFrom: '0.41.0' }) }], capture: 'full', note: 'Faked: upgraded from 0.41.0' },
   { name: 'pages/page-conversion-setup', path: '/settings/page-conversion', steps: [{ click: { label: 'Convert pages' } }, { wait: 2500 }], capture: 'full', note: 'Conversion switched on, not saved' },
 
   { name: 'series/link-source', path: frieren, steps: [{ click: 'Link source' }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
@@ -842,6 +866,26 @@ export const SHOTS = [
   // Whole screens for the v0.40.0 release notes
   { name: 'release/where-next', ...WHERE_NEXT, steps: [...WHERE_NEXT.steps, ...OPEN_TRAIL], note: 'Two hops from SSS-Class Revival Hunter, trail open' },
   { name: 'release/renumber', ...RENUMBER },
+
+  // v0.42.0 surfaces
+  { name: 'series/found-later', path: frieren, rewrites: FAKE.FOUND_LATER, capture: { panel: 'Sources' }, note: 'Faked: TopManhua linked by the background search' },
+  { name: 'series/madokami-volumes', ...MADOKAMI_SOURCES, capture: { panel: 'Sources' } },
+  { name: 'settings/source-discovery-notice', path: '/home', rewrites: FAKE.DISCOVERY_NOTICE, steps: [{ waitFor: '.sdn-scene' }, { wait: 6000 }], capture: { css: '.mantine-Modal-content' }, pad: 0, note: 'Faked: an admin who just upgraded' },
+  { name: 'settings/madokami', ...settings('madokami'), rewrites: FAKE.MADOKAMI_ACCOUNT, note: 'Faked account' },
+  { name: 'settings/tracker-switches', ...TRACKER_CARD, capture: { css: '#setting-scrobbling' } },
+  {
+    name: 'settings/stray-chapters',
+    path: '/settings?s=downloads',
+    steps: [{ wait: 1500 }, { click: { css: '#setting-downloads button', text: 'Stray chapter limit' } }, { wait: 800 }],
+    capture: { css: '#setting-downloads' },
+  },
+  { name: 'reader/missing-chapter', ...MISSING_CHAPTER },
+  { name: 'home/nothing-to-continue', path: '/home', rewrites: FAKE.CAUGHT_UP, capture: { css: '.continue-section' }, note: 'Faked: every started series is caught up' },
+
+  // Whole screens for the v0.42.0 release notes
+  { name: 'release/sources', ...MADOKAMI_SOURCES, steps: [...MADOKAMI_SOURCES.steps, PANEL_TO_TOP('Sources'), { wait: 600 }] },
+  { name: 'release/tracker-switches', ...TRACKER_CARD, steps: [...TRACKER_CARD.steps, PANEL_TO_TOP('Trackers'), { wait: 600 }] },
+  { name: 'release/home', path: '/home', rewrites: FAKE.CAUGHT_UP, note: 'Faked: every started series is caught up' },
 
   // Screen-height versions of tall pages, for the feature overviews
   { name: 'discover/taste-top', path: '/discover/taste' },

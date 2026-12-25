@@ -197,6 +197,8 @@ function stageStates(db, states) {
  */
 function quietTrackers(db, now) {
   setConfig(db, 'scrobble.lastsyncat', new Date(now).toISOString())
+  // A run would otherwise search real sites for the showcase's series. The setting still shows as on.
+  setConfig(db, 'sources.discovery', 'false')
   // The showcase reads a shared catalogue it never refreshes itself, which Health would flag as stale.
   setConfig(db, 'mangabaka.dumprefreshedat', new Date(now - DAY).toISOString())
   const fixed = db
