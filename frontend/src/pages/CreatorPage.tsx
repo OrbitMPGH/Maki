@@ -244,7 +244,8 @@ export default function CreatorPage() {
   const isPublisher = roleKey === 'studio' || roleKey === 'publisher'
   const showFilters =
     (data ? data.workCount >= MIN_WORKS_TO_FILTER : isPublisher) || appliedCount > 0 || catalogue.isCustomized
-  const shownSort = sort ?? data?.sort ?? (isPublisher ? 'newest' : 'popular')
+  // What the list is in, which is not always what was asked for: without the index it stays by popularity.
+  const shownSort = (isPlaceholderData ? undefined : data?.sort) ?? sort ?? data?.sort ?? (isPublisher ? 'newest' : 'popular')
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">

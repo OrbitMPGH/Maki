@@ -291,7 +291,7 @@ public class HealthScanService(MakiDbContext db)
                 {
                     current = await db.HealthScans.FindAsync([scanId], ct);
                     if (current == null || current.Status == "cancelled") return;
-                    if (errored) current.Error = HealthScanProblems.WithFile(current.Error);
+                    if (errored) current.Error = HealthScanProblems.WithFile(current.Error, file.RootFolderId);
 
                     current.Completed += unwritten;
                     await FlushAsync(unchanged, unchangedSince, ct);

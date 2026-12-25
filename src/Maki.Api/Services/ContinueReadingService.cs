@@ -241,7 +241,7 @@ public class ContinueReadingService(MakiDbContext db)
         return (ordered[next], [.. unread], Previous());
 
         // The last read chapter before it, skipping what was never read. Any copy of it will do, so another
-        // language's read counts for the one on disk.
+        // language's read counts for the one on disk. Ticked off from an anime is not read.
         Row? Previous()
         {
             var last = next - 1;
@@ -255,16 +255,24 @@ public class ContinueReadingService(MakiDbContext db)
                 return null;
             }
 
+            Row? copy = null;
+            var readHere = false;
             var slot = SlotOf(ordered[last].Number, ordered[last].Volume);
             for (var i = last; i >= 0 && (i == last || (slot is not null && SlotOf(ordered[i].Number, ordered[i].Volume) == slot)); i--)
             {
-                if (ordered[i].HasFile && !watched.Contains(ordered[i].Id))
+                if (watched.Contains(ordered[i].Id))
                 {
-                    return ordered[i];
+                    continue;
+                }
+
+                readHere |= completed.Contains(ordered[i].Id);
+                if (ordered[i].HasFile)
+                {
+                    copy ??= ordered[i];
                 }
             }
 
-            return null;
+            return readHere ? copy : null;
         }
     }
 

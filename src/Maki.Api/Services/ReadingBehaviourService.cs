@@ -259,7 +259,8 @@ public class ReadingBehaviourService(
         }
     }
 
-    private sealed record ProgressRow(int SeriesId, int ReadSeconds, int PageCount, DateTime FinishedAt, bool BulkMarked);
+    private sealed record ProgressRow(
+        int SeriesId, int ReadSeconds, int PageCount, DateTime FinishedAt, bool BulkMarked, bool External);
 
     private sealed record SeriesInfo(string Title, string? CoverUrl, string? Type, int? TotalChapters);
 
@@ -272,7 +273,9 @@ public class ReadingBehaviourService(
         Dictionary<int, int> downloaded;
         Dictionary<int, (string Title, string? CoverUrl)> titles;
         Dictionary<int, SeriesInfo> info;
-        Dictionary<int, DateTime> touched;
+        Dictionary<int, DateTime> lastRead;
+        Dictionary<int, DateTime> nextArrived;
+        int firstChapterOpen;
         HashSet<int> dropped;
         using (var dbScope = scopeFactory.CreateScope())
         {
@@ -297,7 +300,7 @@ public class ReadingBehaviourService(
             // anime season is not reading, and it carries no time and no page count to measure.
             var rows = await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.UserId == userId && p.Completed && !p.Watched)
-                .Select(p => new ProgressRow(p.SeriesId, p.ReadSeconds, p.PageCount, p.CompletedAt ?? p.UpdatedAt, p.BulkMarked))
+                .Select(p => new ProgressRow(p.SeriesId, p.ReadSeconds, p.PageCount, p.CompletedAt ?? p.UpdatedAt, p.BulkMarked, p.External))
                 .ToListAsync(ct);
             progress = [.. rows.Where(r => visibleIds.Contains(r.SeriesId))];
 
@@ -309,12 +312,46 @@ public class ReadingBehaviourService(
 
             // A chapter half read yesterday, or read a second time, is reading too. Bulk ticks and
             // imports carry the day they were made, so they only stand in where nothing else does.
-            touched = await db.ChapterProgress.IgnoreQueryFilters()
+            var touched = await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.UserId == userId && p.UnreadAt == null && !p.Watched && !p.BulkMarked && p.PageCount > 0)
                 .GroupBy(p => p.SeriesId)
                 .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
                 .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+
             dropped = [.. await DroppedAsync(db, userId, ct)];
+
+            // Opened, with no chapter finished yet: being read all the same.
+            var finishedAny = progress.Select(p => p.SeriesId).ToHashSet();
+            firstChapterOpen = touched.Count(x => visibleIds.Contains(x.Key) && downloaded.ContainsKey(x.Key)
+                && !finishedAny.Contains(x.Key)
+                && !dropped.Contains(x.Key) && started - x.Value < TimeSpan.FromDays(StalledAfterDays));
+
+            // Except the sync with Kavita or a tracker: after its first day, when it brings in years of
+            // reading at once, a chapter it adds was read since the pass before.
+            var syncedFrom = progress.Where(p => p.External).Min(p => (DateTime?)p.FinishedAt)?.AddDays(1);
+            lastRead = progress.GroupBy(p => p.SeriesId).ToDictionary(g => g.Key, g =>
+            {
+                if (!touched.TryGetValue(g.Key, out var at)) return g.Max(p => p.FinishedAt);
+                var synced = g.Where(p => p.External && p.FinishedAt >= syncedFrom).Max(p => (DateTime?)p.FinishedAt);
+                return synced > at ? synced.Value : at;
+            });
+
+            // Waiting for a chapter is not being away: with nothing left to read, the days count from
+            // the first unread chapter that came in. A replaced file says nothing about when that was.
+            var idle = lastRead.Where(l => started - l.Value >= TimeSpan.FromDays(StalledAfterDays))
+                .Select(l => l.Key).ToList();
+            var unread = db.Chapters.IgnoreQueryFilters()
+                .Where(c => idle.Contains(c.SeriesId) && c.ChapterFileId != null
+                    && !db.ChapterProgress.IgnoreQueryFilters().Any(p =>
+                        p.UserId == userId && p.ChapterId == c.Id && p.Completed));
+            var backlog = (await unread
+                .Where(c => !db.ChapterFiles.Where(ChapterFile.IsNewContent).Any(f => f.Id == c.ChapterFileId))
+                .Select(c => c.SeriesId).Distinct().ToListAsync(ct)).ToHashSet();
+            nextArrived = (await unread
+                .Join(db.ChapterFiles, c => c.ChapterFileId, f => f.Id, (c, f) => new { c.SeriesId, f.DateAdded })
+                .GroupBy(x => x.SeriesId)
+                .Select(g => new { SeriesId = g.Key, At = g.Min(x => x.DateAdded) })
+                .ToListAsync(ct)).Where(x => !backlog.Contains(x.SeriesId)).ToDictionary(x => x.SeriesId, x => x.At);
         }
 
         if (progress.Count == 0)
@@ -345,11 +382,10 @@ public class ReadingBehaviourService(
 
         // The one place that decides a series has stopped; the list, the median, the chart, the
         // finish rate and the length comparison all read it.
-        var lastRead = bySeries.ToDictionary(
-            g => g.Key,
-            g => touched.TryGetValue(g.Key, out var at) ? at : g.Max(p => p.FinishedAt));
+        bool Resting(DateTime since) => started - since >= TimeSpan.FromDays(StalledAfterDays);
         bool Stopped(int seriesId) =>
-            dropped.Contains(seriesId) || started - lastRead[seriesId] >= TimeSpan.FromDays(StalledAfterDays);
+            dropped.Contains(seriesId) ||
+            (Resting(lastRead[seriesId]) && !(nextArrived.TryGetValue(seriesId, out var came) && !Resting(came)));
 
         var stopped = unfinished.Where(u => Stopped(u.SeriesId)).ToList();
         var histogram = new int[HistogramBuckets];
@@ -412,7 +448,7 @@ public class ReadingBehaviourService(
             Abandoned: quiet,
             GeneratedAt: DateTime.UtcNow,
             StopPointHistogram: histogram,
-            SeriesReading: unfinished.Count - stopped.Count,
+            SeriesReading: unfinished.Count - stopped.Count + firstChapterOpen,
             SeriesQuiet: quiet.Count,
             Length: Length(completion, downloaded, info, Stopped),
             Binge: Binge(progress, timeZone, info),

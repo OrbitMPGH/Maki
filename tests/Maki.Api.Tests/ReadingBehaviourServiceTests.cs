@@ -203,6 +203,82 @@ public class ReadingBehaviourServiceTests : IDisposable
         Assert.Equal(Now, Assert.Single((await BehaviourAsync()).Abandoned).LastReadAt);
     }
 
+    /// <summary>One more chapter of a seeded series, read elsewhere and brought in by a sync.</summary>
+    private void Sync(int seriesId, int chapter, DateTime at)
+    {
+        using var db = _db.NewContext();
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = seriesId, ChapterId = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == chapter).Id,
+            Completed = true, BulkMarked = true, External = true, StartedAt = at, UpdatedAt = at, CompletedAt = at
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Reading_synced_from_elsewhere_keeps_a_series_current_after_the_first_day_of_syncing()
+    {
+        var kept = SeedSeries("Went on in Kavita");
+        var old = SeedSeries("Came in with the first sync");
+        Seed(kept, downloaded: 20, read: 3);
+        Seed(old, downloaded: 20, read: 3);
+        var firstSync = DateTime.UtcNow.AddDays(-10);
+        Sync(kept, 4, firstSync);
+        Sync(old, 4, firstSync);
+        Sync(kept, 5, DateTime.UtcNow.AddDays(-1));
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Equal(old, Assert.Single(behaviour.Abandoned).SeriesId);
+        Assert.Equal(1, behaviour.SeriesReading);
+    }
+
+    [Theory]
+    [InlineData(5, false, false)]
+    [InlineData(35, false, true)]
+    [InlineData(5, true, true)]
+    public async Task Waiting_for_a_chapter_is_not_having_stopped(int arrivedDaysAgo, bool replaced, bool quiet)
+    {
+        var seriesId = SeedSeries("Bimonthly");
+        Seed(seriesId, downloaded: 20, read: 19);
+        using (var db = _db.NewContext())
+        {
+            var last = db.Chapters.Where(c => c.SeriesId == seriesId).OrderBy(c => c.Number).Last().ChapterFileId;
+            var file = db.ChapterFiles.Single(f => f.Id == last);
+            file.DateAdded = DateTime.UtcNow.AddDays(-arrivedDaysAgo);
+            // A better copy of a chapter that was there all along.
+            file.ReplacedAtUtc = replaced ? file.DateAdded : null;
+            db.SaveChanges();
+        }
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Equal(quiet ? 1 : 0, behaviour.SeriesQuiet);
+        Assert.Equal(quiet ? 0 : 1, behaviour.SeriesReading);
+    }
+
+    [Fact]
+    public async Task A_first_chapter_left_half_read_counts_as_reading()
+    {
+        Seed(SeedSeries("Finished"), downloaded: 5, read: 5);
+        var seriesId = SeedSeries("Just opened");
+        Seed(seriesId, downloaded: 20, read: 0);
+        using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = db.Chapters.First(c => c.SeriesId == seriesId).Id,
+                PageIndex = 3, PageCount = 20, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+            db.SaveChanges();
+        }
+
+        Assert.Equal(1, (await BehaviourAsync()).SeriesReading);
+
+        SetStatus(seriesId, ReadingStatus.Dropped);
+        Assert.Equal(0, (await BehaviourAsync()).SeriesReading);
+    }
+
     [Fact]
     public async Task Marking_a_series_dropped_takes_it_off_the_quiet_list_but_not_out_of_the_stops()
     {

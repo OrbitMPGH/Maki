@@ -397,11 +397,18 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 var row = old.FirstOrDefault(r => r.Id == check.Id);
                 if (row == null) { row = new() { Id = check.Id }; db.HealthChecks.Add(row); old.Add(row); }
                 // A folder that is back: what its last scan called missing was only out of reach.
-                if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson)
-                    && (asked || options.AutomaticScanning))
+                if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson))
                 {
-                    db.HealthScans.Add(new() { RootFolderId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture) });
-                    lookAgain = true;
+                    var rootId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture);
+                    // With automatic scanning off only the files on hold are looked at, or the page would
+                    // offer to clear the records of files that are back.
+                    var held = asked || options.AutomaticScanning ? [] : await db.HealthFiles
+                        .Where(f => !f.Removed && f.RootFolderId == rootId
+                            && db.HealthFindings.Any(i => i.FileId == f.Id && i.Version == f.Version && i.Kind == "missing" && i.State == "open"))
+                        .Select(f => f.Id).ToArrayAsync(ct);
+                    if (asked || options.AutomaticScanning) db.HealthScans.Add(new() { RootFolderId = rootId });
+                    else if (held.Length > 0) db.HealthScans.Add(new() { FileIdsJson = JsonSerializer.Serialize(held) });
+                    lookAgain |= asked || options.AutomaticScanning || held.Length > 0;
                 }
                 row.Category = check.Category;
                 row.MessageKey = check.MessageKey;

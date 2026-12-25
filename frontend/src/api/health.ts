@@ -195,14 +195,15 @@ export interface HealthOverview {
 
 /**
  * What an empty Files list means. `clean` is good news: the open findings of the whole library were
- * asked for, and there are none. `filtered` is any search, root or case on top of that.
+ * asked for, and there are none. `filtered` is any search, root or case on top of that. A scan that
+ * reached no file, because its folder was offline, says as little as no scan.
  */
 export function emptyFilesVerdict(
   overview: Pick<HealthOverview, 'files' | 'lastFullScan'> | undefined,
   state: string | null,
   filtered: boolean,
 ): 'neverScanned' | 'clean' | 'noMatch' {
-  if (overview && overview.files === 0 && overview.lastFullScan === null) return 'neverScanned'
+  if (overview && overview.files === 0 && overview.lastFullScan?.status !== 'completed') return 'neverScanned'
   return overview && state === 'open' && !filtered ? 'clean' : 'noMatch'
 }
 

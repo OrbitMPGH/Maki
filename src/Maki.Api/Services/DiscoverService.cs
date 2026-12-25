@@ -755,7 +755,7 @@ public class DiscoverService(
         var offset = Math.Max(0, request.Offset);
 
         var roles = catalogue.Credits.RoleLabelsAt(nameId);
-        var sort = request.Sort ?? (vector is null ? BrowseSort.Popular : DefaultCreatorSort(role, roles));
+        var sort = vector is null ? BrowseSort.Popular : request.Sort ?? DefaultCreatorSort(role, roles);
 
         // Ordering and the structured filters both need the index; without it the works still list,
         // in the popularity order CreditIndex stores them in. The content-rating ceiling is the one

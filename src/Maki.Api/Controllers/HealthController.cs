@@ -180,7 +180,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         scan.Verify,
         scan.Completed,
         scan.Total,
-        Error = HealthScanProblems.Parse(scan.Error) is { } problems ? string.Join(' ', Worded(problems.Roots, problems.Files)) : scan.Error,
+        Error = HealthScanProblems.Parse(scan.Error) is { } problems ? string.Join(' ', Worded(problems.Roots, problems.Unread?.Values.Sum() ?? 0)) : scan.Error,
         scan.CreatedAt,
         scan.FinishedAt,
     };
@@ -201,14 +201,18 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).Take(10).ToListAsync(ct);
         var lastFull = await db.HealthScans.AsNoTracking()
             .Where(s => s.RootFolderId == null && s.SeriesId == null && s.FileIdsJson == "[]" && s.FinishedAt != null)
-            .OrderByDescending(s => s.Id).Select(s => new { s.FinishedAt, s.Status }).FirstOrDefaultAsync(ct);
+            .OrderByDescending(s => s.Id).Select(s => new { s.Id, s.FinishedAt, s.Status }).FirstOrDefaultAsync(ct);
         var roots = await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(ct);
         var offline = await HealthMonitor.OfflineRootsAsync(db, ct);
         var onHold = offline.Count == 0 ? [] : await db.HealthFiles
             .Where(f => !f.Removed && offline.Contains(f.RootFolderId)
                 && db.HealthFindings.Any(i => i.FileId == f.Id && i.Version == f.Version && i.Kind == "missing" && i.State == "open"))
             .GroupBy(f => f.RootFolderId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        var unseen = HealthScanProblems.Outstanding(scans);
+        // Not the ten above: a busy day queues a scan per series, and those would push the note out.
+        var since = lastFull?.Id ?? 0;
+        var unseen = HealthScanProblems.Outstanding(await db.HealthScans.AsNoTracking()
+            .Where(s => s.Id >= since && s.FinishedAt != null && (s.Error != null || s.SeriesId == null && s.FileIdsJson == "[]"))
+            .OrderByDescending(s => s.Id).Take(500).ToListAsync(ct));
         return Ok(new
         {
             checks = (await db.HealthChecks.AsNoTracking().OrderBy(c => c.Category).ThenBy(c => c.Id).ToListAsync(ct))
@@ -218,7 +222,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             // Without it the count reads the whole table, stored analyses included.
             files = await db.HealthFiles.CountAsync(f => !f.Removed && string.Compare(f.RelativePath, "") >= 0, ct),
             scans = scans.Select(Rendered),
-            scanNotes = Worded(unseen.Roots.Where(s => roots.Any(r => r.Id == s.Id)), unseen.Files),
+            scanNotes = Worded(unseen.Roots.Where(s => roots.Any(r => r.Id == s.Id)), unseen.Unread.Where(u => roots.Any(r => r.Id == u.Key)).Sum(u => u.Value)),
             // Only a scan from before problems were stored as codes has this, in the English it was written with.
             scanNoteStored = unseen.Stored,
             lastFullScan = lastFull,

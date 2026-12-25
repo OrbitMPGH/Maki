@@ -307,6 +307,9 @@ export function ScrobbleSection() {
 const backingOff = (connection: ScrobbleConnection) =>
   connection.backOffUntil != null && new Date(connection.backOffUntil).getTime() > Date.now()
 
+/** Null for a tracker connected on its own site: there are no details here to add or correct. */
+const ownDetails = (connection: ScrobbleConnection) => (connection.oAuth ? null : connection.savedDetails)
+
 function useTrackerText() {
   const { t } = useLingui()
 
@@ -316,13 +319,14 @@ function useTrackerText() {
    */
   const trackerStatus = (connection: ScrobbleConnection | undefined, needsApp: boolean): RowStatus | null => {
     if (!connection) return null
+    const saved = ownDetails(connection)
     if (backingOff(connection)) return { tone: 'warn', label: t`Paused` }
     if (connection.connected) return { tone: 'ok', label: t`Connected` }
     if (!connection.configured) {
       return needsApp ? { tone: 'warn', label: t`Needs a client ID` } : { tone: 'neutral', label: t`Not set up` }
     }
-    if (connection.savedDetails === false) return { tone: 'neutral', label: t`Not set up` }
-    if (connection.savedDetails === true) return { tone: 'danger', label: t`Can't sign in` }
+    if (saved === false) return { tone: 'neutral', label: t`Not set up` }
+    if (saved === true) return { tone: 'danger', label: t`Can't sign in` }
     return { tone: 'neutral', label: t`Not connected` }
   }
 
@@ -352,8 +356,9 @@ function useTrackerText() {
       if (!isAdmin) return t`An admin has to set this tracker up first.`
       return needsApp ? t`Nothing syncs until the API client is set up.` : t`Add the sign-in details below.`
     }
-    if (connection.savedDetails === false) return t`No sign-in details saved.`
-    if (connection.savedDetails === true) return t`The saved details were refused. Check them and save again.`
+    const saved = ownDetails(connection)
+    if (saved === false) return t`No sign-in details saved.`
+    if (saved === true) return t`The saved details were refused. Check them and save again.`
     return t`Connect your account on the Scrobble page.`
   }
 

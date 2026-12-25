@@ -14,8 +14,11 @@ describe('emptyFilesVerdict', () => {
     expect(emptyFilesVerdict(scanned, null, false)).toBe('noMatch')
   })
 
-  it('asks for a scan only when there never was one', () => {
+  it('asks for a scan only when none has seen the library', () => {
     expect(emptyFilesVerdict({ files: 0, lastFullScan: null }, 'open', false)).toBe('neverScanned')
+    // Its only folder was offline, so it saw nothing.
+    expect(emptyFilesVerdict({ files: 0, lastFullScan: { ...scanned.lastFullScan, status: 'partial' } }, 'open', false)).toBe('neverScanned')
+    expect(emptyFilesVerdict({ files: 0, lastFullScan: scanned.lastFullScan }, 'open', false)).toBe('clean')
     // Old scan rows are cleaned up, but their files are still counted.
     expect(emptyFilesVerdict({ files: 9, lastFullScan: null }, 'open', false)).toBe('clean')
   })

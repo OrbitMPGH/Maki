@@ -142,19 +142,51 @@ public sealed class HealthOfflineRootTests : IDisposable
         var one = HealthScanProblems.WithRoot(null, new RootFolder { Id = 1, Path = temp }, new UnauthorizedAccessException());
         var both = HealthScanProblems.WithRoot(one, new RootFolder { Id = 2, Path = temp }, new InvalidOperationException());
 
-        var (roots, files, stored) = HealthScanProblems.Outstanding(
+        var (roots, unread, stored) = HealthScanProblems.Outstanding(
         [
             new HealthScan { Status = "running" },
             Done(null, series: 7),
-            Done(HealthScanProblems.WithFile(HealthScanProblems.WithFile(null)), root: 2),
-            Done(both),
+            Done(HealthScanProblems.WithFile(HealthScanProblems.WithFile(null, 2), 2), root: 2),
+            // Root 2 was scanned after this, so what it could not read then no longer counts.
+            Done(HealthScanProblems.WithFile(HealthScanProblems.WithFile(HealthScanProblems.WithFile(both, 1), 2), 2)),
             Done("Root 3: older than the last full scan"),
         ]);
 
         // Root 2 has had a scan of its own since; a series scan says nothing about the rest of its root.
         Assert.Equal([new SkippedRoot(1, temp, HealthScanProblems.Denied)], roots);
-        Assert.Equal(2, files);
+        Assert.Equal(new Dictionary<int, int> { [2] = 2, [1] = 1 }, unread);
         Assert.Null(stored);
+    }
+
+    [Fact]
+    public async Task The_note_outlasts_a_busy_day_of_series_scans()
+    {
+        using (var db = world.Db.NewContext())
+        {
+            var root = await Root(db, Gone);
+            db.HealthScans.Add(new() { Status = "partial", FinishedAt = DateTime.UtcNow, Error = HealthScanProblems.WithRoot(null, root, new DirectoryNotFoundException()) });
+            for (var i = 0; i < 12; i++) db.HealthScans.Add(new() { Status = "completed", FinishedAt = DateTime.UtcNow, SeriesId = i + 1 });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Contains($"health.scan.rootOffline(path={Gone})", Notes(await Overview()));
+    }
+
+    [Fact]
+    public async Task With_automatic_scanning_off_only_the_files_on_hold_are_looked_at_again()
+    {
+        await world.Settings.SetAsync(SettingKeys.HealthOptions,
+            JsonSerializer.Serialize(new HealthOptions { AutomaticScanning = false }, HealthScanService.Json));
+        int[] held;
+        using (var db = world.Db.NewContext()) held = (await Missing(db, await Root(db, Gone, OfflineCheck), "Held", 2)).Select(f => f.Id).ToArray();
+
+        Directory.CreateDirectory(Gone);
+        await RefreshAsync();
+
+        using var after = world.Db.NewContext();
+        var scan = Assert.Single(after.HealthScans);
+        Assert.Null(scan.RootFolderId);
+        Assert.Equal(held, JsonSerializer.Deserialize<int[]>(scan.FileIdsJson));
     }
 
     [Fact]

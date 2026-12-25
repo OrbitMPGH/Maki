@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, daysAgo } from '../../../.storybook/mocks/api'
 import type { ChapterDto } from '../../api/types'
-import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '../../pwa/db'
+import { deleteUserRecords, getOfflineChapter, mergeProgress, putOfflineChapter } from '../../pwa/db'
 import { notifications } from '../../lib/toast'
 import type { OfflineChapter } from '../../pwa/contract'
 import { loadOfflineChapters, saveChaptersOffline } from '../../pwa/offlineChapters'
@@ -104,6 +104,21 @@ export const NothingSaved: Story = {
     await expect(await canvas.findByText('Storage on this device')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Clear' })).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Remove everything from this device' })).toBeNull()
+  },
+}
+
+/** Read offline without saving anything: the positions still to send go only with everything else. */
+export const NothingSavedButUnsentProgress: Story = {
+  beforeEach: async () => {
+    const reset = await seed([])()
+    await mergeProgress({
+      userId: ME, chapterId: 1301, seriesId: 1, pageIndex: 4, completed: false, seconds: 30, clientTime: daysAgo(0),
+    })
+    return reset
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'Remove everything from this device' })).toBeVisible()
+    await expect(canvas.queryByText(/Signing out keeps saved chapters/)).toBeNull()
   },
 }
 

@@ -11,7 +11,8 @@ public record SkippedRoot(int Id, string Path, string Reason);
 /// What a scan could not look at. Kept as JSON in <see cref="HealthScan.Error"/>; a row written before
 /// this holds an English sentence there, which <see cref="Parse"/> answers null for.
 /// </summary>
-public record HealthScanProblems(List<SkippedRoot> Roots, int Files)
+/// <param name="Unread">Files that could not be read, counted per root.</param>
+public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? Unread = null)
 {
     public const string Offline = "offline";
     public const string Denied = "denied";
@@ -30,7 +31,7 @@ public record HealthScanProblems(List<SkippedRoot> Roots, int Files)
 
     public static string WithRoot(string? stored, RootFolder root, Exception ex)
     {
-        var problems = Parse(stored) ?? new([], 0);
+        var problems = Parse(stored) ?? new([]);
         problems.Roots.Add(new(root.Id, root.Path, ex switch
         {
             UnauthorizedAccessException => Denied,
@@ -40,10 +41,12 @@ public record HealthScanProblems(List<SkippedRoot> Roots, int Files)
         return JsonSerializer.Serialize(problems, HealthScanService.Json);
     }
 
-    public static string WithFile(string? stored)
+    public static string WithFile(string? stored, int rootId)
     {
-        var problems = Parse(stored) ?? new([], 0);
-        return JsonSerializer.Serialize(problems with { Files = problems.Files + 1 }, HealthScanService.Json);
+        var problems = Parse(stored) ?? new([]);
+        var unread = new Dictionary<int, int>(problems.Unread ?? []);
+        unread[rootId] = unread.GetValueOrDefault(rootId) + 1;
+        return JsonSerializer.Serialize(problems with { Unread = unread }, HealthScanService.Json);
     }
 
     /// <summary>
@@ -51,22 +54,25 @@ public record HealthScanProblems(List<SkippedRoot> Roots, int Files)
     /// whole library, without the roots a newer scan of their own has covered since.
     /// </summary>
     /// <returns>The old English text of a row from before this format as <c>Stored</c>.</returns>
-    public static (List<SkippedRoot> Roots, int Files, string? Stored) Outstanding(IEnumerable<HealthScan> newestFirst)
+    public static (List<SkippedRoot> Roots, Dictionary<int, int> Unread, string? Stored) Outstanding(IEnumerable<HealthScan> newestFirst)
     {
         var roots = new List<SkippedRoot>();
         var seen = new HashSet<int>();
-        var files = 0;
+        var covered = new HashSet<int>();
+        var unread = new Dictionary<int, int>();
         string? stored = null;
         foreach (var scan in newestFirst.Where(s => s.FinishedAt != null))
         {
             var problems = Parse(scan.Error);
             if (problems == null) stored ??= scan.Error;
-            else if (files == 0) files = problems.Files;
+            foreach (var (root, count) in problems?.Unread ?? [])
+                if (!covered.Contains(root)) unread[root] = Math.Max(unread.GetValueOrDefault(root), count);
             roots.AddRange((problems?.Roots ?? []).Where(r => seen.Add(r.Id)));
             if (scan.SeriesId != null || scan.FileIdsJson != "[]") continue;
             if (scan.RootFolderId is not { } id) break;
             seen.Add(id);
+            covered.Add(id);
         }
-        return (roots, files, stored);
+        return (roots, unread, stored);
     }
 }

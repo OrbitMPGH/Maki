@@ -357,6 +357,22 @@ public class HomeControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_edition_nobody_read_is_not_offered_because_another_was_watched()
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var watched = SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, watched, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1), watched: true);
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Null(item.PreviousChapterId);
+    }
+
+    [Fact]
     public async Task Reading_drops_series_with_every_downloaded_chapter_read()
     {
         var seriesId = _db.SeedSeries();

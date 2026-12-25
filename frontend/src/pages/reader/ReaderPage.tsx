@@ -1394,7 +1394,8 @@ export default function ReaderPage() {
     if (!target?.closest('.reader-settings') && (isInsideOverlay(event.target) || overlayOpen())) return
 
     if (combo === 'Escape') {
-      if (document.fullscreenElement || !manifest) return
+      // One step per press: a held key would run through all of them and leave.
+      if (event.repeat || document.fullscreenElement || !manifest) return
       const step = escapeStep({ bars: chrome, strip: stripOpen, earlyEnd: atEnd && endEarly })
       if (step === 'strip') setStripOpen(false)
       else if (step === 'bars') setChrome(false)
