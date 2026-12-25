@@ -37,7 +37,7 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
         return Task.FromResult<List<WatermarkFind>>(right == 0
             ? []
-            : [new WatermarkFind(new WatermarkBox(left, top, right - left, bottom - top, 0.97f), new byte[WatermarkMap.LookWidth * WatermarkMap.LookHeight])]);
+            : [new WatermarkFind(new WatermarkBox(left, top, right - left, bottom - top, 0.97f), new WatermarkBox(left, top, right - left, bottom - top), new byte[WatermarkMap.LookWidth * WatermarkMap.LookHeight])]);
     }
 
     public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkBox> boxes)

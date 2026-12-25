@@ -3,10 +3,116 @@ namespace Maki.Core.Images.Watermarks;
 /// <summary>A find with the page it is on: the page's index in the archive and its size.</summary>
 public readonly record struct WatermarkSeen(int Page, int PageWidth, int PageHeight, WatermarkFind Find);
 
-/// <summary>Decides over a whole chapter file which finds are marks.</summary>
+/// <summary>
+/// Decides over a whole chapter file which finds are marks. A site stamps the same mark on many pages, and
+/// art that looks like a mark hardly ever comes back, so a find gains from finds on other pages with the
+/// same look, or in the same place at the same size. A find nothing backs up has to be sure by itself.
+/// </summary>
 public static class WatermarkFilter
 {
-    private const float Sure = 0.7f;
+    /// <summary>What a find's own score and the support from other pages must reach together.</summary>
+    private const float Needed = 0.9f;
 
-    public static List<WatermarkSeen> Keep(List<WatermarkSeen> seen) => seen.FindAll(s => s.Find.Box.Score >= Sure);
+    /// <summary>What one other page can add at most, and all of them together.</summary>
+    private const float PageSupport = 0.2f;
+    private const float MaxSupport = 0.6f;
+
+    /// <summary>Looks that correlate less than this are different marks.</summary>
+    private const float LookFloor = 0.4f;
+
+    /// <summary>A find supports others by how sure it is itself: nothing at the first score, fully at the second.</summary>
+    private const float VoiceFrom = 0.3f;
+    private const float VoiceFull = 0.8f;
+
+    private readonly record struct Entry(int Page, float Score, float Left, float Width, float Height, float[] Look);
+
+    public static List<WatermarkSeen> Keep(List<WatermarkSeen> seen)
+    {
+        var entries = seen.ConvertAll(Read);
+        var kept = new List<WatermarkSeen>();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Score + Support(entries, entries[i]) >= Needed)
+            {
+                kept.Add(seen[i]);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>The best support each other page has for this find, summed.</summary>
+    private static float Support(List<Entry> entries, Entry find)
+    {
+        var (sum, best, page) = (0f, 0f, -1);
+        foreach (var other in entries)
+        {
+            if (other.Page != page)
+            {
+                sum += best;
+                (best, page) = (0, other.Page);
+            }
+
+            if (other.Page != find.Page)
+            {
+                var voice = Math.Clamp((other.Score - VoiceFrom) / (VoiceFull - VoiceFrom), 0, 1);
+                best = Math.Max(best, voice * Alike(find, other) * PageSupport);
+            }
+        }
+
+        return Math.Min(MaxSupport, sum + best);
+    }
+
+    /// <summary>How far two finds are the same mark, 0 to 1.</summary>
+    private static float Alike(in Entry a, in Entry b)
+    {
+        var wide = Math.Abs(MathF.Log(a.Width / b.Width));
+        var tall = Math.Abs(MathF.Log(a.Height / b.Height));
+        if (wide >= 0.35f || tall >= 0.45f)
+        {
+            return 0;
+        }
+
+        if (wide < 0.08f && tall < 0.2f && Math.Abs(a.Left - b.Left) < 0.012f)
+        {
+            return 1;
+        }
+
+        var same = 0f;
+        for (var i = 0; i < a.Look.Length; i++)
+        {
+            same += a.Look[i] * b.Look[i];
+        }
+
+        return Math.Clamp((same - LookFloor) / (1 - LookFloor), 0, 1);
+    }
+
+    /// <summary>Place and size in page widths (half of a two-page spread), and the look centred at unit length.</summary>
+    private static Entry Read(WatermarkSeen seen)
+    {
+        var (page, width, height, find) = seen;
+        float unit = width > height * 1.1 && width > 1400 ? width / 2f : width;
+        var look = new float[find.Look.Length];
+        var mean = 0f;
+        foreach (var level in find.Look)
+        {
+            mean += level;
+        }
+
+        mean /= Math.Max(1, look.Length);
+        var length = 0f;
+        for (var i = 0; i < look.Length; i++)
+        {
+            look[i] = find.Look[i] - mean;
+            length += look[i] * look[i];
+        }
+
+        length = MathF.Sqrt(length) + 1e-3f;
+        for (var i = 0; i < look.Length; i++)
+        {
+            look[i] /= length;
+        }
+
+        return new Entry(page, find.Box.Score, find.Box.X / unit, find.Box.Width / unit, find.Box.Height / unit, look);
+    }
 }

@@ -406,7 +406,7 @@ public sealed class WatermarkScanWorker(
         row.SeriesId = seriesId;
         row.FileSize = size;
         row.Version = Version;
-        row.Hits = WatermarkPages.Format(marks.Select(m => (m.Page, m.Find.Box)));
+        row.Hits = WatermarkPages.Format(marks.Select(m => (m.Page, m.Find.Whole)));
         row.ScannedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         pages.Update(row);
@@ -424,7 +424,8 @@ public sealed class WatermarkScanWorker(
             await QuietAsync(ct);
             // A read failure throws, so the file is not saved as searched; the series is tried again later.
             if (await ReadAsync(slice, i, ct) is not { } bytes
-                || Raster.TryPageShape(bytes) is not { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape)
+                || Raster.TryPageShape(bytes) is not { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape
+                || (long)shape.Width * shape.Height > ArchiveHealthAnalyzer.MaxPixels)
             {
                 continue;
             }

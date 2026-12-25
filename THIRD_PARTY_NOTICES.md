@@ -90,6 +90,20 @@ unchanged.
 - The ONNX files are the ones RapidOCR 1.2.3 ships (Apache License 2.0,
   https://github.com/RapidAI/RapidOCR).
 
+## Watermark detector
+
+Maki finds site watermarks with a network trained for it, `WatermarkModels/marks-find.onnx`. Its first
+layers started from the model below and were trained further, so the weights are changed. The licence
+text is in `WatermarkModels/LICENSE-Apache-2.0.txt`. The network that paints marks out
+(`marks-remove.onnx`) was trained from nothing.
+
+### MobileNetV4 (conv small), ImageNet-1k weights
+
+- Model: `mobilenetv4_conv_small.e2400_r224_in1k`
+- Author: Ross Wightman (timm)
+- Licence: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- Source: https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
+
 ## JPEG XL encoder for upscaled pages
 
 Upscaled colour pages are stored as JPEG XL with libjxl, which Maki ships as separate shared libraries

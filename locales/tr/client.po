@@ -14722,6 +14722,10 @@ msgstr "Katkı sayfalarını gizle seçeneğini açan okuyucular için bölümle
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "Eksik, yeni ya da bozuk dosyaları bulur. Birkaç saniye sürer."
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "Sıralama tablosu"
 #, fuzzy
 msgid "Lean"
 msgstr "Okuma eğilimi"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Serinin damgası öğreniliyor"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "{workingSeries} damgası öğreniliyor"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Bir sitenin seri sayfalarına bastığı logoyu öğrenir ve sayfalar sunulurken, büyütülmeden önce çıkarır. Diskteki dosyalar olduğu gibi kalır."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy

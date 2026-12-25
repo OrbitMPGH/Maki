@@ -14722,6 +14722,10 @@ msgstr "提前查找署名页，使为开启“隐藏署名页”的读者打开
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "查找缺失、新增或损坏的文件。只需几秒钟。"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "排行榜"
 #, fuzzy
 msgid "Lean"
 msgstr "偏好"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "正在学习该系列的水印"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "正在学习 {workingSeries} 的水印"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "学习网站打在系列页面上的标识，在提供页面和放大之前将其去除。磁盘上的文件保持不变。"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy

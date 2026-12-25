@@ -14722,6 +14722,10 @@ msgstr "크레딧 페이지 숨기기를 켠 독자를 위해 미리 크레딧 �
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "누락, 새로 생기거나 깨진 파일을 찾습니다. 몇 초면 끝납니다."
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "순위표"
 #, fuzzy
 msgid "Lean"
 msgstr "성향"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "시리즈의 워터마크 학습 중"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "{workingSeries}의 워터마크 학습 중"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "사이트가 시리즈 페이지에 찍는 로고를 학습해, 페이지를 제공할 때와 업스케일하기 전에 제거합니다. 디스크의 파일은 그대로 둡니다."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy

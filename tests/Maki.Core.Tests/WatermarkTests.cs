@@ -51,6 +51,22 @@ public class WatermarkMapTests
     }
 
     [Fact]
+    public void The_weak_rest_of_a_mark_joins_its_whole_box_but_not_its_score()
+    {
+        var find = Assert.Single(Finds(Map((10, 10, 40, 6, 0.2f), (20, 10, 20, 6, 0.9f))));
+        Assert.Equal((160, 160), (find.Box.X, find.Box.Width));
+        Assert.Equal((80, 320), (find.Whole.X, find.Whole.Width));
+        Assert.Equal(0.9f, find.Whole.Score, 3);
+    }
+
+    [Fact]
+    public void A_weak_haze_far_larger_than_the_mark_is_not_part_of_it()
+    {
+        var find = Assert.Single(Finds(Map((0, 0, 80, 40, 0.2f), (20, 10, 20, 6, 0.9f))));
+        Assert.Equal(find.Box, find.Whole);
+    }
+
+    [Fact]
     public void The_look_averages_the_ink_by_area()
     {
         // The left half of the box is ink, at a size that does not divide evenly.
@@ -61,6 +77,52 @@ public class WatermarkMapTests
             Assert.All(look[(y * 32)..(y * 32 + 16)], v => Assert.InRange(v, 254, 255));
             Assert.All(look[(y * 32 + 16)..(y * 32 + 32)], v => Assert.Equal(0, v));
         }
+    }
+}
+
+public class WatermarkFilterTests
+{
+    private static readonly byte[] Name = Look(i => i / 3 % 2 == 0);
+    private static readonly byte[] Other = Look(i => i / 32 % 2 == 0);
+
+    private static byte[] Look(Func<int, bool> ink) =>
+        [.. Enumerable.Range(0, WatermarkMap.LookWidth * WatermarkMap.LookHeight).Select(i => (byte)(ink(i) ? 220 : 10))];
+
+    private static WatermarkSeen Seen(int page, float score, byte[] look, int x = 100, int width = 200, int height = 40, int pageWidth = 800) =>
+        new(page, pageWidth, 1200, new WatermarkFind(new WatermarkBox(x, 300, width, height, score), default, look));
+
+    [Fact]
+    public void A_find_nothing_backs_up_has_to_be_sure_by_itself()
+    {
+        var kept = WatermarkFilter.Keep([Seen(0, 0.95f, Name), Seen(1, 0.7f, Other, x: 500)]);
+        Assert.Equal(0, Assert.Single(kept).Page);
+    }
+
+    [Fact]
+    public void Unsure_finds_with_one_look_back_each_other_up_wherever_they_sit()
+    {
+        var kept = WatermarkFilter.Keep([.. Enumerable.Range(0, 5).Select(i => Seen(i, 0.6f, Name, x: 100 * i + 10)), Seen(5, 0.6f, Other, x: 700)]);
+        Assert.Equal([0, 1, 2, 3, 4], kept.Select(k => k.Page));
+    }
+
+    [Fact]
+    public void A_mark_in_a_fixed_place_is_kept_when_the_art_hides_its_look()
+    {
+        var kept = WatermarkFilter.Keep([.. Enumerable.Range(0, 5).Select(i => Seen(i, 0.7f, i == 2 ? Other : Name))]);
+        Assert.Equal(5, kept.Count);
+    }
+
+    [Fact]
+    public void One_page_has_one_voice_and_none_for_itself()
+    {
+        Assert.Empty(WatermarkFilter.Keep([.. Enumerable.Range(0, 6).Select(i => Seen(0, 0.6f, Name, x: 100 * i))]));
+        Assert.Empty(WatermarkFilter.Keep([Seen(0, 0.5f, Name), .. Enumerable.Range(0, 6).Select(i => Seen(1, 0.6f, Name, x: 100 * i))]));
+    }
+
+    [Fact]
+    public void The_same_look_at_another_size_is_another_thing()
+    {
+        Assert.Empty(WatermarkFilter.Keep([.. Enumerable.Range(0, 4).Select(i => Seen(i, 0.6f, Name, x: 20 * i, width: 60 * (i + 1)))]));
     }
 }
 

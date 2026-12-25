@@ -12036,6 +12036,10 @@ msgstr "Finds credit pages ahead of time so chapters open with them already hidd
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "Finds missing, new or broken files. Takes seconds."
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+
 #: src/components/pageconversion/labels.ts
 msgid "Fine detail gets softer. Check dark gradients."
 msgstr "Fine detail gets softer. Check dark gradients."
@@ -14580,18 +14584,6 @@ msgstr "Leaderboard"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Lean"
 msgstr "Lean"
-
-#: src/pages/HealthPage.tsx
-msgid "Learning the series' stamp"
-msgstr "Learning the series' stamp"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Learning the stamp of {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "Least like anything else you read"

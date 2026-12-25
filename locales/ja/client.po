@@ -14722,6 +14722,10 @@ msgstr "「クレジットページを非表示」をオンにしている読者
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "見つからない、新しい、または壊れたファイルを探します。数秒で終わります。"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "ランキング"
 #, fuzzy
 msgid "Lean"
 msgstr "傾向"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "シリーズの透かしを学習中"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "{workingSeries}の透かしを学習中"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "サイトがシリーズのページに入れるロゴを学習し、ページを配信するときと拡大処理の前に取り除きます。ディスク上のファイルはそのままです。"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy

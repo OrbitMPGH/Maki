@@ -14722,6 +14722,10 @@ msgstr "Busca páginas de créditos con antelación, para que los capítulos se 
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "Busca archivos que faltan, nuevos o rotos. Tarda unos segundos."
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "Clasificación"
 #, fuzzy
 msgid "Lean"
 msgstr "Preferencia"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Aprendiendo el sello de la serie"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Aprendiendo el sello de {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Aprende el logotipo que un sitio estampa en las páginas de una serie y lo quita al servir las páginas y antes de escalarlas. Los archivos en disco no cambian."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy

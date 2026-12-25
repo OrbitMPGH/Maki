@@ -64,11 +64,13 @@ look like a worse release.
 ## Watermarks
 
 Off by default. Turn on **Remove aggregator watermarks** under **Settings → Library → Watermarks**, and
-Maki learns the see-through logo a site stamps on a series' pages. It takes the logo off as pages are
-served and before they are upscaled. The files on disk stay as they are, and fully opaque badges are
-left in place.
+Maki searches every chapter file for the logos and names sites stamp on pages, see-through or solid. It
+paints them out as pages are served and before they are upscaled. The files on disk stay as they are.
+Under a solid badge there is nothing left of the page, so Maki draws that patch from what surrounds it.
 
-![Watermarks card switched on, with 1,286 of 2,140 chapter files searched and the logo found in 6 series so far](../../../assets/ui/settings/watermarks.webp)
+The first search of a library runs in the background, one page at a time, and waits while you read.
+
+![Watermarks card switched on, with 1,286 of 2,140 chapter files searched and marks found in 6 series so far](../../../assets/ui/settings/watermarks.webp)
 
 ## Library view
 

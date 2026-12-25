@@ -14722,6 +14722,10 @@ msgstr "Wyszukuje strony z creditami z wyprzedzeniem, więc rozdziały otwieraj�
 msgid "Finds missing, new or broken files. Takes seconds."
 msgstr "Znajduje brakujące, nowe lub uszkodzone pliki. Trwa to kilka sekund."
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "Fine detail gets softer. Check dark gradients."
@@ -17842,21 +17846,6 @@ msgstr "Ranking"
 #, fuzzy
 msgid "Lean"
 msgstr "Preferencje"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Poznawanie znaku wodnego serii"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Poznawanie znaku wodnego serii {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Poznaje logo, które strona nakłada na stronach serii, i usuwa je, gdy strony są wysyłane i zanim zostaną ulepszone. Pliki na dysku pozostają bez zmian."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
