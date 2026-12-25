@@ -287,12 +287,15 @@ export const API_KEYS = [
 ]
 
 const RELEASE_NOTES = "## What's new\n\n- Offline reading keeps your place\n- Faster library imports\n\n## Fixes\n\n- The reader no longer jumps on rotate"
+// The minor release after the one the app shows, so the card never offers an older version.
+const nextMinor = (version) => version.replace(/^(\d+)\.(\d+)\..*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`)
+const shownVersion = (d) => (d.version ?? 'v0.37.0').replace(/^v/, '')
 const update = (d, extra) => ({
-  currentVersion: (d.version ?? 'v0.37.0').replace(/^v/, ''),
+  currentVersion: shownVersion(d),
   isDevBuild: false,
   isDocker: false,
   updateAvailable: true,
-  latestVersion: '0.38.0',
+  latestVersion: nextMinor(shownVersion(d)),
   releaseUrl: 'https://github.com/OrbitMPGH/Maki/releases',
   releaseNotes: RELEASE_NOTES,
   checkedAt: ago(45),
@@ -305,6 +308,11 @@ export const UPDATE_DOCKER = [{ match: /^\/api\/v1\/system\/update$/, respond: (
 
 const OPDS_ON = { enabled: true, trackProgress: true, hasToken: true, tokenPrefix: 'f07be2', feedUrl: '/api/v1/opds/f07be2c19a44d85e7a30', komga: true }
 export const OPDS = [{ match: /^\/api\/v1\/settings\/opds$/, apply: (b) => ({ ...b, ...OPDS_ON }) }]
+
+export const SOURCE_PROXY = [
+  { match: /^\/api\/v1\/settings\/source-proxy$/, respond: () => ({ url: 'http://192.168.1.20:3128', sources: ['mangadex', 'mangapill'] }) },
+  { match: /^\/api\/v1\/settings\/connection-tests$/, apply: (b) => [...(Array.isArray(b) ? b.filter((t) => t.key !== 'sourceproxy') : []), { key: 'sourceproxy', ok: true, message: null, testedAt: ago(12) }] },
+]
 
 export const KAVITA_SYNC = [{ match: /^\/api\/v1\/reader\/used$/, apply: (b) => ({ ...b, used: true, kavita: true }) }]
 
@@ -922,5 +930,23 @@ export const MISSING_CHAPTER = [
 // Every started series caught up, so Home has nothing to continue.
 const nothingToContinue = (b) => ({ ...b, continueReading: [] })
 export const CAUGHT_UP = [{ match: /^\/api\/v1\/home\/reading(\?|$)/, apply: nothingToContinue }]
+
+// The showcase stops in a chapter whose file is a database row only, so the strip is given the real one.
+export const LAST_PAGES = [
+  {
+    match: /^\/api\/v1\/reader\/series\/\d+\/last-pages$/,
+    respond: (d) => ({
+      chapterId: d.chapters.reader,
+      chapterLabel: 'Ch.63',
+      page: 11,
+      pageCount: 18,
+      finished: false,
+      contentRating: 'safe',
+      pages: Array.from({ length: 9 }, (_, i) => ({ chapterId: d.chapters.reader, chapterLabel: 'Ch.63', page: 11 - i, here: i === 0 })),
+      offset: 0,
+      strip: false,
+    }),
+  },
+]
 
 export { json, seriesId }

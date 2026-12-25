@@ -886,6 +886,13 @@ export const SHOTS = [
   { name: 'reader/missing-chapter', ...MISSING_CHAPTER },
   { name: 'home/nothing-to-continue', path: '/home', rewrites: FAKE.CAUGHT_UP, capture: { css: '.continue-section' }, note: 'Faked: every started series is caught up' },
 
+  // Surfaces the docs caught up on after v0.42.0
+  { name: 'discover/weekly', path: '/discover', steps: [{ waitFor: '.weekly .weekly-title' }, { wait: 1200 }], capture: { css: '.weekly' } },
+  { name: 'series/chapter-map', path: frieren, steps: [{ click: { css: '[data-toggle-map]' } }, { waitFor: '.cmap-box' }, { wait: 1200 }], capture: { panel: 'Progress' } },
+  { name: 'series/last-pages', path: frieren, rewrites: FAKE.LAST_PAGES, note: 'Faked: stopped on Ch. 63, which has a real file', steps: [{ click: { css: '.hero-pages-seg' } }, { waitFor: '.dstrip' }, { wait: 1500 }], capture: { css: '.dstrip' }, pad: 0 },
+  { name: 'settings/source-proxy', ...settings('source-proxy'), rewrites: FAKE.SOURCE_PROXY, note: 'Faked: a proxy for two sources' },
+  { name: 'settings/release-notes', path: '/settings?s=updates', rewrites: FAKE.UPDATE_DOCKER, steps: [{ wait: 1500 }, { click: { css: '#setting-updates button', text: "What's new" } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }], capture: { css: '.mantine-Modal-content' }, pad: 0, note: 'Faked release notes' },
+
   // Whole screens for the v0.42.0 release notes
   { name: 'release/sources', ...MADOKAMI_SOURCES, steps: [...MADOKAMI_SOURCES.steps, PANEL_TO_TOP('Sources'), { wait: 600 }] },
   { name: 'release/tracker-switches', ...TRACKER_CARD, steps: [...TRACKER_CARD.steps, PANEL_TO_TOP('Trackers'), { wait: 600 }] },
