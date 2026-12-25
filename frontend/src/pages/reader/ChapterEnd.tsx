@@ -181,7 +181,7 @@ export default function ChapterEnd({
   const percent = seriesChapterCount > 0 ? (readCount / seriesChapterCount) * 100 : 0
   const unread = Math.max(0, seriesChapterCount - readCount)
   const pending = Math.max(0, live.seriesWantedCount - seriesChapterCount)
-  const gap = skippedChapters(manifest.number, nextChapterNumber)
+  const gap = skippedChapters(manifest.number, nextChapterNumber, live.passedOverOnDisk)
   const [gapFrom, gapTo] = gap ?? [0, 0]
   const hasNext = nextChapterId != null
   const finished = seriesFinishedHere(manifest, ending, readingCounted)

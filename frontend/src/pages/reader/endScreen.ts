@@ -22,17 +22,21 @@ export function seriesFinishedHere(
 /**
  * The first and last whole chapter numbers the jump to the next chapter passes over, or null when it
  * passes over none. A next chapter numbered x.1 is x's first part, so 13 to 14.1 is a straight
- * continuation, while 13 to 14.5 skips 14.
+ * continuation, while 13 to 14.5 skips 14. Chapters in `onDisk` are here but switched off, so they
+ * don't count at either end of the jump.
  */
 export function skippedChapters(
   current: number | null | undefined,
   next: number | null | undefined,
+  onDisk: number[] = [],
 ): [number, number] | null {
   if (current == null || next == null) return null
   const whole = Math.floor(next)
   const part = Math.round((next - whole) * 100) / 100
-  const from = Math.floor(current) + 1
-  const to = part > 0.1 ? whole : whole - 1
+  let from = Math.floor(current) + 1
+  let to = part > 0.1 ? whole : whole - 1
+  while (from <= to && onDisk.includes(from)) from++
+  while (to >= from && onDisk.includes(to)) to--
   return to >= from ? [from, to] : null
 }
 
