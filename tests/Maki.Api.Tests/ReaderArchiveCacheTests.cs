@@ -279,9 +279,9 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         finally
         {
             await stop.CancelAsync();
+            await reader;
         }
 
-        await reader;
         Assert.True(handles.Count <= ReaderArchiveHandles.Capacity + takers.Length + 1);
     }
 

@@ -245,7 +245,7 @@ public sealed class UpscaleProbeChildOpenVinoTests(ITestOutputHelper output)
     {
         using var probe = Probe();
         var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 2,
-            UpscaleTiling.GpuTileSize, Square: false, Streams: 2, InFlight: 2, Device: "CPU", Half: true);
+            UpscaleTiling.GpuTileSize, Square: false, Streams: 2, InFlight: 2, Device: "CPU");
 
         var result = await probe.RunAsync(request, CancellationToken.None);
 
@@ -259,7 +259,7 @@ public sealed class UpscaleProbeChildOpenVinoTests(ITestOutputHelper output)
     {
         using var probe = Probe();
 
-        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x", seconds: 0) with { Half = true }, CancellationToken.None);
+        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x", seconds: 0), CancellationToken.None);
 
         output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
         Assert.True(result.Passed, result.Detail);

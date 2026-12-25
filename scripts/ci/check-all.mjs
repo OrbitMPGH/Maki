@@ -87,12 +87,27 @@ const running = new Set()
 const STEP_LIMIT_MS = 15 * 60_000
 
 function kill(child) {
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
-  else process.kill(-child.pid, 'SIGTERM')
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
+    return
+  }
+  const signal = (name) => {
+    try {
+      process.kill(-child.pid, name)
+    } catch {
+      // It has already exited, or never started.
+    }
+  }
+  signal('SIGTERM')
+  // A step that is already hung may not get through its own shutdown.
+  setTimeout(() => signal('SIGKILL'), 10_000).unref()
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
+// Killed steps count as done, so without the flag the steps waiting for them would start.
+let stopping = false
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
+    stopping = true
     for (const child of running) kill(child)
     process.exitCode = 130
     setTimeout(() => process.exit(130), 1000)
@@ -160,6 +175,7 @@ for (const step of steps) {
   const result = Promise.all((step.after ?? []).map((id) => results.get(id)))
     .then((passed) => Promise.all(waits).then(() => passed))
     .then((passed) => {
+      if (stopping) return 'skipped'
       if (passed.every((r) => r === 'passed')) return run(step).then((ok) => (ok ? 'passed' : 'failed'))
       console.error(`skipped ${step.name}: a step it needs did not pass`)
       return 'skipped'

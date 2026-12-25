@@ -181,7 +181,6 @@ const unitProject = {
   },
 }
 
-// vite.config.ts exports a function, which mergeConfig refuses, so it is resolved per env first.
 // Vitest says nothing about a test that passed on a retry. check:all picks these lines out.
 const retriedStories: Reporter = {
   onTestCaseResult(test) {
@@ -190,6 +189,7 @@ const retriedStories: Reporter = {
   },
 }
 
+// vite.config.ts exports a function, which mergeConfig refuses, so it is resolved per env first.
 export default defineConfig(async (env) => {
   if (unitOnly) {
     const [{ default: babel }, { linguiTransformerBabelPreset }] = await Promise.all([

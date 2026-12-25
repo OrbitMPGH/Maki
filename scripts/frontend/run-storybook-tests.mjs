@@ -108,6 +108,10 @@ if (extraArgs.length > 0 || process.env.CI || cpus < 12) {
 
   const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2)
   const failed = results.filter((r) => r.code !== 0)
+  for (const r of results) {
+    if (r.code !== 0) continue
+    for (const line of stripAnsi(r.out).match(/^retried x\d+: .*$/gm) ?? []) console.log(line)
+  }
   if (failed.length > 0) {
     for (const r of failed) {
       process.stderr.write(`\n--- Storybook shard ${r.index}/${shardCount} failed (exit ${r.code}) ---\n`)
@@ -122,7 +126,6 @@ if (extraArgs.length > 0 || process.env.CI || cpus < 12) {
   let totalSkipped = 0
   for (const r of results) {
     const clean = stripAnsi(r.out)
-    for (const line of clean.match(/^retried x\d+: .*$/gm) ?? []) console.log(line)
     const filesMatch = clean.match(/Test Files\s+(\d+)\s+passed/)
     const testsMatch = clean.match(/Tests\s+(\d+)\s+passed/)
     const skippedMatch = clean.match(/Tests\s+\d+\s+passed\s*\|\s*(\d+)\s+skipped/)
