@@ -1,17 +1,14 @@
-import { forwardRef, memo, useMemo } from 'react'
+import { forwardRef, memo } from 'react'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Menu } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '../../lib/icons'
-import { useArchivePreview, useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
 import { formatBytes, formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
-import { countSkipped } from '../series/chapterTable'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Panel } from '../ui/Panel'
@@ -49,17 +46,8 @@ const ArchivedRow = memo(function ArchivedRow({
   const kept = series.chapterFileCount > 0
   const filesRemoved = !kept && series.removedChapterCount > 0
 
-  const wantsSkipped = readTracking && read > 0
-  const { data: chapters } = useChapters(series.id, wantsSkipped)
-  const { data: progressRows } = useSeriesReadProgress(series.id, wantsSkipped)
-  const skipped = useMemo(() => {
-    if (!chapters || !progressRows) return 0
-    return countSkipped(chapters, new Map(progressRows.map((p) => [p.chapterId, p])), null)
-  }, [chapters, progressRows])
-
-  // The size stats every file, so only rows that hold files ask, and only for those who may restore.
-  const { data: preview } = useArchivePreview(series.id, kept && canRestore)
-  const onDisk = preview ? formatBytes(preview.freeableBytes) : null
+  const skipped = readTracking ? (series.skippedChapterCount ?? 0) : 0
+  const onDisk = series.sizeOnDisk ? formatBytes(series.sizeOnDisk) : null
 
   const score = shownRating(series)
   const showRead = readTracking && total > 0

@@ -457,9 +457,9 @@ function ReaderToolbar({
               aria-label={noteCount > 0 ? t`Notes (${noteCount})` : t`Notes`}
               aria-expanded={notesOpen}
             >
-              <IconNote size={18} />
+              <IconNote size={20} />
               {noteCount > 0 && (
-                <span className="tnum" style={{ marginInlineStart: 4, fontSize: 12 }}>
+                <span className="tnum" style={{ marginInlineStart: 4, fontSize: 'var(--type-micro)' }}>
                   {noteCount}
                 </span>
               )}
@@ -629,7 +629,7 @@ function ReaderToolbar({
                     {...inert(autoScroll.level <= AUTO_SCROLL_MIN, () => autoScroll.onLevel(autoScroll.level - 1))}
                     aria-label={t`Scroll slower`}
                   >
-                    <IconMinus size={18} />
+                    <IconMinus size={20} />
                   </ActionIcon>
                 </Tooltip>
               )}
@@ -663,7 +663,7 @@ function ReaderToolbar({
                       {...inert(autoScroll.level >= AUTO_SCROLL_MAX, () => autoScroll.onLevel(autoScroll.level + 1))}
                       aria-label={t`Scroll faster`}
                     >
-                      <IconPlus size={18} />
+                      <IconPlus size={20} />
                     </ActionIcon>
                   </Tooltip>
                 </>

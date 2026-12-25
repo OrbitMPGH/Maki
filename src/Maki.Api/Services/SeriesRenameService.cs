@@ -34,21 +34,39 @@ public record SeriesRenamePlan(
 
     /// <summary>
     /// Identifies what this plan would do, so a confirm can be refused when the formats or the
-    /// metadata changed after the preview the user actually read.
+    /// metadata changed after the preview the user actually read. The same for
+    /// <see cref="Portable"/> as for the plan it came from.
     /// </summary>
     public string Fingerprint
     {
         get
         {
-            var text = new StringBuilder(FolderTo);
+            var text = new StringBuilder(LibraryPaths.ComparisonKey(FolderTo));
             foreach (var file in Files.OrderBy(f => f.ChapterFileId))
             {
-                text.Append('\n').Append(file.ChapterFileId).Append('\t').Append(file.To);
+                text.Append('\n').Append(file.ChapterFileId).Append('\t').Append(LibraryPaths.ComparisonKey(file.To));
             }
 
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
         }
     }
+
+    /// <summary>
+    /// The plan as it is shown: every path with <c>/</c>, whichever system wrote the row. A stored
+    /// <c>/</c> next to a target built with <c>\</c> would mark every folder as changed.
+    /// </summary>
+    public SeriesRenamePlan Portable() => this with
+    {
+        FolderFrom = LibraryPaths.ComparisonKey(FolderFrom),
+        FolderTo = LibraryPaths.ComparisonKey(FolderTo),
+        Files =
+        [
+            .. Files.Select(f => f with
+            {
+                From = LibraryPaths.ComparisonKey(f.From), To = LibraryPaths.ComparisonKey(f.To),
+            }),
+        ],
+    };
 }
 
 public record SeriesRenameResult(
@@ -117,11 +135,12 @@ public class SeriesRenameService(
         public static readonly RenameScope Everything = new(true, null);
     }
 
+    /// <summary>What a rename would move, for a person to read (<see cref="SeriesRenamePlan.Portable"/>).</summary>
     public async Task<SeriesRenamePlan?> PlanAsync(int seriesId, CancellationToken ct)
     {
         var series = await db.Series.Include(s => s.RootFolder)
             .FirstOrDefaultAsync(s => s.Id == seriesId, ct);
-        return series is null ? null : await PlanAsync(series, ct);
+        return series is null ? null : (await PlanAsync(series, ct)).Portable();
     }
 
     public Task<SeriesRenamePlan> PlanAsync(Series series, CancellationToken ct) =>
@@ -182,14 +201,17 @@ public class SeriesRenameService(
             {
                 conflicts.Add(localizer.Get("error.seriesRename.conflict", new
                 {
-                    file = Path.GetFileName(to), first = claimedBy, second = file.RelativePath,
+                    file = Path.GetFileName(to), first = LibraryPaths.ComparisonKey(claimedBy),
+                    second = LibraryPaths.ComparisonKey(file.RelativePath),
                 }));
                 continue;
             }
 
             targets[to] = file.RelativePath;
 
-            if (!string.Equals(file.RelativePath, to, StringComparison.Ordinal))
+            // A row written under Docker holds "/" where Path.Combine builds "\" on Windows: same file, no rename.
+            if (!string.Equals(
+                    LibraryPaths.ComparisonKey(file.RelativePath), LibraryPaths.ComparisonKey(to), StringComparison.Ordinal))
             {
                 files.Add(new SeriesRenameFile(file.Id, file.RelativePath, to));
             }

@@ -219,8 +219,10 @@ import { SeriesTagsEditor } from '../components/SeriesTagsEditor'
 import { SeriesScrobbleSection } from '../components/SeriesScrobbleSection'
 import { SourceMappingsSection } from '../components/SourceMappingsSection'
 import { ReleaseOutlookSummary } from '../components/releases/ReleaseOutlookSummary'
+import { everythingListed } from '../components/releases/outlookText'
+import { caughtUpHere } from './reader/endScreen'
 import type { PickChapter } from '../components/SourceCompareModal'
-import { formatDate, formatDateTime, formatDecimal, formatReadingTime } from '../format'
+import { formatDate, formatDateTime, formatDecimal, formatNumber, formatReadingTime } from '../format'
 import {
   contentRatingVisual,
   seriesProgressVisual,
@@ -1745,21 +1747,46 @@ function SeriesDetailBody() {
   }, [chapterTable, groupingActive, shownRows])
   const chapterRowsLoading = chapters === undefined
 
+  /** The row to bring into view, from the chapter map or a cleared search. */
+  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll'; keepFocus?: boolean } | null>(null)
+  // The page a search started from, to go back to once it is cleared; null while none is typed.
+  const pageBeforeSearch = useRef<number | null>(null)
   useEffect(() => {
     setChapterPage(1)
+    if (pageBeforeSearch.current !== null) pageBeforeSearch.current = 1
     selectAnchor.current = null
-  }, [chapterFilter, chapterSort, chapterSearch, chapterPageSizePreference, groupingActive])
+  }, [chapterFilter, chapterSort, chapterPageSizePreference, groupingActive])
+
+  // Held by its previous value rather than by the ref above, so an effect run twice changes nothing.
+  const lastSearch = useRef('')
+  useEffect(() => {
+    if (chapterSearch === lastSearch.current) return
+    const started = lastSearch.current === ''
+    lastSearch.current = chapterSearch
+    selectAnchor.current = null
+    if (chapterSearch !== '') {
+      if (started) pageBeforeSearch.current = chapterPage
+      setChapterPage(1)
+      return
+    }
+    setChapterPage(pageBeforeSearch.current ?? 1)
+    pageBeforeSearch.current = null
+    // One chapter found is the one looked for: it stays in view, on whichever page it belongs to.
+    const found = renderedRows.rows.filter((r) => r.kind === 'chapter')
+    if (found.length === 1) setRevealChapter((current) => current ?? { id: found[0].chapter.id, phase: 'find', keepFocus: true })
+  }, [chapterSearch, chapterPage, renderedRows])
 
   useEffect(() => {
+    // The rows follow the deferred search, so a page count from before the clear says nothing.
+    if (deferredChapterSearch !== chapterSearch) return
     if (chapterPage > chapterPageCount) setChapterPage(chapterPageCount)
-  }, [chapterPage, chapterPageCount])
+  }, [chapterPage, chapterPageCount, chapterSearch, deferredChapterSearch])
 
   /**
    * "Show in Chapters" from the chapter map: the Chapters tab, at that chapter's row. A filter or a
    * search hiding the row is cleared for this visit (the remembered filter is kept), and a folded
    * season or collapsed volume holding it opens. Null just opens the tab, for a chapter no source has.
    */
-  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll' } | null>(null)
   const showChapterInTable = (chapterId: number | null) => {
     changeTab('chapters')
     setRevealChapter({ id: chapterId, phase: 'find' })
@@ -1791,12 +1818,13 @@ function SeriesDetailBody() {
     }
     const page = chapterPages.findIndex((rowsOnPage) => rowsOnPage.some((r) => r.key === key))
     if (page >= 0 && page + 1 !== chapterPage) setChapterPage(page + 1)
-    setRevealChapter({ id, phase: 'scroll' })
+    setRevealChapter({ ...revealChapter, phase: 'scroll' })
   }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, deferredChapterSearch, toggleVolume, toggleSpanFold, chapterTable])
   useEffect(() => {
     if (!revealChapter || revealChapter.phase !== 'scroll' || !chapterTbody) return
     const index = shownRows.findIndex((r) => r.key === `chapter:${revealChapter.id}`)
     if (index < 0) return
+    const { keepFocus } = revealChapter
     setRevealChapter(null)
     // A windowed table may not have the row mounted yet: scroll to where it will be first.
     if (tableWindowActive) {
@@ -1808,7 +1836,7 @@ function SeriesDetailBody() {
         const row = chapterTbody.querySelector<HTMLElement>(`tr[data-row-idx="${index}"]`)
         if (!row) return
         row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
-        row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
+        if (!keepFocus) row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
         row.setAttribute('data-found', '')
         window.setTimeout(() => row.removeAttribute('data-found'), 1400)
       }),
@@ -2389,6 +2417,25 @@ function SeriesDetailBody() {
       ]
       : []
   const { total: chaptersCounted } = progress
+  // The tab counts every listed chapter and this the ones wanted or already here, so where they
+  // differ the heading says both. As on the hero's bar, "wanted" only when every one of them is.
+  const countedText = formatNumber(chaptersCounted)
+  const listedText = formatNumber(series.knownChapterCount)
+  const chaptersHeading =
+      series.knownChapterCount <= chaptersCounted
+        ? chaptersCounted
+        : wantedFilterCount >= chaptersCounted
+          ? t`${countedText} of ${listedText} wanted`
+          : t`${countedText} of ${listedText}`
+  // Nothing left to read here, by the reader's own rule, so no time to finish either: the estimate
+  // counts on to the series' full length.
+  const readable = series.progressReadable ?? 0
+  const stillWanted =
+      chapters !== undefined
+        ? chapters.filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt).length
+        : (chapterSummary?.totalMissingWanted ?? 0)
+  const caughtUp = readable > 0 && caughtUpHere(readable - (series.progressRead ?? 0), readable, readable + stillWanted)
+  const readTimeEstimate = caughtUp ? null : (series.readTimeEstimate ?? null)
   // The server counts a chapter whose file vanished from disk as obtained; the heading sits next to
   // the "no file on disk" count, so it leaves those out.
   const chaptersHave = Math.max(0, progress.have - fileMissingFilterCount)
@@ -2934,7 +2981,11 @@ function SeriesDetailBody() {
             nextChapter={nextChapter}
             noFileCount={tab === 'chapters' ? 0 : fileMissingFilterCount}
             progressFoot={
-              <ReadingFootLine firstReadAt={readingStats?.firstReadAt ?? null} estimate={series.readTimeEstimate ?? null} />
+              <ReadingFootLine
+                  firstReadAt={readingStats?.firstReadAt ?? null}
+                  finishedAt={caughtUp && series.finished ? readingStats?.lastReadAt : null}
+                  estimate={readTimeEstimate}
+              />
             }
             actions={
               <>
@@ -3512,7 +3563,7 @@ function SeriesDetailBody() {
                                 changeTab('chapters')
                               }}
                           >
-                            <Trans>Show them</Trans>
+                            <Plural value={alertDelistedIds.length} one="Show it" other="Show them" />
                           </Button>
                           {canEditMetadata && (
                               <Button
@@ -3522,14 +3573,18 @@ function SeriesDetailBody() {
                                   loading={clearDelisted.isPending && keepingFrom === 'alert'}
                                   onClick={() => keepDelisted(alertDelistedIds, 'alert')}
                               >
-                                <Trans>Keep them</Trans>
+                                <Plural value={alertDelistedIds.length} one="Keep it" other="Keep them" />
                               </Button>
                           )}
                             </>
                           }
                       >
                         <Text size="sm">
-                          <Trans>No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them.</Trans>
+                          <Plural
+                              value={alertDelistedIds.length}
+                              one="No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it."
+                              other="No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them."
+                          />
                         </Text>
                       </Callout>
                     )}
@@ -3560,13 +3615,10 @@ function SeriesDetailBody() {
                       seriesId={seriesId}
                       divided
                       idleReason={
-                        sourceMappings && enabledMappings === 0
-                            ? 'noSource'
-                            : series.status === 'Completed' &&
-                                series.totalChapters != null &&
-                                lastChapterNumber != null &&
-                                lastChapterNumber >= series.totalChapters
-                              ? 'finished'
+                        everythingListed({ ...series, lastChapterNumber })
+                            ? 'finished'
+                            : sourceMappings && enabledMappings === 0
+                              ? 'noSource'
                               : undefined
                       }
                   />
@@ -3606,7 +3658,7 @@ function SeriesDetailBody() {
                   </Text>
                 </Panel>
                 {readingStats && (
-                    <SeriesReadingPanel stats={readingStats} estimate={series.readTimeEstimate ?? null} />
+                    <SeriesReadingPanel stats={readingStats} estimate={readTimeEstimate} />
                 )}
                 <Panel className="series-detail-metadata-panel series-machine">
                   <Group justify="space-between" align="baseline" mb="sm" wrap="nowrap">
@@ -3677,9 +3729,9 @@ function SeriesDetailBody() {
                     <RecordRow label={t`Listed`}>
                       <ListedChapters known={series.knownChapterCount} specials={series.listedSpecials ?? 0} />
                     </RecordRow>
-                    {series.readTimeEstimate && !readingStats && (
+                    {readTimeEstimate && !readingStats && (
                         <RecordRow label={t`Time to finish`}>
-                          <ReadTimeEstimateText estimate={series.readTimeEstimate} />
+                          <ReadTimeEstimateText estimate={readTimeEstimate} />
                         </RecordRow>
                     )}
                     {series.rootFolderPath && (
@@ -3990,7 +4042,7 @@ function SeriesDetailBody() {
                 <SectionHeader
                     icon={IconBook}
                     title={t`Chapters`}
-                    count={chapters ? chaptersCounted : undefined}
+                    count={chapters ? chaptersHeading : undefined}
                     action={chapters && chapters.length > 0 && (
                       isMobile ? (
                           !selectMode && (

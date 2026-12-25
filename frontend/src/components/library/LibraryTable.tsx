@@ -275,24 +275,30 @@ export const LibraryTableRow = memo(function LibraryTableRow({
           const label = sourceLabel(key)
           return enabled.has(key) ? label : t`${label} (disabled)`
         })
+        // One name and a count: the column holds one and a half, which cut the second mid-word.
+        const shown = linked.find((key) => enabled.has(key)) ?? linked[0]
+        const rest = named.filter((_, i) => linked[i] !== shown)
         return (
           <span className="library-table-chips" data-tip={named.join(', ')}>
-            {linked.map((key) => (
-              <TagChip
-                key={key}
-                size="sm"
-                dot={enabled.has(key) ? 'var(--ok)' : 'var(--ink-4)'}
-                className={enabled.has(key) ? undefined : 'library-table-chip-off'}
-              >
-                {sourceLabel(key)}
-                {!enabled.has(key) && (
-                  <VisuallyHidden>
-                    {' '}
-                    <Trans>Disabled</Trans>
-                  </VisuallyHidden>
-                )}
+            <TagChip
+              size="sm"
+              dot={enabled.has(shown) ? 'var(--ok)' : 'var(--ink-4)'}
+              className={enabled.has(shown) ? undefined : 'library-table-chip-off'}
+            >
+              {sourceLabel(shown)}
+              {!enabled.has(shown) && (
+                <VisuallyHidden>
+                  {' '}
+                  <Trans>Disabled</Trans>
+                </VisuallyHidden>
+              )}
+            </TagChip>
+            {rest.length > 0 && (
+              <TagChip size="sm">
+                <span aria-hidden>+{rest.length}</span>
+                <VisuallyHidden>{rest.join(', ')}</VisuallyHidden>
               </TagChip>
-            ))}
+            )}
           </span>
         )
       }

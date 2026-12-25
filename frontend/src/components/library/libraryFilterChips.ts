@@ -257,12 +257,19 @@ export function useActiveFilterChips(
     if (value != null) chips.push({ key, label: value, onRemove })
   }
 
-  if (v.status !== 'all') chips.push({ key: 'status', label: nameOf(options.statuses, v.status), onRemove: () => set.status('all') })
-  for (const value of v.readingStatuses) {
+  // Both can read "Completed", so these two say which filter they belong to.
+  if (v.status !== 'all') {
+    const name = t`Status`
+    const value = nameOf(options.statuses, v.status)
+    chips.push({ key: 'status', label: t`${name}: ${value}`, onRemove: () => set.status('all') })
+  }
+  for (const status of v.readingStatuses) {
+    const name = t`Reading status`
+    const value = nameOf(options.readingStatuses, status)
     chips.push({
-      key: `reading:${value}`,
-      label: nameOf(options.readingStatuses, value),
-      onRemove: () => set.readingStatuses(v.readingStatuses.filter((x) => x !== value)),
+      key: `reading:${status}`,
+      label: t`${name}: ${value}`,
+      onRemove: () => set.readingStatuses(v.readingStatuses.filter((x) => x !== status)),
     })
   }
   for (const value of v.types) {

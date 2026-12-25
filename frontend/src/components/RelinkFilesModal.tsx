@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
+import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -163,7 +164,7 @@ export function RelinkFilesModal({
     () => ({ excludedPaths: [...excluded].sort(), pinnedChapterIds: [...pinned].sort((a, b) => a - b) }),
     [excluded, pinned],
   )
-  const { data: plan, isLoading, isFetching, isError } = useRelinkPlan(seriesId, options, opened)
+  const { data: plan, isLoading, isFetching, isError, error, refetch } = useRelinkPlan(seriesId, options, opened)
   const apply = useApplyRelink(seriesId)
 
   useEffect(() => {
@@ -291,9 +292,12 @@ export function RelinkFilesModal({
             </Text>
           </Group>
         ) : isError || !plan ? (
-          <ModalNote tone="danger">
-            <Trans>Could not build a plan for this series.</Trans>
-          </ModalNote>
+          <ListError
+            title={t`Could not build a plan for this series.`}
+            error={error}
+            onRetry={refetch}
+            retrying={isFetching}
+          />
         ) : nothingToDo ? (
           <EmptyState
             compact

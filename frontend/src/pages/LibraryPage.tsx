@@ -49,6 +49,7 @@ import {
   IconColumns,
   IconArrowUp,
   IconArrowDown,
+  IconDotsVertical,
   IconStar,
   IconTag,
   IconTrash,
@@ -3758,15 +3759,23 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
       {archivedScope && series && series.length === 0 && (
         <EmptyState
-          art="shelf"
+          art="archive"
           title={t({ message: 'Nothing archived', context: 'series' })}
           description={t({
-            message:
-              'Archiving stops source checks and keeps your reading history and rating.',
+            message: 'For series you are done with. They leave the Library, and your history and rating stay.',
             context: 'series',
           })}
+          hint={
+            canArchive && (
+              <Trans context="series">
+                <IconDotsVertical size={19} aria-label={t`More actions`} /> on a series page <IconChevronRight size={16} />{' '}
+                <IconArchive size={16} color="var(--brand-fg)" /> <strong>Archive</strong>
+              </Trans>
+            )
+          }
           actionLabel={t`Back to the library`}
           actionTo="/library"
+          quietAction
         />
       )}
       {!archivedScope && series && series.length === 0 && (

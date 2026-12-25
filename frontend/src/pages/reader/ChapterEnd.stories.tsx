@@ -191,7 +191,7 @@ export const SharedNotesOnTheChapter: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(await canvas.findByText(/The last line reads differently/)).toBeVisible()
     await expect(await canvas.findByText(/Best fight so far/)).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'See all 2 notes' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 2 notes' }))
     await waitFor(() => expect(args.onOpenNotes).toHaveBeenCalledOnce())
   },
 }

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Button, Group, Stack, Text, Title } from '@mantine/core'
-import { IconCloudOff, IconPlus, IconQuestionMark, type Icon } from '../../lib/icons'
+import { IconArchive, IconCloudOff, IconPlus, IconQuestionMark, type Icon } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { IconBrandMark } from '../IconBrandMark'
 
-type Art = 'shelf' | 'missing' | 'offline'
+type Art = 'shelf' | 'missing' | 'offline' | 'archive'
 type Mood = 'asleep' | 'asking' | 'pleased'
 
 /**
@@ -15,8 +15,9 @@ type Mood = 'asleep' | 'asking' | 'pleased'
  *
  * `art` is for when the whole page is empty rather than one section of it (an empty library, a
  * series or route that doesn't exist, no connection): centred in the page, over a row of empty cover
- * slots (`shelf`, or `offline` with a cloud in the middle one) or a lone blank cover (`missing`), with
- * room for a second action.
+ * slots (`shelf`, or `offline` and `archive` with their own sign in the middle one) or a lone blank
+ * cover (`missing`, or the series' own when `cover` is known), with room for a second action. `hint`
+ * is one line showing where to find what fills the page.
  *
  * `mood` puts the mascot beside the text of the inline form (asleep for an empty queue or list,
  * pleased when there is nothing left to deal with, asking when it needs something from you).
@@ -37,6 +38,9 @@ export function EmptyState({
   art,
   mood,
   code,
+  cover,
+  hint,
+  quietAction,
   headingOrder = 2,
   actionIcon,
   secondaryActionLabel,
@@ -56,6 +60,12 @@ export function EmptyState({
   mood?: Mood
   /** Printed on the `missing` cover: the id or path that led nowhere. */
   code?: string
+  /** The cover of the series something is missing from, drawn instead of the blank `missing` one. */
+  cover?: string | null
+  /** Page art only. */
+  hint?: ReactNode
+  /** Page art only: the action leads away instead of filling the page, so it is not the filled button. */
+  quietAction?: boolean
   /** 1 when the page has no header of its own above the state. */
   headingOrder?: 1 | 2
   actionIcon?: ReactNode
@@ -67,9 +77,15 @@ export function EmptyState({
     return (
       <div className="empty-state empty-state--page">
         {art === 'missing' ? (
-          <MissingArt code={code} />
+          cover ? (
+            <img className="empty-state-cover" src={cover} alt="" />
+          ) : (
+            <MissingArt code={code} />
+          )
         ) : art === 'offline' ? (
           <ShelfArt icon={IconCloudOff} />
+        ) : art === 'archive' ? (
+          <ShelfArt icon={IconArchive} />
         ) : (
           <ShelfArt addTo={actionTo} icon={IconPlus} />
         )}
@@ -77,11 +93,18 @@ export function EmptyState({
           {title}
         </Title>
         {description && <Text className="empty-state-description">{description}</Text>}
+        {hint && <div className="empty-state-hint">{hint}</div>}
         {(actionLabel || secondaryActionLabel) && (
           <div className="empty-state-actions">
             {actionLabel &&
               (actionTo ? (
-                <Button component={Link} to={actionTo} size="md" leftSection={actionIcon}>
+                <Button
+                  component={Link}
+                  to={actionTo}
+                  size="md"
+                  variant={quietAction ? 'default' : undefined}
+                  leftSection={actionIcon}
+                >
                   {actionLabel}
                 </Button>
               ) : (

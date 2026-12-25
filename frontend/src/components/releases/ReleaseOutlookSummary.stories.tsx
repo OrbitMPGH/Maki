@@ -108,9 +108,8 @@ export const NotChecked: Story = {
 export const NotCheckedFinished: Story = {
   args: { outlook: finishedOutlook, idleReason: 'finished' },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('Not checked for new chapters: the series is finished and every chapter is listed.'),
-    ).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Release' })).toBeVisible()
+    await expect(await canvas.findByText('Finished, nothing more to come.')).toBeVisible()
   },
 }
 

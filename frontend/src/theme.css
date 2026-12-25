@@ -5938,10 +5938,24 @@ button.tag-chip.site-chip:hover {
    ground and along its top edge, and its scrims fade to that ground, so the top and sides carry the
    cover's hue. The bottom still ends on the page ground, so there is no step under the tabs. No
    colour to sample leaves the plain ground. The Discover modal sets none of this. */
+@property --hero-tint-dose {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
 .app-main-hero .series-hero {
-  --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) 14%, var(--app-bg));
-  --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) 38%, var(--hairline));
+  --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(14% * var(--hero-tint-dose)), var(--app-bg));
+  --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) calc(38% * var(--hero-tint-dose)), var(--hairline));
   background: var(--hero-scrim);
+}
+/* The cover was sampled after the page came up: its colour eases in, as the ground's does. */
+.app-main-hero .series-hero[data-tint-late] {
+  animation: hero-tint-in var(--dur-slow) var(--ease-loop);
+}
+@keyframes hero-tint-in {
+  from {
+    --hero-tint-dose: 0;
+  }
 }
 /* Smaller than the modal's art (55% of the box, not 70%), so more of the picture is in view, and
    faded on every side: in from the left, out before the band's right edge, out at the top and the
@@ -5957,8 +5971,8 @@ button.tag-chip.site-chip:hover {
 .app-main-hero .series-hero-scrim-y {
   background: linear-gradient(
           180deg,
-          color-mix(in oklab, var(--hero-tint, var(--app-bg)) 20%, var(--app-bg)) 0%,
-          color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) 16%, var(--app-bg)) 45%, transparent) 14%,
+          color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(20% * var(--hero-tint-dose)), var(--app-bg)) 0%,
+          color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(16% * var(--hero-tint-dose)), var(--app-bg)) 45%, transparent) 14%,
           transparent 34%,
           color-mix(in srgb, var(--app-bg) 60%, transparent) 72%,
           var(--app-bg) 100%
@@ -6046,6 +6060,11 @@ button.tag-chip.site-chip:hover {
 .mantine-Spoiler-root[data-has-spoiler] > .mantine-Spoiler-control[aria-expanded='false'] + .mantine-Spoiler-content {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
+}
+
+/* Show more hangs under the text in 24px of margin, so what follows needs its own gap on top. */
+.series-detail-synopsis .mantine-Spoiler-root[data-has-spoiler] {
+  margin-bottom: calc(24px + var(--mantine-spacing-md));
 }
 
 .series-hero-body {
@@ -8531,6 +8550,24 @@ button.tag-chip.site-chip:hover {
   font-size: var(--type-body);
   line-height: 1.55;
 }
+/* Where to find what fills the page, drawn as the path through the menu. */
+.empty-state-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  margin-top: var(--mantine-spacing-md);
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  font-size: var(--type-body);
+}
+.empty-state-hint strong {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
 .empty-state-actions {
   display: flex;
   flex-wrap: wrap;
@@ -8709,6 +8746,14 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   background: var(--surface-2);
   color: var(--ink-4);
 }
+/* The cover of the series the missing thing belongs to, in place of the blank one. */
+.empty-state-cover {
+  width: 144px;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-thumb);
+  object-fit: cover;
+}
 .empty-missing-code {
   max-width: 120px;
   overflow: hidden;
@@ -8746,6 +8791,7 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
 /* A long value (the folder path) takes a row of its own instead of wrapping in a narrow column. */
 .series-record[data-wide] {
   grid-column: 1 / -1;
+  align-items: start;
 }
 .series-split-row {
   display: grid;
@@ -9047,15 +9093,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   white-space: normal;
   line-height: 1.25;
 }
-/* One width for "Vol.1" to "Vol.15", so the pills line up down the table column. A phone card has
-   no column to line up with, and the extra width pushed its chapter list onto another line. */
-@media (min-width: 48em) {
-  .files-parsed-pill {
-    min-width: 3.75rem;
-    justify-content: center;
-  }
-}
-
 /* A table standing on the page gets a panel for its edge. The panel clips, so the header band and
    the last row keep its corners. */
 .table-panel {
@@ -10564,7 +10601,7 @@ button.upscale-device:focus-visible {
   left: 10px;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--mantine-radius-sm);
   border: 2px solid var(--border-strong);
   background: var(--surface);
   z-index: 2;
@@ -12710,11 +12747,10 @@ button.import-plan-folder-head:hover {
 }
 .library-scope-option[data-active] {
   color: var(--ink-hi);
-  background: var(--surface-2);
-  box-shadow: var(--mantine-shadow-xs);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
 }
 .library-scope-option:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 .library-saved-filters {

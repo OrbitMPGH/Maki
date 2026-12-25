@@ -82,10 +82,29 @@ export const SeriesReadingPanel = memo(function SeriesReadingPanel({
 
 /**
  * The last line of the series band's Progress card. Nothing at all for a series with no reading
- * recorded and no pace to estimate from, so the card ends on its bars.
+ * recorded and no pace to estimate from, so the card ends on its bars. A finished series, with
+ * `finishedAt`, says when it was started and finished instead.
  */
-export function ReadingFootLine({ firstReadAt, estimate }: { firstReadAt: string | null; estimate: ReadTimeEstimate | null }) {
+export function ReadingFootLine({
+  firstReadAt,
+  finishedAt,
+  estimate,
+}: {
+  firstReadAt: string | null
+  finishedAt?: string | null
+  estimate: ReadTimeEstimate | null
+}) {
   if (!firstReadAt && !estimate) return null
+  if (firstReadAt && finishedAt) {
+    const started = formatRecentDate(firstReadAt)
+    const finished = formatRecentDate(finishedAt)
+    return (
+      <div className="series-progress-foot tnum">
+        <span>{t`Started ${started}`}</span>
+        <span>{t`Finished ${finished}`}</span>
+      </div>
+    )
+  }
   const since = firstReadAt ? formatRecentDate(firstReadAt) : null
   const toFinish = estimate ? formatReadingTime(estimate.seconds) : null
 
