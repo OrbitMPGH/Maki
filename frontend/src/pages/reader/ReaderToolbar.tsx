@@ -114,6 +114,7 @@ function ReaderToolbar({
   autoScroll,
   pageWindow,
   hiddenCredits,
+  pairShift,
 }: {
   manifest: ReaderManifest
   page: number
@@ -180,6 +181,8 @@ function ReaderToolbar({
   pageWindow?: { first: number; count: number }
   /** Credit pages left out of this chapter, and a way to show them, for the settings panel. */
   hiddenCredits?: { count: number; cut: boolean; onShow: () => void } | null
+  /** Double page only: whether the pairs on screen are shifted. No `onToggle` where the page has none to pair with. */
+  pairShift?: { on: boolean; onToggle: (() => void) | null } | null
 }) {
   const { t } = useLingui()
   const shortcutBindings = useShortcutBindings()
@@ -593,6 +596,7 @@ function ReaderToolbar({
                   previewSrc={thumbs[page]}
                   onTapZonesShown={onTapZonesShown}
                   hiddenCredits={hiddenCredits}
+                  pairShift={pairShift}
                 />
               </Suspense>
             </LazyBoundary>

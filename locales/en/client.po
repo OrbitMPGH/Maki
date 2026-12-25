@@ -13634,6 +13634,10 @@ msgstr "In the queue"
 msgid "in the reader"
 msgstr "in the reader"
 
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In this chapter only, up to the next wide page."
+msgstr "In this chapter only, up to the next wide page."
+
 #: src/pages/HealthPage.tsx
 #: src/pages/ScrobblePage.tsx
 msgid "in under a minute"
@@ -24434,6 +24438,11 @@ msgstr "Shaved or naturally hairless genitals."
 msgid "Shift"
 msgstr "Shift"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Shift page pairs by one"
+msgstr "Shift page pairs by one"
+
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "Shift-click for a range. Unticking a chapter unlinks it."
 msgstr "Shift-click for a range. Unticking a chapter unlinks it."
@@ -26611,6 +26620,10 @@ msgstr "The page conversion rules in Settings decide."
 #: src/pages/discover/ShortlistTab.tsx
 msgid "the page for {detail}"
 msgstr "the page for {detail}"
+
+#: src/pages/reader/ReaderSettings.tsx
+msgid "The page on screen has no page to pair with."
+msgstr "The page on screen has no page to pair with."
 
 #: src/components/SourceCompareModal.tsx
 msgid "The pages look enlarged from pages about {from}px wide."

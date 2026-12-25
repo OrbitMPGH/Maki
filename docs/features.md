@@ -34,7 +34,9 @@
   Progress is tracked and merged with Kavita so nothing double-counts. A read meter shows how far
   through the series you are, and time-remaining estimates are based on comparable chapters.
   Wide pages in single-page mode can be shown whole, split into two halves in reading order, or
-  rotated. **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
+  rotated. Double-page mode reads where the printed two-page spreads fall and pairs the pages before
+  them to match; where it guesses wrong, **Shift page pairs by one** (shortcut S) moves the pairs.
+  **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
   tall pages open in continuous mode on their own, and on touch you pull past the end of a
   chapter to open the next one. In continuous mode a tap on the bottom or top third of the
   screen (or Space, Page Down, Page Up) moves about a screen at a time, and **Auto-scroll**

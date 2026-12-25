@@ -46,6 +46,7 @@ export const SHORTCUT_ACTIONS = [
   { id: 'reader.double', group: 'layout', label: msg`Double page`, keys: ['2'] },
   { id: 'reader.continuous', group: 'layout', label: msg`Continuous`, keys: ['3'] },
   { id: 'reader.direction', group: 'layout', label: msg`Switch reading direction`, keys: ['d'] },
+  { id: 'reader.shiftPairs', group: 'layout', label: msg`Shift page pairs by one`, keys: ['s'] },
   { id: 'reader.crop', group: 'layout', label: msg`Crop borders on or off`, keys: ['c'] },
   { id: 'reader.enhance', group: 'layout', label: msg`Always enhance on or off`, keys: ['e'] },
   { id: 'reader.zoomIn', group: 'layout', label: msg`Zoom in`, keys: ['+', '='] },

@@ -98,6 +98,26 @@ export const Default: Story = {
   },
 }
 
+/** Double page adds the pairing shift under the layouts. */
+export const DoublePageShift: Story = {
+  args: { prefs: { ...mangaPrefs, mode: 'double' }, pairShift: { on: false, onToggle: fn() } },
+  play: async ({ args, canvasElement, userEvent }) => {
+    const b = body(canvasElement)
+    await userEvent.click(await b.findByRole('switch', { name: /^Shift page pairs by one/ }))
+    await waitFor(() => expect(args.pairShift?.onToggle).toHaveBeenCalled())
+  },
+}
+
+/** A wide page on screen fills both sides, so there is nothing to shift. */
+export const DoublePageShiftOnWidePage: Story = {
+  args: { prefs: { ...mangaPrefs, mode: 'double' }, pairShift: { on: false, onToggle: null } },
+  play: async ({ canvasElement }) => {
+    const b = body(canvasElement)
+    await expect(await b.findByRole('switch', { name: /^Shift page pairs by one/ })).toBeDisabled()
+    await expect(await b.findByText('The page on screen has no page to pair with.')).toBeInTheDocument()
+  },
+}
+
 export const IncognitoToggle: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const b = body(canvasElement)

@@ -480,6 +480,49 @@ export const DoublePage: Story = {
   },
 }
 
+/** A printed spread on page 7 means the six pages before it pair up from page 1. */
+export const DoublePageBeforeSpread: Story = {
+  parameters: {
+    ...open(1201),
+    msw: {
+      handlers: [
+        withManifest({
+          ...chapters[1201],
+          pageSizes: Array.from({ length: 20 }, (_, i): [number, number] => (i === 6 ? [1600, 1200] : [800, 1200])),
+        }),
+      ],
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 1' })).toBeVisible()
+    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 2' })).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 3' })).toBeVisible()
+    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 4' })).toBeVisible()
+  },
+}
+
+/** S moves the pairs by one and back, and the counter names both pages on screen. */
+export const ShiftedPairs: Story = {
+  parameters: open(1201),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 1' })
+    await userEvent.keyboard('{ArrowLeft}')
+    await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 3' })
+    await userEvent.keyboard('s')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 1: The first letter - page 1' })).toBeVisible()
+    await waitFor(() => expect(canvas.queryByRole('img', { name: 'Chapter 1: The first letter - page 3' })).toBeNull())
+    await summonChrome({ canvasElement, userEvent })
+    await expect(await canvas.findByText('1-2 / 20')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reader settings' }))
+    const body = within(canvasElement.ownerDocument.body)
+    const shift = await body.findByRole('switch', { name: /^Shift page pairs by one/ })
+    await expect(shift).toBeChecked()
+    await userEvent.click(shift)
+    await expect(await canvas.findByText('2-3 / 20')).toBeVisible()
+  },
+}
+
 /** Auto-advance is off for this series, so running off the last page lands on the end screen. */
 export const EndOfChapter: Story = {
   parameters: open(6019),
