@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
-import { Tooltip } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import { IconBooks, IconCalendar, IconDeviceTv } from '../../lib/icons'
 import { ContentRatingChip } from '../ContentRatingChip'
 import { seriesStatusVisual, statusToken } from '../ui/status'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * Status, content rating and type (with the release year) as the band's pills, shared by the series
@@ -18,7 +18,6 @@ export function HeroChips({
   year,
   animeName,
   hasAnime,
-  tooltipZIndex,
   children,
 }: {
   status: string
@@ -28,7 +27,6 @@ export function HeroChips({
   year?: number | null
   hasAnime?: boolean
   animeName?: string | null
-  tooltipZIndex?: number
   children?: ReactNode
 }) {
   const { t } = useLingui()
@@ -43,14 +41,14 @@ export function HeroChips({
         <state.Icon size={13} />
         {label(state.label)}
       </span>
-      <ContentRatingChip rating={contentRating} tooltipZIndex={tooltipZIndex} />
+      <ContentRatingChip rating={contentRating} />
       {(typeLabel || year != null) && (
         <span className="series-hero-status" data-quiet>
           {typeLabel ? <IconBooks size={13} /> : <IconCalendar size={13} />}
           {typeLabel}
           {year != null && <span className="hero-type-year" data-alone={typeLabel ? undefined : true}>{year}</span>}
           {hasAnime && (
-            <Tooltip label={animeLabel} withArrow zIndex={tooltipZIndex}>
+            <Tooltip label={animeLabel}>
               <span className="hero-anime-mark" role="img" aria-label={animeLabel} tabIndex={0}>
                 <IconDeviceTv size={13} />
               </span>

@@ -20,6 +20,14 @@ Recommendations start from titles you already have. Seed them from your whole li
 specific titles, then filter by year, rating, type, status, genre, chapter count, content rating and
 obscurity, from popular to hidden gems.
 
+Seeded from your whole library, what you read lately counts most: a series you have read counts half
+as much for every 180 days between its last read and your most recent one. Titles you pick as seeds
+don't fade like this.
+
+Titles you read elsewhere can count too, if you turn on **Use manga list for recommendations** for a
+[tracker](/Maki/guides/trackers/connect/). Titles on that list that you have started, finished or dropped
+are then no longer recommended.
+
 ## Rails
 
 The Browse tab is a stack of rails. Reorder or switch off any of them per user in the layout editor,

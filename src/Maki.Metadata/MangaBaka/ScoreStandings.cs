@@ -36,8 +36,9 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// </para>
 /// <para>
 /// Built once per dump file and kept until the file changes, the same stamp the catalogue indexes
-/// use. One scan of the browse table, a few hundred milliseconds on the full dump, run by
-/// <c>ScoreStandingsWarmJob</c> after startup and after a dump install so a detail card never waits on it.
+/// use. The build is one scan of the browse table, over a second from a cold disk, so the result is
+/// also saved beside the catalogue snapshot: a restart reads that file instead. After a dump install
+/// <c>ScoreStandingsWarmJob</c> builds it so a detail card never waits on the scan.
 /// </para>
 /// </summary>
 public class ScoreStandings(
@@ -56,8 +57,14 @@ public class ScoreStandings(
         long StampTicks,
         long StampLength);
 
+    private const ulong SnapshotMagic = 0x5344_4E41_5453_4B4D; // "MKSTANDS"
+
     private readonly SemaphoreSlim _lock = new(1, 1);
     private volatile Snapshot? _snapshot;
+
+    internal string SnapshotPath =>
+        Path.Combine(options.SnapshotDirectory ?? Path.GetDirectoryName(options.DatabasePath) ?? ".",
+            Path.GetFileNameWithoutExtension(options.DatabasePath) + ".standings");
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
@@ -141,11 +148,23 @@ public class ScoreStandings(
                 return raced;
             }
 
+            if (TryReadSaved(info) is { } saved)
+            {
+                _snapshot = saved;
+                return saved;
+            }
+
             try
             {
                 OnBuildLockAcquiredForTest?.Invoke();
                 var built = await Task.Run(() => Build(info, ct), ct);
                 _snapshot = built;
+                info.Refresh();
+                if (info.Exists && Matches(built, info))
+                {
+                    TrySave(built);
+                }
+
                 return built;
             }
             finally
@@ -164,6 +183,70 @@ public class ScoreStandings(
 
     private static bool Matches(Snapshot snapshot, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == snapshot.StampTicks && info.Length == snapshot.StampLength;
+
+    private string SnapshotKey(long stampTicks, long stampLength) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{SnapshotFormats.Standings}|{stampTicks}:{stampLength}|{minGroupSize}");
+
+    private Snapshot? TryReadSaved(FileInfo info)
+    {
+        try
+        {
+            var groups = SnapshotFile.Load(
+                SnapshotPath, SnapshotMagic, SnapshotKey(info.LastWriteTimeUtc.Ticks, info.Length), ReadGroups);
+            return groups is null ? null : ToSnapshot(groups, info.LastWriteTimeUtc.Ticks, info.Length);
+        }
+        catch (Exception)
+        {
+            // Damage can surface as nearly anything, a FormatException from a string's length included.
+            return null;
+        }
+    }
+
+    /// <summary>A folder that refuses the write only costs the next start the scan.</summary>
+    private void TrySave(Snapshot built)
+    {
+        try
+        {
+            SnapshotFile.Save(SnapshotPath, SnapshotMagic, SnapshotKey(built.StampTicks, built.StampLength), writer =>
+            {
+                writer.Write(built.Groups.Count);
+                foreach (var (group, ratings) in built.Groups)
+                {
+                    writer.Write(group);
+                    writer.Write(ratings.Length);
+                    writer.Write(MemoryMarshal.AsBytes(ratings.AsSpan()));
+                }
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static Dictionary<string, double[]> ReadGroups(BinaryReader reader)
+    {
+        var count = SnapshotFile.ReadCount(reader);
+        var groups = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        for (var i = 0; i < count; i++)
+        {
+            var group = reader.ReadString();
+            var length = SnapshotFile.ReadCount(reader);
+            if ((long)length * sizeof(double) > reader.BaseStream.Length - reader.BaseStream.Position)
+            {
+                throw new InvalidDataException("The snapshot is shorter than its header says");
+            }
+
+            var ratings = new double[length];
+            reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(ratings.AsSpan()));
+            groups[group] = ratings;
+        }
+
+        return groups;
+    }
+
+    private static Snapshot ToSnapshot(Dictionary<string, double[]> groups, long stampTicks, long stampLength) =>
+        new(groups, groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal), stampTicks, stampLength);
 
     private Snapshot Build(FileInfo info, CancellationToken ct)
     {
@@ -238,8 +321,7 @@ public class ScoreStandings(
         Array.Sort(allSorted);
         groups[AllGroup] = allSorted;
 
-        var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal);
-        return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
+        return ToSnapshot(groups, info.LastWriteTimeUtc.Ticks, info.Length);
     }
 
     private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)>

@@ -51,7 +51,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     private readonly IntPtr[] _chunks;
     private readonly bool[] _freed;
     private readonly int[] _lent;
-    private readonly UpscaleColourRows _colour;
+    private readonly UpscaleColourRows? _colour;
     private readonly HeavyEncodeCoordinator _encode;
     private readonly Func<int> _threads;
     private readonly CancellationTokenSource _stop = new();
@@ -72,7 +72,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
     public StreamedJpegXlPage(UpscaleSource source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate, SemaphoreSlim? heavyEncodeGate = null,
-        HeavyEncodeTracker? heavyTracker = null)
+        HeavyEncodeTracker? heavyTracker = null, bool skipColour = false)
     {
         _scale = scale;
         _width = source.Width * scale;
@@ -82,7 +82,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         _chunks = new IntPtr[chunks];
         _freed = new bool[chunks];
         _lent = new int[chunks];
-        _colour = source.CreateColourRows(scale);
+        _colour = skipColour ? null : source.CreateColourRows(scale);
         _encode = new HeavyEncodeCoordinator(_lock, encoderSlot, heavyEncodeGate, heavyTracker, holdGate,
             ImageWorkGate.Weigh(_width, _height), _stop);
         _threads = threads;
@@ -373,7 +373,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
             return;
         }
 
-        _colour.Dispose();
+        _colour?.Dispose();
         _stop.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -390,10 +390,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
     }
 
-    /// <summary>Waits for the rows the colour pass needs, then colours every row above <paramref name="end"/>.</summary>
+    /// <summary>Waits for the rows the colour pass needs, colours them when needed, and mirrors overlap border rows.</summary>
     private void ColourTo(int end, bool preColour = false)
     {
-        var needed = _colour.RowsNeededFor(end);
+        var needed = _colour is not null ? _colour.RowsNeededFor(end) : end;
         lock (_lock)
         {
             while (_stitched < needed && _failure is null)
@@ -405,14 +405,18 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
 
         // Stitched rows up to needed are complete and nothing writes them again; tiles still running write only below.
-        var threads = _threads();
-        if (preColour)
+        if (_colour is not null)
         {
-            threads = Math.Clamp(threads / 2, 1, 8);
+            var threads = _threads();
+            if (preColour)
+            {
+                threads = Math.Clamp(threads / 2, 1, 8);
+            }
+
+            _colour.AddGuide(needed, _ownRow, threads);
+            _colour.Colour(_coloured, end, _ownRow, threads);
         }
 
-        _colour.AddGuide(needed, _ownRow, threads);
-        _colour.Colour(_coloured, end, _ownRow, threads);
         for (var y = _coloured; y < end; y++)
         {
             var owner = y / StripRows;
@@ -429,7 +433,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         _coloured = end;
         if (_coloured >= _height)
         {
-            _colour.Dispose();
+            _colour?.Dispose();
         }
     }
 

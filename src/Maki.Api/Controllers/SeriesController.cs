@@ -42,8 +42,7 @@ public class SeriesController(
     SeriesCreationService seriesCreation,
     SeriesRenameService seriesRename,
     SeriesMetadataRefreshService metadataRefresh,
-    DownloadQueueService downloadQueue,
-    DownloadBatchNotifier downloadBatches,
+    VolumeSubstitution downloads,
     IAppSettings appSettings,
     KavitaScanService kavitaScans,
     ScrobbleService scrobbler,
@@ -224,23 +223,12 @@ public class SeriesController(
         var title = series.Title;
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == id).ToListAsync(ct);
-        return await QueueChaptersAsync(id, title, Chapter.NextWanted(chapters, count), ct);
-    }
-
-    /// <summary>
-    /// Enqueues a set of chapters as one manual batch. Item ids are collected so the run notifies
-    /// twice (queued, then a summary) instead of once per chapter — adding a long series used to
-    /// fire a ping for every chapter it downloaded.
-    /// </summary>
-    private async Task<IActionResult> QueueChaptersAsync(
-        int seriesId, string title, IReadOnlyList<int> chapterIds, CancellationToken ct)
-    {
-        var result = await downloadQueue.EnqueueChaptersAsync(chapterIds, DownloadOrigin.Manual, currentUser.UserId, ct);
-        var queuedItemIds = result.Queued.Select(item => item.Id).ToList();
-        await downloadBatches.QueuedAsync(seriesId, title, queuedItemIds);
+        var result = await downloads.QueueAsync(
+            id, title, Chapter.NextWanted(chapters, count), DownloadOrigin.Manual, currentUser.UserId, ct,
+            answerFirst: true);
         return result.Error is not null
-            ? BadRequest(new { error = localizer.Get(result.Error), queued = queuedItemIds.Count })
-            : Ok(new { queued = queuedItemIds.Count });
+            ? BadRequest(new { error = localizer.Get(result.Error), queued = result.Chapters, volumes = result.Volumes })
+            : Ok(new { queued = result.Chapters, volumes = result.Volumes });
     }
 
     [Authorize(Policy = Policies.EditMetadata)]
@@ -385,20 +373,30 @@ public class SeriesController(
     public async Task<IActionResult> Lookup(CancellationToken ct)
     {
         var titleLanguage = await TitleLanguageAsync(ct);
-        var rows = await db.Series.AsNoTracking()
-            .OrderBy(s => s.Id)
-            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles })
+        var series = db.Series.AsNoTracking().OrderBy(s => s.Id);
+        // The other titles are most of a row, and only a language preference picks from them.
+        var rows = await (LocalizedTitle.ParsePreference(titleLanguage).Count == 0
+                ? series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, null, null))
+                : series.Select(s => new LookupRow(s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles)))
             .ToListAsync(ct);
         return Ok(rows.Select(s => new SeriesLookupDto(
             s.Id,
             s.MangaBakaId,
             SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
             s.ArchivedAt != null,
-            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage))));
+            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles ?? [], titleLanguage))));
     }
+
+    private sealed record LookupRow(
+        int Id, int? MangaBakaId, string? CoverPath, DateTime? LastMetadataRefresh, DateTime? ArchivedAt,
+        string Title, string? OriginalTitle, List<LocalizedTitle>? AltTitles);
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await ListRowsAsync(null, ct));
+
+    /// <summary><see cref="List"/> with the new-chapter counts already being read on another context.</summary>
+    internal async Task<IActionResult> ListAsync(Task<Dictionary<int, int>> newChapters, CancellationToken ct) =>
+        Ok(await ListRowsAsync(null, ct, newChapters));
 
     /// <summary>
     /// The library list's rows for just these series, built by the same code as <see cref="List"/>
@@ -410,9 +408,10 @@ public class SeriesController(
         Ok(ids.Length == 0 ? [] : await ListRowsAsync([.. ids.Distinct()], ct));
 
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
-    private async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
+    private async Task<List<SeriesDto>> ListRowsAsync(
+        int[]? ids, CancellationToken ct, Task<Dictionary<int, int>>? newChapters = null) =>
         await LibraryListRows.BuildAsync(
-            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents);
+            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents, newChapters);
 
     /// <summary>
     /// The caller's own per-series state: their score, and their notification mode. Needed by every
@@ -535,7 +534,7 @@ public class SeriesController(
                 record.SourceName,
                 present,
                 status,
-                ParsedLabel(parsed),
+                parsed.Label,
                 parsed.IsVolume,
                 mapped,
                 parsed.Number ?? (decimal?)parsed.Volume,
@@ -558,7 +557,7 @@ public class SeriesController(
                 null,
                 true,
                 parsed.IsRecognized ? "unlinked" : "unrecognized",
-                ParsedLabel(parsed),
+                parsed.Label,
                 parsed.IsVolume,
                 [],
                 parsed.Number ?? (decimal?)parsed.Volume,
@@ -710,23 +709,6 @@ public class SeriesController(
 
         await deletion.Bin.ForgetAsync(stuck);
         return (deleted, failed);
-    }
-
-    private static string? ParsedLabel(ParsedReleaseFile parsed)
-    {
-        if (parsed.IsChapter)
-        {
-            return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
-        }
-
-        if (parsed.IsVolume)
-        {
-            return parsed.VolumeEnd is { } end && end != parsed.Volume
-                ? $"Vol.{parsed.Volume}-{end}"
-                : $"Vol.{parsed.Volume}";
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -988,7 +970,8 @@ public class SeriesController(
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
-            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db), ct);
+            db.Chapters.Where(c => c.SeriesId == id), ReadCounts.Read(db),
+            _ => series.MonitorNewItems == NewChapterMonitorMode.None, ct);
         tallies.TryGetValue(id, out var counts);
         var (total, withFile, known) = (counts?.Wanted ?? 0, counts?.WithFile ?? 0, counts?.Known ?? 0);
         var active = await db.DownloadQueue

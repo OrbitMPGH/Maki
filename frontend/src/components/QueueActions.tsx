@@ -52,7 +52,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     (m !== 'retry' || g.sourceName !== TORRENT_SOURCE)
   const matching = all.filter((g) => matches(g, mode))
   const matchingCount = matching.reduce((sum, g) => sum + g.count, 0)
-  const includesTorrents = matching.some((g) => g.sourceName === TORRENT_SOURCE)
+  const includesReleases = matching.some((g) => g.sourceName === TORRENT_SOURCE || (g.releases ?? 0) > 0)
 
   const total = all.reduce((sum, g) => sum + g.count, 0)
   const retryable = all.some((g) => g.sourceName !== TORRENT_SOURCE)
@@ -113,7 +113,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     const freshCount = fresh.filter((g) => matches(g, 'remove')).reduce((sum, g) => sum + g.count, 0)
     if (freshCount !== matchingCount) return
     remove.mutate(
-      { ...filter(), blockReleases: includesTorrents ? blockReleases : undefined },
+      { ...filter(), blockReleases: includesReleases ? blockReleases : undefined },
       {
         onSuccess: ({ affected }) => {
           notifications.show({
@@ -196,11 +196,11 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
             <Trans>They leave the queue with their failure details. This can't be undone.</Trans>
           </Text>
           {pickers}
-          {includesTorrents && (
+          {includesReleases && (
             <Checkbox
               checked={blockReleases}
               onChange={(e) => setBlockReleases(e.currentTarget.checked)}
-              label={t`Don't grab removed torrent releases again`}
+              label={t`Don't grab removed releases again`}
             />
           )}
         </Stack>

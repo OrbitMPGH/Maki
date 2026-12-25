@@ -30,6 +30,9 @@ public static class DownloadFailureReason
     /// <summary>The source lists the chapter but wants a login or a purchase for its pages.</summary>
     public const string NeedsPurchase = "error.download.sourceNeedsPurchase";
 
+    /// <summary>A volume taken in place of chapters that is not what the source showed.</summary>
+    public const string VolumeContentsDiffer = "error.download.volumeContentsDiffer";
+
     private const int MaxDetailLength = 300;
 
     public static (string Key, string? Detail) Classify(Exception ex)

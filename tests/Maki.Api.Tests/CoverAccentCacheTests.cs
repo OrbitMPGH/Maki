@@ -59,6 +59,75 @@ public sealed class CoverAccentCacheTests : IDisposable
         Assert.Equal([_covers.CoverPathFor(7)], dropped);
     }
 
+    private CoverAccentCache Persistent() =>
+        new(_covers, NullLogger<CoverAccentCache>.Instance, new AppPaths(_root)) { SaveDelay = TimeSpan.Zero };
+
+    /// <summary>Waits for the save rather than reading until it shows: an open reader makes the replace fail on Windows.</summary>
+    private async Task<string> SavedAsync(CoverAccentCache accents)
+    {
+        await accents.LastSave.WaitAsync(TimeSpan.FromSeconds(30));
+        return await File.ReadAllTextAsync(new AppPaths(_root).CoverAccentsPath);
+    }
+
+    [Fact]
+    public async Task A_restart_knows_a_colour_without_decoding_the_cover()
+    {
+        WriteRedCover(21);
+        var accents = Persistent();
+        var colour = accents.AccentFor(21);
+        Assert.NotNull(colour);
+        Assert.Contains(colour, await SavedAsync(accents));
+
+        // Same write time, so only the saved colour can answer.
+        var path = _covers.CoverPathFor(21);
+        var written = File.GetLastWriteTimeUtc(path);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        File.SetLastWriteTimeUtc(path, written);
+
+        Assert.Equal(colour, Persistent().CachedAccentFor(21));
+        Assert.Equal(colour, Persistent().AccentFor(21));
+    }
+
+    [Fact]
+    public async Task A_replaced_cover_and_a_damaged_file_are_worked_out_again()
+    {
+        WriteRedCover(22);
+        var accents = Persistent();
+        var colour = accents.AccentFor(22)!;
+        Assert.Contains(colour, await SavedAsync(accents));
+        var saved = new AppPaths(_root).CoverAccentsPath;
+        var line = $"22 {File.GetLastWriteTimeUtc(_covers.CoverPathFor(22)).Ticks} #123456";
+
+        File.WriteAllLines(saved, [File.ReadLines(saved).First(), "22 1 #123456"]);
+        accents = Persistent();
+        Assert.Equal(colour, accents.AccentFor(22));
+        Assert.Contains(colour, await SavedAsync(accents));
+
+        File.WriteAllLines(saved, ["maki-cover-accents 0", line]);
+        accents = Persistent();
+        Assert.Equal(colour, accents.AccentFor(22));
+        Assert.Contains(colour, await SavedAsync(accents));
+
+        File.WriteAllText(saved, "nonsense\n22\n\n");
+        Assert.Equal(colour, Persistent().AccentFor(22));
+    }
+
+    [Fact]
+    public async Task A_cover_that_could_not_be_read_is_tried_again_after_a_restart()
+    {
+        WriteRedCover(23);
+        var path = _covers.CoverPathFor(24);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        var accents = Persistent();
+        Assert.Null(accents.AccentFor(24));
+        var colour = accents.AccentFor(23)!;
+
+        var saved = await SavedAsync(accents);
+        Assert.Contains(colour, saved);
+        Assert.DoesNotContain("24 ", saved);
+    }
+
     [Fact]
     public void DeleteCover_evicts_cached_accent()
     {

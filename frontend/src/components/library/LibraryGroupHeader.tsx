@@ -56,6 +56,7 @@ export function LibraryGroupHeader({
   )
 }
 
+/** Rows of a list or table that fill the window, and the fewest a grid starts with. */
 const INITIAL_UNWINDOWED_ITEMS = 28
 
 /**
@@ -69,16 +70,20 @@ const INITIAL_UNWINDOWED_ITEMS = 28
 export function WindowedItems<T>({
   items,
   enabled,
+  inView = 0,
   children,
 }: {
   items: readonly T[]
   enabled: boolean
+  /** How many items fill the window, so none of those wait for the second batch. */
+  inView?: number
   children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void) => ReactNode
 }) {
-  const windowed = useWindowedRows(items.length, enabled)
-  const [expanded, setExpanded] = useState(enabled || items.length <= INITIAL_UNWINDOWED_ITEMS)
+  const windowed = useWindowedRows(items.length, enabled, inView || undefined)
+  const initial = Math.max(INITIAL_UNWINDOWED_ITEMS, inView)
+  const [expanded, setExpanded] = useState(enabled || items.length <= initial)
   useEffect(() => {
-    if (expanded || enabled || items.length <= INITIAL_UNWINDOWED_ITEMS) return
+    if (expanded || enabled || items.length <= initial) return
     let raf2 = 0
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => startTransition(() => setExpanded(true)))
@@ -87,12 +92,12 @@ export function WindowedItems<T>({
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
     }
-  }, [expanded, enabled, items.length])
+  }, [expanded, enabled, items.length, initial])
   const slice = enabled
     ? items.slice(windowed.start, windowed.end)
     : expanded
       ? items.slice()
-      : items.slice(0, INITIAL_UNWINDOWED_ITEMS)
+      : items.slice(0, initial)
   return (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
       {children(slice, windowed.innerRef)}

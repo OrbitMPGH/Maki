@@ -99,7 +99,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
             throw new HttpRequestException($"Voyce.me has no series {sourceSeriesId}", null, HttpStatusCode.NotFound);
         }
 
-        if (!series.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!series.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException($"Voyce.me series {sourceSeriesId} has no chapter array");
         }
@@ -148,7 +148,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
         }
 
         var data = await QueryAsync(PagesQuery, new { chapterId }, ct);
-        if (!data.TryGetProperty("voyce_chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!data.TryGetArray("voyce_chapters", out var rows))
         {
             throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without voyce_chapters");
         }
@@ -161,7 +161,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
 
         // The pages are only handed out once the chapter is known to be published and free: the API
         // serves a locked chapter's images too, so missing lock data is a failure, not a pass.
-        if (!row.TryGetProperty("locks", out var locks) || locks.ValueKind != JsonValueKind.Array)
+        if (!row.TryGetArray("locks", out var locks))
         {
             throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without its locks");
         }
@@ -180,17 +180,14 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
             throw new ChapterLockedException($"Voyce.me chapter {chapterId} is locked", lockInfo.EndsAt);
         }
 
-        if (!data.TryGetProperty("voyce_chapter_images", out var images) || images.ValueKind != JsonValueKind.Array)
+        if (!data.TryGetArray("voyce_chapter_images", out var images))
         {
             throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without an image list");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = images.EnumerateArray()
             .Select(i => Asset(JsonRead.Property(i, "image")))
-            .Where(u => u is not null)
-            .Select(u => new PageRequest(u!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
         return new ChapterPages(pages);
     }
 
@@ -204,7 +201,7 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     private static Availability? Unavailable(JsonElement row, DateTimeOffset now)
     {
         if (JsonRead.Property(row, "publish") != "1" ||
-            (row.TryGetProperty("is_deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True))
+            row.IsTrue("is_deleted"))
         {
             return Availability.Gone;
         }
@@ -223,14 +220,14 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     /// </summary>
     private static LockWindow? ActiveLock(JsonElement chapter, DateTimeOffset now)
     {
-        if (!chapter.TryGetProperty("locks", out var locks) || locks.ValueKind != JsonValueKind.Array)
+        if (!chapter.TryGetArray("locks", out var locks))
         {
             return null;
         }
 
         foreach (var entry in locks.EnumerateArray())
         {
-            if (!entry.TryGetProperty("is_active", out var active) || active.ValueKind != JsonValueKind.True)
+            if (!entry.IsTrue("is_active"))
             {
                 continue;
             }
@@ -250,9 +247,8 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     {
         using var response = await Client.PostAsJsonAsync(string.Empty, new { query, variables }, ct);
         response.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        var root = document.RootElement;
-        if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+        var root = JsonRead.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (root.TryGetArray("errors", out var errors) && errors.GetArrayLength() > 0)
         {
             throw new InvalidOperationException($"Voyce.me GraphQL error: {JsonRead.Property(errors[0], "message")}");
         }
@@ -262,11 +258,11 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
             throw new InvalidOperationException("Voyce.me GraphQL answered without data");
         }
 
-        return data.Clone();
+        return data;
     }
 
     private static IEnumerable<JsonElement> Series(JsonElement data) =>
-        data.TryGetProperty("voyce_series", out var series) && series.ValueKind == JsonValueKind.Array
+        data.TryGetArray("voyce_series", out var series)
             ? series.EnumerateArray()
             : throw new InvalidOperationException("Voyce.me GraphQL answered without voyce_series");
 

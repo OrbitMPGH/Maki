@@ -9,6 +9,7 @@ using Maki.Core.Entities;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
+using Maki.Metadata.Ranking;
 using Maki.Metadata.RecoGraph;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
@@ -64,15 +65,37 @@ public class SemanticRecommender(
     EaseTuning? easeTuning = null,
     PageFrequency? pageFrequency = null,
     PageShare.PageShareCache? pageShareCache = null,
-    PageShare.FeelPageShare? feelPageShare = null)
+    PageShare.FeelPageShare? feelPageShare = null,
+    RankerModel? ranker = null,
+    RankerCache? rankerCache = null)
 {
     private static readonly EmbeddingMath.Weights Weights = new();
+
+    /// <summary>Set once the installed ranker first ranks a request, so the log says so once per process.</summary>
+    private int _rankerAnnounced;
+
+    private long _rankedRequests;
+    private long _rankerFallbacks;
+
+    /// <summary>
+    /// Scoring passes the learned ranker ordered. The ranker steps aside without an error when a layer
+    /// it needs is missing, so the evaluation harness reads this to prove it graded the ranker.
+    /// </summary>
+    public long RankedRequests => Interlocked.Read(ref _rankedRequests);
+
+    /// <summary>
+    /// Scoring passes that asked for the learned ranker and were ordered by the blend instead. A side
+    /// taste of one title does this by design, since EASE needs <see cref="EaseTuning.MinSeeds"/>.
+    /// </summary>
+    public long RankerFallbacks => Interlocked.Read(ref _rankerFallbacks);
 
     /// <summary>
     /// Optional at the end of the constructor rather than required, so the eval harness and the
     /// tests can sweep it without every existing call site having to name the shipped default.
     /// </summary>
-    private readonly RecommenderTuning _tuning = tuning ?? RecommenderTuning.Default;
+    private readonly RecommenderTuning _tuning = tuning is { ColdCandidates: true }
+        ? tuning with { FameCapRatio = 0, CommonWeight = 0 }
+        : tuning ?? RecommenderTuning.Default;
 
     /// <summary>Optional for the same reason <see cref="_tuning"/> is.</summary>
     private readonly TasteVectorTuning _tasteTuning = tasteTuning ?? TasteVectorTuning.Default;
@@ -509,12 +532,14 @@ public class SemanticRecommender(
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
         bool? feel = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool useRanker = false,
+        bool rankerOnLanes = false)
     {
         var pool = await GetSimilarPoolAsync(
             seedIds, excludeIds, limit, depth: limit, filters, obscurity, seedWeights, avoidWeights,
             diversity, weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common,
-            lanes, stampFranchises: false, feel, ct);
+            lanes, stampFranchises: false, feel, ct, useRanker, rankerOnLanes);
         if (pool.Picks.Count == 0)
         {
             return [];
@@ -542,11 +567,13 @@ public class SemanticRecommender(
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
         bool stampFranchises = true, bool? feel = null,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        bool useRanker = false,
+        bool rankerOnLanes = false) =>
         GetSimilarPoolCoreAsync(
             seedIds, excludeIds, limit, depth, filters, obscurity, seedWeights, avoidWeights, diversity,
             weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common, lanes,
-            stampFranchises, feel, funnel: null, normAudit: null, ct);
+            stampFranchises, feel, funnel: null, normAudit: null, useRanker, rankerOnLanes, ct);
 
     /// <summary>
     /// Diagnostic variant of <see cref="GetSimilarPoolAsync"/> that populates <paramref name="funnel"/>
@@ -562,11 +589,13 @@ public class SemanticRecommender(
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
         bool stampFranchises = true, bool? feel = null, ChannelNormAudit? normAudit = null,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        bool useRanker = false,
+        bool rankerOnLanes = false) =>
         GetSimilarPoolCoreAsync(
             seedIds, excludeIds, limit, depth, filters, obscurity, seedWeights, avoidWeights, diversity,
             weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common, lanes,
-            stampFranchises, feel, funnel, normAudit, ct);
+            stampFranchises, feel, funnel, normAudit, useRanker, rankerOnLanes, ct);
 
     private async Task<RankedRecommendationPool> GetSimilarPoolCoreAsync(
         IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
@@ -577,6 +606,8 @@ public class SemanticRecommender(
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
         IReadOnlyDictionary<long, double>? demote, bool common, bool lanes,
         bool stampFranchises, bool? feel, RecommendationFunnelTrace? funnel, ChannelNormAudit? normAudit,
+        bool useRanker,
+        bool rankerOnLanes,
         CancellationToken ct)
     {
         var targetDepth = Math.Max(depth, limit);
@@ -584,7 +615,7 @@ public class SemanticRecommender(
         // One index and one SQLite connection/setup for the whole build and any side-taste lanes.
         var (whole, index, usedFeel) = await RankAsync(
             seedIds, excludeIds, limit, targetDepth, filters, obscurity, seedWeights, avoidWeights, diversity, weights,
-            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, shared, funnel, normAudit, ct);
+            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, shared, funnel, normAudit, useRanker, ct);
         if (!lanes || _tuning.Lanes <= 0 || seedIds.Count < 2 || whole.Picks.Count <= _tuning.LanesFrom
             || index is null || index.Count == 0)
         {
@@ -622,6 +653,9 @@ public class SemanticRecommender(
         var started = Stopwatch.GetTimestamp();
         var page = whole.Picks.Take(size).ToList();
         var onPage = page.Select(p => p.SeriesId).ToHashSet();
+        // The whole-shelf EASE weights were set for pages the blend orders from end to end. Under the
+        // ranker the lanes keep the weight they were graded with.
+        var laneWeights = shared.Ranked && weights is not null ? weights with { Ease = 0, EaseWithFactors = 0 } : weights;
         var laneExclude = excludeIds.Concat(seedIds).Distinct().ToList();
         var queues = new List<(List<RankedRecommendationPick> Picks, int Need)>();
         var mergedSeeds = new Dictionary<long, ReasonSeed>(whole.Seeds);
@@ -629,7 +663,7 @@ public class SemanticRecommender(
         {
             var (lane, _, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, ct);
+                diversity, laneWeights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, useRanker && rankerOnLanes, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -698,6 +732,15 @@ public class SemanticRecommender(
         public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
         public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
 
+        /// <summary>Whether a ranker, installed or the harness's, ordered the whole-shelf build.</summary>
+        public bool Ranked { get; set; }
+
+        /// <summary>
+        /// The installed ranker's page-share table once the whole-shelf build ran on the ranker, so
+        /// the side-taste lanes, which keep the blend, still take the penalty fitted to its pages.
+        /// </summary>
+        public PageFrequency? RankerPageShare { get; set; }
+
         public void ResetDumpState()
         {
             Conn?.Dispose();
@@ -741,6 +784,7 @@ public class SemanticRecommender(
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
         IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, bool? feel, VectorIndex? pinned,
         RankSharedContext shared, RecommendationFunnelTrace? funnel, ChannelNormAudit? normAudit,
+        bool useRanker,
         CancellationToken ct)
     {
         filters ??= RecommendationFilters.None;
@@ -753,6 +797,10 @@ public class SemanticRecommender(
             DropStatsIfDumpChanged();
         }
 
+        var cold = _tuning.ColdCandidates;
+        coGraph &= !cold;
+        coRead &= !cold;
+
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
         var graphCoefficient = graphWeight ?? graphTuning.Weight;
@@ -761,7 +809,7 @@ public class SemanticRecommender(
         var indexTask = pinned is null ? cache.GetAsync(ct) : null;
         Task? setupTask = null;
         if (indexTask is not null && !indexTask.IsCompleted && shared.Conn is null
-            && File.Exists(store.DbPath) && File.Exists(dumpOptions.DatabasePath))
+            && store.HasAnySource && File.Exists(dumpOptions.DatabasePath))
         {
             setupTask = Task.Run(() => PrepareSharedSetupAsync(shared, seedIds, ct), ct);
         }
@@ -831,35 +879,6 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index, false);
         }
 
-        using var graphScores = coGraph && graphCoefficient > 0
-            ? await BuildGraphScoresAsync(index, seedIds, seedWeights, ct)
-            : GraphChannelScores.Empty;
-
-        using var coReadScores = coRead && coReadTuning.Weight > 0
-            ? await BuildCoReadScoresAsync(index, seedIds, seedWeights, ct)
-            : GraphChannelScores.Empty;
-
-        // Each weight is set only when its graph actually returned something. A channel whose
-        // artifact is absent must not shift the score of every candidate by a constant zero term
-        // it would otherwise be carrying.
-        if (graphScores.HasScores)
-        {
-            w = w with { Graph = graphCoefficient };
-        }
-
-        if (coReadScores.HasScores)
-        {
-            w = w with { CoRead = coReadTuning.Weight };
-        }
-
-        using var easeScores = easeLive
-            ? await BuildEaseScoresAsync(index, seedIds, seedWeights, ct)
-            : EaseChannelScores.Empty;
-        if (easeScores.HasScores)
-        {
-            w = w with { Ease = _easeTuning.Weight };
-        }
-
         if (setupTask is not null)
         {
             try
@@ -926,17 +945,79 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index, useFeel);
         }
 
-        // Live only when an artifact is actually loaded and the weight is positive, exactly like the
-        // two crowd channels: a missing file leaves every result byte-identical to before this
-        // channel existed.
+        // Live only when an artifact is actually loaded and the tuning weight is positive, exactly
+        // like the two crowd channels: a missing file or a zeroed TasteVectorTuning.Weight leaves
+        // every result byte-identical to having the channel off (even when a surface preset carries
+        // its own Taste weight).
         var tasteLive = taste && index.Taste is not null && _tasteTuning.Weight > 0;
-        if (tasteLive)
+        if (tasteLive && w.Taste <= 0)
         {
             w = w with { Taste = _tasteTuning.Weight };
+        }
+        else if (!tasteLive && w.Taste != 0)
+        {
+            w = w with { Taste = 0 };
         }
 
         var exclude = new HashSet<long>(seedIds.Concat(excludeIds));
         exclude.UnionWith(await GetDuplicateIdsCachedAsync(conn, browseTable, shared, seedTitles, exclude, ct));
+
+        var useEligibleNorm = w.NormalizeEligible ?? _tuning.NormalizeEligibleChannels;
+        Func<long, bool>? channelEligible = useEligibleNorm
+            ? id => !exclude.Contains(id) && index.TryGetRow(id, out var r) && index.Matches(r, plan)
+            : null;
+
+        var graphRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+        var coReadRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+        var easeRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+
+        using var graphScores = coGraph && graphCoefficient > 0
+            ? await BuildGraphScoresAsync(index, seedIds, seedWeights, channelEligible, graphRawMax, ct)
+            : GraphChannelScores.Empty;
+
+        using var coReadScores = coRead && coReadTuning.Weight > 0
+            ? await BuildCoReadScoresAsync(index, seedIds, seedWeights, channelEligible, coReadRawMax, ct)
+            : GraphChannelScores.Empty;
+
+        // Each weight is set only when its graph actually returned something. A channel whose
+        // artifact is absent must not shift the score of every candidate by a constant zero term
+        // it would otherwise be carrying.
+        if (graphScores.HasScores)
+        {
+            w = w with { Graph = graphCoefficient };
+        }
+
+        if (coReadScores.HasScores)
+        {
+            w = w with { CoRead = coReadTuning.Weight };
+        }
+
+        // A row's raised weight and share were set together with its page-share penalty. With no table to
+        // take that from, they would only bring in more famous titles.
+        if (easeLive && !cold && w.CommonWithFactors > 0
+            && (!common || _tuning.CommonWeight <= 0
+                || (pageFrequency ?? await PageShareTableAsync(useFeel, ct)) is null))
+        {
+            w = w with { EaseWithFactors = 0, FactorShare = 0, CommonWithFactors = 0 };
+        }
+
+        using var easeScores = easeLive && !cold
+            ? await BuildEaseScoresAsync(
+                index, seedIds, seedWeights,
+                // The shipped ranker's lanes were graded on the weights alone, like the page they join.
+                shared.Ranked && !_tuning.RankerWithFactors ? _easeTuning with { FactorShare = 0 }
+                    : w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare }
+                    : _easeTuning,
+                channelEligible, easeRawMax, ct)
+            : EaseChannelScores.Empty;
+        // What the channel could speak about in this request: titles with only a vector count when the factors took part.
+        var easeTuning = easeScores.UsesFactors ? _easeTuning : _easeTuning with { FactorShare = 0 };
+        w = w with
+        {
+            Ease = easeScores.HasScores
+                ? _easeTuning.WeightFor(easeScores.UsesFactors ? w.EaseWithFactors : w.Ease, easeScores.Covered)
+                : 0,
+        };
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the
@@ -954,7 +1035,7 @@ public class SemanticRecommender(
         // Behavioural queries, built from whichever seeds the artifact actually covers. A seed can
         // have a text vector and no behavioural one (nobody on AniList listed it) or the reverse, so
         // the two sets are assembled independently rather than one being filtered by the other.
-        var (tasteQueries, tasteClusterShares) = tasteLive
+        var (tasteQueries, tasteClusterShares) = tasteLive && !cold
             ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
             : (new List<SeedQuery>(), (double[]?)null);
 
@@ -1021,7 +1102,7 @@ public class SemanticRecommender(
         {
             AuditGraphNorm(
                 normAudit.Graph, index, exclude, scan.KeptBits, inPoolBits, graphScores,
-                graphTuning.MinInjectedScore, graphTuning.MaxInjected, injected);
+                graphTuning.MinInjectedScore, graphTuning.MaxInjected, injected, graphRawMax);
         }
 
         MarkBits(inPoolBits, injected);
@@ -1031,7 +1112,7 @@ public class SemanticRecommender(
         {
             AuditGraphNorm(
                 normAudit.CoRead, index, exclude, scan.KeptBits, inPoolBits, coReadScores,
-                coReadTuning.MinInjectedScore, coReadTuning.MaxInjected, coReadInjected);
+                coReadTuning.MinInjectedScore, coReadTuning.MaxInjected, coReadInjected, coReadRawMax);
         }
 
         MarkBits(inPoolBits, coReadInjected);
@@ -1047,7 +1128,7 @@ public class SemanticRecommender(
         {
             AuditEaseNorm(
                 normAudit.Ease, index, exclude, scan.KeptBits, inPoolBits, easeScores,
-                _easeTuning.MinInjectedScore, _easeTuning.MaxInjected, easeInjected);
+                _easeTuning.MinInjectedScore, _easeTuning.MaxInjected, easeInjected, easeRawMax);
         }
 
         // Which rows got here on crowd evidence rather than on cosine. Only used to decide whether
@@ -1102,7 +1183,7 @@ public class SemanticRecommender(
                 using var scaledRanks = PagedScoreBuffer.RentDense(poolRows.Count);
                 for (var i = 0; i < poolRows.Count; i++)
                 {
-                    var stored = index.PopularityAt(poolRows[i]);
+                    var stored = _tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(poolRows[i]);
                     var popRank = stored == VectorIndex.Unknown ? maxPopularity : Math.Max(1, stored);
                     scaledRanks[i] = Math.Clamp(Math.Log(popRank) / logMaxPopularity, 0, 1);
                 }
@@ -1115,14 +1196,61 @@ public class SemanticRecommender(
             ? (float)(_tasteTuning.MissingShare * MeanOfBest(scan.TasteByRow, poolRows, 40))
             : 0f;
 
+        var easeTableForRanker = easeLive && easeCache is not null
+            ? (easeScores.Table ?? await easeCache.GetAsync(ct))
+            : null;
+        // Decided before the bundle is read, so a file no request uses costs no memory.
+        if (useRanker && !RankerBeatsBlend(easeScores.UsesFactors))
+        {
+            useRanker = false;
+            rankerCache?.Unload();
+        }
+
+        // An explicit model (the evaluation harness) wins over the installed bundle. The bundle's
+        // page-share table replaces the engine's, since the penalty was fitted to the ranker's pages.
+        var bundle = useRanker && ranker is null && rankerCache is not null ? await rankerCache.GetAsync(ct) : null;
+        var candidateRanker = ranker ?? bundle?.Model;
+        var activeRanker = useRanker && candidateRanker is not null && useFeel && tasteLive && easeTableForRanker is not null
+            && !(candidateRanker.RequiresMixedEase && easeTableForRanker.CompletionOnly)
+            ? candidateRanker
+            : null;
+        if (bundle is not null && activeRanker is null)
+        {
+            logger.LogDebug(
+                "Installed ranker not used for this request: feel {Feel}, taste {Taste}, EASE {Ease}, completion-only EASE {CompletionOnly}",
+                useFeel, tasteLive, easeTableForRanker is not null, easeTableForRanker?.CompletionOnly);
+        }
+        else if (bundle is not null && Interlocked.Exchange(ref _rankerAnnounced, 1) == 0)
+        {
+            logger.LogInformation("Whole-shelf recommendations are ranked by the installed ranker ({Trees} trees)", bundle.Model.TreeCount);
+        }
+        if (activeRanker is not null)
+        {
+            shared.Ranked = true;
+            Interlocked.Increment(ref _rankedRequests);
+        }
+        else if (useRanker && candidateRanker is not null)
+        {
+            Interlocked.Increment(ref _rankerFallbacks);
+        }
+
+        if (activeRanker is not null && bundle is not null)
+        {
+            shared.RankerPageShare = bundle.PageShare;
+        }
+
         var pageShare = common && _tuning.CommonWeight > 0
-            ? pageFrequency ?? await PageShareTableAsync(useFeel, ct)
+            ? pageFrequency ?? shared.RankerPageShare ?? await PageShareTableAsync(useFeel, ct)
             : null;
         var scored = new List<Candidate>(poolRows.Count);
         var floored = 0;
         // Reported so a run can tell an empty contrastive profile from one that matched nothing.
         var tagAvoidRows = 0;
         var scoreRowDim = wideQueries?.Dim ?? 0;
+        var rankerContext = activeRanker is not null
+            ? RankerRequestContext.Build(index, seedIds, seedWeights, easeTableForRanker)
+            : default;
+
         var scorer = new PoolRowScorer
         {
             Index = index,
@@ -1162,8 +1290,14 @@ public class SemanticRecommender(
             Weights = w,
             Demote = demote,
             PageShare = pageShare,
-            CommonWeight = _tuning.CommonWeight,
+            CommonWeight = easeScores.UsesFactors && w.CommonWithFactors > 0 ? w.CommonWithFactors : _tuning.CommonWeight,
             CommonPower = _tuning.CommonPower,
+            Ranker = activeRanker,
+            RankerContext = rankerContext,
+            // The channel's own table, null when no seed produced EASE scores: the training export
+            // marks has_ease from the same table, so a shelf the channel skipped reads as no EASE here too.
+            EaseTable = easeScores.Table,
+            EaseTuning = easeTuning,
         };
 
         if (poolRows.Count >= PoolParallelThreshold)
@@ -1228,12 +1362,10 @@ public class SemanticRecommender(
                     if (featureChunks is not null)
                     {
                         var cand = result.Candidate;
-                        featureChunks[chunk][offset] = new EmbeddingMath.CandidateFeatures(
-                            result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, cand.AuthorMatch ? 1 : 0,
-                            index.RatingAt(cand.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
-                            Math.Max(0, cand.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
+                        featureChunks[chunk][offset] = BuildCandidateFeatures(
+                            index, cand, result,
                             RouteOf(poolIndex, pooledCount, injectedCount, coReadInjectedCount, tasteInjectedCount),
-                            result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank, cand.Score);
+                            easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates);
                     }
 
                     keptWord |= 1UL << (poolIndex - start);
@@ -1303,12 +1435,10 @@ public class SemanticRecommender(
                 // Emitted for every POOLED candidate, not only the winners: fitting a ranker needs the
                 // rows that lost as much as the ones that won, and after this point the pool is
                 // collapsed and diversified.
-                features?.Add(new EmbeddingMath.CandidateFeatures(
-                    result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, candidate.AuthorMatch ? 1 : 0,
-                    index.RatingAt(candidate.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
-                    Math.Max(0, candidate.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
+                features?.Add(BuildCandidateFeatures(
+                    index, candidate, result,
                     RouteOf(poolIndex, pooled.Count, injected.Count, coReadInjected.Count, tasteInjected.Count),
-                    result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank, candidate.Score));
+                    easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates));
                 scored.Add(candidate);
             }
         }
@@ -1362,7 +1492,7 @@ public class SemanticRecommender(
                 coReadSeedByRow.Remove(row);
             }
         }
-        if (easeScores.HasScores)
+        if (easeScores.HasScores && easeScores.Table is { CompletionOnly: true })
         {
             winners = AttributeEase(
                 index, winners, easeScores, coReadSeedByRow, coReadSeedsByRow, seedIds, seedWeights);
@@ -1399,8 +1529,17 @@ public class SemanticRecommender(
     private void OpenSharedConnection(RankSharedContext shared)
     {
         var before = CurrentDumpStamp();
-        SqliteKeeper.For(store.DbPath).Attach();
-        var opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
+        SqliteConnection opened;
+        if (File.Exists(store.DbPath))
+        {
+            SqliteKeeper.For(store.DbPath).Attach();
+            opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
+        }
+        else
+        {
+            opened = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        }
+
         try
         {
             opened.Open();
@@ -1477,7 +1616,7 @@ public class SemanticRecommender(
     /// <see cref="RecommenderTuning.GenreChannelIsRawSum"/> asks for and nothing in the app does.
     /// </param>
     private static double GenreScore(
-        ReadOnlySpan<int> candidateGenres, Dictionary<int, double> profile, double profileNorm)
+        GenreSlice candidateGenres, Dictionary<int, double> profile, double profileNorm)
     {
         if (candidateGenres.Length == 0)
         {
@@ -1859,6 +1998,61 @@ public class SemanticRecommender(
         }
     }
 
+    private static EmbeddingMath.CandidateFeatures BuildCandidateFeatures(
+        VectorIndex index,
+        Candidate cand,
+        PoolRowScore result,
+        int route,
+        EaseTable? easeTable,
+        EaseTuning easeTuning,
+        PairGraphIndex? coReadGraph,
+        PairGraphIndex? voteGraph,
+        bool cold)
+    {
+        byte avail = 0;
+        if (index.HasFeelAt(cand.Row))
+        {
+            avail |= EmbeddingMath.AvailFeel;
+        }
+
+        if (!cold && index.HasTasteAt(cand.Row))
+        {
+            avail |= EmbeddingMath.AvailTaste;
+        }
+
+        if (easeTable is not null && easeTable.Covers(result.SeriesId, easeTuning))
+        {
+            avail |= EmbeddingMath.AvailEase;
+        }
+
+        if (coReadGraph is not null && coReadGraph.TryGetNode(result.SeriesId, out _))
+        {
+            avail |= EmbeddingMath.AvailCoRead;
+        }
+
+        if (voteGraph is not null && voteGraph.TryGetNode(result.SeriesId, out _))
+        {
+            avail |= EmbeddingMath.AvailGraph;
+        }
+
+        var year = index.YearAt(cand.Row);
+        var chapters = index.ChaptersAt(cand.Row);
+        return new EmbeddingMath.CandidateFeatures(
+            result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, cand.AuthorMatch ? 1 : 0,
+            (cold ? VectorIndex.Unknown : index.RatingAt(cand.Row)) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
+            Math.Max(0, cand.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
+            route,
+            result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank,
+            cand.Score,
+            avail,
+            year == VectorIndex.Unknown ? 0 : year,
+            chapters == VectorIndex.Unknown ? 0 : chapters,
+            index.TypeAt(cand.Row),
+            index.StatusAt(cand.Row),
+            result.PageShareTerm,
+            result.DemoteTerm);
+    }
+
     /// <summary>What <see cref="PoolRowScorer.TryScore"/> worked out for one pool row.</summary>
     private readonly record struct PoolRowScore(
         Candidate Candidate,
@@ -1874,7 +2068,9 @@ public class SemanticRecommender(
         int StoredRank,
         double AvoidScore,
         double TagAvoid,
-        bool CrowdFloored);
+        bool CrowdFloored,
+        double PageShareTerm = 0,
+        double DemoteTerm = 0);
 
     /// <summary>
     /// Scores one pool row. The one copy of the per-row formula: the parallel production path and
@@ -1922,6 +2118,10 @@ public class SemanticRecommender(
         public required PageFrequency? PageShare { get; init; }
         public required double CommonWeight { get; init; }
         public required double CommonPower { get; init; }
+        public required RankerModel? Ranker { get; init; }
+        public required RankerRequestContext RankerContext { get; init; }
+        public required EaseTable? EaseTable { get; init; }
+        public required EaseTuning EaseTuning { get; init; }
 
         /// <returns>
         /// False when the cosine floor drops the row; <see cref="PoolRowScore.CrowdFloored"/> then
@@ -1990,7 +2190,7 @@ public class SemanticRecommender(
             // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
             // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
             // spreads that popular cluster out so the dial can actually reorder it.
-            var storedRank = index.PopularityAt(row);
+            var storedRank = Tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(row);
             var rank = storedRank == VectorIndex.Unknown ? MaxPopularity : Math.Max(1, storedRank);
             var scaledRank = Math.Clamp(Math.Log(rank) / LogMaxPopularity, 0, 1);
             var percentile = Obscurity == 0 ? 0.5 : scaledRank;
@@ -2015,29 +2215,61 @@ public class SemanticRecommender(
 
             var avoidScore = BlendAvoid(semanticAvoid, tagAvoid, Tuning);
 
-            var score = EmbeddingMath.HybridScore(
-                bestCosine,
-                genreSum,
-                tagScore,
-                authorMatch,
-                index.RatingAt(row),
-                Obscurity,
-                percentile,
-                Weights,
-                graphScore,
-                coReadScore,
-                Math.Max(0, distinctiveness),
-                tasteScore,
-                avoidScore,
-                easeScore);
+            double score;
+            if (Ranker is not null)
+            {
+                Span<float> rankerFeatures = stackalloc float[RankerFeatureSchema.FeatureCount];
+                var hasEase = EaseTable is not null && EaseTable.Covers(seriesId, EaseTuning);
+                var candYear = index.YearAt(row);
+                RankerContext.FillFeatures(
+                    rankerFeatures,
+                    bestCosine,
+                    genreSum,
+                    tagScore,
+                    authorMatch,
+                    graphScore,
+                    coReadScore,
+                    tasteScore,
+                    easeScore,
+                    Math.Max(0, distinctiveness),
+                    !Tuning.ColdCandidates && index.HasTasteAt(row),
+                    hasEase,
+                    index.TypeAt(row),
+                    candYear == VectorIndex.Unknown ? 0 : candYear);
+                score = Ranker.Score(rankerFeatures)
+                    + (Weights.Obscurity * Obscurity * (percentile - 0.5))
+                    - (Weights.Avoid * avoidScore);
+            }
+            else
+            {
+                score = EmbeddingMath.HybridScore(
+                    bestCosine,
+                    genreSum,
+                    tagScore,
+                    authorMatch,
+                    Tuning.ColdCandidates ? VectorIndex.Unknown : index.RatingAt(row),
+                    Obscurity,
+                    percentile,
+                    Weights,
+                    graphScore,
+                    coReadScore,
+                    Math.Max(0, distinctiveness),
+                    tasteScore,
+                    avoidScore,
+                    easeScore);
+            }
+            var demoteTerm = 0.0;
             if (Demote is not null && Demote.TryGetValue(seriesId, out var demotion))
             {
+                demoteTerm = demotion;
                 score -= demotion;
             }
 
+            var pageShareTerm = 0.0;
             if (PageShare is not null)
             {
-                score -= CommonWeight * Math.Pow(PageShare.ShareOf(seriesId), CommonPower);
+                pageShareTerm = CommonWeight * Math.Pow(PageShare.ShareOf(seriesId), CommonPower);
+                score -= pageShareTerm;
             }
 
             if (!double.IsFinite(score))
@@ -2051,7 +2283,8 @@ public class SemanticRecommender(
                     row, score, bestSeedQuery, distinctiveness, authorMatch,
                     graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0),
                 seriesId, bestCosine, genreSum, tagScore, graphScore, coReadScore, easeScore, tasteScore,
-                scaledRank, storedRank, avoidScore, tagAvoid, CrowdFloored: false);
+                scaledRank, storedRank, avoidScore, tagAvoid, CrowdFloored: false,
+                PageShareTerm: pageShareTerm, DemoteTerm: demoteTerm);
             return true;
         }
     }
@@ -2198,10 +2431,11 @@ public class SemanticRecommender(
         if (tuning.LanesHybrid && clusters)
         {
             return ShelfLanes.HybridSides(
-                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel);
+                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel,
+                tuning.ColdCandidates);
         }
 
-        if (tuning.LanesCluster && clusters)
+        if (tuning.LanesCluster && clusters && !tuning.ColdCandidates)
         {
             return ShelfLanes.ClusterSides(
                 index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge);
@@ -4079,13 +4313,20 @@ public class SemanticRecommender(
         public void Dispose() => Scores.Dispose();
     }
 
-    private sealed class EaseChannelScores(EaseTable? table, PagedScoreBuffer scores, bool hasScores) : IDisposable
+    private sealed class EaseChannelScores(
+        EaseTable? table, PagedScoreBuffer scores, bool hasScores, bool usesFactors = false, double covered = 0) : IDisposable
     {
         public static readonly EaseChannelScores Empty = new(null, PagedScoreBuffer.Empty, false);
 
         public EaseTable? Table { get; } = table;
         public PagedScoreBuffer Scores { get; } = scores;
         public bool HasScores { get; } = hasScores;
+
+        /// <summary><see cref="EaseShelf.UsesFactors"/>.</summary>
+        public bool UsesFactors { get; } = usesFactors;
+
+        /// <summary><see cref="EaseShelf.Covered"/>.</summary>
+        public double Covered { get; } = covered;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double ScoreOf(long id) =>
@@ -4115,6 +4356,8 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var graph = await graphCache.GetAsync(ct);
@@ -4123,7 +4366,7 @@ public class SemanticRecommender(
             return GraphChannelScores.Empty;
         }
 
-        var scores = RecoGraphScorer.ScorePaged(graph, seedIds, seedWeights, graphTuning);
+        var scores = RecoGraphScorer.ScorePaged(graph, seedIds, seedWeights, graphTuning, isEligible, rawMax);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, graph.IdAt))
         {
             scores.Dispose();
@@ -4138,6 +4381,8 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var graph = await coReadCache.GetAsync(ct);
@@ -4146,7 +4391,7 @@ public class SemanticRecommender(
             return GraphChannelScores.Empty;
         }
 
-        var scores = CoReadScorer.ScorePaged(graph, seedIds, seedWeights, coReadTuning);
+        var scores = CoReadScorer.ScorePaged(graph, seedIds, seedWeights, coReadTuning, isEligible, rawMax);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, graph.IdAt))
         {
             scores.Dispose();
@@ -4161,6 +4406,9 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        EaseTuning easeTuning,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var table = await easeCache!.GetAsync(ct);
@@ -4169,15 +4417,24 @@ public class SemanticRecommender(
             return EaseChannelScores.Empty;
         }
 
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning);
+        var shelf = new EaseShelf();
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, easeTuning, isEligible, rawMax, ct, shelf);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();
             return EaseChannelScores.Empty;
         }
 
-        return new EaseChannelScores(table, scores, true);
+        return new EaseChannelScores(table, scores, true, shelf.UsesFactors, shelf.Covered);
     }
+
+    /// <summary>
+    /// Whether a request that asked for the ranker gets it. The shipped model was trained on a reader
+    /// table without factors. Where they took part, the blend puts more of what readers start next on the
+    /// page, and a refit on the new scores did not beat it (<c>distribution/history/v25-factor-model.md</c>).
+    /// A ranker that does goes here.
+    /// </summary>
+    private bool RankerBeatsBlend(bool usesFactors) => !usesFactors || _tuning.RankerWithFactors;
 
     /// <summary>
     /// Gives a pick the EASE table pushed up the co-read card reason, "Readers who finished X also
@@ -4490,10 +4747,12 @@ public class SemanticRecommender(
         GraphChannelScores channelScores,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4501,7 +4760,7 @@ public class SemanticRecommender(
         var scores = channelScores.Scores;
         AuditChannelNormCore(
             stats, index, exclude, keptBits, preInjectInPoolBits, scores,
-            graph.IdAt, minInjectedScore, maxInjected, baselineInjected);
+            graph.IdAt, minInjectedScore, maxInjected, baselineInjected, rawMax);
     }
 
     private static void AuditEaseNorm(
@@ -4513,10 +4772,12 @@ public class SemanticRecommender(
         EaseChannelScores channelScores,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4524,7 +4785,36 @@ public class SemanticRecommender(
         var scores = channelScores.Scores;
         AuditChannelNormCore(
             stats, index, exclude, keptBits, preInjectInPoolBits, scores,
-            table.ItemIdAt, minInjectedScore, maxInjected, baselineInjected);
+            table.ItemIdAt, minInjectedScore, maxInjected, baselineInjected, rawMax);
+    }
+
+    private static void RecordZeroEligibleRawMax(
+        ChannelNormAudit.ChannelStats stats,
+        VectorIndex index,
+        IReadOnlySet<long> exclude,
+        ChannelNormAudit.RawMax? rawMax)
+    {
+        if (rawMax is not { GlobalMax: > 0 })
+        {
+            return;
+        }
+
+        stats.ActiveRequests++;
+        stats.RawPositiveZeroEligibleRequests++;
+        stats.RawMaxIneligibleRequests++;
+        stats.RawIneligibleMaxRatios.Add(0.0);
+        if (!index.TryGetRow(rawMax.GlobalMaxId, out _))
+        {
+            stats.RawMaxUnindexedRequests++;
+        }
+        else if (exclude.Contains(rawMax.GlobalMaxId))
+        {
+            stats.RawMaxExcludedRequests++;
+        }
+        else
+        {
+            stats.RawMaxFilteredRequests++;
+        }
     }
 
     private static void AuditChannelNormCore(
@@ -4537,7 +4827,8 @@ public class SemanticRecommender(
         Func<int, long> idOfNode,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         stats.ActiveRequests++;
         var eligibleMax = 0.0;
@@ -4587,6 +4878,33 @@ public class SemanticRecommender(
             else
             {
                 stats.MaxFilteredRequests++;
+            }
+        }
+
+        // Pre-clamp raw maximum audit: independent of eligible-only clamping, so post-fix runs
+        // still report how often the raw denominator was ineligible and by what raw scale factor.
+        var rawGlobalMax = rawMax is { GlobalMax: > 0 } ? rawMax.GlobalMax : globalMax;
+        var rawGlobalMaxId = rawMax is { GlobalMax: > 0 } ? rawMax.GlobalMaxId : globalMaxId;
+        var rawEligibleMax = rawMax is { GlobalMax: > 0 }
+            ? (rawMax.EligibleMax > 0 && rawMax.EligibleMax < rawGlobalMax - Tol
+                ? rawMax.EligibleMax
+                : eligibleMax * rawMax.Divisor)
+            : eligibleMax;
+        if (rawGlobalMax > 0 && rawEligibleMax < rawGlobalMax - Tol)
+        {
+            stats.RawMaxIneligibleRequests++;
+            stats.RawIneligibleMaxRatios.Add(rawEligibleMax / rawGlobalMax);
+            if (!index.TryGetRow(rawGlobalMaxId, out _))
+            {
+                stats.RawMaxUnindexedRequests++;
+            }
+            else if (exclude.Contains(rawGlobalMaxId))
+            {
+                stats.RawMaxExcludedRequests++;
+            }
+            else
+            {
+                stats.RawMaxFilteredRequests++;
             }
         }
 
@@ -5153,7 +5471,7 @@ public class SemanticRecommender(
         return map;
     }
 
-    private static Dictionary<long, byte[]> ReadTagBlobsWithIndex(
+    private Dictionary<long, byte[]> ReadTagBlobsWithIndex(
         SqliteConnection conn, IReadOnlyCollection<long> ids, VectorIndex? index)
     {
         var map = new Dictionary<long, byte[]>(ids.Count);
@@ -5172,7 +5490,7 @@ public class SemanticRecommender(
                     var span = index.TagsAt(row);
                     if (!span.IsEmpty)
                     {
-                        map[id] = span.ToArray();
+                        map[id] = span.ToWideBlob();
                     }
                 }
                 else
@@ -5188,7 +5506,10 @@ public class SemanticRecommender(
 
         if (missing is { Count: > 0 })
         {
-            foreach (var (id, blob) in ReadTagBlobsFromConn(conn, missing))
+            var fetched = store.HasDurableBase || !File.Exists(store.DbPath)
+                ? store.GetTagBlobs(missing)
+                : ReadTagBlobsFromConn(conn, missing);
+            foreach (var (id, blob) in fetched)
             {
                 map[id] = blob;
             }
@@ -5197,7 +5518,7 @@ public class SemanticRecommender(
         return map;
     }
 
-    private static Dictionary<long, byte[]> GetSeedTagBlobsCached(
+    private Dictionary<long, byte[]> GetSeedTagBlobsCached(
         SqliteConnection conn, RankSharedContext shared, IReadOnlyCollection<long> seedIds, VectorIndex? index)
     {
         shared.SeedTagBlobs ??= new Dictionary<long, byte[]>(seedIds.Count);
@@ -5217,7 +5538,7 @@ public class SemanticRecommender(
                 var span = index.TagsAt(row);
                 if (!span.IsEmpty)
                 {
-                    shared.SeedTagBlobs[id] = span.ToArray();
+                    shared.SeedTagBlobs[id] = span.ToWideBlob();
                 }
             }
             else
@@ -5228,7 +5549,9 @@ public class SemanticRecommender(
 
         if (missing is not null)
         {
-            var fetched = ReadTagBlobsFromConn(conn, missing);
+            var fetched = store.HasDurableBase || !File.Exists(store.DbPath)
+                ? store.GetTagBlobs(missing)
+                : ReadTagBlobsFromConn(conn, missing);
             foreach (var id in missing)
             {
                 shared.LoadedSeedTagIds.Add(id);

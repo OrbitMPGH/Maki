@@ -171,7 +171,7 @@ public sealed class RecommendationServiceRegressionPackTests
                      {
                          "embeddings.db", "embeddings.vecindex", "reco-edges.db", "coread-edges.db",
                          "taste-vectors.db", "feel-vectors.db", "ease-table.db",
-                         "page-share.db", "page-share-feel.db", "reader-cohorts.db",
+                         "page-share.db", "page-share-feel.db", "reader-cohorts.db", "ranker.db",
                      })
             {
                 var src = Path.Combine(sourceConfig, file);
@@ -198,6 +198,12 @@ public sealed class RecommendationServiceRegressionPackTests
             using var scope = factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             var svc = scope.ServiceProvider.GetRequiredService<RecommendationService>();
+            if (File.Exists(Path.Combine(sourceConfig, "ranker.db")))
+            {
+                // A ranker in the source config must load in the host, or the pack silently grades the blend.
+                Assert.NotNull(await scope.ServiceProvider.GetRequiredService<Maki.Metadata.Ranking.RankerCache>().GetAsync());
+            }
+
             var reader = new PublicReader(1);
             db.Scope.SetUser(reader.UserId, true);
 

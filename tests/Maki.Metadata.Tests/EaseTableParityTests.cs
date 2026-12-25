@@ -206,7 +206,7 @@ public class EaseTableParityTests : IDisposable
     /// <summary>A snapshot in the current layout with every column given, valid or not.</summary>
     private static void SaveColumns(string path, string key, long[] seeds, int[] offsets, long[] items,
         ushort[]? narrow, int[]? wide, float[] weights) =>
-        SnapshotFile.Save(path, 0x3245534145434B4D, key, writer =>
+        SnapshotFile.Save(path, 0x3445534145434B4D, key, writer =>
         {
             SnapshotFile.WriteArray<long>(writer, seeds);
             SnapshotFile.WriteArray<int>(writer, offsets);
@@ -223,6 +223,8 @@ public class EaseTableParityTests : IDisposable
 
             SnapshotFile.WriteArray<float>(writer, weights);
             writer.Write(0L);
+            writer.Write(false);
+            writer.Write(true);
             writer.Write(false);
         });
 
@@ -260,7 +262,7 @@ public class EaseTableParityTests : IDisposable
         var path = Path.Combine(_dir, corruption + ".weights");
         SaveColumns(path, "k", seeds, offsets, items, wide is null ? narrow : null, wide, [0.4f, -0.2f, 0.1f]);
 
-        var read = SnapshotFile.Load(path, 0x3245534145434B4D, "k", EaseTable.ReadFrom);
+        var read = SnapshotFile.Load(path, 0x3445534145434B4D, "k", EaseTable.ReadFrom);
 
         if (corruption.StartsWith("valid", StringComparison.Ordinal))
         {

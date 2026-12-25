@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.SenManga;
 
@@ -94,11 +95,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
                 ? direct
                 : ChapterNumberParser.Parse(entry.Title).Number;
 
-            DateTime? releaseDate = DateTime.TryParse(
-                entry.Datetime, CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
-                ? d
-                : null;
+            DateTime? releaseDate = UtcDate.Parse(entry.Datetime);
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -128,12 +125,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
                 $"No page list in the response for api/read/{chapter.SourceSeriesId}/{chapter.SourceChapterId}");
         }
 
-        var pages = read.Pages
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url))
-            .ToList();
-
-        return new ChapterPages(pages);
+        return new ChapterPages(read.Pages.ToPageRequests());
     }
 
     private sealed class SearchResponse

@@ -9,12 +9,15 @@ import {
   indexerProwlarr,
   readFileCleanup,
   sourceLanguages,
+  sourcePriority,
+  sources,
   upgradeSettings,
 } from '../../../.storybook/mocks/settings/data'
 import {
   DownloadClientCard,
   DownloadQueueSection,
   FlareSolverrCard,
+  MadokamiCard,
   IndexerSection,
   ReadFileCleanupSection,
   SourceLanguageSection,
@@ -145,11 +148,20 @@ export const DownloadQueueRangeErrorOnField: Story = {
 
 export const DownloadQueueNoTimeout: Story = {
   parameters: {
-    msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0 }))),
+    msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0, strayChapterLimit: 0 }))),
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*No limit/ })).toBeVisible())
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Always queue/ })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Keep every chapter/ })).toBeVisible())
+  },
+}
+
+export const StrayChapterLimit: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Jumps over 20/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^Stray chapter limit/)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Stray chapter limit' })).toHaveValue('20'))
   },
 }
 
@@ -243,6 +255,24 @@ export const Sources: Story = {
   },
 }
 
+/** Madokami's digital chapters jump the order, so the choice says so once the source is on. */
+export const SourcesWithMadokami: Story = {
+  render: () => <SourcePrioritySection />,
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/search/sources'), () =>
+        HttpResponse.json([...sources, { ...sources[0], name: 'madokami', displayName: 'Madokami', scanlationGroups: false }]),
+      ),
+      http.get(api('/settings/sources/priority'), () =>
+        HttpResponse.json({ ...sourcePriority, order: [...sourcePriority.order, 'madokami'] }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Madokami's digital chapters go first/)).toBeVisible()
+  },
+}
+
 export const SourcesPickByQuality: Story = {
   render: () => <SourcePrioritySection />,
   play: async ({ canvas, userEvent }) => {
@@ -266,6 +296,16 @@ export const FlareSolverr: Story = {
   play: async ({ canvas }) => {
     const url = await canvas.findByRole('textbox', { name: 'URL' })
     await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
+  },
+}
+
+export const Madokami: Story = {
+  render: () => <MadokamiCard />,
+  play: async ({ canvas, userEvent }) => {
+    const username = await canvas.findByRole('textbox', { name: 'Username' })
+    await waitFor(() => expect(username).toHaveValue('reader'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
+    await expect(await within(document.body).findByText('Madokami is reachable')).toBeVisible()
   },
 }
 
@@ -447,7 +487,7 @@ export const VolumeReleasesMissingSearchWithVolumeSearchOff: Story = {
     msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, volumeSearch: false }))),
   },
   play: async ({ canvas }) => {
-    const missing = await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ })
+    const missing = await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ })
     await waitFor(() => expect(missing).toBeChecked())
     await expect(missing).toBeEnabled()
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders/ })).toBeEnabled())
@@ -462,7 +502,7 @@ export const VolumeReleasesSearchOffLocksOpenPage: Story = {
     await openRow(canvas, userEvent, /^Search limits/)
     const perRun = await canvas.findByRole('textbox', { name: 'Volume searches per run' })
     await waitFor(() => expect(perRun).toBeEnabled())
-    await userEvent.click(canvas.getByRole('switch', { name: /^Search torrents for volume releases/ }))
+    await userEvent.click(canvas.getByRole('switch', { name: /^Search for volume releases/ }))
     await waitFor(() => expect(perRun).toBeDisabled())
   },
 }
@@ -489,7 +529,7 @@ export const VolumeReleasesSaveMinimumSeeders: Story = {
     await userEvent.type(field, '5')
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders.*5/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Search torrents for chapters no source has/ }))
+    await userEvent.click(await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ }))
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     await waitFor(() =>
       expect(onUpgradeSave).toHaveBeenCalledWith(

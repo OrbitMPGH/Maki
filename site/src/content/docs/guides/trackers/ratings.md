@@ -15,7 +15,7 @@ A series you have not started, or have finished, takes a final rating. A series 
 
 Once you finish a series, the series page asks "You've finished this. How was it?" The words there set the final rating. The reader's end screen asks the same on the last chapter of a series you have finished, with a one-tap **Keep** if you gave it a score so far. Maki refuses a "so far" score on a finished series.
 
-![The "You've finished this. How was it?" line on the series page with a Break it down button, an X and score buttons from Bad to Masterpiece](../../../../assets/ui/series/rate-hint.webp)
+![The "You've finished this. How was it?" line on the series page with a Break it down button, an X and score buttons from 1 to 10](../../../../assets/ui/series/rate-hint.webp)
 
 To turn a "so far" score into your final rating, press **Make this my rating** beside it, or **Keep** on the finished-series line. A final rating replaces the "so far" score. **Clear rating** removes either one.
 
@@ -35,7 +35,7 @@ Maki asks "How is it going so far?" at a few natural points, on the series page 
 - **Caught up.** "You're caught up. How is it so far?" when you have read every chapter you have or want from a series that is still running.
 - **End of a volume.** "That's the end of a volume. How is it so far?" Only if you turn it on.
 
-![The "How is it going so far?" line on the series page with a Still button, an X and a row of score buttons from Bad to Masterpiece, Good outlined](../../../../assets/ui/series/rating-checkpoint.webp)
+![The "How is it going so far?" line on the series page with a Still a 7 button, an X and a row of score buttons from 1 to 10](../../../../assets/ui/series/rating-checkpoint.webp)
 
 Press a word to set the score. With a "so far" score already set, a **Still a 7** button (with your current score) keeps it in one tap. The X dismisses the prompt. Ignoring the line leaves it open.
 
@@ -75,6 +75,7 @@ The first time you set a "so far" score while a rating-syncing tracker is signed
 
 - A final rating above 5 pulls similar titles up, more the higher the score. A 5 is neutral.
 - A final rating of 1 to 4 pushes similar titles down, more the lower the score. Unlike a thumbs down, the title itself is not hidden.
+- When your whole library steers the picks, a rating above 4 counts for less the longer ago you last read that series.
 - A "so far" score steers less than the same number as a final rating. It grows stronger the further you read. A "so far" score of 1 to 4 pushes similar titles down too, more gently.
 
 For thumbs, hiding and the other feedback controls, see [Tune what you see](/Maki/guides/recommendations/feedback/).

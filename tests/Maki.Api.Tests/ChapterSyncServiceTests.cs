@@ -2,6 +2,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Http;
+using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -690,6 +691,109 @@ public class ChapterSyncServiceTests : IDisposable
         Assert.Contains(chapters, c => c.Number == 1);
     }
 
+    private async Task<List<int>> SyncStrayAsync(int seriesId, FakeAppSettings? settings = null)
+    {
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", OnListChapters = _ => [fake.Chapter(51), fake.Chapter(52), fake.Chapter(53), fake.Chapter(9000)]
+        };
+        return await BuildService(Sources.AllEnabled, null, settings ?? new FakeAppSettings(), source).SyncSeriesAsync(seriesId);
+    }
+
+    [Fact]
+    public async Task A_chapter_numbered_far_past_the_series_total_is_not_added()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+
+        Assert.Equal(3, (await SyncStrayAsync(seriesId)).Count);
+
+        Assert.Equal([51m, 52m, 53m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+    }
+
+    [Fact]
+    public async Task A_free_window_source_keeps_its_newest_chapters_past_an_outdated_total()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 30, mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", Capabilities = SourceCapabilities.FreeWindowListing,
+            OnListChapters = _ => [fake.Chapter(1), fake.Chapter(2), fake.Chapter(60), fake.Chapter(61)]
+        };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal([1m, 2m, 60m, 61m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+    }
+
+    [Fact]
+    public async Task A_listing_of_only_the_latest_chapters_keeps_them_past_an_outdated_total()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 50, mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", OnListChapters = _ => [fake.Chapter(201), fake.Chapter(202), fake.Chapter(203), fake.Chapter(204)]
+        };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(4, ChaptersOf(seriesId).Count);
+    }
+
+    [Fact]
+    public async Task The_stray_limit_set_to_0_keeps_every_chapter()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+
+        var newIds = await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+
+        Assert.Equal(4, newIds.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stray_chapter_synced_earlier_goes_unless_it_is_on_disk(bool onDisk)
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+        await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+        if (onDisk)
+        {
+            var file = SeedFile(seriesId, "Series/Ch 9000.cbz");
+            using var db = _db.NewContext();
+            db.Chapters.Single(c => c.Number == 9000).ChapterFileId = file;
+            db.SaveChanges();
+        }
+
+        await SyncStrayAsync(seriesId);
+
+        var stray = ChaptersOf(seriesId).Where(c => c.Number == 9000).ToList();
+        Assert.Equal(onDisk ? 1 : 0, stray.Count);
+        Assert.All(stray, c => Assert.Null(c.DelistedAt));
+        Assert.Equal(3, LinksOf(seriesId).Count);
+    }
+
+    [Fact]
+    public async Task A_stray_number_the_user_renumbered_keeps_its_link()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));
+        await SyncStrayAsync(seriesId, new FakeAppSettings().Set(SettingKeys.MonitoringStrayChapterLimit, "0"));
+        using (var db = _db.NewContext())
+        {
+            var chapter = db.Chapters.Single(c => c.Number == 9000);
+            chapter.Number = 52.5m;
+            chapter.EditedAt = DateTime.UtcNow;
+            db.SaveChanges();
+        }
+
+        await SyncStrayAsync(seriesId);
+
+        Assert.Equal([51m, 52m, 52.5m, 53m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+        Assert.Equal(4, LinksOf(seriesId).Count);
+    }
+
     [Fact]
     public async Task One_shot_with_its_own_file_is_not_promoted_onto_a_numbered_row_with_another()
     {
@@ -1134,6 +1238,62 @@ public class ChapterSyncServiceTests : IDisposable
         upload = upload with { SourceChapterId = "re-upload" };
         await BuildService(null, source).SyncSeriesAsync(seriesId);
         Assert.Null(LinksOf(seriesId).Single().PageCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_upload_time_under_the_same_id_clears_what_was_learned_only_where_uploads_are_replaced(bool replaces)
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("fake")]);
+        var upload = new FakeSource { Name = "fake" }.Chapter(5, releaseDate: new DateTime(2025, 4, 1, 10, 0, 0, DateTimeKind.Utc));
+        var source = new FakeSource { Name = "fake", ReplacesUploadsInPlace = replaces, OnListChapters = _ => [upload] };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        using (var db = _db.NewContext())
+        {
+            var link = db.ChapterSourceLinks.Single();
+            link.PageCount = 41;
+            link.PageHashes = "aa";
+            db.SourceQualitySamples.Add(new SourceQualitySample
+            {
+                SourceMappingId = link.SourceMappingId, SeriesId = seriesId, ChapterId = link.ChapterId, PageCount = 41,
+                MedianWidth = 800, MedianHeight = 1200, SizeBytes = 1000
+            });
+            foreach (var (reason, version) in new[]
+                     {
+                         (UpgradeReasons.ScoreNotHigher, 1), (UpgradeReasons.RevertedByUser, 2), (UpgradeReasons.Enqueued, 3)
+                     })
+            {
+                db.UpgradeAttempts.Add(new UpgradeAttempt
+                {
+                    ChapterId = link.ChapterId, SeriesId = seriesId, SourceMappingId = link.SourceMappingId,
+                    SourceChapterId = link.SourceChapterId, ProfileId = 1, ProfileVersion = version, Reason = reason
+                });
+            }
+
+            db.SaveChanges();
+        }
+
+        string[] Reasons()
+        {
+            using var db = _db.NewContext();
+            return [.. db.UpgradeAttempts.OrderBy(a => a.ProfileVersion).Select(a => a.Reason)];
+        }
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        Assert.Equal(41, LinksOf(seriesId).Single().PageCount);
+        Assert.Equal(3, Reasons().Length);
+
+        upload = upload with { ReleaseDate = upload.ReleaseDate!.Value.AddDays(1) };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        var after = LinksOf(seriesId).Single();
+        Assert.Equal(replaces ? null : 41, after.PageCount);
+        Assert.Equal(replaces ? null : "aa", after.PageHashes);
+        string[] kept = [UpgradeReasons.RevertedByUser, UpgradeReasons.Enqueued];
+        Assert.Equal(replaces ? kept : [UpgradeReasons.ScoreNotHigher, .. kept], Reasons());
+        using var check = _db.NewContext();
+        Assert.Equal(replaces ? 0 : 1, check.SourceQualitySamples.Count());
     }
 
     [Fact]

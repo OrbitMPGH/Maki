@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Collapse, Group, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Collapse, Group, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown } from '../lib/icons'
 import {
   animeSpanKind,
@@ -13,6 +13,7 @@ import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
 import { afterPaint } from '../lib/afterPaint'
+import { Tooltip } from './ui/Tooltip'
 
 /** More than the chapter-table stripe can fit, but the bar stacks downwards and has the room. */
 const BAR_LANES = 6
@@ -48,7 +49,6 @@ export function AnimeCoverageBar({
   end,
   totalChapters,
   readChapter,
-  tooltipZIndex,
   hideResumeHint,
 }: {
   start: string | null | undefined
@@ -57,11 +57,6 @@ export function AnimeCoverageBar({
   totalChapters: number | null | undefined
   /** Where the reader is, when known. Omitted in Discover, where there is no progress. */
   readChapter?: number | null
-  /**
-   * Tooltips render in a portal at Mantine's default z-index, which is below a modal. Callers
-   * inside one have to lift them: DiscoverDetailModal sits at 1000 and uses 1001 for its own.
-   */
-  tooltipZIndex?: number
   /**
    * Suppresses the bar's own "Start reading at ch. N" line. Set when an `AnimeResumeCallout` is
    * already rendered alongside it: that callout says the same thing with more authority (it knows
@@ -232,8 +227,6 @@ export function AnimeCoverageBar({
                 <Tooltip
                     key={span.key}
                     label={`${span.label}: ${rangeText(span)}`}
-                    withArrow
-                    zIndex={tooltipZIndex}
                 >
                   <div
                       className="anime-coverage-span"
@@ -267,8 +260,6 @@ export function AnimeCoverageBar({
                 <Tooltip
                     key={`end-${num}`}
                     label={now`${label} ends at ch. ${num}`}
-                    withArrow
-                    zIndex={tooltipZIndex}
                 >
                   <div className="anime-coverage-tick" role="listitem" style={{ left: `${pct(num)}%` }}>
                     <VisuallyHidden>{now`${label} ends at ch. ${num}`}</VisuallyHidden>
@@ -280,7 +271,7 @@ export function AnimeCoverageBar({
           {/* The marker carries the reader's chapter for a screen reader on every width; the axis and
               legend copies below are visual only, as either may be hidden. */}
           {readPct !== null && (
-              <Tooltip label={t`You have read to ch. ${readChapter}`} withArrow zIndex={tooltipZIndex}>
+              <Tooltip label={t`You have read to ch. ${readChapter}`}>
                 <div className="anime-coverage-progress" role="listitem" style={{ left: `${readPct}%` }}>
                   <VisuallyHidden>{t`You have read to ch. ${readChapter}`}</VisuallyHidden>
                 </div>

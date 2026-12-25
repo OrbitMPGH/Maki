@@ -1,9 +1,10 @@
-import { Group, Tooltip } from '@mantine/core'
+import { Group } from '@mantine/core'
 import type { MouseEvent, ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { MetadataLink } from '../api/types'
 import { siteInfo } from '../lib/metadataSites'
 import { MetadataSiteIcon } from './MetadataSiteIcon'
+import { Tooltip } from './ui/Tooltip'
 
 /**
  * Clickable external metadata links (MangaBaka / AniList / MAL / …), one bordered chip per site
@@ -41,7 +42,7 @@ export function MetadataLinks({
     const score = link.score != null ? String(link.score) : null
     const tip = link.votes != null ? t`${label}, ${link.votes.toLocaleString()} votes` : label
     return (
-      <Tooltip key={link.site} label={tip} withArrow openDelay={300} zIndex={1001}>
+      <Tooltip key={link.site} label={tip} openDelay={300}>
         <button
           type="button"
           className="tag-chip site-chip"

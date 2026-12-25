@@ -237,10 +237,6 @@ export async function listOfflineChapters(userId: number): Promise<OfflineChapte
   return (await db()).getAll('offlineChapters', userRange(userId))
 }
 
-export async function listOfflineChaptersForSeries(userId: number, seriesId: number): Promise<OfflineChapter[]> {
-  return (await db()).getAllFromIndex('offlineChapters', 'bySeries', IDBKeyRange.only([userId, seriesId]))
-}
-
 // Prefs
 
 export async function getPref<T>(userId: number, name: string): Promise<T | undefined> {
@@ -250,10 +246,6 @@ export async function getPref<T>(userId: number, name: string): Promise<T | unde
 
 export async function setPref(userId: number, name: string, value: unknown): Promise<void> {
   await (await db()).put('prefs', { userId, name, value })
-}
-
-export async function deletePref(userId: number, name: string): Promise<void> {
-  await (await db()).delete('prefs', [userId, name])
 }
 
 /** Removes every record of one user: saved chapter records, queued progress and prefs. */

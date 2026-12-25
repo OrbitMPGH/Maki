@@ -2,7 +2,7 @@ import { i18n } from '@lingui/core'
 import { ssoLinkErrorLabel } from '../../api/ssoErrors'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Badge, Button, Code, Group, Modal, PasswordInput, Stack, Text, TextInput, Tooltip } from '@mantine/core'
+import { Badge, Button, Code, Group, Modal, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconCheck, IconCopy, IconPlus } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -37,6 +37,7 @@ import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
 import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from './MintConfirmation'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * Self-service account management: password, two-factor, single sign-on, sessions.

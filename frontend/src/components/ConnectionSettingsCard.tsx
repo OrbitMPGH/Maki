@@ -130,7 +130,8 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
     fields,
     values,
     loaded: saved !== undefined,
-    configured: Boolean(saved?.url),
+    // A login (no URL) counts once both halves are saved.
+    configured: Boolean(saved?.url ?? (saved?.username && saved?.password)),
     setValue: (key: string, value: string) => setValues((v) => ({ ...v, [key]: value })),
     dirty,
     saving: save.isPending,

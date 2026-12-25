@@ -403,7 +403,7 @@ public sealed class SourceComparePreviewService(
             var source = sourceRegistry.GetRequired(panel.SourceName);
 
             // Resolved here rather than at listing time: several sources hand back short-lived URLs.
-            using var pages = await source.GetPagesAsync(target, ct);
+            using var pages = await source.GetSamplePagesAsync(target, ct);
             if (pages.Pages.Count == 0)
             {
                 Fail(job, panel, "error.sourceMapping.compareNoPages");

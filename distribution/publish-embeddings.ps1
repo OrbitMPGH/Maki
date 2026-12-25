@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds the base embedding index from scratch and (optionally) uploads it to its GitHub release
   tag, so users can download a prebuilt index instead of spending ~an hour of CPU rebuilding it.
@@ -234,7 +234,7 @@ New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 # --no-cache: a temp cleaner can strip the dependency DLLs out of the cached build under
 # %TEMP%\dotnet\runfile while leaving its up-to-date stamp, and the run then dies on a missing
 # ZstdSharp assembly. The packer is small enough that rebuilding it every time costs seconds.
-$packExit = Invoke-Native { & dotnet run --no-cache $packTool -- $indexDb $outDir $info.Dimensions $MinRows }
+$packExit = Invoke-Native { & dotnet run --no-cache $packTool -- $indexDb $outDir $info.Dimensions $MinRows $info.Version }
 if ($packExit -ne 0) { throw "Validating/packing the $m index failed - nothing packed." }
 
 $manifestPath = Join-Path $outDir "manifest.json"
@@ -246,6 +246,15 @@ $archivePath = Join-Path $outDir $manifest.fileName
 $manifest | Add-Member -NotePropertyName modelVersion -NotePropertyValue $info.Version -Force
 $manifest | Add-Member -NotePropertyName url -NotePropertyValue `
   "https://github.com/$repoSlug/releases/download/$($info.Tag)/$($manifest.fileName)" -Force
+
+$compactArchivePath = $null
+$compactFileName = $null
+if ($manifest.PSObject.Properties.Name -contains "compact" -and $manifest.compact) {
+  $compactFileName = $manifest.compact.fileName
+  $compactArchivePath = Join-Path $outDir $compactFileName
+  $manifest.compact | Add-Member -NotePropertyName url -NotePropertyValue `
+    "https://github.com/$repoSlug/releases/download/$($info.Tag)/$compactFileName" -Force
+}
 
 # Which weights produced these vectors. Not to be confused with the "quantized" field above, which
 # is about storage: every artifact stores int8 regardless, and modelPrecision says what the floats
@@ -264,13 +273,16 @@ $manifest | Add-Member -NotePropertyName modelPrecision -NotePropertyValue `
   (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host ""
-Write-Host "  artifact : $archivePath ($([math]::Round((Get-Item $archivePath).Length / 1MB)) MB)"
+Write-Host "  artifact : $archivePath ($([math]::Round((Get-Item $archivePath).Length / 1MB, 1)) MB)"
+if ($compactArchivePath) {
+  Write-Host "  compact  : $compactArchivePath ($([math]::Round((Get-Item $compactArchivePath).Length / 1MB, 1)) MB)"
+}
 Write-Host "  vectors  : $($manifest.rowCount) rows, $($manifest.vocabRowCount) tag vocabulary entries"
 Write-Host "  sha256   : $($manifest.sha256)"
 Write-Host ""
 
 $built = @([pscustomobject]@{
-  Model = $m; Tag = $info.Tag; ArchivePath = $archivePath; ManifestPath = $manifestPath; FileName = $manifest.fileName
+  Model = $m; Tag = $info.Tag; ArchivePath = $archivePath; CompactArchivePath = $compactArchivePath; CompactFileName = $compactFileName; ManifestPath = $manifestPath; FileName = $manifest.fileName
 })
 
 if (-not $Publish) {
@@ -280,7 +292,8 @@ if (-not $Publish) {
 
 Write-Host "About to upload to ${repoSlug}:" -ForegroundColor Yellow
 foreach ($b in $built) {
-  Write-Host "  $($b.Model) -> tag '$($b.Tag)': $($b.FileName) + manifest.json"
+  $compactNote = if ($b.CompactFileName) { " + $($b.CompactFileName)" } else { "" }
+  Write-Host "  $($b.Model) -> tag '$($b.Tag)': $($b.FileName)$compactNote + manifest.json"
 }
 Write-Host "This is public and replaces whatever is on those tags now." -ForegroundColor Yellow
 if (-not (Confirm-Step "Upload?")) {
@@ -298,7 +311,9 @@ foreach ($b in $built) {
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $($b.Tag)" }
   }
 
-  & gh release upload $b.Tag $b.ArchivePath $b.ManifestPath --clobber
+  $uploadFiles = @($b.ArchivePath, $b.ManifestPath)
+  if ($b.CompactArchivePath) { $uploadFiles += $b.CompactArchivePath }
+  & gh release upload $b.Tag @uploadFiles --clobber
   if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for $($b.Tag)" }
   Write-Host "Uploaded $($b.Model): https://github.com/$repoSlug/releases/download/$($b.Tag)/manifest.json" -ForegroundColor Green
 }

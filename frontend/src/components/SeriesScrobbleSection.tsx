@@ -1,16 +1,7 @@
-import {
-  Anchor,
-  Button,
-  Group,
-  Stack,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core'
+import { Anchor, Button, Group, Stack, Table, Text, TextInput } from '@mantine/core'
 import { IconExternalLink, IconRefresh, IconRefreshDot } from '../lib/icons'
 import { notifications } from '../lib/toast'
-import { useState, type FormEvent } from 'react'
+import { memo, useState, type FormEvent } from 'react'
 import {
   useScrobbleIgnore,
   useScrobbleMatch,
@@ -27,6 +18,7 @@ import { Panel } from './ui/Panel'
 import { SectionHeader } from './ui/SectionHeader'
 import { EmptyState } from './ui/EmptyState'
 import { TimeAgo } from './ui/TimeAgo'
+import { Tooltip } from './ui/Tooltip'
 
 // Errors are reported globally (see main.tsx); only success needs saying here.
 const notify = {
@@ -125,7 +117,7 @@ function ReviewControls({
   )
 }
 
-export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
+export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const { data } = useSeriesScrobble(seriesId)
@@ -184,7 +176,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                       <Table.Td>
                         <Group gap={6} wrap="nowrap">
                           {s.connected ? (
-                            <Tooltip label={t`Connected`} withArrow>
+                            <Tooltip label={t`Connected`}>
                               <StatusDot
                                 tone={statusToken(trackerConnectionVisual(true, true).color)}
                                 role="img"
@@ -288,4 +280,4 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
       </div>
     </>
   )
-}
+})

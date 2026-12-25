@@ -47,6 +47,7 @@ public sealed class ArchiveGuardTests : IDisposable
 
     public void Dispose()
     {
+        WaitForResolves();
         _db.Dispose();
         try
         {
@@ -658,8 +659,7 @@ public sealed class ArchiveGuardTests : IDisposable
         seriesCreation: null!,
         seriesRename: null!,
         metadataRefresh: null!,
-        downloadQueue: null!,
-        downloadBatches: null!,
+        downloads: null!,
         appSettings: null!,
         kavitaScans: null!,
         scrobbler: null!,
@@ -1001,7 +1001,7 @@ public sealed class ArchiveGuardTests : IDisposable
         using var db = _db.NewContext();
         AssertArchived(await ReleaseApi(db).Grab(
             new ReleaseController.GrabRequest(archived, new ReleaseController.GrabRelease("g")), new TestCurrentUser(1),
-            db, CancellationToken.None));
+            db, null!, CancellationToken.None));
     }
 
     [Fact]
@@ -1024,12 +1024,19 @@ public sealed class ArchiveGuardTests : IDisposable
 
     // ---- queue backstop ----
 
-    private DownloadQueueService Queue() => new(
+    private DownloadQueueService? _queue;
+
+    private DownloadQueueService Queue() => _queue = new(
         _db.ScopeFactory(), TimeProvider.System, Sources.SingleChapterResolver(null, "fake"),
         NullLogger<DownloadQueueService>.Instance);
 
+    /// <summary>A bulk download answers before its chapters are resolved, on the connection these tests share.</summary>
+    private void WaitForResolves() =>
+        Assert.True(SpinWait.SpinUntil(() => _queue is not { HasActiveWork: true }, TimeSpan.FromSeconds(30)));
+
     private int QueueRows(int seriesId)
     {
+        WaitForResolves();
         using var db = _db.NewContext();
         return db.DownloadQueue.Count(q => q.SeriesId == seriesId);
     }
@@ -1145,10 +1152,18 @@ public sealed class ArchiveGuardTests : IDisposable
         "SmartDownloadJob.WaitsForMeasurementAsync",
         // Left alone on purpose: an archived series still gets its metadata refreshed.
         "MetadataRefreshJob.RefreshSeriesAsync",
+        // Called by RefreshSeriesAsync, by source discovery, which only hands it series it checked, and by
+        // ChapterPageCountJob for chapters ChapterFoldService made, which returns on ArchivedAt.
+        "RefreshMonitoredSeriesJob.QueueNewChaptersAsync",
+        // Reads the series and returns on ArchivedAt before searching; the other two run only behind
+        // it or behind the first-listing retry, whose query is ArchivedAt == null.
+        "SourceDiscoveryJob.DiscoverForSeriesAsync",
+        "SourceDiscoveryJob.ListAsync",
+        "SourceDiscoveryJob.QueueAsync",
     ];
 
     // Insert their own torrent rows, past the queue backstop, so they check ArchivedAt themselves.
-    private static readonly string[] GuardedReleaseMembers = ["SearchAsync", "GrabAsync"];
+    private static readonly string[] GuardedReleaseMembers = ["SearchAsync", "GrabAsync", "GrabForChaptersAsync"];
 
     [Fact]
     public void Every_queue_entry_point_and_series_job_member_is_on_the_guard_list()
@@ -1267,7 +1282,8 @@ public sealed class ArchiveGuardTests : IDisposable
             bool taste = true, bool ease = true, ICollection<Maki.Metadata.Embedding.EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Seen.Add(seedIds);
             IReadOnlyList<MangaBakaRecommendation> picks =

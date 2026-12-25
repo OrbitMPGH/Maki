@@ -254,8 +254,11 @@ public class UpscalingController(
             await calibration.SettleSetupAsync(after, ct);
         }
 
-        // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed.
-        engines?.SettingsSaved(after);
+        // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed,
+        // and queues GPU probes for enabled models (all variants) so discrete-GPU defaults activate automatically.
+        engines?.SettingsSaved(after, after.Models
+            .Select(id => catalog.TryGet(id, out var info) ? info : null)
+            .OfType<UpscaleModelInfo>());
 
         queue.Wake();
         prepare?.Nudge();
@@ -512,7 +515,16 @@ public class UpscalingController(
     private void StartDownload(UpscaleModelId id)
     {
         queue.ForgetModel(id.Value);
-        _ = store.DownloadAsync(id, CancellationToken.None);
+        _ = DownloadAsync();
+
+        async Task DownloadAsync()
+        {
+            await store.DownloadAsync(id, CancellationToken.None);
+            if (store.IsReady(id))
+            {
+                engines?.ModelReady();
+            }
+        }
     }
 
     private async Task<StatusDto> StatusAsync(CancellationToken ct)

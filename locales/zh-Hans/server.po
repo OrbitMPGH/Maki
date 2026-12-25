@@ -1158,8 +1158,9 @@ msgstr "此文件夹已属于资料库中的另一个系列"
 
 #. English: This folder belongs to another library folder
 #: src/Maki.Api/Services/LibraryImportService.cs
+#, fuzzy
 msgid "error.libraryImport.folderInOtherRoot"
-msgstr ""
+msgstr "此文件夹属于另一个资料库文件夹"
 
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
@@ -1201,8 +1202,9 @@ msgstr "有 {count} 个文件留在“{folder}”中，因为该系列文件夹�
 
 #. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
 #: src/Maki.Api/Services/LibraryImportService.cs
+#, fuzzy
 msgid "error.libraryImport.mergeLockedFiles"
-msgstr ""
+msgstr "{count, plural, other {# 个文件因正在使用而保留在“{folder}”中}}"
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1354,8 +1356,9 @@ msgstr "撤销此导入会移除一个系列。这需要「删除系列」权限
 
 #. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
+#, fuzzy
 msgid "error.libraryImport.undoNeedsArchiveSeries"
-msgstr ""
+msgstr "撤销此次导入会把系列放回归档。这需要“归档系列”权限。"
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -1765,11 +1768,11 @@ msgstr "文件名解析设置在此审核打开后已更改。请重新打开，
 msgid "error.queue.onlyFailedCanRetry"
 msgstr "只有失败的项目可以重试"
 
-#. English: Only torrent downloads are imported as files
+#. English: Only whole releases are imported as files
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "只有 torrent 下载可以导入为文件"
+msgstr "只有完整的版本可以导入为文件"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -2146,6 +2149,34 @@ msgstr "未找到系列"
 msgid "error.release.searchExpired"
 msgstr "此搜索结果已过期。请重新搜索，然后再抓取该版本。"
 
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#. English: This release is already in the download queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.alreadyQueued"
+msgstr "此发布已在下载队列中。"
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#. English: The source of this release is disabled, unlinked or not signed in.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directUnavailable"
+msgstr "此发布的来源已停用、已取消关联或未登录。"
+
+#. The source no longer lists the volume archive.
+#. English: The source no longer has this release.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directGone"
+msgstr "来源已不再提供此发布。"
+
+#. The source replaced the volume archive since it was approved or queued.
+#. English: The source replaced this file since you chose it. Search again to grab the new one.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directChanged"
+msgstr "你选择后，来源已替换了此文件。请重新搜索以获取新文件。"
+
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
 #. free-text rejection notes, so it is rendered once, in the requester's language, at write time.
@@ -2197,8 +2228,9 @@ msgstr "最后章节不能小于第一章节"
 
 #. English: A note can be at most {max} characters
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "error.requests.noteTooLong"
-msgstr ""
+msgstr "备注最多可以有 {max} 个字符"
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3458,8 +3490,9 @@ msgstr "Maki 不认识该模型。"
 
 #. English: Tick at least one model.
 #: src/Maki.Api/Controllers/UpscalingController.cs
+#, fuzzy
 msgid "error.upscaling.noModel"
-msgstr ""
+msgstr "至少勾选一个模型。"
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -3561,6 +3594,12 @@ msgstr "下载超时时间必须为 0（无限制），或介于 {min} 和 {max}
 #, fuzzy
 msgid "error.settings.bulkHoldRange"
 msgstr "批量保留数必须介于 0（关闭）和 {max} 章之间"
+
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.settings.strayChapterRange"
+msgstr "异常章节上限必须在 0（关闭）到 {max} 之间"
 
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
@@ -3859,6 +3898,24 @@ msgstr "代理可用，但 FlareSolverr 无法通过它访问"
 #, fuzzy
 msgid "error.settings.flaresolverrNoResponse"
 msgstr "FlareSolverr 未响应"
+
+#. English: Enter a Madokami username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.settings.madokamiNotConfigured"
+msgstr "请输入 Madokami 的用户名和密码"
+
+#. English: Madokami refused this username and password
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.settings.madokamiLoginRefused"
+msgstr "Madokami 拒绝了此用户名和密码"
+
+#. English: Madokami did not respond
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.settings.madokamiNoResponse"
+msgstr "Madokami 没有响应"
 
 #. {language} is the code the caller sent, e.g. "xx".
 #. English: Maki has no volume or chapter words for the language "{language}"
@@ -4928,15 +4985,17 @@ msgstr "{series}：{file} 无法替换为转换后的副本或放回，原文件
 
 #. English: Page conversion skipped a file
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.interrupted.title"
-msgstr ""
+msgstr "页面转换跳过了一个文件"
 
 #. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
 #. this file, most likely because a page needed more memory than the server has. The file is left as it was.
 #. English: {series}: {file} was left as it was because Maki stopped twice while converting it
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.interrupted.body"
-msgstr ""
+msgstr "{series}：{file} 因 Maki 在转换时停止了两次而保持原样"
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5043,6 +5102,19 @@ msgstr "来源已匹配，部分无法搜索"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}：已匹配 {sources}。无法搜索 {failed}，待其恢复后请再次匹配。"
 
+#. English: New sources found
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+#, fuzzy
+msgid "inbox.sourceMatch.discovered.title"
+msgstr "发现了新来源"
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#. English: {series}: now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+#, fuzzy
+msgid "inbox.sourceMatch.discovered.body"
+msgstr "{series}：现在也可从 {sources} 获取"
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -5098,13 +5170,15 @@ msgstr "目录中新增 {count, plural, other {# 部作品}}。"
 
 #. English: Discover Weekly is ready
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
+#, fuzzy
 msgid "inbox.discoverWeekly.title"
-msgstr ""
+msgstr "每周发现已就绪"
 
 #. English: {count, plural, one {# new series} other {# new series}} picked for this week.
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
+#, fuzzy
 msgid "inbox.discoverWeekly.body"
-msgstr ""
+msgstr "本周为你挑选了 {count, plural, other {# 部新系列}}。"
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -5429,6 +5503,27 @@ msgstr "已下载章节数"
 #, fuzzy
 msgid "error.download.noPages"
 msgstr "来源未返回页面"
+
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#. English: The file holds different chapters than the source showed. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+#, fuzzy
+msgid "error.download.directContentsDiffer"
+msgstr "文件中包含的章节与来源显示的不同。导入前请先检查。"
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#. English: The chapter numbers inside this file don't match this series. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+#, fuzzy
+msgid "error.download.directContentsAmbiguous"
+msgstr "此文件中的章节编号与此系列不匹配。导入前请先检查。"
+
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#. English: The volume holds different chapters than the source showed, so they are downloaded one by one.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+#, fuzzy
+msgid "error.download.volumeContentsDiffer"
+msgstr "卷中包含的章节与来源显示的不同，因此会逐章下载。"
 
 #. English: The approved source no longer has these pages
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -6033,6 +6128,20 @@ msgstr "未连接跟踪服务，仅跟踪阅读统计"
 #, fuzzy
 msgid "scrobble.log.readerPass"
 msgstr "Reader：已更新 {updated} 项{skipped, plural, =0 {} other {，# 项已是最新}}{errors, plural, =0 {} other {，# 项失败}}"
+
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#. English: {count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}
+#: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
+msgid "scrobble.log.imported"
+msgstr "{count, plural, other {已将 # 个章节标记为已读，至第 {chapter} 章}}"
+
+#. {detail} is the tracker's own error text and is not translated.
+#. English: Could not import progress: {detail}
+#: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
+msgid "scrobble.log.importFailed"
+msgstr "无法导入进度：{detail}"
 
 #. English: Kavita: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}{errors, plural, =0 {} other {, # failed}}{noProgress, plural, =0 {} other {, # with pages read but no finished chapter}}
 #: src/Maki.Api/Services/ScrobbleService.cs
@@ -6860,6 +6969,12 @@ msgstr "测量章节文件"
 msgid "health.job.chapterPageCounts"
 msgstr "统计章节页数"
 
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.releaseContents"
+msgstr "读取来源上的整卷内容"
+
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -6906,7 +7021,13 @@ msgstr "安装“同样读完”关联表"
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
 msgid "health.job.pageShare"
-msgstr "安装页面共享表"
+msgstr "安装页面份额表"
+
+#. English: Install the recommendation ranker
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.ranker"
+msgstr "安装推荐排序器"
 
 #. English: Check the drop folder
 #: src/Maki.Api/Services/JobLabels.cs
@@ -6940,8 +7061,9 @@ msgstr "检查关注的创作者是否有新系列"
 
 #. English: Pick Discover Weekly series
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.discoverWeekly"
-msgstr ""
+msgstr "挑选每周发现的系列"
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
@@ -6991,6 +7113,12 @@ msgstr "更新 MangaBaka 数据库"
 msgid "health.job.mangaBakaTableBackfill"
 msgstr "准备 MangaBaka 数据库表"
 
+#. English: Manga list sync for recommendations
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.mangaListSignals"
+msgstr "同步漫画列表以用于推荐"
+
 #. English: Refresh metadata
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7026,6 +7154,12 @@ msgstr "安装推荐图谱"
 #, fuzzy
 msgid "health.job.refreshMonitored"
 msgstr "检查受监控系列是否有新章节"
+
+#. English: Look for new sources
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.sourceDiscovery"
+msgstr "查找新来源"
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7402,8 +7536,9 @@ msgstr "操作中断，已回滚；重试前请重新扫描"
 
 #. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
 #: src/Maki.Api/Services/HealthOperationService.cs
+#, fuzzy
 msgid "health.operation.error.recoveryFailed"
-msgstr ""
+msgstr "中断的操作无法恢复，因为其文件或记录已发生变化；重试前请先检查该文件夹"
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
@@ -7784,8 +7919,9 @@ msgstr "已发布的关系图使用了比此版本更新的数据结构。"
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph is an evaluation build; ignoring it.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+#, fuzzy
 msgid "install.graph.evaluationBuild"
-msgstr ""
+msgstr "发布的图谱是评估版本，已忽略。"
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.
@@ -7878,50 +8014,93 @@ msgstr "已发布的“同样读完”关联表似乎不完整，已忽略。"
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.current"
-msgstr "本地页面共享表已是最新。"
+msgstr "本地页面份额表已是最新。"
 
 #. English: The page-share penalty is turned off.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.disabled"
-msgstr "页面共享惩罚已关闭。"
+msgstr "页面份额惩罚已关闭。"
 
 #. English: The published page-share table is an evaluation build.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.evaluationBuild"
-msgstr "已发布的页面共享表是评估版本。"
+msgstr "已发布的页面份额表是评估版本。"
 
 #. {rows} is the raw install count.
 #. English: Installed {rows, plural, one {# page-share row} other {# page-share rows}}
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.installed"
-msgstr "{rows, plural, other {已安装 # 行页面共享数据}}"
+msgstr "{rows, plural, other {已安装 # 行页面份额数据}}"
 
 #. English: The page-share table manifest is malformed.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestMalformed"
-msgstr "页面共享表的清单格式错误。"
+msgstr "页面份额表的清单格式错误。"
 
 #. English: Could not read the page-share table manifest.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.manifestUnavailable"
-msgstr "无法读取页面共享表的清单。"
+msgstr "无法读取页面份额表的清单。"
 
 #. English: The published page-share table uses a newer schema than this build reads.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.schemaNewer"
-msgstr "已发布的页面共享表使用的结构比此版本能读取的更新。"
+msgstr "已发布的页面份额表使用的结构比此版本能读取的更新。"
 
 #. English: The published page-share table looks truncated; ignoring it.
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 #, fuzzy
 msgid "install.pageShare.truncated"
-msgstr "已发布的页面共享表似乎不完整，已忽略。"
+msgstr "已发布的页面份额表似乎不完整，已忽略。"
+
+#. English: The local recommendation ranker is already current.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.current"
+msgstr "本地推荐排序器已是最新版本。"
+
+#. English: The recommendation ranker is turned off.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.disabled"
+msgstr "推荐排序器已关闭。"
+
+#. {rows} is the raw install count.
+#. English: Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.installed"
+msgstr "已安装推荐排序器（{rows, plural, other {# 个页面份额行}}）"
+
+#. English: The recommendation ranker manifest is malformed.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.manifestMalformed"
+msgstr "推荐排序器的清单格式有误。"
+
+#. English: Could not read the recommendation ranker manifest.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.manifestUnavailable"
+msgstr "无法读取推荐排序器的清单。"
+
+#. English: The published recommendation ranker uses a newer format than this build reads.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.schemaNewer"
+msgstr "已发布的推荐排序器使用的格式比此版本能读取的更新。"
+
+#. English: The published recommendation ranker looks truncated; ignoring it.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
+msgid "install.ranker.truncated"
+msgstr "已发布的推荐排序器似乎不完整，已忽略。"
 
 #. English: The local index is already current.
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs

@@ -24,6 +24,17 @@ public static class StripHash
 
     private const double SpreadMax = 1.8;
 
+    /// <summary>Pages a chapter must show cut the same way before its images are read as slices.</summary>
+    private const int MinCutPages = 3;
+
+    /// <summary>The last slice of a cut page is at most this share of a full one; two real spreads are about even.</summary>
+    private const double MaxLastSlice = 0.95;
+
+    /// <summary>How many times as tall as wide the slices of one page stand together.</summary>
+    private const double CutPageMin = 1.2;
+
+    private const double CutPageMax = 1.7;
+
     /// <summary>A strip longer than this (a very long webtoon chapter) is not stored; its pages still are.</summary>
     public const int MaxWindows = 20_000;
 
@@ -32,15 +43,17 @@ public static class StripHash
     {
         var pages = new List<byte[]>(files.Count);
         var rows = 0;
-        foreach (var file in files)
+        var headers = files.Select(f => ImageCodec.IdentifyFile(f)).ToList();
+        if (headers.Any(h => h.Width <= 0 || h.Height <= 0))
         {
-            var header = ImageCodec.IdentifyFile(file);
-            if (header.Width <= 0 || header.Height <= 0)
-            {
-                return null;
-            }
+            return null;
+        }
 
-            var (across, height, spread) = StripGeometry(header.Width, header.Height);
+        var cut = CutSlices([.. headers.Select(h => (h.Width, h.Height))]);
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            var (across, height, spread) = StripGeometry(headers[i].Width, headers[i].Height, cut[i]);
             using var thumb = ImageCodec.ThumbnailFile(file, across, height);
             if (ExtractSlice(thumb, across, spread) is not { } slice)
             {
@@ -88,6 +101,24 @@ public static class StripHash
         var stripErrorReported = 0;
         var totalRows = 0;
 
+        // Every size is read first: whether one image is a slice or a spread shows only next to the others.
+        var headers = new ImageHeader?[files.Count];
+        var headerErrors = new Exception?[files.Count];
+        for (var i = 0; i < files.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                headers[i] = ImageCodec.IdentifyFile(files[i]);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                headerErrors[i] = ex;
+            }
+        }
+
+        var cut = CutSlices([.. headers.Select(h => h is { } size ? (size.Width, size.Height) : (0, 0))]);
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var maxWorkers = Math.Max(1, ImageWorkGate.Parallelism / 2);
         var parallelism = Math.Min(files.Count, maxWorkers);
@@ -100,18 +131,9 @@ public static class StripHash
             }
 
             var file = files[index];
-            ImageHeader? header = null;
-            var bmp = false;
-            try
-            {
-                var identified = ImageCodec.IdentifyFile(file);
-                bmp = identified.Format == ImageFormat.Bmp;
-                if (!bmp)
-                {
-                    header = identified;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            var header = headers[index];
+            var bmp = header?.Format == ImageFormat.Bmp;
+            if (headerErrors[index] is { } headerError)
             {
                 // If header identification fails (for example, a valid JXL whose container box pushes
                 // the codestream past the header probe), still try PerceptualHash.OfFile so page hash
@@ -119,7 +141,7 @@ public static class StripHash
                 Volatile.Write(ref stripFailed, 1);
                 if (Interlocked.Exchange(ref stripErrorReported, 1) == 0)
                 {
-                    onStripError?.Invoke(ex);
+                    onStripError?.Invoke(headerError);
                 }
             }
 
@@ -138,7 +160,7 @@ public static class StripHash
                 ? h.Format is ImageFormat.Avif or ImageFormat.Jxl
                     ? ImageWorkGate.Weigh(h.Width, h.Height)
                     : h.Format == ImageFormat.Jpeg && Volatile.Read(ref stripFailed) == 0 && h.Width > 0 && h.Height > 0
-                        ? SharedJpegWeight(h.Width, h.Height)
+                        ? SharedJpegWeight(h.Width, h.Height, cut[index])
                         : 1
                 : 1;
 
@@ -148,7 +170,7 @@ public static class StripHash
                 {
                     var needStrip = header is not null && Volatile.Read(ref stripFailed) == 0;
                     var (pageHash, slice, stripEx) = header is { } validHeader
-                        ? HashOnePage(file, validHeader, needStrip)
+                        ? HashOnePage(file, validHeader, needStrip, cut[index])
                         : (PerceptualHash.OfFile(file), null, null);
                     pageHashes[index] = pageHash;
 
@@ -250,9 +272,9 @@ public static class StripHash
         return (pageHashes, AssembleWindows(parts, assembledRows));
     }
 
-    private static int SharedJpegWeight(int width, int height)
+    private static int SharedJpegWeight(int width, int height, bool cut)
     {
-        var (across, stripHeight, _) = StripGeometry(width, height);
+        var (across, stripHeight, _) = StripGeometry(width, height, cut);
         var sp = JpegShrinkFor(width, height, PerceptualHash.ThumbWidth, PerceptualHash.ThumbHeight);
         var ss = JpegShrinkFor(width, height, across, stripHeight);
         return sp == ss
@@ -261,10 +283,10 @@ public static class StripHash
     }
 
     private static (ulong PageHash, PageSlice? Slice, Exception? StripError) HashOnePage(
-        string file, ImageHeader header, bool needStrip)
+        string file, ImageHeader header, bool needStrip, bool cut)
     {
         var canStrip = needStrip && header.Width > 0 && header.Height > 0;
-        var (across, stripHeight, spread) = canStrip ? StripGeometry(header.Width, header.Height) : (0, 0, false);
+        var (across, stripHeight, spread) = canStrip ? StripGeometry(header.Width, header.Height, cut) : (0, 0, false);
 
         if (header.Format == ImageFormat.Jxl)
         {
@@ -371,11 +393,66 @@ public static class StripHash
             : 1;
     }
 
-    private static (int Across, int Height, bool Spread) StripGeometry(int width, int height)
+    /// <summary>
+    /// Which images are slices of a page cut at a fixed height (TopManhua: 1759x2500 served as 1759x1500
+    /// and 1759x1000). A slice can have a spread's shape, and halving it would scramble the page. Real
+    /// spreads in a row have one height, so a page only counts as cut when full slices at the chapter's
+    /// greatest height end in a clearly shorter one and stand together as a portrait page, and a chapter
+    /// only when <see cref="MinCutPages"/> pages do.
+    /// </summary>
+    internal static bool[] CutSlices(IReadOnlyList<(int Width, int Height)> sizes)
+    {
+        var cut = new bool[sizes.Count];
+        var cap = sizes.Count > 0 ? sizes.Max(s => s.Height) : 0;
+        if (cap <= 0)
+        {
+            return cut;
+        }
+
+        var pages = new List<(int From, int To)>();
+        for (var i = 0; i < sizes.Count; i++)
+        {
+            var width = sizes[i].Width;
+            var last = i;
+            while (last < sizes.Count && sizes[last] == (width, cap))
+            {
+                last++;
+            }
+
+            if (last == i)
+            {
+                continue;
+            }
+
+            if (last < sizes.Count && sizes[last].Width == width && sizes[last].Height is > 0 and var rest &&
+                rest <= cap * MaxLastSlice &&
+                ((double)(last - i) * cap + rest) / width is >= CutPageMin and <= CutPageMax)
+            {
+                pages.Add((i, last));
+                i = last;
+            }
+            else
+            {
+                i = last - 1;
+            }
+        }
+
+        if (pages.Count >= MinCutPages)
+        {
+            foreach (var (from, to) in pages)
+            {
+                Array.Fill(cut, true, from, to - from + 1);
+            }
+        }
+
+        return cut;
+    }
+
+    private static (int Across, int Height, bool Spread) StripGeometry(int width, int height, bool cut)
     {
         // A two-page spread is the two pages another source lists one by one: right page first, as
         // manga reads. Wider than that is a strip of one page (TopManhua's bottom slices), left whole.
-        var spread = width > height * SpreadMin && width < height * SpreadMax;
+        var spread = !cut && width > height * SpreadMin && width < height * SpreadMax;
         var across = spread ? 2 * Width : Width;
         var stripHeight = Math.Max(1, (int)Math.Round((double)height * across / width));
         return (across, stripHeight, spread);

@@ -11,8 +11,8 @@ export interface EnhanceMethodInfo {
   label: MessageDescriptor
   hint: MessageDescriptor
   /**
-   * Server models only. Speed follows the time per page on the server's CPU (Maki 2x 1x, SPAN-S 2x, Real-ESRGAN
-   * 3x); quality is the owner's ranking by eye, Real-ESRGAN a step above Maki 2x.
+   * Server models only. Speed follows the time per page on the server's CPU (Maki 2x fastest, SPAN-S slower,
+   * Maki 2x Pro and Real-ESRGAN heaviest); quality follows the owner's blind tests, with Maki 2x Pro at the top.
    */
   speed?: ModelRating
   quality?: ModelRating
@@ -44,13 +44,20 @@ export const SERVER_ENHANCE_METHODS: EnhanceMethodInfo[] = [
     quality: 4,
     recommended: true,
   },
+  {
+    id: 'server:maki-2x-pro',
+    label: msg`Maki 2x Pro`,
+    hint: msg`Maki's highest quality model; separate weights for greyscale and colour`,
+    speed: 2,
+    quality: 5,
+  },
   { id: 'server:span-s', label: msg`SPAN-S`, hint: msg`IllustrationJaNai's sharp model`, speed: 3, quality: 3 },
   {
     id: 'server:realesrgan-av3',
     label: msg`Real-ESRGAN`,
     hint: msg`The crispest line art; flattens screentone`,
     speed: 2,
-    quality: 5,
+    quality: 4,
   },
 ]
 

@@ -1,10 +1,11 @@
-import { Button, Menu, Tooltip } from '@mantine/core'
+import { Button, Menu } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlayerPause, IconPlayerPlay } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { usePauseSeriesQueue, useQueuePause, useResumeSeriesQueue } from '../../api/hooks'
 import { isSeriesPaused } from '../../api/queue'
 import { useAuth } from '../../auth/AuthProvider'
+import { Tooltip } from '../ui/Tooltip'
 
 function useSeriesQueuePause(seriesId: number) {
   const { t } = useLingui()
@@ -39,9 +40,7 @@ export function SeriesPausedButton({ seriesId }: { seriesId: number }) {
           ? t`Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading.`
           : t`Downloads for this series are paused. Someone who manages the download queue can resume them.`
       }
-      withArrow
-      multiline
-      w={260}
+      maw={260}
       events={{ hover: true, focus: true, touch: true }}
     >
       <Button

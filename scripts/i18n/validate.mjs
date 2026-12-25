@@ -83,6 +83,10 @@ function pluralCases(ast, into = []) {
         arg: token.arg,
         type: token.type,
         keys: token.cases.map((c) => c.key),
+        // Which forms show the number, as # or by name.
+        counted: token.cases
+          .filter((c) => c.tokens.some((t) => t.type === 'octothorpe' || (t.type === 'argument' && t.arg === token.arg)))
+          .map((c) => c.key),
       })
       for (const c of token.cases) pluralCases(c.tokens, into)
     }
@@ -178,7 +182,7 @@ function clobberedEntries() {
 
     let before
     try {
-      before = execFileSync('git', ['show', `HEAD:${file}`], { cwd: ROOT, encoding: 'utf8' })
+      before = execFileSync('git', ['show', `HEAD:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     } catch {
       continue // new file
     }
@@ -347,6 +351,18 @@ for (const component of components) {
             `plural on {${block.arg}} is missing the ${uncovered.join(', ')} ` +
               `form${uncovered.length > 1 ? 's' : ''}, which ${locale} requires ` +
               `(needs ${[...required].join(', ')})`,
+          )
+        }
+        // Russian's `one` is also 21, 31 and 101, so wording for exactly one belongs in `=1`.
+        const oneCoversMore = block.type === 'plural' && new Intl.PluralRules(locale).select(21) === 'one'
+        if (oneCoversMore && supplied.has('one') && !block.keys.includes('=1') &&
+            block.counted.includes('other') && !block.counted.includes('one')) {
+          report(
+            locale,
+            component,
+            key,
+            `the one form of the plural on {${block.arg}} leaves the number out, but ${locale} also uses it ` +
+              `for 21, 31 and 101. Put that wording in =1 and show # in one.`,
           )
         }
         const unknown = [...supplied].filter((c) => !required.has(c) && c !== 'other')

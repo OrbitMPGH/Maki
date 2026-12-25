@@ -80,5 +80,9 @@ public class ScrobbleRemoteIdMigrationTests : IDisposable
         while (reader.Read()) ids.Add(reader.IsDBNull(0) ? null : reader.GetString(0));
         // Kitsu has no id on the series, and the second series has none at all.
         Assert.Equal(["11", "22", "33", "mu4", null, null], ids);
+        reader.Close();
+        // They may come from a push, so none of them reads as only imported.
+        cmd.CommandText = "SELECT COUNT(*) FROM \"SeriesScrobbleStates\" WHERE \"Pushed\" = 1";
+        Assert.Equal(6L, cmd.ExecuteScalar());
     }
 }

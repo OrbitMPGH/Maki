@@ -5,7 +5,7 @@ import { api } from '../../.storybook/mocks/api'
 import AppearanceAnnouncementModal from './AppearanceAnnouncementModal'
 
 const announce = (language: boolean, appearance: boolean) =>
-  http.get(api('/settings/announcements'), () => HttpResponse.json({ language, appearance }))
+  http.get(api('/settings/announcements'), () => HttpResponse.json({ language, appearance, sourceDiscovery: false }))
 
 const meta = {
   component: AppearanceAnnouncementModal,

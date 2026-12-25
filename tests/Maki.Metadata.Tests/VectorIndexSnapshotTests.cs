@@ -85,7 +85,7 @@ public class VectorIndexSnapshotTests : IDisposable
                 .Append(index.PopularityAt(row)).Append('|').Append(index.YearAt(row)).Append('|')
                 .Append(index.StartDayAt(row)).Append('|').AppendJoin(',', index.GenresAt(row).ToArray()).Append('|')
                 .AppendJoin(',', index.AuthorsAt(row).ToArray()).Append('|').AppendJoin(',', index.ArtistsAt(row).ToArray()).Append('|')
-                .Append(Convert.ToHexString(index.TagsAt(row))).Append('|');
+                .Append(Convert.ToHexString(index.TagsAt(row).ToWideBlob())).Append('|');
             foreach (var filters in new RecommendationFilters[]
             {
                 new(Types: ["manhwa"]), new(Statuses: ["hiatus"]), new(MinChapters: 10), new(YearMin: 2000),
@@ -187,6 +187,38 @@ public class VectorIndexSnapshotTests : IDisposable
             insert.Parameters.AddWithValue("$vec", vector);
             insert.ExecuteNonQuery();
         }
+    }
+
+    [Fact]
+    public async Task A_taste_database_that_cannot_be_read_is_marked_for_replacement()
+    {
+        Seed();
+        File.WriteAllText(TastePath, "damaged");
+        var cache = TasteCache();
+
+        Assert.Null((await cache.GetAsync())!.Taste);
+
+        Assert.True(cache.LayerLoadFailed(TastePath));
+        WriteTaste((1, [1, 2, 3, 4]));
+        Assert.False(cache.LayerLoadFailed(TastePath));
+    }
+
+    [Fact]
+    public async Task A_cut_short_taste_layer_is_deleted_so_the_next_install_repairs_it()
+    {
+        Seed();
+        var path = Path.ChangeExtension(TastePath, ".mkvec");
+        using (var stream = File.Create(path))
+        using (var writer = new BinaryWriter(stream))
+        {
+            writer.Write(DurableVectorLayer.TasteMagic);
+            writer.Write(CompactGraphWire.DurableSnapshotKey);
+            writer.Write(4);
+        }
+
+        Assert.Null((await TasteCache().GetAsync())!.Taste);
+
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

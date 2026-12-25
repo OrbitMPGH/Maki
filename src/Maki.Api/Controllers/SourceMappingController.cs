@@ -142,6 +142,8 @@ public class SourceMappingController(
         db.SourceMappings.Add(mapping);
         db.SourceNearMisses.RemoveRange(
             await db.SourceNearMisses.Where(n => n.SeriesId == request.SeriesId && n.SourceName == sourceName && n.DismissedAt == null).ToListAsync(ct));
+        await SourceMappingRejections.ForgetForLinkAsync(
+            db, sourceRegistry, request.SeriesId, sourceName, request.SourceSeriesId, ct);
         await db.SaveChangesAsync(ct);
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
@@ -585,6 +587,7 @@ public class SourceMappingController(
         }
 
         db.SourceMappings.Remove(mapping);
+        await SourceMappingRejections.RejectAsync(db, sourceRegistry, mapping, ct);
         var series = await db.Series.FindAsync([mapping.SeriesId], ct);
         if (series is not null)
         {

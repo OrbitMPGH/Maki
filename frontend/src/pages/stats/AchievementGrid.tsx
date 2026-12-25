@@ -1,4 +1,4 @@
-import { Badge, Group, Progress, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core'
+import { Badge, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
 import { IconBook, IconBooks, IconLock } from '../../lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
 import { Panel } from '../../components/ui/Panel'
@@ -7,6 +7,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { Achievement } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { formatNumber, formatReadingTime } from '../../format'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const TIER_SOFT_COLORS = [
   'var(--tier-1-soft)',

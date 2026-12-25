@@ -274,12 +274,38 @@ public static partial class ScrobbleMatching
     {
         var standalone = Math.Max(threshold, StandaloneThreshold);
         return queries
-            .Select(q => (Score: TitleSimilarity(q, name), Q: q))
-            .Where(pair => pair.Score >= threshold && WordCoverage(pair.Q, name) >= WordCoverageThreshold)
-            .Where(pair => pair.Score >= standalone || ExtendsOrIsExtendedBy(pair.Q, name))
-            .Select(pair => pair.Score)
+            .Select(q => Score(q, name))
             .DefaultIfEmpty(0)
             .Max();
+
+        double Score(string query, string title)
+        {
+            var similarity = TitleSimilarity(query, title);
+            if (similarity < 1 && SameLettersSpacedDifferently(query, title))
+            {
+                return RespacedScore;
+            }
+
+            return similarity == 1 ||
+                (similarity >= threshold && WordCoverage(query, title) >= WordCoverageThreshold &&
+                 (similarity >= standalone || ExtendsOrIsExtendedBy(query, title)))
+                ? similarity
+                : 0;
+        }
+    }
+
+    /// <summary>What a title spaced differently scores: just under the exact title, which wins when both turn up.</summary>
+    private const double RespacedScore = 0.99;
+
+    /// <summary>
+    /// Whether two titles differ only in where their words break, as romaji often does from one site
+    /// to the next ("Maji de Tsukiau 15-fun Mae" / "Maji de Tsukiau 15-funmae"). Word coverage would
+    /// count "funmae" as a word the other title lacks.
+    /// </summary>
+    private static bool SameLettersSpacedDifferently(string a, string b)
+    {
+        var ca = NormalizeTitle(a).Replace(" ", "", StringComparison.Ordinal);
+        return ca.Length > 0 && ca == NormalizeTitle(b).Replace(" ", "", StringComparison.Ordinal);
     }
 
     /// <summary>Ratcliff/Obershelp: longest common substring, then recurse on both flanks.</summary>

@@ -141,7 +141,10 @@ public enum PendingImportLink
 public enum AcquisitionProtocol
 {
     Scraper = 0,
-    Torrent = 1
+    Torrent = 1,
+
+    /// <summary>An archive of several chapters downloaded from a linked source (<see cref="SourceRelease"/>) by the queue workers.</summary>
+    Direct = 2
 }
 
 /// <summary>

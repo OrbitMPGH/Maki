@@ -1,32 +1,4 @@
-import {
-  Anchor,
-  Badge,
-  Button,
-  Card,
-  type CollapseProps,
-  type ComboboxProps,
-  type CSSVariablesResolver,
-  type DrawerProps,
-  type MantineColorScheme,
-  type MantineColorsTuple,
-  type MantineThemeOverride,
-  type MantineTransition,
-  type ModalProps,
-  Notification,
-  Pagination,
-  Paper,
-  PasswordInput,
-  type PopoverProps,
-  type ProgressProps,
-  Rating,
-  type SegmentedControlProps,
-  type SpoilerProps,
-  Table,
-  type TooltipProps,
-  type VariantColorsResolver,
-  createTheme,
-  defaultVariantColorsResolver,
-} from '@mantine/core'
+import { Anchor, Badge, Button, Card, type CollapseProps, type ComboboxProps, type CSSVariablesResolver, type DrawerProps, type MantineColorScheme, type MantineColorsTuple, type MantineThemeOverride, type MantineTransition, type ModalProps, Notification, Pagination, Paper, PasswordInput, type PopoverProps, type ProgressProps, Rating, type SegmentedControlProps, type SpoilerProps, Table, type VariantColorsResolver, createTheme, defaultVariantColorsResolver } from '@mantine/core'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { reduceMotion } from './lib/a11yPrefs'
@@ -530,14 +502,6 @@ const themeBase: MantineThemeOverride = {
     // Menu and HoverCard render a Popover and inherit this.
     Popover: { defaultProps: (): Partial<PopoverProps> => ({ transitionProps: popoverTransition() }) },
     Combobox: { defaultProps: (): Partial<ComboboxProps> => ({ transitionProps: popoverTransition() }) },
-    // Focus opens a tip for keyboard users (Mantine checks :focus-visible, so a click does not).
-    // Touch stays opt-in per call site: on by default it would pop a tip on every icon tap.
-    Tooltip: {
-      defaultProps: (): Partial<TooltipProps> => ({
-        transitionProps: overlayTransition(DUR.fast),
-        events: { hover: true, focus: true, touch: false },
-      }),
-    },
     // Off Mantine's stock 200ms `ease` too. Disclosures and the segmented indicator are opened often
     // enough that slow reads as lag. Mantine only skips the height animation for the OS setting; with
     // Reduce motion chosen in the app alone it would wait for a transitionend the global

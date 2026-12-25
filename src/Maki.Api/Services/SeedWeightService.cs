@@ -36,7 +36,16 @@ namespace Maki.Api.Services;
 /// question and keeps its own list.
 /// </param>
 public record SeedWeights(IReadOnlyList<long> LibraryIds, IReadOnlyDictionary<long, double> Weights,
-    IReadOnlyList<long> EligibleIds);
+    IReadOnlyList<long> EligibleIds)
+{
+    /// <summary>
+    /// The weights a whole-shelf request steers by, with recent reading counting for far more
+    /// (<see cref="TasteWeights.ForShelf"/>). Null when behavioural weighting is off or for the observed
+    /// half; <see cref="Weights"/> applies then. Rails with their own seeds and the Taste page's groups
+    /// and charts keep <see cref="Weights"/>; its steering card and side lanes read this.
+    /// </summary>
+    public IReadOnlyDictionary<long, double>? ShelfWeights { get; init; }
+}
 
 /// <summary>
 /// Both answers a library read can give, off one pass.
@@ -75,6 +84,21 @@ public record SeedSnapshot(
     public IReadOnlySet<long> WatchedAnime { get; init; } = new HashSet<long>();
 
     /// <summary>
+    /// Every title the reader's tracker lists say they have started, finished or dropped, on the shelf
+    /// or not. Recommendation pages leave them out like owned titles. Wider than what seeds: a dropped,
+    /// ignored or disliked title is in here too. Empty unless they opted a tracker in.
+    /// </summary>
+    public IReadOnlySet<long> ReadElsewhere { get; init; } = new HashSet<long>();
+
+    /// <summary>The last read of any seed, tracker lists included. Shelf weights count ages back from it.</summary>
+    public DateTime? NewestRead { get; init; }
+
+    /// <summary>What the reader owns or has read elsewhere, ordered by id. No page recommends these.</summary>
+    public IReadOnlyList<long> KnownIds => ReadElsewhere.Count == 0
+        ? Effective.LibraryIds
+        : Effective.LibraryIds.Union(ReadElsewhere).Order().ToList();
+
+    /// <summary>
     /// Read signals collapsed strictly over positive effective copies (excluding dropped or untouched
     /// duplicates). Null on hand-constructed snapshots, in which case callers fall back to
     /// <see cref="Signals"/>.
@@ -104,7 +128,9 @@ public record SeedSnapshot(
             .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
         $"|{string.Join(',', (EffectiveSignals ?? Signals).OrderBy(x => x.Key)
             .Select(x => $"{x.Key}={x.Value.Completed}/{x.Value.Seconds}/{x.Value.LastReadAt?.Ticks}/{(x.Value.StatusCompleted ? 1 : 0)}/{x.Value.KnownChapters}"))}" +
-        $"|{string.Join(',', Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}")))[..32];
+        $"|{string.Join(',', Avoided.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
+        $"|{string.Join(',', (Effective.ShelfWeights ?? Effective.Weights).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value:F4}"))}" +
+        (ReadElsewhere.Count == 0 ? "" : $"|{string.Join(',', ReadElsewhere.Order())}|{NewestRead?.Ticks}"))))[..32];
 }
 
 /// <summary>
@@ -173,7 +199,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
         var versions = await RecommendationFeedbackService.VersionsAsync(db, scope.UserId, ct);
         var multiUser = await SingleUserMode.EnabledAccountsAsync(db, ct) > 1;
-        var library = await db.Series
+        // With every folder allowed the visibility filter lets everything through, and without it the
+        // (MangaBakaId) index answers; with it SQLite reads every series row, five times per Discover page.
+        var library = await (db.Scope.AllRootFolders ? db.Series.IgnoreQueryFilters() : db.Series)
             .Where(s => s.MangaBakaId != null)
             .GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), MaxId = g.Max(s => s.Id) })
@@ -272,6 +300,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 Id = (long)s.MangaBakaId!.Value,
                 s.Incognito,
                 s.ContentRating,
+                s.Added,
                 UserState = db.UserSeriesStates
                     .Where(u => u.SeriesId == s.Id)
                     .Select(u => new
@@ -281,10 +310,12 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                         u.AddedToLibraryAtUtc,
                         u.Status,
                         u.StatusChangedAt,
+                        u.StatusAuto,
                     })
                     .FirstOrDefault(),
                 s.Status,
                 s.TotalChapters,
+                s.Year,
             })
             .OrderBy(r => r.Id)
             .ThenBy(r => r.SeriesId)
@@ -308,14 +339,16 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 r.Id,
                 r.UserState?.Rating,
                 r.UserState?.AddedToLibraryAtUtc,
+                r.Added,
                 r.UserState?.Rating is null ? r.UserState?.ProvisionalRating : null,
                 r.Status == SeriesStatus.Completed,
                 r.TotalChapters,
                 r.UserState?.Status ?? ReadingStatus.PlanToRead,
                 r.UserState is not null &&
-                    (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null)))
+                    (r.UserState.Status != ReadingStatus.PlanToRead || r.UserState.StatusChangedAt is not null),
+                r.Year,
+                r.UserState is { StatusAuto: false } own ? own.StatusChangedAt : null))
             .ToList();
-        var effectiveRows = observedRows.Where(r => !ignored.Contains(r.Id)).ToList();
         var observedIds = observedRows.Select(r => r.Id).Distinct().ToList();
 
         // Liked titles are mostly NOT library rows, which is the point of them: a rating can only
@@ -329,12 +362,26 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         // most of these are not shelf rows either; a low rating can only ever be one.
         var disliked = await RecommendationFeedbackService.DislikedAsync(db, scope.UserId, ct);
 
+        var trackers = await TrackerEvidenceAsync(db, scope.UserId,
+            rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Min(r => r.Added)),
+            rows.Where(r => r.UserState is { } state && (state.Rating is not null || state.ProvisionalRating is not null ||
+                    state.Status != ReadingStatus.PlanToRead || state.StatusChangedAt is not null))
+                .Select(r => r.Id).ToHashSet(), ct);
+
         // Keep signals keyed by local SeriesId until visibility, Dropped status, and multi-user
         // personal interaction have been checked per copy; collapse to MangaBakaId afterwards.
         var signalsBySeries = await taste.ReadSignalsBySeriesAsync(
             db, scope.UserId, [.. observedRows.Select(r => r.SeriesId)], ct);
         var observedSignals = BehavioralTasteService.CollapseByMangaBakaId(
             observedRows.Select(r => (r.SeriesId, r.Id)), signalsBySeries);
+
+        // What the reader said in Maki comes first. Their list only fills in a score or a status they
+        // never set here, and dates and chapters further down.
+        var effectiveRows = observedRows.Where(r => !ignored.Contains(r.Id))
+            .Select(r => trackers.Titles.TryGetValue(r.Id, out var title)
+                ? WithTracker(r, title, liked.Contains(r.Id), signalsBySeries.ContainsKey(r.SeriesId))
+                : r)
+            .ToList();
 
         var avoided = new Dictionary<long, double>();
         foreach (var id in disliked.Except(ignored))
@@ -371,7 +418,8 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var positiveRows = effectiveRows
             .Where(r => !avoided.ContainsKey(r.Id)
                 && r.UserStatus != ReadingStatus.Dropped
-                && (!multiUser || TouchedByReader(r, signalsBySeries)))
+                && (!multiUser || TouchedByReader(r, signalsBySeries)
+                    || (trackers.Titles.TryGetValue(r.Id, out var title) && title.Seeds)))
             .ToList();
         var positiveIdSet = positiveRows.Select(r => r.Id).ToHashSet();
         var droppedIds = effectiveRows
@@ -380,6 +428,14 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             .ToHashSet();
         var effectiveSignals = BehavioralTasteService.CollapseByMangaBakaId(
             positiveRows.Select(r => (r.SeriesId, r.Id)), signalsBySeries);
+        foreach (var id in positiveIdSet)
+        {
+            if (trackers.Titles.TryGetValue(id, out var title) &&
+                TrackerListPolicy.Merge(effectiveSignals.TryGetValue(id, out var own) ? own : null, title) is { } merged)
+            {
+                effectiveSignals[id] = merged;
+            }
+        }
 
         var behavioural = await TasteWeightingEnabledAsync(ct);
         var addWeighting =
@@ -420,6 +476,13 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 effectiveWeights.GetValueOrDefault(id, 1), RecommendationFeedbackPolicy.LikedWeight);
         }
 
+        var rated = positiveRows.Where(r => r.Rating is >= 1 and <= 10 || r.Provisional is >= 1 and <= 10)
+            .Select(r => r.Id).ToHashSet();
+        var released = positiveRows.Where(r => r.Year > 0).GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Min(r => r.Year!.Value));
+        var trackerSignals = await SeedFromTrackersAsync(
+            trackers, shelfIds, liked, disliked, ignored, allowed, avoided, effectiveWeights, rated, released,
+            effectiveSignals.Values.Count(s => s.LastReadAt is not null), now, ct);
+
         // Anime signals last, so every stronger kind of evidence is already in hand: a title on the
         // shelf, a thumbs up or down, and an ignored source all win over "the adaptation was good".
         var animeSeeds = new Dictionary<long, double>();
@@ -432,7 +495,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             // question with its own queries, against the same type, so the panel cannot describe a
             // rule the recommender is not applying.
             var precedence = new AnimeSignalPrecedence(
-                libraryIds.ToHashSet(), liked.Concat(disliked).ToHashSet(), ignored);
+                shelfIds, liked.Concat(disliked).ToHashSet(), ignored, trackers.Read);
             var animeRows = await db.AnimeSignals.AsNoTracking()
                 .Where(x => x.UserId == scope.UserId && x.MangaBakaId != null)
                 .Select(x => new AnimeSignalRow(
@@ -457,7 +520,7 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             foreach (var group in groups)
             {
                 if (group.MangaBakaId is not { } id || precedence.Supersedes(id) ||
-                    withinCeiling is not null && !withinCeiling.Contains(id))
+                    withinCeiling is not null && !withinCeiling.ContainsKey(id))
                 {
                     continue;
                 }
@@ -483,6 +546,50 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             }
         }
 
+        // The last thing the reader did with each title they have not read a chapter of: added it (for an older or
+        // shared one, the day anybody did), chose a status or got part of the way into a chapter. A rating or a
+        // thumbs up is an opinion, so those titles do not fade.
+        var unread = positiveRows
+            .Where(r => !rated.Contains(r.Id) && !liked.Contains(r.Id)
+                && !(effectiveSignals.TryGetValue(r.Id, out var signal) && signal.HasReading))
+            .ToList();
+        var opened = behavioural ? await OpenedAsync(db, scope.UserId, [.. unread.Select(r => r.SeriesId)], ct) : [];
+        var waiting = unread.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Max(r =>
+        {
+            // Read marks brought in all at once also set the series to Reading that day.
+            var onlyBulk = opened.TryGetValue(r.SeriesId, out var at) && at is null;
+            var chosen = onlyBulk && r.UserStatus == ReadingStatus.Reading ? null : r.StatusSetAt;
+            return new[] { r.AddedAt ?? r.LibraryAdded, chosen, at }.Max()!.Value;
+        }));
+
+        Dictionary<long, double>? ShelfWeights(IReadOnlyDictionary<long, SeriesReadSignal> elsewhere)
+        {
+            if (!behavioural)
+            {
+                return null;
+            }
+
+            var newestRead = effectiveSignals.Values.Concat(elsewhere.Values).Max(s => s.LastReadAt);
+            var today = DateOnly.FromDateTime(now);
+            var weights = TasteWeights.FadeUnread(effectiveWeights, waiting, newestRead, today, tuning, released);
+            return trackers.Titles.Count == 0
+                ? TasteWeights.ForShelf(weights, effectiveSignals, today, tuning, rated, released: released)
+                : WithTrackers(weights, effectiveSignals, elsewhere, positiveIdSet, rated, released, today);
+        }
+
+        var shelfWeights = ShelfWeights(trackerSignals);
+        var trackerSeeds = TopTrackerSeeds(trackerSignals, shelfWeights ?? effectiveWeights, liked);
+        if (trackerSeeds.Count < trackerSignals.Count)
+        {
+            foreach (var id in trackerSignals.Keys.Where(id => !trackerSeeds.ContainsKey(id)))
+            {
+                effectiveWeights.Remove(id);
+            }
+
+            // Again over the ones that stay, which share out the weight the rest would have taken.
+            shelfWeights = ShelfWeights(trackerSeeds);
+        }
+
         var positiveIds = positiveRows.Select(r => r.Id).Distinct().ToList();
         return new SeedSnapshot(
             new SeedWeights(libraryIds, effectiveWeights,
@@ -493,7 +600,11 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     // shelf these are not on. Being a seed is also what keeps a matched title out of
                     // the recommender's own output, since it excludes everything it steered by.
                     .Concat(animeSeeds.Keys)
-                    .Distinct().Order().ToList()),
+                    .Concat(trackerSeeds.Keys)
+                    .Distinct().Order().ToList())
+            {
+                ShelfWeights = shelfWeights,
+            },
             // The shelf half keeps its low-rated rows: it describes what the reader owns, and a
             // profile chart that dropped everything they disliked would describe a different shelf.
             new SeedWeights(libraryIds, Weigh(observedRows, signalsBySeries, observedSignals, behavioural, addWeighting, now), observedIds),
@@ -501,10 +612,180 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             avoided)
         {
             WatchedAnime = watchedAnime,
+            ReadElsewhere = trackers.Read,
+            NewestRead = effectiveSignals.Values.Concat(trackerSeeds.Values).Max(s => s.LastReadAt),
             EffectiveSignals = effectiveSignals,
             EffectiveSeriesIds = positiveRows.Select(r => r.SeriesId).ToHashSet(),
         };
     }
+
+    /// <param name="Read">Every title on the lists, for keeping it off recommendation pages.</param>
+    /// <param name="Titles">
+    /// The part that is evidence: without the library titles whose entry only repeats what Maki sent.
+    /// </param>
+    private sealed record TrackerEvidence(IReadOnlySet<long> Read, IReadOnlyDictionary<long, TrackerTitle> Titles);
+
+    /// <summary>
+    /// The stored list of every tracker this reader opted in.
+    /// <para>
+    /// Maki writes to the same lists. An entry for a library title Maki has written to would come back dated
+    /// the day Maki sent it, so marking an old series read would make it look like today's reading. Such
+    /// an entry only counts when its day is before the series was added here, which Maki cannot have sent.
+    /// </para>
+    /// <para>
+    /// A rating or a status sent on its own leaves no sync record, and moves the edit date an unfinished
+    /// entry is dated by. So for a title rated or given a status here, that date does not count either.
+    /// </para>
+    /// </summary>
+    /// <param name="judgedHere">Library titles the reader rated or gave a status in Maki.</param>
+    private static async Task<TrackerEvidence> TrackerEvidenceAsync(
+        MakiDbContext db, int userId, IReadOnlyDictionary<long, DateTime> libraryAdded, IReadOnlySet<long> judgedHere,
+        CancellationToken ct)
+    {
+        var services = (await db.UserSettings.AsNoTracking()
+                .Where(x => x.UserId == userId && x.Value == "true" &&
+                    x.Key.StartsWith(SettingKeys.RecommendationsMangaListsSourcePrefix))
+                .Select(x => x.Key).ToListAsync(ct))
+            .Select(key => key[SettingKeys.RecommendationsMangaListsSourcePrefix.Length..]).ToList();
+        var rows = services.Count == 0
+            ? []
+            : await db.MangaListSignals.AsNoTracking()
+                .Where(x => x.UserId == userId && x.MangaBakaId != null && services.Contains(x.Service))
+                .ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return new TrackerEvidence(new HashSet<long>(), new Dictionary<long, TrackerTitle>());
+        }
+
+        var synced = (await db.SeriesScrobbleStates.AsNoTracking()
+                .Where(x => x.UserId == userId && x.Pushed)
+                .Join(db.Series.Where(s => s.MangaBakaId != null), x => x.SeriesId, s => s.Id,
+                    (x, s) => new { x.Service, Id = (long)s.MangaBakaId!.Value })
+                .ToListAsync(ct))
+            .Select(x => (x.Service, x.Id)).ToHashSet();
+        var syncedRemote = (await db.ScrobbleMappings.AsNoTracking()
+                .Where(x => x.UserId == userId && x.RemoteId != "")
+                .Join(db.ScrobbleSyncStates.Where(x => x.UserId == userId && x.Pushed),
+                    x => new { x.KavitaSeriesId, x.Service }, x => new { x.KavitaSeriesId, x.Service },
+                    (x, _) => new { x.Service, x.RemoteId })
+                .ToListAsync(ct))
+            .Select(x => (x.Service, x.RemoteId)).ToHashSet();
+
+        var evidence = rows.Where(row =>
+            !libraryAdded.TryGetValue(row.MangaBakaId!.Value, out var added) ||
+            !(synced.Contains((row.Service, row.MangaBakaId.Value)) || syncedRemote.Contains((row.Service, row.RemoteId))) ||
+            row.LastReadOn < DateOnly.FromDateTime(added)).ToList();
+        foreach (var row in evidence.Where(row =>
+                     row.Status is MangaListStatus.Reading or MangaListStatus.Paused &&
+                     judgedHere.Contains(row.MangaBakaId!.Value) &&
+                     row.LastReadOn >= DateOnly.FromDateTime(libraryAdded[row.MangaBakaId.Value])))
+        {
+            row.LastReadOn = null;
+        }
+
+        return new TrackerEvidence(rows.Select(r => r.MangaBakaId!.Value).ToHashSet(), TrackerListPolicy.Collapse(evidence));
+    }
+
+    private static SeedRow WithTracker(SeedRow row, TrackerTitle title, bool liked, bool readHere)
+    {
+        if (title.Dropped && !readHere && !row.HasPersonalStatus && !liked && row.Rating is null && row.Provisional is null)
+        {
+            row = row with { UserStatus = ReadingStatus.Dropped };
+        }
+
+        return row.Rating is null && row.Provisional is null && title.Score is { } score
+               && !(liked && score <= RecommendationFeedbackPolicy.AvoidRatingCeiling)
+            ? row with { Rating = score }
+            : row;
+    }
+
+    /// <summary>
+    /// Adds the titles only the tracker lists have: a low score to <paramref name="avoided"/>, the rest
+    /// to <paramref name="weights"/> with its year to <paramref name="released"/>, and to <paramref name="rated"/>
+    /// when a score or a thumbs up set it. Returns the read signal of each one that seeds.
+    /// </summary>
+    private async Task<Dictionary<long, SeriesReadSignal>> SeedFromTrackersAsync(
+        TrackerEvidence trackers, IReadOnlySet<long> shelf, IReadOnlySet<long> liked, IReadOnlySet<long> disliked,
+        IReadOnlySet<long> ignored, IReadOnlyList<string> allowed, Dictionary<long, double> avoided,
+        Dictionary<long, double> weights, HashSet<long> rated, Dictionary<long, int> released, int datedOnShelf, DateTime now, CancellationToken ct)
+    {
+        var signals = new Dictionary<long, SeriesReadSignal>();
+        var titles = trackers.Titles.Values
+            .Where(t => !shelf.Contains(t.MangaBakaId) && !ignored.Contains(t.MangaBakaId) && !disliked.Contains(t.MangaBakaId))
+            .ToList();
+        if (titles.Count == 0 || tuning.OffShelfSeedScale <= 0)
+        {
+            return signals;
+        }
+
+        var withinCeiling = await WithinCeilingAsync(titles.Select(t => t.MangaBakaId).ToList(), allowed, ct);
+        if (withinCeiling is not null)
+        {
+            titles.RemoveAll(t => !withinCeiling.ContainsKey(t.MangaBakaId));
+            foreach (var (id, year) in withinCeiling.Where(x => x.Value > 0))
+            {
+                released[id] = year!.Value;
+            }
+        }
+
+        var today = DateOnly.FromDateTime(now);
+        var datedOnly = datedOnShelf + titles.Count(t => t.Seeds && t.LastReadOn is not null) >= TrackerListPolicy.EnoughDatedReads;
+        foreach (var title in titles)
+        {
+            var id = title.MangaBakaId;
+            var likedHere = liked.Contains(id);
+            if (!likedHere && RecommendationFeedbackPolicy.AvoidStrength(title.Score ?? 0) is > 0 and var strength)
+            {
+                avoided[id] = strength;
+            }
+            else if ((likedHere || !datedOnly || title.LastReadOn is not null) &&
+                     TrackerListPolicy.Merge(null, title) is { } signal)
+            {
+                var weight = tuning.OffShelfSeedScale * (title.Score is > RecommendationFeedbackPolicy.AvoidRatingCeiling and var score
+                    ? score / 5.0
+                    : TasteWeights.Weight(signal, today, tuning));
+                weights[id] = likedHere ? Math.Max(weights.GetValueOrDefault(id), weight) : weight;
+                signals[id] = signal;
+                if (likedHere || title.Score is > RecommendationFeedbackPolicy.AvoidRatingCeiling)
+                {
+                    rated.Add(id);
+                }
+            }
+        }
+
+        return signals;
+    }
+
+    private Dictionary<long, double> WithTrackers(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> shelfSignals,
+        IReadOnlyDictionary<long, SeriesReadSignal> trackerSignals, IReadOnlySet<long> shelfSeeds,
+        IReadOnlySet<long> rated, IReadOnlyDictionary<long, int> released, DateOnly today)
+    {
+        var signals = shelfSignals.Concat(trackerSignals).ToDictionary(x => x.Key, x => x.Value);
+        double Total(IEnumerable<long> ids) => ids.Sum(id => weights.GetValueOrDefault(id, TasteWeights.Neutral));
+        bool Read(long id) => signals.TryGetValue(id, out var signal) && signal.HasReading;
+        var total = TasteWeights.ReadTotal(
+            Total(shelfSignals.Keys.Where(Read)), Total(trackerSignals.Keys),
+            Total(weights.Keys.Union(shelfSeeds).Where(id => !Read(id))), tuning);
+        return TasteWeights.ForShelf(weights, signals, today, tuning, rated, total, tuning.ShelfMaxShare, released);
+    }
+
+    /// <summary>
+    /// The tracker titles that steer the most, up to <see cref="TrackerListPolicy.MaxSeeds"/>. A thumbs up
+    /// given in Maki always stays.
+    /// </summary>
+    private static Dictionary<long, SeriesReadSignal> TopTrackerSeeds(
+        Dictionary<long, SeriesReadSignal> signals, IReadOnlyDictionary<long, double> weights, IReadOnlySet<long> liked) =>
+        signals.Count <= TrackerListPolicy.MaxSeeds
+            ? signals
+            : signals.Where(x => liked.Contains(x.Key))
+                .Concat(signals.Where(x => !liked.Contains(x.Key))
+                    .OrderByDescending(x => weights.GetValueOrDefault(x.Key))
+                    .ThenByDescending(x => x.Value.LastReadAt)
+                    .ThenByDescending(x => x.Value.Completed)
+                    .ThenBy(x => x.Key)
+                    .Take(TrackerListPolicy.MaxSeeds))
+                .ToDictionary(x => x.Key, x => x.Value);
 
     private Dictionary<long, double> Weigh(
         IReadOnlyList<SeedRow> population,
@@ -559,6 +840,20 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         return seedWeights;
     }
 
+    /// <summary>
+    /// When the reader was last in each of <paramref name="seriesIds"/>, for the ones with progress that is no
+    /// reading signal: a chapter left halfway, or one marked read without a file. Null where all of it was marked in
+    /// bulk, as an import does, which says nothing about when.
+    /// </summary>
+    private static Task<Dictionary<int, DateTime?>> OpenedAsync(
+        MakiDbContext db, int userId, IReadOnlyList<int> seriesIds, CancellationToken ct) =>
+        db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId && EF.Parameter(seriesIds).Contains(p.SeriesId) &&
+                p.UnreadAt == null && !p.Watched && (p.Completed || p.PageIndex > 0))
+            .GroupBy(p => p.SeriesId)
+            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.BulkMarked ? (DateTime?)null : p.UpdatedAt) })
+            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+
     private static bool TouchedByReader(SeedRow r, IReadOnlyDictionary<int, SeriesReadSignal> signalsBySeries) =>
         r.AddedAt is not null
         || r.Rating is not null
@@ -572,16 +867,16 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
 
     /// <param name="Provisional">The "so far" score, only when there is no final <paramref name="Rating"/>.</param>
     private sealed record SeedRow(
-        int SeriesId, long Id, double? Rating, DateTime? AddedAt, double? Provisional = null, bool Completed = false,
+        int SeriesId, long Id, double? Rating, DateTime? AddedAt, DateTime LibraryAdded, double? Provisional = null, bool Completed = false,
         int? TotalChapters = null, ReadingStatus UserStatus = ReadingStatus.PlanToRead,
-        bool HasPersonalStatus = false);
+        bool HasPersonalStatus = false, int? Year = null, DateTime? StatusSetAt = null);
 
     /// <summary>
-    /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, or null
+    /// The subset of <paramref name="ids"/> the dump rates at or below the reader's ceiling, with release years, or null
     /// when there is no dump to ask. Null rather than an empty set so a missing catalogue leaves the
     /// anime rows alone instead of silently dropping every one of them.
     /// </summary>
-    private async Task<HashSet<long>?> WithinCeilingAsync(
+    private async Task<Dictionary<long, int?>?> WithinCeilingAsync(
         IReadOnlyList<long> ids, IReadOnlyList<string> allowed, CancellationToken ct)
     {
         if (catalogue is null || ids.Count == 0 || !await catalogue.IsAvailableAsync(ct))
@@ -590,9 +885,10 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         }
 
         return (await catalogue.GetByIdsAsync(ids, allowed, ct))
-            .Select(hit => long.TryParse(hit.ProviderId, out var id) ? id : -1)
-            .Where(id => id > 0)
-            .ToHashSet();
+            .Select(hit => (Id: long.TryParse(hit.ProviderId, out var id) ? id : -1, hit.Year))
+            .Where(hit => hit.Id > 0)
+            .DistinctBy(hit => hit.Id)
+            .ToDictionary(hit => hit.Id, hit => hit.Year);
     }
 
     /// <summary>

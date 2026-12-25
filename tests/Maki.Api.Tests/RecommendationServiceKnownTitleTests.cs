@@ -57,7 +57,8 @@ public class RecommendationServiceKnownTitleTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             SeenDemote.Add(demote);
             SeenExclude.Add(excludeIds.ToList());
@@ -158,6 +159,37 @@ public class RecommendationServiceKnownTitleTests : IDisposable
         Assert.DoesNotContain(80L, excluded);
         Assert.DoesNotContain(77L, Assert.Single(store.SeenRelatedExclude));
         Assert.Null(Assert.Single(recommender.SeenDemote));
+    }
+
+    [Fact]
+    public async Task Titles_on_a_tracker_manga_list_leave_the_scan_and_the_relations()
+    {
+        SeedLibrary(101, 202);
+        using (var db = _db.NewContext())
+        {
+            db.MangaListSignals.AddRange(
+                new MangaListSignal { UserId = 1, Service = "mal", RemoteId = "1", MangaBakaId = 77, Status = MangaListStatus.Completed },
+                new MangaListSignal { UserId = 1, Service = "mal", RemoteId = "2", MangaBakaId = 78, Status = MangaListStatus.Dropped });
+            db.SaveChanges();
+        }
+
+        var store = new FakeStore();
+        var recommender = new CapturingRecommender([Pick(77), Pick(78), Pick(79)]);
+        var service = Service(recommender, null, store: store);
+        var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        using (var db = _db.NewContext())
+        {
+            db.UserSettings.Add(new UserSetting { UserId = 1, Key = SettingKeys.RecommendationsMangaListsSourceKey("mal"), Value = "true" });
+            db.SaveChanges();
+        }
+
+        var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        Assert.Equal(["77", "78", "79"], before.Similar.Select(p => p.ProviderId));
+        Assert.Equal(["79"], after.Similar.Select(p => p.ProviderId));
+        Assert.Contains(78L, recommender.SeenExclude[^1]);
+        Assert.Contains(78L, store.SeenRelatedExclude[^1]);
+        Assert.NotEqual(before.PoolVersion, after.PoolVersion);
     }
 
     [Fact]

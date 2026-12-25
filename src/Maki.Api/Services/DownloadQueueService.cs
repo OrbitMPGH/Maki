@@ -63,6 +63,12 @@ public class DownloadQueueService(
     private const int MaxConcurrentResolves = 3;
     private readonly SemaphoreSlim _resolveGate = new(MaxConcurrentResolves, MaxConcurrentResolves);
 
+    // Answer-first batches start their resolves in the order they were queued. Side by side, a chapter of
+    // the second series became claimable before the rest of the first and was downloaded ahead of it. Held
+    // only until each resolve has finished or waits on a source. A batch joins the line in the caller, under
+    // the queue gate: a thread pool does not start work in the order it was given.
+    private readonly SemaphoreSlim _answerFirstTurn = new(1, 1);
+
     // A resolve that never returns is worse than one that fails: the row stays Resolving, its id
     // stays in _resolving, and SweepOrphanedAsync therefore treats it as still being worked on and
     // never re-drives it. Nothing downstream guarantees termination on its own — the per-request
@@ -339,6 +345,16 @@ public class DownloadQueueService(
         await SignalAsync(item.Id, ct);
     }
 
+    /// <summary>Those of the series with a file under health review, which download nothing meanwhile.</summary>
+    internal static Task<List<int>> UnderReviewAsync(MakiDbContext db, IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
+        db.HealthFiles
+            .Where(f => f.SeriesId != null && seriesIds.Contains(f.SeriesId.Value) &&
+                        db.HealthOperations.Any(o => o.FileId == f.Id && o.Status != "completed" &&
+                                                     o.Status != "failed" && o.Status != "cancelled"))
+            .Select(f => f.SeriesId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+
     /// <param name="Queued">New rows, in the order their chapters were given.</param>
     /// <param name="Error">
     /// A catalogue key for why some chapters were not queued (a series with no enabled mapping, or
@@ -351,15 +367,21 @@ public class DownloadQueueService(
     /// pin: one context, one query per check over the whole set and one save, rather than a scope, a
     /// handful of queries, a MAX(SortOrder) scan and a commit per chapter. Queue order follows
     /// <paramref name="chapterIds"/>. Chapters already active are skipped, apart from taking a higher
-    /// <paramref name="priority"/>.
+    /// <paramref name="priority"/>, and so are those a volume on the queue was taken in place of.
     /// </summary>
     /// <param name="priority">The claim class; by default the origin's, with a manual set of more than one chapter as backlog.</param>
+    /// <param name="answerFirst">
+    /// Resolve on another thread, for a caller somebody is waiting on. SQLite's async calls finish
+    /// synchronously, so with the listing cached every resolve would run to its end before this returned.
+    /// The monitored refresh leaves it off, which keeps its pace from one series' listing to the next.
+    /// </param>
     public async Task<BulkEnqueueResult> EnqueueChaptersAsync(
         IReadOnlyList<int> chapterIds,
         DownloadOrigin origin,
         int? queuedByUserId,
         CancellationToken ct = default,
-        QueuePriority? priority = null)
+        QueuePriority? priority = null,
+        bool answerFirst = false)
     {
         var ids = chapterIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -389,13 +411,7 @@ public class DownloadQueueService(
             .Where(s => seriesIds.Contains(s.Id) && s.ArchivedAt != null)
             .Select(s => s.Id)
             .ToListAsync(ct);
-        var reviewed = await db.HealthFiles
-            .Where(f => f.SeriesId != null && seriesIds.Contains(f.SeriesId.Value) &&
-                        db.HealthOperations.Any(o => o.FileId == f.Id && o.Status != "completed" &&
-                                                     o.Status != "failed" && o.Status != "cancelled"))
-            .Select(f => f.SeriesId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
+        var reviewed = await UnderReviewAsync(db, seriesIds, ct);
         if (reviewed.Count > 0)
         {
             error = EnqueueRefusedException.HealthReview;
@@ -426,27 +442,42 @@ public class DownloadQueueService(
             return new BulkEnqueueResult([], error);
         }
 
-        var now = time.GetUtcNow().UtcDateTime;
-        var sortOrder = await NextSortOrderAsync(db, ct);
-        var items = toQueue.Select((chapterId, i) => new DownloadQueueItem
-        {
-            SeriesId = seriesOf[chapterId],
-            ChapterId = chapterId,
-            Protocol = AcquisitionProtocol.Scraper,
-            Status = QueueStatus.Resolving,
-            QueuedAt = now,
-            SortOrder = sortOrder + i,
-            Origin = origin,
-            Priority = claimClass,
-            QueuedByUserId = queuedByUserId
-        }).ToList();
-
-        db.DownloadQueue.AddRange(items);
+        List<DownloadQueueItem> items = [];
+        var raced = false;
+        Task? turn = null;
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
+            var covered = await DirectReleaseService.CoveredChaptersAsync(db, seriesIds, ct);
+            toQueue.RemoveAll(covered.Contains);
+            var now = time.GetUtcNow().UtcDateTime;
+            var sortOrder = await NextSortOrderAsync(db, ct);
+            items.AddRange(toQueue.Select((chapterId, i) => new DownloadQueueItem
+            {
+                SeriesId = seriesOf[chapterId],
+                ChapterId = chapterId,
+                Protocol = AcquisitionProtocol.Scraper,
+                Status = QueueStatus.Resolving,
+                QueuedAt = now,
+                SortOrder = sortOrder + i,
+                Origin = origin,
+                Priority = claimClass,
+                QueuedByUserId = queuedByUserId
+            }));
+            db.DownloadQueue.AddRange(items);
             await db.SaveChangesAsync(ct);
+            turn = answerFirst ? _answerFirstTurn.WaitAsync(CancellationToken.None) : null;
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+        {
+            raced = true;
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+
+        if (raced)
         {
             // Something else queued one of these between the check and the insert. Rare enough that
             // falling back to the per-chapter path, which settles each race on its own, is fine.
@@ -474,12 +505,40 @@ public class DownloadQueueService(
             return new BulkEnqueueResult(queued, error);
         }
 
-        foreach (var item in items)
+        // Owned from here, so the orphan sweep leaves a row alone while its batch waits for its turn.
+        var owned = items.Select(item => (item.Id, ChapterId: item.ChapterId!.Value))
+            .Where(row => _resolving.TryAdd(row.Id, 0)).ToList();
+        if (turn is null)
         {
-            _ = ResolveAndActivateAsync(item.Id, item.ChapterId!.Value, CancellationToken.None);
+            ResolveAll();
+        }
+        else
+        {
+            _ = Task.Run(ResolveInTurnAsync, CancellationToken.None);
         }
 
         return new BulkEnqueueResult(items, error);
+
+        async Task ResolveInTurnAsync()
+        {
+            await turn;
+            try
+            {
+                ResolveAll();
+            }
+            finally
+            {
+                _answerFirstTurn.Release();
+            }
+        }
+
+        void ResolveAll()
+        {
+            foreach (var (itemId, chapterId) in owned)
+            {
+                _ = ResolveOwnedAsync(itemId, chapterId, CancellationToken.None);
+            }
+        }
     }
 
     /// <summary>
@@ -521,6 +580,10 @@ public class DownloadQueueService(
     /// The claim class; by default the origin's for a single chapter. An already active row of a lower
     /// class is raised to it, so clicking a chapter sitting in the backlog moves it up.
     /// </param>
+    /// <param name="firstMappingId">
+    /// Tried ahead of the chapter's own order, which still applies when it cannot serve the chapter. Unlike a
+    /// pin (<paramref name="preferMappingId"/>), and for a new row only.
+    /// </param>
     public async Task<DownloadQueueItem?> EnqueueChapterAsync(
         int chapterId,
         CancellationToken ct = default,
@@ -528,7 +591,8 @@ public class DownloadQueueService(
         int? queuedByUserId = null,
         int? preferMappingId = null,
         Maki.Core.Quality.UpgradeInfo? replaceInfo = null,
-        QueuePriority? priority = null)
+        QueuePriority? priority = null,
+        int? firstMappingId = null)
     {
         var claimClass = priority ?? QueuePriorities.For(origin, bulk: false);
         var replaceJson = replaceInfo?.Serialize();
@@ -571,11 +635,21 @@ public class DownloadQueueService(
             Priority = claimClass,
             QueuedByUserId = queuedByUserId,
             PreferredMappingId = preferMappingId,
+            // On a row still resolving this is only where to look first.
+            SourceMappingId = firstMappingId,
             UpgradeInfoJson = replaceJson
         };
-        db.DownloadQueue.Add(item);
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
+            // A volume on its way brings the chapter, unless one source's copy was asked for.
+            if (preferMappingId is null &&
+                (await DirectReleaseService.CoveredChaptersAsync(db, [chapter.SeriesId], ct)).Contains(chapterId))
+            {
+                return null;
+            }
+
+            db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
@@ -589,6 +663,10 @@ public class DownloadQueueService(
                 throw;
             }
             return await OnAlreadyActiveAsync(winner);
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
         }
 
         // Detached from the request that enqueued it — CancellationToken.None, own scope inside —
@@ -715,13 +793,13 @@ public class DownloadQueueService(
     /// <see cref="SweepOrphanedAsync"/> can tell a resolve still running from one that vanished.
     /// </para>
     /// </summary>
-    public async Task ResolveAndActivateAsync(int itemId, int chapterId, CancellationToken ct)
-    {
+    public Task ResolveAndActivateAsync(int itemId, int chapterId, CancellationToken ct) =>
         // Also the guard against two resumes racing on the same row (startup recovery plus a sweep).
-        if (!_resolving.TryAdd(itemId, 0))
-        {
-            return;
-        }
+        _resolving.TryAdd(itemId, 0) ? ResolveOwnedAsync(itemId, chapterId, ct) : Task.CompletedTask;
+
+    /// <summary><see cref="ResolveAndActivateAsync"/> for a row the caller has registered in <c>_resolving</c>.</summary>
+    private async Task ResolveOwnedAsync(int itemId, int chapterId, CancellationToken ct)
+    {
         _resolveAgain.TryRemove(itemId, out _);
 
         var workCancellation = WorkCancellationToken(itemId);
@@ -879,7 +957,7 @@ public class DownloadQueueService(
             Exception? resolveError = null;
             try
             {
-                resolved = await sourceResolver.ResolveAsync(db, chapter, pin, ct, onlyPreferred: pin != null,
+                resolved = await sourceResolver.ResolveAsync(db, chapter, pin ?? item.SourceMappingId, ct, onlyPreferred: pin != null,
                     lastResortSources: await HeldSourcesAsync(ct));
             }
             catch (SourceRateLimitedException ex)
@@ -1081,7 +1159,7 @@ public class DownloadQueueService(
             var cooling = CoolingDownSources();
             cooling.AddRange(pause.Sources.Keys);
             var claimable = db.DownloadQueue
-                .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+                .Where(q => (q.Protocol == AcquisitionProtocol.Scraper || q.Protocol == AcquisitionProtocol.Direct) &&
                             (q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited ||
                              q.Status == QueueStatus.Waiting) &&
                             (q.NextAttempt == null || q.NextAttempt <= now) &&
@@ -1210,31 +1288,42 @@ public class DownloadQueueService(
         // Torrent items are tracked externally by CompletedDownloadJob and have no worker here, so
         // their statuses must be left alone.
         var active = await db.DownloadQueue
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         (q.Status == QueueStatus.Resolving ||
                          q.Status == QueueStatus.FetchingPages ||
                          q.Status == QueueStatus.Downloading ||
                          q.Status == QueueStatus.Validating ||
                          q.Status == QueueStatus.Packaging ||
                          q.Status == QueueStatus.Importing))
-            .Select(q => new { q.Id, q.Status, q.ChapterId })
+            .Select(q => new { q.Id, q.Status, q.ChapterId, q.Protocol })
             .ToListAsync(ct);
 
         var orphanedResolves = active
             .Where(q => q.Status == QueueStatus.Resolving && !_resolving.ContainsKey(q.Id))
             .ToList();
         var orphanedDownloads = active
-            .Where(q => q.Status != QueueStatus.Resolving && !_inFlight.ContainsKey(q.Id))
+            .Where(q => q.Status != QueueStatus.Resolving && !_inFlight.ContainsKey(q.Id) &&
+                        !(q.Protocol == AcquisitionProtocol.Direct && q.Status == QueueStatus.Importing))
             .Select(q => q.Id)
             .ToList();
 
         var requeued = 0;
+        // A release import may have placed some of its files, so the user decides. A request can be running one
+        // as well as a worker.
+        foreach (var import in active.Where(q => q is { Protocol: AcquisitionProtocol.Direct, Status: QueueStatus.Importing }))
+        {
+            requeued += await TorrentImportService.UnderImportGateAsync(async () => TorrentImportService.IsImportRunning(import.Id)
+                ? 0
+                : await db.DownloadQueue.Where(q => q.Id == import.Id && q.Status == QueueStatus.Importing)
+                    .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct), ct);
+        }
+
         if (orphanedDownloads.Count > 0)
         {
             // The status is re-checked in the same statement: a worker can settle a row between the
             // snapshot above and this write, and updating by id alone dragged a Completed row back
             // to Queued and downloaded it again.
-            requeued = await db.DownloadQueue
+            requeued += await db.DownloadQueue
                 .Where(q => orphanedDownloads.Contains(q.Id) &&
                             (q.Status == QueueStatus.FetchingPages ||
                              q.Status == QueueStatus.Downloading ||
@@ -1372,7 +1461,11 @@ public class DownloadQueueService(
     }
 
     /// <summary>Failures no retry can change, which <see cref="RequeueEligibleFailuresAsync"/> never picks up.</summary>
-    public static readonly string[] PermanentErrorKeys = ["error.download.upgradeTargetGone"];
+    public static readonly string[] PermanentErrorKeys =
+    [
+        "error.download.upgradeTargetGone", ReleaseRefusedException.DirectGone, ReleaseRefusedException.DirectChanged,
+        "error.torrentImport.noComicsEmpty", "error.torrentImport.noComicsOfType", DownloadFailureReason.VolumeContentsDiffer,
+    ];
 
     /// <summary>
     /// Failures the automatic retry would only repeat, but which the user can clear (logging in or buying
@@ -1421,17 +1514,20 @@ public class DownloadQueueService(
                 .Select(l => new { l.ChapterId, l.SourceMappingId })
                 .ToListAsync(ct))
             .ToLookup(l => l.ChapterId, l => l.SourceMappingId);
-        var orders = new Dictionary<int, List<SourceMapping>>();
+        var chaptersOf = candidates.ToLookup(q => q.SeriesId, q => q.ChapterId!.Value);
+        var orders = new Dictionary<int, ChapterSourceOrder>();
         var gone = new HashSet<int>();
         foreach (var item in candidates)
         {
-            if (!orders.TryGetValue(item.SeriesId, out var order))
+            if (!orders.TryGetValue(item.SeriesId, out var seriesOrder))
             {
-                order = await sourceResolver.CandidateOrderAsync(db, item.SeriesId, held, ct);
-                orders[item.SeriesId] = order;
+                seriesOrder = await sourceResolver.CandidateOrderAsync(
+                    db, item.SeriesId, [.. chaptersOf[item.SeriesId].Distinct()], held, ct);
+                orders[item.SeriesId] = seriesOrder;
             }
 
-            var listing = listedOn[item.ChapterId!.Value].ToHashSet();
+            var order = seriesOrder.For(item.ChapterId!.Value);
+            var listing = listedOn[item.ChapterId.Value].ToHashSet();
             var first = order.FirstOrDefault(m => listing.Contains(m.Id)) ?? order.FirstOrDefault();
             if (first is null || first.Id == item.SourceMappingId)
             {
@@ -1491,7 +1587,7 @@ public class DownloadQueueService(
     }
 
     /// <summary>
-    /// Re-queues Failed scraper items whose backoff has elapsed and whose attempt count is still
+    /// Re-queues Failed scraper and direct items whose backoff has elapsed and whose attempt count is still
     /// under <paramref name="maxAttempts"/>. Torrent items are excluded — they're tracked
     /// externally by <c>CompletedDownloadJob</c> against the download client, and re-signalling one
     /// wouldn't resubmit the grab. A plain download whose chapter got a file or was removed on purpose
@@ -1501,7 +1597,7 @@ public class DownloadQueueService(
         RequeueFailuresAsync(maxAttempts, null, null, manual: false, callerScope: null, ct);
 
     /// <summary>
-    /// A retry somebody asked for: every Failed scraper item, narrowed by failure key and/or source,
+    /// A retry somebody asked for: every Failed scraper and direct item, narrowed by failure key and/or source,
     /// whatever its attempt count or backoff, the way the single-item retry ignores both.
     /// <paramref name="callerScope"/> is the request's, so a caller limited to some root folders
     /// retries only the rows they can see.
@@ -1527,17 +1623,32 @@ public class DownloadQueueService(
             .Include(q => q.Chapter)
             .Include(q => q.Series)
             .Include(q => q.SourceMapping)
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         q.HealthOperationId == null &&
                         q.Series!.ArchivedAt == null &&
                         q.RetryCount < maxAttempts &&
                         (q.ErrorKey == null || !skipped.Contains(q.ErrorKey)) &&
                         (manual || q.NextAttempt == null || q.NextAttempt <= now) &&
                         (q.ChapterId == null || !db.DownloadQueue.Any(o => o.ActiveChapterId == q.ChapterId)) &&
+                        // An archive grabbed again since is the newer row's business, however that one ended.
+                        // VolumeSubstitution.RetriesAsync answers the same question for one row.
+                        (q.Protocol != AcquisitionProtocol.Direct || !db.DownloadQueue.Any(o =>
+                            o.Id > q.Id && o.Protocol == AcquisitionProtocol.Direct && o.SeriesId == q.SeriesId &&
+                            o.SourceMappingId == q.SourceMappingId && o.SourceChapterId == q.SourceChapterId)) &&
                         (q.UpgradeInfoJson != null || q.Chapter == null || !(
                             (q.Chapter.ChapterFile != null && q.Chapter.ChapterFile.DateAdded >= q.QueuedAt) ||
                             (q.Chapter.FileRemovedAt != null && q.Chapter.FileRemovedAt >= q.QueuedAt))))
             .ToListAsync(ct);
+
+        // A volume taken in place of chapters is of no use once they are all here, queued or no longer wanted.
+        foreach (var volume in eligible.Where(q => q.Protocol == AcquisitionProtocol.Direct).ToList())
+        {
+            if (TorrentUpgradeService.ParseRelease(volume.ReleaseInfoJson)?.RequestedChapterIds is { } requested &&
+                (await DirectReleaseService.StillNeededAsync(db, volume.SeriesId, requested, ct)).Count == 0)
+            {
+                eligible.Remove(volume);
+            }
+        }
 
         // A chapter can hold several failed rows from separate enqueues, and only one may go active.
         eligible = eligible
@@ -1591,9 +1702,31 @@ public class DownloadQueueService(
     /// Writes a retried row's status, next attempt and error columns, set on <paramref name="item"/> by the
     /// caller, only while the row is still Failed: a sweep, a bulk retry or a worker may have taken it since
     /// it was read, and a plain save would hand a claimed row to a second worker. False when it is no longer
-    /// Failed, or its chapter went active on another row meanwhile (the one-active-row index).
+    /// Failed, or its chapter or archive went active on another row meanwhile (the one-active-row index, and
+    /// <see cref="DirectReleaseService.QueueGate"/>), a volume that brings the chapter included.
     /// </summary>
     public static async Task<bool> SaveRequeueAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct)
+    {
+        if (item.Protocol == AcquisitionProtocol.Torrent)
+        {
+            return await WriteRequeueAsync(db, item, ct);
+        }
+
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
+        try
+        {
+            var taken = item.Protocol == AcquisitionProtocol.Direct
+                ? await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId).AnyAsync(ct)
+                : await DirectReleaseService.CoversAsync(db, item, ct);
+            return !taken && await WriteRequeueAsync(db, item, ct);
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+    }
+
+    private static async Task<bool> WriteRequeueAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct)
     {
         var (id, status, nextAttempt) = (item.Id, item.Status, item.NextAttempt);
         var (key, args, message) = (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage);

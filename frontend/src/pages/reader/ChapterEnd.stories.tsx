@@ -263,6 +263,21 @@ export const TimeLeftInTheSeries: Story = {
   },
 }
 
+// The series runs to 150, but nothing past 142 is on disk or on its way, so there is nothing left to time here.
+export const CaughtUpNamesNoTimeLeft: Story = {
+  args: {
+    manifest: makeManifest({
+      ...chapters[1142],
+      seriesWantedCount: 142,
+      readingPace: { chapterSeconds: 480, style: 'paged', totalChapters: 150 },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('142 of 142 read')).toBeVisible()
+    await expect(canvas.queryByText(/About .* left in the series/)).toBeNull()
+  },
+}
+
 export const CaughtUpWithReleaseOutlook: Story = {
   args: { manifest: makeManifest({ ...chapters[1142], seriesWantedCount: 142 }) },
   play: async ({ canvas }) => {

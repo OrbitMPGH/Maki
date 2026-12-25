@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
+using Maki.Metadata.Ease;
 
 namespace Maki.Metadata.Embedding;
 
@@ -1058,6 +1059,12 @@ public static class EmbeddingMath
     /// </param>
     /// <param name="PopularityRank">The stored global popularity rank, 0 when unknown.</param>
     /// <param name="Score">What <see cref="HybridScore"/> returned for the row.</param>
+    public const byte AvailFeel = 1 << 0;
+    public const byte AvailTaste = 1 << 1;
+    public const byte AvailEase = 1 << 2;
+    public const byte AvailCoRead = 1 << 3;
+    public const byte AvailGraph = 1 << 4;
+
     public readonly record struct CandidateFeatures(
         long Id,
         double Semantic,
@@ -1075,7 +1082,14 @@ public static class EmbeddingMath
         double Ease = 0,
         int Route = 0,
         long PopularityRank = 0,
-        double Score = 0);
+        double Score = 0,
+        byte AvailabilityFlags = 0,
+        int Year = 0,
+        int Chapters = 0,
+        byte TypeId = 0,
+        byte StatusId = 0,
+        double PageShareTerm = 0,
+        double DemoteTerm = 0);
 
     /// <summary>
     /// Weights for the hybrid score. Semantic similarity leads; genre/tag/author/quality
@@ -1143,9 +1157,65 @@ public static class EmbeddingMath
         // first configuration in three phases inside that band. See distribution/history,
         // "v5.2: negative signals, neutralized", including what it does NOT do.
         double Avoid = 12.0,
-        // The EASE item-item channel (Maki.Metadata.Ease). Set from EaseTuning.Weight only when its
-        // table returned evidence, like Graph and CoRead, so it is 0 here and 4 on a request that has it.
-        double Ease = 0.0);
+        // The EASE item-item channel (Maki.Metadata.Ease). 0 takes EaseTuning.Weight. Either way it
+        // only counts on a request its table returned evidence for, like Graph and CoRead.
+        double Ease = 0.0,
+        // The same when the table's factor model took part in the request.
+        double EaseWithFactors = 0.0,
+        // How much of the EASE score the factor model makes up. 0 takes EaseTuning.FactorShare.
+        double FactorShare = 0.0,
+        // The page-share weight when the factor model took part. 0 takes RecommenderTuning.CommonWeight.
+        // Where it is set but no page-share table takes part, EaseWithFactors and FactorShare do not apply either.
+        double CommonWithFactors = 0.0,
+        // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
+        bool? NormalizeEligible = null)
+    {
+        /// <summary>Explicit weights for the single-seed series rail, isolated from personal-shelf tuning.</summary>
+        public static Weights SeriesRail { get; } = new(NormalizeEligible: false);
+
+        /// <summary>
+        /// Wave 2 breadth-balanced personal-shelf blend (Genre 0.45, Tag 1.45, Author 0.60, Quality 0,
+        /// Taste 2.30, eligible-only channel normalization). Explicit so the personal Recommended tab
+        /// and series rail stay decoupled. Ease 8 is from v24: above it the page gains little and
+        /// repeats more across readers. With the factor model it does not, so the weight doubles (v25).
+        /// </summary>
+        public static Weights PersonalShelf { get; } = new(
+            Genre: 0.45,
+            Tag: 1.45,
+            Author: 0.60,
+            Quality: 0.0,
+            Taste: 2.30,
+            Ease: 8.0,
+            EaseWithFactors: 16.0,
+            NormalizeEligible: true);
+
+        /// <summary>
+        /// Seeds the reader picked by hand: the default blend, with EaseTuning's own weight and factor
+        /// share. A heavier page-share penalty costs agreement with what people call similar (v24).
+        /// </summary>
+        public static Weights ChosenSeeds { get; } = new();
+
+        /// <summary>Recent activity and the weekly focus: rows the app seeds from what was read last (v24).</summary>
+        public static Weights RecentRow { get; } = ChosenSeeds with
+        {
+            EaseWithFactors = EaseTuning.RowWeight,
+            FactorShare = EaseTuning.RowFactorShare,
+            CommonWithFactors = EaseTuning.RecentCommonWeight,
+        };
+
+        /// <summary>
+        /// Side interests: <see cref="PersonalShelf"/> with a row's reader table settings. Without the
+        /// factor model it keeps EaseTuning.Weight, because from 2 up the row shows too many famous
+        /// titles (v24).
+        /// </summary>
+        public static Weights PersonalShelfRow { get; } = PersonalShelf with
+        {
+            Ease = 0.0,
+            EaseWithFactors = EaseTuning.RowWeight,
+            FactorShare = EaseTuning.RowFactorShare,
+            CommonWithFactors = EaseTuning.SideCommonWeight,
+        };
+    }
 
     /// <summary>
     /// Combines the semantic cosine with the structured signals into a single rank score.

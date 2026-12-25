@@ -178,19 +178,21 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
     }
 
     [Theory]
-    [InlineData("maki-2x.onnx")]
-    public void A_bundled_maki_model_is_a_2x_model_cropped_for_the_tile_pad(string file)
+    [InlineData("maki-2x.onnx", UpscaleTiling.ContextPad)]
+    [InlineData("maki-2x-pro-bw.onnx", UpscaleTiling.ContextPad)]
+    [InlineData("maki-2x-pro-colour.onnx", UpscaleTiling.MaxContextPad)]
+    public void A_bundled_maki_model_is_a_2x_model_cropped_for_the_tile_pad(string file, int pad)
     {
         var path = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, file);
         using var session = new Microsoft.ML.OnnxRuntime.InferenceSession(path);
         var input = Assert.Single(session.InputMetadata);
-        var side = 2 * UpscaleTiling.ContextPad + 16;
+        var side = 2 * pad + 16;
         using var tensor = Microsoft.ML.OnnxRuntime.OrtValue.CreateTensorValueFromMemory(new float[3 * side * side], [1, 3, side, side]);
 
         using var outputs = session.Run(new Microsoft.ML.OnnxRuntime.RunOptions(), [input.Key], [tensor], session.OutputNames);
 
         Assert.Equal("input", input.Key);
-        Assert.Equal(UpscaleTiling.ContextPad.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Assert.Equal(pad.ToString(System.Globalization.CultureInfo.InvariantCulture),
             session.ModelMetadata.CustomMetadataMap[OnnxPageUpscaler.ContextCropKey]);
         Assert.Equal([1L, 3, 32, 32], outputs[0].GetTensorTypeAndShape().Shape);
     }
@@ -244,6 +246,12 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
         Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
         Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.Maki2x), crop: 12));
         Assert.Equal(2, OnnxPageUpscaler.GpuHostWorkers(2, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
+
+        var colourPro = _catalog.Get(UpscaleModelId.Maki2xPro).ForPage(grey: false);
+        var proTile = UpscaleTiling.Plan(1000, 1400, multiple: 4, tile: UpscaleTiling.GpuTileSize, pad: colourPro.ContextPad)[0];
+        Assert.Equal((296, 296), (proTile.ContextWidth, proTile.ContextHeight));
+        Assert.Equal(296, GpuTileMap.MaxContext);
+        Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, proTile, colourPro, crop: 20));
     }
 
     [Fact]
@@ -1676,6 +1684,77 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
 
         Assert.Equal(UpscaleOutcome.Ready, result.Outcome);
         Assert.Equal(0, Volatile.Read(ref acquired));
+    }
+
+    [Fact]
+    public async Task Maki_2x_pro_routes_grey_and_colour_pages_to_their_bundled_models_and_keeps_native_colour()
+    {
+        var bundledDir = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder);
+        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), new AppPaths(_configDir), _settings, _catalog,
+            NullLogger<UpscaleModelStore>.Instance, bundledDir);
+        Assert.True(store.IsBundled(UpscaleModelId.Maki2xPro));
+        Assert.True(store.IsReady(UpscaleModelId.Maki2xPro));
+
+        using var upscaler = new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance);
+        var greyPng = Pattern(64, 48, grey: true).EncodePng(compression: 1);
+        var colourPng = Pattern(64, 48, grey: false).EncodePng(compression: 1);
+
+        var greyResult = await upscaler.UpscaleAsync(greyPng, UpscaleModelId.Maki2xPro, UpscaleRun.Default, CancellationToken.None);
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (greyResult.Outcome, greyResult.Extension));
+        Assert.NotNull(upscaler.LoadedModelOf("maki-2x-pro", UpscaleEngineKind.OnnxCpu));
+        Assert.Null(upscaler.LoadedModelOf("maki-2x-pro:colour", UpscaleEngineKind.OnnxCpu));
+        Assert.True(upscaler.IsLoaded(UpscaleModelId.Maki2xPro));
+
+        var colourResult = await upscaler.UpscaleAsync(colourPng, UpscaleModelId.Maki2xPro, new UpscaleRun { JpegXl = () => false }, CancellationToken.None);
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (colourResult.Outcome, colourResult.Extension));
+        Assert.NotNull(upscaler.LoadedModelOf("maki-2x-pro:colour", UpscaleEngineKind.OnnxCpu));
+
+        var (decoded, skip) = ImageCodec.DecodeForUpscale(colourResult.Bytes!);
+        Assert.Null(skip);
+        Assert.Equal((128, 96), (decoded!.Width, decoded.Height));
+        Assert.False(UpscalePixels.IsGreyscale(decoded.Pixels));
+
+        // Direct model output without TakeColourFrom must match whole WebP, streamed Vips WebP, and streamed JPEG XL byte for byte.
+        var colourSource = Pattern(64, 48, grey: false);
+        var rawDirect = upscaler.Run(colourSource, _catalog.Get(UpscaleModelId.Maki2xPro).ForPage(grey: false),
+            threads: 2, luma: false, CancellationToken.None);
+        Assert.Equal((128, 96, 3), (rawDirect.Width, rawDirect.Height, rawDirect.Bands));
+        var expectedWebp = ImageCodec.EncodeUpscaled(rawDirect.Pixels, rawDirect.Width, rawDirect.Height, grey: false, jpegXl: false);
+        Assert.Equal(expectedWebp.Bytes, colourResult.Bytes);
+
+        // With server JPEG XL disabled, colour WebP takes the streamed Vips path and must also skip TakeColourFrom.
+        var vipsStreamed = false;
+        upscaler.VipsStreamStarted = _ => vipsStreamed = true;
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        var streamedWebpResult = await upscaler.UpscaleAsync(colourPng, UpscaleModelId.Maki2xPro, UpscaleRun.Default, CancellationToken.None);
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (streamedWebpResult.Outcome, streamedWebpResult.Extension));
+        if (VipsStream.IsAvailable)
+        {
+            Assert.True(vipsStreamed);
+        }
+        Assert.Equal(expectedWebp.Bytes, streamedWebpResult.Bytes);
+        _settings.Set(SettingKeys.UpscalingJpegXl, "true");
+
+        if (JpegXl.IsAvailable)
+        {
+            var jxlStreamed = false;
+            upscaler.StreamStarted = _ => jxlStreamed = true;
+            var jxlResult = await upscaler.UpscaleAsync(colourPng, UpscaleModelId.Maki2xPro, new UpscaleRun { JpegXl = () => true }, CancellationToken.None);
+            Assert.Equal((UpscaleOutcome.Ready, "jxl"), (jxlResult.Outcome, jxlResult.Extension));
+            Assert.True(jxlStreamed);
+            var expectedJxl = ImageCodec.EncodeUpscaled(rawDirect.Pixels, rawDirect.Width, rawDirect.Height, grey: false, jpegXl: true);
+            Assert.Equal(expectedJxl.Bytes, jxlResult.Bytes);
+        }
+
+        // Verify NativeColour differs from TakeColourFrom on this pattern so the byte equality above proves TakeColourFrom was skipped.
+        var withTakeColour = (byte[])rawDirect.Pixels.Clone();
+        UpscalePixels.TakeColourFrom(withTakeColour, rawDirect.Width, rawDirect.Height, colourSource.Pixels, colourSource.Width, colourSource.Height, threads: 1);
+        Assert.NotEqual(rawDirect.Pixels, withTakeColour);
+
+        upscaler.ReleaseModel(UpscaleModelId.Maki2xPro);
+        Assert.False(upscaler.IsLoaded(UpscaleModelId.Maki2xPro));
+        Assert.Null(upscaler.LoadedModelOf("maki-2x-pro", UpscaleEngineKind.OnnxCpu));
+        Assert.Null(upscaler.LoadedModelOf("maki-2x-pro:colour", UpscaleEngineKind.OnnxCpu));
     }
 
     private sealed class Lease(Action onDispose) : IDisposable

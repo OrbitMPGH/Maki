@@ -91,6 +91,35 @@ public sealed class ChapterPageCountServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_count_of_an_upload_replaced_while_it_was_fetched_is_dropped()
+    {
+        SeedSplitFloor();
+        void Uploaded(int day)
+        {
+            using var db = _db.NewContext();
+            db.ChapterSourceLinks.Single(l => l.SourceChapterId == "whole-3").ReleaseDate =
+                new DateTime(2026, 1, day, 0, 0, 0, DateTimeKind.Utc);
+            db.SaveChanges();
+        }
+
+        Uploaded(1);
+        var whole = new FakeSource
+        {
+            Name = "whole",
+            OnGetPages = _ =>
+            {
+                Uploaded(2);
+                return Pages(36);
+            },
+        };
+
+        await Counter(new FakeSource { Name = "parts" }, whole).RunAsync(10, CancellationToken.None);
+
+        using var check = _db.NewContext();
+        Assert.Null(check.ChapterSourceLinks.Single(l => l.SourceChapterId == "whole-3").PageCount);
+    }
+
+    [Fact]
     public async Task Floors_decided_before_a_count_no_longer_hold_once_it_is_written()
     {
         // Why ChapterPageCountJob decides again after a run that counted: the hash step waits on what

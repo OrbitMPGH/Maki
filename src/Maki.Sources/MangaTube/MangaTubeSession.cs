@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Maki.Core.Http.Proxy;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaTube;
 
@@ -13,8 +14,7 @@ internal readonly record struct MangaTubeResponse(HttpStatusCode Status, string?
 {
     public JsonElement AsJson()
     {
-        using var doc = JsonDocument.Parse(Body);
-        return doc.RootElement.Clone();
+        return JsonRead.Parse(Body);
     }
 
     /// <summary>Throws with the status attached, so RateLimitDetector sees a 429/503 even when the body is JSON.</summary>

@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import { getPushSubscription, unsubscribePush } from '../lib/pwa/push'
 import type { InboxEventType } from './inbox'
@@ -25,39 +26,32 @@ export const pushPublicKeyQuery = {
 } as const
 
 export function usePushPrefs(enabled = true) {
-  return useQuery({
-    queryKey: ['push', 'prefs'],
-    queryFn: () => api<PushPrefs>('/push/prefs'),
-    enabled,
-  })
+  return useApiQuery<PushPrefs>(['push', 'prefs'], '/push/prefs', { enabled })
 }
 
 export function useSavePushPrefs() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (types: InboxEventType[]) =>
-      api<PushPrefs>('/push/prefs', { method: 'PUT', body: JSON.stringify({ types }) }),
+    mutationFn: (types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }),
     onSuccess: (prefs) => queryClient.setQueryData(['push', 'prefs'], prefs),
   })
 }
 
 export function useSubscribePush() {
   return useMutation({
-    mutationFn: (body: PushSubscriptionBody) =>
-      api<{ subscribed: boolean }>('/push/subscription', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: PushSubscriptionBody) => apiPost<{ subscribed: boolean }>('/push/subscription', body),
   })
 }
 
 export function useUnsubscribePush() {
   return useMutation({
-    mutationFn: (endpoint: string) =>
-      api<void>('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+    mutationFn: (endpoint: string) => apiDelete<void>('/push/subscription', { endpoint }),
   })
 }
 
 export function useSendPushTest() {
   return useMutation({
-    mutationFn: () => api<{ sent: number; failed: number; error: string | null }>('/push/test', { method: 'POST' }),
+    mutationFn: () => apiPost<{ sent: number; failed: number; error: string | null }>('/push/test'),
   })
 }
 
@@ -82,7 +76,7 @@ async function postThisDevice(): Promise<void> {
   const subscription = await getPushSubscription()
   const body = subscription && toSubscriptionBody(subscription)
   if (!body) return
-  await api<unknown>('/push/subscription', { method: 'POST', body: JSON.stringify(body) })
+  await apiPost<unknown>('/push/subscription', body)
 }
 
 /**
@@ -109,7 +103,7 @@ export async function dropPushSubscription(): Promise<void> {
   const drop = async () => {
     const endpoint = await unsubscribePush()
     if (endpoint) {
-      await api<void>('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) })
+      await apiDelete<void>('/push/subscription', { endpoint })
     }
   }
   try {

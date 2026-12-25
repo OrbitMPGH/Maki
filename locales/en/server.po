@@ -1228,7 +1228,7 @@ msgstr "Only failed items can be retried"
 
 #: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Only torrent downloads are imported as files"
+msgstr "Only whole releases are imported as files"
 
 #: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.pauseResumeInPast"
@@ -1488,6 +1488,26 @@ msgstr "Series not found"
 #: src/Maki.Api/Controllers/ReleaseController.cs
 msgid "error.release.searchExpired"
 msgstr "This search result has expired. Search again, then grab the release."
+
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.alreadyQueued"
+msgstr "This release is already in the download queue."
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directUnavailable"
+msgstr "The source of this release is disabled, unlinked or not signed in."
+
+#. The source no longer lists the volume archive.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directGone"
+msgstr "The source no longer has this release."
+
+#. The source replaced the volume archive since it was approved or queued.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directChanged"
+msgstr "The source replaced this file since you chose it. Search again to grab the new one."
 
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
@@ -2474,6 +2494,10 @@ msgstr "Download timeout must be 0 (no limit) or between {min} and {max} minutes
 msgid "error.settings.bulkHoldRange"
 msgstr "Bulk hold must be between 0 (off) and {max} chapters"
 
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr "Stray chapter limit must be between 0 (off) and {max}"
+
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.settings.stallHoursRange"
@@ -2677,6 +2701,18 @@ msgstr "The proxy works, but FlareSolverr could not go through it"
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.settings.flaresolverrNoResponse"
 msgstr "FlareSolverr did not respond"
+
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNotConfigured"
+msgstr "Enter a Madokami username and password"
+
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiLoginRefused"
+msgstr "Madokami refused this username and password"
+
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.madokamiNoResponse"
+msgstr "Madokami did not respond"
 
 #. {language} is the code the caller sent, e.g. "xx".
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -3544,6 +3580,15 @@ msgstr "Sources matched, some could not be searched"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}: matched {sources}. Could not search {failed}; match again once they are back."
 
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.title"
+msgstr "New sources found"
+
+#. {sources} is a comma-separated list of site names, none of which are translated.
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.body"
+msgstr "{series}: now also on {sources}"
+
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.failed.title"
 msgstr "Sources could not be searched"
@@ -3813,6 +3858,21 @@ msgstr "Chapters downloaded"
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "error.download.noPages"
 msgstr "The source returned no pages"
+
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsDiffer"
+msgstr "The file holds different chapters than the source showed. Check it before importing."
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsAmbiguous"
+msgstr "The chapter numbers inside this file don't match this series. Check it before importing."
+
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.volumeContentsDiffer"
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
 
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "error.download.approvedSourceNoPages"
@@ -4258,6 +4318,16 @@ msgid "scrobble.log.readerPass"
 msgstr ""
 "Reader: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}"
 "{errors, plural, =0 {} other {, # failed}}"
+
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.imported"
+msgstr "{count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}"
+
+#. {detail} is the tracker's own error text and is not translated.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.importFailed"
+msgstr "Could not import progress: {detail}"
 
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.log.kavitaPass"
@@ -4838,6 +4908,10 @@ msgid "health.job.chapterPageCounts"
 msgstr "Count chapter pages"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr "Read volume contents on sources"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.checkForUpdates"
 msgstr "Check for updates"
 
@@ -4868,6 +4942,10 @@ msgstr "Install the also-finished table"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.pageShare"
 msgstr "Install the page-share table"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.ranker"
+msgstr "Install the recommendation ranker"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.dropFolder"
@@ -4926,6 +5004,10 @@ msgid "health.job.mangaBakaTableBackfill"
 msgstr "Prepare MangaBaka database tables"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.mangaListSignals"
+msgstr "Manga list sync for recommendations"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.metadataRefresh"
 msgstr "Refresh metadata"
 
@@ -4948,6 +5030,10 @@ msgstr "Install the recommendation graph"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.refreshMonitored"
 msgstr "Check monitored series for new chapters"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.sourceDiscovery"
+msgstr "Look for new sources"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.relatedWorkWatch"
@@ -5566,6 +5652,35 @@ msgstr "The published page-share table uses a newer schema than this build reads
 #: src/Maki.Metadata/PageShare/PageShareInstaller.cs
 msgid "install.pageShare.truncated"
 msgstr "The published page-share table looks truncated; ignoring it."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.current"
+msgstr "The local recommendation ranker is already current."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.disabled"
+msgstr "The recommendation ranker is turned off."
+
+#. {rows} is the raw install count.
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.installed"
+msgstr "Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})"
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestMalformed"
+msgstr "The recommendation ranker manifest is malformed."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.manifestUnavailable"
+msgstr "Could not read the recommendation ranker manifest."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.schemaNewer"
+msgstr "The published recommendation ranker uses a newer format than this build reads."
+
+#: src/Maki.Metadata/Ranking/RankerInstaller.cs
+msgid "install.ranker.truncated"
+msgstr "The published recommendation ranker looks truncated; ignoring it."
 
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs
 msgid "install.prebuiltIndex.current"

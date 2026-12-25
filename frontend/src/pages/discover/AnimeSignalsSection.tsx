@@ -2,9 +2,7 @@ import { errorText } from '../../api/errorText'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
-import {
-  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip, VisuallyHidden,
-} from '@mantine/core'
+import { Button, Group, SegmentedControl, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type {
@@ -26,6 +24,8 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '../../lib/icons'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { ScoreInlineMark } from '../../components/ui/ScoreInline'
+import { invalidateKeys } from '../../api/apiHelpers'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 export type RoleFilter = AnimeSignalRole | 'all'
 
@@ -110,9 +110,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   useEffect(() => {
     const syncing = data?.syncing ?? false
     if (wasSyncing.current && !syncing) {
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
-      void queryClient.invalidateQueries({ queryKey: ['recommendation-detail'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'from-anime'] })
+      invalidateKeys(queryClient, ['anime-resume', 'recommendation-detail', ['home', 'from-anime']])
     }
     wasSyncing.current = syncing
   }, [data?.syncing, queryClient])
@@ -339,7 +337,7 @@ function AnimeSignalStrengthControl({
     <Group gap="sm" wrap="wrap" align="center">
       <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
       {/* A tap on a level also opens the tip, so a phone learns what the level does. */}
-      <Tooltip label={tooltipLabel} multiline w={300} events={{ hover: true, focus: true, touch: true }}>
+      <Tooltip label={tooltipLabel} maw={300} events={{ hover: true, focus: true, touch: true }}>
         <SegmentedControl
           aria-label={t`How much they count`}
           aria-describedby={hintId}
@@ -395,6 +393,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
       case 'library': return t`Already on your shelf, so your own reading counts instead`
       case 'feedback': return t`You rated this one yourself, so the anime is not counted again`
       case 'ignored': return t`You excluded this title from recommendations`
+      case 'mangaList': return t`On your tracker's manga list, so your reading there counts instead`
       default: return null
     }
   })()

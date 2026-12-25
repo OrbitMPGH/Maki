@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconTrash } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
@@ -36,6 +36,7 @@ import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle
 import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
 import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 /** The record minus the Kavita library filter, which the Kavita card saves on its own. */
 // The secret-set flags describe the server, not the form: a refetch that flips one must not mark the form dirty.
@@ -73,7 +74,7 @@ export function ScrobbleSection() {
   ) =>
     setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
   const removeSaved = (label: string, onClear: () => void) => (
-    <Tooltip label={label} withArrow>
+    <Tooltip label={label}>
       <ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={label} onClick={onClear}>
         <IconTrash size={16} />
       </ActionIcon>
@@ -333,8 +334,10 @@ function useTrackerText() {
     if (connection.connected) {
       const syncing = [
         connection.syncReading && t`Scrobbles reading`,
+        connection.importProgress && t`Imports progress`,
         connection.syncRatings && t`Syncs ratings`,
         connection.animeList && connection.animeSignals && t`Anime steers recommendations`,
+        connection.mangaList && t`Manga list steers recommendations`,
       ]
       const name = connection.username
       return (

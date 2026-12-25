@@ -142,7 +142,7 @@ library, history and tracker connections are already attached to that account.
 
 ## Sources
 
-38 sources are built in, from official publisher sites to scanlation groups, in over a dozen
+39 sources are built in, from official publisher sites to scanlation groups, in over a dozen
 languages. Nothing to install. If you already run [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server),
 point Maki at it and its extensions appear next to the built-in sources.
 
@@ -192,6 +192,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | Team-X | Arabic, requires FlareSolverr; the domain rotates, override it with `MAKI_SOURCE_TEAMX_BASEURL` |
 | Sen Manga | Japanese raws |
 | Rawkuma | Japanese raws, FlareSolverr when challenged, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
+| Madokami | Needs a Madokami account (Settings > Downloads > Madokami); downloads whole volume and chapter archives |
 
 </details>
 

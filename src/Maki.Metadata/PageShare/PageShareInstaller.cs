@@ -68,14 +68,18 @@ public class PageShareInstaller(
 
     public const int SupportedFormatVersion = 1;
 
-    /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
-    public const string ReleaseTag = "page-share-latest";
+    /// <summary>
+    /// Moving tag for Wave 2+ text-engine page-share tables. Separate from <c>page-share-latest</c>
+    /// so pre-Wave-2 installs keep the table matching their ranking.
+    /// </summary>
+    public const string ReleaseTag = "page-share-v2-latest";
 
     /// <summary>
-    /// The feel engine's table (<see cref="PageShareOptions.Feel"/>). Its own tag, so installs that
-    /// predate feel vectors, which poll <see cref="ReleaseTag"/> and run the text engine, never get it.
+    /// Moving tag for Wave 2+ feel-engine page-share tables (<see cref="PageShareOptions.Feel"/>).
+    /// Separate from <c>page-share-feel-latest</c> so pre-Wave-2 installs keep the table matching
+    /// their ranking.
     /// </summary>
-    public const string FeelReleaseTag = "page-share-feel-latest";
+    public const string FeelReleaseTag = "page-share-feel-v2-latest";
 
     public string Tag => options.Feel ? FeelReleaseTag : ReleaseTag;
 
@@ -199,7 +203,7 @@ public class PageShareInstaller(
 
     private async Task<bool> IsNewerThanLocalAsync(PageShareManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -285,6 +289,24 @@ public class PageShareInstaller(
             {
                 throw new InvalidOperationException(
                     $"downloaded table is a fold-limited evaluation build (folds '{trained}')");
+            }
+        }
+
+        return ValidateShareTable(conn, advertisedRows);
+    }
+
+    /// <summary>
+    /// Checks the rows of a <c>share</c> table: enough of them, each a distinct integer series id with
+    /// a share in [0, 1]. Shared with the ranker bundle, which carries its own table.
+    /// </summary>
+    internal static long ValidateShareTable(SqliteConnection conn, long advertisedRows = 0)
+    {
+        using (var shape = conn.CreateCommand())
+        {
+            shape.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'share'";
+            if (shape.ExecuteScalar() is not long found || found == 0)
+            {
+                throw new InvalidOperationException("downloaded file has no 'share' table");
             }
         }
 

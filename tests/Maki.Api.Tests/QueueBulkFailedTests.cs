@@ -293,6 +293,6 @@ public class QueueBulkFailedTests : IDisposable
 
         Assert.Equal(3, groups.Count);
         Assert.Equal(new QueueFailureGroupDto(DownloadFailureReason.Network, "alpha", 2), groups[0]);
-        Assert.Contains(new QueueFailureGroupDto("error.download.torrentRemoved", "torrent", 1), groups);
+        Assert.Contains(new QueueFailureGroupDto("error.download.torrentRemoved", "torrent", 1, Releases: 1), groups);
     }
 }

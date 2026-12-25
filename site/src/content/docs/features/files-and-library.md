@@ -121,7 +121,7 @@ bulk. See [Archiving a series](/Maki/guides/library/archiving/).
 
 ## Library health
 
-![Health overview with server issue, open file problem and scanned file counts, a Running now panel, two system check warnings for FlareSolverr and the MangaBaka database, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)
+![Health overview with server issue, open file problem and scanned file counts, a Running now panel, a system check warning for FlareSolverr, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)
 <hr>
 
 Admins can index and verify archives, and find missing, unreadable, duplicate or suspicious files.

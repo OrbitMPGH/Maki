@@ -67,7 +67,28 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     /// </summary>
     internal string SnapshotPath => Path.ChangeExtension(options.DatabasePath, ".pairs");
 
-    private const ulong SnapshotMagic = 0x3144414552434B4D; // "MKCREAD1"
+    /// <summary>
+    /// Durable, independently versioned memory-mapped graph decoded once from the compact wire
+    /// artifact. Unlike <see cref="SnapshotPath"/>, this survives app upgrades and replaces the
+    /// duplicate SQLite <c>.db</c> file at runtime.
+    /// </summary>
+    internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkpairs");
+
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout or cut short counts as missing, and so does either when the last load
+    /// failed, so the installer fetches a readable one instead of calling it current.
+    /// </summary>
+    public bool HasArtifact =>
+        (DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath)) && !_failed.LastLoadFailed(SourcePath);
+
+    private string SourcePath =>
+        SnapshotFile.PreferDurable(DurablePath, options.DatabasePath) ? DurablePath : options.DatabasePath;
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole);
+
+    internal const ulong SnapshotMagic = 0x3144414552434B4D; // "MKCREAD1"
 
     /// <summary>Test hook: the latest background snapshot write.</summary>
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
@@ -106,6 +127,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             }
 
             SqliteConnection.ClearAllPools();
+            SnapshotFile.TryDelete(DurablePath);
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
             {
@@ -118,6 +140,40 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
             logger.LogInformation("Swapped in a new co-read graph at {Path}", options.DatabasePath);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the durable binary graph with <paramref name="stagedDurablePath"/> under the load
+    /// lock and removes any redundant legacy SQLite database and disposable MVID snapshot.
+    /// </summary>
+    public async Task SwapDurableAsync(string stagedDurablePath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _loads.DrainAsync();
+            lock (_publish)
+            {
+                Volatile.Write(ref _graph, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
+            SqliteConnection.ClearAllPools();
+            SnapshotFile.ReplaceFile(stagedDurablePath, DurablePath);
+
+            foreach (var legacy in new[] { options.DatabasePath, options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
+            {
+                SnapshotFile.TryDelete(legacy);
+            }
+
+            _failed.Clear();
+            logger.LogInformation("Swapped in a new durable co-read graph at {Path}", DurablePath);
         }
         finally
         {
@@ -177,14 +233,15 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                     return raced;
                 }
 
-                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                var sourcePath = SourcePath;
+                if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
                 }
 
                 load = _loads.Join(() =>
                 {
-                    var observed = _failed.Observe(options.DatabasePath);
+                    var observed = _failed.Observe(sourcePath);
                     int generation;
                     lock (_publish)
                     {
@@ -242,6 +299,28 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     private PairGraphIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
+        {
+            var durable = SnapshotFile.LoadDurable(
+                DurablePath,
+                "co-read graph",
+                logger,
+                () => SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, PairGraphIndex.ReadFrom),
+                () => DurableLayoutIsKnown(whole: false));
+            if (durable is not null)
+            {
+                logger.LogInformation(
+                    "Loaded durable co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
+                    durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                return durable;
+            }
+
+            if (!File.Exists(options.DatabasePath))
+            {
+                return null;
+            }
+        }
+
         var file = new FileInfo(options.DatabasePath);
         var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
         try

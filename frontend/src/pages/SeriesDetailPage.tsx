@@ -1,9 +1,9 @@
 import { LazyOverlay } from '../components/LazyOverlay'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pruneSelection } from '../lib/pruneSelection'
-import { queueByChapter } from '../api/queuePatch'
+import { queueByChapter, queueChapterIds } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
 import { whenIdle } from '../lib/routePreload'
 import { reduceMotion } from '../lib/a11yPrefs'
@@ -95,6 +95,7 @@ import {
   useSearchChapter,
   useDownloadChapters,
   useDownloadNext,
+  type QueuedDownloads,
   useSearchMissing,
   useSeries,
   useSeriesDetail,
@@ -150,6 +151,7 @@ import {
 } from '../api/upgrades'
 import type { UpgradeScanResultDto } from '../api/upgrades'
 import { useSeriesChapterSummary, useSeriesPageBundle } from '../api/bundles'
+import { invalidateKeys } from '../api/apiHelpers'
 import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
@@ -611,7 +613,7 @@ function SeriesDetailBody() {
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
   /**
    * ChapterFile.SourceName is a scrape source's name, the sentinel "import" for a file the user
-   * brought in from disk, or "torrent:{indexer}". Only a scraped file can be re-fetched from a
+   * brought in from disk, "torrent:{indexer}", or "direct:{source}" for a volume a source hosts. Only a scraped file can be re-fetched from a
    * different source, so the badge says which kind it is.
    */
   const fileOrigin = useCallback((name: string, releaseName: string | null): FileOrigin => {
@@ -629,6 +631,11 @@ function SeriesDetailBody() {
           : t`Grabbed from ${indexer}`
       return { label: t`Torrent`, scraped: false, hint }
     }
+    if (name.startsWith('direct:')) {
+      const key = name.slice('direct:'.length)
+      const label = sources?.find((x) => x.name === key)?.displayName ?? key
+      return { label, scraped: false, hint: releaseName ? t`Grabbed from ${label}: ${releaseName}` : t`Grabbed from ${label}` }
+    }
     return { label: name, scraped: false, hint: '' }
   }, [sources, t])
   const queryClient = useQueryClient()
@@ -641,9 +648,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const matching = series?.sourceMatchPending ?? false
     if (wasMatching.current && !matching) {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
+      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['direct-releases', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
     }
     wasMatching.current = matching
   }, [series?.sourceMatchPending, seriesId, queryClient])
@@ -652,8 +657,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const linking = series?.importLinkPending ?? false
     if (wasLinking.current && !linking) {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
+      invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId]])
     }
     wasLinking.current = linking
   }, [series?.importLinkPending, seriesId, queryClient])
@@ -716,11 +720,11 @@ function SeriesDetailBody() {
   const volumeQueueKey = useMemo(() => {
     const states = new Map<number, VolumeQueueState>()
     const rows = [
-      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId),
+      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId)
+        .flatMap((q) => queueChapterIds(q).map((chapterId) => ({ chapterId, status: q.status }))),
       ...(queueRows ?? []),
     ]
     for (const q of rows) {
-      if (q.chapterId === null) continue
       const state = volumeQueueState(q.status)
       const current = states.get(q.chapterId)
       if (state && current !== 'active' && !(current === 'held' && state === 'failed')) states.set(q.chapterId, state)
@@ -792,9 +796,7 @@ function SeriesDetailBody() {
     }
     if (!scanWasRunning.current) return
     scanWasRunning.current = false
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
+    invalidateKeys(queryClient, ['series', ['chapters', seriesId], 'upgrades'])
     const { queued, chaptersChecked } = scanStatus
     if (scanStatus.state === 'done') {
       const reasons = scanReasonSummary(renderLabel, scanStatus.skipped)
@@ -1334,51 +1336,31 @@ function SeriesDetailBody() {
    */
   const [chapterTable, setChapterTable] = useState<HTMLDivElement | null>(null)
   const [chapterTbody, setChapterTbody] = useState<HTMLTableSectionElement | null>(null)
-  const chapterPaperRef = useRef<HTMLDivElement | null>(null)
+  // Values only a few of the table's elements read are written as rules in small <style> elements. As custom
+  // properties on the panel they would restyle every element in the table. Scoped to this page, because
+  // other series pages stay mounted.
+  const chapterScope = `chapters-${useId()}`
+  const stickyStyleRef = useRef<HTMLStyleElement | null>(null)
   // The volume headings stick under the toolbar, which sticks too and changes height as it wraps
-  // or opens the selection bar. Written straight to the CSS variable on the panel rather than
-  // React state so ResizeObserver ticks during the selection bar transition never re-render the page.
+  // or opens the selection bar. Not React state, so ResizeObserver ticks during the selection bar
+  // transition never re-render the page.
   const [chapterHead, setChapterHead] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (!chapterHead) return
+    if (!chapterHead || !chapterTable) return
     let lastHeight = -1
-    let settleTimer = 0
-    const writePaper = (value: string) => {
-      chapterPaperRef.current?.style.setProperty('--chapter-sticky-top', value)
-      if (chapterTable) {
-        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
-          row.style.removeProperty('--chapter-sticky-top')
-        }
-      }
-    }
-    const sync = (immediatePaper = false) => {
+    const sync = () => {
       // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
       const height = chapterHead.getBoundingClientRect().height
-      if (Math.abs(height - lastHeight) < 0.25) return
+      if (Math.abs(height - lastHeight) < 0.25 || !stickyStyleRef.current) return
       lastHeight = height
-      const value = `calc(var(--app-shell-header-offset, 0px) + ${height}px)`
-      if (immediatePaper) {
-        writePaper(value)
-        return
-      }
-      // During the selection bar transition, only update the few mounted volume heading rows so
-      // mutating an inherited custom property on <Paper> does not recalculate every table cell per frame.
-      if (chapterTable) {
-        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
-          row.style.setProperty('--chapter-sticky-top', value)
-        }
-      }
-      window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(() => writePaper(value), 120)
+      stickyStyleRef.current.textContent =
+          `.${chapterScope} .chapter-volume-row{--chapter-sticky-top:calc(var(--app-shell-header-offset, 0px) + ${height}px)}`
     }
-    sync(true)
-    const observer = new ResizeObserver(() => sync(false))
+    sync()
+    const observer = new ResizeObserver(sync)
     observer.observe(chapterHead)
-    return () => {
-      window.clearTimeout(settleTimer)
-      observer.disconnect()
-    }
-  }, [chapterHead, chapterTable])
+    return () => observer.disconnect()
+  }, [chapterHead, chapterTable, chapterScope])
   // Only the layout is state, so a window resize re-renders the page when it crosses a threshold
   // rather than on every pixel. The width itself goes to the column specs' drag limits.
   const [chapterLayoutByWidth, setChapterLayoutByWidth] = useState<ChapterLayout>('full')
@@ -2435,11 +2417,16 @@ function SeriesDetailBody() {
         </button>
     )
     return chapterFilterTips[o.value] ? (
-        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
+        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} maw={260}>
           {chip}
         </HoverTooltip>
     ) : chip
   })
+
+  const queuedWithVolumes = ({ queued, volumes }: QueuedDownloads) =>
+      queued > 0
+          ? staticT`Queued ${plural(volumes, { one: '# volume', other: '# volumes' })} and ${plural(queued, { one: '# chapter', other: '# chapters' })}`
+          : plural(volumes, { one: 'Queued # volume', other: 'Queued # volumes' })
 
   const queueNext = (count: number) => {
     downloadNext.mutate(
@@ -2447,7 +2434,8 @@ function SeriesDetailBody() {
         {
           onSuccess: (r) => {
             setNextCountOpen(false)
-            if (r.queued > 0) notify.ok(plural(r.queued, { one: 'Queued # chapter', other: 'Queued # chapters' }))
+            if (r.volumes > 0) notify.ok(queuedWithVolumes(r))
+            else if (r.queued > 0) notify.ok(plural(r.queued, { one: 'Queued # chapter', other: 'Queued # chapters' }))
             else notify.info(staticT`Nothing left to queue. Every wanted chapter is on disk or already queued.`)
           },
         },
@@ -2457,7 +2445,11 @@ function SeriesDetailBody() {
   const queueAllWanted = () =>
       searchMissing.mutate(seriesId, {
         onSuccess: (r) =>
-            notify.ok(plural(r.queued, { one: 'Queued # missing chapter', other: 'Queued # missing chapters' })),
+            notify.ok(
+                r.volumes > 0
+                    ? queuedWithVolumes(r)
+                    : plural(r.queued, { one: 'Queued # missing chapter', other: 'Queued # missing chapters' }),
+            ),
       })
 
   const requestQueueAllWanted = () => {
@@ -2991,7 +2983,7 @@ function SeriesDetailBody() {
                         <Button.Group>
                         {/* data-disabled rather than disabled: a disabled button gets no hover, so the
                             tooltip saying why an archived series cannot download would never show. */}
-                        <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <Button
                             variant="default"
                             size="md"
@@ -3020,7 +3012,7 @@ function SeriesDetailBody() {
                         </Button>
                         </HoverTooltip>
                         {archived ? (
-                        <HoverTooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} events={TOOLTIP_EVENTS}>
                           <Button
                               variant="default"
                               size="md"
@@ -3061,7 +3053,7 @@ function SeriesDetailBody() {
                         )}
                         </Button.Group>
                       )}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                       <Button
                           variant="default"
                           size="md"
@@ -3083,7 +3075,7 @@ function SeriesDetailBody() {
                       </HoverTooltip>
                     </>
                 ) : (
-                    <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                    <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                     <Button
                         variant="default"
                         size="md"
@@ -3547,7 +3539,7 @@ function SeriesDetailBody() {
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
                           can show. */}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <div style={archived ? { cursor: 'not-allowed' } : undefined}>
                           <div inert={archived} style={archived ? { opacity: 0.55 } : undefined}>
                             <SourceMappingsSection
@@ -4075,7 +4067,6 @@ function SeriesDetailBody() {
                                 ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
                                 : chapterSortDescending ? t`Newest first` : t`Oldest first`
                           }
-                          withArrow
                       >
                         <ActionIcon
                             size="input-xs"
@@ -4205,7 +4196,7 @@ function SeriesDetailBody() {
                               </Button>
                             )
                             return a.key === 'download' ? (
-                                <HoverTooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                                <HoverTooltip key={a.key} label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                                   {button}
                                 </HoverTooltip>
                             ) : (
@@ -4522,9 +4513,9 @@ function SeriesDetailBody() {
             ) : (
                 <Stack gap="sm">
                   <Paper
-                      ref={chapterPaperRef}
                       className={[
                         'series-detail-chapter-table',
+                        chapterScope,
                         `chapter-rows-${chapterLayout}`,
                         ...[...hiddenChapterColumns].map((column) => `chapter-hide-${column}`),
                       ].join(' ')}
@@ -4537,8 +4528,9 @@ function SeriesDetailBody() {
                     <Box
                         pos="relative"
                         ref={setChapterTable}
-                        style={{ '--chapter-marker-slot': `${markerSlot}px` } as React.CSSProperties}
                     >
+                      <style ref={stickyStyleRef} />
+                      <style>{`.${chapterScope} .chapter-cell{--chapter-marker-slot:${markerSlot}px}`}</style>
                       {/* The layout is picked so the table fits the panel. Grouped, the container must not
                           scroll, or the volume headings couldn't stick to the page; flat, it keeps
                           sideways scrolling as the fallback for a table that still comes out wider. */}

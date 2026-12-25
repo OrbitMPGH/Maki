@@ -1080,8 +1080,13 @@ body {
   background-clip: content-box;
 }
 
-::selection {
-  background: var(--brand-glow);
+/* Chrome lets everything inside <body> inherit its ::selection, so one rule there is enough. A rule that also
+   matches <html> makes it restyle every element on each page transition, and one that leaves <html> out makes
+   every new element slower to style. Other browsers get the plain rule. `scroll-marker-group` stands in for
+   "inherits ::selection", which nothing can ask for: only Chrome has it, from the version after. */
+body::selection { background: var(--brand-glow); }
+@supports not (scroll-marker-group: after) {
+  ::selection { background: var(--brand-glow); }
 }
 
 /* --- App shell ----------------------------------------------------------- */
@@ -1092,6 +1097,47 @@ body {
    is the offset Mantine would have used. */
 .mantine-AppShell-root {
   --app-shell-header-offset: calc(var(--app-shell-header-height, 0rem) + var(--safe-top));
+}
+/* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
+   by everything, each change would restyle every element on the page; only the shell's parts read it. */
+@property --app-shell-transition-duration {
+  syntax: '*';
+  inherits: false;
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar,
+.mantine-AppShell-main {
+  --app-shell-transition-duration: inherit;
+}
+/* The same for the phone menu's position, which Mantine changes on :root each time the menu opens or
+   closes. It is handed down to the navbar, its only reader. */
+@property --app-shell-navbar-transform {
+  syntax: '*';
+  inherits: false;
+}
+@property --app-shell-navbar-transform-rtl {
+  syntax: '*';
+  inherits: false;
+}
+body,
+#root,
+.mantine-AppShell-root,
+.mantine-AppShell-navbar {
+  --app-shell-navbar-transform: inherit;
+  --app-shell-navbar-transform-rtl: inherit;
+}
+/* Mantine's modals and drawers write this on <body> while they lock the scroll. Nothing here reads it,
+   and inherited, each opening and closing restyled every element on the page. */
+@property --removed-body-scroll-bar-size {
+  syntax: '*';
+  inherits: false;
+}
+/* The trail panel's (styles/where-next.css). Every @property stands in this file: one in a stylesheet that
+   loads later makes the browser restyle the whole page when it arrives. */
+@property --trail-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
 }
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
@@ -1208,8 +1254,21 @@ html[data-scroll='inner'] .mantine-AppShell-main::before {
 html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: var(--app-shell-header-offset, 0rem);
 }
-/* Set for a moment while the page scrolls under a mouse (lib/pageScrolling.ts). On the children, not
-   <main> itself, which is the scroller in the inner mode and must keep taking the wheel. */
+/* Up for a moment while the page scrolls under a mouse (lib/pageScrolling.ts): it takes the pointer in
+   place of the page. Beneath the top bar, the sidebar and what floats like them (`--z-float`), above the
+   rest of the page. In a layer of its own: sharing the top bar's, it would leave that bar's text with softer edges. */
+.scroll-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  pointer-events: none;
+  will-change: transform;
+}
+.scroll-shield[data-up] {
+  pointer-events: auto;
+}
+/* The same where a shield would be in the way. On the children, not <main> itself, which is the
+   scroller in the inner mode and must keep taking the wheel. */
 #main[data-scrolling] > * {
   pointer-events: none;
 }
@@ -2866,9 +2925,10 @@ img[data-fade] {
   }
 }
 /* A phone's three-column card (about 87px of footer) cannot fit both even then ("1.." beside "106
-   new"), so the pill keeps the row and the bar above stands in for the downloaded count. */
+   new"), so the pill keeps the row and the bar above stands in for the downloaded count. Named, not
+   `:first-child`: behind a `:has()` that makes Chrome restyle whole cards (agent-notes/design-system.md). */
 @container (max-width: 6.5rem) {
-  .cover-row:has(> .cover-new) > :first-child:not(.cover-new) {
+  .cover-row:has(> .cover-new) > .cover-row-count {
     display: none;
   }
   .cover-row:has(> .cover-new) {
@@ -2970,18 +3030,22 @@ img[data-fade] {
   color: var(--on-art-ink-3);
 }
 
-/* Shared delegated tooltip (TipLayer): one node for every `data-tip` in the app.
-   Deliberately built from the same tokens Mantine's own Tooltip uses, down to the padding and
-   radius, because Mantine Tooltips are still used elsewhere and the two must be indistinguishable.
-   That includes Mantine's inversion: the bubble is the opposite of the surrounding scheme (dark
-   bubble in light mode, light bubble in dark mode), so it reads as an overlay rather than a panel.
-   Keyed off `data-mantine-color-scheme` (the same attribute Mantine keys off) rather than the
-   app's own `data-theme`, so the two can never drift apart. */
+/* The app's one tooltip (TipLayer): a single bubble every tip in the app goes through.
+   Mantine's inversion is kept: the bubble is the opposite of the surrounding scheme (dark bubble in
+   light mode, light bubble in dark mode), so it reads as an overlay rather than a panel. Keyed off
+   `data-mantine-color-scheme` rather than the app's own `data-theme`, so the two never drift apart.
+
+   TipLayer sets its size and place from the content's natural size. Moving to another target, the
+   bubble travels and resizes there (transform, width, height) while the old text fades under the
+   new; only the first tip fades in and only the last fades out. The global reduced-motion rule
+   cuts the travel and keeps the fades. Above every overlay: it never takes the pointer, and a tip
+   under the modal or menu its target sits in is no tip at all. */
 .tip {
+  --tip-move: var(--dur-medium) var(--ease);
   position: fixed;
-  z-index: var(--z-tip, 300);
-  max-width: 260px;
-  padding: 5px 10px;
+  top: 0;
+  left: 0;
+  z-index: 10000;
   border-radius: var(--mantine-radius-default);
   background: var(--mantine-color-gray-9);
   color: var(--mantine-color-white);
@@ -2989,35 +3053,104 @@ img[data-fade] {
   line-height: 1.55;
   white-space: normal;
   pointer-events: none;
-  /* Mantine's own fade, to the millisecond. Opacity is compositor-only (no layout, no repaint),
-     and there is exactly one of these nodes in the app, so the cost doesn't grow with the grid.
-     The global reduced-motion rule keeps it: a fade is not movement. */
+  /* Keeps the edge where the bubble meets a dark cover scrim or a matching surface. box-shadow, not
+     a drop-shadow filter: the bubble animates its width and height. */
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transform: translate3d(-9999px, 0, 0);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--tip-move),
+    width var(--tip-move),
+    height var(--tip-move);
   backface-visibility: hidden;
 }
 .tip[data-open] {
   opacity: 1;
 }
+.tip[data-snap] {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tip[data-snap] .tip-arrow {
+  transition: none;
+}
+/* Inverted in dark too, but pulled toward the ground so it is not the brightest thing on screen,
+   and warm on the warm grounds. */
 [data-mantine-color-scheme='dark'] .tip {
-  background: var(--mantine-color-gray-2);
+  background: color-mix(in srgb, var(--ink) 88%, var(--surface));
   color: var(--mantine-color-black);
 }
-.tip::after {
-  content: '';
+[data-mantine-color-scheme='light'] .tip {
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.28),
+    0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.tip-clip {
   position: absolute;
-  left: var(--tip-arrow, 50%);
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+/* Laid out at its natural size whatever the bubble's current size, so it can be measured mid-move. */
+.tip-body {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 5px 10px;
+  overflow-wrap: break-word;
+}
+/* `data-tip-mono` (MonoValue): a path or hash, in the monospace face, allowed a wider bubble. */
+.tip[data-mono] .tip-body {
+  max-width: min(520px, calc(100vw - 16px));
+  font-family: var(--mantine-font-family-monospace);
+  overflow-wrap: anywhere;
+}
+.tip-body[data-entering] {
+  animation: tip-content-in var(--dur-medium) var(--ease) both;
+}
+/* Quicker than the travel, so the old text is gone while the bubble is still moving and the two
+   never read at once. */
+.tip-body[data-leaving] {
+  animation: tip-content-out calc(var(--dur-fast) * 0.67) var(--ease) both;
+}
+@keyframes tip-content-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tip-content-out {
+  to {
+    opacity: 0;
+  }
+}
+.tip-arrow {
+  position: absolute;
   width: 8px;
   height: 8px;
-  margin-left: -4px;
   background: inherit;
-  transform: rotate(45deg);
+  transition: transform var(--tip-move);
 }
-.tip:not([data-below])::after {
-  bottom: -3px;
+.tip[data-side='top'] .tip-arrow {
+  bottom: -4px;
+  left: -4px;
+  transform: translateX(var(--tip-arrow, 50%)) rotate(45deg);
 }
-.tip[data-below]::after {
-  top: -3px;
+.tip[data-side='bottom'] .tip-arrow {
+  top: -4px;
+  left: -4px;
+  transform: translateX(var(--tip-arrow, 50%)) rotate(45deg);
+}
+.tip[data-side='left'] .tip-arrow {
+  right: -4px;
+  top: -4px;
+  transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
+}
+.tip[data-side='right'] .tip-arrow {
+  left: -4px;
+  top: -4px;
+  transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
 }
 
 /* --- Discover poster cards ---------------------------------------------- */
@@ -3072,6 +3205,31 @@ img[data-fade] {
    edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
    Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
    first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
+/* Used by the rail alone. Inherited, each write would restyle every card in it. */
+@property --rail-left {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-right {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-end {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-end {
+  syntax: '*';
+  inherits: false;
+}
 .discover-rail[data-fade-start] {
   --rail-fade-start: min(48px, var(--rail-left, 48px));
   --rail-edge-start: min(6px, var(--rail-left, 6px));
@@ -5789,12 +5947,13 @@ button.tag-chip.site-chip:hover {
 }
 /* Smaller than the modal's art (55% of the box, not 70%), so more of the picture is in view, and
    faded on every side: in from the left, out before the band's right edge, out at the top and the
-   bottom, so no edge of the image shows anywhere. */
+   bottom, so no edge of the image shows anywhere. The image spans 36% to 91% of the box (55% wide
+   at 80%), so the right fade must be done by 91% or the image's own edge shows as a seam. */
 .app-main-hero .series-hero-art {
   background-size: 55%;
   background-position: 80% 22%;
   mask-image:
-    linear-gradient(to right, transparent 34%, black 52%, black 80%, transparent 96%),
+    linear-gradient(to right, transparent 34%, black 52%, black 66%, transparent 91%),
     linear-gradient(to bottom, transparent 0%, black 22%, black 70%, transparent 100%);
 }
 .app-main-hero .series-hero-scrim-y {
@@ -10072,6 +10231,22 @@ button.upscale-device:focus-visible {
   font-size: 0.875rem;
   color: var(--reader-ink-3);
 }
+.reader-end-gap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 46ch;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--reader-ink);
+}
+/* The dark theme's amber: this screen stays dark in every theme, where a light theme's --warn is too dim. */
+.reader-end-gap svg {
+  flex: none;
+  margin-top: 1px;
+  color: #d6a327;
+}
 .reader-end-complete {
   display: flex;
   flex-direction: column;
@@ -11213,11 +11388,6 @@ span.mono-value-text:focus-visible,
   display: inline-block;
   max-width: 100%;
 }
-.tip[data-mono] {
-  max-width: min(520px, calc(100vw - 16px));
-  font-family: var(--mantine-font-family-monospace);
-  overflow-wrap: anywhere;
-}
 /* The copy button shows on the row or value it belongs to, so a table of paths is not a column of
    identical icons. Touch screens have no hover, so it stays. */
 .mono-value-copy {
@@ -11279,6 +11449,41 @@ tr:hover .mono-value-copy {
   font-weight: var(--fw-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* "Vol. 1-24" beside a source that hosts whole volumes: opens the row's details, where they are listed. */
+.source-volumes-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--mantine-font-size-xs);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.source-volumes-toggle:hover {
+  color: var(--ink-hi);
+}
+.source-releases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.source-releases li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-block: 6px;
+}
+.source-releases li + li {
+  border-top: 1px solid var(--hairline);
+}
+.source-releases li:last-child {
+  padding-bottom: 12px;
+}
+.source-releases li[data-blocked] .mantine-Stack-root {
+  opacity: 0.65;
 }
 /* Manual order: a grip to drag the row, and Move up/down buttons that show on hover or focus. */
 .sources-drag-handle {
@@ -15568,10 +15773,12 @@ button.import-plan-folder-head:hover {
   .mantine-Drawer-content,
   .mantine-Popover-dropdown,
   .mantine-Menu-dropdown,
-  .mantine-Tooltip-tooltip,
-  .tip,
   .maki-toast {
     border: 1px solid CanvasText;
+  }
+  /* An outline, not a border: the bubble is sized to its content exactly, and a border would crop it. */
+  .tip {
+    outline: 1px solid CanvasText;
   }
   .pc-compare-divider:focus-visible .pc-compare-handle {
     outline: 2px solid Highlight;

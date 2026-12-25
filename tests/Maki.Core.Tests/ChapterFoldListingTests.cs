@@ -17,6 +17,16 @@ public class ChapterFoldListingTests
         PartsJson = ChapterFoldPart.Format(parts.Select(p => new ChapterFoldPart(FormattableString.Invariant($"id-{p}"), p, null, 10))),
     };
 
+    [Theory]
+    [InlineData(false, 3.1)]
+    [InlineData(true, 3.2)]
+    public void AFoldIsDatedByItsOldestPartUnlessUploadsAreReplaced(bool latestUpload, double part)
+    {
+        var result = ChapterFoldListing.Rewrite([C(3.1m), C(3.2m)], [Fold(3, 3.1m, 3.2m)], complete: true, latestUpload);
+
+        Assert.Equal(new DateTime(2026, 1, 1).AddDays(part), result.Chapters.Single().ReleaseDate);
+    }
+
     [Fact]
     public void ListedPartsBecomeTheirChapter()
     {

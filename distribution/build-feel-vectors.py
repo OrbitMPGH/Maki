@@ -363,26 +363,55 @@ def load_features(emb_path: Path, dump_path: Path, top_tags_k: int = 512, top_ge
     return ids, id_to_row, X
 
 
+def titles_maybe_released_from(dump_path: Path, ids: np.ndarray, day: datetime.date) -> set[int]:
+    """Ids that may have been released on or after `day`. A year or an estimated date counts as the last day of
+    its year, the later one decides when year and date disagree, and a title with neither counts as new."""
+    known: dict[int, list[datetime.date]] = {}
+    dump = sqlite3.connect(f"file:{dump_path}?mode=ro", uri=True)
+    for sid, year, start, estimated in dump.execute(
+        "SELECT id, year, published_start_date, published_start_date_is_estimated FROM series"
+    ):
+        days = known[sid] = [datetime.date(int(year), 12, 31)] if year else []
+        try:
+            exact = datetime.date.fromisoformat(start or "")
+            if not estimated and year == exact.year:
+                days.clear()
+            days.append(datetime.date(exact.year, 12, 31) if estimated else exact)
+        except ValueError:
+            if start and start[:4].isdigit() and int(start[:4]):
+                days.append(datetime.date(int(start[:4]), 12, 31))
+    dump.close()
+    return {int(i) for i in ids if max(known.get(int(i)) or [datetime.date.max]) >= day}
+
+
 def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg: int = 25, min_votes: int = 2):
     pairs = []
+    co_weights = []
+    rc_weights = []
     deg = Counter()
     training_fold = "no-coread"
     reserve_spec = "none"
+    coread_statuses = "none"
+    coread_sha256 = "none"
     trained_readers = 0
     if co_path.exists():
+        coread_sha256 = file_sha256_prefix(co_path)
         co = sqlite3.connect(f"file:{co_path}?mode=ro", uri=True)
         meta_rows = dict(co.execute("SELECT key, value FROM meta"))
         raw_fold = (meta_rows.get("trainingFold") or "").strip()
         training_fold = raw_fold if raw_fold else "all"
         raw_reserve = (meta_rows.get("reserveSpec") or "").strip()
         reserve_spec = raw_reserve if raw_reserve else "none"
+        raw_statuses = (meta_rows.get("statuses") or "").strip()
+        coread_statuses = raw_statuses if raw_statuses else "COMPLETED"
         trained_readers = int(meta_rows.get("userCount") or 0)
-        for a, b, _ in co.execute("SELECT a_id, b_id, strength FROM pair ORDER BY strength DESC"):
+        for a, b, st in co.execute("SELECT a_id, b_id, strength FROM pair ORDER BY strength DESC"):
             ra, rb = id_to_row.get(a), id_to_row.get(b)
             if ra is None or rb is None:
                 continue
             if deg[ra] < max_deg and deg[rb] < max_deg:
                 pairs.append((ra, rb))
+                co_weights.append(max(float(st or 0.0), 1e-6))
                 deg[ra] += 1
                 deg[rb] += 1
         co.close()
@@ -393,11 +422,33 @@ def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg:
             ra, rb = id_to_row.get(a), id_to_row.get(b)
             if ra is not None and rb is not None and (av + mv) >= min_votes:
                 pairs.append((ra, rb))
+                rc_weights.append(math.log1p(float(av + mv)))
         rc.close()
 
     arr = np.asarray(pairs, dtype=np.int32)
-    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, reserveSpec={reserve_spec}, readers={trained_readers})")
-    return arr, training_fold, reserve_spec, trained_readers
+    # Normalize each edge source to mean 1.0, clamped to [0.5, 2.0] for stability when --weight-by-support is enabled.
+    w_parts = []
+    if co_weights:
+        cw = np.sqrt(np.asarray(co_weights, dtype=np.float32))
+        cw = np.clip(cw / max(float(np.median(cw)), 1e-6), 0.5, 2.0)
+        cw = cw / max(float(cw.mean()), 1e-6)
+        w_parts.append(cw)
+    if rc_weights:
+        rw = np.asarray(rc_weights, dtype=np.float32)
+        rw = np.clip(rw / max(float(np.median(rw)), 1e-6), 0.5, 2.0)
+        rw = rw / max(float(rw.mean()), 1e-6)
+        w_parts.append(rw)
+    pair_weights = np.concatenate(w_parts).astype(np.float32) if w_parts else np.ones(len(arr), dtype=np.float32)
+    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, reserveSpec={reserve_spec}, coreadStatuses={coread_statuses}, readers={trained_readers})")
+    return arr, pair_weights, training_fold, reserve_spec, trained_readers, coread_statuses, coread_sha256
+
+
+def build_neighbor_sets(pairs: np.ndarray) -> dict[int, set[int]]:
+    adj: dict[int, set[int]] = {}
+    for a, b in pairs.tolist():
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    return adj
 
 
 def train(
@@ -409,6 +460,8 @@ def train(
     seed: int,
     residual_dim: int = 256,
     hidden: int | None = None,
+    pair_weights: np.ndarray | None = None,
+    mask_neighbors: bool = False,
 ) -> np.ndarray:
     if len(pairs) < bs:
         raise ValueError(f"Not enough training pairs ({len(pairs)}) for batch size {bs}")
@@ -417,6 +470,8 @@ def train(
     model = FeelEncoder(X.shape[1], 256, residual_dim=residual_dim, hidden=hidden)
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
     X_t = torch.from_numpy(X)
+    pw_t = torch.from_numpy(pair_weights) if pair_weights is not None else None
+    adj = build_neighbor_sets(pairs) if mask_neighbors else None
     n_pairs = len(pairs)
     t0 = time.time()
     for ep in range(1, epochs + 1):
@@ -427,11 +482,51 @@ def train(
             idx = perm[s:s + bs]
             if len(idx) < bs:
                 break
-            za = model(X_t[pairs[idx, 0]])
-            zb = model(X_t[pairs[idx, 1]])
+            a_ids = pairs[idx, 0]
+            b_ids = pairs[idx, 1]
+            za = model(X_t[a_ids])
+            zb = model(X_t[b_ids])
             logits = (za @ zb.T) / temp
             labels = torch.arange(bs)
-            loss = 0.5 * (F.cross_entropy(logits, labels) + F.cross_entropy(logits.T, labels))
+            if adj is not None:
+                mask = np.zeros((bs, bs), dtype=bool)
+                a_list = a_ids.tolist()
+                b_list = b_ids.tolist()
+                b_pos: dict[int, list[int]] = {}
+                for j, bj in enumerate(b_list):
+                    b_pos.setdefault(bj, []).append(j)
+                for i, ai in enumerate(a_list):
+                    if ai in b_pos:
+                        for j in b_pos[ai]:
+                            if j != i:
+                                mask[i, j] = True
+                    nb = adj.get(ai)
+                    if nb is not None:
+                        if len(nb) <= len(b_pos):
+                            for n_id in nb:
+                                if n_id in b_pos:
+                                    for j in b_pos[n_id]:
+                                        if j != i:
+                                            mask[i, j] = True
+                        else:
+                            for bj, js in b_pos.items():
+                                if bj in nb:
+                                    for j in js:
+                                        if j != i:
+                                            mask[i, j] = True
+                m_t = torch.from_numpy(mask)
+                logits_ab = logits.masked_fill(m_t, -1e4)
+                logits_ba = logits.T.masked_fill(m_t.T, -1e4)
+            else:
+                logits_ab = logits
+                logits_ba = logits.T
+            if pw_t is not None:
+                w = pw_t[idx]
+                l_ab = F.cross_entropy(logits_ab, labels, reduction="none")
+                l_ba = F.cross_entropy(logits_ba, labels, reduction="none")
+                loss = (0.5 * (l_ab + l_ba) * w).mean()
+            else:
+                loss = 0.5 * (F.cross_entropy(logits_ab, labels) + F.cross_entropy(logits_ba, labels))
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -567,6 +662,12 @@ def main():
     p.add_argument("--seed", type=int, default=20261129)
     p.add_argument("--exclude-reserve", default=None,
                    help="require --coread meta.reserveSpec to match this outer reserve spec ('default' -> maki-reserve-v2:1500)")
+    p.add_argument("--mask-inbatch-neighbors", action="store_true",
+                   help="mask true positive neighbors out of in-batch InfoNCE negatives (Feel v11 arm)")
+    p.add_argument("--weight-by-support", action="store_true",
+                   help="weight per-pair InfoNCE loss by normalized edge strength/votes (Feel v11 arm)")
+    p.add_argument("--pairs-released-before", type=datetime.date.fromisoformat, default=None, metavar="YYYY-MM-DD",
+                   help="Evaluation only: train on no pair with a title that may be released on or after this day, unknown dates included")
     p.add_argument("--bundle-version", default=None,
                    help="optional release bundle identifier recorded in meta.bundleVersion")
 
@@ -663,7 +764,15 @@ def main():
             )
 
     ids, id_to_row, X_arctic, F_extra = load_base_features(emb_path, dump_path, top_pubs_k=a.publishers)
-    pairs, training_fold, reserve_spec, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
+    left_out: set[int] = set()
+    if a.pairs_released_before:
+        left_out = titles_maybe_released_from(dump_path, ids, a.pairs_released_before)
+        id_to_row = {i: r for i, r in id_to_row.items() if i not in left_out}
+        log(f"Pairs of {len(left_out):,} titles that may be released on or after {a.pairs_released_before} are left out")
+    pairs, pair_weights, training_fold, reserve_spec, trained_readers, coread_statuses, coread_sha256 = load_pairs(
+        co_path, rc_path, id_to_row, max_deg=a.max_deg
+    )
+    active_weights = pair_weights if a.weight_by_support else None
     if a.exclude_reserve is not None:
         from user_partition import normalize_reserve_spec
         expected_reserve = normalize_reserve_spec(a.exclude_reserve)
@@ -673,11 +782,19 @@ def main():
                 f"but {co_path} reports '{reserve_spec}'"
             )
 
+    dated_meta = {
+        "pairsReleasedBefore": a.pairs_released_before.isoformat(),
+        "titlesWithoutPairs": str(len(left_out)),
+    } if a.pairs_released_before else {}
+
     if not is_multimodal:
         X = np.hstack([X_arctic, F_extra]).astype(np.float32)
         del X_arctic, F_extra
         gc.collect()
-        E_dist = train(X, pairs, epochs=a.epochs, bs=a.batch_size, temp=a.temp, seed=a.seed, hidden=512)
+        E_dist = train(
+            X, pairs, epochs=a.epochs, bs=a.batch_size, temp=a.temp, seed=a.seed, hidden=512,
+            pair_weights=active_weights, mask_neighbors=a.mask_inbatch_neighbors,
+        )
         del X
         gc.collect()
         E = pack_vectors(E_dist, None, content_weight=0.0, cone_shift=cone_shift) if cone_shift > 0.0 else E_dist
@@ -689,6 +806,8 @@ def main():
             "dimensions": "256",
             "trainingFold": training_fold,
             "reserveSpec": reserve_spec,
+            "coreadStatuses": coread_statuses,
+            "coreadSha256": coread_sha256,
             "trainedReaders": str(trained_readers),
             "epochs": str(a.epochs),
             "temp": str(a.temp),
@@ -696,6 +815,9 @@ def main():
             "publishers": str(a.publishers),
             "seed": str(a.seed),
             "pairs": str(len(pairs)),
+            "maskInbatchNeighbors": "true" if a.mask_inbatch_neighbors else "false",
+            "weightBySupport": "true" if a.weight_by_support else "false",
+            **dated_meta,
         }
         if a.bundle_version:
             meta["bundleVersion"] = a.bundle_version
@@ -773,6 +895,8 @@ def main():
             temp=a.temp,
             seed=a.seed,
             residual_dim=residual_dim,
+            pair_weights=active_weights,
+            mask_neighbors=a.mask_inbatch_neighbors,
         )
         del X_mm
         gc.collect()
@@ -792,6 +916,8 @@ def main():
         "dimensions": "256",
         "trainingFold": training_fold,
         "reserveSpec": reserve_spec,
+        "coreadStatuses": coread_statuses,
+        "coreadSha256": coread_sha256,
         "trainedReaders": str(trained_readers),
         "modalities": ",".join(modality_names),
         "inputs": ",".join(input_digests),
@@ -808,6 +934,9 @@ def main():
             "publishers": str(a.publishers),
             "seed": str(a.seed),
             "pairs": str(len(pairs)),
+            "maskInbatchNeighbors": "true" if a.mask_inbatch_neighbors else "false",
+            "weightBySupport": "true" if a.weight_by_support else "false",
+            **dated_meta,
         })
     else:
         meta["mode"] = "content-only"

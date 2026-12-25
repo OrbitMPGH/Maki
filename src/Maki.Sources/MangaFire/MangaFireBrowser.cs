@@ -191,9 +191,7 @@ public sealed partial class MangaFireBrowser(
                         lastPage = lp.GetInt32();
                     }
 
-                    listLanguage = meta.TryGetProperty("language", out var ml) && ml.ValueKind == JsonValueKind.String
-                        ? ml.GetString()
-                        : null;
+                    listLanguage = meta.StringOrNull("language");
                 }
             }
 

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { ActionIcon, CloseButton, Popover, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, CloseButton, Popover, Text, UnstyledButton } from '@mantine/core'
 import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
 import { fadeInImage } from '../lib/useImageReveal'
+import { Tooltip } from './ui/Tooltip'
 
 export interface LuckyCandidate {
   key: string

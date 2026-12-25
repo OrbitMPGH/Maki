@@ -1,6 +1,7 @@
-import { Tooltip } from '@mantine/core'
+
 import { IconLock } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * Marks a value somebody set by hand, which metadata refreshes leave alone. `label` spells it out
@@ -18,7 +19,7 @@ export function MetadataLock({ size, label = false }: { size?: number; label?: b
   }
   const tip = t`Set by hand. Metadata refreshes leave it alone.`
   return (
-    <Tooltip label={tip} withArrow events={{ hover: true, focus: true, touch: true }}>
+    <Tooltip label={tip} events={{ hover: true, focus: true, touch: true }}>
       <span
         role="img"
         aria-label={tip}

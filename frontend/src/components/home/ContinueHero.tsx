@@ -17,6 +17,7 @@ import { NextUpList, NextUpListSkeleton } from './NextUpList'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
 import { serverChapterLabel } from '../../format'
+import { IconBrandMark } from '../IconBrandMark'
 import { HomeHeroPills, HomeHeroStage, useHomeHeroViews } from './ContinueHeroViews'
 
 /** Where the rest of the section goes: a tray of posters under the hero, or a list in a card beside it. */
@@ -79,6 +80,48 @@ export const ContinueHero = memo(function ContinueHero({
     </div>
   )
 })
+
+/**
+ * Continue reading with nothing to continue: the same card, with an empty cover slot where the poster
+ * goes, so the glance keeps its place in the hero instead of standing alone above a loose line of text.
+ */
+export function ContinueHeroEmpty({ tracking, glance }: { tracking: boolean; glance?: ReactNode }) {
+  return (
+    <div className="continue-section">
+      <div className="continue-lead">
+        <div className="continue-hero" data-empty data-glance={glance ? '' : undefined}>
+          <div className="continue-hero-body">
+            <div className="continue-hero-poster" aria-hidden>
+              <IconBrandMark mood="asleep" size={72} />
+            </div>
+            <div className="continue-hero-copy">
+              <h2 className="continue-hero-title">
+                <Trans>Nothing to pick up right now</Trans>
+              </h2>
+              <p className="continue-hero-note">
+                {tracking ? (
+                  <Trans>The next chapter of a series you've started shows up here.</Trans>
+                ) : (
+                  <Trans>
+                    Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking
+                    where you are.
+                  </Trans>
+                )}
+              </p>
+              <div className="continue-hero-actions">
+                <Button component={Link} to="/library">
+                  <Trans>Browse library</Trans>
+                </Button>
+              </div>
+            </div>
+            {glance}
+          </div>
+        </div>
+      </div>
+      {glance && <div className="continue-glance-below">{glance}</div>}
+    </div>
+  )
+}
 
 /**
  * Continue reading's shape while it loads, built from the same classes so the page holds still

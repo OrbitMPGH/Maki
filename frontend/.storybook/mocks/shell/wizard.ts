@@ -85,7 +85,9 @@ const emptyConnection = (name: ConnectionName): Record<string, string | null> =>
       ? { backend: 'prowlarr', url: null, apiKey: null }
       : name === 'kavita'
         ? { url: null, apiKey: null, pathMapFrom: null, pathMapTo: null }
-        : { url: null }
+        : name === 'madokami'
+          ? { username: null, password: null }
+          : { url: null }
 
 export interface WizardOptions {
   /** Defaults to false, which is what makes the wizard open. */
@@ -136,6 +138,7 @@ export function wizardHandlers(options: WizardOptions = {}): HttpHandler[] {
     indexer: { ...emptyConnection('indexer'), ...options.connections?.indexer },
     downloadclient: { ...emptyConnection('downloadclient'), ...options.connections?.downloadclient },
     kavita: { ...emptyConnection('kavita'), ...options.connections?.kavita },
+    madokami: { ...emptyConnection('madokami'), ...options.connections?.madokami },
   }
   const ui = { ...uiSettings, language: options.language ?? '' }
 

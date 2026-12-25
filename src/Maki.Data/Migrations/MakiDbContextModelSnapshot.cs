@@ -1507,6 +1507,52 @@ namespace Maki.Data.Migrations
                     b.ToTable("KoreaderDocuments");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.MangaListSignal", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ChaptersRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("LastReadOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("MangaBakaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RemoteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TotalChapters")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Service", "RemoteId")
+                        .IsUnique();
+
+                    b.ToTable("MangaListSignals");
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -2417,6 +2463,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("KavitaSeriesId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("Pushed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Service")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2846,6 +2895,9 @@ namespace Maki.Data.Migrations
                     b.Property<string>("Error")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Pushed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("RemoteId")
                         .HasColumnType("TEXT");
 
@@ -2982,6 +3034,9 @@ namespace Maki.Data.Migrations
                     b.Property<DateTime?>("ChapterSnapshotAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("DiscoveredAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
 
@@ -2992,6 +3047,9 @@ namespace Maki.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastRefresh")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ListingRetryAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Origin")
@@ -3024,6 +3082,34 @@ namespace Maki.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SourceMappings");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceMappingRejection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceSeriesId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeriesId", "SourceName", "SourceSeriesId")
+                        .IsUnique();
+
+                    b.ToTable("SourceMappingRejections");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SourceNearMiss", b =>
@@ -3127,6 +3213,93 @@ namespace Maki.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("SourceQualitySamples");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceRelease", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Contents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ContentsFailures")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ContentsReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ContentsRetryAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MarkersJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SourceMappingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UploadedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VolumeEnd")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VolumeStart")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Contents", "VolumeStart");
+
+                    b.HasIndex("SourceMappingId", "Path")
+                        .IsUnique();
+
+                    b.ToTable("SourceReleases");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceSearchState", b =>
+                {
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FailureStreak")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LastOutcome")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("NextSearchAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NoMatchStreak")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SeriesId", "SourceName");
+
+                    b.HasIndex("SourceName", "NextSearchAt");
+
+                    b.ToTable("SourceSearchStates");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.StatsEvent", b =>
@@ -3282,6 +3455,37 @@ namespace Maki.Data.Migrations
                     b.HasIndex("SeriesId", "Status");
 
                     b.ToTable("TorrentProposals");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.TrackerPush", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Before")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Chapter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RemoteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Service", "RemoteId")
+                        .IsUnique();
+
+                    b.ToTable("TrackerPushes");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.UpgradeAttempt", b =>
@@ -4401,6 +4605,15 @@ namespace Maki.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.MangaListSignal", b =>
+                {
+                    b.HasOne("Maki.Data.Identity.MakiUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.NotificationTag", b =>
                 {
                     b.HasOne("Maki.Core.Entities.Notification", null)
@@ -4750,6 +4963,15 @@ namespace Maki.Data.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.SourceMappingRejection", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.SourceNearMiss", b =>
                 {
                     b.HasOne("Maki.Core.Entities.Series", null)
@@ -4768,6 +4990,26 @@ namespace Maki.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("SourceMapping");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceRelease", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.SourceMapping", "SourceMapping")
+                        .WithMany()
+                        .HasForeignKey("SourceMappingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceMapping");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SourceSearchState", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.StatsEvent", b =>
@@ -4790,6 +5032,15 @@ namespace Maki.Data.Migrations
                     b.HasOne("Maki.Core.Entities.Series", null)
                         .WithMany()
                         .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.TrackerPush", b =>
+                {
+                    b.HasOne("Maki.Data.Identity.MakiUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

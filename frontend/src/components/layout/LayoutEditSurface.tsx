@@ -15,7 +15,7 @@ import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Drawer, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { LazyOverlay } from '../LazyOverlay'
 import { useKeptValue } from '../../lib/useKeptValue'
@@ -52,6 +52,7 @@ import { ModalHeading } from '../ui/ModalShell'
 import { sectionVisible, type SectionRegistry } from './pageLayout'
 import { SectionSettings } from './SectionSettings'
 import type { LayoutDraft } from './useLayoutDraft'
+import { Tooltip } from '../ui/Tooltip'
 
 const RAIL_ICONS = {
   library: IconLibrary,
@@ -1588,7 +1589,7 @@ function LayoutFrame({
           <span className="layout-frame-end">
             {!visible && <Covers urls={covers} />}
             {visible ? (
-              <Tooltip label={t`Hide`} withArrow>
+              <Tooltip label={t`Hide`}>
                 <ActionIcon
                   variant="subtle"
                   color="var(--ink-2)"
@@ -1611,7 +1612,7 @@ function LayoutFrame({
                 <Trans>Show</Trans>
               </Button>
             )}
-            <Tooltip label={t`Settings`} withArrow>
+            <Tooltip label={t`Settings`}>
               <ActionIcon
                 ref={settingsRef}
                 variant="default"

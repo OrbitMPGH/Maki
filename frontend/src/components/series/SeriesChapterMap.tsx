@@ -230,6 +230,14 @@ export function SeriesChapterMap({
   // render, read before this one's layout replaces it.
   const box = useRef<HTMLDivElement | null>(null)
   const natural = useRef(0)
+  // Stable: a new function each render would detach and attach the box, and render the map again.
+  const setBox = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el
+      boxRef(el)
+    },
+    [boxRef],
+  )
   const clampHeight = (h: number) => (scrolls ? Math.min(h, 352) : h)
   useLayoutEffect(() => {
     const el = box.current
@@ -403,10 +411,7 @@ export function SeriesChapterMap({
       </div>
       {rangeControl}
       <div
-        ref={(el) => {
-          box.current = el
-          boxRef(el)
-        }}
+        ref={setBox}
         className="cmap-box"
         data-scroll={scrolls || undefined}
       >

@@ -14,6 +14,9 @@ public static class NewChapterBatch
 
     public readonly record struct Chapter(int Id, decimal? Number, int? Volume);
 
+    /// <summary>Whether a file belongs to the batch of the series' next newer file.</summary>
+    public static bool SameBatch(DateTime newer, DateTime older) => newer - older <= BatchGap;
+
     /// <summary>The ids of one series' latest batch, newest first. Empty for no files.</summary>
     public static List<int> Latest(IEnumerable<File> files)
     {
@@ -22,7 +25,7 @@ public static class NewChapterBatch
         [
             .. ordered.Take(1)
                 .Concat(ordered.Zip(ordered.Skip(1))
-                    .TakeWhile(p => p.First.DateAdded - p.Second.DateAdded <= BatchGap)
+                    .TakeWhile(p => SameBatch(p.First.DateAdded, p.Second.DateAdded))
                     .Select(p => p.Second))
                 .Select(f => f.Id),
         ];

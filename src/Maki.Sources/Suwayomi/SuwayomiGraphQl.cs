@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Maki.Core.Http;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Suwayomi;
 
@@ -194,8 +195,7 @@ internal static class SuwayomiGraphQl
     private static List<string> ErrorMessages(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("errors", out var errors) ||
-            errors.ValueKind != JsonValueKind.Array)
+            !root.TryGetArray("errors", out var errors))
         {
             return [];
         }
@@ -231,8 +231,5 @@ internal static class SuwayomiGraphQl
         long.TryParse(LongString(parent, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
 
     public static int Int(JsonElement parent, string name) =>
-        parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
-
-    public static string? String(JsonElement parent, string name) =>
-        parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        parent.Int32OrNull(name) ?? 0;
 }

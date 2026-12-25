@@ -228,7 +228,9 @@ public class SemanticSearcher(
         Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
             IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles)>? lexicalTask =
             indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
-                ? GetLexicalRanksAsync(parsed.FreeText, filters, null, ct)
+                // On its own thread: SQLite answers synchronously, so calling it here would finish the
+                // title lookup before the query model starts.
+                ? Task.Run(() => GetLexicalRanksAsync(parsed.FreeText, filters, null, ct), ct)
                 : null;
 
         var index = await indexTask;
@@ -304,7 +306,7 @@ public class SemanticSearcher(
         var pool = Math.Clamp(limit * tuning.PoolMultiplier, tuning.PoolMin, tuning.PoolMax);
 
         var started = DateTime.UtcNow;
-        lexicalTask ??= GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct);
+        lexicalTask ??= Task.Run(() => GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct), ct);
         var queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
         var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, ct);
         var (lexical, corrected, exactTitles, nearTitles) = await lexicalTask;
@@ -858,18 +860,54 @@ public class SemanticSearcher(
     }
 
     private static double ScoreAgainstQueryTagsFast(
-        ReadOnlySpan<byte> candidateBlob,
+        TagSlice candidateTags,
         (int Id, double Wanted, double Idf)[] entries,
         double profileNorm,
         ReadOnlySpan<ulong> tagMask)
     {
-        if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0)
+        if (candidateTags.IsEmpty)
         {
             return 0;
         }
 
         var dot = 0.0;
         var hasMask = !tagMask.IsEmpty;
+        if (candidateTags.IsNarrow)
+        {
+            var narrow = candidateTags.NarrowSpan;
+            for (var i = 0; i < narrow.Length; i++)
+            {
+                var packed = narrow[i];
+                var id = packed / TagMath.ClassCount;
+                if (hasMask)
+                {
+                    var wordIdx = id >> 6;
+                    if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0)
+                    {
+                        continue;
+                    }
+                }
+
+                var cls = (byte)(packed - (id * TagMath.ClassCount));
+                for (var j = 0; j < entries.Length; j++)
+                {
+                    if (entries[j].Id == id)
+                    {
+                        dot += entries[j].Wanted * TagMath.ClassWeight(cls) * entries[j].Idf;
+                        break;
+                    }
+                }
+            }
+
+            return dot <= 0 ? 0 : dot / (profileNorm * profileNorm);
+        }
+
+        var candidateBlob = candidateTags.WideSpan;
+        if (candidateBlob.Length % TagMath.EntrySize != 0)
+        {
+            return 0;
+        }
+
         for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
         {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);

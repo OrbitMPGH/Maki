@@ -103,7 +103,7 @@ public class FileRelinkPlanner(
         public bool ListsContents { get; set; }
         /// <summary>Languages a single-chapter file may back; null for any.</summary>
         public HashSet<string>? Languages { get; set; }
-        public int Span => Parsed.IsVolume ? (Parsed.VolumeEnd ?? Parsed.Volume!.Value) - Parsed.Volume!.Value : 0;
+        public int Span => Parsed.IsVolume ? (Parsed.VolumeEnd ?? Parsed.Volume!.Value) - Parsed.Volume!.Value : Parsed.NamedChapters.Count;
     }
 
     private sealed record Built(
@@ -445,6 +445,12 @@ public class FileRelinkPlanner(
     {
         var parsed = candidate.Parsed;
         var languages = LanguagesOf(candidate, chapters, seriesLanguages);
+        if (parsed.Chapters is not null)
+        {
+            CoverRange(candidate, chapters, languages);
+            return;
+        }
+
         if (parsed.IsChapter)
         {
             candidate.Languages = languages;
@@ -488,6 +494,36 @@ public class FileRelinkPlanner(
     }
 
     /// <summary>
+    /// A name that gives a range of chapters ("c006-010 (v02)") holds those and no others. As in the linker, one
+    /// that is a volume may take them off single files, and a chapter file only gets what nothing else backs.
+    /// </summary>
+    private static void CoverRange(Candidate candidate, List<Chapter> chapters, HashSet<string>? languages)
+    {
+        var parsed = candidate.Parsed;
+        if (parsed.IsVolume)
+        {
+            languages = ChapterFileLanguage.ForVolume(languages);
+        }
+        else
+        {
+            candidate.Languages = languages;
+        }
+
+        var allowed = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
+        var markers = VolumeChapterScanner.ScanCbz(candidate.AbsolutePath).ToList();
+        var held = parsed.Contents(markers, allowed.Select(c => c.Number)).ToHashSet();
+        candidate.HasMarkers = markers.Count > 0;
+        candidate.ListsContents = parsed.IsVolume;
+        var confidence = !parsed.IsVolume ? RelinkConfidence.FileName
+            : candidate.HasMarkers ? RelinkConfidence.PageMarkers
+            : RelinkConfidence.VolumeRange;
+        foreach (var chapter in allowed.Where(c => c.Number is { } number && held.Contains(number)))
+        {
+            candidate.Covers[chapter.Id] = confidence;
+        }
+    }
+
+    /// <summary>
     /// Mirrors <c>CbzLinkService.EstimateCompletedVolumeLinksAsync</c>: when a finished series has
     /// a volume file for every volume the provider counts, each chapter is provably somewhere in
     /// them, and position in the run picks which. Null when the premise does not hold.
@@ -501,7 +537,7 @@ public class FileRelinkPlanner(
         }
 
         var covered = candidates
-            .Where(c => c.Parsed.IsVolume)
+            .Where(c => c.Parsed.IsVolume && c.Parsed.Chapters is null)
             .SelectMany(c => Enumerable.Range(c.Parsed.Volume!.Value, (c.Parsed.VolumeEnd ?? c.Parsed.Volume!.Value) - c.Parsed.Volume!.Value + 1))
             .ToHashSet();
         var totalVolumes = series.TotalVolumes.Value;
@@ -550,7 +586,7 @@ public class FileRelinkPlanner(
                 candidate.RelativePath,
                 Path.GetFileName(candidate.RelativePath),
                 candidate.Size,
-                ParsedLabel(candidate.Parsed),
+                candidate.Parsed.Label,
                 candidate.Parsed.IsVolume,
                 candidate.Parsed.IsRecognized,
                 confidence is { } c ? char.ToLowerInvariant(c.ToString()[0]) + c.ToString()[1..] : null,
@@ -588,7 +624,7 @@ public class FileRelinkPlanner(
                     state = anyFile ? "availableNotLinked" : "missing";
                 }
 
-                var toLabel = target is not null && !ReferenceEquals(target, current) ? ParsedLabel(target.Parsed) : null;
+                var toLabel = target is not null && !ReferenceEquals(target, current) ? target.Parsed.Label : null;
                 return new RelinkPlanChapter(c.Id, Label(c), c.Number, state, toLabel);
             })
             .ToList();
@@ -635,23 +671,6 @@ public class FileRelinkPlanner(
 
     private static string Label(Chapter c) =>
         c.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? c.Title ?? "?";
-
-    private static string? ParsedLabel(ParsedReleaseFile parsed)
-    {
-        if (parsed.IsChapter)
-        {
-            return $"Ch.{parsed.Number!.Value.ToString("0.###", CultureInfo.InvariantCulture)}";
-        }
-
-        if (!parsed.IsVolume)
-        {
-            return null;
-        }
-
-        return parsed.VolumeEnd is { } end && end != parsed.Volume
-            ? $"Vol.{parsed.Volume}-{end}"
-            : $"Vol.{parsed.Volume}";
-    }
 }
 
 /// <summary>Which language rows a single-chapter file may back, shared by the linker and the relink planner.</summary>

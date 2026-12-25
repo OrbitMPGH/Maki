@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData } from '@tanstack/react-query'
+import { useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 
 /** Status that changes on its own (background jobs), with no live event to refresh it. */
@@ -321,9 +322,7 @@ type HealthPoll<T> = number | false | ((data: T | undefined) => number | false)
  * `keepPrevious` keeps a filtered or paged list on screen while the next one loads.
  */
 export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> = false, keepPrevious = false) {
-  return useQuery({
-    queryKey: ['health-workspace', path],
-    queryFn: () => api<T>(`/health${path}`),
+  return useApiQuery<T>(['health-workspace', path], `/health${path}`, {
     enabled,
     placeholderData: keepPrevious ? keepPreviousData : undefined,
     staleTime: STATUS_STALE_MS,
@@ -334,14 +333,9 @@ export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> 
 
 /** Failures are shown inline by whichever page or dialog owns the mutation, so no global toast. */
 export function useHealthAction() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
+  return useApiMutation(
+    ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
-    meta: { silent: true },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['health-workspace'] })
-      void qc.invalidateQueries({ queryKey: ['health'] })
-    },
-  })
+    { meta: { silent: true }, invalidates: ['health-workspace', 'health'] },
+  )
 }

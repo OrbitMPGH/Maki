@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tansta
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError } from './client'
 import { useSaveSettingsRecord } from './settingsRecord'
 import type { ChapterFileQualityDto } from './types'
@@ -194,7 +195,7 @@ export interface UpgradeSettings {
   autoApprove: boolean
   /** Bytes on the wire; the settings page shows MB. */
   autoApproveMaxBytes: number
-  /** Search torrents for wanted chapters no source lists, whatever the upgrade switches say. */
+  /** Search releases for wanted chapters no source lists, whatever the upgrade switches say. */
   missingSearch: boolean
   /** Fewest seeders a release needs before Maki grabs or approves it on its own (1..10000). */
   torrentMinSeeders: number
@@ -431,6 +432,8 @@ export interface TorrentProposalDto {
   resolvedAtUtc: string | null
   queueItemId: number | null
   seriesCoverUrl: string | null
+  /** torrent, or direct for an archive a linked source hosts. */
+  protocol?: string
 }
 
 export type SpanVerdictName = 'ignore' | 'proposal' | 'autoGrab'
@@ -475,6 +478,7 @@ export const PROPOSAL_REASON_LABELS: Record<string, MessageDescriptor> = {
   language_unknown: msg`The title doesn't say it's Japanese, needs your call`,
   language_mixed: msg`Your files are in more than one language, needs your call`,
   trailing_number: msg`Release number may be a sequel, not a chapter`,
+  contents_ambiguous: msg`Its chapter numbers don't match this series`,
   upgrades_disabled: msg`Automatic upgrades are off, needs your call`,
   markers_off: msg`Uses volume or chapter words from a language that is off in Settings > Library > File name parsing`,
 }
@@ -683,9 +687,7 @@ export function useSeriesUpgradeScanStatus(seriesId: number, enabled = true) {
 export const sourceOrderKey = (seriesId: number) => ['source-order', seriesId]
 
 export function useSourceOrder(seriesId: number) {
-  return useQuery({
-    queryKey: sourceOrderKey(seriesId),
-    queryFn: () => api<SourceOrderDto>(`/sourcemapping/quality?seriesId=${seriesId}`),
+  return useApiQuery<SourceOrderDto>(sourceOrderKey(seriesId), `/sourcemapping/quality?seriesId=${seriesId}`, {
     refetchInterval: (query) =>
       query.state.data?.scout?.running || query.state.data?.foldCheck?.running ? 2000 : false,
   })
@@ -695,8 +697,7 @@ export function useSourceOrder(seriesId: number) {
 export function useMeasureSources(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      api<ScoutSnapshot>('/sourcemapping/scout', { method: 'POST', body: JSON.stringify({ seriesId }) }),
+    mutationFn: () => apiPost<ScoutSnapshot>('/sourcemapping/scout', { seriesId }),
     onSuccess: (scout) => {
       queryClient.setQueryData<SourceOrderDto>(['source-order', seriesId], (old) => (old ? { ...old, scout } : old))
       void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
@@ -705,22 +706,16 @@ export function useMeasureSources(seriesId: number) {
 }
 
 export function useSetSourceOrderMode(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (mode: SourceOrderMode | null) =>
-      api<void>('/sourcemapping/ordermode', { method: 'PUT', body: JSON.stringify({ seriesId, mode }) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
-    },
-  })
+  return useApiMutation(
+    (mode: SourceOrderMode | null) => apiPut<void>('/sourcemapping/ordermode', { seriesId, mode }),
+    { invalidates: [['source-order', seriesId]] },
+  )
 }
 
 export const UPGRADE_PROFILES_KEY = ['upgrade-profiles']
 
 export function useUpgradeProfiles(enabled = true) {
-  return useQuery({
-    queryKey: UPGRADE_PROFILES_KEY,
-    queryFn: () => api<UpgradeProfileDto[]>('/upgrade-profiles'),
+  return useApiQuery<UpgradeProfileDto[]>(UPGRADE_PROFILES_KEY, '/upgrade-profiles', {
     // Changes only through the profile editor, which invalidates it.
     staleTime: 5 * 60 * 1000,
     enabled,
@@ -733,71 +728,57 @@ export function useUpgradeProfiles(enabled = true) {
  * score-table change can flip its cutoffMet just as easily as a chapter row's.
  */
 function useUpgradeProfileMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-profiles'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-    },
+  return useApiMutation(fn, {
+    invalidates: ['upgrade-profiles', 'upgrades', 'series', 'chapters', 'series-files', 'source-order'],
   })
 }
 
 export function useCreateUpgradeProfile() {
   return useUpgradeProfileMutation((input: UpgradeProfileInput) =>
-    api<UpgradeProfileDto>('/upgrade-profiles', { method: 'POST', body: JSON.stringify(input) }),
+    apiPost<UpgradeProfileDto>('/upgrade-profiles', input),
   )
 }
 
 export function useUpdateUpgradeProfile() {
   return useUpgradeProfileMutation(({ id, ...input }: UpgradeProfileInput & { id: number }) =>
-    api<UpgradeProfileDto>(`/upgrade-profiles/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    apiPut<UpgradeProfileDto>(`/upgrade-profiles/${id}`, input),
   )
 }
 
 export function useDeleteUpgradeProfile() {
-  return useUpgradeProfileMutation((id: number) => api(`/upgrade-profiles/${id}`, { method: 'DELETE' }))
+  return useUpgradeProfileMutation((id: number) => apiDelete(`/upgrade-profiles/${id}`))
 }
 
 export function useQualityFormats() {
-  return useQuery({
-    queryKey: ['quality-formats'],
-    queryFn: () => api<QualityFormatDto[]>('/quality-formats'),
-  })
+  return useApiQuery<QualityFormatDto[]>(['quality-formats'], '/quality-formats')
 }
 
 function useQualityFormatMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['quality-formats'] })
+  return useApiMutation(fn, {
+    invalidates: [
+      'quality-formats',
       // Deleting a format also strips it from every profile's format scores server side.
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-profiles'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    },
+      'upgrade-profiles',
+      'upgrades',
+      'series-files',
+    ],
   })
 }
 
 export function useCreateQualityFormat() {
   return useQualityFormatMutation((input: QualityFormatInput) =>
-    api<QualityFormatDto>('/quality-formats', { method: 'POST', body: JSON.stringify(input) }),
+    apiPost<QualityFormatDto>('/quality-formats', input),
   )
 }
 
 export function useUpdateQualityFormat() {
   return useQualityFormatMutation(({ id, ...input }: QualityFormatInput & { id: number }) =>
-    api<QualityFormatDto>(`/quality-formats/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    apiPut<QualityFormatDto>(`/quality-formats/${id}`, input),
   )
 }
 
 export function useDeleteQualityFormat() {
-  return useQualityFormatMutation((id: number) => api(`/quality-formats/${id}`, { method: 'DELETE' }))
+  return useQualityFormatMutation((id: number) => apiDelete(`/quality-formats/${id}`))
 }
 
 /**
@@ -819,19 +800,11 @@ export function useCutoffUnmet(page: number, pageSize = 50, seriesId?: number, e
 }
 
 export function useUpgradesSummary(enabled = true) {
-  return useQuery({
-    queryKey: ['upgrades', 'summary'],
-    queryFn: () => api<UpgradesSummaryDto>('/upgrades/summary'),
-    enabled,
-  })
+  return useApiQuery<UpgradesSummaryDto>(['upgrades', 'summary'], '/upgrades/summary', { enabled })
 }
 
 export function useUpgradeSettings(enabled = true) {
-  return useQuery({
-    queryKey: ['settings', 'upgrades'],
-    queryFn: () => api<UpgradeSettings>('/settings/upgrades'),
-    enabled,
-  })
+  return useApiQuery<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', { enabled })
 }
 
 export function useSaveUpgradeSettings() {
@@ -839,10 +812,7 @@ export function useSaveUpgradeSettings() {
   return useSaveSettingsRecord<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', () => {
     // The default profile applies to every series that has no profile of its own, so changing it
     // can flip cutoffMet/score for most of the library, not just one series.
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-    void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    void queryClient.invalidateQueries({ queryKey: ['source-order'] })
+    invalidateKeys(queryClient, ['upgrades', 'chapters', 'series-files', 'source-order'])
   })
 }
 
@@ -869,31 +839,22 @@ export function useUpgradeHistory(page: number, pageSize = 25, seriesId?: number
  * `series-files`), and a revert also re-touches the live queue row and its history entry.
  */
 function useUpgradeMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, silent = false) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
+  return useApiMutation(fn, {
     meta: { silent },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-    },
+    invalidates: ['upgrades', 'chapters', 'series-files', 'queue', 'queue-summary', 'queue-history'],
   })
 }
 
 export function useRevertUpgrade() {
   return useUpgradeMutation((historyId: number) =>
-    api<UpgradeHistoryRowDto>(`/upgrades/history/${historyId}/revert`, { method: 'POST' }),
+    apiPost<UpgradeHistoryRowDto>(`/upgrades/history/${historyId}/revert`),
     true,
   )
 }
 
 export function useRevertUpgradeGroup() {
   return useUpgradeMutation((groupId: string) =>
-    api<unknown>(`/upgrades/history/group/${groupId}/revert`, { method: 'POST' }),
+    apiPost<unknown>(`/upgrades/history/group/${groupId}/revert`),
     true,
   )
 }
@@ -917,14 +878,11 @@ export function proposalSettledElsewhere(error: unknown): boolean {
 function useProposalMutation(action: 'grab' | 'dismiss') {
   const queryClient = useQueryClient()
   const refresh = (seriesId: number) => {
-    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-    void queryClient.invalidateQueries({ queryKey: ['queue'] })
-    void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-    void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+    invalidateKeys(queryClient, ['upgrades', 'queue', 'queue-summary', ['series', seriesId]])
   }
   return useMutation({
     mutationFn: ({ id }: { id: number; seriesId: number }) =>
-      api<{ queueItemId: number } | void>(`/upgrades/proposals/${id}/${action}`, { method: 'POST' }),
+      apiPost<{ queueItemId: number } | void>(`/upgrades/proposals/${id}/${action}`),
     onSuccess: (_result, { seriesId }) => refresh(seriesId),
     // A proposal already resolved drops out of the list on the refetch instead of offering the same error again.
     onError: (error, { seriesId }) => {
@@ -943,21 +901,13 @@ export function useDismissProposal() {
 
 /** A series search runs synchronously and returns its result; the library-wide job answers `{ started: true }`. */
 export function useVolumeSearch() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId?: number) =>
-      api<SeriesVolumeSearchResultDto | { started: true }>('/upgrades/volume-search', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId: seriesId ?? null }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    (seriesId?: number) => apiPost<SeriesVolumeSearchResultDto | { started: true }>(
+      '/upgrades/volume-search',
+      { seriesId: seriesId ?? null },
+    ),
+    { invalidates: ['upgrades', 'queue', 'queue-summary', 'series'], meta: { silent: true } },
+  )
 }
 
 export function isVolumeSearchStarted(
@@ -968,10 +918,7 @@ export function isVolumeSearchStarted(
 
 export function useSetFileTrusted() {
   return useUpgradeMutation(({ fileId, trusted }: { fileId: number; trusted: boolean }) =>
-    api<{ trusted: boolean }>(`/chapter-files/${fileId}/trusted`, {
-      method: 'POST',
-      body: JSON.stringify({ trusted }),
-    }),
+    apiPost<{ trusted: boolean }>(`/chapter-files/${fileId}/trusted`, { trusted }),
   )
 }
 
@@ -982,24 +929,21 @@ export function useSetFileTrusted() {
  * run, not just from a chapter-level upgrade.
  */
 export function useRunUpgradeScan() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId?: number) =>
-      api<{ started: true }>('/upgrades/scan', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId: seriesId ?? null }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-scan-status'] })
+  return useApiMutation(
+    (seriesId?: number) => apiPost<{ started: true }>('/upgrades/scan', { seriesId: seriesId ?? null }),
+    {
+      invalidates: [
+        'upgrades',
+        'queue',
+        'queue-summary',
+        'queue-history',
+        'series',
+        'chapters',
+        'upgrade-scan-status',
+      ],
+      meta: { silent: true },
     },
-    meta: { silent: true },
-  })
+  )
 }
 
 /**
@@ -1008,21 +952,11 @@ export function useRunUpgradeScan() {
  * scan does, but still honours trusted, cutoff-met and the memo.
  */
 export function useUpgradeChapterNow() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterId: number) =>
-      api<UpgradeScanResultDto>('/upgrades/scan', {
-        method: 'POST',
-        body: JSON.stringify({ chapterId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+  return useApiMutation(
+    (chapterId: number) => apiPost<UpgradeScanResultDto>('/upgrades/scan', { chapterId }),
+    {
+      invalidates: ['upgrades', 'queue', 'queue-summary', 'queue-history', 'chapters', 'series'],
+      meta: { silent: true },
     },
-    meta: { silent: true },
-  })
+  )
 }

@@ -13,28 +13,11 @@ export async function cacheMatch(cacheName: string, url: string): Promise<Respon
   return cache.match(url, { ignoreVary: true })
 }
 
-export async function cacheHas(cacheName: string, url: string): Promise<boolean> {
-  return (await cacheMatch(cacheName, url)) !== undefined
-}
-
 /** Throws what `put` throws, `QuotaExceededError` included, so a download can stop on it. */
 export async function cachePut(cacheName: string, url: string, response: Response): Promise<void> {
   if (!available()) return
   const cache = await caches.open(cacheName)
   await cache.put(url, response)
-}
-
-export async function cacheDelete(cacheName: string, url: string): Promise<boolean> {
-  if (!available()) return false
-  const cache = await caches.open(cacheName)
-  return cache.delete(url, { ignoreVary: true })
-}
-
-/** Every stored URL in a cache. */
-export async function cacheUrls(cacheName: string): Promise<string[]> {
-  if (!available() || !(await caches.has(cacheName))) return []
-  const cache = await caches.open(cacheName)
-  return (await cache.keys()).map((request) => request.url)
 }
 
 /** Deletes every entry whose URL passes `test`. Returns how many went. */

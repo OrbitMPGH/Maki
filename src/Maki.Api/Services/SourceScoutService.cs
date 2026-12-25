@@ -177,8 +177,10 @@ public sealed class SourceScoutService(
         var mappingIds = mappings.Select(m => m.Id).ToList();
         // A folded whole's link names only its first part, so probing it would measure part 1 as the
         // whole chapter and read the source as truncated; the upgrade scan leaves them out the same way.
+        // A volume entry is not one chapter either: volumes are judged as releases, not against chapters.
         var links = await db.ChapterSourceLinks.AsNoTracking()
-            .Where(l => mappingIds.Contains(l.SourceMappingId) && l.Parts == null)
+            .Where(l => mappingIds.Contains(l.SourceMappingId) && l.Parts == null &&
+                        !(l.Chapter!.Number == null && !l.Chapter.IsOneShot && l.Chapter.Volume != null))
             .Include(l => l.Chapter)
             .ToListAsync(ct);
 

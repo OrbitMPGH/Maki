@@ -37,6 +37,8 @@ public record RecoGraphManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -138,7 +140,8 @@ public class RecoGraphInstaller(
             return new RecoGraphResult(false, "install.recoGraph.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new RecoGraphResult(false, "install.recoGraph.manifestMalformed");
         }
@@ -171,7 +174,8 @@ public class RecoGraphInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "reco-edges.db.partial");
+        var staging = Path.Combine(options.StagingDirectory, compact is not null ? "reco-edges.mkbin.partial" : "reco-edges.db.partial");
+        var stagingDurable = Path.Combine(options.StagingDirectory, "reco-edges.mkpairs.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -180,10 +184,21 @@ public class RecoGraphInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var pairs = ValidateStaged(staging, manifest);
+            long pairs;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                pairs = CompactGraphWire.DecodeRecoToDurable(
+                    staging, stagingDurable, RecoGraphCache.SnapshotMagic, SupportedFormatVersion, MinPairs, manifest.PairCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                pairs = ValidateStaged(staging, manifest);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsCoGraphGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -201,9 +216,15 @@ public class RecoGraphInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
+
+    private static CompactArtifactManifest? SelectCompact(RecoGraphManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
 
     /// <summary>
     /// True when the published artifact is newer than the one we installed, or when there is no
@@ -211,7 +232,7 @@ public class RecoGraphInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(RecoGraphManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -229,12 +250,12 @@ public class RecoGraphInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, RecoGraphManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading the co-recommendation graph ({Size:N0} KB)…", manifest.SizeBytes / 1000);
+            "Downloading the co-recommendation graph ({Size:N0} KB)…", sizeBytes / 1000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
@@ -248,15 +269,15 @@ public class RecoGraphInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 

@@ -1,13 +1,4 @@
-import {
-  ActionIcon,
-  AppShell,
-  Box,
-  Burger,
-  Group,
-  Stack,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, AppShell, Box, Burger, Group, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import {
   IconArrowLeft,
@@ -60,6 +51,7 @@ import { pageScroller } from './lib/pageScroll'
 import { reduceMotion } from './lib/a11yPrefs'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
+import { Tooltip } from './components/ui/Tooltip'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
 // in the initial bundle. Stats in particular pulls @mantine/charts and recharts, and Settings and
@@ -101,6 +93,7 @@ const MetadataGatePage = retryableLazy(() =>
 )
 const LanguageAnnouncementModal = retryableLazy(() => import('./components/LanguageAnnouncementModal'))
 const AppearanceAnnouncementModal = retryableLazy(() => import('./components/AppearanceAnnouncementModal'))
+const SourceDiscoveryAnnouncementModal = retryableLazy(() => import('./components/SourceDiscoveryAnnouncementModal'))
 
 const SeriesDetailPage = lazyRoute(
   () =>
@@ -305,6 +298,8 @@ function App() {
       <NavHistoryProvider>
         <ScrollMemory />
         <AuthGate />
+        {/* Above the reader/shell split, so the sign-in page and the reader get the same tips. */}
+        <TipLayer />
       </NavHistoryProvider>
     </AuthProvider>
   )
@@ -548,6 +543,8 @@ function AppShellRoutes() {
   const [appearanceAnnounced, setAppearanceAnnounced] = useState(false)
   if (announcements?.language && !langAnnounced) setLangAnnounced(true)
   if (announcements?.appearance && !appearanceAnnounced) setAppearanceAnnounced(true)
+  const [discoveryAnnounced, setDiscoveryAnnounced] = useState(false)
+  if (announcements?.sourceDiscovery && !discoveryAnnounced) setDiscoveryAnnounced(true)
   const { data: metadata, isError: metadataFailed } = useMetadataSettings()
   const { data: ui } = useUiSettings()
   const { can, singleUser } = useAuth()
@@ -774,7 +771,7 @@ function AppShellRoutes() {
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
             Maki
           </Text>
-          <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`} withArrow>
+          <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}>
             <ActionIcon
               visibleFrom="sm"
               variant="subtle"
@@ -888,6 +885,7 @@ function AppShellRoutes() {
         </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
+      <div className="scroll-shield" aria-hidden />
 
       <LazyOverlay
         open={paletteOpened}
@@ -921,9 +919,13 @@ function AppShellRoutes() {
           <AppearanceAnnouncementModal />
         </Suspense>
       )}
+      {isAdmin && setup?.completed && discoveryAnnounced && (
+        <Suspense fallback={null}>
+          <SourceDiscoveryAnnouncementModal />
+        </Suspense>
+      )}
       {/* Owns a toast, not a piece of the page, so it sits outside Main and renders nothing. */}
       {isAdmin && <MetadataDumpProgress quiet={!setup?.completed} />}
-      <TipLayer />
       <CardProgressSync />
     </AppShell>
   )

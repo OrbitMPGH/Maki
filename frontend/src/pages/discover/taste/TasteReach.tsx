@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { Link } from 'react-router-dom'
-import { Button, Text, Tooltip } from '@mantine/core'
+import { Button, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type {
@@ -19,6 +19,7 @@ import { useLabel } from '../../../i18n-context'
 import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { fadeInImage } from '../../../lib/useImageReveal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 
 /**
  * A facet only counts as reached for from here. Between roughly 1 and this a facet is proportional,
@@ -74,7 +75,7 @@ function RatioBar({
   // Below 1x the facet is rarer in the reading than the baseline, which this list is not about.
   if (value === null || value < 1) return <span className="taste-reach-bar" data-kind={kind} />
   return (
-    <Tooltip label={tip} multiline w={280} withArrow>
+    <Tooltip label={tip} maw={280}>
       <span className="taste-reach-bar" data-kind={kind} data-weak={value < NOTEWORTHY || undefined} tabIndex={0}>
         <b style={{ width: `calc((100% - var(--reach-label)) * ${Math.min(1, value / scale)})` }} />
         <span className="tnum">{ratioText(value)}</span>
@@ -121,7 +122,7 @@ function ReachList({
           <Trans>Against your shelf</Trans>
         </span>
         {withCatalogue && (
-          <Tooltip label={catalogueTip} multiline w={260} withArrow>
+          <Tooltip label={catalogueTip} maw={260}>
             <span data-kind="catalogue" tabIndex={0}>
               <i aria-hidden />
               <Trans>Against the catalogue</Trans>
@@ -242,7 +243,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
           <span className="taste-deep-bar">
             {row.shares.map((share, i) =>
               share > 0 ? (
-                <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`} withArrow>
+                <Tooltip key={i} label={`${bands[i]}: ${formatPercent(share)}`}>
                   <i data-band={i} style={{ flexGrow: share }}>
                     {share >= 0.12 && <span className="tnum">{formatPercent(share)}</span>}
                   </i>

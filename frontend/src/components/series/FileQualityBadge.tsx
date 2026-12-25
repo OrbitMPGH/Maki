@@ -68,8 +68,6 @@ export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto |
 
   return (
     <HoverTooltip
-      withArrow
-      multiline
       accessibleLabel={accessibleParts.join(', ')}
       label={() => (
         <Stack gap={2}>

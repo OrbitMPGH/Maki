@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { invalidateKeys } from '../../api/apiHelpers'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -33,6 +34,7 @@ const LazyNotesDropdown = retryableLazy(() =>
 const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
 import ChapterBanner from './ChapterBanner'
 import ChapterEnd from './ChapterEnd'
+import { skippedChapters } from './endScreen'
 import NotesMargin from './NotesMargin'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
@@ -51,14 +53,14 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
+import { cropRegion, peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
 import { useReaderBack } from './useReaderBack'
-import { useReaderGround } from './useEdgeBackground'
+import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
@@ -112,6 +114,7 @@ const CHROME_HIDE_MS = 4000
 const WIDTH_SAMPLES = 3
 const NO_PAGES: ReadonlySet<number> = new Set()
 const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
+const NO_STRIP_RANGE: { pages: number[]; beyond: number } = { pages: [], beyond: 0 }
 // A page turn this soon after moving to another chapter or the end screen is the tail of a double tap,
 // a fling or a held key, and must not carry on through the next chapter boundary.
 const CHAPTER_SETTLE_MS = 800
@@ -267,6 +270,8 @@ export default function ReaderPage() {
   const [incognito, setIncognito] = useState(false)
   const [atEnd, setAtEnd] = useState(false)
   const [endChapter, setEndChapter] = useState<number | null>(null)
+  /** The end screen came up from the toolbar's next chapter button, maybe mid-chapter, so leaving it finishes nothing by itself. */
+  const [endEarly, setEndEarly] = useState(false)
   // The chapter this visit ran off the end of. Sticky, so "Stay here" and paging back cannot take
   // the completion back out of a write that has not gone out yet.
   const [finishedFor, setFinishedFor] = useState<number | null>(null)
@@ -437,7 +442,11 @@ export default function ReaderPage() {
     () => (preloadPages.length === 0 ? [] : [...spreads.slice(Math.max(0, spreadIndex - 2), spreadIndex).flat(), ...preloadPages]),
     [preloadPages, spreads, spreadIndex],
   )
-  usePreload(urls, heldPages, measure)
+  usePreload(urls, heldPages, measure, (index, image) => {
+    if (prefs.cropBorders) cropRegion(image)
+    // A page on screen reports itself: read here, the ground would not know to take its colour.
+    if (prefs.background === BACKGROUNDS.auto && (index < page || index > shownTo)) edgeOf(urls[index], image)
+  })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
   const enhance = enhanceFor(prefs, manifest?.tier)
@@ -470,11 +479,13 @@ export default function ReaderPage() {
     ? serverModelFor(enhance, enhanceMethod, current.enhanceServer, offline || manifestServedOffline(chapterId))
     : null
   // The strip sizes its own range from the pages' pixels, so the server follows it there.
-  const [stripRange, setStripRange] = useState<{ pages: number[]; beyond: number }>({ pages: [], beyond: 0 })
+  const [measuredRange, setMeasuredRange] = useState({ chapterId, ...NO_STRIP_RANGE })
   const onEnhanceRange = useCallback(
-    (_pages: number[], beyond: number, server: number[]) => setStripRange({ pages: server, beyond }),
-    [],
+    (_pages: number[], beyond: number, server: number[]) => setMeasuredRange({ chapterId, pages: server, beyond }),
+    [chapterId],
   )
+  // The last chapter's range stays until this one's strip has measured itself.
+  const stripRange = measuredRange.chapterId === chapterId ? measuredRange : NO_STRIP_RANGE
   const enhanceWindow = useMemo(() => {
     if (!serverModel) return []
     if (mode !== 'vertical') return preloadPages.length > 0 ? preloadPages : (spreads[spreadIndex] ?? [])
@@ -551,12 +562,14 @@ export default function ReaderPage() {
 
   const invalidateProgress = useCallback(
     (seriesId: number) => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
-      void queryClient.invalidateQueries({ queryKey: ['progress'] })
-      void queryClient.invalidateQueries({ queryKey: ['stats'] })
+      invalidateKeys(queryClient, [
+        ['reader-progress', seriesId],
+        ['reader-continue', seriesId],
+        'series',
+        ['home', 'reading'],
+        'progress',
+        'stats',
+      ])
       // Reading days decide what Automatic picks for the series cards. Marked stale only, so the
       // cards pick it up on the next page instead of refetching on every flush here.
       void queryClient.invalidateQueries({ queryKey: ['settings', 'ui'], refetchType: 'none' })
@@ -1003,17 +1016,50 @@ export default function ReaderPage() {
   const reachEnd = useCallback(() => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
+    setEndEarly(false)
     if (manifest) setEndChapter(manifest.chapterId)
     if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking, holdingProgress])
 
+  // Chapters missing between this one and the next on disk. Running off the last page then stops at
+  // the end screen even with auto-advance on, or the reader lands two chapters on without noticing.
+  const skipsAhead = skippedChapters(manifest?.number, manifest?.nextChapterNumber, manifest?.passedOverOnDisk) !== null
+  const advances = prefs.autoNextChapter && !skipsAhead
+
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [])
+
+  // Skipping ahead is not finishing: only leaving from the last page counts as read.
+  const leavesFinished = recordedTo >= pageCount - 1 && !holdCompletion
+
+  const openFromEnd = useCallback(
+    (target: number | null) => void goToChapter(target, !endEarly || leavesFinished),
+    [goToChapter, endEarly, leavesFinished],
+  )
+
+  /** The toolbar's next chapter button: the end screen first when it would skip chapters, from any page. */
+  const toolbarNextChapter = () => {
+    if (atEnd) {
+      if (!settling()) openFromEnd(endNextId)
+      return
+    }
+    if (!skipsAhead) {
+      void goToChapter(manifest?.nextChapterId ?? null, leavesFinished)
+      return
+    }
+    lastTransitionRef.current = Date.now()
+    // "Stay here" remounts the pages, which land on the last seek.
+    holdPlace()
+    setChrome(false)
+    setEndEarly(true)
+    setEndChapter(chapterId)
+    setAtEnd(true)
+  }
 
   const next = useCallback(() => {
     // On the end screen the forward key is the "second press" it asks for.
     if (atEnd) {
       if (settling()) return
-      if (endNextId != null) void goToChapter(endNextId, true)
+      openFromEnd(endNextId)
       return
     }
     if (splitting && half === 0 && wide[page]) {
@@ -1030,18 +1076,19 @@ export default function ReaderPage() {
       return
     }
     // Auto-advance means what it says: the page turn off the last page lands in the next chapter.
-    // With it off, an interstitial instead: the chapter ends where you asked it to, and the jump
-    // is a deliberate second press.
+    // With it off, or with chapters missing in between, an interstitial instead: the chapter ends
+    // where you asked it to, and the jump is a deliberate second press.
     if (settling()) return
-    if (prefs.autoNextChapter) void goToChapter(manifest.nextChapterId, true)
+    if (advances) void goToChapter(manifest.nextChapterId, true)
     else reachEnd()
   }, [
     atEnd,
     endNextId,
+    openFromEnd,
     spreads,
     spreadIndex,
     manifest,
-    prefs.autoNextChapter,
+    advances,
     goToChapter,
     seekToPage,
     reachEnd,
@@ -1056,13 +1103,13 @@ export default function ReaderPage() {
    *  the strip only ever has one more chapter to reach for. */
   const continuousPastEnd = useCallback(() => {
     if (settling()) return false
-    if (manifest?.nextChapterId == null || !prefs.autoNextChapter) {
+    if (manifest?.nextChapterId == null || !advances) {
       reachEnd()
       return false
     }
     void goToChapter(manifest.nextChapterId, true)
     return true
-  }, [manifest, prefs.autoNextChapter, goToChapter, reachEnd, settling])
+  }, [manifest, advances, goToChapter, reachEnd, settling])
 
   const previous = useCallback(() => {
     if (atEnd) {
@@ -1696,10 +1743,7 @@ export default function ReaderPage() {
         pageLabel={pageNumber}
         onSeek={seekToPage}
         onPrevChapter={() => void goToChapter(manifest.previousChapterId, false)}
-        // Skipping ahead is not finishing: only leaving from the last page counts as read.
-        onNextChapter={() =>
-          void goToChapter(manifest.nextChapterId, recordedTo >= manifest.pageCount - 1 && !holdCompletion)
-        }
+        onNextChapter={toolbarNextChapter}
         prefs={view}
         onPrefs={edit}
         autoLayout={autoVertical}
@@ -1838,7 +1882,7 @@ export default function ReaderPage() {
           readingCounted={readingCounted}
           rtl={prefs.direction === 'rtl'}
           leaving={!atEnd}
-          onNext={(nextId) => void goToChapter(nextId, true)}
+          onNext={openFromEnd}
           onStay={() => setAtEnd(false)}
           onOpenNotes={() => setNotesOpen(true)}
           ratingPrompt={

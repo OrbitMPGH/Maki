@@ -159,6 +159,13 @@ public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFix
     }
 
     [Fact]
+    public void An_owner_from_before_accounts_gets_the_source_discovery_notice()
+    {
+        Assert.Equal("pending", upgraded.Scalar<string>(
+            """SELECT "Value" FROM "UserSettings" WHERE "UserId" = 1 AND "Key" = 'ui.sourcediscoveryannouncement'"""));
+    }
+
+    [Fact]
     public void ReadingStateKeepsAllThreeInterlockingIndexesAfterTheUpgrade()
     {
         // The most dangerous edit in the per-user split: three indexes over overlapping columns, each

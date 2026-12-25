@@ -227,6 +227,18 @@ public class RefreshMonitoredSeriesJob(
         var chapterSync = scope.ServiceProvider.GetRequiredService<ChapterSyncService>();
 
         var newChapterIds = await chapterSync.SyncSeriesAsync(seriesId, depth, ct);
+        await QueueNewChaptersAsync(scope.ServiceProvider, db, seriesId, newChapterIds, ct);
+    }
+
+    /// <summary>
+    /// Queues the wanted ones among <paramref name="newChapterIds"/> and announces them, under the same
+    /// rules wherever they were found: Smart keeps its own pace, a burst over the bulk hold threshold
+    /// waits, and a pending volume release holds what it covers. Source discovery uses this for the
+    /// chapters a newly linked source brought.
+    /// </summary>
+    internal async Task QueueNewChaptersAsync(
+        IServiceProvider services, MakiDbContext db, int seriesId, List<int> newChapterIds, CancellationToken ct)
+    {
         var wanted = await db.Chapters
             .Where(c => newChapterIds.Contains(c.Id) && c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null)
             .Select(c => c.Id)
@@ -250,17 +262,17 @@ public class RefreshMonitoredSeriesJob(
         // A burst this size is almost never a release. It is a source renumbering or backfilling its
         // list, and queueing it downloads the whole series in one go. The chapters stay wanted, so
         // "Search missing" still gets them once someone has looked.
-        var threshold = smart ? 0 : await BulkHoldThresholdAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), ct);
+        var threshold = smart ? 0 : await BulkHoldThresholdAsync(services.GetRequiredService<IAppSettings>(), ct);
         var held = threshold > 0 && wanted.Count > threshold;
 
         // With volume first on, chapters a pending volume release covers wait for it. They stay wanted,
         // anything past the release's last volume is queued as usual, and the held ones are tried again
         // once the hold ends (ReleaseDeferredAsync).
         var volumeHold = false;
-        if (!smart && !held && await scope.ServiceProvider.GetRequiredService<IAppSettings>()
+        if (!smart && !held && await services.GetRequiredService<IAppSettings>()
                 .GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true")
         {
-            var hold = await scope.ServiceProvider.GetRequiredService<VolumeFirstGate>().CheckAsync(seriesId, ct);
+            var hold = await services.GetRequiredService<VolumeFirstGate>().CheckAsync(seriesId, ct);
             if (hold.Active)
             {
                 var chapters = await db.Chapters.AsNoTracking().Where(c => wanted.Contains(c.Id)).ToListAsync(ct);
@@ -351,6 +363,25 @@ public class RefreshMonitoredSeriesJob(
         if (enqueueError is not null)
         {
             throw new InvalidOperationException(enqueueError);
+        }
+    }
+
+    /// <summary>Queues the chapters <see cref="ChapterFoldService"/> made and found newly wanted, series by series.</summary>
+    internal static async Task QueueJoinedAsync(
+        IServiceProvider services, MakiDbContext db, IReadOnlyCollection<(int SeriesId, int ChapterId)> joined, ILogger logger,
+        CancellationToken ct)
+    {
+        foreach (var series in joined.GroupBy(j => j.SeriesId))
+        {
+            try
+            {
+                await ActivatorUtilities.CreateInstance<RefreshMonitoredSeriesJob>(services)
+                    .QueueNewChaptersAsync(services, db, series.Key, [.. series.Select(j => j.ChapterId)], ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Could not queue the joined chapters of series {SeriesId}", series.Key);
+            }
         }
     }
 

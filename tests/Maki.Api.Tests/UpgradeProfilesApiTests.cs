@@ -40,7 +40,7 @@ public sealed class UpgradeProfilesApiTests : IDisposable
         UpgradeProfileDefaults.Normalise(profile);
         var evaluator = new UpgradeEvaluator(profile, [penalty], TestQuality.Create());
 
-        var candidate = evaluator.CandidateFor("Somewhere", null, "[LowQ] Series c001.cbz", 20, 1200, "jpg", null, "en");
+        var candidate = evaluator.CandidateFor("Somewhere", null, null, "[LowQ] Series c001.cbz", 20, 1200, "jpg", null, "en");
 
         Assert.Null(candidate.ReleaseName);
         Assert.Equal(0, evaluator.Score(candidate).Score);

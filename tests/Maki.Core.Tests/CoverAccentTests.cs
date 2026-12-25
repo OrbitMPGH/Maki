@@ -50,6 +50,31 @@ public class CoverAccentTests
         Assert.True(b > r && b > g, hex);
     }
 
+    /// <summary>
+    /// Finished colours are kept on disk under <see cref="CoverAccent.Version"/>. When these values
+    /// have to change, raise the version in the same commit so saved colours are worked out again.
+    /// </summary>
+    [Fact]
+    public void The_same_picture_keeps_its_colour_within_a_version()
+    {
+        var gradient = new Raster(48, 67, bands: 3);
+        for (var y = 0; y < gradient.Height; y++)
+        for (var x = 0; x < gradient.Width; x++)
+        {
+            gradient[x, y] = new Rgba((byte)(x * 5), (byte)(y * 3), (byte)(255 - x * 4));
+        }
+
+        string?[] colours =
+        [
+            CoverAccent.FromRaster(new Raster(48, 67, new Rgba(190, 28, 46), bands: 3)),
+            CoverAccent.FromRaster(new Raster(48, 67, new Rgba(40, 200, 60), bands: 3)),
+            CoverAccent.FromRaster(gradient),
+        ];
+
+        Assert.Equal(1, CoverAccent.Version);
+        Assert.Equal("#ea3b46 #0fa228 #5d77fc", string.Join(" ", colours));
+    }
+
     [Fact]
     public void Every_accent_sits_at_one_lightness()
     {

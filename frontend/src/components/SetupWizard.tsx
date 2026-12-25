@@ -531,7 +531,8 @@ function useConnected(name: ConnectionName): boolean {
 /** Titles of the services with a saved URL, in the order the Connections step lists them. */
 function useConnectedTitles(): string[] {
   const services = useServices()
-  const connected: Record<ConnectionName, boolean> = {
+  // Only the services the Connections step lists; a source login is not one of them.
+  const connected: Partial<Record<ConnectionName, boolean>> = {
     flaresolverr: useConnected('flaresolverr'),
     indexer: useConnected('indexer'),
     downloadclient: useConnected('downloadclient'),

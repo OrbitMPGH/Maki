@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -25,6 +25,8 @@ import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 import user_partition as up
 
@@ -245,6 +247,25 @@ def completeness_bucket(ratio: float) -> str:
     return ">=80%"
 
 
+def top_share_days(
+    dates: dict[int, list[date]], min_share: float, half_life: float = 180.0, min_seeds: int = 15,
+) -> list[date]:
+    """Days after which one title holds at least `min_share` of a reader's read weight, by the app's shelf
+    rule: a title halves for every `half_life` days between its last read and the reader's newest one."""
+    events: dict[date, list[int]] = defaultdict(list)
+    for row, days in enumerate(dates.values()):
+        for d in days:
+            events[d].append(row)
+    last = np.full(len(dates), -np.inf)
+    found = []
+    for d in sorted(events):
+        last[events[d]] = d.toordinal()
+        weights = np.exp2((last - d.toordinal()) / half_life)
+        if np.isfinite(last).sum() >= min_seeds and weights.max() >= min_share * weights.sum():
+            found.append(d)
+    return found
+
+
 def split_reader_temporal(
     entries: list[dict[str, Any]],
     mode: str,
@@ -253,6 +274,11 @@ def split_reader_temporal(
     max_seeds: int = 300,
     series_info: dict[int, dict[str, Any]] | None = None,
     snapshot_date: date | None = None,
+    min_top_share: float = 0.20,
+    min_seeds: int = 15,
+    window_days: int = 365,
+    min_targets: int = 3,
+    pick: str = "",
 ) -> dict[str, Any]:
     """Partition one reader's resolved in-index entries into pre-cutoff seeds, censored excludes,
     Outcome A (all eligible dated starts), Outcome A retained (non-dropped dated starts), and
@@ -269,6 +295,10 @@ def split_reader_temporal(
         from seeds and targets before cohort qualification and IDCG scoring.
       - Titles started before T_cut and completed after T_cut stay in pre-cutoff seeds/exclude
         and are counted in known_continuations rather than scored as false discoveries.
+
+    Mode `returning` cuts on a day when one title holds at least `min_top_share` of the read weight,
+    which is mostly the first read after a long pause. Of the days with `min_targets` new starts in the
+    `window_days` after, one is drawn by `pick`, whatever those starts are.
     """
     # Deduplicate by series_id (two AniList entries mapping to one MangaBaka series),
     # preserving all reading-date evidence across aliases so an earlier DROPPED/read alias
@@ -322,6 +352,23 @@ def split_reader_temporal(
     dated_read = sum(1 for e in read_entries if e["started"] is not None or e["completed"] is not None)
     date_completeness = (dated_read / len(read_entries)) if read_entries else 0.0
 
+    no_split = {
+        "valid_split": False,
+        "list_size": len(dedup),
+        "all_listed": all_listed,
+        "date_completeness": date_completeness,
+        "pre_seed_count": 0,
+        "distinct_days": 0,
+        "single_day_share": 1.0,
+        "future_events_rejected": future_events_rejected,
+        "contradictory_pub_seeds": 0,
+        "contradictory_pub_targets": 0,
+        "pre_cutoff_other_censored": 0,
+        "outcome_a": [],
+        "outcome_a_retained": [],
+        "outcome_b": [],
+    }
+
     # Determine reader's (cutoff, end_date)
     if mode == "global":
         assert global_cutoff is not None and global_end is not None
@@ -342,22 +389,7 @@ def split_reader_temporal(
                 day_blocks[min(ds)].append(e)
         ordered_days = sorted(day_blocks.keys())
         if len(ordered_days) < 2:
-            return {
-                "valid_split": False,
-                "list_size": len(dedup),
-                "all_listed": all_listed,
-                "date_completeness": date_completeness,
-                "pre_seed_count": 0,
-                "distinct_days": 0,
-                "single_day_share": 1.0,
-                "future_events_rejected": future_events_rejected,
-                "contradictory_pub_seeds": 0,
-                "contradictory_pub_targets": 0,
-                "pre_cutoff_other_censored": 0,
-                "outcome_a": [],
-                "outcome_a_retained": [],
-                "outcome_b": [],
-            }
+            return no_split
         total_dated = sum(len(day_blocks[d]) for d in ordered_days)
         target_pre = int(round(total_dated * 0.80))
         cum = 0
@@ -372,6 +404,21 @@ def split_reader_temporal(
         # Observation end is the reader's latest valid read/start/completion event (<= snapshot_date),
         # so later DROPPED starts or completions are not truncated by positive-start day blocks.
         t_end = max(all_eligible_dates) if all_eligible_dates else ordered_days[-1]
+    elif mode == "returning":
+        starts = [
+            min(all_dates_by_sid[e["series_id"]]) for e in dedup
+            if e["status"] in START_ELIGIBLE_STATUSES and e["started"] is not None
+        ]
+        window = timedelta(days=window_days)
+        days = [
+            d for d in top_share_days(pos_dates_by_sid, min_top_share, min_seeds=min_seeds)
+            if sum(d < x <= d + window for x in starts) >= min_targets
+        ]
+        if not days:
+            return no_split
+        last_pre_day = random.Random(f"returning:{pick}").choice(days)
+        t_cut = last_pre_day + timedelta(days=1)
+        t_end = min(last_pre_day + window, max(d for ds in all_dates_by_sid.values() for d in ds))
     else:
         raise ValueError(f"unsupported temporal split mode: {mode}")
 
@@ -386,6 +433,7 @@ def split_reader_temporal(
 
     pre_seeds: list[tuple[date, int]] = []  # (event_date, series_id)
     pre_seed_ids: set[int] = set()
+    last_read: dict[int, date] = {}
     pre_seed_days: Counter[date] = Counter()
     exclude_ids: set[int] = set()
     undated_censored = 0
@@ -411,6 +459,7 @@ def split_reader_temporal(
                     ev = min(pos_pre_dates)
                     pre_seeds.append((ev, sid))
                     pre_seed_ids.add(sid)
+                    last_read[sid] = max(pos_pre_dates)
                     pre_seed_days[ev] += 1
                     if st in COMPLETION_STATUSES and ca is not None and t_cut <= ca <= t_end:
                         known_continuations += 1
@@ -493,6 +542,7 @@ def split_reader_temporal(
         "contradictory_pub_seeds": contradictory_pub_seeds,
         "contradictory_pub_targets": contradictory_pub_targets,
         "seeds": seed_ids,
+        "seed_dates": {str(sid): last_read[sid].isoformat() for sid in seed_ids},
         "all_pre_seeds": sorted(pre_seed_ids),
         "exclude": sorted(exclude_ids),
         "outcome_a": sorted(set(outcome_a)),
@@ -648,6 +698,11 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             max_seeds=args.max_seeds,
             series_info=series_info,
             snapshot_date=snap_date,
+            min_top_share=args.min_top_share,
+            min_seeds=args.min_pre_seeds,
+            window_days=args.window_days,
+            min_targets=args.min_targets,
+            pick=f"{args.draw}:{uid}",
         )
         total_future_events_rejected += split.get("future_events_rejected", 0)
         total_contradictory_seeds += split.get("contradictory_pub_seeds", 0)
@@ -710,6 +765,8 @@ def cmd_prepare(args: argparse.Namespace) -> int:
                 {
                     "user": uid,
                     "seeds": split["seeds"],
+                    "seed_dates": split["seed_dates"],
+                    "cutoff": split["t_cut"],
                     "exclude": split["exclude"],
                     "positives": pos_union,
                     "max_publish_date": max_pub,
@@ -759,6 +816,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         "evalFold": eval_fold,
         "excludedExternalReaders": excluded_overlap_count,
         "requestsJsonlSha256": requests_sha256,
+        "datedSplitSpec": up.DATED_DEV_SPEC,
         "indexCount": len(in_index),
         "indexIdDigest": index_id_digest,
         "indexMetaDigest": index_meta_digest,
@@ -778,6 +836,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             "min_distinct_days": args.min_distinct_days,
             "min_targets": args.min_targets,
             "max_seeds": args.max_seeds,
+            **({"min_top_share": args.min_top_share, "window_days": args.window_days, "draw": args.draw} if args.mode == "returning" else {}),
         },
         "attrition": {
             "overall": attrition_overall,
@@ -806,6 +865,142 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     )
     print(f"  wrote    : {requests_path}")
     print(f"  wrote    : {cohort_path}")
+    return 0
+
+
+def released_by(cutoff: date) -> date:
+    """The last release date the app could show at the cutoff. The day itself is left out, like in
+    `is_post_cutoff_release`: a title known only by its year is dated 1 January, the global cutoff."""
+    return cutoff - timedelta(days=1)
+
+
+def cmd_released(args: argparse.Namespace) -> int:
+    """A prepared cohort as the app would see it: titles released from the cutoff on are neither
+    candidates nor targets. Seeds and readers stay, except readers left with too few targets.
+
+    In the reader80 cohort a title known only by the year of a mid-year cutoff counts as released."""
+    src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
+    cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
+    requests_sha = sha256_file(src / "requests.jsonl")
+    if out_dir == src or cohort.get("releasedFrom") or requests_sha != cohort["requestsJsonlSha256"]:
+        print("error: --cohort-dir must be an unchanged `prepare` folder, other than --out-dir", file=sys.stderr)
+        return 2
+    requests = [json.loads(line) for line in (src / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    _, series_info = load_dump_crossref_and_series(Path(args.dump), set(load_index_meta(Path(args.index_meta))))
+    if compute_dump_series_digest(series_info) != cohort["dumpSeriesDigest"]:
+        print("error: --dump does not match the cohort", file=sys.stderr)
+        return 2
+
+    def released(ids: list[int], last: date) -> list[int]:
+        dates = {i: series_info.get(i) or {} for i in ids}
+        dates = {i: effective_publish_date(s.get("published_start_date"), s.get("year")) for i, s in dates.items()}
+        return [i for i in ids if dates[i] is None or dates[i] <= last]
+
+    starts = kept = 0
+    readers, lines = [], []
+    for reader, request in zip(cohort["readers"], requests, strict=True):
+        cutoff = parse_iso_date(reader["t_cut"])
+        assert cutoff is not None and request["user"] == reader["user_id"]
+        last = released_by(cutoff)
+        outcomes = {k: released(reader[k], last) for k in ("outcome_a", "outcome_a_retained", "outcome_b")}
+        if max(len(outcomes["outcome_a"]), len(outcomes["outcome_b"])) < cohort["filters"]["min_targets"]:
+            continue
+        starts += len(reader["outcome_a"])
+        kept += len(outcomes["outcome_a"])
+        readers.append(reader | outcomes | {"row_idx": len(readers), "max_publish_date": last.isoformat()})
+        lines.append(json.dumps(request | {
+            "positives": sorted({*outcomes["outcome_a"], *outcomes["outcome_b"]}),
+            "max_publish_date": last.isoformat(),
+        }, separators=(",", ":")))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "requests.jsonl").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    cohort |= {
+        "readers": readers,
+        "releasedFrom": requests_sha,
+        "requestsJsonlSha256": sha256_file(out_dir / "requests.jsonl"),
+    }
+    (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
+    print(f"released : {len(readers)} of {len(requests)} readers, {kept} of their {starts} starts, in {out_dir}")
+    return 0
+
+
+def known_states(entries: list[dict[str, Any]], cutoff: date, early_chapters: int = 5) -> dict[str, list[int]]:
+    """What a reader's list says about drops and rereads on the cutoff day.
+
+    An entry holds its latest state only, so it counts when nothing changed on it from the cutoff on. A title
+    on two entries counts by the ones known, and is no drop when another of those says it was read. Scores
+    under 10 of 100 are no score, as in the app."""
+    rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for e in entries:
+        rows[e["series_id"]].append(e)
+    midnight = datetime(cutoff.year, cutoff.month, cutoff.day, tzinfo=timezone.utc).timestamp()
+    out: dict[str, list[int]] = {"low_scored": [], "early_drops": [], "drops": [], "rereads": []}
+    scores: dict[int, int] = {}
+    for sid, all_rows in rows.items():
+        known = [e for e in all_rows if 0 < e["updated"] < midnight]
+        if any(e["repeat"] > 0 or e["status"] == "REPEATING" for e in known):
+            out["rereads"].append(sid)
+        if not known or any(e["status"] in POSITIVE_SHELF_STATUSES for e in known):
+            continue
+        dropped = [e for e in known if e["status"] == "DROPPED"]
+        if not dropped:
+            continue
+        score = max(e["score"] for e in dropped)
+        if 10 <= score <= 40:
+            out["low_scored"].append(sid)
+            scores[sid] = score
+        elif score < 10:
+            out["drops"].append(sid)
+            if max(e["progress"] for e in dropped) <= early_chapters:
+                out["early_drops"].append(sid)
+    return {k: sorted(v) for k, v in out.items()} | {"low_scores": {str(k): scores[k] for k in sorted(scores)}}
+
+
+def cmd_states(args: argparse.Namespace) -> int:
+    """A prepared cohort whose requests also say which titles were dropped or reread before the cutoff."""
+    src, out_dir = Path(args.cohort_dir).resolve(), Path(args.out_dir).resolve()
+    cohort = json.loads((src / "cohort.json").read_text(encoding="utf-8"))
+    if out_dir == src or cohort.get("statesFrom") or sha256_file(src / "requests.jsonl") != cohort["requestsJsonlSha256"]:
+        print("error: --cohort-dir must be an unchanged cohort folder without states, other than --out-dir", file=sys.stderr)
+        return 2
+    in_index = set(load_index_meta(Path(args.index_meta)))
+    crossref, series_info = load_dump_crossref_and_series(Path(args.dump), in_index)
+    if compute_dump_series_digest(series_info) != cohort["dumpSeriesDigest"]:
+        print("error: --dump does not match the cohort", file=sys.stderr)
+        return 2
+    con = sqlite3.connect(f"file:{Path(args.temporal_db).resolve().as_posix()}?mode=ro", uri=True)
+    lines, totals = [], Counter()
+    try:
+        for line in (src / "requests.jsonl").read_text(encoding="utf-8").splitlines():
+            request = json.loads(line)
+            entries = [
+                {"series_id": crossref[int(m)], "status": st, "score": int(sc or 0), "progress": int(p or 0),
+                 "repeat": int(rp or 0), "updated": int(up_at or 0)}
+                for m, st, sc, p, rp, up_at in con.execute(
+                    "SELECT media_id, status, score, progress, repeat, updated_at FROM user_entry WHERE user_id = ?",
+                    (request["user"],))
+                if crossref.get(int(m)) in in_index
+            ]
+            if not entries:
+                print("error: --temporal-db has no list for a reader of this cohort", file=sys.stderr)
+                return 2
+            states = known_states(entries, date.fromisoformat(request["cutoff"]))
+            seeds = set(request["seeds"])
+            states["rereads"] = [i for i in states["rereads"] if i in seeds]
+            for k in ("low_scored", "early_drops", "drops"):
+                states[k] = [i for i in states[k] if i not in seeds]
+            states["low_scores"] = {k: v for k, v in states["low_scores"].items() if int(k) not in seeds}
+            for k, v in states.items():
+                totals[k] += len(v) > 0
+            lines.append(json.dumps(request | states, separators=(",", ":")))
+    finally:
+        con.close()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "requests.jsonl").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    cohort |= {"statesFrom": cohort["requestsJsonlSha256"], "requestsJsonlSha256": sha256_file(out_dir / "requests.jsonl")}
+    (out_dir / "cohort.json").write_text(json.dumps(cohort, separators=(",", ":")), encoding="utf-8")
+    print(f"states   : {len(lines)} readers, with at least one: {dict(totals)}, in {out_dir}")
     return 0
 
 
@@ -944,6 +1139,8 @@ def evaluate_variant_on_subset(
         "startn40": [],
         "startn_ret40": [],
         "startn20": [],
+        "startn10": [],
+        "start_hit10": [],
         "startn_new40": [],
         "startn40_pre": [],
         "startn40_post": [],
@@ -970,6 +1167,7 @@ def evaluate_variant_on_subset(
         t_cut = parse_iso_date(r["t_cut"])
         t_end = parse_iso_date(r["t_end"])
         assert t_cut is not None and t_end is not None
+        published_by = parse_iso_date(r.get("max_publish_date")) or t_end
         seeds = r["seeds"]
         affinity_seeds = r.get("all_pre_seeds") or seeds
         exclude_set = set(r.get("exclude") or seeds)
@@ -984,7 +1182,7 @@ def evaluate_variant_on_subset(
                 eff = effective_publish_date(si.get("published_start_date"), si.get("year"))
                 if eff is None:
                     undated_catalog_picks += 1
-                elif eff > t_end:
+                elif eff > published_by:
                     future_leaks += 1
 
         seed_franchises: set[int] = set()
@@ -1012,12 +1210,12 @@ def evaluate_variant_on_subset(
                 return True
             return False
 
-        # Verify no impossible post-t_end target slipped into the IDCG denominator
+        # Verify no target the page could not hold slipped into the IDCG denominator
         for t_sid in set(r["outcome_a"]) | set(r.get("outcome_a_retained") or []) | set(r["outcome_b"]):
             si = series_info.get(t_sid)
             if si is not None:
                 eff = effective_publish_date(si.get("published_start_date"), si.get("year"))
-                if eff is not None and eff > t_end:
+                if eff is not None and eff > published_by:
                     impossible_targets += 1
 
         # Outcome A (all eligible dated starts, primary discovery signal)
@@ -1026,6 +1224,8 @@ def evaluate_variant_on_subset(
             gains_a = {sid: novelty_gain(sid, awareness, ref_readers) for sid in out_a}
             cols["startn40"].append(ndcg_at_k(picks, gains_a, limit))
             cols["startn20"].append(ndcg_at_k(picks, gains_a, min(20, limit)))
+            cols["startn10"].append(ndcg_at_k(picks, gains_a, min(10, limit)))
+            cols["start_hit10"].append(1.0 if any(sid in gains_a for sid in picks[:10]) else 0.0)
             new_a = {sid: g for sid, g in gains_a.items() if not is_affinity(sid)}
             cols["startn_new40"].append(ndcg_at_k(picks, new_a, limit) if new_a else math.nan)
 
@@ -1046,7 +1246,7 @@ def evaluate_variant_on_subset(
                 (sum(1 for sid in hits_a if is_affinity(sid)) / len(hits_a)) if hits_a else math.nan
             )
         else:
-            for k in ("startn40", "startn20", "startn_new40", "startn40_pre", "startn40_post", "aff_hit_a"):
+            for k in ("startn40", "startn20", "startn10", "start_hit10", "startn_new40", "startn40_pre", "startn40_post", "aff_hit_a"):
                 cols[k].append(math.nan)
 
         # Outcome A retained (non-dropped dated starts, secondary survivorship-conditioned view)
@@ -1147,6 +1347,8 @@ def evaluate_variant_on_subset(
             "startN@40": mean_finite(cols["startn40"]),
             "startN_ret@40": mean_finite(cols["startn_ret40"]),
             "startN@20": mean_finite(cols["startn20"]),
+            "startN@10": mean_finite(cols["startn10"]),
+            "start_hit@10": mean_finite(cols["start_hit10"]),
             "startN_new@40": mean_finite(cols["startn_new40"]),
             "startN@40_pre": mean_finite(cols["startn40_pre"]),
             "startN@40_post": mean_finite(cols["startn40_post"]),
@@ -1166,26 +1368,46 @@ def evaluate_variant_on_subset(
     }
 
 
-def cmd_grade(args: argparse.Namespace) -> int:
-    cohort_path = Path(args.cohort).resolve()
+class GradeError(Exception):
+    """Inputs that cannot be graded together. The message says which check failed."""
+
+
+def append_look(path: Path, row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Log one look at the dated confirm readers and return the rows that were there before it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **row}) + "\n")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+class Catalogue:
+    """The index, dump and awareness list a grade reads, with their digests."""
+
+    def __init__(self, index_meta: str | Path, dump: str | Path, listed: str | Path) -> None:
+        self.listed_path = Path(listed).resolve()
+        self.index_meta = load_index_meta(Path(index_meta).resolve())
+        in_index = set(self.index_meta.keys())
+        _, self.series_info = load_dump_crossref_and_series(Path(dump).resolve(), in_index)
+        self.awareness, self.ref_readers = load_awareness(self.listed_path)
+        self.index_digest = compute_index_id_digest(in_index)
+        self.index_meta_digest = compute_index_meta_digest(self.index_meta)
+        self.dump_digest = compute_dump_series_digest(self.series_info)
+        self.listed_sha256 = sha256_file(self.listed_path)
+
+
+def load_graded_pages(
+    cohort_path: str | Path,
+    picks_dir: str | Path,
+    variant_names: list[str],
+    cat: Catalogue,
+    limit: int = 40,
+    page_size: int = 20,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, tuple[list[list[int]], dict[str, Any]]]]:
+    """The cohort, the awareness sidecar and each variant's pages, once every provenance check passed."""
+    cohort_path = Path(cohort_path).resolve()
     cohort = json.loads(cohort_path.read_text(encoding="utf-8"))
     readers = cohort["readers"]
-    min_targets = int(cohort["filters"]["min_targets"])
-
-    index_meta_path = Path(args.index_meta).resolve()
-    dump_path = Path(args.dump).resolve()
-    listed_path = Path(args.listed).resolve()
-
-    index_meta = load_index_meta(index_meta_path)
-    in_index = set(index_meta.keys())
-    _, series_info = load_dump_crossref_and_series(dump_path, in_index)
-    awareness, ref_readers = load_awareness(listed_path)
-
-    grade_index_digest = compute_index_id_digest(in_index)
-    grade_index_meta_digest = compute_index_meta_digest(index_meta)
-    grade_dump_digest = compute_dump_series_digest(series_info)
-    listed_sha256 = sha256_file(listed_path)
-
     cohort_index_digest = cohort.get("indexIdDigest")
     cohort_index_meta_digest = cohort.get("indexMetaDigest")
     cohort_dump_digest = cohort.get("dumpSeriesDigest")
@@ -1198,69 +1420,50 @@ def cmd_grade(args: argparse.Namespace) -> int:
         or not cohort_req_sha
         or not cohort_eval_fold
     ):
-        print(
-            "error: cohort.json is missing required catalogue/fold/request provenance digests (regenerate via prepare)",
-            file=sys.stderr,
+        raise GradeError(
+            "cohort.json is missing required catalogue/fold/request provenance digests (regenerate via prepare)",
         )
-        return 2
-    if grade_index_digest != cohort_index_digest:
-        print(
-            f"error: --index-meta ID digest {grade_index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
-            file=sys.stderr,
+    if cat.index_digest != cohort_index_digest:
+        raise GradeError(
+            f"--index-meta ID digest {cat.index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
         )
-        return 2
-    if grade_index_meta_digest != cohort_index_meta_digest:
-        print(
-            f"error: --index-meta content digest {grade_index_meta_digest[:12]} does not match cohort {cohort_index_meta_digest[:12]}",
-            file=sys.stderr,
+    if cat.index_meta_digest != cohort_index_meta_digest:
+        raise GradeError(
+            f"--index-meta content digest {cat.index_meta_digest[:12]} does not match cohort {cohort_index_meta_digest[:12]}",
         )
-        return 2
-    if grade_dump_digest != cohort_dump_digest:
-        print(
-            f"error: --dump series digest {grade_dump_digest[:12]} does not match cohort {cohort_dump_digest[:12]}",
-            file=sys.stderr,
+    if cat.dump_digest != cohort_dump_digest:
+        raise GradeError(
+            f"--dump series digest {cat.dump_digest[:12]} does not match cohort {cohort_dump_digest[:12]}",
         )
-        return 2
 
-    listed_sidecar_path = Path(str(listed_path) + ".json")
+    listed_sidecar_path = Path(str(cat.listed_path) + ".json")
     if not listed_sidecar_path.exists():
-        print(
-            f"error: missing awareness provenance sidecar {listed_sidecar_path} (regenerate next-listed.tsv)",
-            file=sys.stderr,
+        raise GradeError(
+            f"missing awareness provenance sidecar {listed_sidecar_path} (regenerate next-listed.tsv)",
         )
-        return 2
     listed_sidecar = json.loads(listed_sidecar_path.read_text(encoding="utf-8"))
-    if listed_sidecar.get("listedSha256") != listed_sha256:
-        print("error: next-listed.tsv SHA-256 does not match its provenance sidecar", file=sys.stderr)
-        return 2
+    if listed_sidecar.get("listedSha256") != cat.listed_sha256:
+        raise GradeError("next-listed.tsv SHA-256 does not match its provenance sidecar")
     if listed_sidecar.get("reserveSpec") != cohort.get("reserveSpec"):
-        print(
-            f"error: next-listed.tsv reserveSpec '{listed_sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
-            file=sys.stderr,
+        raise GradeError(
+            f"next-listed.tsv reserveSpec '{listed_sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
         )
-        return 2
     if listed_sidecar.get("foldUsers") != cohort_eval_fold:
-        print(
-            f"error: next-listed.tsv foldUsers '{listed_sidecar.get('foldUsers')}' does not match cohort '{cohort_eval_fold}'",
-            file=sys.stderr,
+        raise GradeError(
+            f"next-listed.tsv foldUsers '{listed_sidecar.get('foldUsers')}' does not match cohort '{cohort_eval_fold}'",
         )
-        return 2
     if listed_sidecar.get("indexIdDigest") != cohort_index_digest:
-        print("error: next-listed.tsv indexIdDigest does not match cohort", file=sys.stderr)
-        return 2
+        raise GradeError("next-listed.tsv indexIdDigest does not match cohort")
 
     eval_fold_idx = str(int(str(cohort_eval_fold).split("/")[0]))
 
     expected_user_ids = [r.get("user_id") for r in readers]
     if any(not isinstance(u, int) for u in expected_user_ids):
-        print("error: cohort.json readers are missing integer user_id bindings", file=sys.stderr)
-        return 2
+        raise GradeError("cohort.json readers are missing integer user_id bindings")
 
-    picks_dir = Path(args.picks_dir).resolve()
-    variant_names = [v.strip() for v in args.variants.split(",") if v.strip()]
+    picks_dir = Path(picks_dir).resolve()
     if not variant_names:
-        print("error: --variants requires at least one variant name", file=sys.stderr)
-        return 2
+        raise GradeError("--variants requires at least one variant name")
 
     loaded: dict[str, tuple[list[list[int]], dict[str, Any]]] = {}
     digests: set[str] = set()
@@ -1271,108 +1474,115 @@ def cmd_grade(args: argparse.Namespace) -> int:
 
         req_digest = sidecar.get("requestDigest")
         if not isinstance(req_digest, str) or not req_digest.strip():
-            print(f"error: variant '{name}' sidecar is missing requestDigest", file=sys.stderr)
-            return 2
+            raise GradeError(f"variant '{name}' sidecar is missing requestDigest")
         digests.add(req_digest)
 
         sc_req_sha = sidecar.get("requestsJsonlSha256")
         if sc_req_sha != cohort_req_sha:
-            print(
-                f"error: variant '{name}' requestsJsonlSha256 '{sc_req_sha}' does not match cohort '{cohort_req_sha}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' requestsJsonlSha256 '{sc_req_sha}' does not match cohort '{cohort_req_sha}'",
             )
-            return 2
         if sidecar.get("indexIdDigest") != cohort_index_digest:
-            print(
-                f"error: variant '{name}' indexIdDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' indexIdDigest does not match cohort",
             )
-            return 2
         if sidecar.get("indexMetaDigest") != cohort_index_meta_digest:
-            print(
-                f"error: variant '{name}' indexMetaDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' indexMetaDigest does not match cohort",
             )
-            return 2
         if sidecar.get("dumpSeriesDigest") != cohort_dump_digest:
-            print(
-                f"error: variant '{name}' dumpSeriesDigest does not match cohort",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' dumpSeriesDigest does not match cohort",
             )
-            return 2
         if sidecar.get("readerIds") != expected_user_ids:
-            print(f"error: variant '{name}' readerIds do not match cohort order", file=sys.stderr)
-            return 2
+            raise GradeError(f"variant '{name}' readerIds do not match cohort order")
         if sidecar.get("reserveSpec") != cohort.get("reserveSpec"):
-            print(
-                f"error: variant '{name}' reserveSpec '{sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' reserveSpec '{sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
             )
-            return 2
         if sidecar.get("foldUsers") != cohort_eval_fold:
-            print(
-                f"error: variant '{name}' foldUsers '{sidecar.get('foldUsers')}' does not match cohort evalFold '{cohort_eval_fold}'",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' foldUsers '{sidecar.get('foldUsers')}' does not match cohort evalFold '{cohort_eval_fold}'",
             )
-            return 2
         if sidecar.get("commonUnchecked"):
-            print(
-                f"error: variant '{name}' was scored with --common-unchecked; refusing leaky page-share table",
-                file=sys.stderr,
+            raise GradeError(
+                f"variant '{name}' was scored with --common-unchecked; refusing leaky page-share table",
             )
-            return 2
         art_folds = sidecar.get("artifactFolds") or {}
         if isinstance(art_folds, dict):
-            for ch in ("taste", "feel", "ease", "coread"):
+            for ch in ("taste", "feel", "ease", "coread", "ranker"):
                 val = str(art_folds.get(ch, "off")).strip()
                 if val in ("off", "absent", ""):
                     continue
                 if val == "all" or eval_fold_idx in {p.strip() for p in val.split(",")}:
-                    print(
-                        f"error: variant '{name}' channel '{ch}' trained on folds '{val}', which leaks eval fold {cohort_eval_fold}",
-                        file=sys.stderr,
+                    raise GradeError(
+                        f"variant '{name}' channel '{ch}' trained on folds '{val}', which leaks eval fold {cohort_eval_fold}",
                     )
-                    return 2
-        if int(sidecar.get("limit") or 0) < args.limit:
-            print(
-                f"error: variant '{name}' sidecar limit {sidecar.get('limit')} < grading limit {args.limit}",
-                file=sys.stderr,
+        if int(sidecar.get("limit") or 0) < limit:
+            raise GradeError(
+                f"variant '{name}' sidecar limit {sidecar.get('limit')} < grading limit {limit}",
             )
-            return 2
-        if int(sidecar.get("pageSize") or 0) != args.page_size:
-            print(
-                f"error: variant '{name}' sidecar pageSize {sidecar.get('pageSize')} != grading page-size {args.page_size}",
-                file=sys.stderr,
+        if int(sidecar.get("pageSize") or 0) != page_size:
+            raise GradeError(
+                f"variant '{name}' sidecar pageSize {sidecar.get('pageSize')} != grading page-size {page_size}",
             )
-            return 2
         parities.add(bool(sidecar.get("appParity")))
         loaded[name] = (pages, sidecar)
 
     if len(digests) != 1:
-        print(f"error: variants have mismatched requestDigest values: {sorted(digests)}", file=sys.stderr)
-        return 2
+        raise GradeError(f"variants have mismatched requestDigest values: {sorted(digests)}")
     if len(parities) != 1:
-        print("error: variants disagree on appParity provenance", file=sys.stderr)
+        raise GradeError("variants disagree on appParity provenance")
+
+    return cohort, listed_sidecar, loaded
+
+
+def cmd_grade(args: argparse.Namespace) -> int:
+    variant_names = [v.strip() for v in args.variants.split(",") if v.strip()]
+    if args.split == "all" and args.looks is None:
+        print("error: --split all shows the confirm readers, so it needs --looks <log>", file=sys.stderr)
         return 2
+    try:
+        cat = Catalogue(args.index_meta, args.dump, args.listed)
+        cohort, listed_sidecar, loaded = load_graded_pages(
+            args.cohort, args.picks_dir, variant_names, cat, args.limit, args.page_size
+        )
+    except GradeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    readers = cohort["readers"]
+    graded = [i for i, r in enumerate(readers) if args.split == "all" or up.dated_split(r["user_id"]) == args.split]
+    if not graded:
+        print(f"error: no reader of this cohort is on the '{args.split}' side", file=sys.stderr)
+        return 2
+    if args.split == "all":
+        append_look(Path(args.looks), {
+            "tool": "eval-temporal.py grade", "mode": cohort["mode"], "variants": variant_names,
+            "pages": {name: sc.get("picksTsvSha256") for name, (_, sc) in loaded.items()},
+        })
+    min_targets = int(cohort["filters"]["min_targets"])
+    index_meta, series_info = cat.index_meta, cat.series_info
+    awareness, ref_readers = cat.awareness, cat.ref_readers
 
     subsets = [
-        ("primary_lt50", [i for i, r in enumerate(readers) if r["single_day_share"] < 0.50]),
-        ("strict_lt30", [i for i, r in enumerate(readers) if r["single_day_share"] < 0.30]),
-        ("unfiltered", list(range(len(readers)))),
+        ("primary_lt50", [i for i in graded if readers[i]["single_day_share"] < 0.50]),
+        ("strict_lt30", [i for i in graded if readers[i]["single_day_share"] < 0.30]),
+        ("unfiltered", graded),
     ]
 
     report: dict[str, Any] = {
         "protocol": cohort["protocol"],
         "mode": cohort["mode"],
+        "datedSplit": args.split,
         "cutoff": cohort["cutoff"],
         "end": cohort["end"],
         "reserveSpec": cohort["reserveSpec"],
-        "evalFold": cohort_eval_fold,
-        "requestsJsonlSha256": cohort_req_sha,
-        "indexIdDigest": cohort_index_digest,
-        "indexMetaDigest": cohort_index_meta_digest,
-        "dumpSeriesDigest": cohort_dump_digest,
-        "listedSha256": listed_sha256,
+        "evalFold": cohort["evalFold"],
+        "requestsJsonlSha256": cohort["requestsJsonlSha256"],
+        "indexIdDigest": cohort["indexIdDigest"],
+        "indexMetaDigest": cohort["indexMetaDigest"],
+        "dumpSeriesDigest": cohort["dumpSeriesDigest"],
+        "listedSha256": cat.listed_sha256,
         "listedProvenance": listed_sidecar,
         "distinctCutoffs": cohort.get("distinctCutoffs"),
         "distinctEnds": cohort.get("distinctEnds"),
@@ -1397,6 +1607,8 @@ def cmd_grade(args: argparse.Namespace) -> int:
                 "dumpSeriesDigest": sc.get("dumpSeriesDigest"),
                 "artifactReserves": sc.get("artifactReserves"),
                 "artifactFolds": sc.get("artifactFolds"),
+                "rankerPayloadSha256": sc.get("rankerPayloadSha256"),
+                "seedWeighting": sc.get("seedWeighting", "equal"),
             }
             for name, (_, sc) in loaded.items()
         },
@@ -1441,6 +1653,8 @@ def cmd_grade(args: argparse.Namespace) -> int:
                         "startn40",
                         "startn_ret40",
                         "startn_new40",
+                        "startn10",
+                        "start_hit10",
                         "completen40",
                         "completen_new40",
                         "passed",
@@ -1461,7 +1675,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
 
     print(
         f"WAVE 0b RETROSPECTIVE TEMPORAL BENCHMARK ({cohort['mode']}, "
-        f"cutoff={cohort['cutoff']}, end={cohort['end']}, reserve={cohort['reserveSpec']})"
+        f"cutoff={cohort['cutoff']}, end={cohort['end']}, reserve={cohort['reserveSpec']}, readers={args.split})"
     )
     for name in variant_names:
         pr = report["provenance"][name]
@@ -1505,9 +1719,10 @@ def cmd_grade(args: argparse.Namespace) -> int:
         )
         print(
             f"{'variant':<16}{'startN40':>9}{'startRet':>9}{'startN20':>9}{'startNew':>9}"
+            f"{'startN10':>9}{'hit10':>8}"
             f"{'compN40':>9}{'compNew':>9}{'passed':>8}{'passExp':>8}{'house':>8}{'overlap':>8}{'affHitA':>8}"
         )
-        print("-" * 110)
+        print("-" * 127)
         for name in variant_names:
             vb = sub_block["variants"][name]
             m = vb["means"]
@@ -1520,6 +1735,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
             print(
                 f"{name:<16}{fmt_num(m['startN@40']):>9}{fmt_num(m['startN_ret@40']):>9}"
                 f"{fmt_num(m['startN@20']):>9}{fmt_num(m['startN_new@40']):>9}"
+                f"{fmt_num(m['startN@10']):>9}{fmt_pct(m['start_hit@10']):>8}"
                 f"{fmt_num(m['completeN@40']):>9}{fmt_num(m['completeN_new@40']):>9}"
                 f"{fmt_pct(m['passed']):>8}{fmt_pct(m['passed_exp']):>8}{fmt_pct(m['house']):>8}"
                 f"{fmt_pct(m['overlap']):>8}{fmt_pct(m['aff_hit_A']):>8}{leak_note}"
@@ -1539,7 +1755,7 @@ def cmd_grade(args: argparse.Namespace) -> int:
             print(f"  Paired bootstrap 95% CIs vs {args.baseline} ({args.reps} resamples):")
             for comp_name, metrics in sub_block["comparisons"].items():
                 parts = []
-                for mk in ("startn40", "startn_ret40", "startn_new40", "completen40", "passed_exp"):
+                for mk in ("startn40", "startn_ret40", "startn_new40", "start_hit10", "completen40", "passed_exp"):
                     ci = metrics[mk]
                     if math.isfinite(ci["point"]):
                         parts.append(f"{mk}={ci['point']:+.4f} [{ci['lb']:+.4f},{ci['ub']:+.4f}]")
@@ -1568,7 +1784,7 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument("--dump", required=True)
     p_prep.add_argument("--index-meta", required=True)
     p_prep.add_argument("--out-dir", required=True)
-    p_prep.add_argument("--mode", choices=("global", "reader80"), default="global")
+    p_prep.add_argument("--mode", choices=("global", "reader80", "returning"), default="global")
     p_prep.add_argument("--cutoff", default="2025-01-01")
     p_prep.add_argument("--end", default="2025-12-31")
     p_prep.add_argument("--exclude-reserve", default=up.DEFAULT_RESERVE_SPEC)
@@ -1576,12 +1792,28 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument("--min-distinct-days", type=int, default=8)
     p_prep.add_argument("--min-targets", type=int, default=3)
     p_prep.add_argument("--max-seeds", type=int, default=300)
+    p_prep.add_argument("--min-top-share", type=float, default=0.20, help="returning mode: read weight one title must hold")
+    p_prep.add_argument("--draw", type=int, default=0, help="returning mode: another number draws other days for the same readers")
+    p_prep.add_argument("--window-days", type=int, default=365, help="returning mode: how long after the cutoff starts count")
     p_prep.add_argument(
         "--exclude-readers-from",
         action="append",
         default=[],
         help="Optional page-share provenance JSON whose readerIds should be excluded from the cohort.",
     )
+
+    p_rel = sub.add_parser("released", help="Derive the released-only cohort from a prepared one.")
+    p_rel.add_argument("--cohort-dir", required=True)
+    p_rel.add_argument("--dump", required=True)
+    p_rel.add_argument("--index-meta", required=True)
+    p_rel.add_argument("--out-dir", required=True)
+
+    p_states = sub.add_parser("states", help="Add the drops and rereads known at the cutoff to a prepared cohort.")
+    p_states.add_argument("--cohort-dir", required=True)
+    p_states.add_argument("--temporal-db", required=True)
+    p_states.add_argument("--dump", required=True)
+    p_states.add_argument("--index-meta", required=True)
+    p_states.add_argument("--out-dir", required=True)
 
     p_grade = sub.add_parser("grade", help="Grade temporal picks from eval-reco-labels.cs.")
     p_grade.add_argument("--cohort", required=True)
@@ -1595,11 +1827,18 @@ def main(argv: list[str] | None = None) -> int:
     p_grade.add_argument("--limit", type=int, default=40)
     p_grade.add_argument("--page-size", type=int, default=20)
     p_grade.add_argument("--reps", type=int, default=2000)
+    p_grade.add_argument("--split", choices=("dev", "all"), default="dev",
+                         help="'dev' is the side to choose on; 'all' also shows the confirm readers and logs a look")
+    p_grade.add_argument("--looks", default=None, help="log of confirm looks; required for --split all")
     p_grade.add_argument("--out-json", default=None)
 
     args = ap.parse_args(argv)
     if args.cmd == "prepare":
         return cmd_prepare(args)
+    if args.cmd == "released":
+        return cmd_released(args)
+    if args.cmd == "states":
+        return cmd_states(args)
     return cmd_grade(args)
 
 

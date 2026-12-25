@@ -1,19 +1,6 @@
 import '../../styles/settings-modals.css'
 import { useMemo, useState } from 'react'
-import {
-  ActionIcon,
-  Button,
-  Collapse,
-  Group,
-  Modal,
-  Skeleton,
-  Stack,
-  Tabs,
-  Text,
-  
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, Modal, Skeleton, Stack, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -40,6 +27,7 @@ import { Thumb } from '../ui/Thumb'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { useTabFade } from '../../lib/useTabSwitch'
+import { Tooltip } from '../ui/Tooltip'
 
 const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'seriesDelete', 'seriesArchive']
 
@@ -467,7 +455,7 @@ function BinGroupSection({
             >
               <Trans>Restore all</Trans>
             </Button>
-            <Tooltip label={t`Delete all permanently`} withArrow>
+            <Tooltip label={t`Delete all permanently`}>
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
@@ -557,7 +545,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
         >
           <Trans>Restore</Trans>
         </Button>
-        <Tooltip label={t`Delete permanently`} withArrow>
+        <Tooltip label={t`Delete permanently`}>
           <ActionIcon
             variant="subtle"
             color="var(--danger)"

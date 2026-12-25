@@ -421,6 +421,72 @@ public class ReaderCohortPlacementTests
         Assert.Equal("4DDD281273BB36B69B7D34394E7BF11863B7275F8591454FF9EB264FCB423ACA", hash);
     }
 
+    /// <summary>
+    /// The draw keeps only as many candidates per cohort as a rail can use. It has to answer as if every
+    /// candidate had been sorted and filtered on the way out, turns spent on filtered ones included.
+    /// </summary>
+    [Fact]
+    public void TheDrawAnswersAsIfEveryCandidateHadBeenSorted()
+    {
+        var random = new Random(11);
+        for (var round = 0; round < 300; round++)
+        {
+            var series = Enumerable.Range(1, random.Next(1, 60)).Select(i => i * 3L).ToList();
+            var index = Index(
+                cohortReaders: [50, 80, 0, 120],
+                global: [.. series.Select(id => (id, random.Next(0, 5) * 10))],
+                cells: [.. series.SelectMany(id => Enumerable.Range(0, 4).Where(_ => random.Next(3) > 0).Select(c => (id, c, random.Next(0, 6) * 5)))]);
+            var weights = Enumerable.Range(0, 4).Where(_ => random.Next(4) > 0).ToDictionary(c => c, _ => random.NextDouble());
+            var owned = series.Where(_ => random.Next(6) == 0).ToHashSet();
+            var refused = series.Where(_ => random.Next(10) < round % 10).ToHashSet();
+            var limit = random.Next(1, 15);
+            var damping = round % 3 * 0.5;
+
+            Assert.Equal(
+                DrawFromEverything(index, weights, owned, refused, limit, damping),
+                ReaderCohortService.RankPicks(index, weights, owned, id => !refused.Contains(id), limit, damping).Select(p => (p.Id, p.Cohort, p.Share)));
+        }
+    }
+
+    private static List<(long Id, int Cohort, double Share)> DrawFromEverything(
+        ReaderCohortIndex index, Dictionary<int, double> weights, HashSet<long> owned, HashSet<long> refused, int limit, double damping)
+    {
+        var lists = weights.Keys.Order().Select(cohort => (Cohort: cohort, Items: Enumerable.Range(0, index.Count)
+                .Where(slot => !owned.Contains(index.IdAt(slot)) && index.GlobalRateAt(slot) > 0 && index.CohortReaders[cohort] > 0)
+                .Where(slot => index.EntryAt(slot, cohort) is { Completions: > 0 })
+                .Select(slot => (Id: index.IdAt(slot), Rate: index.EntryAt(slot, cohort)!.Value.Completions / (double)index.CohortReaders[cohort], Global: index.GlobalRateAt(slot)))
+                .OrderByDescending(x => damping <= 0 ? x.Rate : x.Rate / Math.Pow(x.Global, damping)).ThenBy(x => x.Id)
+                .ToList()))
+            .Where(l => l.Items.Count > 0).ToList();
+        var credit = new double[lists.Count];
+        var next = new int[lists.Count];
+        var picked = new List<(long, int, double)>();
+        var seen = new HashSet<long>();
+        while (picked.Count < limit)
+        {
+            var live = Enumerable.Range(0, lists.Count).Where(i => next[i] < lists[i].Items.Count).ToList();
+            if (live.Count == 0)
+            {
+                break;
+            }
+
+            live.ForEach(i => credit[i] += weights[lists[i].Cohort]);
+            var best = live.MaxBy(i => credit[i]);
+            credit[best] -= 1;
+            while (next[best] < lists[best].Items.Count)
+            {
+                var item = lists[best].Items[next[best]++];
+                if (seen.Add(item.Id) && !refused.Contains(item.Id))
+                {
+                    picked.Add((item.Id, lists[best].Cohort, item.Rate));
+                    break;
+                }
+            }
+        }
+
+        return picked;
+    }
+
     private static ReaderCohortIndex Index(
         int[] cohortReaders,
         (long Id, int Completions)[] global,

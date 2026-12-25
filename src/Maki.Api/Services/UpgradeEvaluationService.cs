@@ -64,13 +64,14 @@ public sealed class UpgradeEvaluator
     /// Unknown measurements stay null. <paramref name="fileName"/> is the name it would be stored under,
     /// which is the current file's name, so it only feeds the tier and never stands in for a release name.
     /// </summary>
+    /// <param name="sourceChapterId">The copy itself, which can decide its tier; null for the source in general.</param>
     public QualityCandidate CandidateFor(
-        string sourceName, string? group, string fileName, int? pageCount, int? medianWidth, string? imageFormat,
+        string sourceName, string? sourceChapterId, string? group, string fileName, int? pageCount, int? medianWidth, string? imageFormat,
         long? sizeBytes, string? language, int? medianHeight = null, double? upscaleFactor = null)
     {
         var kind = _quality.KindOf(sourceName);
         return new QualityCandidate(
-            QualityTierResolver.Resolve(kind, null, fileName, isVolume: false),
+            _quality.TierOf(sourceName, sourceChapterId) ?? QualityTierResolver.OfName(fileName, isVolume: false),
             sourceName, kind, group, null, pageCount, medianWidth, imageFormat, sizeBytes, language, medianHeight,
             UpscaleFactor: upscaleFactor);
     }

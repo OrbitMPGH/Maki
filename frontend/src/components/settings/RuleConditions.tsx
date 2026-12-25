@@ -1,11 +1,12 @@
 import { type ReactNode, type RefObject } from 'react'
-import { ActionIcon, Button, Group, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlus, IconTrash } from '../../lib/icons'
 import { AUTO_TAG_FIELD_LABELS, type AutoTagCondition, type AutoTagField } from '../../api/autoTagRules'
 import { useLabel } from '../../i18n-context'
 import { DrillBack, DrillChoices, DrillRow, type DrillChoice } from '../ui/DrillPanel'
 import { FIELD_ICONS, MAX_GROUPS, conditionPage, useFieldChoices } from './conditionGroups'
+import { Tooltip } from '../ui/Tooltip'
 
 /** The editor pieces auto-tag rules and root folder rules share; the logic lives in `conditionGroups.ts`. */
 
@@ -48,7 +49,7 @@ export function ConditionGroupRows({
               {g === 0 ? heading : <Trans>Or all of these</Trans>}
             </Text>
             {g > 0 && (
-              <Tooltip label={t`Remove these conditions`} withArrow>
+              <Tooltip label={t`Remove these conditions`}>
                 <ActionIcon
                   variant="subtle"
                   size="sm"

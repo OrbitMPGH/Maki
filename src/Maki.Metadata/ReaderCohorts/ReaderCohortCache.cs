@@ -48,7 +48,24 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     /// </summary>
     internal string SnapshotPath => Path.ChangeExtension(options.DatabasePath, ".cohorts");
 
-    private const ulong SnapshotMagic = 0x315452484F434B4D; // "MKCOHRT1"
+    /// <summary>Durable, independently versioned memory-mapped cohorts decoded from the compact wire artifact.</summary>
+    internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkcohorts");
+
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout or cut short counts as missing, and so does either when the last load
+    /// failed, so the installer fetches a readable one instead of calling it current.
+    /// </summary>
+    public bool HasArtifact =>
+        (DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath)) && !_failed.LastLoadFailed(SourcePath);
+
+    private string SourcePath =>
+        SnapshotFile.PreferDurable(DurablePath, options.DatabasePath) ? DurablePath : options.DatabasePath;
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole);
+
+    internal const ulong SnapshotMagic = 0x325452484F434B4D; // "MKCOHRT2"
 
     /// <summary>Test hook: the latest background snapshot write.</summary>
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
@@ -89,6 +106,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             }
 
             SqliteConnection.ClearAllPools();
+            SnapshotFile.TryDelete(DurablePath);
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
             {
@@ -101,6 +119,40 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
             logger.LogInformation("Swapped in new reader cohorts at {Path}", options.DatabasePath);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the durable binary reader cohorts with <paramref name="stagedDurablePath"/> under
+    /// the load lock and removes any redundant legacy SQLite database and disposable MVID snapshot.
+    /// </summary>
+    public async Task SwapDurableAsync(string stagedDurablePath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _loads.DrainAsync();
+            lock (_publish)
+            {
+                Volatile.Write(ref _index, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
+            SqliteConnection.ClearAllPools();
+            SnapshotFile.ReplaceFile(stagedDurablePath, DurablePath);
+
+            foreach (var legacy in new[] { options.DatabasePath, options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
+            {
+                SnapshotFile.TryDelete(legacy);
+            }
+
+            _failed.Clear();
+            logger.LogInformation("Swapped in new durable reader cohorts at {Path}", DurablePath);
         }
         finally
         {
@@ -160,14 +212,15 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                     return raced;
                 }
 
-                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                var sourcePath = SourcePath;
+                if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
                 }
 
                 load = _loads.Join(() =>
                 {
-                    var observed = _failed.Observe(options.DatabasePath);
+                    var observed = _failed.Observe(sourcePath);
                     int generation;
                     lock (_publish)
                     {
@@ -223,6 +276,28 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     private ReaderCohortIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
+        {
+            var durable = SnapshotFile.LoadDurable(
+                DurablePath,
+                "reader cohorts",
+                logger,
+                () => SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, ReaderCohortIndex.ReadFrom),
+                () => DurableLayoutIsKnown(whole: false));
+            if (durable is not null)
+            {
+                logger.LogInformation(
+                    "Loaded durable reader cohorts: {Cohorts} cohorts, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
+                    durable.CohortCount, durable.Count, durable.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                return durable;
+            }
+
+            if (!File.Exists(options.DatabasePath))
+            {
+                return null;
+            }
+        }
+
         var file = new FileInfo(options.DatabasePath);
         var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
         try

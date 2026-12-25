@@ -1,18 +1,5 @@
 import '../../styles/reader.css'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Popover,
-  SegmentedControl,
-  Slider,
-  Stack,
-  Text,
-  Tooltip,
-  UnstyledButton,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowAutofitHeight,
   IconArrowAutofitWidth,
@@ -78,6 +65,7 @@ import { TAP_LAYOUTS } from './tapZones'
 import { formatList } from '../../lib/listFormat'
 
 import { OVERLAY_Z } from './overlayZ'
+import { Tooltip } from '../../components/ui/Tooltip'
 export { OVERLAY_Z }
 
 // Inside the popover, a portalled list counts as outside it: the first touch on the list closed
@@ -338,7 +326,7 @@ export default function ReaderSettings({
   // Chapters: what happens as a chapter opens and ends. While reading: what is on screen meanwhile.
   const chapterToggles: ToggleRow[] = [
     { key: 'chapterBanner', label: t`Show the chapter name` },
-    { key: 'autoNextChapter', label: t`Auto-advance to next chapter` },
+    { key: 'autoNextChapter', label: t`Auto-advance to next chapter`, hint: t`Still stops when chapters in between aren't downloaded.` },
     { key: 'autoSkipRecap', label: t`Skip recaps`, hint: t`In Continuous, jumps past the part of the previous chapter that this one repeats.` },
     { key: 'hideCredits', label: t`Hide credit pages`, hint: t`Skips scanlator credit and recruitment pages at the start and end.` },
     { key: 'autoWebtoon', label: t`Scroll webtoon chapters` },
@@ -501,8 +489,6 @@ export default function ReaderSettings({
                     </Menu>
                     <Tooltip
                       label={incognito ? t`Incognito, this session isn't being recorded` : t`Don't record this session`}
-                      withArrow
-                      zIndex={OVERLAY_Z + 1}
                     >
                       <Button
                         className="reader-settings-pill"
@@ -595,7 +581,7 @@ export default function ReaderSettings({
                       data={fits.map((fit) => ({
                         value: fit.value,
                         label: (
-                          <Tooltip label={fit.label} withArrow zIndex={OVERLAY_Z + 1}>
+                          <Tooltip label={fit.label}>
                             <span className="reader-settings-fit">
                               <fit.icon size={16} aria-hidden />
                               <VisuallyHidden>{fit.label}</VisuallyHidden>
@@ -647,7 +633,7 @@ export default function ReaderSettings({
                   <Group justify="flex-end" wrap="nowrap" mb={8}>
                     <div role="radiogroup" aria-label={t`Colour filter`} className="reader-settings-swatches">
                       {filters.map((filter) => (
-                        <Tooltip key={filter.value} label={filter.label} withArrow zIndex={OVERLAY_Z + 1}>
+                        <Tooltip key={filter.value} label={filter.label}>
                           <label className="reader-settings-swatch" data-checked={prefs.filter === filter.value || undefined}>
                             <input
                               className="reader-settings-radio"

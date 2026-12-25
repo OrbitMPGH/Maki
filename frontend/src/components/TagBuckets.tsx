@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactElement } from 'react'
-import { Tooltip, VisuallyHidden } from '@mantine/core'
+import { memo, useState, type CSSProperties, type ReactElement } from 'react'
+import { VisuallyHidden } from '@mantine/core'
 import { IconEyeOff } from '../lib/icons'
 import { Plural, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -9,6 +9,7 @@ import { useLabel } from '../i18n-context'
 import { useGlossaryOptions } from '../lib/glossary/useGlossary'
 import { GlossaryTip } from './glossary/Glossary'
 import { glossName } from './glossary/glossName'
+import { Tooltip } from './ui/Tooltip'
 
 /** MangaBaka's own relevance buckets, most-relevant first, each with the token it is drawn in. */
 const TAG_BUCKETS: { key: string; label: MessageDescriptor; token: string }[] = [
@@ -20,25 +21,6 @@ const TAG_BUCKETS: { key: string; label: MessageDescriptor; token: string }[] = 
 
 const KNOWN_WEIGHTS = new Set(TAG_BUCKETS.map((b) => b.key))
 
-/** Defers mounting Mantine's Floating UI Tooltip until hovered/focused, avoiding 100+ instances per series. */
-function LazyTagTip({ tip, children }: { tip: string; children: ReactElement }) {
-  const [engaged, setEngaged] = useState(false)
-  if (!engaged) {
-    return (
-      <span
-        onPointerEnter={() => setEngaged(true)}
-        onFocus={() => setEngaged(true)}
-      >
-        {children}
-      </span>
-    )
-  }
-  return (
-    <Tooltip label={tip} withArrow multiline maw={320} openDelay={200} zIndex={1001} defaultOpened>
-      {children}
-    </Tooltip>
-  )
-}
 
 /**
  * A series' tags, grouped by how much they define it.
@@ -50,7 +32,7 @@ function LazyTagTip({ tip, children }: { tip: string; children: ReactElement }) 
  * Bare markup with no panel around it, so callers can drop it into their own card
  * (`DiscoverTags` gives it one; the series page's Details panel puts it under a field label).
  */
-export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
+export const TagBuckets = memo(function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
   const [revealed, setRevealed] = useState<string[]>([])
   const { t } = useLingui()
   const label = useLabel()
@@ -76,9 +58,9 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
 
         const withTip = (key: string, tip: string | null, chip: ReactElement) =>
           tip ? (
-            <LazyTagTip key={key} tip={tip}>
+            <Tooltip key={key} label={tip} maw={320} openDelay={200}>
               {chip}
-            </LazyTagTip>
+            </Tooltip>
           ) : (
             <span key={key}>{chip}</span>
           )
@@ -127,11 +109,8 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
                       <Plural value={spoilers.length} one="Spoiler tag. Click to reveal it." other="Spoiler tags. Click to reveal them." />
                     )
                   }
-                  withArrow
-                  multiline
                   maw={320}
                   openDelay={200}
-                  zIndex={1001}
                 >
                   <button
                     type="button"
@@ -175,4 +154,4 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
       })}
     </>
   )
-}
+})

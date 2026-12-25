@@ -180,7 +180,8 @@ public class TasteClustersTests
         // Rows 10..12: manhwa Romance, taste C [0,1,0,0] (explicit side taste)
         // Row 13: candidate in manga neither, taste B (covered)
         // Row 14: candidate in manga neither, taste B (cold/uncovered in taste, text near taste B)
-        const int count = 15;
+        // Row 15: candidate in manga neither, taste B, text near taste A
+        const int count = 16;
         const int textDim = 8;
         const int tasteDim = 4;
         var textData = new sbyte[count * textDim];
@@ -228,6 +229,11 @@ public class TasteClustersTests
                 genres[i] = [];
                 textScales[i] = EmbeddingMath.Quantize([0, 1f, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
                 // Row 14 has no taste vector (scale 0) -> should classify via fallback text centroid.
+                if (i == 15)
+                {
+                    textScales[i] = EmbeddingMath.Quantize([1f, 0, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                    tasteScales[i] = EmbeddingMath.Quantize(Unit(0f, 0f, 1f, 0f), tasteData.AsSpan(i * tasteDim, tasteDim));
+                }
             }
         }
 
@@ -269,6 +275,12 @@ public class TasteClustersTests
         Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(13));
         Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(14));
         Assert.NotEqual(blindSpotSub.Key, blindSpotKeyOfRow(0));
+
+        // A candidate scored as on its release day is placed by its text, whatever its taste vector says.
+        var (_, coldKeyOfRow) = ShelfLanes.HybridSides(
+            index, blindSpotSeeds, null, minShare: 0.05, maxSides: 3, mergeCosine: 0.55, coldCandidates: true);
+        Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(15));
+        Assert.NotEqual(blindSpotSub.Key, coldKeyOfRow(15));
 
         // recommendations.tastevectors off reaches the lanes too: the same shelf gets only the
         // plain type x (Action, Romance, neither) lanes, of which it has none.

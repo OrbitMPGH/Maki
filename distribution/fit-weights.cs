@@ -54,6 +54,7 @@ var pairsPerRequest = 400;
 var l2 = 1e-4;
 var learningRate = 0.5;
 var seed = 20260829;
+var surface = "shelf";
 
 for (var i = 1; i < args.Length; i++)
 {
@@ -64,10 +65,16 @@ for (var i = 1; i < args.Length; i++)
         case "--l2": l2 = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--lr": learningRate = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--rng": seed = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--surface": surface = args[++i].Trim().ToLowerInvariant(); break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'");
             return 2;
     }
+}
+if (surface is not ("shelf" or "rail"))
+{
+    Console.WriteLine($"error: unknown --surface '{surface}' (expected shelf or rail)");
+    return 2;
 }
 
 if (!File.Exists(path))
@@ -171,23 +178,38 @@ for (var f = 0; f < featureCount; f++)
 
 Console.WriteLine();
 
-var shipped = new Dictionary<string, double>
-{
-    ["semantic"] = 3.0,
-    ["genre"] = 1.0,
-    ["tag"] = 2.0,
-    ["author"] = 0.75,
-    ["quality"] = 0.5,
-    ["graph"] = 0.6,
-    ["coread"] = 0.15,
-    ["taste"] = 1.5,
-    ["distinct"] = 0.0,
-    ["avoid"] = 0.0,
-    ["ease"] = 4.0,
-};
+var shipped = surface == "rail"
+    ? new Dictionary<string, double>
+    {
+        ["semantic"] = 3.0,
+        ["genre"] = 1.0,
+        ["tag"] = 2.0,
+        ["author"] = 0.75,
+        ["quality"] = 0.5,
+        ["graph"] = 0.6,
+        ["coread"] = 0.15,
+        ["taste"] = 2.5,
+        ["distinct"] = 0.0,
+        ["avoid"] = 12.0,
+        ["ease"] = 1.0,
+    }
+    : new Dictionary<string, double>
+    {
+        ["semantic"] = 3.0,
+        ["genre"] = 0.45,
+        ["tag"] = 1.45,
+        ["author"] = 0.60,
+        ["quality"] = 0.0,
+        ["graph"] = 0.6,
+        ["coread"] = 0.15,
+        ["taste"] = 2.30,
+        ["distinct"] = 0.0,
+        ["avoid"] = 12.0,
+        ["ease"] = 1.0,
+    };
 
 var baseline = names.Select(n => shipped[n]).ToArray();
-Console.WriteLine($"shipped weights rank {PairAccuracy(baseline, includePop: false):P2} of pairs correctly.");
+Console.WriteLine($"shipped ({surface}) weights rank {PairAccuracy(baseline, includePop: false):P2} of pairs correctly.");
 Console.WriteLine();
 
 var fitted = Fit(includePop: false);
@@ -227,7 +249,7 @@ for (var f = 0; f < featureCount; f++)
         value = -value;
     }
 
-    var key = names[f] is "taste" or "ease" ? $"{names[f]}weight" : $"w{names[f]}";
+    var key = names[f] is "taste" or "ease" or "graph" or "coread" ? $"{names[f]}weight" : $"w{names[f]}";
     overrides.Add($"{key}={value.ToString("0.##", CultureInfo.InvariantCulture)}");
     Console.WriteLine(
         $"  {names[f],-9} {shipped[names[f]],6:F2} -> {value,6:F2}"

@@ -234,7 +234,7 @@ public class SmartDownloadJobRunTests : IDisposable
         scout ??= new Maki.Api.Services.SourceScoutService(_db.ScopeFactory(), new Maki.Core.Sources.SourceRegistry([]), Sources.AllEnabled,
             null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.SourceScoutService>.Instance);
         var job = new SmartDownloadJob(
-            db, null!, null!, new Maki.Api.Services.SettingsService(_db.ScopeFactory()), scout,
+            db, null!, new Maki.Api.Services.SettingsService(_db.ScopeFactory()), scout,
             new Maki.Api.Services.VolumeFirstGate(db, settings, new Maki.Api.Services.VolumeFirstSearches(TimeProvider.System), null!, TimeProvider.System),
             new Maki.Api.Services.ChapterFoldChecks(_db.ScopeFactory(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.ChapterFoldChecks>.Instance),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SmartDownloadJob>.Instance);

@@ -102,11 +102,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Maki.Core.Recommendations;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
 using Maki.Metadata.Feel;
+using Maki.Metadata.Ranking;
 using Maki.Metadata.RecoGraph;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
@@ -162,6 +164,8 @@ var shelfStatus = "COMPLETED";
 string? dumpPool = null;
 var foldIndex = -1;
 var foldCount = 0;
+HashSet<int>? requiredExcludedFolds = null;
+var requiredExcludedFoldsSpec = "";
 var reserveSpec = "none";
 (string Salt, int Bps)? reserveParsed = null;
 var excludeReserveSpec = "none";
@@ -416,6 +420,40 @@ for (var i = 0; i < args.Length; i++)
             }
 
             break;
+        case "--require-excluded-folds":
+            var reqSpec = args[++i];
+            var reqParts = reqSpec.Split('/');
+            var reqKs = reqParts.Length == 2
+                ? reqParts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : [];
+            var reqSet = new HashSet<int>();
+            var reqN = 0;
+            var reqOk = reqParts.Length == 2
+                && int.TryParse(reqParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out reqN)
+                && reqN >= 2
+                && reqKs.Length > 0;
+            if (reqOk)
+            {
+                foreach (var item in reqKs)
+                {
+                    if (!int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fk)
+                        || fk < 0 || fk >= reqN || !reqSet.Add(fk))
+                    {
+                        reqOk = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!reqOk || reqSet.Count >= reqN)
+            {
+                Console.WriteLine($"error: --require-excluded-folds wants k1,k2/n with n >= 2 and 1..(n-1) distinct folds, not '{reqSpec}'.");
+                return 2;
+            }
+
+            requiredExcludedFolds = reqSet;
+            requiredExcludedFoldsSpec = $"{string.Join(',', reqSet.Order())}/{reqN}";
+            break;
         case "--exclude-reserve":
             if (!UserReserve.TryParse(args[++i], out excludeReserveParsed, out excludeReserveSpec))
             {
@@ -663,13 +701,16 @@ if (feelPathOverride is not null && !File.Exists(feelPathOverride))
 // `easepath` read it, so `default` stays the engine as shipped.
 var easePath = easePathOverride ?? Path.Combine(configDir, "ease-table.db");
 
-foreach (var (name, path) in new[] { ("dump", dumpPath), ("vector index", vectorPath) })
+if (!File.Exists(dumpPath))
 {
-    if (!File.Exists(path))
-    {
-        Console.WriteLine($"error: no {name} at {path}");
-        return 2;
-    }
+    Console.WriteLine($"error: no dump at {dumpPath}");
+    return 2;
+}
+
+if (!File.Exists(vectorPath) && !File.Exists(Path.ChangeExtension(vectorPath, ".mkemb")))
+{
+    Console.WriteLine($"error: no vector index at {vectorPath}");
+    return 2;
 }
 
 var labelPath = labelKind switch
@@ -699,9 +740,10 @@ if (mode == "library" && syntheticPath is null && !File.Exists(workPath))
     return 2;
 }
 
+var isLibrary = mode == "library";
 var variants = variantArgs.Count > 0
-    ? variantArgs.Select(Variants.Parse).ToList()
-    : [Variants.Parse("nocrowd"), Variants.Parse("default")];
+    ? variantArgs.Select(spec => Variants.Parse(spec, isLibrary)).ToList()
+    : [Variants.Parse("nocrowd", isLibrary), Variants.Parse("default", isLibrary)];
 
 if (labelKind == "judged" && variants.Find(v => v.Baseline is not null) is { } control)
 {
@@ -787,9 +829,20 @@ var dumpStore = new MangaBakaLocalStore(dumpOptions, new Quiet<MangaBakaLocalSto
 // unless a ranking variant asks for it, in which case the fold guard below refuses the run.
 bool KeepLayer(string path, bool ranked)
 {
-    if (mode != "library" || buildPages || syntheticPath is not null || !File.Exists(path))
+    var durablePath = Path.ChangeExtension(path, ".mkvec");
+    var hasDb = File.Exists(path);
+    var hasDurable = File.Exists(durablePath);
+    if (mode != "library" || buildPages || syntheticPath is not null || (!hasDb && !hasDurable))
     {
         return true;
+    }
+
+    // Compact durable layers (.mkvec) are always full-population (trainingFold=all, reserveSpec=none),
+    // so they cannot be kept in a held-out library eval unless a variant explicitly asked for them
+    // (in which case the fold/reserve guard below refuses the run).
+    if (hasDurable && (!hasDb || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+    {
+        return ranked;
     }
 
     if (reserveMode)
@@ -802,10 +855,27 @@ bool KeepLayer(string path, bool ranked)
         return false;
     }
 
-    var foldOk = ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, foldIndex, foldCount);
+    var expectedFolds = requiredExcludedFolds ?? [foldIndex];
+    var foldOk = ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, expectedFolds, foldCount);
     var resOk = allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(path), excludeReserveSpec, StringComparison.Ordinal);
     return ranked || (foldOk && resOk);
 }
+
+var excludedFolds = foldCount > 0
+    ? (requiredExcludedFolds ?? [foldIndex])
+    : new HashSet<int>();
+if (requiredExcludedFolds is not null)
+{
+    var reqN = int.Parse(requiredExcludedFoldsSpec.Split('/')[1], CultureInfo.InvariantCulture);
+    if (foldCount <= 0 || foldCount != reqN || !requiredExcludedFolds.Contains(foldIndex))
+    {
+        Console.WriteLine($"error: --require-excluded-folds {requiredExcludedFoldsSpec} requires --fold-users k/{reqN} where k is in the excluded set.");
+        return 2;
+    }
+}
+
+bool HoldsOutExpected(HashSet<int> trained) =>
+    HoldsOut(trained, excludedFolds, foldCount);
 
 var keepTaste = KeepLayer(tastePath, variants.Any(v => v.Taste.Weight > 0));
 var keepFeel = KeepLayer(feelPath, variants.Any(v => v.Recommender.UseFeelVectors));
@@ -890,25 +960,28 @@ if (foldCount > 0)
         return 2;
     }
 
-    Console.WriteLine($"fold     : evaluating on user fold {foldIndex} of {foldCount}");
+    Console.WriteLine(requiredExcludedFolds is not null
+        ? $"fold     : evaluating on user fold {foldIndex} of {foldCount} (requiring artifacts exclude folds {requiredExcludedFoldsSpec})"
+        : $"fold     : evaluating on user fold {foldIndex} of {foldCount}");
 
     // The leakage rule at the user level, enforced here rather than trusted to whoever built the
     // artifact. An artifact that recorded no training fold was built from everybody, which is the
     // normal state today and only an error once something claims otherwise.
+    var expectedExcludedLabel = string.Join(',', excludedFolds.Order());
     foreach (var (name, path) in new[]
              {
                  ("reco", graphPath), ("coread", coReadPath), ("mu", muPath), ("taste", tastePath), ("feel", feelPath),
              })
     {
-        if (ReadTrainingFolds(path) is not { Count: > 0 } trained || HoldsOut(trained, foldIndex, foldCount))
+        if (ReadTrainingFolds(path) is not { Count: > 0 } trained || HoldsOutExpected(trained))
         {
             continue;
         }
 
         Console.WriteLine($"error: {name} artifact at {path} was trained on folds {string.Join(',', trained.Order())}, "
-            + $"not every fold of {foldCount} but {foldIndex}.");
-        Console.WriteLine("       A different split or a fold it saw puts graded readers in its training data.");
-        Console.WriteLine($"       Rebuild it with --fold-out {foldIndex}/{foldCount}.");
+            + $"not every fold of {foldCount} except {expectedExcludedLabel}.");
+        Console.WriteLine("       A different split or a fold it saw puts graded/held-out readers in its training data.");
+        Console.WriteLine($"       Rebuild it with --fold-out {expectedExcludedLabel}/{foldCount}.");
         return 2;
     }
 
@@ -929,8 +1002,26 @@ if (foldCount > 0)
     readerTrained.AddRange(variants
         .Where(v => v.EasePath is not null && v.Ease.Weight > 0)
         .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
+    readerTrained.AddRange(variants
+        .Where(v => v.RankerPath is not null)
+        .Select(v => v.RankerPath!).Distinct().Select(p => ("ranker", p)));
     foreach (var (name, path) in readerTrained)
     {
+        var durableExt = name switch
+        {
+            "ease" => ".mkweights",
+            "ranker" => ".mkranker",
+            _ => ".mkvec",
+        };
+        var durablePath = Path.ChangeExtension(path, durableExt);
+        if (File.Exists(durablePath)
+            && (!File.Exists(path) || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+        {
+            Console.WriteLine($"error: {name} durable binary artifact at {durablePath} is a full-population build and cannot be used in a fold-out evaluation.");
+            Console.WriteLine($"       Build a fold-out SQLite artifact with --fold-out {foldIndex}/{foldCount} and pass it explicitly.");
+            return 2;
+        }
+
         if (!File.Exists(path))
         {
             continue;
@@ -943,11 +1034,11 @@ if (foldCount > 0)
             return 2;
         }
 
-        if (!HoldsOut(trained, foldIndex, foldCount))
+        if (!HoldsOutExpected(trained))
         {
             Console.WriteLine($"error: {name} artifact at {path} was trained on folds {string.Join(',', trained.Order())}, "
-                + $"not every fold of {foldCount} but {foldIndex}.");
-            Console.WriteLine($"       Rebuild it with --fold-out {foldIndex}/{foldCount}.");
+                + $"not every fold of {foldCount} except {expectedExcludedLabel}.");
+            Console.WriteLine($"       Rebuild it with --fold-out {expectedExcludedLabel}/{foldCount}.");
             return 2;
         }
     }
@@ -979,7 +1070,7 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
 
         if (variants.Any(v => v.CoRead)
             && (reserveMode || buildPages
-                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOut(coReadFoldsForReserve, foldIndex, foldCount))))
+                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOutExpected(coReadFoldsForReserve))))
         {
             reserveChecked.Add(("coread", coReadPath));
         }
@@ -987,9 +1078,28 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
         reserveChecked.AddRange(variants
             .Where(v => v.EasePath is not null && v.Ease.Weight > 0)
             .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
+        reserveChecked.AddRange(variants
+            .Where(v => v.RankerPath is not null)
+            .Select(v => v.RankerPath!).Distinct().Select(p => ("ranker", p)));
 
         foreach (var (name, path) in reserveChecked)
         {
+            var durableExt = name switch
+            {
+                "coread" => ".mkpairs",
+                "ease" => ".mkweights",
+                "ranker" => ".mkranker",
+                _ => ".mkvec",
+            };
+            var durablePath = Path.ChangeExtension(path, durableExt);
+            if (File.Exists(durablePath)
+                && (!File.Exists(path) || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+            {
+                Console.WriteLine($"error: {name} durable binary artifact at {durablePath} is a full-population build (reserveSpec='none'), expected '{activeReserveSpec}'.");
+                Console.WriteLine($"       Rebuild it with --exclude-reserve {activeReserveSpec} and pass the SQLite artifact explicitly.");
+                return 2;
+            }
+
             if (!File.Exists(path))
             {
                 continue;
@@ -1011,13 +1121,15 @@ var feelIndex = feel ? FeelIndex.Build(dumpPath, index) : null;
 // A recommender per distinct tuning triple. Near-free to construct: the expensive state (the vector
 // index, both graphs) lives in the caches and is shared across all of them.
 var recommenders = new Dictionary<
-    (RecoGraphTuning, CoReadTuning, RecommenderTuning, TasteVectorTuning, EaseTuning, string?, string?), SemanticRecommender>();
+    (RecoGraphTuning, CoReadTuning, RecommenderTuning, TasteVectorTuning, EaseTuning, string?, string?, string?), SemanticRecommender>();
 var easeCaches = new Dictionary<string, EaseCache>(StringComparer.OrdinalIgnoreCase);
 var pageFrequencies = new Dictionary<string, PageFrequency>(StringComparer.OrdinalIgnoreCase);
+var rankerModels = new Dictionary<string, RankerModel>(StringComparer.OrdinalIgnoreCase);
+var fileHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 SemanticRecommender RecommenderFor(
     RecoGraphTuning graphTuning, CoReadTuning coReadTuning, RecommenderTuning recoTuning,
     TasteVectorTuning tasteTuning, EaseTuning? easeTuning = null, string? easePath = null,
-    string? commonPath = null)
+    string? commonPath = null, string? rankerPath = null)
 {
     if (recoTuning.CommonWeight <= 0)
     {
@@ -1030,7 +1142,7 @@ SemanticRecommender RecommenderFor(
         easePath = null;
     }
 
-    var key = (graphTuning, coReadTuning, recoTuning, tasteTuning, easeTuning, easePath, commonPath);
+    var key = (graphTuning, coReadTuning, recoTuning, tasteTuning, easeTuning, easePath, commonPath, rankerPath);
     if (!recommenders.TryGetValue(key, out var found))
     {
         PageFrequency? pageFrequency = null;
@@ -1045,13 +1157,34 @@ SemanticRecommender RecommenderFor(
             easeCache = easeCaches[easePath] = new EaseCache(new EaseOptions(easePath), new Quiet<EaseCache>());
         }
 
+        RankerModel? rankerModel = null;
+        if (rankerPath is not null && !rankerModels.TryGetValue(rankerPath, out rankerModel))
+        {
+            rankerModel = rankerModels[rankerPath] = RankerModel.LoadFromSqlite(rankerPath);
+        }
+
         found = new SemanticRecommender(
             options, dumpOptions, store, cache, graphCache, graphTuning, coReadCache, coReadTuning,
-            new Quiet<SemanticRecommender>(), recoTuning, tasteTuning, easeCache, easeTuning, pageFrequency);
+            new Quiet<SemanticRecommender>(), recoTuning, tasteTuning, easeCache, easeTuning, pageFrequency,
+            ranker: rankerModel);
         recommenders[key] = found;
     }
 
     return found;
+}
+
+// The engine drops back to the linear blend without an error when a layer the ranker needs is
+// missing. A page graded under a ranker's name has to have been ordered by it, unless `rankeroptional`
+// lets the engine choose as the app does. `rankedRows` beside the picks then says which pages it ordered.
+static void RequireRanked(Variant variant, SemanticRecommender recommender, long rankedBefore, int picks)
+{
+    if (variant.RankerPath is not null && !variant.RankerOptional && picks > 0 && recommender.RankedRequests == rankedBefore)
+    {
+        throw new InvalidOperationException(
+            $"variant '{variant.Name}' asks for the ranker {variant.RankerPath}, but the engine ranked this page "
+            + "without it. It needs feel vectors, a taste layer and a mixed EASE table (--ease or easepath), "
+            + "and rankerwithfactors=true when that table has factors.");
+    }
 }
 
 // The leakage rule, enforced here rather than trusted to the caller. A variant asking for the
@@ -1067,9 +1200,9 @@ var coReadFoldLimited = mode == "library"
     && ((reserveMode && string.Equals(ReadReserveSpec(coReadPath), reserveSpec, StringComparison.Ordinal))
         || (foldCount > 0
             && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFolds
-            && HoldsOut(coReadFolds, foldIndex, foldCount)
+            && HoldsOutExpected(coReadFolds)
             && (allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(coReadPath), excludeReserveSpec, StringComparison.Ordinal))));
-var forbidCoRead = !buildPages && ((mode == "library" && !coReadFoldLimited) || labelKind == "coread");
+var forbidCoRead = !buildPages && syntheticPath is null && ((mode == "library" && !coReadFoldLimited) || labelKind == "coread");
 if (coReadFoldLimited)
 {
     Console.WriteLine("note     : the co-read graph was built without the graded readers, so it stays on.");
@@ -1078,6 +1211,41 @@ if (coReadFoldLimited)
 var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0 && !reserveMode));
 var forbidFeel = !buildPages && syntheticPath is null
     && ((mode != "library" && labelKind is "reco" or "coread") || (mode == "library" && foldCount == 0 && !reserveMode));
+
+// Everything that decides how a variant ranks, except how it weighs the seeds: its settings, and the
+// content of every file it reads. Two runs with the same engine record ran the same engine, whatever
+// the variants were called, which is how eval-dated-decision.py matches its readN report.
+System.Text.Json.Nodes.JsonObject EngineOf(Variant variant)
+{
+    string Content(bool used, string? path) =>
+        !used ? "off"
+        : path is null || !File.Exists(path) ? "absent"
+        : fileHashes.TryGetValue(path, out var known) ? known : fileHashes[path] = FileSha256(path);
+    var settings = variant with
+    {
+        Name = string.Empty,
+        EasePath = null,
+        CommonPath = null,
+        RankerPath = null,
+        PriorPath = null,
+        ScoreWeights = false,
+        DateWeights = null,
+    };
+    return new System.Text.Json.Nodes.JsonObject
+    {
+        ["settings"] = settings.ToString(),
+        ["votes"] = Content(variant.CoGraph && !forbidGraph, graphPath),
+        ["coread"] = Content(variant.CoRead && !forbidCoRead, coReadPath),
+        ["taste"] = Content(variant.Taste.Weight > 0 && !forbidTaste, tastePath),
+        ["feel"] = Content(variant.Recommender.UseFeelVectors && !forbidFeel, feelPath),
+        ["ease"] = Content(variant.Ease.Weight > 0 && !forbidTaste, variant.EasePath),
+        ["common"] = Content(variant.Recommender.CommonWeight > 0, variant.CommonPath ?? commonPathOverride),
+        ["prior"] = Content(variant.PriorWeight != 0, variant.PriorPath),
+        ["ranker"] = variant.RankerPath is null ? "off" : RankerPayloadSha256(variant.RankerPath),
+        ["rankerCohorts"] = variant.RankerPath is null ? "" : ReadTrainingCohorts(variant.RankerPath),
+    };
+}
+
 if (buildPages)
 {
     if (mode != "library" || dumpPicks is null || foldCount > 0)
@@ -1100,6 +1268,26 @@ foreach (var v in variants)
     if (v.EasePath is not null && !File.Exists(v.EasePath))
     {
         Console.WriteLine($"error: no EASE table at {v.EasePath}.");
+        return 2;
+    }
+
+    if (v.RankerPath is not null && !File.Exists(v.RankerPath))
+    {
+        Console.WriteLine($"error: no ranker artifact at {v.RankerPath}.");
+        return 2;
+    }
+
+    if (v.RankerPath is not null && v.Baseline is not null)
+    {
+        Console.WriteLine($"error: '{v.Name}' is a fixed list, so it cannot use a ranker.");
+        return 2;
+    }
+
+    if (v.RankerPath is not null && (forbidTaste || forbidFeel))
+    {
+        Console.WriteLine(
+            $"error: variant '{v.Name}' asks for a ranker, but this run forces off the taste or feel layer it "
+            + "needs, so it would grade the linear blend. Pass --fold-users with fold-limited artifacts.");
         return 2;
     }
 
@@ -1235,6 +1423,16 @@ if (filterTypes is { Count: > 0 })
 
 if (syntheticPath is not null)
 {
+    // A public shelf has no reading dates, scores or watched list, and this path runs the engine's own
+    // lanes. An option it would drop leaves two arms with the same pages, which reads as a tie.
+    foreach (var v in variants.Where(v =>
+                 v.ScoreWeights || v.DateWeights is not null || v.AiredWeight > 0 || v.PriorWeight != 0 || v.Lanes > 0))
+    {
+        Console.Error.WriteLine(
+            $"error: '{v.Name}' sets seed weights, airedweight, priorweight or lanes, which --synthetic pages cannot use.");
+        return 2;
+    }
+
     var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic");
     Directory.CreateDirectory(synDir);
     var lines = File.ReadAllLines(syntheticPath).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
@@ -1252,7 +1450,9 @@ if (syntheticPath is not null)
     {
         var recommender = RecommenderFor(
             variant.Graph, variant.CoReadTuning, variant.Recommender, variant.Taste, variant.Ease,
-            variant.EasePath, variant.CommonPath ?? commonPathOverride);
+            variant.EasePath, variant.CommonPath ?? commonPathOverride, variant.RankerPath);
+        var rankedPages = 0;
+        var fallbacksAtStart = recommender.RankerFallbacks;
         var sb = new StringBuilder("shelf_id\tpicks\n");
         var sw = Stopwatch.StartNew();
         foreach (var (shelfId, seeds) in synShelves)
@@ -1270,11 +1470,15 @@ if (syntheticPath is not null)
             }
             else
             {
+                var rankedBefore = recommender.RankedRequests;
                 var picks = await recommender.GetSimilarAsync(
                     seeds, seeds, limit, RecommendationFilters.None,
                     obscurity: variant.Obscurity, diversity: variant.Diversity,
                     weights: variant.Weights, coGraph: variant.CoGraph, coRead: variant.CoRead,
-                    common: true, lanes: true);
+                    common: true, lanes: true,
+                    useRanker: variant.RankerPath is not null, rankerOnLanes: variant.RankerOnLanes);
+                RequireRanked(variant, recommender, rankedBefore, picks.Count);
+                rankedPages += recommender.RankedRequests > rankedBefore ? 1 : 0;
                 ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
             }
 
@@ -1282,8 +1486,30 @@ if (syntheticPath is not null)
         }
 
         var outPath = Path.Combine(synDir, $"pages-{variant.Name}.tsv");
-        File.WriteAllText(outPath, sb.ToString());
-        Console.WriteLine($"  {variant.Name,-24} wrote {outPath} ({sw.Elapsed.TotalSeconds:F1}s)");
+        var pageBytes = Encoding.UTF8.GetBytes(sb.ToString());
+        File.WriteAllBytes(outPath, pageBytes);
+        // What ordered these pages. judge-page.py refuses pages without it, because two arms that
+        // silently ran the same engine look like an honest tie.
+        var synAbout = new System.Text.Json.Nodes.JsonObject
+        {
+            ["variant"] = variant.Name,
+            ["shelves"] = synShelves.Count,
+            ["shelvesSha256"] = FileSha256(syntheticPath),
+            ["limit"] = limit,
+            ["pagesTsvSha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pageBytes)).ToLowerInvariant(),
+            ["ranker"] = variant.RankerPath is null ? "off" : "on",
+            ["rankerPayloadSha256"] = variant.RankerPath is null ? null : RankerPayloadSha256(variant.RankerPath),
+            ["rankerOnLanes"] = variant.RankerOnLanes,
+            ["rankedPages"] = rankedPages,
+            ["rankerFallbacks"] = recommender.RankerFallbacks - fallbacksAtStart,
+            ["engine"] = EngineOf(variant),
+        };
+        File.WriteAllText(
+            Path.ChangeExtension(outPath, ".json"),
+            synAbout.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine(
+            $"  {variant.Name,-24} wrote {outPath} ({sw.Elapsed.TotalSeconds:F1}s"
+            + (variant.RankerPath is null ? ")" : $", ranker ordered {rankedPages} of {synShelves.Count}, {recommender.RankerFallbacks - fallbacksAtStart} lanes fell back)"));
     }
 
     return 0;
@@ -1325,7 +1551,7 @@ if (mode == "library" && panelPath is null)
         if (CommonTableLeak(
                 path, graded,
                 activeReserveParsed is not null && !allowLegacyUnreservedArtifacts ? activeReserveSpec : null,
-                foldIndex, foldCount) is not { } problem)
+                excludedFolds, foldCount) is not { } problem)
         {
             continue;
         }
@@ -1349,6 +1575,16 @@ if (requestsJsonlPath is not null && variants.Any(v => v.ScoreWeights))
     Console.Error.WriteLine(
         "error: score-weighted seeds (seedweights=score) are forbidden with --requests-jsonl because snapshot ratings can postdate the temporal cutoff.");
     return 2;
+}
+
+foreach (var v in variants.Where(v => v.DateWeights is { ReleaseAge: false } || (v.DateWeights is not null && requestsJsonlPath is not null)))
+{
+    if (requestsJsonlPath is null || requests.Any(r => r.SeedDates is null))
+    {
+        Console.Error.WriteLine(
+            $"error: '{v.Name}' asks for seedweights=dates, which needs --requests-jsonl from `eval-temporal.py prepare` with seed_dates.");
+        return 2;
+    }
 }
 
 string? requestsJsonlSha256 = requestsJsonlPath is not null
@@ -1675,6 +1911,9 @@ void AppendReserveLookLog(string runId, string phase, string? error)
                     .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
             ["variantCommon"] = new System.Text.Json.Nodes.JsonArray(
                 variants.Select(v => v.CommonPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
+            ["variantRanker"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.RankerPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
         },
     };
@@ -2080,6 +2319,52 @@ List<Request> BuildJsonlRequests()
             }
         }
 
+        // Last read date of each seed before the reader's cutoff, and the cutoff itself. Only
+        // `seedweights=dates` reads them, and a date at or past the cutoff is future evidence.
+        Dictionary<long, DateOnly>? seedDates = null;
+        DateOnly? cutoffDate = null;
+        if (root.TryGetProperty("seed_dates", out var datesEl))
+        {
+            if (!root.TryGetProperty("cutoff", out var cutEl)
+                || !DateOnly.TryParseExact(cutEl.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var cut))
+            {
+                throw new InvalidOperationException($"requests-jsonl line {lineNo}: seed_dates needs an ISO cutoff.");
+            }
+
+            cutoffDate = cut;
+            seedDates = [];
+            foreach (var prop in datesEl.EnumerateObject())
+            {
+                if (!DateOnly.TryParseExact(prop.Value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var read)
+                    || read >= cut)
+                {
+                    throw new InvalidOperationException(
+                        $"requests-jsonl line {lineNo}: seed date for {prop.Name} is invalid or not before the cutoff.");
+                }
+
+                seedDates[long.Parse(prop.Name, CultureInfo.InvariantCulture)] = read;
+            }
+
+            if (seeds.Any(id => !seedDates.ContainsKey(id) && !IdSet("unread").Contains(id)))
+            {
+                throw new InvalidOperationException($"requests-jsonl line {lineNo}: a seed has no entry in seed_dates.");
+            }
+        }
+
+        HashSet<long> IdSet(string name) => root.TryGetProperty(name, out var ids)
+            ? ids.EnumerateArray().Select(e => e.GetInt64()).ToHashSet()
+            : [];
+
+        IReadOnlyList<string>? Names(string name) => root.TryGetProperty(name, out var names)
+            ? names.EnumerateArray().Select(e => e.GetString()!).ToList()
+            : null;
+
+        Dictionary<long, DateTime> DayMap(string name) => root.TryGetProperty(name, out var days)
+            ? days.EnumerateObject().ToDictionary(
+                p => long.Parse(p.Name, CultureInfo.InvariantCulture),
+                p => DateTime.ParseExact(p.Value.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture))
+            : [];
+
         var positives = new Dictionary<long, double>();
         if (root.TryGetProperty("positives", out var posEl) && posEl.ValueKind == JsonValueKind.Array)
         {
@@ -2115,10 +2400,40 @@ List<Request> BuildJsonlRequests()
 
         built.Add(new Request(seeds, scores, positives, null, null, user)
         {
-            Shelf = seeds,
+            Shelf = explicitExclude.ToList(),
             ExplicitExclude = explicitExclude,
+            Candidates = root.TryGetProperty("candidates", out var candEl) && candEl.ValueKind == JsonValueKind.Array
+                ? candEl.EnumerateArray().Select(el => el.GetInt64()).ToHashSet()
+                : null,
             MaxPublishDate = maxPublishDate,
+            SeedDates = seedDates,
+            Unread = IdSet("unread"),
+            UnreadAdded = DayMap("unread_added"),
+            Ratings = root.TryGetProperty("ratings", out var ratedEl)
+                ? ratedEl.EnumerateObject().ToDictionary(p => long.Parse(p.Name, CultureInfo.InvariantCulture), p => p.Value.GetDouble())
+                : [],
+            Tracker = IdSet("tracker"),
+            Undated = IdSet("undated"),
+            EarlyDrops = IdSet("early_drops"),
+            Drops = IdSet("drops"),
+            Rereads = IdSet("rereads"),
+            LowScores = root.TryGetProperty("low_scores", out var lowEl)
+                ? lowEl.EnumerateObject().ToDictionary(p => long.Parse(p.Name, CultureInfo.InvariantCulture), p => p.Value.GetDouble())
+                : [],
+            Cutoff = cutoffDate,
+            FilterTag = root.TryGetProperty("filter_tag", out var tagEl) ? tagEl.GetString() : null,
+            FilterTypes = Names("filter_types"),
+            FilterGenres = Names("filter_genres"),
+            FilterStatuses = Names("filter_statuses"),
+            FilterYearMin = root.TryGetProperty("filter_year_min", out var yearEl) ? yearEl.GetInt32() : null,
+            PoolDepth = root.TryGetProperty("pool_depth", out var depthEl) && depthEl.ValueKind == JsonValueKind.Number ? depthEl.GetInt32() : null,
+            Seeded = root.TryGetProperty("seeded", out var seededEl) && seededEl.ValueKind == JsonValueKind.True,
         });
+    }
+
+    if (shelfJudged && built.Any(r => r.Candidates is not null))
+    {
+        throw new InvalidOperationException("--shelf-judged does not read a request's candidates list.");
     }
 
     var distinctCutoffs = built.Select(r => r.MaxPublishDate).Where(d => d is not null).Distinct().Count();
@@ -2166,6 +2481,83 @@ void AttachOtherStatuses(List<Request> built, Dictionary<long, long> crossRef)
 // Scoring
 // -------------------------------------------------------------------------------------------------
 
+// The seed weights a request carries: none, the reader's own scores, or a rule on its dated reads.
+IReadOnlyDictionary<long, double>? SeedWeightsOf(Variant variant, Request request)
+{
+    if (variant.DateWeights is not { } dating)
+    {
+        return variant.ScoreWeights ? request.Scores : null;
+    }
+
+    // A reader without dates is a shelf of undated reads, so a page-share table can be built from pages with the release rule.
+    var undatedShelf = request.SeedDates is null && dating.ReleaseAge;
+    var cutoff = undatedShelf ? DateOnly.FromDateTime(DateTime.UtcNow) : request.Cutoff!.Value;
+    var weights = dating.Weigh(
+        request.User, undatedShelf ? request.Seeds.ToDictionary(id => id, _ => cutoff) : request.SeedDates!, cutoff, request.Unread, request.Tracker,
+        undatedShelf ? request.Seeds.ToHashSet() : request.Undated, request.UnreadAdded, request.Ratings,
+        dating.ReleaseAge ? ReleaseYears(request.Seeds) : null);
+    foreach (var id in request.Rereads.Where(weights.ContainsKey))
+    {
+        weights[id] *= dating.RereadBoost;
+    }
+
+    return weights;
+}
+
+Dictionary<long, int> ReleaseYears(IEnumerable<long> ids)
+{
+    var years = new Dictionary<long, int>();
+    foreach (var id in ids)
+    {
+        if (index.TryGetRow(id, out var row) && index.YearAt(row) != VectorIndex.Unknown)
+        {
+            years[id] = index.YearAt(row);
+        }
+    }
+
+    return years;
+}
+
+// The titles a page is built from. Under `apprule` a low rating takes a title out, as in the app.
+static IReadOnlyList<long> SeedsOf(Variant variant, Request request) =>
+    variant.DateWeights is { AppRule: true } && request.Seeds.Where(id => !SeedDating.RatedLow(request.Ratings, id)).ToList() is { Count: > 0 } kept
+        ? kept
+        : request.Seeds;
+
+// The titles a page should move away from: low-scored drops at the app's strength, and unscored ones when the variant says so.
+static IReadOnlyDictionary<long, double>? AvoidOf(Variant variant, Request request)
+{
+    var appRule = variant.DateWeights is { AppRule: true };
+    if (request.LowScores.Count == 0 && request.EarlyDrops.Count == 0 && request.Drops.Count == 0 && !appRule)
+    {
+        return request.Avoid;
+    }
+
+    var avoid = new Dictionary<long, double>(request.Avoid ?? new Dictionary<long, double>());
+    foreach (var (id, score) in request.LowScores)
+    {
+        avoid[id] = RecommendationFeedbackPolicy.AvoidStrength(Math.Max(1, score / 10.0));
+    }
+
+    if (appRule)
+    {
+        foreach (var id in request.Seeds.Where(id => SeedDating.RatedLow(request.Ratings, id)))
+        {
+            avoid[id] = RecommendationFeedbackPolicy.AvoidStrength(SeedDating.AppRating(request.Ratings[id]));
+        }
+    }
+
+    if (variant.DateWeights is { DropAvoid: > 0 } rule)
+    {
+        foreach (var id in rule.EveryDrop ? request.Drops : request.EarlyDrops)
+        {
+            avoid[id] = rule.DropAvoid;
+        }
+    }
+
+    return avoid.Count == 0 ? null : avoid;
+}
+
 async Task<ResultRow> Score(Variant variant)
 {
     var coGraph = variant.CoGraph && !forbidGraph;
@@ -2173,18 +2565,59 @@ async Task<ResultRow> Score(Variant variant)
     var tasteTuning = forbidTaste ? variant.Taste with { Weight = 0 } : variant.Taste;
     var easeTuning = forbidTaste ? variant.Ease with { Weight = 0 } : variant.Ease;
     var recoTuning = forbidFeel ? variant.Recommender with { UseFeelVectors = false } : variant.Recommender;
+    var activeRankerPath = variant.RankerPath;
     var recommender = RecommenderFor(
         variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
-        variant.CommonPath ?? commonPathOverride);
+        variant.CommonPath ?? commonPathOverride, activeRankerPath);
     var demote = await AiredDemotion(variant);
+    var fallbacksAtStart = recommender.RankerFallbacks;
 
     // Only the first variant in a run is dumped. Two pools would interleave under one requestId and
     // the fit would pair candidates that never competed.
     var dumping = dumpFeatures is not null && ReferenceEquals(variant, variants[0])
         ? new StringBuilder("request,label,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pop\n")
         : null;
+    var poolMeta = dumpPool is not null && ReferenceEquals(variant, variants[0])
+        ? new System.Text.Json.Nodes.JsonObject
+        {
+            ["columns"] = PoolDump.Columns,
+            ["variant"] = variant.Name,
+            ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+            ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
+            ["reserveSpec"] = activeReserveSpec,
+            ["split"] = split,
+            ["shelfStatus"] = shelfStatus,
+            ["appParity"] = appParity,
+            ["typeVocabulary"] = new System.Text.Json.Nodes.JsonObject(
+                index.TypeVocabulary.Select(kv => KeyValuePair.Create<string, System.Text.Json.Nodes.JsonNode?>(kv.Key, kv.Value))),
+            ["statusVocabulary"] = new System.Text.Json.Nodes.JsonObject(
+                index.StatusVocabulary.Select(kv => KeyValuePair.Create<string, System.Text.Json.Nodes.JsonNode?>(kv.Key, kv.Value))),
+            ["artifactFolds"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["taste"] = variant.Taste.Weight > 0 ? (ReadTrainingFolds(tastePath) is { Count: > 0 } tf ? string.Join(',', tf.Order()) : "all") : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? (ReadTrainingFolds(feelPath) is { Count: > 0 } ff ? string.Join(',', ff.Order()) : "all") : "off",
+                ["ease"] = variant.Ease.Weight > 0 && variant.EasePath is not null ? (ReadTrainingFolds(variant.EasePath) is { Count: > 0 } ef ? string.Join(',', ef.Order()) : "all") : "off",
+                ["coread"] = variant.CoRead && !forbidCoRead ? (ReadTrainingFolds(coReadPath) is { Count: > 0 } cf ? string.Join(',', cf.Order()) : "all") : "off",
+                ["ranker"] = activeRankerPath is not null ? (ReadTrainingFolds(activeRankerPath) is { Count: > 0 } rf ? string.Join(',', rf.Order()) : "all") : "off",
+            },
+            ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["taste"] = variant.Taste.Weight > 0 ? ReadReserveSpec(tastePath) : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? ReadReserveSpec(feelPath) : "off",
+                ["ease"] = variant.Ease.Weight > 0 && variant.EasePath is not null ? ReadReserveSpec(variant.EasePath) : "off",
+                ["coread"] = variant.CoRead && !forbidCoRead ? ReadReserveSpec(coReadPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? ReadReserveSpec(activeRankerPath) : "off",
+            },
+        }
+        : null;
     using var poolDump = dumpPool is not null && ReferenceEquals(variant, variants[0])
-        ? new PoolDump(dumpPool)
+        ? new PoolDump(
+            dumpPool,
+            index,
+            variant.Ease.Weight > 0 && variant.EasePath is not null ? ReadEaseSeedIds(variant.EasePath) : null,
+            variant.CoRead && !forbidCoRead ? ReadPairGraphNodeIds(coReadPath) : null,
+            variant.CoGraph && !forbidGraph ? ReadPairGraphNodeIds(graphPath) : null,
+            poolMeta)
         : null;
 
     // Request position, ranked ids, held-out ids. Position rather than the request key, so a run
@@ -2202,6 +2635,7 @@ async Task<ResultRow> Score(Variant variant)
     var top1k = new double[requests.Count];
     var excess = new double[requests.Count];
     var pickSets = new List<HashSet<long>>(requests.Count);
+    var rankedRows = new List<int>();
     var targetRecall = new double[TargetBounds.Length][];
     for (var t = 0; t < targetRecall.Length; t++)
     {
@@ -2226,7 +2660,17 @@ async Task<ResultRow> Score(Variant variant)
     for (var i = 0; i < requests.Count; i++)
     {
         var request = requests[i];
-        var seedWeights = variant.ScoreWeights ? request.Scores : null;
+        var seedWeights = SeedWeightsOf(variant, request);
+        var seedIds = SeedsOf(variant, request);
+        var pageFilters = evalFilters with
+        {
+            Tags = request.FilterTag is { } tag ? [tag] : null,
+            Types = request.FilterTypes ?? evalFilters.Types,
+            Genres = request.FilterGenres,
+            Statuses = request.FilterStatuses,
+            YearMin = request.FilterYearMin,
+        };
+        var lanes = variant.Lanes <= 0 && !request.Seeded;
 
         IReadOnlyCollection<long> ownedExcludeIds;
         if (request.ExplicitExclude is not null)
@@ -2272,6 +2716,13 @@ async Task<ResultRow> Score(Variant variant)
             excludeIds = combined;
         }
 
+        if (request.Candidates is { } allowed)
+        {
+            var combined = new HashSet<long>(excludeIds);
+            combined.UnionWith(Enumerable.Range(0, index.Count).Select(index.IdAt).Where(id => !allowed.Contains(id)));
+            excludeIds = combined;
+        }
+
         var features = dumping is null && poolDump is null ? null : new List<EmbeddingMath.CandidateFeatures>();
         IReadOnlyList<MangaBakaRecommendation> picks = [];
         List<long> ids;
@@ -2280,6 +2731,7 @@ async Task<ResultRow> Score(Variant variant)
             : null;
         HashSet<long>? removedEditions = null;
         List<long>? preSpreadIds = null;
+        var rankedBefore = recommender.RankedRequests;
 
         if (variant.Baseline is { } baseline)
         {
@@ -2288,18 +2740,18 @@ async Task<ResultRow> Score(Variant variant)
         else if (appParity || trace is not null || normAudit is not null)
         {
             var calLimit = appParity ? 200 : limit;
-            var poolDepth = appParity ? 1000 : limit;
+            var poolDepth = appParity ? request.PoolDepth ?? 1000 : limit;
             var compact = (trace is not null || normAudit is not null)
                 ? await recommender.GetSimilarPoolWithTraceAsync(
-                    request.Seeds,
+                    seedIds,
                     excludeIds,
                     calLimit,
                     poolDepth,
                     trace,
-                    evalFilters,
+                    pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
-                    avoidWeights: request.Avoid,
+                    avoidWeights: AvoidOf(variant, request),
                     diversity: variant.Diversity,
                     weights: variant.Weights,
                     coGraph: coGraph,
@@ -2307,18 +2759,20 @@ async Task<ResultRow> Score(Variant variant)
                     features: features,
                     demote: demote,
                     common: true,
-                    lanes: variant.Lanes <= 0,
+                    lanes: lanes,
                     stampFranchises: true,
-                    normAudit: normAudit)
+                    normAudit: normAudit,
+                    useRanker: activeRankerPath is not null,
+                    rankerOnLanes: variant.RankerOnLanes)
                 : await recommender.GetSimilarPoolAsync(
-                    request.Seeds,
+                    seedIds,
                     excludeIds,
                     calLimit,
                     poolDepth,
-                    evalFilters,
+                    pageFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
-                    avoidWeights: request.Avoid,
+                    avoidWeights: AvoidOf(variant, request),
                     diversity: variant.Diversity,
                     weights: variant.Weights,
                     coGraph: coGraph,
@@ -2326,8 +2780,10 @@ async Task<ResultRow> Score(Variant variant)
                     features: features,
                     demote: demote,
                     common: true,
-                    lanes: variant.Lanes <= 0,
-                    stampFranchises: true);
+                    lanes: lanes,
+                    stampFranchises: true,
+                    useRanker: activeRankerPath is not null,
+                    rankerOnLanes: variant.RankerOnLanes);
 
             IReadOnlyList<RankedRecommendationPick> compactPicks = compact.Picks;
             if (appParity && compactPicks.Count > 0)
@@ -2374,13 +2830,13 @@ async Task<ResultRow> Score(Variant variant)
         else
         {
             picks = await recommender.GetSimilarAsync(
-                request.Seeds,
+                seedIds,
                 excludeIds,
                 limit,
-                evalFilters,
+                pageFilters,
                 obscurity: variant.Obscurity,
                 seedWeights: seedWeights,
-                avoidWeights: request.Avoid,
+                avoidWeights: AvoidOf(variant, request),
                 diversity: variant.Diversity,
                 weights: variant.Weights,
                 coGraph: coGraph,
@@ -2388,13 +2844,15 @@ async Task<ResultRow> Score(Variant variant)
                 features: features,
                 demote: demote,
                 common: true,
-                lanes: variant.Lanes <= 0);
+                lanes: lanes,
+                useRanker: activeRankerPath is not null,
+                rankerOnLanes: variant.RankerOnLanes);
 
             if (variant.Lanes > 0)
             {
                 picks = await LanePicks(
-                    picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
-                    request.Avoid, variant, recommender, coGraph, coRead, demote, evalFilters);
+                    picks, seedIds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
+                    AvoidOf(variant, request), variant, recommender, coGraph, coRead, demote, pageFilters);
             }
 
             poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
@@ -2405,6 +2863,12 @@ async Task<ResultRow> Score(Variant variant)
             fans[i] = picks.Count == 0
                 ? 0
                 : (double)picks.Count(p => p.CoReadWithTitle is not null && p.BecauseOfTitle is null && !p.AuthorMatch) / picks.Count;
+        }
+
+        RequireRanked(variant, recommender, rankedBefore, ids.Count);
+        if (recommender.RankedRequests > rankedBefore)
+        {
+            rankedRows.Add(i);
         }
 
         if (lossFunnel is not null && trace is not null)
@@ -2612,10 +3076,15 @@ async Task<ResultRow> Score(Variant variant)
             var ratios = ch.IneligibleMaxRatios.Order().ToList();
             double Pct(double q) => ratios.Count == 0 ? 1.0 : ratios[Math.Clamp((int)((ratios.Count - 1) * q), 0, ratios.Count - 1)];
             var meanRatio = ratios.Count == 0 ? 1.0 : ratios.Average();
+            var rawRatios = ch.RawIneligibleMaxRatios.OrderBy(x => x).ToList();
+            double RawPct(double q) => rawRatios.Count == 0 ? 1.0 : rawRatios[Math.Clamp((int)((rawRatios.Count - 1) * q), 0, rawRatios.Count - 1)];
+            var rawMeanRatio = rawRatios.Count == 0 ? 1.0 : rawRatios.Average();
             Console.WriteLine(
                 $"    {ch.Name,-6} : active={ch.ActiveRequests,4}  maxInelig={ch.MaxIneligibleRequests,4} ({100.0 * ch.MaxIneligibleRequests / act,5:F1}%; " +
+                $"raw={ch.RawMaxIneligibleRequests,4}/{100.0 * ch.RawMaxIneligibleRequests / act,5:F1}%, zeroElig={ch.RawPositiveZeroEligibleRequests}; " +
                 $"excl={ch.MaxExcludedRequests}, filt={ch.MaxFilteredRequests}, unidx={ch.MaxUnindexedRequests})  " +
                 $"ratio[p10/p50/mean]={Pct(0.10):F2}/{Pct(0.50):F2}/{meanRatio:F2}  " +
+                $"rawRatio[p50/mean]={RawPct(0.50):F2}/{rawMeanRatio:F2}  " +
                 $"injChanged={ch.InjectedChangedRequests}/{ch.ActiveRequests} ({100.0 * ch.InjectedChangedRequests / act:F1}%)  " +
                 $"baseInj={ch.BaselineInjectedTotal / (double)act:F2}/req  eligInj={ch.EligibleNormInjectedTotal / (double)act:F2}/req  " +
                 $"+{ch.InjectedAddedTotal / (double)act:F2}/-{ch.InjectedRemovedTotal / (double)act:F2}");
@@ -2628,10 +3097,20 @@ async Task<ResultRow> Score(Variant variant)
                 ["maxExcludedRequests"] = ch.MaxExcludedRequests,
                 ["maxFilteredRequests"] = ch.MaxFilteredRequests,
                 ["maxUnindexedRequests"] = ch.MaxUnindexedRequests,
+                ["rawMaxIneligibleRequests"] = ch.RawMaxIneligibleRequests,
+                ["rawMaxIneligiblePct"] = Math.Round(100.0 * ch.RawMaxIneligibleRequests / act, 2),
+                ["rawPositiveZeroEligibleRequests"] = ch.RawPositiveZeroEligibleRequests,
+                ["rawMaxExcludedRequests"] = ch.RawMaxExcludedRequests,
+                ["rawMaxFilteredRequests"] = ch.RawMaxFilteredRequests,
+                ["rawMaxUnindexedRequests"] = ch.RawMaxUnindexedRequests,
                 ["ineligibleRatioP10"] = Math.Round(Pct(0.10), 4),
                 ["ineligibleRatioP25"] = Math.Round(Pct(0.25), 4),
                 ["ineligibleRatioP50"] = Math.Round(Pct(0.50), 4),
                 ["ineligibleRatioMean"] = Math.Round(meanRatio, 4),
+                ["rawIneligibleRatioP10"] = Math.Round(RawPct(0.10), 4),
+                ["rawIneligibleRatioP25"] = Math.Round(RawPct(0.25), 4),
+                ["rawIneligibleRatioP50"] = Math.Round(RawPct(0.50), 4),
+                ["rawIneligibleRatioMean"] = Math.Round(rawMeanRatio, 4),
                 ["injectedChangedRequests"] = ch.InjectedChangedRequests,
                 ["injectedChangedPct"] = Math.Round(100.0 * ch.InjectedChangedRequests / act, 2),
                 ["baselineInjectedTotal"] = ch.BaselineInjectedTotal,
@@ -2669,6 +3148,7 @@ async Task<ResultRow> Score(Variant variant)
             ["limit"] = limit,
             ["pageSize"] = pageSize,
             ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+            ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
             ["reserveSpec"] = activeReserveSpec,
             ["legacyUnreservedArtifacts"] = allowLegacyUnreservedArtifacts,
             ["commonUnchecked"] = commonUnchecked,
@@ -2695,6 +3175,7 @@ async Task<ResultRow> Score(Variant variant)
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
                 ["coread"] = variant.CoRead && !forbidCoRead ? Folds(coReadPath) : "off",
                 ["common"] = activeCommonPath is not null ? Folds(activeCommonPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? Folds(activeRankerPath) : "off",
             },
             ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
             {
@@ -2703,7 +3184,15 @@ async Task<ResultRow> Score(Variant variant)
                 ["ease"] = variant.Ease.Weight > 0 ? Reserve(variant.EasePath) : "off",
                 ["coread"] = variant.CoRead && !forbidCoRead ? Reserve(coReadPath) : "off",
                 ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
+                ["ranker"] = activeRankerPath is not null ? Reserve(activeRankerPath) : "off",
             },
+            ["engine"] = EngineOf(variant),
+            ["rankerFallbacks"] = recommender.RankerFallbacks - fallbacksAtStart,
+            ["rankedRows"] = new System.Text.Json.Nodes.JsonArray(rankedRows.Select(row => (System.Text.Json.Nodes.JsonNode?)row).ToArray()),
+            // The hash of the model payload these pages came from, so a page-share table built from
+            // them can only be bundled with that model (build-page-share.py, pack-ranker.cs).
+            ["rankerPayloadSha256"] = activeRankerPath is not null ? RankerPayloadSha256(activeRankerPath) : null,
+            ["seedWeighting"] = variant.DateWeights?.Label ?? (variant.ScoreWeights ? "score" : "equal"),
         };
         File.WriteAllText(
             Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.json"),
@@ -2876,7 +3365,9 @@ List<long> BaselinePicks(string baseline, Request request, int position, IReadOn
 
     var draw = new Random(rngSeed + 104729 + position);
     var taken = new HashSet<long>(seeds);
-    while (picked.Count < limit && taken.Count < index.Count)
+    // The excluded ids can name series the index does not hold, so count what is left in it.
+    var open = Enumerable.Range(0, index.Count).Count(row => !taken.Contains(index.IdAt(row)));
+    while (picked.Count < Math.Min(limit, open))
     {
         var id = index.IdAt(draw.Next(index.Count));
         if (taken.Add(id))
@@ -2942,7 +3433,8 @@ async Task<JudgedRow> ScoreJudged(
     SortedSet<(long Seed, long Candidate)> queue)
 {
     var recommender = RecommenderFor(
-        variant.Graph, variant.CoReadTuning, variant.Recommender, variant.Taste, variant.Ease, variant.EasePath);
+        variant.Graph, variant.CoReadTuning, variant.Recommender, variant.Taste, variant.Ease, variant.EasePath,
+        rankerPath: variant.RankerPath);
     var n = requests.Count;
     var enjoy = new double[n];
     var feel = new double[n];
@@ -2959,6 +3451,7 @@ async Task<JudgedRow> ScoreJudged(
     for (var i = 0; i < n; i++)
     {
         var seed = requests[i].Seeds[0];
+        var rankedBefore = recommender.RankedRequests;
         var picks = await recommender.GetSimilarAsync(
             requests[i].Seeds,
             requests[i].Seeds,
@@ -2968,7 +3461,10 @@ async Task<JudgedRow> ScoreJudged(
             diversity: variant.Diversity,
             weights: variant.Weights,
             coGraph: variant.CoGraph,
-            coRead: variant.CoRead);
+            coRead: variant.CoRead,
+            useRanker: variant.RankerPath is not null,
+            rankerOnLanes: variant.RankerOnLanes);
+        RequireRanked(variant, recommender, rankedBefore, picks.Count);
         var ids = picks
             .Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture))
             .Take(depth)
@@ -3119,7 +3615,8 @@ async Task<IReadOnlyList<MangaBakaRecommendation>> LanePicks(
             coGraph: coGraph,
             coRead: coRead,
             demote: demote,
-            common: true), side.Weight));
+            common: true,
+            useRanker: variant.RankerPath is not null), side.Weight));
     }
 
     var merged = new List<MangaBakaRecommendation>(limit);
@@ -3180,7 +3677,7 @@ async Task<ShelfRow> ScoreShelf(
         ? null
         : RecommenderFor(
             variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
-            variant.CommonPath ?? commonPathOverride);
+            variant.CommonPath ?? commonPathOverride, variant.RankerPath);
     var demote = variant.Baseline is not null ? null : await AiredDemotion(variant);
     var vocab = store.GetVocab();
     var metaCache = new Dictionary<int, (Dictionary<int, double> Weights, double Norm)>();
@@ -3206,7 +3703,7 @@ async Task<ShelfRow> ScoreShelf(
     var feelByVerdict = ShelfRow.FeelGroups.ToDictionary(v => v, _ => new List<int>());
     var shelfKeys = RequestKeys.Of(requests);
     var captionRows = dumpCaptions is null ? null : new StringBuilder(
-        "shelf\trank\tpick\trelation\tfeel\tfeelSeeds\tauthor\tcoRead\tfans\tfansSeeds\tcoRecommended\ttaste\tnearest\n");
+        "shelf\trank\tpick\trelation\tfeel\tfeelSeeds\tauthor\tcoRead\tfans\tfansSeeds\tcoRecommended\ttaste\tnearest\tseeds\n");
 
     for (var i = 0; i < n; i++)
     {
@@ -3220,21 +3717,25 @@ async Task<ShelfRow> ScoreShelf(
         }
         else
         {
-            picks = await recommender!.GetSimilarAsync(
-                request.Seeds,
+            var rankedBefore = recommender!.RankedRequests;
+            picks = await recommender.GetSimilarAsync(
+                SeedsOf(variant, request),
                 request.Seeds,
                 limit,
                 RecommendationFilters.None,
                 obscurity: variant.Obscurity,
-                seedWeights: variant.ScoreWeights ? request.Scores : null,
-                avoidWeights: request.Avoid,
+                seedWeights: SeedWeightsOf(variant, request),
+                avoidWeights: AvoidOf(variant, request),
                 diversity: variant.Diversity,
                 weights: variant.Weights,
                 coGraph: coGraph,
                 coRead: coRead,
                 demote: demote,
                 common: true,
-                lanes: true);
+                lanes: true,
+                useRanker: variant.RankerPath is not null,
+                rankerOnLanes: variant.RankerOnLanes);
+            RequireRanked(variant, recommender, rankedBefore, picks.Count);
             shownIds = picks.Take(depth)
                 .Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture))
                 .ToList();
@@ -3638,7 +4139,8 @@ void AppendCaptions(
             .Append(Ids(pick.CoReadSeeds)).Append('\t')
             .Append(pick.CoRecommended ? 1 : 0).Append('\t')
             .Append(pick.TasteMatch ? 1 : 0).Append('\t')
-            .Append(nearest).Append('\n');
+            .Append(nearest).Append('\t')
+            .Append(string.Join(';', seedRows.Select(s => s.Id))).Append('\n');
     }
 }
 
@@ -4270,7 +4772,7 @@ NextData LoadNextData()
     var dumpSnap = SqliteSnapshotToken(dumpPath);
     var indexToken = IndexIdentityToken(index);
     var gradedToken = GradedSetToken(graded, foldCount, foldIndex);
-    var foldTag = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}";
+    var foldTag = foldCount == 0 ? "all" : $"{string.Join(',', excludedFolds.Order())}/{foldCount}";
     var cacheKeyText = $"NXT2|{workSnap}|{dumpSnap}|{indexToken}|{foldTag}|{gradedToken}|{activeReserveSpec}|{minLibrary}";
     var cacheHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(cacheKeyText))).ToLowerInvariant()[..16];
     var cachePath = Path.Combine(evalDir, $"next-ref-cache-{cacheHash}.bin");
@@ -4373,7 +4875,7 @@ NextData LoadNextData()
                     lists[current] = ReaderLists.From(entries);
                 }
 
-                var inRefFold = foldCount == 0 || UserFold.Of(current, foldCount) != foldIndex;
+                var inRefFold = foldCount == 0 || !excludedFolds.Contains(UserFold.Of(current, foldCount));
                 var inRefReserve = activeReserveParsed is not { } res || !UserReserve.IsReserved(current, res.Salt, res.Bps);
                 if (!graded.Contains(current) && inRefFold && inRefReserve
                     && entries.Where(e => e.Status == ReaderLists.Completed).Select(e => e.Id).Distinct().Count() >= minLibrary)
@@ -4492,6 +4994,7 @@ NextData LoadNextData()
     {
         ["reserveSpec"] = activeReserveSpec,
         ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+        ["requiredExcludedFolds"] = requiredExcludedFolds is not null ? requiredExcludedFoldsSpec : null,
         ["referenceReaders"] = reference,
         ["indexIdDigest"] = IndexIdDigest(),
         ["listedSha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(listedBytes)).ToLowerInvariant(),
@@ -4547,10 +5050,13 @@ void ReportNext()
             $"{Pct(MeanOf(c["onshelf"])),9}");
     }
 
-    var own = NextScorer.OwnLists(next!, index, requests, pageSize);
-    Console.WriteLine(
-        $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
-        $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    if (!buildPages && requests.All(r => r.Positives.Count > 0))
+    {
+        var own = NextScorer.OwnLists(next!, index, requests, pageSize);
+        Console.WriteLine(
+            $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
+            $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    }
 
     Console.WriteLine();
     Console.WriteLine("  Both tables are taken on the list as the app would show it: titles the reader is reading,");
@@ -4774,8 +5280,8 @@ static double Median(List<double> values)
 // The builders record every fold but the held-out one, so the same k/n split recorded is exactly
 // the other n-1 folds. A list from a different n can still hold graded readers: 1,2,3,4 from
 // --fold-out 0/5 trains on readers that --fold-users 0/4 grades.
-static bool HoldsOut(HashSet<int> trained, int foldIndex, int foldCount) =>
-    trained.SetEquals(Enumerable.Range(0, foldCount).Where(f => f != foldIndex));
+static bool HoldsOut(HashSet<int> trained, HashSet<int> excludedFolds, int foldCount) =>
+    foldCount > 0 && trained.SetEquals(Enumerable.Range(0, foldCount).Where(f => !excludedFolds.Contains(f)));
 
 static HashSet<int>? ReadTrainingFolds(string path)
 {
@@ -4809,13 +5315,33 @@ static HashSet<int>? ReadTrainingFolds(string path)
     }
 }
 
-/// <summary>
-/// Why a page-share table cannot be graded on these readers, or null when it can. A .db names its
-/// readers in <c>meta.trainingFold</c> (<c>all</c>, or <c>readers k/n</c> for pages from one fold);
-/// either format can carry <c>&lt;table&gt;.provenance.json</c>, written by
-/// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
-/// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
-/// </summary>
+static string FileSha256(string path)
+{
+    using var stream = File.OpenRead(path);
+    return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+}
+
+/// <summary>Hashes of the dated cohort files a ranker was trained on (train-ranker.py), empty when it names none.</summary>
+static string ReadTrainingCohorts(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT value FROM meta WHERE key = 'trainingCohorts'";
+    return cmd.ExecuteScalar()?.ToString() ?? "";
+}
+
+static string? RankerPayloadSha256(string path)
+{
+    using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT payload FROM model WHERE id = 1";
+    return cmd.ExecuteScalar() is byte[] blob
+        ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(blob)).ToLowerInvariant()
+        : null;
+}
+
 static string ReadReserveSpec(string path)
 {
     if (!File.Exists(path))
@@ -4836,6 +5362,33 @@ static string ReadReserveSpec(string path)
     {
         return "none";
     }
+}
+
+static HashSet<long> ReadPairGraphNodeIds(string path)
+{
+    var set = new HashSet<long>();
+    if (!File.Exists(path))
+    {
+        return set;
+    }
+
+    try
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT a_id FROM pair UNION SELECT b_id FROM pair";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            set.Add(r.GetInt64(0));
+        }
+    }
+    catch (SqliteException)
+    {
+    }
+
+    return set;
 }
 
 static HashSet<long> ReadEaseSeedIds(string path)
@@ -4911,8 +5464,15 @@ static IReadOnlyList<RankedRecommendationPick> SpreadCompact(IReadOnlyList<Ranke
     return ordered;
 }
 
+/// <summary>
+/// Why a page-share table cannot be graded on these readers, or null when it can. A .db names its
+/// readers in <c>meta.trainingFold</c> (<c>all</c>, or <c>readers k/n</c> for pages from one fold);
+/// either format can carry <c>&lt;table&gt;.provenance.json</c>, written by
+/// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
+/// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
+/// </summary>
 static string? CommonTableLeak(
-    string path, HashSet<int> graded, string? requiredReserve = null, int foldIndex = -1, int foldCount = 0)
+    string path, HashSet<int> graded, string? requiredReserve = null, HashSet<int>? excludedFolds = null, int foldCount = 0)
 {
     if (!File.Exists(path))
     {
@@ -4991,7 +5551,7 @@ static string? CommonTableLeak(
 
                 if (val.Equals("all", StringComparison.OrdinalIgnoreCase))
                 {
-                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes graded fold {foldIndex}/{foldCount}).";
+                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes held-out folds).";
                 }
 
                 var parsedFolds = new HashSet<int>();
@@ -5009,9 +5569,9 @@ static string? CommonTableLeak(
                     }
                 }
 
-                if (!allInts || !HoldsOut(parsedFolds, foldIndex, foldCount))
+                if (!allInts || excludedFolds is null || !HoldsOut(parsedFolds, excludedFolds, foldCount))
                 {
-                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not hold out graded fold {foldIndex}/{foldCount}.";
+                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not match held-out folds {string.Join(',', (excludedFolds ?? []).Order())}/{foldCount}.";
                 }
             }
         }
@@ -5675,6 +6235,11 @@ file sealed record RequestDigest(
                 }
             }
 
+            if (requests[i].Candidates is { } candidates)
+            {
+                text.Append("|only=").AppendJoin(',', candidates.Order());
+            }
+
             var isTemporal = requests[i].MaxPublishDate is not null || requests[i].ExplicitExclude is not null;
             if (isTemporal && requests[i].Scores is { Count: > 0 } reqScores)
             {
@@ -5686,6 +6251,33 @@ file sealed record RequestDigest(
                     text.Append(kv.Key).Append(':').Append(kv.Value.ToString("R", CultureInfo.InvariantCulture));
                     firstSc = false;
                 }
+            }
+
+            if (requests[i].SeedDates is { } dates)
+            {
+                text.Append("|cut=").Append(requests[i].Cutoff!.Value.DayNumber).Append("|dates=")
+                    .AppendJoin(',', dates.OrderBy(k => k.Key).Select(k => $"{k.Key}:{k.Value.DayNumber}"));
+                foreach (var (name, ids) in new[] { ("tracker", requests[i].Tracker), ("undated", requests[i].Undated) })
+                {
+                    if (ids.Count > 0) text.Append('|').Append(name).Append('=').AppendJoin(',', ids.Order());
+                }
+            }
+
+            if (requests[i] is { FilterTypes: not null } or { FilterStatuses: not null } or { FilterYearMin: not null })
+            {
+                text.Append("|filter=").AppendJoin(',', requests[i].FilterTypes ?? []).Append(':')
+                    .AppendJoin(',', requests[i].FilterStatuses ?? []).Append(':').Append(requests[i].FilterYearMin);
+            }
+
+            if (requests[i].FilterGenres is { } genres)
+            {
+                text.Append("|genres=").AppendJoin(',', genres);
+            }
+
+            if (requests[i] is { Seeded: true } or { FilterTag: not null } or { PoolDepth: not null })
+            {
+                text.Append("|row=").Append(requests[i].FilterTag).Append(':').Append(requests[i].PoolDepth)
+                    .Append(requests[i].Seeded ? "" : ":unseeded");
             }
 
             text.Append('\n');
@@ -5766,22 +6358,118 @@ file static class RequestKeys
 
 /// <summary>
 /// Writes <c>--dump-pool</c>: one float32 record per scored candidate (the fields of <see cref="Columns"/>
-/// in order) and a text sidecar naming each request's seeds, held-out labels and returned picks.
+/// in order), a text sidecar naming each request's seeds/labels/picks, a per-request shelf-context CSV,
+/// and a metadata JSON recording vocabularies and artifact lineage.
 /// </summary>
 file sealed class PoolDump : IDisposable
 {
     public const string Columns =
-        "request,id,label,route,poprank,score,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pct";
+        "request,id,label,route,poprank,score,semantic,genre,tag,author,quality,graph,coread,taste,distinct,avoid,ease,avoidtag,pct," +
+        "has_feel,has_taste,has_ease,has_coread,has_graph,year,chapters,type_id,status_id,pageshare_term,demote_term";
 
     private readonly BinaryWriter _rows;
     private readonly StreamWriter _requests;
+    private readonly StreamWriter _context;
+    private readonly VectorIndex _index;
+    private readonly HashSet<long>? _easeSeeds;
+    private readonly HashSet<long>? _coReadNodes;
+    private readonly HashSet<long>? _graphNodes;
+    private readonly byte _mangaType;
+    private readonly byte _manhwaType;
+    private readonly byte _manhuaType;
+    private readonly bool _hasMangaType;
+    private readonly bool _hasManhwaType;
+    private readonly bool _hasManhuaType;
 
-    public PoolDump(string path)
+    public PoolDump(
+        string path,
+        VectorIndex index,
+        HashSet<long>? easeSeeds = null,
+        HashSet<long>? coReadNodes = null,
+        HashSet<long>? graphNodes = null,
+        System.Text.Json.Nodes.JsonObject? meta = null)
     {
+        _index = index;
+        _easeSeeds = easeSeeds;
+        _coReadNodes = coReadNodes;
+        _graphNodes = graphNodes;
+        _hasMangaType = index.TryGetTypeId("manga", out _mangaType);
+        _hasManhwaType = index.TryGetTypeId("manhwa", out _manhwaType);
+        _hasManhuaType = index.TryGetTypeId("manhua", out _manhuaType);
         _rows = new BinaryWriter(new BufferedStream(File.Create(path), 1 << 20));
         _requests = new StreamWriter(path + ".requests.csv");
         _requests.WriteLine("request,kind,position,id,poprank,weight,reason");
+        _context = new StreamWriter(path + ".context.csv");
+        _context.WriteLine(
+            "request,user,shelf_size,seed_feel_cov,seed_taste_cov,seed_ease_cov,seed_coread_cov,seed_graph_cov," +
+            "seed_manga_share,seed_manhwa_share,seed_manhua_share,seed_median_year,n_positives");
         File.WriteAllText(path + ".columns", Columns);
+        if (meta is not null)
+        {
+            File.WriteAllText(
+                path + ".meta.json",
+                meta.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    private void WriteRowsAndContext(int request, Request source, IReadOnlyDictionary<long, double>? seedWeights, List<EmbeddingMath.CandidateFeatures> features)
+    {
+        foreach (var f in features)
+        {
+            var av = f.AvailabilityFlags;
+            ReadOnlySpan<float> row =
+            [
+                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
+                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
+                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
+                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
+                (av & EmbeddingMath.AvailFeel) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailTaste) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailEase) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailCoRead) != 0 ? 1f : 0f,
+                (av & EmbeddingMath.AvailGraph) != 0 ? 1f : 0f,
+                f.Year, f.Chapters, f.TypeId, f.StatusId, (float)f.PageShareTerm, (float)f.DemoteTerm,
+            ];
+            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
+        }
+
+        double totalW = 0, feelW = 0, tasteW = 0, easeW = 0, coReadW = 0, graphW = 0;
+        double mangaW = 0, manhwaW = 0, manhuaW = 0;
+        var years = new List<int>(source.Seeds.Count);
+        foreach (var sid in source.Seeds)
+        {
+            var w = seedWeights?.GetValueOrDefault(sid, 1.0) ?? 1.0;
+            if (w <= 0) continue;
+            totalW += w;
+            if (_easeSeeds is not null && _easeSeeds.Contains(sid)) easeW += w;
+            if (_coReadNodes is not null && _coReadNodes.Contains(sid)) coReadW += w;
+            if (_graphNodes is not null && _graphNodes.Contains(sid)) graphW += w;
+            if (_index.TryGetRow(sid, out var row))
+            {
+                if (_index.HasFeelAt(row)) feelW += w;
+                if (_index.HasTasteAt(row)) tasteW += w;
+                var ty = _index.TypeAt(row);
+                if (_hasMangaType && ty == _mangaType) mangaW += w;
+                if (_hasManhwaType && ty == _manhwaType) manhwaW += w;
+                if (_hasManhuaType && ty == _manhuaType) manhuaW += w;
+                var y = _index.YearAt(row);
+                if (y > 0) years.Add(y);
+            }
+        }
+
+        double denom = totalW > 0 ? totalW : 1.0;
+        int medYear = 0;
+        if (years.Count > 0)
+        {
+            years.Sort();
+            medYear = years[years.Count / 2];
+        }
+
+        _context.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"{request},{source.User},{source.Seeds.Count},{feelW / denom:F4},{tasteW / denom:F4},{easeW / denom:F4}," +
+            $"{coReadW / denom:F4},{graphW / denom:F4},{mangaW / denom:F4},{manhwaW / denom:F4},{manhuaW / denom:F4}," +
+            $"{medYear},{source.Positives.Count}"));
     }
 
     public void Write(
@@ -5789,17 +6477,7 @@ file sealed class PoolDump : IDisposable
         List<EmbeddingMath.CandidateFeatures> features,
         IReadOnlyList<MangaBakaRecommendation> picks, Func<long, long> rankOf)
     {
-        foreach (var f in features)
-        {
-            ReadOnlySpan<float> row =
-            [
-                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
-                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
-                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
-                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
-            ];
-            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
-        }
+        WriteRowsAndContext(request, source, seedWeights, features);
 
         void Line(string kind, int position, long id, double weight, string reason)
         {
@@ -5839,17 +6517,7 @@ file sealed class PoolDump : IDisposable
         List<EmbeddingMath.CandidateFeatures> features,
         IReadOnlyList<RankedRecommendationPick> picks, Func<long, long> rankOf)
     {
-        foreach (var f in features)
-        {
-            ReadOnlySpan<float> row =
-            [
-                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
-                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
-                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
-                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
-            ];
-            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
-        }
+        WriteRowsAndContext(request, source, seedWeights, features);
 
         void Line(string kind, int position, long id, double weight, string reason)
         {
@@ -5888,6 +6556,7 @@ file sealed class PoolDump : IDisposable
     {
         _rows.Dispose();
         _requests.Dispose();
+        _context.Dispose();
     }
 }
 
@@ -5908,8 +6577,59 @@ file record Request(
     /// <summary>Explicit owned/undated exclusion set for temporal requests (never includes future catalog titles).</summary>
     public IReadOnlyCollection<long>? ExplicitExclude { get; set; }
 
+    /// <summary>The only series the page may hold, on requests that carry a <c>candidates</c> list.</summary>
+    public HashSet<long>? Candidates { get; set; }
+
     /// <summary>Optional inclusive publish-date ceiling for temporal candidate censoring.</summary>
     public DateOnly? MaxPublishDate { get; set; }
+
+    /// <summary>Last dated read of each seed before <see cref="Cutoff"/>, on temporal requests only.</summary>
+    public IReadOnlyDictionary<long, DateOnly>? SeedDates { get; set; }
+
+    /// <summary>Seeds that stand for library titles nobody has opened. `dateshelf` leaves them at neutral weight unless `apprule` is on.</summary>
+    public IReadOnlySet<long> Unread { get; set; } = new HashSet<long>();
+
+    /// <summary>The day each unread seed was added, for `apprule`.</summary>
+    public IReadOnlyDictionary<long, DateTime> UnreadAdded { get; set; } = new Dictionary<long, DateTime>();
+
+    /// <summary>Scores of 1 to 100 the seeds had by <see cref="Cutoff"/>, for `apprule`.</summary>
+    public IReadOnlyDictionary<long, double> Ratings { get; set; } = new Dictionary<long, double>();
+
+    /// <summary>Dated seeds that stand for titles only a tracker list has. `datecap` caps what they add.</summary>
+    public IReadOnlySet<long> Tracker { get; set; } = new HashSet<long>();
+
+    /// <summary>Dated seeds whose date `dateshelf` must not see, as on a list without read dates.</summary>
+    public IReadOnlySet<long> Undated { get; set; } = new HashSet<long>();
+
+    /// <summary>Unscored titles the reader had dropped by <see cref="Cutoff"/> within five chapters. `dropavoid` avoids them.</summary>
+    public IReadOnlySet<long> EarlyDrops { get; set; } = new HashSet<long>();
+
+    /// <summary>Every unscored title dropped by <see cref="Cutoff"/>, for `dropevery`.</summary>
+    public IReadOnlySet<long> Drops { get; set; } = new HashSet<long>();
+
+    /// <summary>Dropped titles with a score of 1 to 40 of 100. Avoided in every variant, as in the app.</summary>
+    public IReadOnlyDictionary<long, double> LowScores { get; set; } = new Dictionary<long, double>();
+
+    /// <summary>Seeds read more than once by <see cref="Cutoff"/>. `rereadboost` multiplies their weight.</summary>
+    public IReadOnlySet<long> Rereads { get; set; } = new HashSet<long>();
+
+    /// <summary>The day a temporal request stands on.</summary>
+    public DateOnly? Cutoff { get; set; }
+
+    /// <summary>The one tag every pick must carry, as a side interest row filters its picks.</summary>
+    public string? FilterTag { get; set; }
+
+    /// <summary>The filters of a page the reader narrowed: any of these types, all of these genres, any of these release statuses, from this year on.</summary>
+    public IReadOnlyList<string>? FilterTypes { get; set; }
+    public IReadOnlyList<string>? FilterGenres { get; set; }
+    public IReadOnlyList<string>? FilterStatuses { get; set; }
+    public int? FilterYearMin { get; set; }
+
+    /// <summary>The pool size the app asks for on this surface, when it is not the whole-shelf 1,000.</summary>
+    public int? PoolDepth { get; set; }
+
+    /// <summary>A row built from chosen seeds: the app gives those no side-taste lanes.</summary>
+    public bool Seeded { get; set; }
 }
 
 /// <summary>
@@ -6510,7 +7230,8 @@ file static class Judgements
 /// <para>
 /// <c>easepath</c> names an EASE table (<c>distribution/build-ease-table.py</c>) and <c>easeweight</c>
 /// sets its coefficient; <c>easenegative</c>, <c>easeminseeds</c>, <c>easemaxinjected</c> and <c>easemininjected</c> are
-/// the rest of <see cref="EaseTuning"/>. The channel ships at weight 1 on personal recommendations,
+/// the rest of <see cref="EaseTuning"/>, with <c>factorshare</c>, <c>factornorm</c>, <c>factorstandin</c> and <c>fullcoverage</c> for the factor
+/// model in the same file. The channel ships at weight 1 on personal recommendations,
 /// so every variant runs it from the installed table (or <c>--ease</c>) unless it says otherwise;
 /// <c>noease</c> is the baseline it has to be read against, and the three <c>rail*</c> shorthands
 /// never run it, because <c>SimilarSeriesService</c> passes it off.
@@ -6537,7 +7258,16 @@ file static class Variants
         name.Split(':', 2)[0].ToLowerInvariant()
             is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
 
-    public static Variant Parse(string spec)
+    /// <summary>What RecommendationService sends for seeds of its own rows, and for seeds the reader picked.</summary>
+    private static EmbeddingMath.Weights? SeededRow(string name) => name switch
+    {
+        "recentrow" => EmbeddingMath.Weights.RecentRow,
+        "siderow" => EmbeddingMath.Weights.PersonalShelfRow,
+        "chosenseeds" => EmbeddingMath.Weights.ChosenSeeds,
+        _ => null,
+    };
+
+    public static Variant Parse(string spec, bool isLibrary = false)
     {
         var (name, overrides) = spec.Split(':', 2) is [var n, var rest] ? (n, rest) : (spec, string.Empty);
         var lower = name.ToLowerInvariant();
@@ -6564,9 +7294,19 @@ file static class Variants
         var taste = lower == "notaste" || textOnly
             ? TasteVectorTuning.Default with { Weight = 0 }
             : TasteVectorTuning.Default;
+        // Whole-shelf library runs (including --app-parity and --build-pages) default to the
+        // shipped Wave 2 PersonalShelf blend, matching RecommendationService. Pass `legacyblend`
+        // (or explicit overrides) to compare against the pre-Wave-2 weights.
+        var isRail = lower is "rail" or "railtaste" or "railcontent";
         var weights = textOnly
             ? new EmbeddingMath.Weights() with { Genre = 0, Tag = 0, Author = 0, Quality = 0, Avoid = 0 }
-            : (EmbeddingMath.Weights?)null;
+            : lower == "personalshelf"
+                ? EmbeddingMath.Weights.PersonalShelf
+                : lower == "legacyblend" || isRail
+                    ? EmbeddingMath.Weights.SeriesRail
+                    : SeededRow(lower) ?? (isLibrary && baseline is null
+                        ? EmbeddingMath.Weights.PersonalShelf
+                        : null);
         var diversity = 0.0;
         var scoreWeights = false;
         // What RecommendationService asks for. The path is filled in from the installed table once
@@ -6574,6 +7314,10 @@ file static class Variants
         var ease = RunsEase(lower) ? EaseTuning.Default : EaseTuning.Default with { Weight = 0 };
         string? easePath = null;
         string? commonPath = null;
+        string? rankerPath = null;
+        var rankerOnLanes = false;
+        var rankerOptional = false;
+        SeedDating? dateWeights = null;
         var airedWeight = 0.0;
         var airedMaxRank = 1000;
         var airedRate = 1.0;
@@ -6585,7 +7329,7 @@ file static class Variants
         // an override, which is the trap this file's header already records once.
         if (lower == "noavoid")
         {
-            weights = new EmbeddingMath.Weights() with { Avoid = 0 };
+            weights = (weights ?? new EmbeddingMath.Weights()) with { Avoid = 0 };
         }
 
         // What SimilarSeriesService asks for: the vote graph at its single-seed weight, co-read
@@ -6634,10 +7378,24 @@ file static class Variants
             else if (key == "seedweights")
             {
                 scoreWeights = value.Equals("score", StringComparison.OrdinalIgnoreCase);
+                dateWeights = value.Equals("dates", StringComparison.OrdinalIgnoreCase) ? dateWeights ?? new SeedDating() : null;
+                if (!scoreWeights && dateWeights is null && !value.Equals("equal", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException($"seedweights takes equal, score or dates, not '{value}'.");
+                }
+            }
+            // Every key below implies seedweights=dates.
+            else if (SeedDating.Apply(dateWeights, key, value) is { } dating)
+            {
+                dateWeights = dating;
             }
             else if (key == "famecap")
             {
                 recommender = recommender with { FameCapRatio = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "coldcandidates")
+            {
+                recommender = recommender with { ColdCandidates = value is "1" or "true" };
             }
             else if (key == "calibration")
             {
@@ -6785,7 +7543,12 @@ file static class Variants
             }
             else if (key == "tasteweight")
             {
-                taste = taste with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                var tw = double.Parse(value, CultureInfo.InvariantCulture);
+                taste = taste with { Weight = tw };
+                if (weights is not null)
+                {
+                    weights = weights with { Taste = tw };
+                }
             }
             else if (key == "tastemissing")
             {
@@ -6979,6 +7742,7 @@ file static class Variants
             else if (key == "commonweight")
             {
                 recommender = recommender with { CommonWeight = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { CommonWithFactors = 0 };
             }
             else if (key == "commonpower")
             {
@@ -6987,6 +7751,23 @@ file static class Variants
             else if (key == "commonpath")
             {
                 commonPath = value;
+            }
+            else if (key == "ranker")
+            {
+                rankerPath = value;
+            }
+            else if (key == "rankerwithfactors")
+            {
+                // The app drops the ranker once a table's factors took part. This grades one that keeps it.
+                recommender = recommender with { RankerWithFactors = bool.Parse(value) };
+            }
+            else if (key == "rankeroptional")
+            {
+                rankerOptional = bool.Parse(value);
+            }
+            else if (key == "rankerlanes")
+            {
+                rankerOnLanes = bool.Parse(value);
             }
             // A per-series prior from a file of `id<TAB>value` lines (build-mu-prior.py): score +=
             // priorweight x value, through the same demotion map as airedweight.
@@ -7013,6 +7794,29 @@ file static class Variants
             else if (key == "easeweight")
             {
                 ease = ease with { Weight = double.Parse(value, CultureInfo.InvariantCulture) };
+                // The app's weights carry their own coefficients, which would win over the tuning's.
+                weights = weights is null ? null : weights with { Ease = ease.Weight, EaseWithFactors = ease.Weight };
+            }
+            else if (key == "factorshare")
+            {
+                ease = ease with { FactorShare = double.Parse(value, CultureInfo.InvariantCulture) };
+                weights = weights is null ? null : weights with { FactorShare = 0 };
+            }
+            else if (key == "factorstandin")
+            {
+                ease = ease with { FactorStandIn = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "fullcoverage")
+            {
+                ease = ease with { FullCoverage = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "factorfit")
+            {
+                ease = ease with { FactorFit = bool.Parse(value) };
+            }
+            else if (key == "factornorm")
+            {
+                ease = ease with { FactorNormTitles = int.Parse(value, CultureInfo.InvariantCulture) };
             }
             else if (key == "easenegative")
             {
@@ -7029,6 +7833,15 @@ file static class Variants
             else if (key == "easemininjected")
             {
                 ease = ease with { MinInjectedScore = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "normeligible")
+            {
+                var ne = bool.Parse(value);
+                recommender = recommender with { NormalizeEligibleChannels = ne };
+                if (weights is not null)
+                {
+                    weights = weights with { NormalizeEligible = ne };
+                }
             }
             else if (key.StartsWith("coread", StringComparison.Ordinal) && key.Length > 6)
             {
@@ -7051,7 +7864,7 @@ file static class Variants
         return new Variant(
             name, weights, diversity, graph, coGraph, coReadTuning, coRead, recommender, scoreWeights,
             taste, ease, easePath, obscurity, commonPath, airedWeight, airedMaxRank, airedRate, baseline,
-            priorPath, priorWeight, lanes);
+            priorPath, priorWeight, lanes, rankerPath, rankerOnLanes, dateWeights, rankerOptional);
     }
 
     private static EmbeddingMath.Weights ApplyWeight(EmbeddingMath.Weights w, string key, string value)
@@ -7069,6 +7882,7 @@ file static class Variants
             // the channel would be worth if it always fired — not a way to switch it on.
             "graph" => w with { Graph = d },
             "coread" => w with { CoRead = d },
+            "taste" => w with { Taste = d },
             "distinct" => w with { Distinct = d },
             // The avoid channel's coefficient. Unlike graph and coread it is never set for you when
             // the channel has something to say: it ships at 0 and only a sweep turns it on.
@@ -7119,7 +7933,345 @@ file sealed record Variant(
     string? Baseline = null,
     string? PriorPath = null,
     double PriorWeight = 0,
-    double Lanes = 0);
+    double Lanes = 0,
+    string? RankerPath = null,
+    bool RankerOnLanes = false,
+    SeedDating? DateWeights = null,
+    bool RankerOptional = false);
+
+/// <summary>
+/// How a dated request weighs its seeds. The default is the app's own <see cref="TasteWeights"/> rule.
+/// The lists hold no chapter counts from before the cutoff, so there every dated read counts as a
+/// finished one and only its age moves the weight.
+/// <para>
+/// <c>datedecay</c> weighs a seed <c>floor + (1 - floor) * 2^(-age / half-life)</c> with nothing else on
+/// top, so the weight can go far lower than the app's rule lets it. <c>daterank</c> does the same with
+/// the number of titles read more recently in place of the age in days. <c>datefloor</c> is the floor of
+/// whichever rule is in use. <c>dateshelf</c> runs the app's own <see cref="TasteWeights.ForShelf"/> at
+/// that half-life, on top of its default rule, and <c>datecap</c> adds the cap a tracker list gets. <c>datemaxshare</c>
+/// limits one title to that share of the read weight (never under two equal shares) and leaves the total alone.
+/// </para>
+/// <para>
+/// <c>apprule=true</c> adds the rest of the app's rule to <c>dateshelf</c>, for requests that carry <c>unread_added</c> and
+/// <c>ratings</c>: an unread seed starts at the weight of a personal add and then fades (<c>unreadhalf</c>, <c>unreadfloor</c>
+/// replace the shipped half-life and floor), a rated one, read or not, gets its rating's weight, and a rating of 4 or less takes the title out of
+/// the seeds and avoids it. Without it every unread seed weighs 1 and ratings are ignored. Not modelled either way: chapter
+/// counts (every read counts as finished) and the add weight of a series added and read in the last weeks.
+/// <c>unreadflat</c>, <c>unreadcap</c> (all unread seeds together, against the read ones), <c>ratingpower</c> and
+/// <c>undatedscale</c> are rules the app does not have. <c>releaseage=true</c> lets the release year stand in where a date says
+/// nothing: undated reads, and unread titles of a day with <c>importsize</c> or more adds. <c>releaseoffset</c> and
+/// <c>releasepower</c> replace the shipped values.
+/// </para>
+/// <para>
+/// On requests from <c>eval-temporal.py states</c>, <c>dropavoid</c> avoids the titles dropped early without a score at that
+/// strength (every unscored drop with <c>dropevery=true</c>) and <c>rereadboost</c> multiplies the weight of reread seeds.
+/// </para>
+/// <para>
+/// Real shelves hold many titles without a read date, so <c>undatedshare</c> (a fixed share of titles per reader) and
+/// <c>undatedolder</c> (every read at least that many days before the cutoff) hide dates, and
+/// <c>undatedweight</c> is what a hidden title gets. <c>keepshare</c> and <c>keepweight</c> give a share
+/// of titles one weight whatever their age, which is what the app does with rated titles; real ratings
+/// can postdate the cutoff. All weights are on the rule's own scale: a title read today is 1.8 under the
+/// app's rule and 1 under the other two.
+/// </para>
+/// </summary>
+file sealed record SeedDating
+{
+    private TasteTuning App { get; init; } = TasteTuning.Default;
+    private double DecayDays { get; init; }
+    private double RankTitles { get; init; }
+    private double ShelfDays { get; init; }
+    private double Floor { get; init; }
+    private double UndatedShare { get; init; }
+    private int UndatedOlder { get; init; }
+    private double UndatedWeight { get; init; } = 1;
+    private double KeepShare { get; init; }
+    private double KeepWeight { get; init; } = 1;
+    private bool Cap { get; init; }
+    private double MaxShare { get; init; } = 1;
+    public double DropAvoid { get; private init; }
+    public bool EveryDrop { get; private init; }
+    public bool AppRule { get; private init; }
+    private double UnreadFlat { get; init; } = 1;
+    private double UnreadCap { get; init; }
+    private double RatingPower { get; init; }
+    public bool ReleaseAge { get; private init; }
+    public double RereadBoost { get; private init; } = 1;
+
+    public static SeedDating? Apply(SeedDating? current, string key, string value)
+    {
+        var dating = current ?? new SeedDating();
+        double Number() => double.Parse(value, CultureInfo.InvariantCulture);
+        return key switch
+        {
+            "datehalflife" => dating with { App = dating.App with { RecencyHalfLifeDays = Number() } },
+            "datefloor" => dating with { App = dating.App with { RecencyFloor = Number() }, Floor = Number() },
+            "datedecay" => dating with { DecayDays = Number() },
+            "daterank" => dating with { RankTitles = Number() },
+            "dateshelf" => dating with { ShelfDays = Number() },
+            "datecap" => dating with { Cap = bool.Parse(value) },
+            "datemaxshare" => dating with { MaxShare = Number() },
+            "apprule" => dating with { AppRule = bool.Parse(value) },
+            "unreadhalf" => dating with { App = dating.App with { ShelfUnreadHalfLifeDays = Number() } },
+            "unreadfloor" => dating with { App = dating.App with { ShelfUnreadFloor = Number() } },
+            "undatedscale" => dating with { App = dating.App with { ShelfUndatedScale = Number() } },
+            "unreadflat" => dating with { UnreadFlat = Number() },
+            "unreadcap" => dating with { UnreadCap = Number() },
+            "ratingpower" => dating with { RatingPower = Number() },
+            "releaseage" => dating with { ReleaseAge = bool.Parse(value) },
+            "releaseoffset" => dating with { App = dating.App with { ShelfReleaseOffsetYears = Number() } },
+            "releasepower" => dating with { App = dating.App with { ShelfReleasePower = Number() } },
+            "importsize" => dating with { App = dating.App with { ShelfImportSize = int.Parse(value, CultureInfo.InvariantCulture) } },
+            "dropavoid" => dating with { DropAvoid = Number() },
+            "dropevery" => dating with { EveryDrop = bool.Parse(value) },
+            "rereadboost" => dating with { RereadBoost = Number() },
+            "undatedshare" => dating with { UndatedShare = Number() },
+            "undatedolder" => dating with { UndatedOlder = int.Parse(value, CultureInfo.InvariantCulture) },
+            "undatedweight" => dating with { UndatedWeight = Number() },
+            "keepshare" => dating with { KeepShare = Number() },
+            "keepweight" => dating with { KeepWeight = Number() },
+            _ => null,
+        };
+    }
+
+    /// <summary>The rule as the pick sidecar records it. eval-dated-decision.py matches the app's literally.</summary>
+    public string Label
+    {
+        get
+        {
+            var label = new StringBuilder(ShelfDays > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"shelf:halflife={ShelfDays},undated={App.ShelfUndatedScale}")
+                : RankTitles > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"rank:titles={RankTitles},floor={Floor}")
+                : DecayDays > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"decay:halflife={DecayDays},floor={Floor}")
+                    : string.Create(CultureInfo.InvariantCulture, $"dates:halflife={App.RecencyHalfLifeDays},floor={App.RecencyFloor}"));
+            if (ShelfDays > 0 && (App.RecencyHalfLifeDays, App.RecencyFloor) != (TasteTuning.Default.RecencyHalfLifeDays, TasteTuning.Default.RecencyFloor))
+            {
+                // The shelf rule keeps the total of the plain weights, so these still move it.
+                label.Append(CultureInfo.InvariantCulture, $",plain:halflife={App.RecencyHalfLifeDays},floor={App.RecencyFloor}");
+            }
+
+            if (UndatedShare > 0 || UndatedOlder > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",undated:share={UndatedShare},older={UndatedOlder},weight={UndatedWeight}");
+            }
+
+            if (Cap)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",cap={App.ShelfMinReadTotal}");
+            }
+
+            if (MaxShare < 1)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",maxshare={MaxShare}");
+            }
+
+            if (AppRule)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",apprule:unreadhalf={App.ShelfUnreadHalfLifeDays},floor={App.ShelfUnreadFloor}");
+                label.Append(CultureInfo.InvariantCulture, $",flat={UnreadFlat},cap={UnreadCap},ratingpower={RatingPower}");
+            }
+
+            if (ReleaseAge)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",releaseage:offset={App.ShelfReleaseOffsetYears},power={App.ShelfReleasePower}");
+                label.Append(CultureInfo.InvariantCulture, $",import={App.ShelfImportSize}");
+            }
+
+            if (DropAvoid > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",dropavoid={DropAvoid}{(EveryDrop ? ":every" : string.Empty)}");
+            }
+
+            if (RereadBoost != 1)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",reread={RereadBoost}");
+            }
+
+            if (KeepShare > 0)
+            {
+                label.Append(CultureInfo.InvariantCulture, $",keep:share={KeepShare},weight={KeepWeight}");
+            }
+
+            return label.ToString();
+        }
+    }
+
+    public Dictionary<long, double> Weigh(
+        int user, IReadOnlyDictionary<long, DateOnly> dates, DateOnly cutoff, IReadOnlySet<long> unread, IReadOnlySet<long> tracker,
+        IReadOnlySet<long> undated, IReadOnlyDictionary<long, DateTime> unreadAdded, IReadOnlyDictionary<long, double> ratings,
+        IReadOnlyDictionary<long, int>? released)
+    {
+        if (ReleaseAge && !AppRule)
+        {
+            throw new InvalidOperationException("releaseage needs apprule=true.");
+        }
+
+        if (!AppRule && (UnreadFlat != 1 || UnreadCap > 0 || RatingPower > 0 || App.ShelfUnreadHalfLifeDays != TasteTuning.Default.ShelfUnreadHalfLifeDays
+            || App.ShelfUnreadFloor != TasteTuning.Default.ShelfUnreadFloor))
+        {
+            throw new InvalidOperationException("the unread and rating keys need apprule=true.");
+        }
+
+        if (AppRule && ShelfDays <= 0)
+        {
+            throw new InvalidOperationException("apprule needs dateshelf.");
+        }
+
+        if (AppRule && unread.Any(id => !unreadAdded.ContainsKey(id)))
+        {
+            throw new InvalidOperationException("apprule needs unread_added for every unread seed.");
+        }
+
+        if (EveryDrop && DropAvoid <= 0)
+        {
+            throw new InvalidOperationException("dropevery needs dropavoid.");
+        }
+
+        if (ShelfDays <= 0 && (DropAvoid > 0 || RereadBoost != 1))
+        {
+            throw new InvalidOperationException("dropavoid and rereadboost need dateshelf, or they would turn on another seed weighting.");
+        }
+
+        if (ShelfDays > 0)
+        {
+            if (KeepShare > 0)
+            {
+                throw new InvalidOperationException("dateshelf runs the app's rule, which has no keepshare.");
+            }
+
+            if (Cap && MaxShare < 1)
+            {
+                throw new InvalidOperationException("datecap sets its own share, so it cannot run with datemaxshare.");
+            }
+
+            // The app decides what an undated or rated title gets here, so these keys only hide dates.
+            var signals = dates.Where(kv => !AppRule || !RatedLow(ratings, kv.Key)).ToDictionary(kv => kv.Key, kv =>
+                Finished(undated.Contains(kv.Key) || Hidden(user, kv.Key, cutoff.DayNumber - kv.Value.DayNumber) ? null : kv.Value));
+            var weights = signals.ToDictionary(kv => kv.Key, kv => TasteWeights.Weight(kv.Value, cutoff, App));
+            HashSet<long>? rated = null;
+            var waiting = unreadAdded;
+            if (AppRule)
+            {
+                // SeedWeightService.Weigh, with the shipped blend that lets the rating win.
+                rated = weights.Keys.Where(ratings.ContainsKey).ToHashSet();
+                foreach (var id in rated)
+                {
+                    var rating = AppRating(ratings[id]);
+                    weights[id] = RatingPower > 0
+                        ? App.MaxWeight * Math.Pow(rating / 10, RatingPower)
+                        : TasteWeights.Blend(rating / 5.0, weights[id], App);
+                }
+
+                foreach (var (id, added) in unreadAdded.Where(a => !RatedLow(ratings, a.Key)))
+                {
+                    weights[id] = ratings.TryGetValue(id, out var score)
+                        ? AppRating(score) / 5.0
+                        : UnreadFlat * RecommendationFeedbackPolicy.AddedWeight(added, cutoff.ToDateTime(TimeOnly.MinValue));
+                }
+
+                waiting = unreadAdded.Where(a => !ratings.ContainsKey(a.Key)).ToDictionary(a => a.Key, a => a.Value);
+                weights = TasteWeights.FadeUnread(weights, waiting, signals.Values.Max(s => s.LastReadAt), cutoff, App, released);
+            }
+
+            double? total = Cap
+                ? TasteWeights.ReadTotal(
+                    weights.Where(w => signals.ContainsKey(w.Key) && !tracker.Contains(w.Key)).Sum(w => w.Value),
+                    weights.Where(w => tracker.Contains(w.Key)).Sum(w => w.Value),
+                    unread.Sum(id => weights.GetValueOrDefault(id, AppRule ? 0 : TasteWeights.Neutral)), App)
+                : null;
+            var shelf = TasteWeights.ForShelf(weights, signals, cutoff, App with { ShelfHalfLifeDays = ShelfDays },
+                rated, total, Cap ? App.ShelfMaxShare : MaxShare, released);
+            var reads = signals.Keys.Sum(id => shelf[id]);
+            var unreadTotal = AppRule ? waiting.Keys.Sum(id => shelf[id]) : 0;
+            if (UnreadCap > 0 && reads > 0 && unreadTotal > UnreadCap * reads)
+            {
+                foreach (var id in waiting.Keys)
+                {
+                    shelf[id] *= UnreadCap * reads / unreadTotal;
+                }
+            }
+
+            return shelf;
+        }
+
+        if (MaxShare < 1)
+        {
+            throw new InvalidOperationException("datemaxshare is part of the app's shelf rule and needs dateshelf.");
+        }
+
+        // Sorted ascending, so a title's rank is the number of titles read on a later day.
+        var days = dates.Values.Select(d => d.DayNumber).Order().ToArray();
+        return dates.ToDictionary(kv => kv.Key, kv =>
+        {
+            if (Drawn("keep", user, kv.Key, KeepShare))
+            {
+                return KeepWeight;
+            }
+
+            var age = cutoff.DayNumber - kv.Value.DayNumber;
+            if (Hidden(user, kv.Key, age))
+            {
+                return UndatedWeight;
+            }
+
+            if (RankTitles > 0)
+            {
+                return Decay(days.Length - UpperBound(days, kv.Value.DayNumber), RankTitles);
+            }
+
+            if (DecayDays > 0)
+            {
+                return Decay(age, DecayDays);
+            }
+
+            return TasteWeights.Weight(Finished(kv.Value), cutoff, App);
+        });
+    }
+
+    /// <summary>A list score of 1 to 100 on the app's 1 to 10.</summary>
+    public static double AppRating(double score) => Math.Max(1, score / 10.0);
+
+    public static bool RatedLow(IReadOnlyDictionary<long, double> ratings, long id) =>
+        ratings.TryGetValue(id, out var score) && RecommendationFeedbackPolicy.AvoidStrength(AppRating(score)) > 0;
+
+    private SeriesReadSignal Finished(DateOnly? read)
+    {
+        var chapters = (int)Math.Ceiling(App.DepthSaturationChapters);
+        return new SeriesReadSignal(chapters, chapters, 0, read?.ToDateTime(TimeOnly.MinValue), StatusCompleted: true);
+    }
+
+    private bool Hidden(int user, long seed, int age) =>
+        (UndatedOlder > 0 && age >= UndatedOlder) || Drawn("undated", user, seed, UndatedShare);
+
+    private double Decay(double age, double half) => Floor + ((1 - Floor) * Math.Pow(2, -age / half));
+
+    private static int UpperBound(int[] sorted, int value)
+    {
+        var (lo, hi) = (0, sorted.Length);
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            (lo, hi) = sorted[mid] <= value ? (mid + 1, hi) : (lo, mid);
+        }
+
+        return lo;
+    }
+
+    // Per reader and title, so a title is hidden or kept the same way in every variant and cohort.
+    private static bool Drawn(string salt, int user, long seed, double share)
+    {
+        if (share <= 0)
+        {
+            return false;
+        }
+
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{salt}:{user}:{seed}")));
+        return BitConverter.ToUInt32(hash, 0) / (double)uint.MaxValue < share;
+    }
+}
 
 /// <summary>Reads the one setting that decides which model's vectors are in the index.</summary>
 file static class Settings

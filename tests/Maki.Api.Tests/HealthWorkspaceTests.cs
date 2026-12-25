@@ -74,6 +74,22 @@ public class HealthWorkspaceTests : IDisposable
         Assert.Single(match!.Chapters);
         Assert.Empty(match.Counterparts);
     }
+    [Fact] public async Task Unlinked_archive_named_for_a_range_matches_every_chapter_in_it()
+    {
+        using var db = fixture.NewContext();
+        var (folder, series) = await SeedSeries(db);
+        var linked = new ChapterFile { SeriesId = series.Id, RelativePath = Path.Combine("Match test", "Match test 004.cbz"), Size = 10, SourceName = "MangaDex" };
+        db.ChapterFiles.Add(linked); await db.SaveChangesAsync();
+        db.Chapters.AddRange(Enumerable.Range(1, 6).Select(n => new Chapter
+        {
+            SeriesId = series.Id, Number = n, Volume = 2, ChapterFileId = n == 4 ? linked.Id : null
+        }));
+        var range = new HealthFile { RootFolderId = folder.Id, RelativePath = Path.Combine("Match test", "Match test c003-005 (v02).cbz") };
+        db.HealthFiles.Add(range); await db.SaveChangesAsync();
+        var match = await new HealthMatchService(db).MatchAsync(range, default);
+        Assert.Equal(3, match!.Chapters.Count);
+        Assert.Equal(linked.Id, Assert.Single(match.Counterparts).ChapterFileId);
+    }
     [Fact] public async Task Archive_outside_every_series_folder_has_no_owner()
     {
         using var db = fixture.NewContext();
@@ -412,7 +428,7 @@ public class HealthWorkspaceTests : IDisposable
             using(var zip=ZipFile.Open(path,ZipArchiveMode.Create))
             { using var stream=zip.CreateEntry("001.png").Open(); stream.Write(new Raster(8,8).EncodePng()); }
             var analysis=await ArchiveHealthAnalyzer.AnalyzeAsync(path,default,null,null,verify:true);
-            candidates.Add(new(chapter.Id,relative,analysis.Hash!,analysis));
+            candidates.Add(new(chapter.Id,relative,analysis.Hash!,analysis,SourceChapterId:$"upload-{chapter.Id}"));
         }
         op.JournalJson=JsonSerializer.Serialize(candidates,HealthScanService.Json);await db.SaveChangesAsync();return op;
     }
@@ -467,6 +483,8 @@ public class HealthWorkspaceTests : IDisposable
         Assert.Equal("completed",op.Status);
         var replacement=await db.ChapterFiles.SingleAsync();
         Assert.NotEqual(cf.Id,replacement.Id);
+        // Measuring the file later reads its tier from the upload it came from.
+        Assert.Equal($"upload-{(await db.Chapters.SingleAsync()).Id}",replacement.SourceChapterId);
         Assert.Equal(replacement.Id,(await db.KoreaderDocuments.AsNoTracking().SingleAsync()).ChapterFileId);
     }
     [Fact] public async Task Changed_candidate_is_rejected_before_original_is_moved()

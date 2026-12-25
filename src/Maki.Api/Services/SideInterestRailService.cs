@@ -94,16 +94,16 @@ public class SideInterestRailService(
         return selected;
     }
 
-    internal static IReadOnlyList<string> CoreStoryTags(ReadOnlySpan<byte> blob, IReadOnlyDictionary<int, string> storyTagNames)
+    internal static IReadOnlyList<string> CoreStoryTags(TagSlice tags, IReadOnlyDictionary<int, string> storyTagNames)
     {
-        if (blob.IsEmpty || storyTagNames.Count == 0)
+        if (tags.IsEmpty || storyTagNames.Count == 0)
         {
             return [];
         }
 
         List<string>? matched = null;
         HashSet<string>? seen = null;
-        foreach (var (id, cls) in TagMath.Unpack(blob))
+        foreach (var (id, cls) in tags)
         {
             if (cls != TagMath.Core || !storyTagNames.TryGetValue(id, out var name))
             {
@@ -217,7 +217,7 @@ public class SideInterestRailService(
 
         if (planned.Count == 0) return [];
         var results = await Task.WhenAll(planned.Select(x => recommendations.GetAsync(
-            new RecommendationRequest(SeedIds: x.Interest.Seeds.Select(s => s.Id).ToList(), Filters: x.Filters, Refresh: refresh),
+            new RecommendationRequest(SeedIds: x.Interest.Seeds.Select(s => s.Id).ToList(), Filters: x.Filters, Refresh: refresh, Row: SeedSource.SideInterest),
             scope, ct, PoolOrigin.Interactive, skipRelated: true, poolSizeOverride: 80)));
 
         var rails = new List<DiscoverRail>();

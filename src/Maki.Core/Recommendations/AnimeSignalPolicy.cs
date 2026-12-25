@@ -38,6 +38,9 @@ public enum AnimeSupersededBy
 
     /// <summary>They asked the recommender to stop steering by this title.</summary>
     Ignored,
+
+    /// <summary>The manga itself is on one of their tracker lists, which they let steer recommendations.</summary>
+    MangaList,
 }
 
 /// <summary>
@@ -57,12 +60,14 @@ public enum AnimeSupersededBy
 /// </para>
 /// </summary>
 public readonly record struct AnimeSignalPrecedence(
-    IReadOnlySet<long> Library, IReadOnlySet<long> Opinion, IReadOnlySet<long> Ignored)
+    IReadOnlySet<long> Library, IReadOnlySet<long> Opinion, IReadOnlySet<long> Ignored,
+    IReadOnlySet<long>? MangaList = null)
 {
     public AnimeSupersededBy Reason(long mangaBakaId) =>
         Library.Contains(mangaBakaId) ? AnimeSupersededBy.Library
         : Opinion.Contains(mangaBakaId) ? AnimeSupersededBy.Feedback
         : Ignored.Contains(mangaBakaId) ? AnimeSupersededBy.Ignored
+        : MangaList?.Contains(mangaBakaId) == true ? AnimeSupersededBy.MangaList
         : AnimeSupersededBy.None;
 
     public bool Supersedes(long mangaBakaId) => Reason(mangaBakaId) != AnimeSupersededBy.None;

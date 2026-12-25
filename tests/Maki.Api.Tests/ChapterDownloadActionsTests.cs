@@ -20,27 +20,37 @@ public class ChapterDownloadActionsTests : IDisposable
         new TestUserLocaleResolver(), TimeProvider.System,
         NullLogger<DownloadBatchNotifier>.Instance);
 
+    private DownloadQueueService? _queue;
+
     public void Dispose()
     {
+        WaitForResolves();
         _batches.Dispose();
         _db.Dispose();
     }
 
-    private DownloadQueueService Queue()
+    /// <summary>The actions answer before their chapters are resolved, on a connection these tests share.</summary>
+    private void WaitForResolves() =>
+        Assert.True(SpinWait.SpinUntil(() => _queue is not { HasActiveWork: true }, TimeSpan.FromSeconds(30)));
+
+    private DownloadQueueService Queue(Action? listing = null)
     {
         var registry = new SourceRegistry([new FakeSource
         {
             Name = "fake",
-            OnListChapters = _ => [.. Enumerable.Range(1, 40).Select(n =>
-                new FakeSource { Name = "fake" }.Chapter(n))],
+            OnListChapters = _ =>
+            {
+                listing?.Invoke();
+                return [.. Enumerable.Range(1, 40).Select(n => new FakeSource { Name = "fake" }.Chapter(n))];
+            },
         }]);
-        return new DownloadQueueService(
+        return _queue = new DownloadQueueService(
             _db.ScopeFactory(), TimeProvider.System, Sources.Resolver(registry),
             NullLogger<DownloadQueueService>.Instance);
     }
 
-    private int SeedSeries() => _db.SeedSeries(
-        mappings: new SourceMapping { SourceName = "fake", SourceSeriesId = "series", Url = "u", Enabled = true });
+    private int SeedSeries(string sourceSeriesId = "series") => _db.SeedSeries(
+        mappings: new SourceMapping { SourceName = "fake", SourceSeriesId = sourceSeriesId, Url = "u", Enabled = true });
 
     /// <summary>Adds chapters, optionally marking some unwanted or already on disk.</summary>
     private void SeedChapters(int seriesId, decimal[] numbers, decimal[]? unwanted = null, decimal[]? onDisk = null)
@@ -71,6 +81,7 @@ public class ChapterDownloadActionsTests : IDisposable
 
     private List<decimal?> QueuedNumbers(int seriesId)
     {
+        WaitForResolves();
         using var db = _db.NewContext();
         return
         [
@@ -82,7 +93,12 @@ public class ChapterDownloadActionsTests : IDisposable
         ];
     }
 
-    /// <summary>Only the queue, the batch notifier and the current user are reached from here.</summary>
+    /// <summary>With volumes off, which is the default: only the queue and the batch notifier are reached.</summary>
+    private VolumeSubstitution Downloads(DownloadQueueService queue) => new(
+        _db.NewContext(), new FakeAppSettings(), queue, _batches, null!, null!, null!, null!, null!, null!, null!,
+        NullLogger<VolumeSubstitution>.Instance);
+
+    /// <summary>Only the downloads and the current user are reached from here.</summary>
     private SeriesController SeriesController(DownloadQueueService queue) => new(
         localizer: new TestLocalizer(),
         db: _db.NewContext(),
@@ -93,8 +109,7 @@ public class ChapterDownloadActionsTests : IDisposable
         seriesCreation: null!,
         seriesRename: null!,
         metadataRefresh: null!,
-        downloadQueue: queue,
-        downloadBatches: _batches,
+        downloads: Downloads(queue),
         appSettings: null!,
         kavitaScans: null!,
         scrobbler: null!,
@@ -221,6 +236,63 @@ public class ChapterDownloadActionsTests : IDisposable
 
         Assert.IsType<OkObjectResult>(result);
         Assert.Equal([2m, 3m], QueuedNumbers(seriesId));
+    }
+
+    /// <summary>With the listing cached a resolve never yields, so a long series once kept the request waiting for all of them.</summary>
+    [Fact]
+    public async Task Search_missing_answers_before_its_chapters_are_resolved()
+    {
+        var seriesId = SeedSeries();
+        SeedChapters(seriesId, [1m, 2m]);
+        using var release = new ManualResetEventSlim();
+
+        var asked = Task.Run(() => SeriesController(Queue(() => release.Wait(TimeSpan.FromSeconds(30))))
+            .SearchMissing(seriesId, CancellationToken.None));
+        var answered = await Task.WhenAny(asked, Task.Delay(TimeSpan.FromSeconds(10))) == asked;
+        release.Set();
+
+        Assert.True(answered);
+        Assert.IsType<OkObjectResult>(await asked);
+        WaitForResolves();
+        using var db = _db.NewContext();
+        Assert.Equal([QueueStatus.Queued, QueueStatus.Queued],
+            db.DownloadQueue.Where(q => q.SeriesId == seriesId).Select(q => q.Status).ToList());
+    }
+
+    /// <summary>Resolved side by side, the second series' first chapter was downloaded ahead of the first series' second.</summary>
+    [Fact]
+    public async Task A_second_series_is_resolved_after_the_one_asked_for_before_it()
+    {
+        var first = SeedSeries();
+        var second = SeedSeries("another");
+        SeedChapters(first, [1m, 2m]);
+        SeedChapters(second, [1m, 2m]);
+        using var firstListed = new ManualResetEventSlim();
+        using var secondListed = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var queue = Queue(() =>
+        {
+            if (firstListed.IsSet)
+            {
+                secondListed.Set();
+                return;
+            }
+
+            firstListed.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+        });
+
+        await SeriesController(queue).SearchMissing(first, CancellationToken.None);
+        Assert.True(firstListed.Wait(TimeSpan.FromSeconds(10)));
+        await SeriesController(queue).SearchMissing(second, CancellationToken.None);
+        var swept = await queue.SweepOrphanedAsync();
+        var early = secondListed.Wait(TimeSpan.FromMilliseconds(500));
+        release.Set();
+
+        Assert.Equal(0, swept);
+        Assert.False(early);
+        WaitForResolves();
+        Assert.True(secondListed.IsSet);
     }
 
     [Fact]

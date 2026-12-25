@@ -5,7 +5,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconAdjustments,
   IconBook,
@@ -19,6 +19,7 @@ import {
   IconPlus,
   IconRefresh,
   IconSearch,
+  IconSortAscendingNumbers,
   IconTrash,
   IconTrophy,
   IconUsers,
@@ -73,6 +74,7 @@ import { useTorrentLifecycleForm } from '../../components/settings/useTorrentLif
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { languageName } from '../../api/titles'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const LazyManageSourcesModal = retryableLazy(() =>
   import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
@@ -242,22 +244,38 @@ export function SourcePrioritySection() {
   const [sourceOrder, setSourceOrder] = useState<SourceOrderMode>('manual')
   const [scoutOnMatch, setScoutOnMatch] = useState(false)
   const [volumeFirst, setVolumeFirst] = useState(false)
+  const [sourceDiscovery, setSourceDiscovery] = useState(true)
+  const [volumeSubstitution, setVolumeSubstitution] = useState(false)
+  const volumeSubstitutionMark = useNewControlMark('volume-substitution')
   const volumeFirstMark = useNewControlMark('volume-first')
+  const sourceDiscoveryMark = useNewControlMark('source-discovery')
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
 
   useSliceSync(
-    settings && { sourceOrder: settings.sourceOrder, scoutOnMatch: settings.scoutOnMatch, volumeFirst: settings.volumeFirst },
+    settings && {
+      sourceOrder: settings.sourceOrder,
+      scoutOnMatch: settings.scoutOnMatch,
+      volumeFirst: settings.volumeFirst,
+      sourceDiscovery: settings.sourceDiscovery,
+      volumeSubstitution: settings.volumeSubstitution,
+    },
     (slice) => {
       setSourceOrder(slice.sourceOrder)
       setScoutOnMatch(slice.scoutOnMatch)
       setVolumeFirst(slice.volumeFirst)
+      setSourceDiscovery(slice.sourceDiscovery)
+      setVolumeSubstitution(slice.volumeSubstitution)
     },
     discarded,
   )
 
   const dirty =
     settings !== undefined &&
-    (sourceOrder !== settings.sourceOrder || scoutOnMatch !== settings.scoutOnMatch || volumeFirst !== settings.volumeFirst)
+    (sourceOrder !== settings.sourceOrder ||
+      scoutOnMatch !== settings.scoutOnMatch ||
+      volumeFirst !== settings.volumeFirst ||
+      sourceDiscovery !== settings.sourceDiscovery ||
+      volumeSubstitution !== settings.volumeSubstitution)
 
   const byName = new Map((sources ?? []).map((s) => [s.name, s]))
   const enabled = priority
@@ -282,9 +300,20 @@ export function SourcePrioritySection() {
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
-      onSave={() => save.mutate({ sourceOrder, scoutOnMatch, volumeFirst }, { onSuccess: savedToast })}
+      onSave={() =>
+        save.mutate({ sourceOrder, scoutOnMatch, volumeFirst, sourceDiscovery, volumeSubstitution }, { onSuccess: savedToast })
+      }
     >
-      <Input.Wrapper label={t`Pick a source by`} mb="sm">
+      <Input.Wrapper
+        label={t`Pick a source by`}
+        description={
+          enabled.includes('madokami')
+            ? t`Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority.`
+            : undefined
+        }
+        descriptionProps={{ mt: 6 }}
+        mb="sm"
+      >
         <SegmentedControl
           mt={4}
           aria-label={t`Pick a source by`}
@@ -303,6 +332,20 @@ export function SourcePrioritySection() {
         onChange={(e) => setScoutOnMatch(e.currentTarget.checked)}
         mb="sm"
       />
+      <div id="setting-source-discovery" {...sourceDiscoveryMark}>
+        <Switch
+          label={
+            <>
+              {t`Look for new sources`}
+              <NewSettingPill id="source-discovery" />
+            </>
+          }
+          description={t`Every half hour, searches a few series on each site for sources they are not linked to yet.`}
+          checked={sourceDiscovery}
+          onChange={(e) => setSourceDiscovery(e.currentTarget.checked)}
+          mb="sm"
+        />
+      </div>
       <div id="setting-volume-first" {...volumeFirstMark}>
         <Switch
           label={
@@ -311,9 +354,23 @@ export function SourcePrioritySection() {
               <NewSettingPill id="volume-first" />
             </>
           }
-          description={t`Before downloading from sources, a new series asks your indexers for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
+          description={t`Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
           checked={volumeFirst}
           onChange={(e) => setVolumeFirst(e.currentTarget.checked)}
+          mb="sm"
+        />
+      </div>
+      <div id="setting-volume-substitution" {...volumeSubstitutionMark}>
+        <Switch
+          label={
+            <>
+              {t`Download a volume instead of its chapters`}
+              <NewSettingPill id="volume-substitution" />
+            </>
+          }
+          description={t`Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out.`}
+          checked={volumeSubstitution}
+          onChange={(e) => setVolumeSubstitution(e.currentTarget.checked)}
           mb="lg"
         />
       </div>
@@ -361,13 +418,14 @@ export function SourcePrioritySection() {
   )
 }
 
-type QueuePage = 'main' | 'concurrent' | 'retry' | 'timeout' | 'autoQueue' | 'smart'
+type QueuePage = 'main' | 'concurrent' | 'retry' | 'timeout' | 'autoQueue' | 'stray' | 'smart'
 const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
   main: 'main',
   concurrent: 'main',
   retry: 'main',
   timeout: 'main',
   autoQueue: 'main',
+  stray: 'main',
   smart: 'main',
 }
 
@@ -377,6 +435,7 @@ type QueueField =
   | 'retryMaxAttempts'
   | 'itemTimeoutMinutes'
   | 'bulkHoldThreshold'
+  | 'strayChapterLimit'
   | 'smartDownloadChaptersLeft'
   | 'smartDownloadChapters'
 
@@ -386,6 +445,7 @@ const QUEUE_RANGE_ERRORS: Record<string, { page: QueuePage; field: QueueField }>
   'error.settings.retryAttemptsRange': { page: 'retry', field: 'retryMaxAttempts' },
   'error.settings.downloadTimeoutRange': { page: 'timeout', field: 'itemTimeoutMinutes' },
   'error.settings.bulkHoldRange': { page: 'autoQueue', field: 'bulkHoldThreshold' },
+  'error.settings.strayChapterRange': { page: 'stray', field: 'strayChapterLimit' },
   'error.settings.smartChaptersLeftRange': { page: 'smart', field: 'smartDownloadChaptersLeft' },
   'error.settings.smartChaptersRange': { page: 'smart', field: 'smartDownloadChapters' },
 }
@@ -401,6 +461,8 @@ export function DownloadQueueSection() {
   const [retryAttempts, setRetryAttempts] = useState<number>(5)
   const [itemTimeoutMinutes, setItemTimeoutMinutes] = useState<number>(120)
   const [bulkHoldThreshold, setBulkHoldThreshold] = useState<number>(5)
+  const [strayChapterLimit, setStrayChapterLimit] = useState<number>(20)
+  const strayMark = useNewControlMark('stray-chapters')
   const [adaptiveRefresh, setAdaptiveRefresh] = useState(true)
   const [smartDownloadChaptersLeft, setSmartDownloadChaptersLeft] = useState<number>(5)
   const [smartDownloadChapters, setSmartDownloadChapters] = useState<number>(10)
@@ -413,6 +475,7 @@ export function DownloadQueueSection() {
       retryAttempts: settings.retryEnabled ? settings.retryMaxAttempts : 0,
       itemTimeoutMinutes: settings.itemTimeoutMinutes,
       bulkHoldThreshold: settings.bulkHoldThreshold,
+      strayChapterLimit: settings.strayChapterLimit,
       adaptiveRefresh: settings.adaptiveRefresh,
       smartDownloadChaptersLeft: settings.smartDownloadChaptersLeft,
       smartDownloadChapters: settings.smartDownloadChapters,
@@ -422,6 +485,7 @@ export function DownloadQueueSection() {
       setRetryAttempts(slice.retryAttempts)
       setItemTimeoutMinutes(slice.itemTimeoutMinutes)
       setBulkHoldThreshold(slice.bulkHoldThreshold)
+      setStrayChapterLimit(slice.strayChapterLimit)
       setAdaptiveRefresh(slice.adaptiveRefresh)
       setSmartDownloadChaptersLeft(slice.smartDownloadChaptersLeft)
       setSmartDownloadChapters(slice.smartDownloadChapters)
@@ -435,6 +499,7 @@ export function DownloadQueueSection() {
       Number(retryAttempts) !== (settings.retryEnabled ? settings.retryMaxAttempts : 0) ||
       Number(itemTimeoutMinutes) !== settings.itemTimeoutMinutes ||
       Number(bulkHoldThreshold) !== settings.bulkHoldThreshold ||
+      Number(strayChapterLimit) !== settings.strayChapterLimit ||
       adaptiveRefresh !== settings.adaptiveRefresh ||
       Number(smartDownloadChaptersLeft) !== settings.smartDownloadChaptersLeft ||
       Number(smartDownloadChapters) !== settings.smartDownloadChapters)
@@ -442,12 +507,14 @@ export function DownloadQueueSection() {
   const retries = Number(retryAttempts)
   const timeout = Number(itemTimeoutMinutes)
   const autoQueue = Number(bulkHoldThreshold)
+  const strayLimit = Number(strayChapterLimit)
   const unreadLeft = formatNumber(Number(smartDownloadChaptersLeft))
   const current: Record<QueueField, number> = {
     concurrentChapters: Number(concurrentChapters),
     retryMaxAttempts: retries,
     itemTimeoutMinutes: clampItemTimeout(timeout),
     bulkHoldThreshold: autoQueue,
+    strayChapterLimit: strayLimit,
     smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
     smartDownloadChapters: Number(smartDownloadChapters),
   }
@@ -477,6 +544,7 @@ export function DownloadQueueSection() {
             ...(retries > 0 && { retryMaxAttempts: retries }),
             itemTimeoutMinutes: clampItemTimeout(timeout),
             bulkHoldThreshold: autoQueue,
+            strayChapterLimit: strayLimit,
             adaptiveRefresh,
             smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
             smartDownloadChapters: Number(smartDownloadChapters),
@@ -497,7 +565,7 @@ export function DownloadQueueSection() {
           checked={adaptiveRefresh}
           onChange={(e) => setAdaptiveRefresh(e.currentTarget.checked)}
         />
-        <SettingsDrill page={pages.page} depth={pages.depth} targets={['smart-download']} onTarget={pages.reset}>
+        <SettingsDrill page={pages.page} depth={pages.depth} targets={['stray-chapters', 'smart-download']} onTarget={pages.reset}>
           {pages.page === 'main' && (
             <>
               <DrillRow
@@ -531,6 +599,24 @@ export function DownloadQueueSection() {
                     : plural(autoQueue, { one: 'Up to # chapter', other: 'Up to # chapters' })
                 }
                 onClick={() => pages.open('autoQueue')}
+              />
+              <DrillRow
+                ref={pages.rowRef('stray')}
+                id="setting-stray-chapters"
+                {...strayMark}
+                icon={IconSortAscendingNumbers}
+                label={
+                  <>
+                    <Trans>Stray chapter limit</Trans>
+                    <NewSettingPill id="stray-chapters" />
+                  </>
+                }
+                value={
+                  strayLimit === 0
+                    ? t`Keep every chapter`
+                    : plural(strayLimit, { one: 'Jumps over # chapter', other: 'Jumps over # chapters' })
+                }
+                onClick={() => pages.open('stray')}
               />
               <DrillRow
                 ref={pages.rowRef('smart')}
@@ -598,6 +684,20 @@ export function DownloadQueueSection() {
                 value={bulkHoldThreshold}
                 onChange={setBulkHoldThreshold}
                 error={fieldError('error.settings.bulkHoldRange')}
+              />
+            </SettingsDrillPage>
+          )}
+          {pages.page === 'stray' && (
+            <SettingsDrillPage>
+              <DrillBack ref={pages.backRef} title={<Trans>Stray chapter limit</Trans>} onBack={pages.back} />
+              <SettingsNumberInput
+                label={t`Stray chapter limit`}
+                description={t`Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter.`}
+                min={0}
+                max={1000}
+                value={strayChapterLimit}
+                onChange={setStrayChapterLimit}
+                error={fieldError('error.settings.strayChapterRange')}
               />
             </SettingsDrillPage>
           )}
@@ -723,6 +823,21 @@ export function FlareSolverrCard() {
   )
 }
 
+export function MadokamiCard() {
+  const { t } = useLingui()
+  return (
+    <ConnectionSettingsCard
+      name="madokami"
+      title="Madokami"
+      description={t`The Madokami source signs in with this account.`}
+      fields={[
+        { key: 'username', label: t`Username` },
+        { key: 'password', label: t`Password`, secret: true },
+      ]}
+    />
+  )
+}
+
 /** The one proxy chosen sources go through: their browser, FlareSolverr and Maki's own requests alike. */
 export function SourceProxyCard() {
   const { t } = useLingui()
@@ -812,7 +927,7 @@ export function SourceProxyCard() {
             style={{ flex: 1, minWidth: 180 }}
           />
           <FieldAction>
-            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)} withArrow>
+            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
               <span>
                 <Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}>
                   <Trans>Test</Trans>
@@ -1216,7 +1331,7 @@ export function VolumeReleasesSection() {
     <SettingsSection
       id="volume-releases"
       title={<Trans>Volume releases</Trans>}
-      description={<Trans>Needs an indexer and a download client.</Trans>}
+      description={<Trans>Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami.</Trans>}
       dirty={dirty}
       saving={save.isPending}
       onDiscard={discard}
@@ -1239,7 +1354,7 @@ export function VolumeReleasesSection() {
     >
       <div {...autoApproveMark}>
         <Switch
-          label={t`Search torrents for volume releases`}
+          label={t`Search for volume releases`}
           description={t`Also needs the daily scan on.`}
           checked={volumeSearch}
           onChange={(e) => setVolumeSearch(e.currentTarget.checked)}
@@ -1250,7 +1365,7 @@ export function VolumeReleasesSection() {
         <Switch
           label={
             <>
-              {t`Search torrents for chapters no source has`}
+              {t`Search releases for chapters no source has`}
               <NewSettingPill id="missing-chapter-search" />
             </>
           }

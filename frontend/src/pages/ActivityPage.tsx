@@ -1,25 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import {
-  ActionIcon,
-  Anchor,
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Loader,
-  Pagination,
-  Progress,
-  Stack,
-  Switch,
-  Table,
-  Tabs,
-  Text,
-  
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Progress, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -84,6 +66,7 @@ import type {
   UpgradeQueueInfoDto,
 } from '../api/upgrades'
 import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
+import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
@@ -113,7 +96,9 @@ import {
   queueEtaSpan,
   queueEtaText,
   queueHold,
+  queueCoversText,
   queueItemLabel,
+  queueProgressText,
   queueOriginOrUnknown,
 } from '../api/queue'
 import { useLabel } from '../i18n-context'
@@ -128,6 +113,7 @@ import {
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { UpcomingView } from '../components/releases/UpcomingView'
 import { MetaList } from '../components/ui/MetaList'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const HISTORY_PAGE_SIZE = 25
 const UPGRADES_PAGE_SIZE = 25
@@ -385,7 +371,7 @@ const QueueRow = memo(function QueueRow({
   const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
   const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
   const seriesTitle = q.seriesTitle
-  const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
+  const pausable = q.protocol === DIRECT_PROTOCOL || (q.releaseTitle === null && q.sourceName !== 'torrent')
   const { retryCount, nextAttempt } = q
   const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
   const retryInfo =
@@ -402,6 +388,7 @@ const QueueRow = memo(function QueueRow({
   const failure = queueErrorMessage(q, renderLabel)
   const tooltipLabel =
     diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
+  const covers = queueCoversText(q)
   const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
@@ -435,6 +422,11 @@ const QueueRow = memo(function QueueRow({
     >
       <Table.Td>
         <QueueSeriesCell item={q} />
+        {covers && (
+          <Text size="xs" c="var(--ink-3)" className="queue-eta">
+            {covers}
+          </Text>
+        )}
         {etaSeconds != null && etaSeconds > 0 && (
           <Text size="xs" c="var(--ink-3)" className="queue-eta">
             {queueEtaText(etaSeconds)}
@@ -476,7 +468,7 @@ const QueueRow = memo(function QueueRow({
               aria-label={t`Download progress`}
             />
             <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
-              {q.pagesDone}/{q.pagesTotal}
+              {queueProgressText(q)}
             </Text>
           </Group>
         ) : (
@@ -539,7 +531,7 @@ const QueueRow = memo(function QueueRow({
               </ActionIcon>
             </>
           )}
-          {canManageQueue && scraperRow && (reorderable || q.status === 'Resolving') && (
+          {canManageQueue && pausable && (reorderable || q.status === 'Resolving') && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -643,6 +635,8 @@ export default function ActivityPage() {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [reviewing, setReviewing] = useState<number | null>(null)
   const [removingRelease, setRemovingRelease] = useState<number | null>(null)
+  // Kept apart from the row's id, so the sentence stays while the dialog closes.
+  const [removingCovers, setRemovingCovers] = useState(0)
   const [blockRelease, setBlockRelease] = useState(true)
   const [historyStatus, setHistoryStatus] = useState<QueueHistoryStatusFilter>('all')
   const [historySearch, setHistorySearch] = useState('')
@@ -834,7 +828,7 @@ export default function ActivityPage() {
                 <Trans>Old copy gone</Trans>
               </Text>
             ) : (
-              <Tooltip label={t`Revert this upgrade`} withArrow>
+              <Tooltip label={t`Revert this upgrade`}>
                 <ActionIcon
                   variant="subtle"
                   color="var(--neutral)"
@@ -1149,6 +1143,7 @@ export default function ActivityPage() {
         return
       }
       setBlockRelease(true)
+      setRemovingCovers(q.coveredChapterIds?.length ?? 0)
       setRemovingRelease(q.id)
     },
   }
@@ -1333,7 +1328,16 @@ export default function ActivityPage() {
       <ConfirmDialog
         opened={removingRelease !== null}
         onClose={() => setRemovingRelease(null)}
-        title={<Trans>Remove this torrent?</Trans>}
+        title={<Trans>Remove this release?</Trans>}
+        description={
+          removingCovers > 0 ? (
+            <Plural
+              value={removingCovers}
+              one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
+              other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
+            />
+          ) : undefined
+        }
         confirmLabel={<Trans>Remove</Trans>}
         loading={remove.isPending}
         onConfirm={() => {
@@ -1728,7 +1732,7 @@ export default function ActivityPage() {
                                           <Trans>Old copy gone</Trans>
                                         </Text>
                                       ) : (
-                                        <Tooltip label={t`Revert this upgrade`} withArrow>
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
@@ -1798,7 +1802,7 @@ export default function ActivityPage() {
                                           <Trans>Old copy gone</Trans>
                                         </Text>
                                       ) : (
-                                        <Tooltip label={t`Revert this upgrade`} withArrow>
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
@@ -1923,7 +1927,7 @@ export default function ActivityPage() {
                                   </Text>
                                 </Table.Td>
                                 <Table.Td data-priority="low">
-                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`} withArrow>
+                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`}>
                                     <Text size="sm" c="var(--ink-3)" lineClamp={1}>
                                       {row.profileName}
                                     </Text>

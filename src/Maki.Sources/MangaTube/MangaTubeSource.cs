@@ -4,6 +4,7 @@ using System.Text.Json;
 using Maki.Core.Http.Proxy;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaTube;
 
@@ -35,16 +36,12 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
 
     private static readonly TimeZoneInfo BerlinTimeZone = ResolveBerlinTimeZone();
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/series/");
-        return tail is not null && !tail.Contains('/') ? tail : null;
-    }
+    public string? ResolveSeriesIdFromUrl(Uri url) => UrlText.OnlySegmentAfter(url, BaseUrl, "/series/");
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var root = await GetJsonAsync($"api/manga/quick-search?query={Uri.EscapeDataString(title)}", null, ct);
-        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("data", out var data))
         {
             return [];
         }
@@ -52,15 +49,15 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
         var results = new List<SourceSeriesResult>();
         foreach (var item in data.EnumerateArray())
         {
-            var slug = item.TryGetProperty("slug", out var slugEl) ? slugEl.GetString() : null;
+            var slug = item.GetString("slug");
             if (string.IsNullOrEmpty(slug))
             {
                 continue;
             }
 
-            var name = item.TryGetProperty("title", out var t) ? t.GetString() : null;
-            var cover = item.TryGetProperty("cover", out var c) ? c.GetString() : null;
-            var url = item.TryGetProperty("url", out var u) ? u.GetString() : null;
+            var name = item.GetString("title");
+            var cover = item.GetString("cover");
+            var url = item.GetString("url");
 
             results.Add(new SourceSeriesResult(
                 slug,
@@ -77,9 +74,9 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
         var root = await GetJsonAsync($"api/manga/{sourceSeriesId}", SeriesHeaders(sourceSeriesId), ct);
         var manga = root.TryGetProperty("data", out var d) && d.TryGetProperty("manga", out var m) ? m : root;
 
-        var title = manga.TryGetProperty("title", out var t) ? t.GetString() : null;
-        var cover = manga.TryGetProperty("cover", out var c) ? c.GetString() : null;
-        var description = manga.TryGetProperty("description", out var desc) ? desc.GetString() : null;
+        var title = manga.GetString("title");
+        var cover = manga.GetString("cover");
+        var description = manga.GetString("description");
         var status = manga.TryGetProperty("status", out var s) ? MapStatus(s) : null;
 
         return new SourceSeriesDetail(
@@ -108,7 +105,7 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
 
         response.EnsureSuccess(path);
         var root = response.AsJson();
-        var rows = root.TryGetProperty("data", out var d) && d.TryGetProperty("chapters", out var c) && c.ValueKind == JsonValueKind.Array
+        var rows = root.TryGetProperty("data", out var d) && d.TryGetArray("chapters", out var c)
             ? c
             : default;
         if (rows.ValueKind != JsonValueKind.Array)
@@ -125,7 +122,7 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
                 continue;
             }
 
-            var hidden = row.TryGetProperty("hidden", out var hiddenEl) && hiddenEl.ValueKind == JsonValueKind.True;
+            var hidden = row.IsTrue("hidden");
             var published = !row.TryGetProperty("published", out var publishedEl) || publishedEl.ValueKind != JsonValueKind.False;
             if (hidden || !published)
             {
@@ -140,11 +137,11 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
                 continue;
             }
 
-            var number = row.TryGetProperty("number", out var numEl) && numEl.ValueKind == JsonValueKind.Number ? numEl.GetInt32() : 0;
-            var subNumber = row.TryGetProperty("subNumber", out var subEl) && subEl.ValueKind == JsonValueKind.Number ? subEl.GetInt32() : 0;
-            var volume = row.TryGetProperty("volume", out var volEl) && volEl.ValueKind == JsonValueKind.Number ? volEl.GetInt32() : 0;
-            var name = row.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
-            var publishedAt = row.TryGetProperty("publishedAt", out var pubAtEl) ? pubAtEl.GetString() : null;
+            var number = row.Int32OrNull("number") ?? 0;
+            var subNumber = row.Int32OrNull("subNumber") ?? 0;
+            var volume = row.Int32OrNull("volume") ?? 0;
+            var name = row.GetString("name");
+            var publishedAt = row.GetString("publishedAt");
 
             // Keiyoushi's convention: a non-zero subNumber is appended as a decimal ("12.1").
             var numberRaw = subNumber == 0
@@ -192,8 +189,7 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
         var root = response.AsJson();
         var pageArray = root.TryGetProperty("data", out var d) &&
                         d.TryGetProperty("chapter", out var ch) &&
-                        ch.TryGetProperty("pages", out var p) &&
-                        p.ValueKind == JsonValueKind.Array
+                        ch.TryGetArray("pages", out var p)
             ? p
             : default;
 
@@ -202,14 +198,12 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
         {
             foreach (var page in pageArray.EnumerateArray())
             {
-                var pageNumber = page.TryGetProperty("page", out var pageEl) && pageEl.ValueKind == JsonValueKind.Number
-                    ? pageEl.GetInt32()
-                    : int.MaxValue;
+                var pageNumber = page.Int32OrNull("page") ?? int.MaxValue;
 
-                var url = page.TryGetProperty("url", out var urlEl) ? urlEl.GetString() : null;
+                var url = page.GetString("url");
                 if (string.IsNullOrEmpty(url))
                 {
-                    url = page.TryGetProperty("alt_source", out var altEl) ? altEl.GetString() : null;
+                    url = page.GetString("alt_source");
                 }
 
                 if (!string.IsNullOrEmpty(url))
@@ -219,11 +213,10 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
             }
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = ordered
             .OrderBy(page => page.Page)
-            .Select(page => new PageRequest(page.Url, headers))
-            .ToList();
+            .Select(page => page.Url)
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

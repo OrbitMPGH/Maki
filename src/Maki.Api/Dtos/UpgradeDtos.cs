@@ -287,7 +287,7 @@ public record TorrentProposalDto(
     int Id, int SeriesId, string SeriesTitle, string Title, string Indexer, long SizeBytes, ReleaseSpanDto Span,
     IReadOnlyList<string> Reasons, int UpgradeCount, int AlreadyMetCount, int SkippedCount, int MissingCount,
     int UnknownCount, int Score, string Tier, string Status, DateTime CreatedAtUtc, DateTime? ResolvedAtUtc,
-    int? QueueItemId, string? SeriesCoverUrl = null);
+    int? QueueItemId, string? SeriesCoverUrl = null, string Protocol = "torrent");
 
 /// <param name="Verdict">ignore, proposal or autoGrab.</param>
 /// <param name="Tier">Lowercase <see cref="QualityTier"/> name.</param>

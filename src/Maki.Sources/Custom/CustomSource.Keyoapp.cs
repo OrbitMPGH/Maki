@@ -3,6 +3,7 @@ using AngleSharp.Dom;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Core.Sources.Custom;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Custom;
 
@@ -26,14 +27,14 @@ public sealed partial class CustomSource
         var results = new List<SourceSeriesResult>();
         foreach (var card in page.Document.QuerySelectorAll("#searched_series_page > button, #searched_series_page > div"))
         {
-            if (Resolve(page.Url, card.QuerySelector("a[href]")?.GetAttribute("href")) is not { } href
+            if (Resolve(page.Url, card.AttrOf("a[href]", "href")) is not { } href
                 || ResolveSeriesIdFromUrl(href) is not { } id)
             {
                 continue;
             }
 
-            var name = Clean(card.QuerySelector("a[href][title]")?.GetAttribute("title")) ?? Clean(card.GetAttribute("alt")) ?? id;
-            var style = card.QuerySelector("[style*='background-image']")?.GetAttribute("style");
+            var name = Clean(card.AttrOf("a[href][title]", "title")) ?? Clean(card.GetAttribute("alt")) ?? id;
+            var style = card.AttrOf("[style*='background-image']", "style");
             results.Add(new SourceSeriesResult(id, name, SeriesUrl(id).AbsoluteUri, KeyoappCover(page.Url, style)));
         }
 

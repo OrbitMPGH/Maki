@@ -9,6 +9,7 @@ import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
 import { randomUUID } from '../lib/uuid'
 import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
+import { apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
 import { optimistic, optimisticMerge } from './optimistic'
 import { whenIdle } from '../lib/routePreload'
@@ -44,6 +45,8 @@ export interface ReaderManifest {
   /** The next chapter's label and number, for the end-of-chapter screen. Null with no next chapter. */
   nextChapterLabel: string | null
   nextChapterNumber: number | null
+  /** Whole chapters before the next one that are on disk but switched off. Absent on a manifest saved offline before it existed. */
+  passedOverOnDisk?: number[]
   seriesCoverUrl: string | null
   /** Whatever won: the series override, a reading profile, or the global defaults. */
   prefs: ReaderPrefs
@@ -87,6 +90,7 @@ export interface ReaderEnding {
   nextChapterId: number | null
   nextChapterLabel: string | null
   nextChapterNumber: number | null
+  passedOverOnDisk?: number[]
   seriesChapterCount: number
   /** Counts this chapter once its completing write has landed, which `completed` tells. */
   seriesReadCount: number
@@ -221,18 +225,15 @@ export function requestServerEnhance(
   window = pages.length,
 ): Promise<{ pages: { page: number; state: ServerPageState }[] }> {
   const post = (jpegXl: boolean) =>
-    api<{ pages: { page: number; state: ServerPageState }[] }>(`/reader/chapter/${chapterId}/enhance`, {
-      method: 'POST',
-      body: JSON.stringify({
-        model,
-        pages,
-        ...(next && { nextChapterId: next.chapterId, nextPages: next.pages }),
-        ...(wholeChapter && { wholeChapter, window }),
-        ...(notWanted.length > 0 && { notWanted }),
-        session: ENHANCE_SESSION,
-        visible: document.visibilityState === 'visible',
-        jpegXl,
-      }),
+    apiPost<{ pages: { page: number; state: ServerPageState }[] }>(`/reader/chapter/${chapterId}/enhance`, {
+      model,
+      pages,
+      ...(next && { nextChapterId: next.chapterId, nextPages: next.pages }),
+      ...(wholeChapter && { wholeChapter, window }),
+      ...(notWanted.length > 0 && { notWanted }),
+      session: ENHANCE_SESSION,
+      visible: document.visibilityState === 'visible',
+      jpegXl,
     })
   // Sent in the same tick once the probe has settled, so a cancel issued after it stays behind it.
   const known = jpegXlSupportedNow()
@@ -303,9 +304,7 @@ export function useReaderManifest(chapterId: number) {
  * when a chapter of the series lands, which is what swaps "Last chapter on disk" for the next one.
  */
 export function useReaderEnding(seriesId: number | undefined, chapterId: number, enabled = true) {
-  return useQuery({
-    queryKey: ['reader-ending', seriesId, chapterId],
-    queryFn: () => api<ReaderEnding>(`/reader/chapter/${chapterId}/ending`),
+  return useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], `/reader/chapter/${chapterId}/ending`, {
     enabled: enabled && seriesId != null,
     staleTime: 0,
     retry: false,
@@ -369,7 +368,7 @@ export function warmReaderCredits(chapterId: number): void {
   if (warmed.has(chapterId)) return
   warmed.add(chapterId)
   whenIdle(() => {
-    api(`${readerCreditsUrl(chapterId)}/warm`, { method: 'POST' }).catch(() => warmed.delete(chapterId))
+    apiPost(`${readerCreditsUrl(chapterId)}/warm`).catch(() => warmed.delete(chapterId))
   })
 }
 
@@ -395,9 +394,7 @@ export const READER_USED_KEY = ['reader-used']
  * everyone else on every page that shows read state.
  */
 export function useReaderUsed() {
-  return useQuery({
-    queryKey: READER_USED_KEY,
-    queryFn: () => api<{ used: boolean; kavita?: boolean }>('/reader/used'),
+  return useApiQuery<{ used: boolean; kavita?: boolean }>(READER_USED_KEY, '/reader/used', {
     staleTime: 60_000,
   })
 }
@@ -418,9 +415,7 @@ export function useReadTracking(): boolean {
  * displaying it reported chapters read that had never been opened.
  */
 export function useSeriesReadProgress(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: ['reader-progress', seriesId],
-    queryFn: () => api<ChapterProgressDto[]>(`/reader/series/${seriesId}/progress`),
+  return useApiQuery<ChapterProgressDto[]>(['reader-progress', seriesId], `/reader/series/${seriesId}/progress`, {
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
   })
 }
@@ -493,9 +488,7 @@ export interface ReadingMapCellDto {
 }
 
 export function useReadingMap(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: ['reader-progress', seriesId, 'reading-map'],
-    queryFn: () => api<{ chapters: ReadingMapCellDto[] }>(`/reader/series/${seriesId}/reading-map`),
+  return useApiQuery<{ chapters: ReadingMapCellDto[] }>(['reader-progress', seriesId, 'reading-map'], `/reader/series/${seriesId}/reading-map`, {
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     staleTime: 60_000,
     meta: { silent: true },
@@ -542,10 +535,10 @@ export async function saveProgress(
   pageOffset?: number,
 ): Promise<void> {
   if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset)) return
-  await api(`/reader/chapter/${chapterId}/progress`, {
-    method: 'PUT',
-    body: JSON.stringify({ pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId }),
-  })
+  await apiPut(
+    `/reader/chapter/${chapterId}/progress`,
+    { pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId },
+  )
 }
 
 /**
@@ -629,8 +622,7 @@ export function useSaveReaderSettings() {
     mutationFn: (
       settings: Pick<ReaderSettings, 'defaults' | 'pushToKavita'> &
         Partial<Pick<ReaderSettings, 'pullFromKavita'>>,
-    ) =>
-      api<ReaderSettings>('/settings/reader', { method: 'PUT', body: JSON.stringify(settings) }),
+    ) => apiPut<ReaderSettings>('/settings/reader', settings),
     ...optimisticMerge(
       queryClient,
       ['settings', 'reader'],
@@ -658,9 +650,7 @@ export interface KavitaImportStatus {
 
 export function useKavitaReadImport() {
   const [polling, setPolling] = useState(false)
-  const query = useQuery({
-    queryKey: ['reader-kavita-import'],
-    queryFn: () => api<KavitaImportStatus>('/reader/import/kavita'),
+  const query = useApiQuery<KavitaImportStatus>(['reader-kavita-import'], '/reader/import/kavita', {
     // Only poll while an import is actually in flight.
     refetchInterval: polling ? 1500 : false,
   })
@@ -671,7 +661,7 @@ export function useKavitaReadImport() {
 
   const queryClient = useQueryClient()
   const start = useMutation({
-    mutationFn: () => api('/reader/import/kavita', { method: 'POST' }),
+    mutationFn: () => apiPost('/reader/import/kavita'),
     onSuccess: () => {
       setPolling(true)
       void queryClient.invalidateQueries({ queryKey: ['reader-kavita-import'] })
@@ -687,9 +677,7 @@ export function useKavitaReadImport() {
     const previous = seenFinishedAt.current
     seenFinishedAt.current = finishedAt
     if (previous === undefined || previous === finishedAt) return
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
-    void queryClient.invalidateQueries({ queryKey: ['reader-progress'] })
-    void queryClient.invalidateQueries({ queryKey: ['reader-used'] })
+    invalidateKeys(queryClient, ['series', 'reader-progress', 'reader-used'])
   }, [finishedAt, queryClient])
 
   return { status: query.data, start }
@@ -703,9 +691,7 @@ export interface BookmarkDto {
 }
 
 export function useBookmarks(chapterId: number) {
-  return useQuery({
-    queryKey: ['reader-bookmarks', chapterId],
-    queryFn: () => api<BookmarkDto[]>(`/reader/chapter/${chapterId}/bookmarks`),
+  return useApiQuery<BookmarkDto[]>(['reader-bookmarks', chapterId], `/reader/chapter/${chapterId}/bookmarks`, {
     enabled: Number.isFinite(chapterId) && chapterId > 0,
   })
 }
@@ -714,7 +700,7 @@ export function useToggleBookmark(chapterId: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (page: number) =>
-      api<{ bookmarked: boolean }>(`/reader/chapter/${chapterId}/bookmark/${page}`, { method: 'PUT' }),
+      apiPut<{ bookmarked: boolean }>(`/reader/chapter/${chapterId}/bookmark/${page}`),
     ...optimistic<number>(queryClient, (page) => [
       {
         key: ['reader-bookmarks', chapterId],
@@ -735,26 +721,24 @@ export type ChapterReadState = 'read' | 'watched' | 'unread'
  * {@link useSetChapterRead}, read state feeds both Home rails and the series read counts.
  */
 export function useSetChaptersState(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
-      api<{ updated: number }>('/reader/chapters/state', {
-        method: 'POST',
-        body: JSON.stringify({ chapterIds, state }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      void queryClient.invalidateQueries({ queryKey: ['progress'] })
-      // Ticking a season off (or back on) can change whether the anime-resume callout has
-      // anything left to offer.
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume', 'series', seriesId] })
+  return useApiMutation(
+    ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
+      apiPost<{ updated: number }>('/reader/chapters/state', { chapterIds, state }),
+    {
+      invalidates: [
+        ['reader-progress', seriesId],
+        ['reader-continue', seriesId],
+        ['chapters', seriesId, 'summary'],
+        ['series', seriesId],
+        'series',
+        'home',
+        'progress',
+        // Ticking a season off (or back on) can change whether the anime-resume callout has
+        // anything left to offer.
+        ['anime-resume', 'series', seriesId],
+      ],
     },
-  })
+  )
 }
 
 interface ChapterReadFlight {
@@ -774,7 +758,7 @@ export function useSetChapterRead(seriesId: number) {
       const prevChain = flight?.chain ?? Promise.resolve()
       const next = prevChain
         .catch(() => {})
-        .then(() => api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }))
+        .then(() => apiPost(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`))
       if (flight) flight.chain = next
       return next
     },
@@ -850,15 +834,16 @@ export function useSetChapterRead(seriesId: number) {
         return
       }
       seriesReadPendingCount.delete(seriesId)
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateKeys(queryClient, [
+        ['reader-progress', seriesId],
+        ['reader-continue', seriesId],
+        ['chapters', seriesId, 'summary'],
+        ['series', seriesId],
+        'series',
+      ])
       // Both Home rails are derived from ChapterProgress, and marking unread can move a series
       // between them (or drop it from both).
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      void queryClient.invalidateQueries({ queryKey: ['progress'] })
+      invalidateKeys(queryClient, ['home', 'progress'])
     },
   })
 }

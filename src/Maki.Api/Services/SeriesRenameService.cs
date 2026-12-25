@@ -241,14 +241,18 @@ public class SeriesRenameService(
     /// files off the back of one grabbed release.
     /// </para>
     /// </summary>
+    /// <param name="duringDownloads">
+    /// Rename though a chapter of the series is downloading. For files the caller placed itself: no download has
+    /// them, and one that finishes meanwhile reads the names under the series lock.
+    /// </param>
     public Task<SeriesRenameResult> RenameFilesAsync(
-        int seriesId, IReadOnlyCollection<int> chapterFileIds, CancellationToken ct) =>
+        int seriesId, IReadOnlyCollection<int> chapterFileIds, CancellationToken ct, bool duringDownloads = false) =>
         chapterFileIds.Count == 0
             ? Task.FromResult(new SeriesRenameResult(null, true, null, []))
-            : RenameAsync(seriesId, new RenameScope(false, chapterFileIds.ToHashSet()), null, ct);
+            : RenameAsync(seriesId, new RenameScope(false, chapterFileIds.ToHashSet()), null, ct, duringDownloads);
 
     private async Task<SeriesRenameResult> RenameAsync(
-        int seriesId, RenameScope scope, string? expectedFingerprint, CancellationToken ct)
+        int seriesId, RenameScope scope, string? expectedFingerprint, CancellationToken ct, bool duringDownloads = false)
     {
         var series = await db.Series.Include(s => s.RootFolder)
             .FirstOrDefaultAsync(s => s.Id == seriesId, ct);
@@ -282,7 +286,7 @@ public class SeriesRenameService(
             return new SeriesRenameResult(plan, true, null, []);
         }
 
-        var active = await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == series.Id, ct);
+        var active = !duringDownloads && await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == series.Id, ct);
         if (active)
         {
             return new SeriesRenameResult(plan, false,

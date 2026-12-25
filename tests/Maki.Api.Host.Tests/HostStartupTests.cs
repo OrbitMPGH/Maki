@@ -140,7 +140,7 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         [
             "anilist-reviews", "coread-graph", "custom-source-repositories", "ease-table", "embedding-model", "feel-vectors", "flaresolverr",
             "github-release-page", "github-releases", "headless-browser", "indexer-download", "intel-gpu-runtime", "jackett", "kavita",
-            "kitsu-reactions", "mal-web", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr",
+            "kitsu-reactions", "mal-web", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr", "ranker",
             "reader-cohorts", "reco-graph", "scrobble", "suwayomi", "suwayomi-pages", "taste-vectors", "upscale-models", "webpush",
         ];
 
@@ -274,6 +274,18 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         }
 
         Assert.Empty(problems);
+
+        // A job that waits on the build gate takes its turn in the chain, not at its own offset behind it.
+        foreach (var key in await scheduler.GetJobKeys(Quartz.Impl.Matchers.GroupMatcher<Quartz.JobKey>.AnyGroup()))
+        {
+            var job = (await scheduler.GetJobDetail(key))!.JobType;
+            if (job.GetConstructors().Any(c => c.GetParameters().Any(p =>
+                    p.ParameterType == typeof(Maki.Api.Jobs.ArtifactBuildGate) && !p.HasDefaultValue)))
+            {
+                var triggers = (await scheduler.GetTriggersOfJob(key)).Select(t => t.Key.Name);
+                Assert.True(triggers.Intersect(Maki.Api.Jobs.StartupSequence.Chain).Any(), $"{job.Name} is not in the startup chain");
+            }
+        }
 
         // The sequence finds its run listener on the scheduler.
         Assert.IsType<Maki.Api.Jobs.StartupRuns>(

@@ -3,7 +3,8 @@
 namespace Maki.Api.Tests;
 
 /// <summary>A canned <see cref="ISource"/> — search hits and chapter lists are injected per test.</summary>
-internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSource, IPublisherNumberingSource
+internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSource, IPublisherNumberingSource,
+    IWebReleaseSource
 {
     public required string Name { get; init; }
     public string DisplayName => Name;
@@ -11,6 +12,12 @@ internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSo
     public SourceCapabilities Capabilities { get; init; } = SourceCapabilities.None;
     public SourceKind Kind { get; init; } = SourceKind.Aggregator;
     public bool ReleaseDatesAreReliable { get; init; } = true;
+    public bool ReplacesUploadsInPlace { get; init; }
+
+    /// <summary>Which chapter ids are the publisher's web copies; unset means none.</summary>
+    public Func<string, bool>? OnIsWebRelease { get; init; }
+
+    public bool IsWebRelease(string sourceChapterId) => OnIsWebRelease?.Invoke(sourceChapterId) ?? false;
 
     /// <summary>What the source announces as its next release; null announces none.</summary>
     public DateTime? NextRelease { get; set; }
@@ -49,6 +56,16 @@ internal sealed class FakeSource : ISource, INextReleaseSource, IChapterVolumeSo
     public Func<Uri, string?>? OnResolveUrl { get; init; }
 
     public string? ResolveSeriesIdFromUrl(Uri url) => OnResolveUrl?.Invoke(url);
+
+    /// <summary>How two spellings of one id are made comparable; unset compares ids as they are.</summary>
+    public Func<string, string>? OnCanonical { get; init; }
+
+    public string CanonicalSeriesId(string sourceSeriesId) => OnCanonical?.Invoke(sourceSeriesId) ?? sourceSeriesId;
+
+    /// <summary>Whether discovery treats a search here as costly; unset reads as cheap.</summary>
+    public bool Costly { get; init; }
+
+    public bool SearchIsCostly => Costly;
 
     /// <summary>When set, <see cref="ListChaptersAsync"/> throws this instead of returning.</summary>
     public Exception? ListThrows { get; init; }

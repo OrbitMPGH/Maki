@@ -18,6 +18,14 @@ namespace Maki.Api.Tests;
 /// <summary>The conversion plan: rules, series overrides and the answers recorded on each checked file.</summary>
 public sealed class PageConversionPlanTests : PageConversionTestBase
 {
+    public PageConversionPlanTests()
+    {
+    }
+
+    private PageConversionPlanTests(TestDb database) : base(database)
+    {
+    }
+
     private static readonly PageConversionPlan HighPlan =
         PageConversionPlan.For(new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false));
 
@@ -517,6 +525,14 @@ public sealed class PageConversionPlanTests : PageConversionTestBase
 
     [Fact]
     public async Task A_pass_restarted_while_a_file_is_in_flight_decides_the_files_after_it_by_the_new_plan()
+    {
+        // The worker and this test read the database at the same time, which one shared connection cannot do.
+        var file = Path.Combine(Path.GetTempPath(), $"maki-conversion-{Guid.NewGuid():N}.db");
+        using var separate = new PageConversionPlanTests(new TestDb(file, connectionPerContext: true));
+        await separate.RestartWhileAFileIsInFlightAsync();
+    }
+
+    private async Task RestartWhileAFileIsInFlightAsync()
     {
         EnableConversion();
         var (_, first, _) = JpegChapter(1);

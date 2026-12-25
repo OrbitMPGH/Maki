@@ -70,13 +70,6 @@ export const statsPageBase = (summary: ProgressSummary = progressSummaryRich): H
   http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders)),
 ]
 
-/** The three per-reader payloads for one kind of reader. */
-export const statsHandlers = (kind: StatsKind): HttpHandler[] => [
-  activityHandler(kind),
-  insightsHandler(kind),
-  standingHandler(kind),
-]
-
 export const scrobbleStatusHandler = (status: ScrobbleStatus = scrobbleStatus) =>
   http.get(api('/scrobble/status'), () => HttpResponse.json(status))
 

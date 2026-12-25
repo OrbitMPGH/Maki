@@ -209,7 +209,7 @@ function CohortRowView({
       onClick={() => onOpen(item, sectionSource('cohort'))}
     >
       {coverProps ? (
-        <FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
+        <FadeCover {...coverProps} sizes="44px" thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
       ) : (
         <span className="discover-cohort-blank" aria-hidden />
       )}

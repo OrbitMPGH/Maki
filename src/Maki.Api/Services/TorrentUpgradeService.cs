@@ -54,7 +54,7 @@ public static class VolumeSearchReasons
 }
 
 /// <summary>The instance settings a volume search reads, loaded once per job run rather than per series.</summary>
-public sealed record VolumeSearchSettings(UpgradeOptions Options, bool IndexerConfigured);
+public sealed record VolumeSearchSettings(UpgradeOptions Options, bool IndexerConfigured, bool ClientConfigured = true);
 
 public enum ProposalActionError
 {
@@ -69,9 +69,10 @@ public enum ProposalActionError
 /// <summary>The per-chapter rules a torrent release is judged by, shared by the search and the import plan.</summary>
 public static class TorrentUpgradeRules
 {
-    public static QualityCandidate Candidate(string title, string indexer, string? group, bool isVolume) => new(
+    /// <param name="provenance"><c>torrent:{indexer}</c> or <c>direct:{source}</c>, as the imported file's source reads.</param>
+    public static QualityCandidate Candidate(string title, string provenance, string? group, bool isVolume) => new(
         QualityTierResolver.Resolve(null, title, title, isVolume),
-        $"torrent:{indexer}", null, group, title, null, null, null, null, null);
+        provenance, null, group, title, null, null, null, null, null);
 
     /// <summary>
     /// Whether a release Maki approved itself may take this chapter off its file: the release is at least
@@ -168,6 +169,93 @@ public static class TorrentUpgradeRules
         ranked.FirstOrDefault(v => v.Verdict.Outcome == SpanOutcome.AutoGrab &&
                                    EnoughSeeders(v.Release.Seeders, minSeeders) &&
                                    !inFlight.Any(span => Overlaps(span, v.Parsed.Span)));
+
+    /// <summary>
+    /// What one search may take unattended. One torrent, or the volumes a linked source lists one archive
+    /// each, up to <paramref name="maxBytes"/> together: taken one per weekly search, a long series would
+    /// need a year. A volume a better torrent also covers is left for a later search.
+    /// </summary>
+    public static List<TorrentCandidateView> AutoGrabPicks(
+        IReadOnlyList<TorrentCandidateView> ranked, IReadOnlyList<ReleaseSpan> inFlight, int minSeeders, long maxBytes)
+    {
+        if (AutoGrabPick(ranked, inFlight, minSeeders) is not { } first)
+        {
+            return [];
+        }
+
+        return first.Release.Direct is null
+            ? [first]
+            : [first, .. MoreDirect(ranked, first, inFlight, minSeeders, maxBytes, v => v.Verdict.Outcome == SpanOutcome.AutoGrab)];
+    }
+
+    /// <summary>The direct releases after <paramref name="first"/> that overlap nothing taken and fit the size limit with it.</summary>
+    public static List<TorrentCandidateView> MoreDirect(
+        IReadOnlyList<TorrentCandidateView> ranked, TorrentCandidateView first, IReadOnlyList<ReleaseSpan> inFlight,
+        int minSeeders, long maxBytes, Func<TorrentCandidateView, bool> allowed)
+    {
+        var more = new List<TorrentCandidateView>();
+        var taken = new List<ReleaseSpan>([.. inFlight, first.Parsed.Span]);
+        var left = maxBytes - first.Release.Size;
+        foreach (var view in ranked.SkipWhile(v => !ReferenceEquals(v, first)).Skip(1).Where(allowed))
+        {
+            if (taken.Any(span => Overlaps(span, view.Parsed.Span)))
+            {
+                continue;
+            }
+
+            if (view.Release.Direct is null)
+            {
+                if (EnoughSeeders(view.Release.Seeders, minSeeders))
+                {
+                    taken.Add(view.Parsed.Span);
+                }
+            }
+            else if (view.Release.Size <= left)
+            {
+                more.Add(view);
+                taken.Add(view.Parsed.Span);
+                left -= view.Release.Size;
+            }
+        }
+
+        return more;
+    }
+
+    /// <summary>
+    /// Best score first. At the same score a source's own archives come before torrents, in volume order: they
+    /// need no seeders and no client. A torrent covering more chapters than all of them together still leads.
+    /// Without any, the best seeded torrent does.
+    /// </summary>
+    public static List<TorrentCandidateView> Rank(IEnumerable<TorrentCandidateView> views)
+    {
+        static int Useful(TorrentCandidateView v) => v.Verdict.UpgradeCount + v.Verdict.MissingCount;
+
+        var ranked = new List<TorrentCandidateView>();
+        foreach (var level in views.GroupBy(v => v.Score).OrderByDescending(g => g.Key))
+        {
+            var torrents = level.Where(v => v.Release.Direct is null)
+                .OrderByDescending(v => v.Release.Seeders ?? 0).ToList();
+            var direct = level.Where(v => v.Release.Direct is not null)
+                .OrderBy(v => v.Parsed.Span.Volumes?.Start ?? decimal.MaxValue)
+                .ThenBy(v => v.Parsed.Span.Volumes?.End ?? decimal.MaxValue)
+                .ToList();
+            var distinct = new List<TorrentCandidateView>();
+            foreach (var view in direct.Where(v => v.Verdict.Outcome != SpanOutcome.Ignore))
+            {
+                if (!distinct.Any(d => Overlaps(d.Parsed.Span, view.Parsed.Span)))
+                {
+                    distinct.Add(view);
+                }
+            }
+
+            var together = distinct.Sum(Useful);
+            ranked.AddRange(torrents.Where(t => Useful(t) > together));
+            ranked.AddRange(direct);
+            ranked.AddRange(torrents.Where(t => Useful(t) <= together));
+        }
+
+        return ranked;
+    }
 }
 
 /// <summary>
@@ -195,7 +283,8 @@ public class TorrentUpgradeService(
     RivalTitleProvider rivalTitles,
     ILogger<TorrentUpgradeService> logger,
     SourceRegistry? sources = null,
-    SourceAvailability? availability = null)
+    SourceAvailability? availability = null,
+    DirectReleaseService? directReleases = null)
 {
     public static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
 
@@ -230,10 +319,19 @@ public class TorrentUpgradeService(
             .ToListAsync(ct);
         var ourTitles = ReleaseTitleMatcher.Titles(series.Title, series.OriginalTitle, series.AltTitles);
         var rivals = await rivalTitles.ForAsync(db, series, ourTitles, ct);
+        var direct = found.Any(r => r.Direct is not null)
+            ? await DirectJudgeAsync(series, evaluator, options, missing, judgeAdditions, ct)
+            : null;
 
         var views = new List<TorrentCandidateView>();
         foreach (var release in found)
         {
+            if (release.Direct is not null)
+            {
+                views.Add(await direct!(release));
+                continue;
+            }
+
             var (parsed, trailing) = WithTrailingChapter(ReleaseTitleParser.Parse(release.Title), ourTitles);
             var match = ReleaseTitleMatcher.Match(parsed, ourTitles, rivals);
             var matched = match.Matched;
@@ -245,7 +343,7 @@ public class TorrentUpgradeService(
             var wholeSeries = parsed.Span.IsEmpty && parsed.IsDigital && matched;
             var markersOff = parsed.Span.IsEmpty &&
                              !ReleaseTitleParser.Parse(release.Title, NameParsingProfile.AllLanguages).Span.IsEmpty;
-            var candidate = TorrentUpgradeRules.Candidate(release.Title, release.Indexer, parsed.Group,
+            var candidate = TorrentUpgradeRules.Candidate(release.Title, $"torrent:{release.Indexer}", parsed.Group,
                 parsed.Span.Volumes is not null || wholeSeries);
             if (evaluator is null || library is null)
             {
@@ -279,6 +377,71 @@ public class TorrentUpgradeService(
         }
 
         return views;
+    }
+
+    /// <summary>
+    /// Judges the archives a linked source lists. The mapping says which series they are and the catalogue
+    /// which volumes and language, so the title is not asked. Where the archive's chapter numbers are known to
+    /// be the series' own, it covers exactly those chapters; otherwise it is judged by its volumes, like a torrent.
+    /// </summary>
+    private async Task<Func<ReleaseDto, Task<TorrentCandidateView>>> DirectJudgeAsync(
+        Series series, UpgradeEvaluator? evaluator, UpgradeOptions options, MissingScope? missing, bool judgeAdditions,
+        CancellationToken ct)
+    {
+        var contents = (await new SourceReleaseCatalogue(db).ForSeriesAsync(series.Id, ct))
+            .ToDictionary(c => (c.Key.SourceMappingId, c.Key.Path), c => (c.Key.Markers, Verdict: c.Value));
+        var languages = await db.Chapters.AsNoTracking()
+            .Where(c => c.SeriesId == series.Id)
+            .Select(c => new { c.Language, OnFile = c.ChapterFileId != null })
+            .Distinct()
+            .ToListAsync(ct);
+        var known = (languages.Any(l => l.OnFile) ? languages.Where(l => l.OnFile) : languages)
+            .Select(l => string.IsNullOrWhiteSpace(l.Language) ? FileNameBuilder.DefaultLanguage : l.Language)
+            .ToList();
+        var libraries = new Dictionary<string, LibraryState>(StringComparer.Ordinal);
+
+        return async release =>
+        {
+            var direct = release.Direct!;
+            var span = direct.SpanOf(release.Title);
+            var parsed = ReleaseTitleParser.Parse(release.Title) with { Span = span };
+            var candidate = TorrentUpgradeRules.Candidate(release.Title, DirectRelease.ProvenanceOf(direct.Source),
+                parsed.Group, span.Volumes is not null);
+            if (evaluator is null)
+            {
+                return new TorrentCandidateView(release, parsed, true, candidate.Tier, 0,
+                    new SpanVerdict(SpanOutcome.Ignore, [SpanVerdictReasons.NoProfile], 0, 0, 0, 0, 0, []));
+            }
+
+            if (!libraries.TryGetValue(direct.Language, out var library))
+            {
+                libraries[direct.Language] = library = await LibraryAsync(series, ct, missing, language: direct.Language);
+            }
+
+            var score = evaluator.Score(candidate);
+            var (markers, judged) = contents.GetValueOrDefault((direct.MappingId, direct.Path), ([], ReleaseVerdict.Unread));
+            var (chapters, mappingKnown) = judged == ReleaseVerdict.Confirmed && span.Volumes is { } volumes
+                ? (library.Holding(markers, volumes, evaluator, score), true)
+                : library.Covered(span, evaluator, score);
+            var verdict = SpanVerdicts.Evaluate(new SpanVerdictInput(span, true, mappingKnown, chapters,
+                release.Size, options.TorrentAutoGrabMaxBytes, options.VolumeMissingTolerance, MissingOnlyOk: judgeAdditions));
+            if (judged == ReleaseVerdict.Ambiguous)
+            {
+                verdict = verdict.AtMostProposal(SpanVerdictReasons.ContentsAmbiguous);
+            }
+
+            if (known.Count > 0 && !known.Any(l => SourceLanguages.Same(l, direct.Language)))
+            {
+                verdict = verdict with { Outcome = SpanOutcome.Ignore, Reasons = [SpanVerdictReasons.LanguageMismatch] };
+            }
+            else if (known.Count == 0 && !SourceLanguages.Same(direct.Language, SourceLanguages.Default))
+            {
+                verdict = verdict.AtMostProposal(SpanVerdictReasons.LanguageUnknown);
+            }
+
+            return new TorrentCandidateView(release, parsed, true, candidate.Tier, score.Score, verdict,
+                Language: library.Language ?? direct.Language);
+        };
     }
 
     /// <summary>Names the reason a title did not match when a related work is the one it names.</summary>
@@ -339,7 +502,8 @@ public class TorrentUpgradeService(
     {
         var release = best.Release with { Parsed = null };
         var row = await db.TorrentProposals.FirstOrDefaultAsync(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid, ct);
-        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted })
+        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted } &&
+            DirectReleaseService.StillDecided(row.ReleaseInfoJson, release.Direct))
         {
             return null;
         }
@@ -396,7 +560,7 @@ public class TorrentUpgradeService(
     }
 
     /// <summary>
-    /// One indexer search for the series, then the best auto-grab is queued or the best proposal left.
+    /// One search for the series, of the indexer and its linked sources' archives, then the best auto-grab is queued or the best proposal left.
     /// The manual trigger ignores the weekly interval and passes <paramref name="ignoreGlobalSwitch"/>
     /// so an admin can try a series with the instance switches off; the job passes neither.
     /// </summary>
@@ -467,15 +631,23 @@ public class TorrentUpgradeService(
                 return new SeriesVolumeSearchResult(true, 0, null, null, VolumeSearchReasons.SearchFailed);
             }
 
-            var blocked = await BlockedGuidsAsync(seriesId, ct);
+            var blocked = await BlockedGuidsAsync(seriesId, result.Releases, ct);
             var views = (await EvaluateAsync(seriesId, result.Releases, ct, judgeAdditions, scope))
                 .Where(v => !blocked.Contains(v.Release.Guid))
                 .Select(v => switchesOff ? v with { Verdict = v.Verdict.AtMostProposal(SpanVerdictReasons.UpgradesDisabled) } : v)
-                .OrderByDescending(v => v.Score)
-                .ThenByDescending(v => v.Release.Seeders ?? 0)
                 .ToList();
+            // Without a download client a torrent can only fail, which must not cost the series the volumes its source has.
+            if (!run.ClientConfigured && views.Any(v => v.Release.Direct is not null))
+            {
+                views.RemoveAll(v => v.Release.Direct is null);
+            }
 
-            if (TorrentUpgradeRules.AutoGrabPick(views, await InFlightSpansAsync(seriesId, ct), options.TorrentMinSeeders) is { } grab)
+            views = TorrentUpgradeRules.Rank(views);
+            failed = result.IndexerFailed;
+
+            var inFlight = await InFlightSpansAsync(seriesId, ct);
+            int? grabbed = null;
+            foreach (var grab in TorrentUpgradeRules.AutoGrabPicks(views, inFlight, options.TorrentMinSeeders, options.TorrentAutoGrabMaxBytes))
             {
                 try
                 {
@@ -484,7 +656,8 @@ public class TorrentUpgradeService(
                     var item = await releases.GrabAsync(seriesId, grab.Release with { Parsed = null }, DownloadOrigin.Upgrade,
                         null, info.Serialize(), ct);
                     logger.LogInformation("Volume search grabbed '{Release}' for '{Title}'", grab.Release.Title, series.Title);
-                    return new SeriesVolumeSearchResult(true, result.Releases.Count, item.Id, null, null);
+                    grabbed ??= item.Id;
+                    failed = false;
                 }
                 catch (TorrentClientException ex) when (ex.Failure == TorrentClientFailure.HeldOutsideLabel)
                 {
@@ -498,22 +671,47 @@ public class TorrentUpgradeService(
                                                && !ct.IsCancellationRequested)
                 {
                     logger.LogWarning(ex, "Could not grab '{Release}' for '{Title}'", grab.Release.Title, series.Title);
+                    if (grabbed is not null)
+                    {
+                        break;
+                    }
+
                     failed = true;
                     return new SeriesVolumeSearchResult(true, result.Releases.Count, null, null, VolumeSearchReasons.GrabFailed);
                 }
             }
 
+            if (grabbed is not null)
+            {
+                return new SeriesVolumeSearchResult(true, result.Releases.Count, grabbed, null, null);
+            }
+
+            // A search with the switches off marks every release upgrades_disabled, which the rule never allows.
+            bool Approvable(TorrentCandidateView v) =>
+                options.AutoApprove && v.Verdict.Outcome == SpanOutcome.Proposal &&
+                ProposalAutoApproval.Allows(v.Verdict.Reasons, v.Release.Size, v.Parsed.IsDigital, options.AutoApproveMaxBytes) &&
+                TorrentUpgradeRules.EnoughSeeders(v.Release.Seeders, options.TorrentMinSeeders);
+
             foreach (var proposal in views.Where(v => v.Verdict.Outcome == SpanOutcome.Proposal))
             {
                 if (await ProposeAsync(seriesId, proposal, ct, volumeFirst) is { } row)
                 {
-                    // A search with the switches off marks every release upgrades_disabled, which the rule never allows.
-                    if (options.AutoApprove &&
-                        ProposalAutoApproval.Allows(proposal.Verdict.Reasons, proposal.Release.Size, proposal.Parsed.IsDigital,
-                            options.AutoApproveMaxBytes) &&
-                        TorrentUpgradeRules.EnoughSeeders(proposal.Release.Seeders, options.TorrentMinSeeders) &&
-                        await TryAutoApproveAsync(row, series.Title, ct) is { } approvedItem)
+                    if (Approvable(proposal) && await TryAutoApproveAsync(row, series.Title, ct) is { } approvedItem)
                     {
+                        failed = false;
+                        if (proposal.Release.Direct is not null)
+                        {
+                            foreach (var more in TorrentUpgradeRules.MoreDirect(views, proposal, inFlight,
+                                         options.TorrentMinSeeders, options.AutoApproveMaxBytes, Approvable))
+                            {
+                                if (await ProposeAsync(seriesId, more, ct, volumeFirst) is { } next &&
+                                    await TryAutoApproveAsync(next, series.Title, ct) is null)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+
                         return new SeriesVolumeSearchResult(true, result.Releases.Count, approvedItem, null, null);
                     }
 
@@ -535,9 +733,21 @@ public class TorrentUpgradeService(
     /// lets later chapters download. Null when that cannot be told (no span, or volumes the series
     /// cannot place), which holds every chapter.
     /// </summary>
-    public async Task<decimal?> CoveredThroughAsync(int seriesId, string releaseTitle, CancellationToken ct)
+    /// <param name="direct">The release when a linked source has it, whose archive may say which chapters it holds.</param>
+    public async Task<decimal?> CoveredThroughAsync(
+        int seriesId, string releaseTitle, CancellationToken ct, DirectRelease? direct = null)
     {
-        var span = ReleaseTitleParser.Parse(releaseTitle).Span;
+        if (direct is not null)
+        {
+            var (release, judged) = (await new SourceReleaseCatalogue(db).ForSeriesAsync(seriesId, ct))
+                .FirstOrDefault(r => r.Key.SourceMappingId == direct.MappingId && r.Key.Path == direct.Path);
+            if (release is not null && judged == ReleaseVerdict.Confirmed)
+            {
+                return release.Markers.Max();
+            }
+        }
+
+        var span = direct?.SpanOf(releaseTitle) ?? ReleaseTitleParser.Parse(releaseTitle).Span;
         if (span.IsEmpty)
         {
             return null;
@@ -549,7 +759,12 @@ public class TorrentUpgradeService(
 
     public async Task<VolumeSearchSettings> LoadSettingsAsync(CancellationToken ct) => new(
         await UpgradeOptions.LoadAsync(settings, ct),
-        (await IndexerSettingsStore.LoadAsync(settings, ct)).IsConfigured);
+        (await IndexerSettingsStore.LoadAsync(settings, ct)).IsConfigured,
+        !string.IsNullOrWhiteSpace((await DownloadClientSettingsStore.LoadAsync(settings, ct)).Url));
+
+    /// <summary>Whether the series has anything to search: the indexer, or a linked source that lists archives.</summary>
+    private async Task<bool> SearchableAsync(int seriesId, VolumeSearchSettings run, CancellationToken ct) =>
+        run.IndexerConfigured || (directReleases is not null && await directReleases.CanServeAsync(seriesId, ct));
 
     /// <param name="offset">Added to now; negative values make the series eligible again sooner.</param>
     private Task StampSearchedAsync(int seriesId, TimeSpan offset = default)
@@ -591,7 +806,20 @@ public class TorrentUpgradeService(
         info.AutoApproved = autoApproved;
         info.VolumeFirst = row.VolumeFirst;
 
-        var item = await releases.GrabAsync(row.SeriesId, release, DownloadOrigin.Upgrade, userId, info.Serialize(), ct);
+        DownloadQueueItem item;
+        try
+        {
+            item = await releases.GrabAsync(row.SeriesId, release, DownloadOrigin.Upgrade, userId, info.Serialize(), ct);
+        }
+        catch (ReleaseRefusedException ex) when (ex.Key is ReleaseRefusedException.DirectGone or ReleaseRefusedException.DirectChanged)
+        {
+            // Nobody can take this upload any more, and a pending proposal keeps the series from being searched.
+            row.Status = TorrentProposalStatus.Expired;
+            row.ResolvedAtUtc = time.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+            throw;
+        }
+
         row.Status = TorrentProposalStatus.Accepted;
         row.QueueItemId = item.Id;
         row.ResolvedByUserId = userId;
@@ -650,10 +878,11 @@ public class TorrentUpgradeService(
                 break;
             }
 
+            var stored = StoredRelease(row.ReleaseInfoJson);
             var reasons = JsonSerializer.Deserialize<string[]>(row.ReasonsJson) ?? [];
             if (!ProposalAutoApproval.Allows(reasons, row.SizeBytes, ReleaseTitleParser.Parse(row.Title).IsDigital,
                     options.AutoApproveMaxBytes) ||
-                !TorrentUpgradeRules.EnoughSeeders(StoredSeeders(row.ReleaseInfoJson), options.TorrentMinSeeders))
+                !TorrentUpgradeRules.EnoughSeeders(stored?.Seeders, options.TorrentMinSeeders))
             {
                 continue;
             }
@@ -665,7 +894,11 @@ public class TorrentUpgradeService(
                 .Select(c => c.Language)
                 .Distinct()
                 .ToListAsync(ct);
-            if (ReleaseLanguage.Judge(fileLanguages, row.Title) is not null)
+            var otherLanguage = stored?.Direct is { } direct
+                ? fileLanguages.Count > 0 && !fileLanguages.Any(l => SourceLanguages.Same(
+                    string.IsNullOrWhiteSpace(l) ? FileNameBuilder.DefaultLanguage : l, direct.Language))
+                : ReleaseLanguage.Judge(fileLanguages, row.Title) is not null;
+            if (otherLanguage)
             {
                 continue;
             }
@@ -715,10 +948,11 @@ public class TorrentUpgradeService(
     /// Series the job may search, least recently searched first: outside the weekly interval and
     /// without a pending proposal. The remaining rules are checked per series by the search itself.
     /// </summary>
-    public async Task<List<int>> CandidateSeriesAsync(CancellationToken ct)
+    /// <param name="directOnly">Only the series with archives on a linked source, for an instance without an indexer.</param>
+    public async Task<List<int>> CandidateSeriesAsync(CancellationToken ct, bool directOnly = false)
     {
         var cutoff = time.GetUtcNow().UtcDateTime - SearchInterval;
-        var rows = await db.Series.IgnoreQueryFilters()
+        var rows = await (directOnly ? await WithDirectReleasesAsync(ct) : db.Series.IgnoreQueryFilters())
             .Active()
             .Where(s => s.LastVolumeSearchUtc == null || s.LastVolumeSearchUtc < cutoff)
             .Where(s => !db.TorrentProposals.IgnoreQueryFilters()
@@ -726,6 +960,13 @@ public class TorrentUpgradeService(
             .Select(s => new { s.Id, s.LastVolumeSearchUtc })
             .ToListAsync(ct);
         return [.. rows.OrderBy(r => r.LastVolumeSearchUtc is not null).ThenBy(r => r.LastVolumeSearchUtc).ThenBy(r => r.Id).Select(r => r.Id)];
+    }
+
+    private async Task<IQueryable<Series>> WithDirectReleasesAsync(CancellationToken ct)
+    {
+        List<string> usable = directReleases is null ? [] : await directReleases.UsableSourcesAsync(ct);
+        return db.Series.IgnoreQueryFilters().Where(s => db.SourceReleases.IgnoreQueryFilters().Any(r =>
+            r.SourceMapping!.SeriesId == s.Id && r.SourceMapping.Enabled && usable.Contains(r.SourceMapping.SourceName)));
     }
 
     private static SeriesVolumeSearchResult NotEligible(string reason) => new(false, 0, null, null, reason);
@@ -748,9 +989,9 @@ public class TorrentUpgradeService(
     /// For the missing search, which has its own switch and is no upgrade: only a profile that refuses
     /// volumes outright stops it.
     /// </param>
-    private static string? SettingsRefusal(
+    private async Task<string?> SettingsRefusalAsync(
         Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch,
-        bool forMissing = false)
+        CancellationToken ct, bool forMissing = false)
     {
         var options = run.Options;
         if (!ignoreGlobalSwitch && !forMissing && (!options.Enabled || !options.VolumeSearch))
@@ -758,7 +999,7 @@ public class TorrentUpgradeService(
             return VolumeSearchReasons.Disabled;
         }
 
-        if (!run.IndexerConfigured)
+        if (!await SearchableAsync(series.Id, run, ct))
         {
             return VolumeSearchReasons.NoIndexer;
         }
@@ -804,15 +1045,15 @@ public class TorrentUpgradeService(
     {
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         return series is not null &&
-               SettingsRefusal(series, await LoadSettingsAsync(ct), await evaluation.ForSeriesAsync(seriesId, ct),
-                   ignoreGlobalSwitch: true) is null;
+               await SettingsRefusalAsync(series, await LoadSettingsAsync(ct), await evaluation.ForSeriesAsync(seriesId, ct),
+                   ignoreGlobalSwitch: true, ct) is null;
     }
 
     private async Task<string?> EligibilityAsync(
         Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool respectInterval,
         bool ignoreGlobalSwitch, bool judgeAdditions, MissingScope? missing, CancellationToken ct)
     {
-        if (SettingsRefusal(series, run, evaluator, ignoreGlobalSwitch, forMissing: missing is not null) is { } refused)
+        if (await SettingsRefusalAsync(series, run, evaluator, ignoreGlobalSwitch, ct, forMissing: missing is not null) is { } refused)
         {
             return refused;
         }
@@ -892,7 +1133,7 @@ public class TorrentUpgradeService(
     /// </summary>
     private async Task<MissingScope?> MissingScopeAsync(
         Series series, VolumeSearchSettings run, UpgradeEvaluator? evaluator, bool ignoreGlobalSwitch, CancellationToken ct) =>
-        await UnlistedScopeAsync(series, SettingsRefusal(series, run, evaluator, ignoreGlobalSwitch) is null, ct);
+        await UnlistedScopeAsync(series, await SettingsRefusalAsync(series, run, evaluator, ignoreGlobalSwitch, ct) is null, ct);
 
     private async Task<MissingScope?> UnlistedScopeAsync(Series series, bool upgrades, CancellationToken ct)
     {
@@ -909,7 +1150,8 @@ public class TorrentUpgradeService(
         var nothingKnown = ids.Count == 0 &&
                            !await db.Chapters.AnyAsync(c => c.SeriesId == series.Id, ct) &&
                            !await db.SourceMappings.AnyAsync(m => m.SeriesId == series.Id && m.Enabled &&
-                                                                  !unavailable.Contains(m.SourceName), ct);
+                                                                  !unavailable.Contains(m.SourceName) &&
+                                                                  !db.SourceReleases.Any(r => r.SourceMappingId == m.Id), ct);
         return ids.Count > 0 || nothingKnown ? new MissingScope(ids.ToHashSet(), upgrades) : null;
     }
 
@@ -919,12 +1161,16 @@ public class TorrentUpgradeService(
                             !c.SourceLinks.Any(l => l.SourceMapping!.Enabled &&
                                                     !unavailable.Contains(l.SourceMapping.SourceName)));
 
-    /// <summary>Series ids with no chapter rows and no source that could list any: nothing to wait for but a release.</summary>
+    /// <summary>
+    /// Series ids with no chapter rows and no source that could list any: nothing to wait for but a release.
+    /// A source that lists only volume archives is no such source.
+    /// </summary>
     private IQueryable<int> NothingKnown(List<string> unavailable) =>
         db.Series.IgnoreQueryFilters()
             .Where(s => !db.Chapters.IgnoreQueryFilters().Any(c => c.SeriesId == s.Id) &&
                         !db.SourceMappings.IgnoreQueryFilters()
-                            .Any(m => m.SeriesId == s.Id && m.Enabled && !unavailable.Contains(m.SourceName)))
+                            .Any(m => m.SeriesId == s.Id && m.Enabled && !unavailable.Contains(m.SourceName) &&
+                                      !db.SourceReleases.IgnoreQueryFilters().Any(r => r.SourceMappingId == m.Id)))
             .Select(s => s.Id);
 
     /// <summary>Sources a mapping cannot list from: switched off, or no longer registered.</summary>
@@ -949,13 +1195,14 @@ public class TorrentUpgradeService(
     /// interval, no pending proposal, no source match or volume-first search still to come, and either
     /// a wanted chapter no source lists or no chapters and no source at all.
     /// </summary>
-    public async Task<List<int>> MissingCandidatesAsync(CancellationToken ct)
+    /// <param name="directOnly">As for <see cref="CandidateSeriesAsync"/>, or without a download client.</param>
+    public async Task<List<int>> MissingCandidatesAsync(CancellationToken ct, bool directOnly = false)
     {
         var cutoff = time.GetUtcNow().UtcDateTime - SearchInterval;
         var unavailable = await UnavailableSourcesAsync(ct);
         var unlisted = UnlistedMissing(db.Chapters.IgnoreQueryFilters(), unavailable);
         var nothingKnown = NothingKnown(unavailable);
-        var rows = await db.Series.IgnoreQueryFilters()
+        var rows = await (directOnly ? await WithDirectReleasesAsync(ct) : db.Series.IgnoreQueryFilters())
             .Active()
             .Where(s => s.MonitorNewItems != NewChapterMonitorMode.None && !s.SourceMatchPending &&
                         s.VolumeFirstPendingAt == null)
@@ -968,11 +1215,11 @@ public class TorrentUpgradeService(
         return [.. rows.OrderBy(r => r.LastVolumeSearchUtc is not null).ThenBy(r => r.LastVolumeSearchUtc).ThenBy(r => r.Id).Select(r => r.Id)];
     }
 
-    private static int? StoredSeeders(string releaseInfoJson)
+    public static ReleaseDto? StoredRelease(string releaseInfoJson)
     {
         try
         {
-            return JsonSerializer.Deserialize<ReleaseDto>(releaseInfoJson, QualitySnapshot.Json)?.Seeders;
+            return JsonSerializer.Deserialize<ReleaseDto>(releaseInfoJson, QualitySnapshot.Json);
         }
         catch (JsonException)
         {
@@ -1021,23 +1268,29 @@ public class TorrentUpgradeService(
 
     /// <summary>
     /// Releases the user dismissed, reverted or turned down at import, and ones already downloading for
-    /// the series. A turned-down import is written down as a dismissed proposal here, so clearing the
-    /// queue history does not let the search grab it again.
+    /// the series. A turned-down import no proposal row names, as versions that did not write one left it, is
+    /// written down as dismissed here, so clearing the queue history does not let the search grab it again.
     /// </summary>
-    private async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, CancellationToken ct)
+    /// <param name="found">What the search offers: a decision about an upload its source has replaced blocks nothing.</param>
+    private async Task<HashSet<string>> BlockedGuidsAsync(int seriesId, IReadOnlyList<ReleaseDto> found, CancellationToken ct)
     {
-        var dismissed = await db.TorrentProposals
-            .Where(p => p.SeriesId == seriesId && (p.Status == TorrentProposalStatus.Dismissed || p.Status == TorrentProposalStatus.Accepted))
-            .Select(p => p.ReleaseGuid)
+        var offered = found.Where(r => r.Direct is not null).ToLookup(r => r.Guid, r => r.Direct, StringComparer.Ordinal);
+        var proposals = await db.TorrentProposals
+            .Where(p => p.SeriesId == seriesId)
+            .Select(p => new { p.ReleaseGuid, p.Status, p.ReleaseInfoJson })
             .ToListAsync(ct);
         var torrents = await db.DownloadQueue
-            .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent && q.ReleaseInfoJson != null &&
+            .Where(q => q.SeriesId == seriesId && q.Protocol != AcquisitionProtocol.Scraper && q.ReleaseInfoJson != null &&
                         (q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled ||
                          q.Status == QueueStatus.Cancelled && q.ErrorKey == RejectedImportKey))
             .Select(q => new { q.Status, Json = q.ReleaseInfoJson! })
             .ToListAsync(ct);
-        var blocked = dismissed.ToHashSet(StringComparer.Ordinal);
-        var recorded = dismissed.ToHashSet(StringComparer.Ordinal);
+        var blocked = proposals
+            .Where(p => p.Status is TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted &&
+                        DirectReleaseService.StillDecided(p.ReleaseInfoJson, offered[p.ReleaseGuid].FirstOrDefault()))
+            .Select(p => p.ReleaseGuid)
+            .ToHashSet(StringComparer.Ordinal);
+        var recorded = proposals.Select(p => p.ReleaseGuid).ToHashSet(StringComparer.Ordinal);
         var declined = false;
         foreach (var row in torrents)
         {
@@ -1046,8 +1299,14 @@ public class TorrentUpgradeService(
                 continue;
             }
 
-            if (row.Status == QueueStatus.Cancelled && recorded.Add(info.Guid))
+            if (row.Status == QueueStatus.Cancelled)
             {
+                // Whatever the proposal row says is the later word: unblocking leaves it Expired.
+                if (!recorded.Add(info.Guid))
+                {
+                    continue;
+                }
+
                 await DeclineAsync(db, seriesId, row.Json, null, time.GetUtcNow().UtcDateTime, ct);
                 declined = true;
             }
@@ -1063,15 +1322,15 @@ public class TorrentUpgradeService(
         return blocked;
     }
 
-    /// <summary>The spans of the series' torrents still downloading or waiting for an import decision.</summary>
+    /// <summary>The spans of the series' releases still downloading or waiting for an import decision.</summary>
     private async Task<List<ReleaseSpan>> InFlightSpansAsync(int seriesId, CancellationToken ct)
     {
         var rows = await db.DownloadQueue
-            .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent && q.ReleaseInfoJson != null &&
+            .Where(q => q.SeriesId == seriesId && q.Protocol != AcquisitionProtocol.Scraper && q.ReleaseInfoJson != null &&
                         q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled)
             .Select(q => q.ReleaseInfoJson)
             .ToListAsync(ct);
-        return [.. rows.Select(ParseRelease).OfType<ReleaseInfo>().Select(info => ReleaseTitleParser.Parse(info.Title).Span)];
+        return [.. rows.Select(ParseRelease).OfType<ReleaseInfo>().Select(info => info.Span)];
     }
 
     /// <summary>The error a parked import the user rejected is cancelled with.</summary>
@@ -1093,7 +1352,7 @@ public class TorrentUpgradeService(
         var row = db.TorrentProposals.Local.FirstOrDefault(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid)
                   ?? await db.TorrentProposals.IgnoreQueryFilters()
                       .FirstOrDefaultAsync(p => p.SeriesId == seriesId && p.ReleaseGuid == release.Guid, ct);
-        if (row is { Status: TorrentProposalStatus.Dismissed or TorrentProposalStatus.Accepted })
+        if (row is { Status: TorrentProposalStatus.Dismissed } && DirectReleaseService.StillDecided(row.ReleaseInfoJson, release.Direct))
         {
             return;
         }
@@ -1111,13 +1370,17 @@ public class TorrentUpgradeService(
             };
             db.TorrentProposals.Add(row);
         }
+        else if (release.Direct is not null)
+        {
+            row.ReleaseInfoJson = releaseInfoJson!;
+        }
 
         row.Status = TorrentProposalStatus.Dismissed;
         row.ResolvedByUserId = userId;
         row.ResolvedAtUtc = nowUtc;
     }
 
-    private static ReleaseInfo? ParseRelease(string? json)
+    public static ReleaseInfo? ParseRelease(string? json)
     {
         if (string.IsNullOrEmpty(json))
         {
@@ -1136,13 +1399,20 @@ public class TorrentUpgradeService(
 
     /// <param name="judgesFiles">False for a caller that only reads which chapters a span covers, so the
     /// read file cleanup schedule and the read chapters are not looked up.</param>
+    /// <param name="language">Only this language's chapters; null picks the series' own.</param>
     private async Task<LibraryState> LibraryAsync(Series series, CancellationToken ct, MissingScope? missing = null,
-        bool judgesFiles = true)
+        bool judgesFiles = true, string? language = null)
     {
-        var (language, chapters) = TorrentUpgradeRules.PrimaryLanguage(await db.Chapters.AsNoTracking()
+        var all = await db.Chapters.AsNoTracking()
             .Where(c => c.SeriesId == series.Id)
             .Include(c => c.ChapterFile)
-            .ToListAsync(ct));
+            .ToListAsync(ct);
+        if (language is not null)
+        {
+            all.RemoveAll(c => !SourceLanguages.Same(ChapterFileLanguage.Of(c), language));
+        }
+
+        (language, var chapters) = TorrentUpgradeRules.PrimaryLanguage(all);
         var removing = judgesFiles ? await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct) : [];
 
         // A volume file already in the library says which volume its chapters belong to, by its name
@@ -1284,6 +1554,18 @@ public class TorrentUpgradeService(
             .. chapters.Select(c => new SpanChapter(c.Number ?? 0, VolumeOf(c), StateOf(c, evaluator, score), c.ChapterFileId))
         ];
 
+        /// <summary>
+        /// The chapters an archive names as its contents, and any entry for the volume itself. A number the
+        /// series lacks is no doubt about the release, so it is not counted.
+        /// </summary>
+        public List<SpanChapter> Holding(IReadOnlyCollection<decimal> numbers, NumberRange volumes, UpgradeEvaluator evaluator, QualityScore score) =>
+        [
+            .. chapters
+                .Where(c => c.Number is { } n ? numbers.Contains(n) : Chapter.IsVolumeEntry(c) && c.Volume >= volumes.Start && c.Volume <= volumes.End)
+                .Select(c => new SpanChapter(c.Number ?? 0,
+                    VolumeOf(c) is { } v && v >= volumes.Start && v <= volumes.End ? v : (int)volumes.Start, StateOf(c, evaluator, score), c.ChapterFileId))
+        ];
+
         public decimal? Through(ReleaseSpan span)
         {
             decimal? through = span.ChapterSegments.Count > 0 ? span.ChapterSegments.Max(s => s.End) : null;
@@ -1341,7 +1623,9 @@ public class TorrentUpgradeService(
             {
                 var first = (int)decimal.Ceiling(volumes.Start);
                 var last = (int)Math.Min(decimal.Floor(volumes.End), first + MaxPlaceholders);
-                var mapped = chapters.Select(VolumeOf).OfType<int>().ToHashSet();
+                // A volume entry a source listed says the volume exists, not which chapters are in it.
+                var mapped = chapters.Where(c => c.ChapterFileId is not null || !Chapter.IsVolumeEntry(c))
+                    .Select(VolumeOf).OfType<int>().ToHashSet();
                 for (var v = first; v <= last && known; v++)
                 {
                     known = mapped.Contains(v);

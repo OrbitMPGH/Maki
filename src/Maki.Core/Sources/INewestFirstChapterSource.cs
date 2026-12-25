@@ -24,7 +24,7 @@ public interface INewestFirstChapterSource
 /// <param name="Uploads">Every upload <paramref name="Chapters"/> was picked from, for an <see cref="IScanlationGroupSource"/>.</param>
 public sealed record ChapterListing(
     IReadOnlyList<SourceChapter> Chapters, bool Complete, IReadOnlyList<SourceChapter>? Withheld = null,
-    IReadOnlyList<SourceChapter>? Uploads = null);
+    IReadOnlyList<SourceChapter>? Uploads = null, ReleaseListing? Releases = null);
 
 /// <summary>
 /// What a mapping already links. A listed chapter is known by its source id, or by number, volume and

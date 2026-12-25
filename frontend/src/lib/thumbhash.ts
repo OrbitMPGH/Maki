@@ -285,12 +285,6 @@ function decodeEntry(hash: string): DecodedEntry {
   return entry
 }
 
-/** The ThumbHash as a PNG data URL, or null when it is missing or does not decode. */
-export function thumbHashDataUrl(hash: string | null | undefined): string | null {
-  if (!hash) return null
-  return decodeEntry(hash).url
-}
-
 /**
  * Paints the ThumbHash as an element's own background, so an `<img>` shows the blurred cover until
  * its image loads over it.

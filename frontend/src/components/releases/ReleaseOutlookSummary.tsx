@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCalendarEvent } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -17,7 +18,7 @@ import { CONFIDENCE_LABEL, REFRESH_TIER_TEXT } from './outlookText'
 export type OutlookIdleReason = 'noSource' | 'finished'
 
 /** The series page's "Next chapter" block. Holds its place with bars while the outlook loads. */
-export function ReleaseOutlookSummary({
+export const ReleaseOutlookSummary = memo(function ReleaseOutlookSummary({
   seriesId,
   divided,
   idleReason,
@@ -56,7 +57,7 @@ export function ReleaseOutlookSummary({
       {divided && <Divider my="md" color="var(--hairline)" />}
     </>
   )
-}
+})
 
 export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOutlookDto; idleReason?: OutlookIdleReason }) {
   const { t } = useLingui()
@@ -80,9 +81,7 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
         </PanelTitle>
         {showsWindow && (
           <HoverTooltip
-            withArrow
-            multiline
-            w={260}
+            maw={260}
             label={t`${hits} of the last ${checked} chapters came out inside the window drawn for them.`}
           >
             <LightBadge color={level === 'medium' ? 'var(--neutral)' : 'var(--brand)'} tabIndex={0}>

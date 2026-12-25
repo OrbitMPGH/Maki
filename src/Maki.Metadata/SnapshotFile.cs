@@ -11,7 +11,8 @@ namespace Maki.Metadata;
 ///
 /// <para>
 /// A file is only ever read back under the exact key it was written with, and a key always carries
-/// <see cref="BuildIdentity"/>, so a new release never reads an older layout. Anything that does
+/// <see cref="BuildIdentity"/> or a number from <see cref="SnapshotFormats"/>, so a new release never
+/// reads an older layout. Anything that does
 /// not check out (wrong magic, wrong key, short, a missing trailer) reads as no snapshot, and the
 /// caller rebuilds over it. Written to a temporary name and moved into place, so a reader never
 /// sees half a file.
@@ -27,7 +28,7 @@ namespace Maki.Metadata;
 /// </summary>
 internal static class SnapshotFile
 {
-    private const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
+    internal const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
     private const int Alignment = 16;
     private const int StreamBufferSize = 64 * 1024;
 
@@ -120,19 +121,7 @@ internal static class SnapshotFile
         public void Commit(string targetPath)
         {
             Finish();
-            try
-            {
-                File.Move(tempPath, targetPath, overwrite: true);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
-                                       && ex is not FileNotFoundException && File.Exists(tempPath) && File.Exists(targetPath))
-            {
-                // Windows refuses to move over a file that is mapped, but lets it be deleted because
-                // every mapping opens it with FileShare.Delete; the old mapping keeps reading.
-                File.Delete(targetPath);
-                File.Move(tempPath, targetPath);
-            }
-
+            ReplaceFile(tempPath, targetPath);
             _committed = true;
         }
 
@@ -297,6 +286,99 @@ internal static class SnapshotFile
         return mapping is null ? LoadCopy(path, magic, key, body) : LoadMapped(mapping, magic, key, body);
     }
 
+    /// <summary>
+    /// A downloaded artifact through <paramref name="load"/>, or null when it cannot be used. Only bad
+    /// content is deleted, so the next install repairs it. A file that could not be read just now may be
+    /// fine, and one whose layout this build does not know (<paramref name="layoutIsKnown"/>) is still of
+    /// use to the build that wrote it until an install replaces it.
+    /// </summary>
+    public static T? LoadDurable<T>(string path, string name, ILogger logger, Func<T?> load, Func<bool> layoutIsKnown) where T : class
+    {
+        try
+        {
+            if (load() is { } loaded)
+            {
+                return loaded;
+            }
+
+            if (!layoutIsKnown())
+            {
+                logger.LogWarning("Durable {Name} at {Path} has a layout this build does not know; waiting for the next install to replace it", name, path);
+                return null;
+            }
+
+            logger.LogWarning("Durable {Name} at {Path} is damaged; deleting so next install repairs it", name, path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or OutOfMemoryException or (IOException and not EndOfStreamException))
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path} for now; keeping it", name, path);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read durable {Name} at {Path}; deleting so next install repairs it", name, path);
+        }
+
+        TryDelete(path);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> starts as a file written under <paramref name="magic"/> and
+    /// <paramref name="key"/>, and with <paramref name="whole"/> also ends as one. Reads a few bytes, so
+    /// damage in the middle only shows in <see cref="Load"/>. A file that cannot be opened right now gets
+    /// the answer that changes nothing: whole to an installer that would fetch it again, and not known
+    /// (<paramref name="whole"/> false) to <see cref="LoadDurable"/>, which would delete it.
+    /// </summary>
+    public static bool HasHeader(string path, ulong magic, string key, bool whole)
+    {
+        if (!BitConverter.IsLittleEndian || !File.Exists(path))
+        {
+            return false;
+        }
+
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 256);
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return whole;
+        }
+
+        using var _ = stream;
+        try
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+            if (stream.Length < 16 || reader.ReadUInt64() != magic || reader.ReadString() != key)
+            {
+                return false;
+            }
+
+            if (!whole)
+            {
+                return true;
+            }
+
+            if (stream.Length - stream.Position < sizeof(ulong))
+            {
+                return false;
+            }
+
+            stream.Seek(-sizeof(ulong), SeekOrigin.End);
+            return reader.ReadUInt64() == Trailer;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return false;
+        }
+    }
+
     private static T? LoadCopy<T>(string path, ulong magic, string key, Func<BinaryReader, T?> body) where T : class
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, StreamBufferSize, FileOptions.SequentialScan);
@@ -357,6 +439,78 @@ internal static class SnapshotFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="durablePath"/> should be preferred over <paramref name="legacyDbPath"/>.
+    /// If a user downgraded to an older release that installed a newer legacy <c>.db</c> while leaving
+    /// an older durable file behind, the newer legacy file wins instead of being shadowed.
+    /// </summary>
+    public static bool PreferDurable(string durablePath, string legacyDbPath)
+    {
+        if (!File.Exists(durablePath))
+        {
+            return false;
+        }
+
+        if (!File.Exists(legacyDbPath))
+        {
+            return true;
+        }
+
+        return File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(legacyDbPath);
+    }
+
+    /// <summary>
+    /// Atomically replaces <paramref name="targetPath"/> with <paramref name="sourcePath"/>,
+    /// handling Windows' refusal to move over a currently memory-mapped file (opened with
+    /// <see cref="FileShare.Delete"/> so rename-aside then move succeeds while old mappings keep
+    /// reading, and restores the previous target if the move fails).
+    /// </summary>
+    public static void ReplaceFile(string sourcePath, string targetPath)
+    {
+        try
+        {
+            File.Move(sourcePath, targetPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
+                                   && ex is not FileNotFoundException && File.Exists(sourcePath) && File.Exists(targetPath))
+        {
+            var backup = $"{targetPath}.{Guid.NewGuid():N}.old";
+            try
+            {
+                File.Move(targetPath, backup);
+            }
+            catch (Exception moveEx) when (moveEx is UnauthorizedAccessException or IOException)
+            {
+                // Some filesystems disallow renaming an open mapped file but allow delete-on-close.
+                File.Delete(targetPath);
+                File.Move(sourcePath, targetPath);
+                return;
+            }
+
+            try
+            {
+                File.Move(sourcePath, targetPath);
+            }
+            catch
+            {
+                try
+                {
+                    if (!File.Exists(targetPath) && File.Exists(backup))
+                    {
+                        File.Move(backup, targetPath);
+                    }
+                }
+                catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
+                {
+                }
+
+                throw;
+            }
+
+            TryDelete(backup);
         }
     }
 

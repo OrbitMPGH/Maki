@@ -9,14 +9,17 @@ in two steps: the eval harness writes pages for many readers, and this turns the
      the dump, once per shelf kind:
        dotnet run distribution/eval-reco-labels.cs -- library --work .artifacts/coread-graph.db \\
          --ease <published ease-table.db> --shelf-status CURRENT --split all --requests 3000 \\
-         --build-pages --dump-picks .artifacts/page-share-pages/current "pages:commonweight=0"
+         --app-parity --build-pages --dump-picks .artifacts/page-share-pages/current "pages:commonweight=0"
      and the same with --shelf-status COMPLETED into .artifacts/page-share-pages/completed.
+     In library mode `pages` automatically uses the shipped Wave 2 `PersonalShelf` weights and
+     eligible-only normalization (`--app-parity` matches `RecommendationService` compact paging).
+     For the text-engine fallback table (`page-share-v2-latest`), pass `pages:commonweight=0,feelvectors=false`.
      No --fold-users: a published table comes from every reader, and --build-pages keeps co-read,
      the taste vectors and EASE on, which library mode otherwise forces off without a fold (the
      numbers that run prints are not results). --build-pages also holds nothing out: each reader's
      whole shelf seeds and is excluded from their page, as an install excludes its library, and the
-     same shelf is the denominator below. EASE runs at the shipped EaseTuning.Weight (1), the
-     `pages` variant's default; pass `easeweight=` only to build a table for another engine.
+     same shelf is the denominator below. EASE runs at the weight in `PersonalShelf` (16 when the table
+     carries factors, else 8), the `pages` variant's default; pass `easeweight=` only to build a table for another engine.
      commonweight=0, because the table
      measures what everybody gets before the penalty acts; built from penalised pages it would hold
      the hub titles lower and the next build would penalise them less. The cap stays at its default.
@@ -29,10 +32,12 @@ in two steps: the eval harness writes pages for many readers, and this turns the
        python distribution/build-page-share.py \\
          --picks .artifacts/page-share-pages/current/picks-pages-library.tsv \\
          --picks .artifacts/page-share-pages/completed/picks-pages-library.tsv \\
-         --combine max --out .artifacts/page-share.db
+         --combine max --out .artifacts/page-share-feel.db
      `--combine pool` (one share over every page) halves the CURRENT hubs and failed the CURRENT
      gates; it is kept for measurement.
-  3. Pack and publish with `graph-artifact.cs pageshare` (publish-graph.ps1 -Kind pageshare).
+  3. Pack and publish with `graph-artifact.cs pagesharefeel` / `pageshare`
+     (`publish-graph.ps1 -Graph pagesharefeel` -> `page-share-feel-v2-latest`,
+      `publish-graph.ps1 -Graph pageshare` -> `page-share-v2-latest`).
 
 The share is conditional, as in `eval-overlap.py table`: of the readers who had not already read the
 title, the share whose page held it, kept only where at least --min-open readers had not. A dump from
@@ -63,7 +68,7 @@ def overlap_module():
     return module
 
 
-def training_fold(about):
+def training_fold(about, allow_reserved_ranker=False):
     folds = about.get("artifactFolds", {})
     reserves = about.get("artifactReserves", {})
     reserve = (about.get("reserveSpec") or "none").strip()
@@ -76,13 +81,14 @@ def training_fold(about):
     limited = {k: v for k, v in folds.items() if v not in ("all", "off")}
     if limited:
         return "; ".join(f"{k} {v}" for k, v in sorted(limited.items()))
-    limited_res = {k: v for k, v in reserves.items() if v not in ("none", "off", "", None)}
+    limited_res = {k: v for k, v in reserves.items()
+                   if v not in ("none", "off", "", None) and not (allow_reserved_ranker and k == "ranker")}
     if limited_res:
         return "; ".join(f"{k} reserve {v}" for k, v in sorted(limited_res.items()))
     return "all"
 
 
-def reserve_spec_of(abouts):
+def reserve_spec_of(abouts, allow_reserved_ranker=False):
     specs = set()
     fold_users = set()
     splits = set()
@@ -101,6 +107,10 @@ def reserve_spec_of(abouts):
             if art_val in (None, "", "off", "absent"):
                 continue
             norm_val = str(art_val).strip() or "none"
+            # The shipped ranker keeps the reserve held out on purpose; its production table still
+            # comes from every reader's pages, and only this one upstream may differ.
+            if allow_reserved_ranker and art_name == "ranker" and reserve == "none":
+                continue
             if norm_val != reserve:
                 sys.exit(
                     f"error: picks sidecar declares reserveSpec '{reserve}', but upstream {art_name} "
@@ -145,6 +155,9 @@ def main():
     parser.add_argument("--min-readers", type=int, default=1000, help="pages each dump must hold")
     parser.add_argument("--combine", choices=("max", "pool"), default="max",
                         help="with several dumps: each title's larger share (max) or one share over every page (pool)")
+    parser.add_argument("--allow-reserved-ranker", action="store_true",
+                        help="production table for the shipped ranker: its model may hold the reserve out "
+                             "while the pages come from every reader")
     parser.add_argument("--bundle-version", default=None,
                         help="optional release bundle identifier recorded in meta.bundleVersion")
     args = parser.parse_args()
@@ -158,12 +171,12 @@ def main():
     else:
         share = overlap.combine_max([overlap.conditional(pages, min_open=args.min_open) for pages, _ in dumps])
     abouts = [about for _, about in dumps]
-    folds = [training_fold(about) for about in abouts]
+    folds = [training_fold(about, args.allow_reserved_ranker) for about in abouts]
     distinct_folds = sorted(set(folds))
     if len(distinct_folds) > 1:
         sys.exit(f"error: picks dumps disagree on trainingFold: {distinct_folds}")
     fold = distinct_folds[0] if distinct_folds else "all"
-    reserve = reserve_spec_of(abouts)
+    reserve = reserve_spec_of(abouts, args.allow_reserved_ranker)
 
     def joined(key):
         values = []
@@ -198,6 +211,16 @@ def main():
     }
     if args.bundle_version:
         meta["bundleVersion"] = args.bundle_version
+    if args.allow_reserved_ranker:
+        ranker_reserves = sorted({str((about.get("artifactReserves") or {}).get("ranker") or "off") for about in abouts})
+        meta["rankerReserveSpec"] = "+".join(ranker_reserves)
+    ranker_used = [about for about in abouts if str((about.get("artifactFolds") or {}).get("ranker") or "off") != "off"]
+    if ranker_used:
+        hashes = sorted({str(about.get("rankerPayloadSha256") or "") for about in abouts})
+        if len(ranker_used) != len(abouts) or len(hashes) != 1 or not hashes[0]:
+            sys.exit("error: every dump must come from the same ranker and record its rankerPayloadSha256 "
+                     f"(found {hashes}); re-run the page dump with this eval-reco-labels.cs")
+        meta["rankerPayloadSha256"] = hashes[0]
     if len(dumps) > 1:
         meta["combine"] = args.combine
     conn.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))

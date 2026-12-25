@@ -22,7 +22,7 @@ const conn = (c: Partial<ScrobbleConnection> & Pick<ScrobbleConnection, 'service
 })
 
 export const connectedConnections: ScrobbleConnection[] = [
-  conn({ service: 'anilist', label: 'AniList', username: 'maki_reads', animeList: true }),
+  conn({ service: 'anilist', label: 'AniList', username: 'maki_reads', animeList: true, mangaList: true }),
   conn({ service: 'mal', label: 'MyAnimeList', username: 'makireads', animeList: true, syncRatings: false }),
   conn({ service: 'kitsu', label: 'Kitsu', oAuth: false, username: 'maki@example.com', animeList: true, animeSignals: false }),
   conn({ service: 'mangabaka', label: 'MangaBaka', oAuth: false, username: 'maki' }),

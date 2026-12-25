@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, hoursAgo } from '../../.storybook/mocks/api'
-import { mappingsFor, seriesMsw, sourceOrderFor } from '../../.storybook/mocks/series'
+import { directReleases, mappingsFor, seriesMsw, sourceOrderFor } from '../../.storybook/mocks/series'
 import { settingsHandlers } from '../../.storybook/mocks/settings'
 import type { ScoutSnapshot, SourceOrderDto } from '../api/upgrades'
 import { SourceMappingsSection } from './SourceMappingsSection'
@@ -54,6 +54,55 @@ export const Narrow: Story = {
       ...canvas.getAllByRole('button', { name: /^Remove mapping for / }),
     ]
     for (const control of controls) await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+/** The inherited order puts Madokami's digital chapters first, and the menu says so. */
+export const DefaultOrderWithMadokami: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/sourcemapping'), () =>
+        HttpResponse.json(mappingsFor(1).map((m) => (m.id === 12 ? { ...m, sourceName: 'madokami' } : m))),
+      ),
+    ),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Download order/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(body.getByText(/^Follows the order set in Settings, but Madokami's/)).toBeVisible())
+  },
+}
+
+const withVolumes = seriesMsw(
+  http.get(api('/sourcemapping'), () =>
+    HttpResponse.json(mappingsFor(1).map((m) => (m.id === 12 ? { ...m, sourceName: 'madokami', lastError: null } : m))),
+  ),
+  http.get(api('/release/direct'), () => HttpResponse.json(directReleases)),
+)
+
+/** Madokami hosts whole volumes: the row says which, and its details list them to grab or block. */
+export const WithVolumes: Story = {
+  parameters: { msw: withVolumes },
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Vol. 1-8' }))
+    await expect(await canvas.findByText('Vol. 3 · Ch. 17-24')).toBeVisible()
+    await expect(canvas.getByText('Ch. 1-24 · 1 of 8 in your library')).toBeVisible()
+    await expect(canvas.getByText(/chapters unknown$/)).toBeVisible()
+    await expect(canvas.getByText('In your library')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Grab .* v02 / })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: /^Grab .* v03 .*1r0n/ }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText(/^Added to the queue: /)).toBeVisible()
+  },
+}
+
+export const WithVolumesNarrow: Story = {
+  parameters: { msw: withVolumes, viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Vol. 1-8' }))
+    for (const grab of await canvas.findAllByRole('button', { name: /^(Grab|Block|Unblock) / })) {
+      await expect(grab.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    }
   },
 }
 

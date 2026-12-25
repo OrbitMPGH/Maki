@@ -59,7 +59,7 @@ public class ReaderCohortRailService(
             // A singleton opening its own scope gets an unrestricted DataScope, which would exclude
             // series from root folders the caller cannot see and leak their existence by omission.
             db.Scope.SetUser(scope.UserId, scope.AllRootFolders);
-            owned = (await seedWeights.BuildAsync(db, scope, ct)).LibraryIds.ToHashSet();
+            owned = (await seedWeights.SnapshotAsync(db, scope, ct)).KnownIds.ToHashSet();
             suppressed = await RecommendationFeedbackService.SuppressedAsync(db, scope.UserId, ct);
         }
 

@@ -43,6 +43,7 @@ using Maki.Sources.MangaFire;
 using Maki.Sources.MangaKatana;
 using Maki.Sources.Mangakakalot;
 using Maki.Sources.Manhuagui;
+using Maki.Sources.Madokami;
 using Maki.Sources.MangaPill;
 using Maki.Sources.MangaPlus;
 using Maki.Sources.TCBScans;
@@ -102,6 +103,17 @@ if (args.Contains("--selftest"))
     Environment.ExitCode = Maki.Api.SelfTest.Run(Console.Out);
     return;
 }
+
+// Two slow parts of the start that need nothing from the rest of it, each on its own thread. The model comes
+// before logging and config because it opens no file. Whoever needs the result waits for it, and meets the
+// error again if there was one.
+static void StartEarly(Action work) => _ = Task.Run(() =>
+{
+    try { work(); }
+    catch (Exception ex) { Log.Debug(ex, "Work started ahead of time failed"); }
+});
+
+StartEarly(MakiDbContext.BuildSharedModel);
 
 AppPaths paths;
 ConfigFileProvider configFile;
@@ -181,7 +193,7 @@ try
 
     builder.Services.AddHttpClient("covers", client =>
         {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.RepositoryUserAgent);
             client.Timeout = TimeSpan.FromSeconds(60);
         })
         // Redirects are not followed automatically. SearchController's cover proxy fetches a
@@ -200,48 +212,26 @@ try
     builder.Services.AddHttpClient(MangaBakaDumpService.HttpClientName, client =>
     {
         client.BaseAddress = new Uri("https://api.mangabaka.org/");
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
         client.Timeout = TimeSpan.FromMinutes(30);
     });
 
     // MAL reviews for the Discover detail card, scraped from MAL's public reviews page. (Jikan,
     // the unofficial MAL API, has a chronically-broken /reviews endpoint — see MalReviewClient.)
     // Fetches are user-triggered and cached, so a gentle rate limit and a browser UA suffice.
-    var malLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(MalReviewClient.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://myanimelist.net/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36");
-            client.Timeout = TimeSpan.FromSeconds(20);
-        })
-        .AddHttpMessageHandler(() => new TransientRetryHandler())
-        .AddHttpMessageHandler(() => new RateLimitingHandler(malLimiter));
+    builder.Services.AddReviewClient(MalReviewClient.HttpClientName, "https://myanimelist.net/",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        TimeSpan.FromSeconds(1));
     builder.Services.AddSingleton<MalReviewClient>();
 
     // AniList reviews and Kitsu reactions beside MAL's. AniList allows 30 requests a minute
     // (90 when not degraded) across the whole instance, so stay under the lower figure.
-    var aniListReviewLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(2), burst: 3);
-    builder.Services.AddHttpClient(AniListReviewClient.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://graphql.anilist.co/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
-            client.Timeout = TimeSpan.FromSeconds(20);
-        })
-        .AddHttpMessageHandler(() => new TransientRetryHandler())
-        .AddHttpMessageHandler(() => new RateLimitingHandler(aniListReviewLimiter));
+    builder.Services.AddReviewClient(AniListReviewClient.HttpClientName, "https://graphql.anilist.co/",
+        HttpClientRegistrationExtensions.UserAgent, TimeSpan.FromSeconds(2));
     builder.Services.AddSingleton<AniListReviewClient>();
 
-    var kitsuReactionLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(KitsuReactionClient.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://kitsu.app/api/edge/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
-            client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.api+json");
-            client.Timeout = TimeSpan.FromSeconds(20);
-        })
-        .AddHttpMessageHandler(() => new TransientRetryHandler())
-        .AddHttpMessageHandler(() => new RateLimitingHandler(kitsuReactionLimiter));
+    builder.Services.AddReviewClient(KitsuReactionClient.HttpClientName, "https://kitsu.app/api/edge/",
+        HttpClientRegistrationExtensions.UserAgent, TimeSpan.FromSeconds(1), accept: "application/vnd.api+json");
     builder.Services.AddSingleton<KitsuReactionClient>();
     builder.Services.AddSingleton<SeriesReviewService>();
 
@@ -251,6 +241,7 @@ try
     builder.Services.AddSingleton<MangaBakaDumpService>();
     builder.Services.AddSingleton<Maki.Api.Jobs.MangaBakaDumpRetry>();
     builder.Services.AddSingleton<MangaBakaLocalStore>();
+    builder.Services.AddSingleton<BrowseRailFile>();
     builder.Services.AddSingleton(sp => new ScoreStandings(sp.GetRequiredService<MangaBakaDumpOptions>()));
     // Credits and the title-index term dictionary, both RAM-resident and both built lazily from the
     // dump. They are what answer "junji ito" and what let a misspelled title still find its series;
@@ -287,11 +278,7 @@ try
     // ~1 MB compressed, but on the same slow-line budget as the index download: the cost of a
     // generous timeout is a job that finishes late, the cost of a tight one is a channel that
     // never installs on a connection that would have managed it.
-    builder.Services.AddHttpClient(RecoGraphInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(10);
-    });
+    builder.Services.AddDownloadClient(RecoGraphInstaller.HttpClientName, timeoutMinutes: 10);
     builder.Services.AddSingleton<RecoGraphInstaller>();
 
     // Co-read graph: the same shape of artifact from a different crowd, installed independently.
@@ -303,31 +290,19 @@ try
     // artifact as part of building the index rather than keeping a cache of its own.
     builder.Services.AddSingleton(new TasteVectorOptions(paths.TasteVectorsDbPath, paths.CacheDir));
     builder.Services.AddSingleton(TasteVectorTuning.Default);
-    builder.Services.AddHttpClient(TasteVectorInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(TasteVectorInstaller.HttpClientName);
     builder.Services.AddSingleton<TasteVectorInstaller>();
 
     // Recommendation-only feel vectors. Loaded into the vector index alongside taste vectors;
     // installing them invalidates VectorIndexCache, and absent files fall back to Arctic text.
     builder.Services.AddSingleton(new Maki.Metadata.Feel.FeelVectorOptions(paths.FeelVectorsDbPath, paths.CacheDir));
-    builder.Services.AddHttpClient(Maki.Metadata.Feel.FeelVectorInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(Maki.Metadata.Feel.FeelVectorInstaller.HttpClientName);
     builder.Services.AddSingleton<Maki.Metadata.Feel.FeelVectorInstaller>();
 
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
     // here: the cost of a long one is a job that finishes late, the cost of a tight one is a
     // channel that never installs on a connection that would have managed it.
-    builder.Services.AddHttpClient(CoReadInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(CoReadInstaller.HttpClientName);
     builder.Services.AddSingleton<CoReadInstaller>();
 
     // EASE weight table. Personal recommendations only; SemanticRecommender takes the cache and the
@@ -336,22 +311,14 @@ try
     builder.Services.AddSingleton<EaseCache>();
     builder.Services.AddSingleton(EaseTuning.Default);
     builder.Services.AddSingleton(KnownTitleTuning.Default);
-    builder.Services.AddHttpClient(EaseInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(EaseInstaller.HttpClientName);
     builder.Services.AddSingleton<EaseInstaller>();
 
     // Page-share table, for the penalty on titles every reader's page gets. Personal recommendations
     // only; RecommendationService passes `common` from recommendations.pageshare.
     builder.Services.AddSingleton(new Maki.Metadata.PageShare.PageShareOptions(paths.PageShareDbPath, paths.CacheDir));
     builder.Services.AddSingleton<Maki.Metadata.PageShare.PageShareCache>();
-    builder.Services.AddHttpClient(Maki.Metadata.PageShare.PageShareInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(5);
-    });
+    builder.Services.AddDownloadClient(Maki.Metadata.PageShare.PageShareInstaller.HttpClientName, timeoutMinutes: 5);
     builder.Services.AddSingleton<Maki.Metadata.PageShare.PageShareInstaller>();
     // The feel engine's table, on its own tag so installs that predate feel vectors never take it.
     builder.Services.AddSingleton(sp =>
@@ -367,17 +334,20 @@ try
                 sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareInstaller>>()));
     });
 
+    // Personal-shelf ranker: a small tree model and the page-share table built from its pages, in one
+    // file so they always arrive together. Whole-shelf requests only; without it they keep the blend.
+    builder.Services.AddSingleton(new Maki.Metadata.Ranking.RankerOptions(paths.RankerDbPath, paths.CacheDir));
+    builder.Services.AddSingleton<Maki.Metadata.Ranking.RankerCache>();
+    builder.Services.AddDownloadClient(Maki.Metadata.Ranking.RankerInstaller.HttpClientName, timeoutMinutes: 5);
+    builder.Services.AddSingleton<Maki.Metadata.Ranking.RankerInstaller>();
+
     // Reader cohorts. Its own cache rather than a layer inside VectorIndexCache, because nothing
     // here is scanned per catalogue row: placement is one lookup per series the reader finished.
     // That is what lets the file be swapped under a running process without invalidating the index.
     builder.Services.AddSingleton(new ReaderCohortOptions(paths.ReaderCohortsDbPath, paths.CacheDir));
     builder.Services.AddSingleton(ReaderCohortTuning.Default);
     builder.Services.AddSingleton<ReaderCohortCache>();
-    builder.Services.AddHttpClient(ReaderCohortInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(ReaderCohortInstaller.HttpClientName);
     builder.Services.AddSingleton<ReaderCohortInstaller>();
 
     builder.Services.AddSingleton<SeedWeightService>();
@@ -405,11 +375,7 @@ try
     // Semantic recommendations: a local ONNX embedding model (~110 MB, downloaded on first
     // use) turns each series' description into a vector so Discover can match on "feel", not
     // just shared genre labels. The one-time index pass runs as a background job.
-    builder.Services.AddHttpClient(EmbeddingModelStore.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(EmbeddingModelStore.HttpClientName);
     // The model is a user setting (base default, or "off"). Resolved lazily so the setting is read
     // after the DB is migrated; EmbeddingModelSwitcher then mutates it live.
     builder.Services.AddSingleton(sp =>
@@ -455,26 +421,14 @@ try
     builder.Services.AddSingleton<SemanticSearcher>();
 
     // The published index is ~70 MB compressed; give it room to arrive on a slow line.
-    builder.Services.AddHttpClient(PrebuiltIndexInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(PrebuiltIndexInstaller.HttpClientName);
     builder.Services.AddSingleton<PrebuiltIndexInstaller>();
 
     // Models are 1 to 20 MB each, but the line may be slow.
-    builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.UpscaleModelStore.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(Maki.Api.Services.Upscaling.UpscaleModelStore.HttpClientName);
 
     // Intel's GPU runtime: four packages from Intel's GitHub releases, about 112 MB. Not a source.
-    builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.GpuRuntime.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(Maki.Api.Services.Upscaling.GpuRuntime.HttpClientName);
 
     // Live model switching: swaps the active model (and downloads its files + index) without a
     // restart, mutating the shared EmbeddingOptions.Model the services above read.
@@ -486,7 +440,7 @@ try
     builder.Services.AddHttpClient(MangaDexSource.HttpClientName, client =>
         {
             client.BaseAddress = new Uri("https://api.mangadex.org/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
         })
         .ForSource("mangadex")
         .RateLimited(mangaDexLimiter, TimeSpan.FromSeconds(30));
@@ -495,7 +449,7 @@ try
     // addresses (SSRF). Never give this handler to FlareSolverr, Kavita, the download client or the indexer.
     builder.Services.AddHttpClient(PageDownloader.HttpClientName, client =>
         {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
             client.Timeout = TimeSpan.FromMinutes(2);
         })
         // Shared by every source: PageDownloader tags each chapter's requests with that source's route.
@@ -530,26 +484,35 @@ try
                  (ComicWalkerSource.HttpClientName, "https://comic-walker.com/", "comicwalker")
              })
     {
-        var limiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-        builder.Services.AddHttpClient(name, client =>
-            {
-                client.BaseAddress = new Uri(baseUrl);
-                client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            })
-            .ForSource(source)
-            .RateLimited(limiter, TimeSpan.FromSeconds(30));
+        builder.Services.AddSourceClient(name, source, baseUrl, RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
     }
+
+    // Madokami: HTML pages through the usual 1 req/s client; archives through a second client on the
+    // same limiter that streams the body (RateLimited buffers it under a 30 s deadline), bounded by
+    // a headers deadline here and an idle deadline in the source.
+    var madokamiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddSourceClient(
+        MadokamiSource.HttpClientName, MadokamiSource.SourceName, "https://manga.madokami.al/", madokamiLimiter);
+    builder.Services.AddBrowserClient(MadokamiSource.ArchiveHttpClientName, "https://manga.madokami.al/",
+            configure: client => client.Timeout = Timeout.InfiniteTimeSpan)
+        .ForSource(MadokamiSource.SourceName)
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(RateLimitedHttpClientExtensions.QueueTimeout))
+        .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
+        .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+    builder.Services.AddBrowserClient(MadokamiSource.ReaderHttpClientName, "https://manga.madokami.al/")
+        .ForSource(MadokamiSource.SourceName, proxy =>
+        {
+            var handler = PublicAddressGuard.CreateManualRedirectHandler(proxy);
+            handler.UseCookies = false;
+            return handler;
+        })
+        .RateLimited(madokamiLimiter, TimeSpan.FromSeconds(30));
 
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
     // BaseAddress), at the same 1 req/s as its API client.
-    var mangaDeniziImageLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(MangaDeniziSource.ImageHttpClientName, client =>
-        {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
-        .ForSource("mangadenizi", PublicAddressGuard.CreateManualRedirectHandler)
-        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .RateLimited(mangaDeniziImageLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceImageClient(MangaDeniziSource.ImageHttpClientName, "mangadenizi",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
 
     // GigaViewer page images: fetched and descrambled one at a time inside GetPagesAsync
     // (Data hatch), so a slightly higher rate than the 1 req/s HTML clients is fine. One client per
@@ -557,13 +520,7 @@ try
     var gigaViewerImageLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4);
     foreach (var site in GigaViewerSites.All)
     {
-        builder.Services.AddHttpClient(GigaViewerSource.ImageClientNameFor(site), client =>
-            {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            })
-            .ForSource(site.Name, PublicAddressGuard.CreateManualRedirectHandler)
-            .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-            .RateLimited(gigaViewerImageLimiter, TimeSpan.FromSeconds(30));
+        builder.Services.AddSourceImageClient(GigaViewerSource.ImageClientNameFor(site), site.Name, gigaViewerImageLimiter);
     }
 
     // Shinigami: the website (numbered subdomain) is Cloudflare-challenged, but its JSON API
@@ -572,91 +529,61 @@ try
     // rotates independently of the API host.
     var shinigamiApiUrl = Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_APIURL")?.TrimEnd('/')
         ?? "https://api.shngm.io";
-    var shinigamiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(ShinigamiSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(ShinigamiSource.HttpClientName, "shinigami", shinigamiApiUrl + "/",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2),
+        configure: client =>
         {
-            client.BaseAddress = new Uri($"{shinigamiApiUrl}/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        })
-        .ForSource("shinigami")
-        .RateLimited(shinigamiLimiter, TimeSpan.FromSeconds(30));
+        });
 
-    var topManhuaLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(TopManhuaSource.HttpClientName, client =>
-    {
-        client.BaseAddress = new Uri("https://www.topmanhua.fan/");
-        client.DefaultRequestHeaders.Referrer = new Uri("https://www.topmanhua.fan/");
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-    })
-    .ForSource("topmanhua")
-    .RateLimited(topManhuaLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(TopManhuaSource.HttpClientName, "topmanhua", "https://www.topmanhua.fan/",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2), referer: "https://www.topmanhua.fan/");
 
     // WEBTOON — plain HTML. Episode lists page 10 at a time with no bulk endpoint, so a
     // long series is dozens of requests; 2/s keeps a full chapter sync tolerable. The
     // consent/age cookies are what the site's own gate sets, and without them mature
     // titles serve an interstitial instead of the episode list.
-    var webtoonsLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4);
-    builder.Services.AddHttpClient(WebtoonsSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(WebtoonsSource.HttpClientName, "webtoons", "https://www.webtoons.com/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4), referer: "https://www.webtoons.com/",
+        configure: client =>
         {
-            client.BaseAddress = new Uri("https://www.webtoons.com/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://www.webtoons.com/");
             client.DefaultRequestHeaders.TryAddWithoutValidation(
                 "Cookie", "needGDPR=false; needCCPA=false; needCOPPA=false; ageGatePass=true");
-        })
-        .ForSource("webtoons")
-        .RateLimited(webtoonsLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // TCB Scans — plain HTML, English-only; wants a Referer on every request.
     // The domain rotates on DMCA takedowns, so MAKI_SOURCE_TCBSCANS_BASEURL overrides it.
-    var tcbLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
     var tcbBaseUrl = TCBScansSource.DefaultBaseUrl(Environment.GetEnvironmentVariable("MAKI_SOURCE_TCBSCANS_BASEURL")) + "/";
-    builder.Services.AddHttpClient(TCBScansSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri(tcbBaseUrl);
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri(tcbBaseUrl);
-        })
-        .ForSource("tcbscans")
-        .RateLimited(tcbLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(TCBScansSource.HttpClientName, "tcbscans", tcbBaseUrl,
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2), referer: tcbBaseUrl);
 
     // Asura Scans — JSON API; the API checks Origin/Referer against the site.
-    var asuraLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(AsuraSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(AsuraSource.HttpClientName, "asura", "https://api.asurascans.com/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3),
+        configure: client =>
         {
-            client.BaseAddress = new Uri("https://api.asurascans.com/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://asurascans.com");
             client.DefaultRequestHeaders.Referrer = new Uri("https://asurascans.com/");
-        })
-        .ForSource("asura")
-        .RateLimited(asuraLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // MangaTaro: WordPress with its own JSON endpoints; they answer XHR-style requests from the site.
-    var mangaTaroLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(MangaTaroSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(MangaTaroSource.HttpClientName, "mangataro", "https://mangataro.org/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3),
+        configure: client =>
         {
-            client.BaseAddress = new Uri("https://mangataro.org/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
             client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangataro.org/");
-        })
-        .ForSource("mangataro")
-        .RateLimited(mangaTaroLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // Voyce.me: official webcomics over a public Hasura GraphQL endpoint (POST only).
-    var voyceMeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(VoyceMeSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(VoyceMeSource.HttpClientName, "voyceme", "https://hasura.voyce.me/v1/graphql",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2),
+        configure: client =>
         {
-            client.BaseAddress = new Uri("https://hasura.voyce.me/v1/graphql");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me");
             client.DefaultRequestHeaders.Referrer = new Uri("https://www.voyce.me/");
-        })
-        .ForSource("voyceme")
-        .RateLimited(voyceMeLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
     // on mature episodes, as Webtoons' ageGatePass does. Redirects are followed by the guard hop by
@@ -676,94 +603,53 @@ try
         .RateLimited(tapasLimiter, TimeSpan.FromSeconds(30));
 
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
-    var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(SenMangaSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://raw.senmanga.com/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://raw.senmanga.com/");
-        })
-        .ForSource("senmanga")
-        .RateLimited(senMangaLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(SenMangaSource.HttpClientName, "senmanga", "https://raw.senmanga.com/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://raw.senmanga.com/");
 
     // Baozi Manhua — Simplified Chinese manhua, plain SSR/AMP HTML, no Cloudflare.
-    var baoziLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(BaoziManhuaSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://cn.baozimh.com/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://cn.baozimh.com/");
-        })
-        .ForSource("baozimanhua")
-        .RateLimited(baoziLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(BaoziManhuaSource.HttpClientName, "baozimanhua", "https://cn.baozimh.com/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://cn.baozimh.com/");
 
     // Manga Livre, Brazilian Portuguese, WordPress/Madara search with a customised chapter markup, no Cloudflare.
-    var mangaLivreLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(MangaLivreSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://mangalivre.to/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://mangalivre.to/");
-        })
-        .ForSource("mangalivre")
-        .RateLimited(mangaLivreLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(MangaLivreSource.HttpClientName, "mangalivre", "https://mangalivre.to/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://mangalivre.to/");
 
     // Naver Webtoon — official Korean platform, plain JSON API for search/detail/chapters,
     // plain HTML for pages. The chapter list pages 20 at a time, so a long-running title costs
     // dozens of requests; matches the Webtoons numbers.
-    var naverWebtoonLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4);
-    builder.Services.AddHttpClient(NaverWebtoonSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://comic.naver.com/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
-        .ForSource("naverwebtoon")
-        .RateLimited(naverWebtoonLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(NaverWebtoonSource.HttpClientName, "naverwebtoon", "https://comic.naver.com/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4));
 
     // Atsumaru — JSON API behind the site's own origin (/api), no challenge to solve. Its
     // search index is Typesense and answers straight from this client too.
-    var atsumaruLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(AtsumaruSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://atsu.moe/api/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://atsu.moe/");
-        })
-        .ForSource("atsumaru")
-        .RateLimited(atsumaruLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceClient(AtsumaruSource.HttpClientName, "atsumaru", "https://atsu.moe/api/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://atsu.moe/");
 
     // MANGA Plus — the protobuf API the site's own SPA calls (?format=json now 403s at the
     // edge). Without a SESSION-TOKEN header it answers 200 with an "Account Banned" popup; the
     // site generates a UUID client-side and keeps it in localStorage, so one random per-process
     // value is enough. Bans datacenter IPs.
     var mangaPlusToken = Guid.NewGuid().ToString();
-    var mangaPlusLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
-    builder.Services.AddHttpClient(MangaPlusSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(MangaPlusSource.HttpClientName, "mangaplus", "https://jumpg-webapi.tokyo-cdn.com/api/",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), timeoutSeconds: 60,
+        configure: client =>
         {
-            client.BaseAddress = new Uri("https://jumpg-webapi.tokyo-cdn.com/api/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("SESSION-TOKEN", mangaPlusToken);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangaplus.shueisha.co.jp");
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangaplus.shueisha.co.jp/");
-        })
-        .ForSource("mangaplus")
-        .RateLimited(mangaPlusLimiter, TimeSpan.FromSeconds(60));
+        });
 
     // MangaLib (LibGroup): JSON API behind DDoS-Guard, not Cloudflare; answers a plain client
     // 200 as long as every request carries a mangalib Referer (403 without it). The API host
     // rotates (Keiyoushi exposes a picker), so MAKI_SOURCE_MANGALIB_APIURL overrides the default.
     var mangaLibApiUrl = (Environment.GetEnvironmentVariable("MAKI_SOURCE_MANGALIB_APIURL") ?? "https://api.cdnlibs.org").TrimEnd('/');
-    var mangaLibLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(MangaLibSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(MangaLibSource.HttpClientName, "mangalib", mangaLibApiUrl + "/",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2), referer: "https://mangalib.me/",
+        configure: client =>
         {
-            client.BaseAddress = new Uri($"{mangaLibApiUrl}/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri("https://mangalib.me/");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Site-Id", "1");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        })
-        .ForSource("mangalib")
-        .RateLimited(mangaLibLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // Manhuagui — Simplified Chinese manhua/manga aggregator, plain HTTP, no Cloudflare. Bans IPs
     // on bulk reads, hence a standalone, stricter-than-usual limiter (1 req/2s) rather than a slot
@@ -773,17 +659,13 @@ try
     // it's load-bearing here.
     var manhuaguiBaseUrl = (Environment.GetEnvironmentVariable("MAKI_SOURCE_MANHUAGUI_BASEURL")?.TrimEnd('/')
         ?? "https://www.manhuagui.com") + "/";
-    var manhuaguiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(2), burst: 1);
-    builder.Services.AddHttpClient(ManhuaguiSource.HttpClientName, client =>
+    builder.Services.AddSourceClient(ManhuaguiSource.HttpClientName, "manhuagui", manhuaguiBaseUrl,
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(2), burst: 1), referer: manhuaguiBaseUrl,
+        configure: client =>
         {
-            client.BaseAddress = new Uri(manhuaguiBaseUrl);
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.DefaultRequestHeaders.Referrer = new Uri(manhuaguiBaseUrl);
             client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "isAdult=1");
-        })
-        .ForSource("manhuagui")
-        .RateLimited(manhuaguiLimiter, TimeSpan.FromSeconds(30));
+        });
 
     // Manga-Tube, plain JSON API, but every request (API included) is first answered with a
     // home-grown arithmetic challenge unless it carries a valid __mtbpass cookie, and that pass
@@ -791,11 +673,7 @@ try
     // MangaTubeSession attaches is the only one sent; the framework's own CookieContainer would
     // otherwise merge with it unpredictably across the handler rotations IHttpClientFactory does.
     var mangaTubeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(MangaTubeSource.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri("https://manga-tube.me/");
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
+    builder.Services.AddBrowserClient(MangaTubeSource.HttpClientName, "https://manga-tube.me/")
         .ForSource("mangatube", proxy => new SocketsHttpHandler
         {
             UseCookies = false,
@@ -806,10 +684,7 @@ try
         .RateLimited(mangaTubeLimiter, TimeSpan.FromSeconds(30));
 
     var challengeLimiters = new HostRateLimiters(() => RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
-    builder.Services.AddHttpClient(ChallengeAwareFetcher.HttpClientName, client =>
-        {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
+    builder.Services.AddBrowserClient(ChallengeAwareFetcher.HttpClientName)
         // The source-bound fetchers put their source's route on every request (IHtmlFetcher.For).
         .RoutesByProxy()
         // 429 only: Cloudflare answers challenges with 503, and ChallengeAwareFetcher must still
@@ -854,25 +729,13 @@ try
     // binary and need unscrambling before they reach the downloader, so this client fetches raw
     // images only. No BaseAddress: URLs already point at whichever storage-* host the page rewrite
     // picked. ~1 MB pages, so a longer timeout than the plain-HTML sources above.
-    var cuuTruyenLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4);
-    builder.Services.AddHttpClient(CuuTruyenSource.HttpClientName, client =>
-        {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
-        .ForSource("cuutruyen", PublicAddressGuard.CreateManualRedirectHandler)
-        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .RateLimited(cuuTruyenLimiter, TimeSpan.FromSeconds(60));
+    builder.Services.AddSourceImageClient(CuuTruyenSource.HttpClientName, "cuutruyen",
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4), timeoutSeconds: 60);
 
     // Taiyo: no BaseAddress, since the source calls three hosts with absolute URLs
     // (taiyo.moe for tRPC, meilisearch.taiyo.moe for search, cdn.taiyo.moe for images).
-    var taiyoLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddHttpClient(TaiyoSource.HttpClientName, client =>
-        {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        })
-        .ForSource("taiyo", PublicAddressGuard.CreateManualRedirectHandler)
-        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .RateLimited(taiyoLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddSourceImageClient(TaiyoSource.HttpClientName, "taiyo",
+        RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
 
     builder.Services.AddSingleton<SettingsService>();
     builder.Services.AddSingleton<IAppSettings>(sp => sp.GetRequiredService<SettingsService>());
@@ -912,11 +775,7 @@ try
     builder.Services.AddSingleton<IHtmlFetcher>(sp => sp.GetRequiredService<ChallengeAwareFetcher>());
 
     // The headless shell is a ~110 MB zip; give it room to arrive on a slow line.
-    builder.Services.AddHttpClient(BrowserInstaller.HttpClientName, client =>
-    {
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
-        client.Timeout = TimeSpan.FromMinutes(30);
-    });
+    builder.Services.AddDownloadClient(BrowserInstaller.HttpClientName);
     builder.Services.AddSingleton<BrowserInstaller>();
     builder.Services.AddSingleton(sp => new HeadlessBrowserLauncher(sp.GetRequiredService<BrowserInstaller>())
     {
@@ -945,6 +804,12 @@ try
     builder.Services.AddSingleton<ISource, MangaFireSource>();
     builder.Services.AddSingleton<ISource, MangaPillSource>();
     builder.Services.AddSingleton<ISource, WeebCentralSource>();
+    builder.Services.AddSingleton<MadokamiSource>(sp => new MadokamiSource(
+        sp.GetRequiredService<IHttpClientFactory>(),
+        sp.GetRequiredService<IAppSettings>(),
+        sp.GetRequiredService<ILogger<MadokamiSource>>(),
+        Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "madokami")));
+    builder.Services.AddSingleton<ISource>(sp => sp.GetRequiredService<MadokamiSource>());
     builder.Services.AddSingleton<ISource, MangaKatanaSource>();
     builder.Services.AddSingleton<ISource, MangakakalotSource>();
     builder.Services.AddSingleton<ISource, TopManhuaSource>();
@@ -1020,7 +885,7 @@ try
             });
         var http = builder.Services.AddHttpClient(name, client =>
             {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
                 client.Timeout = perRequest ? Timeout.InfiniteTimeSpan : timeout;
             })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -1084,14 +949,14 @@ try
     builder.Services.AddHttpClient(UpdateCheckService.HttpClientName, client =>
     {
         client.BaseAddress = new Uri("https://api.github.com/");
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.RepositoryUserAgent);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         client.Timeout = TimeSpan.FromSeconds(15);
     });
     builder.Services.AddHttpClient(UpdateCheckService.ReleasePageClientName, client =>
     {
         client.BaseAddress = new Uri("https://github.com/");
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.RepositoryUserAgent);
         client.Timeout = TimeSpan.FromSeconds(15);
     }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
     builder.Services.AddSingleton<UpdateCheckService>();
@@ -1138,8 +1003,13 @@ try
     builder.Services.AddScoped<ReleaseOutlookService>();
     builder.Services.AddScoped<ChapterFoldPreviewService>();
     builder.Services.AddScoped<ChapterPageCountService>();
+    builder.Services.AddScoped<SourceReleaseCatalogue>();
+    builder.Services.AddScoped<DirectReleaseService>();
+    builder.Services.AddScoped<VolumeSubstitution>();
+    builder.Services.AddScoped<ReleaseContentsReader>();
     builder.Services.AddScoped<IChapterPageHasher, ChapterPageHasher>();
     builder.Services.AddScoped<ChapterPageHashService>();
+    builder.Services.AddScoped<ChapterPartJoiner>();
     builder.Services.AddScoped<ChapterFoldService>();
     builder.Services.AddSingleton<ChapterFoldChecks>();
     builder.Services.AddSingleton<PageCountFailures>();
@@ -1148,11 +1018,13 @@ try
     builder.Services.AddSingleton<RivalTitleProvider>();
     builder.Services.AddScoped<SourceMatchService>();
     builder.Services.AddSingleton<SourceMatchQueue>();
+    builder.Services.AddSingleton<SourceDiscoveryGovernor>();
     // Singleton because it owns detached jobs the request that started them no longer waits on.
     builder.Services.AddSingleton<SourceComparePreviewService>();
     builder.Services.AddSingleton<SeriesPreviewService>();
     builder.Services.AddHostedService<SourceMatchWorkerHostedService>();
     builder.Services.AddScoped<ChapterDownloadProcessor>();
+    builder.Services.AddScoped<DirectReleaseProcessor>();
     builder.Services.AddScoped<LibraryImportService>();
     builder.Services.AddScoped<LibraryImportResolver>();
     builder.Services.AddScoped<ManualImportService>();
@@ -1333,7 +1205,7 @@ try
     // Tracker endpoints are env-overridable so E2E tests can point at mocks.
     builder.Services.AddHttpClient(Maki.Core.Scrobbling.AniListTracker.HttpClientName, client =>
         {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
             client.Timeout = TimeSpan.FromSeconds(30);
         })
         .AddHttpMessageHandler(() => new TransientRetryHandler());
@@ -1352,6 +1224,7 @@ try
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaBakaTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.KitsuTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaUpdatesTracker>();
+    builder.Services.AddSingleton<TrackerProgressImportService>();
     builder.Services.AddSingleton<ScrobbleService>();
     // The same five instances, in ScrobbleService's order, for consumers that only need the interface.
     builder.Services.AddSingleton<Maki.Core.Scrobbling.IScrobbleTracker>(sp => sp.GetRequiredService<Maki.Core.Scrobbling.AniListTracker>());
@@ -1363,6 +1236,7 @@ try
     builder.Services.AddScoped<SeriesRequestSubmitter>();
     builder.Services.AddSingleton<AnimeSignalSources>();
     builder.Services.AddSingleton<AnimeSignalSyncService>();
+    builder.Services.AddSingleton<MangaListSignalService>();
     builder.Services.AddScoped<AnimeResumeService>();
     builder.Services.AddSingleton<AnimeResumePendingService>();
     builder.Services.AddSingleton<PendingReadImportService>();
@@ -1422,6 +1296,13 @@ try
             .WithIdentity("refresh-monitored")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.RefreshMonitoredSeriesJob.Tick).RepeatForever()));
+
+        // Source discovery starts after the first monitored refresh has had its turn, and skips any run
+        // that would overlap the refresh or an artifact build (SourceDiscoveryJob.Execute).
+        q.ScheduleJob<Maki.Api.Jobs.SourceDiscoveryJob>(t => t
+            .WithIdentity("source-discovery")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.SourceDiscoveryJob.Tick).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.MetadataRefreshJob>(t => t
             .WithIdentity("metadata-refresh")
@@ -1524,6 +1405,15 @@ try
             .ForJob(Maki.Api.Jobs.AnimeSignalJob.Key)
             .WithIdentity("anime-signal-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Hourly tick; MangaListSignalService reads each opted-in list once a day. The switch in the
+        // tracker settings triggers it too.
+        q.AddJob<Maki.Api.Jobs.MangaListSignalJob>(j => j.WithIdentity(Maki.Api.Jobs.MangaListSignalJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.MangaListSignalJob.Key)
+            .WithIdentity("manga-list-signal-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Stable job key so the settings endpoint can trigger a refresh on demand. Without a dump
@@ -1633,6 +1523,15 @@ try
             .ForJob(Maki.Api.Jobs.PageShareJob.Key)
             .WithIdentity("page-share-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(7.5))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Ranker bundle, right behind the page-share tables: the same small swapped file.
+        q.AddJob<Maki.Api.Jobs.RankerJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.RankerJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.RankerJob.Key)
+            .WithIdentity("ranker-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(7.75))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Reader cohorts, behind everything else. Unlike the behavioural vectors this one swaps a
@@ -1786,6 +1685,17 @@ try
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
             .WithSimpleSchedule(s => s.WithIntervalInHours(2).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
+        // Reads which chapters the volume archives on a source hold, a budget of page lists per run. First
+        // run after the first monitored sync has listed them (StartupSequence.Followers).
+        q.AddJob<Maki.Api.Jobs.ReleaseContentsJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.ReleaseContentsJob.Key)
+            .StoreDurably());
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.ReleaseContentsJob.Key)
+            .WithIdentity("release-contents-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(35))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
         // Digests chapter files so KOReader's progress sync can name them. Does nothing while no user
         // has the OPDS catalogue on; a sync for an unknown document also fires it. Daily, because a
         // pass stats every file in the library: new files are caught by that early trigger and OPDS
@@ -1873,6 +1783,8 @@ try
 
     builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
+    StartEarly(() => _ = app.Services
+        .GetRequiredService<Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider>().ActionDescriptors);
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
 

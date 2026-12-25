@@ -43,16 +43,16 @@ Kavita series with a very different name does not link to a series in Maki.
 
 Under **Settings → Reading → Kavita read sync**:
 
-- **Mark chapters read in Kavita too** sends reads from Maki to Kavita. It only applies to series
+- **Send read marks to Kavita** sends reads from Maki to Kavita. It only applies to series
   that match a Kavita series.
-- **Mark chapters read here as soon as they're read in Kavita** pulls reads from Kavita live. Kavita
+- **Take read marks from Kavita as they happen** pulls reads from Kavita live. Kavita
   only sends reading updates to admin accounts, so the API key must belong to a Kavita admin. Maki
   shows a message when it does not.
 - **Import read status** copies read state from Kavita once. It is safe to run again, and it never
   marks anything unread. Kavita does not say when those chapters were read, so the import does not
   add them to Rewind.
 
-![Kavita read sync card with the Mark chapters read in Kavita too and Mark chapters read here as soon as they're read in Kavita switches, and an Import read status button](../../../../assets/ui/settings/kavita-sync.webp)
+![Kavita read sync card with the Send read marks to Kavita and Take read marks from Kavita as they happen switches, and an Import read status button](../../../../assets/ui/settings/kavita-sync.webp)
 
 ## One Kavita account
 

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { randomUUID } from '../../lib/uuid'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -33,6 +33,7 @@ import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from '..
 import { formatBytes } from '../../format'
 import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { Callout } from '../ui/Callout'
+import { Tooltip } from '../ui/Tooltip'
 
 /** The add card's pages: Folder, Incognito and Automation open from the first; Quality from Automation. */
 type AddPage = 'main' | 'folder' | 'incognito' | 'automation' | 'quality'
@@ -691,10 +692,7 @@ function AnimeWatchedSwitch({
   return (
     <Tooltip
       label={t`Ticks them off as soon as the chapter list arrives. Watched chapters don't count toward your reading stats.`}
-      withArrow
-      multiline
-      w={260}
-      zIndex={1001}
+      maw={260}
     >
       <Switch
         label={t`Mark ch. 1 to ${coveredTo} watched`}

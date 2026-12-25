@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date
+import contextlib
+from datetime import date, datetime, timezone
 import importlib.util
+import io
 import json
 import math
 import sqlite3
@@ -11,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 DIST_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(DIST_DIR))
@@ -68,6 +71,8 @@ class EvalTemporalTests(unittest.TestCase):
         )
         self.assertTrue(res["valid_split"])
         self.assertEqual(set(res["seeds"]), {1, 2})
+        # The last read before the cutoff, never the completion after it.
+        self.assertEqual(res["seed_dates"], {"1": "2024-01-15", "2": "2024-11-01"})
         self.assertEqual(set(res["exclude"]), {1, 2, 3, 4, 10})
         self.assertEqual(res["known_continuations"], 1)
         self.assertEqual(res["undated_censored"], 1)
@@ -94,6 +99,58 @@ class EvalTemporalTests(unittest.TestCase):
         self.assertEqual(set(res["seeds"]), {1, 2, 3, 4, 5, 6, 7})
         self.assertEqual(res["outcome_a"], [8])
         self.assertEqual(res["t_cut"], "2024-02-02")
+
+    def returning(self, entries, **kwargs):
+        return et.split_reader_temporal(
+            entries, mode="returning", global_cutoff=None, global_end=None, pick="0:7", **kwargs)
+
+    def test_returning_cuts_after_the_first_read_that_follows_a_pause(self):
+        old = [_entry(i, "COMPLETED", date(2020, 1, i), date(2020, 1, i)) for i in range(1, 21)]
+        back = _entry(50, "CURRENT", date(2022, 1, 1), None)
+        later = [_entry(60 + i, "CURRENT", date(2022, 3, 1), None) for i in range(3)]
+        beyond = _entry(70, "CURRENT", date(2023, 6, 1), None)
+        res = self.returning([*old, back, *later, beyond])
+        self.assertEqual((res["t_cut"], res["t_end"]), ("2022-01-02", "2023-01-01"))
+        self.assertEqual(set(res["seeds"]), {*range(1, 21), 50})
+        self.assertEqual(res["outcome_a"], [60, 61, 62])
+        self.assertFalse(self.returning([*old, back, *later], min_seeds=22)["valid_split"])
+
+    def test_returning_leaves_out_readers_without_such_a_day_or_without_later_starts(self):
+        old = [_entry(i, "COMPLETED", date(2020, 1, i), date(2020, 1, i)) for i in range(1, 21)]
+        steady = [_entry(60 + i, "CURRENT", date(2020, 2, 1 + i), None) for i in range(5)]
+        self.assertFalse(self.returning([*old, *steady])["valid_split"])
+        back = _entry(50, "CURRENT", date(2022, 1, 1), None)
+        self.assertFalse(self.returning([*old, back, _entry(60, "CURRENT", date(2022, 3, 1), None)])["valid_split"])
+
+    def test_top_share_counts_the_last_read_of_a_title(self):
+        days = {i: [date(2020, 1, 1)] for i in range(15)}
+        self.assertEqual(et.top_share_days(days, 0.2), [])
+        # Re-reading one of them two years later leaves the other fourteen with a sixteenth each.
+        days[0].append(date(2021, 12, 21))
+        self.assertEqual(et.top_share_days(days, 0.2), [date(2021, 12, 21)])
+        self.assertEqual(et.top_share_days(days, 0.6), [])
+
+    def test_states_only_count_entries_unchanged_since_before_the_cutoff(self):
+        def row(sid, status, updated, score=0, progress=3, repeat=0):
+            at = datetime(*updated, tzinfo=timezone.utc).timestamp()
+            return {"series_id": sid, "status": status, "score": score, "progress": progress, "repeat": repeat, "updated": int(at)}
+        old, new = (2023, 5, 1), (2024, 1, 1)
+        got = et.known_states([
+            row(1, "DROPPED", old),
+            row(2, "DROPPED", new),
+            row(3, "DROPPED", old, progress=6),
+            row(4, "DROPPED", old, score=40),
+            row(5, "DROPPED", old, score=70),
+            row(6, "DROPPED", old), row(6, "CURRENT", new),
+            row(7, "COMPLETED", old, repeat=1),
+            row(8, "COMPLETED", new, repeat=1),
+            row(9, "REPEATING", old),
+            row(10, "DROPPED", old, progress=0),
+            row(11, "DROPPED", old, score=9),
+            row(12, "DROPPED", old), row(12, "PAUSED", old),
+        ], date(2024, 1, 1))
+        self.assertEqual(got, {
+            "low_scored": [4], "low_scores": {"4": 40}, "drops": [1, 3, 6, 10, 11], "early_drops": [1, 6, 10, 11], "rereads": [7, 9]})
 
     def test_discovery_only_and_passed_exp_and_catalog_era_stratification(self):
         # 2 readers, 10 titles
@@ -204,6 +261,61 @@ class EvalTemporalTests(unittest.TestCase):
         )
         self.assertEqual(ev["owned_leaks"], 1)
         self.assertEqual(ev["future_leaks"], 1)
+
+    def test_released_cohort_drops_titles_that_were_not_out_at_the_cutoff(self):
+        info = {i: {"published_start_date": d, "year": None} for i, d in {
+            1: "2020-01-01", 2: "2024-12-31", 3: "2025-01-01", 4: "2025-01-02", 5: "2025-06-01", 6: None,
+        }.items()}
+
+        def reader(row, uid, a, b):
+            return {"row_idx": row, "user_id": uid, "t_cut": "2025-01-01", "t_end": "2025-12-31", "seeds": [1],
+                    "outcome_a": a, "outcome_a_retained": a[:1], "outcome_b": b}
+
+        readers = [reader(0, 7, [4, 5, 2], [5]), reader(1, 8, [2, 4, 3, 6], [5, 2])]
+        requests = [{"user": r["user_id"], "seeds": [1], "cutoff": "2025-01-01", "positives": [2],
+                     "max_publish_date": "2025-12-31"} for r in readers]
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "full", Path(tmp) / "released"
+            src.mkdir()
+            (src / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in requests), encoding="utf-8")
+            sha = et.sha256_file(src / "requests.jsonl")
+            (src / "cohort.json").write_text(json.dumps({
+                "dumpSeriesDigest": et.compute_dump_series_digest(info), "requestsJsonlSha256": sha,
+                "filters": {"min_targets": 2}, "readers": readers,
+            }), encoding="utf-8")
+
+            def run(source, target):
+                with mock.patch.object(et, "load_index_meta", return_value={}), \
+                        mock.patch.object(et, "load_dump_crossref_and_series", return_value=({}, info)), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    return et.main(["released", "--cohort-dir", str(source), "--dump", "x", "--index-meta", "x",
+                                    "--out-dir", str(target)])
+
+            self.assertEqual(run(src, out), 0)
+            cohort = json.loads((out / "cohort.json").read_text(encoding="utf-8"))
+            request, = [json.loads(line) for line in (out / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+            kept, = cohort["readers"]
+            self.assertEqual((kept["row_idx"], kept["user_id"], kept["max_publish_date"]), (0, 8, "2024-12-31"))
+            self.assertEqual((kept["outcome_a"], kept["outcome_a_retained"], kept["outcome_b"]), ([2, 6], [2], [2]))
+            self.assertEqual((request["user"], request["positives"], request["max_publish_date"]), (8, [2, 6], "2024-12-31"))
+            self.assertEqual(cohort["releasedFrom"], sha)
+            self.assertEqual(cohort["requestsJsonlSha256"], et.sha256_file(out / "requests.jsonl"))
+
+            # Not onto itself, not twice, and not from requests that were edited.
+            self.assertEqual(run(src, src), 2)
+            self.assertEqual(run(out, Path(tmp) / "again"), 2)
+            (src / "requests.jsonl").write_text("{}\n", encoding="utf-8")
+            self.assertEqual(run(src, out), 2)
+
+        # A title out after the cutoff is a leak on these pages, and is allowed on the full ones.
+        for limit, leaks in ((None, 0), ("2024-12-31", 1)):
+            row = reader(0, 7, [], []) | {"all_listed": [1], "all_dropped": [], "single_day_share": 0.1}
+            row |= {"max_publish_date": limit} if limit else {}
+            ev = et.evaluate_variant_on_subset(
+                readers=[row], pages=[[4]], subset_indices=[0], index_meta={}, series_info=info, awareness={},
+                ref_readers=100, household_share=0.10, limit=40, page_size=20, min_targets=3,
+            )
+            self.assertEqual(ev["future_leaks"], leaks)
 
     def test_prepare_refuses_reserved_reader_in_temporal_db(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -526,6 +638,11 @@ class EvalTemporalTests(unittest.TestCase):
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_fold), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 2)
 
+            # A ranker trained on the graded fold must fail
+            leak_ranker = dict(base_sidecar, artifactFolds=dict(base_sidecar["artifactFolds"], ranker="all"))
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_ranker), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
             # commonUnchecked=True must fail
             leak_common = dict(base_sidecar, commonUnchecked=True)
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_common), encoding="utf-8")
@@ -534,6 +651,12 @@ class EvalTemporalTests(unittest.TestCase):
             # Valid sidecar succeeds
             (picks_dir / "picks-shipped-library.json").write_text(json.dumps(base_sidecar), encoding="utf-8")
             self.assertEqual(et.main(grade_argv), 0)
+
+            # Showing the confirm readers too needs a log, and leaves a row in it
+            looks = tdir / "looks.jsonl"
+            self.assertEqual(et.main([*grade_argv, "--split", "all"]), 2)
+            self.assertEqual(et.main([*grade_argv, "--split", "all", "--looks", str(looks)]), 0)
+            self.assertEqual(len(looks.read_text(encoding="utf-8").splitlines()), 1)
 
             # Mutate dump publication date -> grade must fail on dumpSeriesDigest mismatch
             dcon = sqlite3.connect(str(dump))

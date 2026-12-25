@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, unescapePo } from './po.mjs'
 
-const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' })
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
 
 const changed = git('diff', '--name-only', 'HEAD').split('\n').filter(Boolean)
 const outside = changed.filter((f) => !f.startsWith('locales/'))

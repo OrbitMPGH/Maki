@@ -85,7 +85,7 @@ var minInteractions = 5;
 // Readers whose whole list (every status) is shorter than this are left out of training. 0 keeps
 // everybody.
 var minReaderEntries = 300;
-var foldOut = -1;
+var foldOuts = new HashSet<int>();
 var foldCount = 0;
 var reserveSpec = "none";
 (string Salt, int Bps)? reserveParsed = null;
@@ -131,12 +131,30 @@ for (var i = 0; i < args.Length; i++)
         // without it having learned from the very lists it is being asked to predict.
         case "--fold-out":
             var parts = args[++i].Split('/');
-            if (parts.Length != 2
-                || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldOut)
-                || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
-                || foldCount < 2 || foldOut < 0 || foldOut >= foldCount)
+            foldOuts.Clear();
+            var ks = parts.Length == 2
+                ? parts[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : [];
+            var parsedOk = parts.Length == 2
+                && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out foldCount)
+                && foldCount >= 2
+                && ks.Length > 0;
+            if (parsedOk)
             {
-                Console.WriteLine($"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{args[i]}'.");
+                foreach (var item in ks)
+                {
+                    if (!int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fk)
+                        || fk < 0 || fk >= foldCount || !foldOuts.Add(fk))
+                    {
+                        parsedOk = false;
+                        break;
+                    }
+                }
+            }
+
+            if (!parsedOk || foldOuts.Count >= foldCount)
+            {
+                Console.WriteLine($"error: --fold-out wants k/n or k1,k2/n with n >= 2 and 1..(n-1) distinct folds in [0, n), not '{args[i]}'.");
                 return 2;
             }
 
@@ -174,7 +192,7 @@ Console.WriteLine($"threads  : {threads}");
 Console.WriteLine($"statuses : {string.Join(", ", statuses.OrderBy(x => x, StringComparer.Ordinal))}");
 if (foldCount > 0)
 {
-    Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} OUT of training");
+    Console.WriteLine($"fold     : holding reader fold(s) {string.Join(',', foldOuts.Order())} of {foldCount} OUT of training");
 }
 
 if (reserveParsed is not null)
@@ -247,7 +265,7 @@ using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Po
         while (reader.Read())
         {
             var user = (int)reader.GetInt64(0);
-            if (foldCount > 0 && UserFold.Of(user, foldCount) == foldOut)
+            if (foldCount > 0 && foldOuts.Contains(UserFold.Of(user, foldCount)))
             {
                 continue;
             }
@@ -449,7 +467,7 @@ for (var item = 0; item < items; item++)
 Console.WriteLine($"vectors  : {vectors.Count:N0} mapped to MangaBaka ids");
 
 Write(
-    outPath, vectors, dims, foldCount, foldOut, reserveSpec, bundleVersion, users, items,
+    outPath, vectors, dims, foldCount, foldOuts, reserveSpec, bundleVersion, users, items,
     string.Join(",", statuses.OrderBy(x => x, StringComparer.Ordinal)),
     lambda, alpha, iterations, minInteractions, minReaderEntries);
 
@@ -502,7 +520,7 @@ static Dictionary<long, long> CrossReference(string dumpPath)
 
 static void Write(
     string outPath, List<(long Id, float Scale, byte[] Blob)> vectors, int dims,
-    int foldCount, int foldOut, string reserveSpec, string? bundleVersion, int users, int items,
+    int foldCount, HashSet<int> foldOuts, string reserveSpec, string? bundleVersion, int users, int items,
     string statusList, float lambda, float alpha, int iterations, int minInteractions,
     int minReaderEntries)
 {
@@ -556,7 +574,7 @@ static void Write(
     // documentation - it is the enforcement.
     var trainedOn = foldCount == 0
         ? "all"
-        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
+        : string.Join(',', Enumerable.Range(0, foldCount).Where(f => !foldOuts.Contains(f)));
 
     using (var tx = conn.BeginTransaction())
     {

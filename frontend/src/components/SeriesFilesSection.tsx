@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
@@ -39,6 +39,7 @@ import { SectionHeader } from './ui/SectionHeader'
 import { EmptyState } from './ui/EmptyState'
 import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { Tooltip } from './ui/Tooltip'
 
 /** ["1", ..., "8", "8.5", "10"] → "1–8, 8.5, 10": whole-number runs collapse, so a long list never cuts mid-number. */
 export function chapterRuns(numbers: string[]): string {
@@ -463,8 +464,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                   {mappedLabel(f)}
                                 </>
                               }
-                              withArrow
-                              multiline
                               maw={360}
                               events={MAPPED_TOOLTIP_EVENTS}
                             >
@@ -482,7 +481,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               <Trans>Link chapters</Trans>
                             </Button>
                           ) : hasLinks(f) ? (
-                            <Tooltip label={mappedLabel(f)} withArrow multiline maw={360} events={MAPPED_TOOLTIP_EVENTS}>
+                            <Tooltip label={mappedLabel(f)} maw={360} events={MAPPED_TOOLTIP_EVENTS}>
                               <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
@@ -506,7 +505,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             <Group gap={2} wrap="nowrap" justify="flex-end">
                             {/* An unlinked file has its Link chapters button under Mapped to. */}
                             {canLink && hasLinks(f) && (
-                              <Tooltip label={t`Change linked chapters`} withArrow>
+                              <Tooltip label={t`Change linked chapters`}>
                                 <ActionIcon
                                   variant="subtle"
                                   color="var(--neutral)"
@@ -522,7 +521,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             {canDownload && f.quality && (
                               <Tooltip
                                 label={f.quality.trusted ? t`Allow upgrades` : t`Protect from upgrades`}
-                                withArrow
                               >
                                 <ActionIcon
                                   variant="subtle"
@@ -544,7 +542,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 </ActionIcon>
                               </Tooltip>
                             )}
-                            <Tooltip label={f.onDisk ? t`Delete from disk` : t`File missing`} withArrow>
+                            <Tooltip label={f.onDisk ? t`Delete from disk` : t`File missing`}>
                               <ActionIcon
                                 variant="subtle"
                                 color="var(--danger)"

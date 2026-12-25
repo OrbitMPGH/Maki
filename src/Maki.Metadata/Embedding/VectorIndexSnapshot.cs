@@ -27,11 +27,11 @@ internal sealed record VectorIndexParts(
 /// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
 /// unload skips joining ~128k vector rows to the dump and parsing their JSON. The key
 /// <see cref="VectorIndexCache"/> writes it under covers the dump file, the vector database's
-/// content version, the model and this build.
+/// content version, the model and <see cref="SnapshotFormats.Vectors"/>.
 /// </summary>
 internal static class VectorIndexSnapshot
 {
-    internal const ulong SnapshotMagic = 0x3358444E4B49414D; // "MAKINDX3"
+    internal const ulong SnapshotMagic = 0x3458444E4B49414D; // "MAKINDX4"
 
     public static void Write(string path, string key, VectorIndexParts parts) =>
         Save(path, SnapshotMagic, key, writer => WriteBody(writer, parts));
@@ -51,12 +51,11 @@ internal static class VectorIndexSnapshot
         WriteArray(writer, columns.Chapters.AsSpan());
         WriteArray(writer, columns.Types.AsSpan());
         WriteArray(writer, columns.Statuses.AsSpan());
-        Jagged(writer, columns.Genres);
+        WriteGenres(writer, columns.Genres);
         Jagged(writer, columns.Authors);
         Jagged(writer, columns.Artists);
         WriteArray(writer, columns.Popularity.AsSpan());
-        WriteArray(writer, columns.Tags.Data.AsSpan(0, columns.Tags.Offsets[^1]));
-        WriteArray(writer, columns.Tags.Offsets.AsSpan());
+        WriteTags(writer, columns.Tags);
         WriteArray(writer, columns.ContentRatings.AsSpan());
         WriteArray(writer, columns.StartDays.Span);
 
@@ -182,11 +181,11 @@ internal static class VectorIndexSnapshot
         var chapters = ReadArray<int>(reader);
         var types = ReadArray<byte>(reader);
         var statuses = ReadArray<byte>(reader);
-        var genres = Jagged(reader);
+        var genres = ReadGenres(reader);
         var authors = Jagged(reader);
         var artists = Jagged(reader);
         var popularity = ReadArray<int>(reader);
-        var tags = new PackedTags(ReadArray<byte>(reader), ReadArray<int>(reader));
+        var tags = ReadTags(reader);
         var contentRatings = ReadArray<byte>(reader);
         var startDays = ReadArray<int>(reader);
 
@@ -261,7 +260,8 @@ internal static class VectorIndexSnapshot
             || chapters.Length != rows || types.Length != rows || statuses.Length != rows
             || popularity.Length != rows || contentRatings.Length != rows
             || data.Length != (long)rows * EmbeddingMath.PackedStride(dimensions)
-            || genres.Count != rows || authors.Count != rows || artists.Count != rows || tags.Count != rows
+            || genres.Count != rows || !genres.IsValid || authors.Count != rows || artists.Count != rows
+            || tags.Count != rows || !tags.IsValid
             || (startDays.Length != 0 && startDays.Length != rows))
         {
             return null;
@@ -274,6 +274,46 @@ internal static class VectorIndexSnapshot
                 contentRatings, franchise, startDays),
             typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel, tagVocab, tagSubtrees);
     });
+
+    private static void WriteGenres(BinaryWriter writer, PackedGenres genres)
+    {
+        writer.Write(genres.IsNarrow);
+        if (genres.IsNarrow)
+        {
+            WriteArray(writer, genres.NarrowValues.AsSpan());
+        }
+        else
+        {
+            WriteArray(writer, genres.WideValues.AsSpan());
+        }
+
+        WriteArray(writer, genres.Offsets.AsSpan());
+    }
+
+    private static PackedGenres ReadGenres(BinaryReader reader) =>
+        reader.ReadBoolean()
+            ? PackedGenres.FromNarrowParts(ReadArray<byte>(reader), ReadArray<int>(reader))
+            : PackedGenres.FromWideParts(ReadArray<int>(reader), ReadArray<int>(reader));
+
+    private static void WriteTags(BinaryWriter writer, PackedTags tags)
+    {
+        writer.Write(tags.IsNarrow);
+        if (tags.IsNarrow)
+        {
+            WriteArray(writer, tags.NarrowData.AsSpan(0, tags.Offsets[^1]));
+        }
+        else
+        {
+            WriteArray(writer, tags.WideData.AsSpan(0, tags.Offsets[^1]));
+        }
+
+        WriteArray(writer, tags.Offsets.AsSpan());
+    }
+
+    private static PackedTags ReadTags(BinaryReader reader) =>
+        reader.ReadBoolean()
+            ? PackedTags.FromNarrow(ReadArray<ushort>(reader), ReadArray<int>(reader))
+            : PackedTags.FromWide(ReadArray<byte>(reader), ReadArray<int>(reader));
 
     private static void Jagged(BinaryWriter writer, JaggedInts column)
     {

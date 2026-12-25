@@ -125,6 +125,215 @@ public static class TasteWeights
     }
 
     /// <summary>
+    /// <paramref name="weights"/> re-spread over the series the reader has read, so what they read lately
+    /// steers a whole-shelf request and what they read years ago hardly does.
+    /// <para>
+    /// The read series together keep the weight they had. How much unread series should steer is a
+    /// different question that this was never measured on, and without it a backlog would outweigh
+    /// everything read more than a few months ago. Ages count from the newest read, not from today, so
+    /// read series keep their proportions to each other until the reader reads something.
+    /// </para>
+    /// </summary>
+    /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
+    /// <param name="signals">Read signals of the seeds.</param>
+    /// <param name="rated">Ids whose weight is a rating, which can equal what the reading would give.</param>
+    /// <param name="readTotal">
+    /// What the read series together weigh afterwards. Null keeps the weight they had. See
+    /// <see cref="ReadTotal"/>.
+    /// </param>
+    /// <param name="maxShare">The largest part of the read weight one series may hold. 1 sets no limit.</param>
+    /// <param name="released">
+    /// Release years. With them, series read at an unknown time share what they weigh together by release, so
+    /// new ones steer more. Null leaves those as they are.
+    /// </param>
+    public static Dictionary<long, double> ForShelf(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, SeriesReadSignal> signals,
+        DateOnly today, TasteTuning tuning, IReadOnlySet<long>? rated = null, double? readTotal = null, double maxShare = 1,
+        IReadOnlyDictionary<long, int>? released = null)
+    {
+        var shelf = new Dictionary<long, double>(weights);
+        var read = signals.Where(s => s.Value.HasReading).ToList();
+        var newest = read.Max(s => s.Value.LastReadAt);
+        // With no dated read there is nothing to count an age from, so an undated library only goes by release.
+        // Titles from a tracker list still have to keep to the total and the share.
+        if (tuning.IsUniform || tuning.ShelfHalfLifeDays <= 0 || read.Count == 0
+            || (newest is null && readTotal is null && released is null))
+        {
+            return shelf;
+        }
+
+        var ageless = tuning with { RecencyFloor = 1 };
+        double before = 0, after = 0;
+        foreach (var (id, signal) in read)
+        {
+            var weight = weights.GetValueOrDefault(id, Neutral);
+            before += weight;
+            if (newest is not { } latest)
+            {
+                after += shelf[id] = weight;
+                continue;
+            }
+
+            // The age is already in a weight that came from the reading, so that one starts over
+            // without it. A rating, a thumbs up or a recent add has none in it.
+            var fromReading = rated?.Contains(id) != true && Math.Abs(weight - Weight(signal, today, tuning)) < 1e-9;
+            var full = fromReading ? Weight(signal, today, ageless) : weight;
+            var kept = signal.LastReadAt is { } last
+                ? Math.Pow(2, -Math.Max(0, (latest.Date - last.Date).TotalDays) / tuning.ShelfHalfLifeDays)
+                : tuning.ShelfUndatedScale;
+            after += shelf[id] = full * kept;
+        }
+
+        if (after <= 0)
+        {
+            return new Dictionary<long, double>(weights);
+        }
+
+        if (released is not null)
+        {
+            ShareByRelease(shelf, [.. read.Where(s => s.Value.LastReadAt is null).Select(s => s.Key)], released, today, tuning);
+        }
+
+        if (maxShare < 1)
+        {
+            after = Limit(shelf, read.Select(s => s.Key), after, maxShare);
+        }
+
+        before = readTotal ?? before;
+        foreach (var (id, _) in read)
+        {
+            shelf[id] = Quantize(shelf[id] * before / after, tuning.WeightQuantum);
+        }
+
+        return shelf;
+    }
+
+    /// <summary>
+    /// <paramref name="weights"/> with the series no chapter was read of faded by the time since they were added, for
+    /// <see cref="ForShelf"/>. Ages count from the newest read or add, so nothing moves while nothing is read or added.
+    /// <para>
+    /// The day of an import says when a folder was scanned, not when the reader got interested, so its titles
+    /// share what they weigh together by release year.
+    /// </para>
+    /// </summary>
+    /// <param name="weights">Seed weights by id; an id missing here is <see cref="Neutral"/>.</param>
+    /// <param name="added">When each series that is only waiting to be read was added, or last chosen or opened.</param>
+    /// <param name="newestRead">The last read of any seed.</param>
+    /// <param name="released">Release years. Null leaves the titles of an import alike.</param>
+    public static Dictionary<long, double> FadeUnread(
+        IReadOnlyDictionary<long, double> weights, IReadOnlyDictionary<long, DateTime> added, DateTime? newestRead,
+        DateOnly today, TasteTuning tuning, IReadOnlyDictionary<long, int>? released = null)
+    {
+        var faded = new Dictionary<long, double>(weights);
+        if (tuning.IsUniform || tuning.ShelfUnreadHalfLifeDays <= 0 || added.Count == 0)
+        {
+            return faded;
+        }
+
+        var newest = added.Values.Max();
+        newest = newestRead > newest ? newestRead.Value : newest;
+        // A wrong clock can date a title in the future, which must not age the rest.
+        var tomorrow = today.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        newest = newest < tomorrow ? newest : tomorrow.AddTicks(-1);
+        var floor = Math.Clamp(tuning.ShelfUnreadFloor, 0, 1);
+        // The ones added on the newest day keep their weight, and neutral needs no entry.
+        foreach (var (id, at) in added.Where(a => a.Value.Date < newest.Date))
+        {
+            var kept = Math.Pow(2, -(newest.Date - at.Date).TotalDays / tuning.ShelfUnreadHalfLifeDays);
+            faded[id] = Quantize(weights.GetValueOrDefault(id, Neutral) * (floor + (1 - floor) * kept), tuning.WeightQuantum);
+        }
+
+        if (released is not null)
+        {
+            foreach (var import in added.GroupBy(a => a.Value.Date, a => a.Key).Where(d => d.Count() >= tuning.ShelfImportSize))
+            {
+                List<long> ids = [.. import];
+                ShareByRelease(faded, ids, released, today, tuning);
+                foreach (var id in ids.Where(faded.ContainsKey))
+                {
+                    faded[id] = Quantize(faded[id], tuning.WeightQuantum);
+                }
+            }
+        }
+
+        return faded;
+    }
+
+    /// <summary>
+    /// Shares what <paramref name="ids"/> weigh together by the years since each was released. Whole calendar
+    /// years, so the weights, which are part of a cache key, do not change from day to day.
+    /// </summary>
+    private static void ShareByRelease(
+        Dictionary<long, double> weights, List<long> ids, IReadOnlyDictionary<long, int> released, DateOnly today, TasteTuning tuning)
+    {
+        if (tuning.ShelfReleaseOffsetYears <= 0 || ids.Count < 2)
+        {
+            return;
+        }
+
+        double before = 0, after = 0;
+        var shared = new Dictionary<long, double>(ids.Count);
+        foreach (var id in ids)
+        {
+            var weight = weights.GetValueOrDefault(id, Neutral);
+            var age = released.TryGetValue(id, out var year) ? Math.Max(0, today.Year - year) : tuning.ShelfUnknownReleaseYears;
+            before += weight;
+            after += shared[id] = weight * Math.Pow(tuning.ShelfReleaseOffsetYears + age, -tuning.ShelfReleasePower);
+        }
+
+        if (after <= 0)
+        {
+            return;
+        }
+
+        foreach (var (id, weight) in shared)
+        {
+            weights[id] = weight * before / after;
+        }
+    }
+
+    /// <summary>
+    /// Holds every id in <paramref name="ids"/> to <paramref name="maxShare"/> of their total and gives the
+    /// rest to the others in proportion. Below eight ids the limit is twice an even share, so a small shelf
+    /// still follows its newest read. Returns the new total.
+    /// </summary>
+    private static double Limit(Dictionary<long, double> shelf, IEnumerable<long> ids, double total, double maxShare)
+    {
+        var open = ids.Where(id => shelf[id] > 0).OrderByDescending(id => shelf[id]).ToList();
+        var share = Math.Max(maxShare, 2.0 / open.Count);
+        var (held, rest) = (0, total);
+        while ((held + 1) * share < 1 - 1e-9 && shelf[open[held]] * (1 - held * share) > share * rest)
+        {
+            rest -= shelf[open[held++]];
+        }
+
+        if (held == 0)
+        {
+            return total;
+        }
+
+        var full = rest / (1 - held * share);
+        foreach (var id in open.Take(held))
+        {
+            shelf[id] = full * share;
+        }
+
+        return full;
+    }
+
+    /// <summary>
+    /// What a shelf's read series may weigh together once titles from a tracker list join them. The list
+    /// adds weight only until reading matches everything else on the shelf, so a list of a thousand old
+    /// titles cannot push out the series the reader added and has not opened yet. It never takes away
+    /// from what the library's own reading weighed.
+    /// </summary>
+    /// <param name="library">Weight of the series read in the library.</param>
+    /// <param name="elsewhere">Weight of the titles only a tracker list has.</param>
+    /// <param name="rest">Weight of every seed that was not read.</param>
+    public static double ReadTotal(double library, double elsewhere, double rest, TasteTuning tuning) =>
+        Math.Min(library + elsewhere, Math.Max(library, Math.Max(rest, tuning.ShelfMinReadTotal)));
+
+    /// <summary>
     /// Diminishing returns toward 1 at <paramref name="saturation"/>. Log rather than linear because
     /// the interesting distinctions are all at the low end — chapter 5 versus chapter 30 says far
     /// more about whether somebody is invested than chapter 300 versus chapter 400 does.

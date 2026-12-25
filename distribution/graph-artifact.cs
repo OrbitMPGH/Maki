@@ -1,6 +1,4 @@
-#:package Microsoft.Data.Sqlite@10.0.9
-#:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
-#:package ZstdSharp.Port@0.8.8
+#:project ../src/Maki.Metadata/Maki.Metadata.csproj
 
 // Validates an exported artifact and packs it into a publishable one.
 // Driven by publish-graph.ps1; run directly with:
@@ -36,6 +34,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Maki.Metadata;
 using Microsoft.Data.Sqlite;
 using ZstdSharp;
 
@@ -291,6 +290,8 @@ bool TryReadMetaRow(string key, out string? value)
 // Read by the caches to decide freshness, and by the installers' compatibility gate. A file without
 // them is from before the meta table existed and predates anything worth publishing.
 var metaPresent = HasTable("meta");
+var easeMomentum = "";
+var easeFactors = "none";
 var schemaVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'schemaVersion'") : "";
 string? formatVersionRaw = null;
 var hasFormatVersion = metaPresent && TryReadMetaRow("formatVersion", out formatVersionRaw);
@@ -528,6 +529,19 @@ else if (isEase)
 
     manifest["trainingFold"] = trainingFold;
     manifest["trainedReaders"] = trainedReaders;
+    if (HasTable("factor"))
+    {
+        try
+        {
+            easeFactors = CompactGraphWire.DescribeEaseFactors(dbPath);
+        }
+        catch (InvalidDataException ex)
+        {
+            problems.Add($"the factor table is damaged: {ex.Message}");
+        }
+    }
+
+    easeMomentum = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'momentum'") : "";
 }
 else if (isPageShare)
 {
@@ -622,6 +636,26 @@ else if (isVectors)
         problems.Add("meta has no trainedReaders, so nothing records how many readers this learned from");
     }
 
+    if (isFeel)
+    {
+        var releasedBefore = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'pairsReleasedBefore'") : "";
+        if (!string.IsNullOrWhiteSpace(releasedBefore))
+        {
+            problems.Add(
+                $"meta.pairsReleasedBefore is '{releasedBefore}', so this is an EVALUATION build that never saw "
+                + "a pair with a newer title");
+        }
+
+        var coreadStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'coreadStatuses'") : "";
+        if (!string.IsNullOrWhiteSpace(coreadStatuses)
+            && !coreadStatuses.Equals("none", StringComparison.OrdinalIgnoreCase)
+            && !IsCompletionOnlyStatuses(coreadStatuses))
+        {
+            problems.Add(
+                $"meta.coreadStatuses is '{coreadStatuses}', not 'COMPLETED': experimental mixed-status feel build");
+        }
+    }
+
     manifest["dimensions"] = dimensions;
     manifest["trainingFold"] = trainingFold;
     manifest["trainedReaders"] = trainedReaders;
@@ -689,7 +723,31 @@ else
             + "(fetch-coread-graph.cs build --fold-out). Rebuild without --fold-out before publishing");
     }
 
+    var graphStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'statuses'") : "";
+    if (!IsCompletionOnlyStatuses(graphStatuses))
+    {
+        problems.Add(
+            $"meta.statuses is '{graphStatuses}', not 'COMPLETED': shipped co-read backs completion-only captions");
+    }
+
     manifest["userCount"] = users;
+}
+
+static bool IsCompletionOnlyStatuses(string? statuses)
+{
+    if (string.IsNullOrWhiteSpace(statuses))
+    {
+        return true;
+    }
+
+    var parts = statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (parts.Length != 1)
+    {
+        return false;
+    }
+
+    var name = parts[0].Split('=', 2)[0].Trim();
+    return name.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase);
 }
 
 if (problems.Count > 0)
@@ -750,6 +808,58 @@ manifest["sizeBytes"] = new FileInfo(archivePath).Length;
 manifest["uncompressedBytes"] = new FileInfo(dbPath).Length;
 manifest["sha256"] = Sha256(archivePath);
 manifest["uncompressedSha256"] = Sha256(dbPath);
+
+if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
+{
+    var wirePath = Path.Combine(outDir, $".{kind}-packing.mkbin");
+    var compactArchiveName = $"{baseName}-{stamp}.mkbin.zst";
+    var compactArchivePath = Path.Combine(outDir, compactArchiveName);
+    File.Delete(wirePath);
+    File.Delete(compactArchivePath);
+    var wireVersion = CompactGraphWire.CurrentWireVersion;
+
+    switch (kind)
+    {
+        case "coread":
+            CompactGraphWire.EncodeCoreadFromSqlite(dbPath, wirePath);
+            break;
+        case "reco":
+            CompactGraphWire.EncodeRecoFromSqlite(dbPath, wirePath);
+            break;
+        case "ease":
+            wireVersion = CompactGraphWire.EncodeEaseFromSqlite(dbPath, wirePath);
+            break;
+        case "cohorts":
+            CompactGraphWire.EncodeCohortsFromSqlite(dbPath, wirePath);
+            break;
+        case "taste":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.TasteVectors);
+            break;
+        case "feel":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.FeelVectors);
+            break;
+    }
+
+    Console.WriteLine($"compressing compact wire {new FileInfo(wirePath).Length / 1_000_000.0:F1} MB -> {compactArchiveName} …");
+    using (var source = File.OpenRead(wirePath))
+    using (var destination = File.Create(compactArchivePath))
+    using (var compressor = new CompressionStream(destination, level: 19))
+    {
+        source.CopyTo(compressor);
+    }
+
+    manifest["compact"] = new JsonObject
+    {
+        ["wireVersion"] = wireVersion,
+        ["fileName"] = compactArchiveName,
+        ["sizeBytes"] = new FileInfo(compactArchivePath).Length,
+        ["uncompressedBytes"] = new FileInfo(wirePath).Length,
+        ["sha256"] = Sha256(compactArchivePath),
+        ["uncompressedSha256"] = Sha256(wirePath),
+    };
+    File.Delete(wirePath);
+}
+
 File.Delete(dbPath);
 
 var manifestPath = Path.Combine(outDir, "manifest.json");
@@ -779,6 +889,8 @@ else if (isCohorts)
 else if (isEase)
 {
     Console.WriteLine($"built from : {manifest["trainedReaders"]} readers");
+    Console.WriteLine($"factors    : {easeFactors}");
+    Console.WriteLine($"momentum   : {(string.IsNullOrWhiteSpace(easeMomentum) ? "none" : easeMomentum)}");
 }
 else if (isPageShare)
 {

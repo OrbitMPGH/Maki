@@ -1,6 +1,6 @@
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Menu, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Modal, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { announce } from '../../lib/announce'
@@ -38,6 +38,7 @@ import { conditionParents, savedGroups, useGroupsSummary } from './conditionGrou
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { MonoValue } from '../ui/MonoValue'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Tooltip } from '../ui/Tooltip'
 
 type View = { kind: 'list' } | { kind: 'edit'; id: number | null; draft: SaveRootFolderRule } | { kind: 'check' }
 
@@ -214,7 +215,7 @@ function RuleList({
             <Trans>Check a series</Trans>
           </Button>
         )}
-        <Tooltip label={t`Add a root folder first`} disabled={(folders ?? []).length > 0} withArrow>
+        <Tooltip label={t`Add a root folder first`} disabled={(folders ?? []).length > 0}>
           <Button
             leftSection={<IconPlus size={16} />}
             disabled={(folders ?? []).length === 0}

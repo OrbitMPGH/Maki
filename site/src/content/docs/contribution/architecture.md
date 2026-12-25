@@ -31,7 +31,7 @@ EF Core with SQLite: `MakiDbContext`, the migrations and the SQLite pragma setup
 Migrations apply on startup. To add one:
 
 ```bash
-dotnet ef migrations add <Name> --project src/Maki.Data --startup-project src/Maki.Api
+node scripts/add-migration.mjs <Name>
 ```
 
 ## Maki.Sources

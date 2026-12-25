@@ -198,6 +198,33 @@ public class ScrobbleMatchingTests
     }
 
     [Fact]
+    public void BestCandidateAcceptsATitleSpacedDifferently()
+    {
+        // Madokami's folder for "Maji de Tsukiau 15-fun Mae": word coverage alone reads "funmae" as
+        // a word the series' title lacks (4 of 5).
+        var candidates = new List<ScrobbleCandidate> { new("1", "Maji de Tsukiau 15-funmae", [], "") };
+
+        Assert.Equal("1", ScrobbleMatching.BestCandidate(
+            ["15 Minutes Before We Really Date", "Maji de Tsukiau 15-fun Mae"], candidates, 0.6)?.Id);
+    }
+
+    [Fact]
+    public void BestCandidatePrefersTheExactTitleOverOneSpacedDifferently()
+    {
+        var candidates = new List<ScrobbleCandidate> { new("1", "Re Life", [], ""), new("2", "Relife", [], "") };
+
+        Assert.Equal("2", ScrobbleMatching.BestCandidate("Relife", null, candidates)?.Id);
+    }
+
+    [Fact]
+    public void BestCandidateStillRejectsASwappedWord()
+    {
+        var candidates = new List<ScrobbleCandidate> { new("1", "Boy Meets Maria", [], "") };
+
+        Assert.Null(ScrobbleMatching.BestCandidate("Boy Meets Girl", null, candidates, 0.6));
+    }
+
+    [Fact]
     public void BestCandidateStillAcceptsAnAppendedSubtitle()
     {
         // The case the low source-matching threshold exists for, and the one the fragment rule has

@@ -106,6 +106,105 @@ public class DiscoverRailCacheTests
         Assert.Equal(warm * 3, store.Queries);
     }
 
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_restart_reads_the_saved_rails_until_the_dump_changes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-tests", "rails-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dump = Path.Combine(dir, "mangabaka.db");
+            File.WriteAllText(dump, "dump");
+            var time = new FixedTime(new DateTimeOffset(2026, 12, 22, 23, 0, 0, TimeSpan.Zero));
+            var store = new CountingStore();
+            DiscoverService Restarted() => new(
+                store, null!, null!, null!, NullLogger<DiscoverService>.Instance,
+                new BrowseRailFile(new MangaBakaDumpOptions(dump, dir)) { Time = time });
+
+            var discover = Restarted();
+            var feeds = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+            var genres = await discover.GetGenreFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+            var perStart = store.Queries;
+
+            // Nothing a rebuild depends on has moved, so neither the restart nor its warm-up scans.
+            var again = Restarted();
+            var savedFeeds = await again.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+            var savedGenres = await again.GetGenreFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+            await again.WarmAsync(ContentRating.Safe);
+            await Restarted().WarmAsync(ContentRating.Safe);
+            Assert.Equal(perStart, store.Queries);
+            Assert.Equivalent(feeds, savedFeeds, strict: true);
+            Assert.Equivalent(genres, savedGenres, strict: true);
+
+            // Another ceiling never reads this one's rails, and a refresh always rebuilds.
+            await Restarted().GetFeedsAsync(refresh: false, ContentRating.Suggestive);
+            Assert.Equal(perStart + 6, store.Queries);
+            await Restarted().GetFeedsAsync(refresh: true, ContentRating.Safe);
+            Assert.Equal(perStart + 12, store.Queries);
+
+            // Past midnight only the New rail can differ, for a running server and for a restarted one.
+            time.Now = time.Now.AddHours(2);
+            await again.WarmAsync(ContentRating.Safe);
+            Assert.Equal(perStart + 13, store.Queries);
+            Assert.Equivalent(
+                feeds, await again.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize), strict: true);
+            await Restarted().WarmAsync(ContentRating.Safe);
+            Assert.Equal(perStart + 13, store.Queries);
+            time.Now = time.Now.AddDays(1);
+            await Restarted().WarmAsync(ContentRating.Safe);
+            Assert.Equal(perStart + 14, store.Queries);
+
+            File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(1));
+            await again.WarmAsync(ContentRating.Safe);
+            Assert.Equal(perStart * 2 + 14, store.Queries);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_warm_up_does_not_take_over_rails_read_from_the_dump_an_install_replaced()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-tests", "rails-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dump = Path.Combine(dir, "mangabaka.db");
+            File.WriteAllText(dump, "dump");
+            var store = new CountingStore();
+            var discover = new DiscoverService(
+                store, null!, null!, null!, NullLogger<DiscoverService>.Instance,
+                new BrowseRailFile(new MangaBakaDumpOptions(dump, dir)));
+            await discover.GetGenreFeedsAsync(refresh: false, ContentRating.Suggestive);
+            var genres = store.Queries;
+            await discover.GetFeedsAsync(refresh: false, ContentRating.Suggestive);
+            var feeds = store.Queries - genres;
+
+            store.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reader = discover.GetFeedsAsync(refresh: false, ContentRating.Safe);
+            await store.Entered.Task.WaitAsync(Timeout);
+            File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(1));
+            var warm = discover.WarmAsync(ContentRating.Safe);
+            store.Gate.SetResult();
+            await reader.WaitAsync(Timeout);
+            await warm.WaitAsync(Timeout);
+
+            Assert.Equal((feeds * 3) + (genres * 2), store.Queries);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class RichBrowseStore() : MangaBakaLocalStore(
         new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance)
     {

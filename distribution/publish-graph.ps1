@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -30,6 +30,11 @@
              on its own tag (page-share-feel-latest) so installs that predate feel vectors, which poll
              page-share-latest and run the text engine, never take it. Packs
              <ArtifactsDir>\page-share-feel.db.
+
+    ranker - ranker.db, the personal-shelf tree model plus the page-share table built from its own
+             pages, in one file (tag ranker-v1-latest). Built by hand first with
+             `pack-ranker.cs build` (see its header); this kind validates it with the app's own
+             RankerInstaller checks, packs and publishes <ArtifactsDir>\ranker.db.
 
   Three steps per graph, all inside the git-ignored .artifacts folder:
 
@@ -82,7 +87,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "ranker", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -152,8 +157,8 @@ $profiles = @{
   }
   ease = [pscustomobject]@{
     Name       = "ease"
-    Label      = "Also-finished table"
-    Tag        = "ease-table-latest"
+    Label      = "Also-finished table (Wave 2)"
+    Tag        = "ease-table-v2-latest"
     Fetcher    = "build-ease-table.py"
     WorkingDb  = "coread-graph.db"
     ExportDb   = "ease-table.db"
@@ -162,30 +167,43 @@ $profiles = @{
     IsBuild    = $true
     IsPython   = $true
     DumpDb     = "mangabaka.full.db"
+    ExtraArgs  = @("--statuses", "COMPLETED,CURRENT=0.5", "--momentum", "0.1", "--factors", "128")
     MinPairs   = 1000000
-    Notes      = "Item-item weights fitted (EASE) on AniList reading lists: how much finishing one series predicts finishing another, keyed by MangaBaka id, for Maki's personal recommendations. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "Item-item weights fitted (EASE, COMPLETED+CURRENT=0.5, momentum 0.1, formatVersion 2) and a least squares factor model (128 values a title) on AniList reading lists, keyed by MangaBaka id, for Maki Wave 2+ personal recommendations. Separate tag from ease-table-latest so older builds keep the completion-only table. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   pageshare = [pscustomobject]@{
     Name       = "pageshare"
-    Label      = "Page-share table"
-    Tag        = "page-share-latest"
+    Label      = "Page-share table (Wave 2)"
+    Tag        = "page-share-v2-latest"
     Fetcher    = "build-page-share.py"
     WorkingDb  = ""
     ExportDb   = "page-share.db"
     PackOnly   = $true
     MinPairs   = 1000
-    Notes      = "How often each series lands on a reader's Recommended page, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "How often each series lands on a reader's Recommended page under the Wave 2 text-engine blend, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id. Separate tag from page-share-latest so older builds keep their matching table. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   pagesharefeel = [pscustomobject]@{
     Name       = "pagesharefeel"
-    Label      = "Page-share table (feel vectors)"
-    Tag        = "page-share-feel-latest"
+    Label      = "Page-share table (Wave 2 feel vectors)"
+    Tag        = "page-share-feel-v2-latest"
     Fetcher    = "build-page-share.py"
     WorkingDb  = ""
     ExportDb   = "page-share-feel.db"
     PackOnly   = $true
     MinPairs   = 1000
-    Notes      = "How often each series lands on a reader's Recommended page, measured over the feel-vector engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations when feel vectors are on. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+    Notes      = "How often each series lands on a reader's Recommended page under the Wave 2 feel-vector blend, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id. Separate tag from page-share-feel-latest so older builds keep their matching table. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
+  ranker = [pscustomobject]@{
+    Name       = "ranker"
+    Label      = "Recommendation ranker"
+    Tag        = "ranker-v1-latest"
+    Fetcher    = "pack-ranker.cs build"
+    WorkingDb  = ""
+    ExportDb   = "ranker.db"
+    PackOnly   = $true
+    PackTool   = "pack-ranker.cs"
+    MinPairs   = 1000
+    Notes      = "A small tree model that ranks Maki's personal recommendations from its channel scores, plus the page-share table built from that model's own pages for AniList reading lists, keyed by MangaBaka id. The model holds weights only: no reader, series list or per-user row. The page-share table is an aggregate, one share per series. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"
@@ -290,6 +308,7 @@ foreach ($g in $selected) {
       if ($g.TasteDb) { $extra += "--taste"; $extra += (Join-Path $ArtifactsDir $g.TasteDb) }
       if ($g.EmbeddingsDb) { $extra += "--embeddings"; $extra += (Join-Path $ArtifactsDir $g.EmbeddingsDb) }
       if ($g.RecoDb) { $extra += "--reco"; $extra += (Join-Path $ArtifactsDir $g.RecoDb) }
+      if ($g.PSObject.Properties.Name -contains "ExtraArgs" -and $g.ExtraArgs) { $extra += $g.ExtraArgs }
       if ($g.IsPython) {
         # build-ease-table.py writes generatedAt, trainedReaders and trainingFold into its meta
         # table, which graph-artifact.cs then insists on.
@@ -307,7 +326,8 @@ foreach ($g in $selected) {
   if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
   New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
-  $packExit = Invoke-Native { & dotnet run $packTool -- $g.Name $edgesDb $outDir $floor }
+  $tool = if ($g.PSObject.Properties.Name -contains "PackTool" -and $g.PackTool) { Join-Path $PSScriptRoot $g.PackTool } else { $packTool }
+  $packExit = Invoke-Native { & dotnet run $tool -- $g.Name $edgesDb $outDir $floor }
   if ($packExit -ne 0) { throw "Validating/packing the $($g.Name) graph failed - nothing packed." }
 
   $manifestPath = Join-Path $outDir "manifest.json"
@@ -318,6 +338,15 @@ foreach ($g in $selected) {
   $manifest | Add-Member -NotePropertyName url -NotePropertyValue `
     "https://github.com/$repoSlug/releases/download/$($g.Tag)/$($manifest.fileName)" -Force
 
+  $compactArchivePath = $null
+  $compactFileName = $null
+  if ($manifest.PSObject.Properties.Name -contains "compact" -and $manifest.compact) {
+    $compactFileName = $manifest.compact.fileName
+    $compactArchivePath = Join-Path $outDir $compactFileName
+    $manifest.compact | Add-Member -NotePropertyName url -NotePropertyValue `
+      "https://github.com/$repoSlug/releases/download/$($g.Tag)/$compactFileName" -Force
+  }
+
   # Not Set-Content -Encoding utf8: Windows PowerShell writes a BOM, and .NET's Utf8JsonReader
   # treats a leading BOM as an invalid start of a value - the client would fail to parse this.
   [System.IO.File]::WriteAllText(
@@ -327,6 +356,9 @@ foreach ($g in $selected) {
 
   Write-Host ""
   Write-Host "  artifact : $archivePath ($([math]::Round((Get-Item $archivePath).Length / 1MB, 1)) MB)"
+  if ($compactArchivePath) {
+    Write-Host "  compact  : $compactArchivePath ($([math]::Round((Get-Item $compactArchivePath).Length / 1MB, 1)) MB)"
+  }
   # Each kind counts a different thing, and printing a graph's field names against a taste or
   # cohort manifest rendered as "pairs : over series" - an empty line that reads like a broken pack
   # rather than like the wrong field.
@@ -346,7 +378,7 @@ foreach ($g in $selected) {
   Write-Host ""
 
   $built += [pscustomobject]@{
-    Profile = $g; ArchivePath = $archivePath; ManifestPath = $manifestPath; FileName = $manifest.fileName
+    Profile = $g; ArchivePath = $archivePath; CompactArchivePath = $compactArchivePath; ManifestPath = $manifestPath; FileName = $manifest.fileName; CompactFileName = $compactFileName
   }
 }
 
@@ -357,7 +389,8 @@ if (-not $Publish) {
 
 Write-Host "About to upload to ${repoSlug}:" -ForegroundColor Yellow
 foreach ($b in $built) {
-  Write-Host "  $($b.Profile.Name) -> tag '$($b.Profile.Tag)': $($b.FileName) + manifest.json"
+  $assetsText = if ($b.CompactFileName) { "$($b.FileName) + $($b.CompactFileName) + manifest.json" } else { "$($b.FileName) + manifest.json" }
+  Write-Host "  $($b.Profile.Name) -> tag '$($b.Profile.Tag)': $assetsText"
 }
 Write-Host "This is public and replaces whatever is on those tags now." -ForegroundColor Yellow
 if (-not (Confirm-Step "Upload?")) {
@@ -375,7 +408,10 @@ foreach ($b in $built) {
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $($b.Profile.Tag)" }
   }
 
-  & gh release upload $b.Profile.Tag $b.ArchivePath $b.ManifestPath --clobber
+  $uploadFiles = @($b.ArchivePath)
+  if ($b.CompactArchivePath) { $uploadFiles += $b.CompactArchivePath }
+  $uploadFiles += $b.ManifestPath
+  & gh release upload $b.Profile.Tag @uploadFiles --clobber
   if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for $($b.Profile.Tag)" }
   Write-Host "Uploaded $($b.Profile.Name): https://github.com/$repoSlug/releases/download/$($b.Profile.Tag)/manifest.json" -ForegroundColor Green
 }

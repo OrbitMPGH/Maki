@@ -731,6 +731,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-maki-2x-pro',
+    tab: 'library',
+    since: '0.42.0',
+    title: msg`Maki 2x Pro`,
+    admin: true,
+    within: 'upscaling',
+    nested: true,
+    keywords: msg({
+      message: `maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'credit-scan',
     tab: 'library',
     since: '0.37.0',
@@ -827,6 +840,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'stray-chapters',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Stray chapter limit`,
+    admin: true,
+    within: 'downloads',
+    keywords: msg({
+      message: `stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'smart-download',
     tab: 'downloads',
     title: msg`Smart download`,
@@ -863,7 +888,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     title: msg`Sources`,
     admin: true,
     keywords: msg({
-      message: `scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, custom source, add site, set up a site, scanlator, website, definition, import definition`,
+      message: `scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, madokami, custom source, add site, set up a site, scanlator, website, definition, import definition`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -880,12 +905,47 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'volume-substitution',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Download a volume instead of its chapters`,
+    admin: true,
+    within: 'sources',
+    keywords: msg({
+      message: `volume, whole volume, next chapters, smart download, madokami, better quality`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'source-discovery',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Look for new sources`,
+    admin: true,
+    within: 'sources',
+    keywords: msg({
+      message: `new sources, find sources, discover sources, rematch, re-match, auto-match, background search`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'flaresolverr',
     tab: 'downloads',
     title: msg`FlareSolverr`,
     admin: true,
     keywords: msg({
       message: `cloudflare, challenge, proxy, 8191`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'madokami',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Madokami`,
+    admin: true,
+    keywords: msg({
+      message: `madokami, login, account, username, password, source login`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -1000,7 +1060,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'missing-chapter-search',
     tab: 'downloads',
     since: '0.37.0',
-    title: msg`Search torrents for chapters no source has`,
+    title: msg`Search releases for chapters no source has`,
     admin: true,
     within: 'volume-releases',
     keywords: msg({
@@ -1060,6 +1120,32 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     permission: 'UseTrackers',
     keywords: msg({
       message: `anilist, myanimelist, mal, mangabaka, kitsu, mangaupdates, mu, trackers, oauth, client id, client secret, sync interval, plan to read`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'tracker-import-progress',
+    tab: 'integrations',
+    since: '0.42.0',
+    title: msg`Import reading progress`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'tracker-manga-list',
+    tab: 'integrations',
+    since: '0.42.0',
+    title: msg`Use manga list for recommendations`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

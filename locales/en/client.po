@@ -420,7 +420,9 @@ msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr "{0, plural, one {# release skipped} other {# releases skipped}}"
 
 #. placeholder {0}: declined.data.length
+#. placeholder {0}: volumes.length
 #: src/components/settings/TorrentLifecycleFields.tsx
+#: src/components/SourceMappingsSection.tsx
 msgid "{0, plural, one {# release} other {# releases}}"
 msgstr "{0, plural, one {# release} other {# releases}}"
 
@@ -1476,6 +1478,10 @@ msgstr "{count, plural, one {Hidden # title} other {Hidden # titles}}"
 msgid "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 msgstr "{count, plural, one {I confirm permanent deletion of # archive.} other {I confirm permanent deletion of # archives.}}"
 
+#: src/api/queue.ts
+msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+msgstr "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
+
 #: src/components/SourceMappingsSection.tsx
 msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
 msgstr "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} bits per pixel (JPG equivalent).} other {Median of # measured chapters: {width}px wide, {bpp} bits per pixel (JPG equivalent).}}"
@@ -1885,8 +1891,8 @@ msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files
 msgstr "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
-msgstr "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgid "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr "{gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "{gpuName} is ready"
@@ -2007,6 +2013,10 @@ msgstr "{included}, not {excluded}"
 #: src/components/library/libraryFilterChips.ts
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} in, {outCount} out"
+
+#: src/components/SourceReleases.tsx
+msgid "{inLibrary} of {total} in your library"
+msgstr "{inLibrary} of {total} in your library"
 
 #: src/pages/ImportPage.tsx
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
@@ -2784,6 +2794,10 @@ msgstr "{queued, plural, one {Upgrade scan finished: # better copy queued} other
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} queued"
 
+#: src/api/directReleases.ts
+msgid "{range} with gaps"
+msgstr "{range} with gaps"
+
 #: src/pages/discover/FeedbackLab.tsx
 msgid "{rated} rated"
 msgstr "{rated} rated"
@@ -2916,6 +2930,10 @@ msgstr "{removed, plural, one {# file deleted, not downloaded again} other {# fi
 msgid "{removedCount} removed"
 msgstr "{removedCount} removed"
 
+#: src/pages/ActivityPage.tsx
+msgid "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+msgstr "{removingCovers, plural, one {The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it.} other {The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them.}}"
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "{renamed, plural, one {Renamed # series, {failedCount} failed} other {Renamed # series, {failedCount} failed}}"
 msgstr "{renamed, plural, one {Renamed # series, {failedCount} failed} other {Renamed # series, {failedCount} failed}}"
@@ -2974,8 +2992,8 @@ msgid "{rest, plural, one {and # more} other {and # more}}"
 msgstr "{rest, plural, one {and # more} other {and # more}}"
 
 #: src/components/ReleaseSearchModal.tsx
-msgid "{resultCount, plural, one {# result} other {# results}} from {indexerCount, plural, one {# indexer} other {# indexers}}"
-msgstr "{resultCount, plural, one {# result} other {# results}} from {indexerCount, plural, one {# indexer} other {# indexers}}"
+msgid "{resultCount, plural, one {# result} other {# results}} from {sourceCount, plural, one {# source} other {# sources}}"
+msgstr "{resultCount, plural, one {# result} other {# results}} from {sourceCount, plural, one {# source} other {# sources}}"
 
 #: src/pages/ActivityPage.tsx
 msgid "{retentionDays, plural, one {kept # day} other {kept # days}}"
@@ -3275,6 +3293,10 @@ msgstr "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hard
 msgid "{skippedNonLibrary, plural, one {# manga that is not in the library was skipped.} other {# manga that are not in the library were skipped.}}"
 msgstr "{skippedNonLibrary, plural, one {# manga that is not in the library was skipped.} other {# manga that are not in the library were skipped.}}"
 
+#: src/sourceLabels.ts
+msgid "{source} (volume)"
+msgstr "{source} (volume)"
+
 #: src/pages/ActivityPage.tsx
 msgid "{source} {tierLabel} ({score})"
 msgstr "{source} {tierLabel} ({score})"
@@ -3282,6 +3304,14 @@ msgstr "{source} {tierLabel} ({score})"
 #: src/pages/ActivityPage.tsx
 msgid "{source} {tierLabel} {medianWidth}px ({score})"
 msgstr "{source} {tierLabel} {medianWidth}px ({score})"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "{source}, last read long ago"
+msgstr "{source}, last read long ago"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "{source}, read date unknown"
+msgstr "{source}, read date unknown"
 
 #: src/pages/settings/SuwayomiCards.tsx
 msgid "{sourceCount, plural, one {Suwayomi {version} answered with # source installed.} other {Suwayomi {version} answered with # sources installed.}}"
@@ -3294,6 +3324,10 @@ msgstr "{sourceName} (priority {priority})"
 #: src/components/SourceMappingsSection.tsx
 msgid "{sourceName} enabled"
 msgstr "{sourceName} enabled"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "{sourceName} hosts whole volumes. Open to grab one."
+msgstr "{sourceName} hosts whole volumes. Open to grab one."
 
 #: src/components/SourceMappingsSection.tsx
 msgid "{sourceName} is switched off in Settings → Downloads → Sources. This series' setting is kept and applies again once it's back on."
@@ -3382,6 +3416,10 @@ msgstr "{stop} in"
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
+msgstr "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
 
 #: src/components/CatalogueRules.tsx
 msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
@@ -3830,6 +3868,10 @@ msgstr "{visibleCount} of {totalCount}"
 #: src/components/discover/HeroLength.tsx
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# volume} other {# volumes}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
+msgstr "{volumes, plural, one {Queued # volume} other {Queued # volumes}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{volumesRead, plural, one {…plus # whole volume.} other {…plus # whole volumes.}}"
@@ -4383,6 +4425,10 @@ msgstr "A female ninja."
 #: src/lib/glossary/terms.ts
 msgid "A feudal lord who ruled a domain in old Japan."
 msgstr "A feudal lord who ruled a domain in old Japan."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "A few matches may be wrong"
+msgstr "A few matches may be wrong"
 
 #: src/components/series/EditMetadataModal.tsx
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -5363,6 +5409,12 @@ msgstr "Added by you"
 #: src/components/SourceMappingsSection.tsx
 msgid "Added manually"
 msgstr "Added manually"
+
+#: src/components/ReleaseSearchModal.tsx
+#: src/components/SourceReleases.tsx
+#: src/components/upgrades/TorrentProposalCard.tsx
+msgid "Added to the queue: {title}"
+msgstr "Added to the queue: {title}"
 
 #: src/components/library/libraryFilterChips.ts
 msgid "Added within"
@@ -6693,8 +6745,8 @@ msgid "Before 2000"
 msgstr "Before 2000"
 
 #: src/pages/settings/DownloadCards.tsx
-msgid "Before downloading from sources, a new series asks your indexers for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
-msgstr "Before downloading from sources, a new series asks your indexers for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
+msgid "Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
+msgstr "Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held."
 
 #: src/pages/SetupAccountPage.tsx
 msgid "Before exposing Maki to the internet"
@@ -6792,9 +6844,21 @@ msgstr "Black-and-white pages"
 msgid "Black-and-white pages, {rowLabel}"
 msgstr "Black-and-white pages, {rowLabel}"
 
+#: src/components/SourceReleases.tsx
+msgid "Block"
+msgstr "Block"
+
+#: src/components/SourceReleases.tsx
+msgid "Block {title}"
+msgstr "Block {title}"
+
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Block a group"
 msgstr "Block a group"
+
+#: src/components/SourceReleases.tsx
+msgid "Blocked"
+msgstr "Blocked"
 
 #: src/components/settings/PushNotificationsSection.tsx
 msgid "Blocked for Maki in your browser settings. Allow notifications there, then come back."
@@ -6927,7 +6991,7 @@ msgstr "Brought in from disk, not downloaded by Maki"
 msgid "Browse"
 msgstr "Browse"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 msgid "Browse library"
 msgstr "Browse library"
 
@@ -7265,6 +7329,10 @@ msgstr "Ch. {list}"
 #: src/components/AnimeCoverageBar.tsx
 msgid "ch. {nextChapter} onward not adapted"
 msgstr "ch. {nextChapter} onward not adapted"
+
+#: src/api/directReleases.ts
+msgid "Ch. {range}"
+msgstr "Ch. {range}"
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 msgid "Ch. {read} of {total}"
@@ -7660,6 +7728,10 @@ msgstr "Chapters given the group"
 msgid "Chapters last checked {checked}"
 msgstr "Chapters last checked {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr "Chapters Maki didn't know about yet can download on their own."
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Chapters never checked"
 msgstr "Chapters never checked"
@@ -7667,6 +7739,10 @@ msgstr "Chapters never checked"
 #: src/components/SourceMappingsSection.tsx
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
+
+#: src/components/SourceReleases.tsx
+msgid "chapters not read yet"
+msgstr "chapters not read yet"
 
 #: src/pages/ActivityPage.tsx
 msgid "Chapters of {runTitle}"
@@ -7711,6 +7787,10 @@ msgstr "Chapters that share a volume archive will also lose their file."
 #: src/pages/settings/DownloadCards.tsx
 msgid "Chapters to fetch each time"
 msgstr "Chapters to fetch each time"
+
+#: src/components/SourceReleases.tsx
+msgid "chapters unknown"
+msgstr "chapters unknown"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters up to {holdThrough} wait for it until {holdUntil}. Later ones download as usual."
@@ -7866,6 +7946,10 @@ msgstr "Checking for a new metadata snapshot"
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Checking the rules…"
 msgstr "Checking the rules…"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Checks a few series on each site every half hour."
+msgstr "Checks a few series on each site every half hour."
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -8234,10 +8318,6 @@ msgstr "colour blind, color blind, colour blindness, deuteranopia, protanopia, t
 msgid "Colour filter"
 msgstr "Colour filter"
 
-#: src/components/pageconversion/labels.ts
-msgid "Colour page"
-msgstr "Colour page"
-
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Colour pages"
 msgstr "Colour pages"
@@ -8263,6 +8343,10 @@ msgstr "Columns"
 #: src/components/CatalogueFilters.tsx
 msgid "Comedy"
 msgstr "Comedy"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Comes with {release}"
+msgstr "Comes with {release}"
 
 #: src/components/ui/viewPrefs.tsx
 msgid "Comfortable"
@@ -9048,6 +9132,10 @@ msgstr "Couldn't load the release outlook"
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
 msgstr "Couldn't load the series folder"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
+msgstr "Couldn't load the setting"
 
 #: src/components/settings/SecuritySection.tsx
 msgid "Couldn't load the sign-in page settings"
@@ -10017,6 +10105,10 @@ msgstr "Digit {digit} of 6"
 msgid "Dim"
 msgstr "Dim"
 
+#: src/components/ReleaseSearchModal.tsx
+msgid "Direct"
+msgstr "Direct"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Direction"
@@ -10188,8 +10280,8 @@ msgid "Don't enhance"
 msgstr "Don't enhance"
 
 #: src/components/QueueActions.tsx
-msgid "Don't grab removed torrent releases again"
-msgstr "Don't grab removed torrent releases again"
+msgid "Don't grab removed releases again"
+msgstr "Don't grab removed releases again"
 
 #: src/pages/ActivityPage.tsx
 msgid "Don't grab this release again"
@@ -10265,6 +10357,11 @@ msgstr "Download {missingWanted} wanted"
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Download {name}"
 msgstr "Download {name}"
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Download a volume instead of its chapters"
+msgstr "Download a volume instead of its chapters"
 
 #: src/pages/HealthPage.tsx
 msgid "Download again"
@@ -10638,6 +10735,10 @@ msgstr "Each person gets their own account and reading history."
 #: src/pages/settings/DownloadCards.tsx
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Each series is searched at most once a week, even with the daily scan off."
+
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
 
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
@@ -11110,6 +11211,10 @@ msgstr "Every folder in this root is already in the library, ignored, or holds n
 msgid "Every genre"
 msgstr "Every genre"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Every half hour, searches a few series on each site for sources they are not linked to yet."
+msgstr "Every half hour, searches a few series on each site for sources they are not linked to yet."
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Every key is the default"
 msgstr "Every key is the default"
@@ -11338,6 +11443,10 @@ msgstr "Expand {spanLabel}"
 #: src/components/series/ChapterViewMenu.tsx
 msgid "Expand all"
 msgstr "Expand all"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Expect extra downloads at first"
+msgstr "Expect extra downloads at first"
 
 #: src/components/import/ImportPlanModal.tsx
 msgid "expected to link as <0/>"
@@ -12013,6 +12122,10 @@ msgid "Follows the default profile set in Settings."
 msgstr "Follows the default profile set in Settings."
 
 #: src/components/SourceMappingsSection.tsx
+msgid "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+msgstr "Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better."
+
+#: src/components/SourceMappingsSection.tsx
 msgid "Follows the order set in Settings."
 msgstr "Follows the order set in Settings."
 
@@ -12072,9 +12185,18 @@ msgstr "Forward arrow"
 msgid "Found"
 msgstr "Found"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Found by the background search for new sources on {discoveredOn}"
+msgstr "Found by the background search for new sources on {discoveredOn}"
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+#: src/components/SourceMappingsSection.tsx
+msgid "Found later"
+msgstr "Found later"
 
 #: src/pages/settings/registry.ts
 msgid "Free space to keep"
@@ -12394,6 +12516,7 @@ msgstr "Good"
 msgid "Good quality"
 msgstr "Good quality"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Got it"
 msgstr "Got it"
@@ -12417,9 +12540,14 @@ msgid "gpu, graphics card, intel arc, upscaling, notification"
 msgstr "gpu, graphics card, intel arc, upscaling, notification"
 
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/SourceReleases.tsx
 #: src/components/upgrades/TorrentProposalCard.tsx
 msgid "Grab"
 msgstr "Grab"
+
+#: src/components/SourceReleases.tsx
+msgid "Grab {title}"
+msgstr "Grab {title}"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Grabbed from {indexer}"
@@ -12428,6 +12556,14 @@ msgstr "Grabbed from {indexer}"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Grabbed from {indexer}: {releaseName}"
 msgstr "Grabbed from {indexer}: {releaseName}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Grabbed from {label}"
+msgstr "Grabbed from {label}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Grabbed from {label}: {releaseName}"
+msgstr "Grabbed from {label}: {releaseName}"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Grabs a proposed digital release within the size ceiling on its own when the only reasons to wait are a missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is unsure about still waits for you. It only replaces files the release is at least as good as, and they go to the trash. Checked on the next daily run or Search now."
@@ -12456,10 +12592,6 @@ msgstr "Great"
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Grey"
 msgstr "Grey"
-
-#: src/components/pageconversion/labels.ts
-msgid "Greyscale page"
-msgstr "Greyscale page"
 
 #: src/components/ui/viewPrefs.tsx
 #: src/pages/LibraryPage.tsx
@@ -12625,10 +12757,6 @@ msgstr "health, scan, verify, reconciliation, scan hour, timezone, low disk, dis
 #: src/pages/HealthPage.tsx
 msgid "Healthy"
 msgstr "Healthy"
-
-#: src/components/pageconversion/labels.ts
-msgid "Heaviest kind of file"
-msgstr "Heaviest kind of file"
 
 #: src/components/ImportReviewModal.tsx
 msgid "Held back before importing"
@@ -13205,6 +13333,11 @@ msgstr "Import preview"
 msgid "Import progress"
 msgstr "Import progress"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+
 #: src/components/TrackerSyncControls.tsx
 msgid "Import ratings"
 msgstr "Import ratings"
@@ -13220,6 +13353,11 @@ msgstr "Import read status"
 #: src/pages/settings/ReadingCards.tsx
 msgid "Import read status from Kavita"
 msgstr "Import read status from Kavita"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr "Import reading progress"
 
 #: src/api/queue.ts
 msgid "Import rejected, the library was left as it was"
@@ -13289,6 +13427,10 @@ msgstr "Importing…"
 #: src/components/import/RecentImports.tsx
 msgid "Imports can be undone for 30 days."
 msgstr "Imports can be undone for 30 days."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr "Imports progress"
 
 #: src/components/TagBrowserModal.tsx
 msgid "In {groupName}"
@@ -13366,6 +13508,10 @@ msgstr "In queue"
 msgid "In the library"
 msgstr "In the library"
 
+#: src/components/SourceReleases.tsx
+msgid "In the queue"
+msgstr "In the queue"
+
 #: src/pages/rewind/slides.tsx
 msgid "in the reader"
 msgstr "in the reader"
@@ -13380,6 +13526,7 @@ msgid "in your library"
 msgstr "in your library"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/SourceReleases.tsx
 msgid "In your library"
 msgstr "In your library"
 
@@ -13491,7 +13638,6 @@ msgstr "Index scan {scanId}: {scanStatus}"
 msgid "indexed only"
 msgstr "indexed only"
 
-#: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/IndexerForm.tsx
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/DownloadCards.tsx
@@ -13699,6 +13845,10 @@ msgstr "Italian"
 msgid "Items {start}–{end}"
 msgstr "Items {start}–{end}"
 
+#: src/api/upgrades.ts
+msgid "Its chapter numbers don't match this series"
+msgstr "Its chapter numbers don't match this series"
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Its chapters go with it, and Maki stops monitoring it."
@@ -13846,6 +13996,10 @@ msgstr "Keep each reader's last read chapter"
 #: src/pages/SettingsPage.tsx
 msgid "Keep editing"
 msgstr "Keep editing"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Keep every chapter"
+msgstr "Keep every chapter"
 
 #: src/components/settings/RootFolderMinFreeInput.tsx
 msgid "Keep free"
@@ -14361,6 +14515,10 @@ msgstr "Leave scraped chapters alone"
 msgid "Leave the reader"
 msgstr "Leave the reader"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
+msgstr "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
+
 #: src/pages/MetadataGatePage.tsx
 msgid "Left"
 msgstr "Left"
@@ -14747,6 +14905,10 @@ msgstr "Log lines"
 msgid "Log source"
 msgstr "Log source"
 
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Login"
+msgstr "Login"
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "login page, background, covers, mosaic, wallpaper"
@@ -14782,6 +14944,16 @@ msgstr "Longer"
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "longest {longestSitting}"
 msgstr "longest {longestSitting}"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+msgstr "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Look for new sources"
+msgstr "Look for new sources"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -14898,6 +15070,19 @@ msgstr "Machine translation"
 msgid "Made for a male audience."
 msgstr "Made for a male audience."
 
+#: src/pages/settings/registry.ts
+msgid "Madokami"
+msgstr "Madokami"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "madokami, login, account, username, password, source login"
+msgstr "madokami, login, account, username, password, source login"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
+msgstr "Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority."
+
 #. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Magical girl: a girl who transforms into a costumed heroine with magic powers."
@@ -14974,16 +15159,26 @@ msgid "Maki 2x"
 msgstr "Maki 2x"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
-msgstr "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
+msgid "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
+msgstr "Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
-msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
-msgstr "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
+msgid "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
+msgstr "Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Maki 2x on the sample page."
 msgstr "Maki 2x on the sample page."
+
+#: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/registry.ts
+msgid "Maki 2x Pro"
+msgstr "Maki 2x Pro"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
+msgstr "maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Maki 2x takes about {seconds} s a page."
@@ -15034,6 +15229,10 @@ msgstr "Maki couldn't read the drop folder: {0}"
 #: src/components/SourceCompareModal.tsx
 msgid "Maki downloads from the first column first."
 msgstr "Maki downloads from the first column first."
+
+#: src/components/ReleaseSearchModal.tsx
+msgid "Maki downloads it from the source itself, without seeders."
+msgstr "Maki downloads it from the source itself, without seeders."
 
 #: src/components/series/CoverPicker.tsx
 msgid "Maki downloads the image itself, from a public address only."
@@ -15092,6 +15291,10 @@ msgstr "Maki is using {used} of {quota} here. Remove some saved chapters and try
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki loaded the first page ({0})."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Maki now finds new sources for your library"
+msgstr "Maki now finds new sources for your library"
+
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
@@ -15125,9 +15328,17 @@ msgstr "Maki uses ONNX Runtime for now"
 msgid "Maki uses OpenVINO"
 msgstr "Maki uses OpenVINO"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Maki will not link this entry again on its own. Linking it by hand undoes that."
+msgstr "Maki will not link this entry again on its own. Linking it by hand undoes that."
+
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
 msgstr "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
+
+#: src/components/SourceReleases.tsx
+msgid "Maki won't grab this release on its own. You can still grab it here."
+msgstr "Maki won't grab this release on its own. You can still grab it here."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "MAKI_UPSCALE_ENGINE is set to onnxruntime, which keeps pages off the GPU."
@@ -15136,6 +15347,10 @@ msgstr "MAKI_UPSCALE_ENGINE is set to onnxruntime, which keeps pages off the GPU
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "MAKI_UPSCALE_GPU is set to 0."
 msgstr "MAKI_UPSCALE_GPU is set to 0."
+
+#: src/pages/reader/enhanceMethods.ts
+msgid "Maki's highest quality model; separate weights for greyscale and colour"
+msgstr "Maki's highest quality model; separate weights for greyscale and colour"
 
 #: src/pages/reader/enhanceMethods.ts
 msgid "Maki's own model and the fastest"
@@ -15221,6 +15436,15 @@ msgstr "Manga aimed at girls and teenage girls, often centred on relationships a
 #: src/lib/glossary/terms.ts
 msgid "Manga aimed at young children."
 msgstr "Manga aimed at young children."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Manga list steers recommendations"
+msgstr "Manga list steers recommendations"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
+msgstr "manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending"
 
 #: src/App.tsx
 msgid "Manga manager"
@@ -16233,8 +16457,8 @@ msgid "names more than one series"
 msgstr "names more than one series"
 
 #: src/components/pageconversion/RuleEditor.tsx
-msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:*."
-msgstr "Names such as import or mangafire. End with * to match a prefix, like torrent:*."
+msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:* or direct:*."
+msgstr "Names such as import or mangafire. End with * to match a prefix, like torrent:* or direct:*."
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -16262,8 +16486,8 @@ msgid "Needs a second timed series."
 msgstr "Needs a second timed series."
 
 #: src/pages/settings/DownloadCards.tsx
-msgid "Needs an indexer and a download client."
-msgstr "Needs an indexer and a download client."
+msgid "Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami."
+msgstr "Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami."
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Needs at least two enabled sources to compare."
@@ -16520,6 +16744,11 @@ msgstr "New series from creators you follow"
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
 msgstr "New series need a root folder to go in."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
+msgstr "new sources, find sources, discover sources, rematch, re-match, auto-match, background search"
 
 #: src/components/TagManagerModal.tsx
 msgid "New tag…"
@@ -18062,9 +18291,9 @@ msgstr "Nothing to download. Maki times two engines, ONNX Runtime and OpenVINO, 
 msgid "Nothing to import"
 msgstr "Nothing to import"
 
-#: src/pages/HomePage.tsx
-msgid "Nothing to pick up yet"
-msgstr "Nothing to pick up yet"
+#: src/components/home/ContinueHero.tsx
+msgid "Nothing to pick up right now"
+msgstr "Nothing to pick up right now"
 
 #: src/pages/discover/TasteTab.tsx
 msgid "Nothing to profile yet"
@@ -18312,6 +18541,10 @@ msgstr "Off for this series"
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 msgstr "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Off. You can turn it back on in Settings, Downloads."
+msgstr "Off. You can turn it back on in Settings, Downloads."
+
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Official"
@@ -18460,6 +18693,10 @@ msgstr "On your shelf, not used for ranking"
 #: src/components/ui/DiscoverRail.tsx
 msgid "On your shortlist"
 msgstr "On your shortlist"
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+msgid "On your tracker's manga list, so your reading there counts instead"
+msgstr "On your tracker's manga list, so your reading there counts instead"
 
 #: src/api/inbox.ts
 msgid "Once a week, when new picks arrive. Never names the titles."
@@ -18690,7 +18927,7 @@ msgstr "Open activity"
 msgid "Open Activity"
 msgstr "Open Activity"
 
-#: src/pages/HomePage.tsx
+#: src/components/home/ContinueHero.tsx
 msgid "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 msgstr "Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking where you are."
 
@@ -19259,6 +19496,7 @@ msgstr "Passed over: {reasons}"
 #: src/components/settings/downloadClientFields.ts
 #: src/components/settings/UsersSection.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/SuwayomiCards.tsx
 #: src/pages/SetupAccountPage.tsx
@@ -19535,10 +19773,9 @@ msgstr "Picked by the root folder rules"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Picked by your content rating rule in Settings."
 
-#. placeholder {0}: formatDay(issue.week)
 #: src/components/discover/DiscoverWeekly.tsx
-msgid "Picked for you on {0}"
-msgstr "Picked for you on {0}"
+msgid "Picked for you on {pickedOn}"
+msgstr "Picked for you on {pickedOn}"
 
 #: src/components/discover/discoverSectionDefs.ts
 msgid "Picks based on the series you read most recently."
@@ -20049,6 +20286,10 @@ msgstr "Queued {chapterLbl}"
 msgid "Queued {outstanding}"
 msgstr "Queued {outstanding}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+msgstr "Queued {volumes, plural, one {# volume} other {# volumes}} and {queued, plural, one {# chapter} other {# chapters}}"
+
 #: src/api/upgrades.ts
 msgid "Queued a volume release"
 msgstr "Queued a volume release"
@@ -20384,10 +20625,6 @@ msgid "Read from {clientName}"
 msgstr "Read from {clientName}"
 
 #: src/components/series/ChapterTableRows.tsx
-msgid "Read in Kavita"
-msgstr "Read in Kavita"
-
-#: src/components/series/ChapterTableRows.tsx
 msgid "Read in Maki"
 msgstr "Read in Maki"
 
@@ -20442,6 +20679,10 @@ msgstr "Read on {daysRead} of the last {daysSoFar} days."
 #: src/components/series/ChapterTableRows.tsx
 msgid "Read or watched"
 msgstr "Read or watched"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr "Read outside Maki"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Read the seed limits from {clientName}"
@@ -21413,6 +21654,10 @@ msgstr "Remove these conditions"
 msgid "Remove this reading goal?"
 msgstr "Remove this reading goal?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove this release?"
+msgstr "Remove this release?"
+
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
 msgid "Remove this root folder?"
@@ -21421,10 +21666,6 @@ msgstr "Remove this root folder?"
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Remove this series from the device"
 msgstr "Remove this series from the device"
-
-#: src/pages/ActivityPage.tsx
-msgid "Remove this torrent?"
-msgstr "Remove this torrent?"
 
 #: src/components/series/EditMetadataModal.tsx
 msgid "Remove title"
@@ -23043,8 +23284,8 @@ msgstr "Scraper"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
-msgid "scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, custom source, add site, set up a site, scanlator, website, definition, import definition"
-msgstr "scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, custom source, add site, set up a site, scanlator, website, definition, import definition"
+msgid "scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, madokami, custom source, add site, set up a site, scanlator, website, definition, import definition"
+msgstr "scrapers, manage sources, priority, source priority, source order, best quality, 18+, adult sources, mangadex, mangafire, webtoons, asura, tcb, flame comics, order sources, disable source, auto-match, reorder, dynasty scans, dynasty, yuri, mangalib, toonily, manhwa, gigaviewer, jump+, shonen jump plus, comic days, sunday webry, magcomi, tonari no young jump, zenon, kurage bunch, manhwa18, manhwa18.net, manhwa18net, manhwaweb, manhwa web, manhwaweb.com, shinigami, shngm, olympus, olympus scanlation, olympusxyz, subo de nivel solo, animesama, anime-sama, anime sama, naver, naver webtoon, 네이버 웹툰, manga-tube, mangatube, manga tube, manhuagui, 漫画柜, mhgui, cuutruyen, cứu truyện, cuu truyen, mangaworld, manga world, comic walker, comicwalker, kadocomi, kadokawa, rawkuma, raw, raw manga, ラークマ, mangadenizi, manga denizi, teamx, team-x, team x, olympustaff, taiyo, taiyo.moe, madokami, custom source, add site, set up a site, scanlator, website, definition, import definition"
 
 #: src/components/pageconversion/labels.ts
 msgid "Screentone gets lighter but stays visible."
@@ -23192,6 +23433,10 @@ msgstr "Search for"
 msgid "Search for “{typed}”"
 msgstr "Search for “{typed}”"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Search for volume releases"
+msgstr "Search for volume releases"
+
 #: src/components/CatalogueRules.tsx
 msgid "Search genres and tags"
 msgstr "Search genres and tags"
@@ -23237,6 +23482,11 @@ msgstr "Search query"
 msgid "Search releases"
 msgstr "Search releases"
 
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Search releases for chapters no source has"
+msgstr "Search releases for chapters no source has"
+
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Search section"
 msgstr "Search section"
@@ -23276,15 +23526,6 @@ msgstr "Search the remaining sources for this title again. Sources already linke
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Search titles"
 msgstr "Search titles"
-
-#: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
-msgid "Search torrents for chapters no source has"
-msgstr "Search torrents for chapters no source has"
-
-#: src/pages/settings/DownloadCards.tsx
-msgid "Search torrents for volume releases"
-msgstr "Search torrents for volume releases"
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Search volume releases"
@@ -23331,15 +23572,12 @@ msgstr "Searching {workingSeries}"
 msgid "Searching for missing chapters"
 msgstr "Searching for missing chapters"
 
-#: src/components/ReleaseSearchModal.tsx
-msgid "Searching indexers…"
-msgstr "Searching indexers…"
-
 #: src/components/SourceMappingsSection.tsx
 msgid "Searching sources for a match…"
 msgstr "Searching sources for a match…"
 
 #: src/components/CreditPicker.tsx
+#: src/components/ReleaseSearchModal.tsx
 msgid "Searching…"
 msgstr "Searching…"
 
@@ -24758,6 +24996,7 @@ msgstr "Sort title"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
+#: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -25176,6 +25415,11 @@ msgstr "Still going"
 msgid "Still shown in Discover rails"
 msgstr "Still shown in Discover rails"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Still stops when chapters in between aren't downloaded."
+msgstr "Still stops when chapters in between aren't downloaded."
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Stop"
@@ -25256,6 +25500,16 @@ msgstr "Story and art"
 #: src/lib/glossary/terms.ts
 msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
 msgstr "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
+
+#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Stray chapter limit"
+msgstr "Stray chapter limit"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
+msgstr "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 msgid "Streak"
@@ -25496,7 +25750,6 @@ msgstr "Takes the colour of the page's edge."
 msgid "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 msgstr "Tall webtoon strips are cut into several pages, between panels where possible. Reading positions, bookmarks and notes move with their page."
 
-#: src/components/pageconversion/labels.ts
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Tallest page"
 msgstr "Tallest page"
@@ -25766,6 +26019,10 @@ msgstr "The catalogue rails need the local MangaBaka database (Settings → Libr
 msgid "The chapter numbers are in the archive's page file names. Certain."
 msgstr "The chapter numbers are in the archive's page file names. Certain."
 
+#: src/api/queue.ts
+msgid "The chapter numbers inside this file don't match this series. Check it before importing."
+msgstr "The chapter numbers inside this file don't match this series. Check it before importing."
+
 #. placeholder {0}: site.chapterError
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "The chapter page did not load: {0}"
@@ -25907,6 +26164,10 @@ msgstr "The file has changed or is gone since, so this cannot run again."
 msgid "The file has not changed since, so you can run this again."
 msgstr "The file has not changed since, so you can run this again."
 
+#: src/api/queue.ts
+msgid "The file holds different chapters than the source showed. Check it before importing."
+msgstr "The file holds different chapters than the source showed. Check it before importing."
+
 #: src/pages/HealthPage.tsx
 msgid "The file is already off the disk, so nothing is deleted. This drops the record that still says the chapters are downloaded, which is why they read as available on the series page."
 msgstr "The file is already off the disk, so nothing is deleted. This drops the record that still says the chapters are downloaded, which is why they read as available on the series page."
@@ -25984,6 +26245,10 @@ msgstr "The identity provider rejected the sign-in request. Check the OIDC clien
 #: src/api/ssoErrors.ts
 msgid "The identity provider returned no subject"
 msgstr "The identity provider returned no subject"
+
+#: src/components/ReleaseSearchModal.tsx
+msgid "The indexer did not answer. These are the releases your linked sources have."
+msgstr "The indexer did not answer. These are the releases your linked sources have."
 
 #. Glossary: what the manga term "Ainu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -26070,6 +26335,10 @@ msgstr "The linked file has not been inventoried yet, so its pages cannot be sho
 msgid "The local MangaBaka database is still downloading. Setup finishes once it is in."
 msgstr "The local MangaBaka database is still downloading. Setup finishes once it is in."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "The Madokami source signs in with this account."
+msgstr "The Madokami source signs in with this account."
+
 #. Glossary: what the manga term "Meiji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Meiji era (1868 to 1912), when Japan opened up and rapidly modernised."
@@ -26132,6 +26401,10 @@ msgstr "The next chapter is later than usual"
 #: src/pages/reader/ChapterEndOutlook.tsx
 msgid "The next chapter is likely any day now"
 msgstr "The next chapter is likely any day now"
+
+#: src/components/home/ContinueHero.tsx
+msgid "The next chapter of a series you've started shows up here."
+msgstr "The next chapter of a series you've started shows up here."
 
 #: src/pages/reader/ChapterEndOutlook.tsx
 msgid "The next chapter usually comes in {range}"
@@ -26385,8 +26658,20 @@ msgid "The source needs FlareSolverr to get past its anti-bot check (Settings �
 msgstr "The source needs FlareSolverr to get past its anti-bot check (Settings → Downloads)"
 
 #: src/api/queue.ts
+msgid "The source no longer has this release."
+msgstr "The source no longer has this release."
+
+#: src/api/queue.ts
+msgid "The source of this release is disabled, unlinked or not signed in."
+msgstr "The source of this release is disabled, unlinked or not signed in."
+
+#: src/api/queue.ts
 msgid "The source refused the request"
 msgstr "The source refused the request"
+
+#: src/api/queue.ts
+msgid "The source replaced this file since you chose it. Search again to grab the new one."
+msgstr "The source replaced this file since you chose it. Search again to grab the new one."
 
 #: src/api/queue.ts
 msgid "The source returned no pages"
@@ -26504,6 +26789,10 @@ msgstr "The upgrade scan was stopped."
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "The upscaling settings were saved while measuring. Try again to measure with them."
+
+#: src/api/queue.ts
+msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
 
 #. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -27113,6 +27402,10 @@ msgstr "Titles from"
 msgid "Titles on the shelf"
 msgstr "Titles on the shelf"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
+msgstr "Titles you read there shape your recommendations and stop being recommended, without being added to your library."
+
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "to"
 msgstr "to"
@@ -27535,9 +27828,17 @@ msgstr "Unauthorized"
 msgid "Unavailable"
 msgstr "Unavailable"
 
+#: src/components/SourceReleases.tsx
+msgid "Unblock"
+msgstr "Unblock"
+
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Unblock {name}"
 msgstr "Unblock {name}"
+
+#: src/components/SourceReleases.tsx
+msgid "Unblock {title}"
+msgstr "Unblock {title}"
 
 #: src/components/ImportReviewModal.tsx
 #: src/components/RelinkFilesModal.tsx
@@ -28151,6 +28452,11 @@ msgstr "Use best quality first"
 msgid "Use its cover"
 msgstr "Use its cover"
 
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Use manga list for recommendations"
+msgstr "Use manga list for recommendations"
+
 #: src/components/settings/AccountSection.tsx
 msgid "Use one for a script or an app."
 msgstr "Use one for a script or an app."
@@ -28218,6 +28524,10 @@ msgstr "Use your authenticator app"
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 msgstr "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+msgstr "Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out."
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Used when creating an account."
 msgstr "Used when creating an account."
@@ -28245,6 +28555,7 @@ msgstr "User, group or channel ID. Public channels can use @name."
 #: src/components/settings/downloadClientFields.ts
 #: src/components/settings/UsersSection.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/SuwayomiCards.tsx
 #: src/pages/SetupAccountPage.tsx
@@ -28458,6 +28769,10 @@ msgstr "Vol. {0}"
 msgid "Vol. {fileVolume}"
 msgstr "Vol. {fileVolume}"
 
+#: src/api/directReleases.ts
+msgid "Vol. {range}"
+msgstr "Vol. {range}"
+
 #: src/components/import/ManualImport.tsx
 #: src/components/series/chapterTable.ts
 #: src/components/SeriesScrobbleSection.tsx
@@ -28513,6 +28828,10 @@ msgstr "Volume {volume}"
 msgid "volume first, volume release, new series, torrent, indexer, hold sources"
 msgstr "volume first, volume release, new series, torrent, indexer, hold sources"
 
+#: src/pages/stats/labels.ts
+msgid "Volume from a source"
+msgstr "Volume from a source"
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "Volume markers"
 msgstr "Volume markers"
@@ -28552,7 +28871,13 @@ msgstr "Volume upgraded"
 msgid "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 msgstr "volume, volume packs, volume search, auto-grab, proposals, torrent, missing chapters, licensed, seeders, minimum seeders"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "volume, whole volume, next chapters, smart download, madokami, better quality"
+msgstr "volume, whole volume, next chapters, smart download, madokami, better quality"
+
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/SourceReleases.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 msgid "Volumes"
@@ -29434,10 +29759,6 @@ msgstr "Your new API key"
 #: src/components/settings/MintConfirmation.tsx
 msgid "Your password"
 msgstr "Your password"
-
-#: src/components/pageconversion/labels.ts
-msgid "Your pick"
-msgstr "Your pick"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Your priority order"

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using Maki.Core.Entities;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -14,7 +16,7 @@ namespace Maki.Data;
 /// <c>Deserialize&lt;List&lt;LocalizedTitle&gt;&gt;</c> throws on every one of those rows — which is a
 /// crash on read, not a missing field. The <c>AddSeriesAltTitleLanguages</c> migration rewrites the
 /// stored rows, so this path only has to cover a database restored from an older backup or edited
-/// by hand; it costs one <c>ValueKind</c> check per element.
+/// by hand; it costs one token check per element.
 /// </para>
 /// </summary>
 internal static class LocalizedTitleListConverter
@@ -30,21 +32,26 @@ internal static class LocalizedTitleListConverter
             return [];
         }
 
+        // Every series list parses one of these per row, so this reads the text once and builds nothing
+        // but the titles.
+        var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(json.Length));
         try
         {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            var reader = new Utf8JsonReader(buffer.AsSpan(0, Encoding.UTF8.GetBytes(json, buffer)));
+            var titles = new List<LocalizedTitle>();
+            reader.Read();
+            var isArray = reader.TokenType == JsonTokenType.StartArray;
+            if (!isArray)
             {
-                return [];
+                reader.Skip();
             }
 
-            var titles = new List<LocalizedTitle>();
-            foreach (var element in doc.RootElement.EnumerateArray())
+            while (isArray && reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
-                switch (element.ValueKind)
+                switch (reader.TokenType)
                 {
-                    case JsonValueKind.String:
-                        var bare = element.GetString();
+                    case JsonTokenType.String:
+                        var bare = reader.GetString();
                         if (!string.IsNullOrWhiteSpace(bare))
                         {
                             titles.Add(new LocalizedTitle(bare, null));
@@ -52,39 +59,68 @@ internal static class LocalizedTitleListConverter
 
                         break;
 
-                    case JsonValueKind.Object:
-                        var title = Property(element, "Title");
+                    case JsonTokenType.StartObject:
+                        var (title, language) = ReadObject(ref reader);
                         if (!string.IsNullOrWhiteSpace(title))
                         {
-                            titles.Add(new LocalizedTitle(title, Property(element, "Language")));
+                            titles.Add(new LocalizedTitle(title, language));
                         }
 
+                        break;
+
+                    default:
+                        reader.Skip();
                         break;
                 }
             }
 
+            // Text after the array makes the whole value unreadable, and only reading on finds it.
+            reader.Read();
             return titles;
         }
-        catch (JsonException)
+        // InvalidOperationException: half a surrogate pair in a string.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return [];
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
-    /// <summary>Case-insensitive so a row written by a differently-cased serializer still reads.</summary>
-    private static string? Property(JsonElement element, string name)
+    /// <summary>
+    /// The first property of each name counts, and only as a string. Case-insensitive so a row
+    /// written by a differently-cased serializer still reads.
+    /// </summary>
+    private static (string? Title, string? Language) ReadObject(ref Utf8JsonReader reader)
     {
-        foreach (var property in element.EnumerateObject())
+        string? title = null, language = null;
+        bool hasTitle = false, hasLanguage = false;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.NameEquals(name) ||
-                string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            var isTitle = !hasTitle && IsNamed(ref reader, "Title");
+            var isLanguage = !isTitle && !hasLanguage && IsNamed(ref reader, "Language");
+            reader.Read();
+            var value = (isTitle || isLanguage) && reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            if (isTitle)
             {
-                return property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : null;
+                (hasTitle, title) = (true, value);
             }
+            else if (isLanguage)
+            {
+                (hasLanguage, language) = (true, value);
+            }
+
+            reader.Skip();
         }
 
-        return null;
+        return (title, language);
     }
+
+    private static bool IsNamed(ref Utf8JsonReader reader, string name) =>
+        reader.ValueTextEquals(name) ||
+        (reader.ValueSpan.Length >= name.Length && string.Equals(reader.GetString(), name, StringComparison.OrdinalIgnoreCase));
 }
 
 internal static class LocalizedTitleListComparer

@@ -1,21 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import {
-  ActionIcon,
-  Anchor,
-  Badge,
-  Button,
-  Checkbox,
-  Divider,
-  Group,
-  Modal,
-  Select,
-  Skeleton,
-  Stack,
-  Switch,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Modal, Select, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconTrash } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -57,13 +42,14 @@ import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
 import { UpscalingSetupSummary, UpscalingSetupWizard } from './UpscalingSectionSetup'
 import { GPU_KINDS, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const MB = 1024 ** 2
 
 const sameModels = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 /** Models added since the last release, by the id of their Settings registry entry. */
-const NEW_MODELS: Record<string, string> = {}
+const NEW_MODELS: Record<string, string> = { 'maki-2x-pro': 'upscaling-maki-2x-pro' }
 
 const PREPARE_DEFAULTS: PrepareAheadSettings = { enabled: false, days: 14, series: 8, chapters: 1, mb: 4096 }
 

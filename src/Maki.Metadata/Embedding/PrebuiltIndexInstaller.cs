@@ -29,6 +29,8 @@ public record PrebuiltIndexManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -147,7 +149,8 @@ public class PrebuiltIndexInstaller(
             return new PrebuiltIndexResult(false, "install.prebuiltIndex.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
+        if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new PrebuiltIndexResult(false, "install.prebuiltIndex.manifestMalformed");
         }
@@ -180,7 +183,10 @@ public class PrebuiltIndexInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "embeddings.db.partial");
+        var staging = Path.Combine(
+            options.StagingDirectory,
+            useCompact ? "embeddings.mkbin.partial" : "embeddings.db.partial");
+        var durableStaging = Path.Combine(options.StagingDirectory, "embeddings.mkemb.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -189,24 +195,52 @@ public class PrebuiltIndexInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var rows = ValidateStaged(staging, manifest);
-
-            // Re-check after the download: a pass may have started while we were fetching, and it
-            // would be writing into the file we're about to replace.
-            if (indexStatus.Running)
+            long rows;
+            if (useCompact)
             {
-                return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingStartedMidDownload");
+                var compact = manifest.Compact!;
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                rows = CompactGraphWire.DecodeEmbeddingsToDurable(
+                    staging,
+                    durableStaging,
+                    options.ModelVersion,
+                    options.Dimensions,
+                    MinRows,
+                    manifest.RowCount);
+
+                if (indexStatus.Running)
+                {
+                    return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingStartedMidDownload");
+                }
+
+                if (!await cache.SwapDurableBaseAsync(durableStaging, store, ct))
+                {
+                    return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingRunning");
+                }
             }
-
-            // Checked against the manifest above; recorded in the file so the next freshness check
-            // can tell this model's vectors from another's.
-            EmbeddingStore.StampModelVersion(staging, options.ModelVersion);
-            // Validation just counted it, so the live file never has to.
-            EmbeddingStore.StampVectorCount(staging, rows);
-            if (!await cache.SwapDatabaseAsync(staging, ct))
+            else
             {
-                return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingRunning");
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                rows = ValidateStaged(staging, manifest);
+
+                // Re-check after the download: a pass may have started while we were fetching, and it
+                // would be writing into the file we're about to replace.
+                if (indexStatus.Running)
+                {
+                    return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingStartedMidDownload");
+                }
+
+                // Checked against the manifest above; recorded in the file so the next freshness check
+                // can tell this model's vectors from another's.
+                EmbeddingStore.StampModelVersion(staging, options.ModelVersion);
+                // Validation just counted it, so the live file never has to.
+                EmbeddingStore.StampVectorCount(staging, rows);
+                if (!await cache.SwapDatabaseAsync(staging, ct))
+                {
+                    return new PrebuiltIndexResult(false, "install.prebuiltIndex.indexingRunning");
+                }
+
+                store.InvalidateCache();
             }
 
             await settings.SetAsync(
@@ -225,6 +259,7 @@ public class PrebuiltIndexInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(durableStaging);
             _installGate.Release();
         }
     }
@@ -265,12 +300,12 @@ public class PrebuiltIndexInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, PrebuiltIndexManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading the prebuilt embedding index ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading the prebuilt embedding index ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past (same shape as the dump download), so a
@@ -284,15 +319,15 @@ public class PrebuiltIndexInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 

@@ -247,11 +247,11 @@ internal static class UpscaleGpuWorker
 
         private GpuWorkerReply Load(GpuWorkerRequest request)
         {
-            var info = _catalog.Get(UpscaleModelId.Parse(request.Model ?? ""));
+            var info = _catalog.ResolveRuntimeKey(request.Model ?? "");
             var path = request.Path ?? throw new InvalidDataException("No model path.");
             lock (_models)
             {
-                if (_models.TryGetValue(info.Id.Value, out var held))
+                if (_models.TryGetValue(info.RuntimeKey, out var held))
                 {
                     if ((held.Width, held.Height) == (request.Width, request.Height))
                     {
@@ -263,7 +263,7 @@ internal static class UpscaleGpuWorker
                 }
 
                 held ??= new Loaded(LoadModel(info, path));
-                _models[info.Id.Value] = held;
+                _models[info.RuntimeKey] = held;
                 var clock = Stopwatch.StartNew();
                 var compiles = held.Model.Compiles;
                 held.Prepare(request.Width, request.Height, info.ModelScale);
@@ -278,7 +278,7 @@ internal static class UpscaleGpuWorker
         {
             if (_runtime is null)
             {
-                return OnnxTileModel.Load(path, info.InputName);
+                return OnnxTileModel.Load(path, info.InputName, maxPad: info.ContextPad);
             }
 
             // The CPU device stands in for the GPU in tests: one stream per tile in flight.

@@ -268,6 +268,9 @@ export const seriesHandlers: HttpHandler[] = [
   http.post(api('/series/:id/relink'), () =>
     HttpResponse.json({ moved: 6, superseded: 1, deleted: 0, kept: 1, failed: 0, freedBytes: 0 }),
   ),
+  http.get(api('/release/direct'), () => HttpResponse.json([])),
+  http.post(api('/release/direct/block'), () => noContent()),
+  http.post(api('/release/direct/unblock'), () => noContent()),
   http.get(api('/release'), ({ request }) => {
     const query = new URL(request.url).searchParams.get('query')
     return HttpResponse.json({ query: query ?? 'Lanterns Over Kasumi', releases })

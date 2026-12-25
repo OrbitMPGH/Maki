@@ -179,7 +179,7 @@ public sealed class ChapterPageHashServiceTests : IDisposable
         using (var db = _db.NewContext())
         {
             await PageHashStore.StoreAsync(db, db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "whole").Id,
-                "whole-3", new PageEvidence(Hashes(0, 39), Hashes(0, 60)), CancellationToken.None);
+                "whole-3", null, new PageEvidence(Hashes(0, 39), Hashes(0, 60)), CancellationToken.None);
         }
 
         using var check = _db.NewContext();

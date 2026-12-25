@@ -14,6 +14,8 @@ build-feel-vectors.py end-to-end, and verifies:
   content-only      --content-weight 1.0 builds cleanly when coverage is 100%, omits distiller
                     meta keys, and fails cleanly when any row lacks an active content vector.
   fold-inheritance  inherits non-'all' trainingFold from coread-edges.db.
+  released-before   --pairs-released-before trains exactly as if every pair with a title that may be newer
+                    had been deleted, and counts unknown dates as newer.
   pack-clean        graph-artifact.cs feel accepts the multimodal output and packs only
                     item_vectors and meta.
   validation        rejects invalid --cone-shift, --content-weight, non-finite weights, non-positive
@@ -21,6 +23,8 @@ build-feel-vectors.py end-to-end, and verifies:
 
 Uses no real data and sends nothing anywhere. Exit code 0 means every check passed.
 """
+import datetime
+import importlib.util
 import json
 import math
 import os
@@ -38,7 +42,7 @@ BUILDER = REPO / "distribution" / "build-feel-vectors.py"
 PACKER = REPO / "distribution" / "graph-artifact.cs"
 
 
-def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str = "all") -> dict[str, Path]:
+def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str = "all", coread_statuses: str | None = None) -> dict[str, Path]:
     root.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(20261207)
     ids = np.arange(1001, 1001 + n_series, dtype=np.int64)
@@ -69,7 +73,9 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
             year INTEGER,
             genres TEXT,
             tags_v2 TEXT,
-            publishers TEXT
+            publishers TEXT,
+            published_start_date TEXT,
+            published_start_date_is_estimated INTEGER
         )
         """
     )
@@ -87,7 +93,7 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
         pubs = [{"name": pubs_pool[i % len(pubs_pool)]}]
         srows.append((int(sid), "active", "manga" if i % 3 else "manhwa", 2005 + (i % 20),
                       json.dumps(gs), json.dumps(tags), json.dumps(pubs)))
-    con.executemany("INSERT INTO series VALUES (?, ?, ?, ?, ?, ?, ?)", srows)
+    con.executemany("INSERT INTO series VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)", srows)
     con.commit()
     con.close()
 
@@ -101,10 +107,13 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
             j = (i + step) % n_series
             pairs.append((int(ids[i]), int(ids[j]), float(1.0 / step)))
     con.executemany("INSERT INTO pair VALUES (?, ?, ?)", pairs)
-    con.executemany("INSERT INTO meta VALUES (?, ?)", [
+    co_meta = [
         ("trainingFold", training_fold),
         ("userCount", "1234"),
-    ])
+    ]
+    if coread_statuses is not None:
+        co_meta.append(("statuses", coread_statuses))
+    con.executemany("INSERT INTO meta VALUES (?, ?)", co_meta)
     con.commit()
     con.close()
 
@@ -197,7 +206,13 @@ def main() -> int:
             norms = np.linalg.norm(vecs, axis=1)
             if tables != {"item_vectors", "meta"}:
                 failures.append(f"arctic-default: unexpected tables {sorted(tables)}")
-            if meta.get("format") != "feel-vectors-v1" or meta.get("trainingFold") != "all" or meta.get("trainedReaders") != "1234":
+            if (
+                meta.get("format") != "feel-vectors-v1"
+                or meta.get("trainingFold") != "all"
+                or meta.get("trainedReaders") != "1234"
+                or meta.get("coreadStatuses") != "COMPLETED"
+                or not meta.get("coreadSha256")
+            ):
                 failures.append(f"arctic-default: unexpected meta {meta}")
             if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
                 failures.append(f"arctic-default: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
@@ -227,9 +242,13 @@ def main() -> int:
             if (
                 meta.get("format") != "feel-vectors-v2-mm"
                 or meta.get("trainingFold") != "all"
+                or meta.get("coreadStatuses") != "COMPLETED"
+                or not meta.get("coreadSha256")
                 or meta.get("contentWeight") != "0.3"
                 or meta.get("coneShift") != "0.25"
                 or meta.get("modalities") != "qwen_text,cover_siglip,cover_vl,profiles_emb"
+                or meta.get("maskInbatchNeighbors") != "false"
+                or meta.get("weightBySupport") != "false"
                 or len(meta.get("inputs", "").split(",")) != 4
             ):
                 failures.append(f"multimodal-full: unexpected meta {meta}")
@@ -332,6 +351,93 @@ def main() -> int:
             if meta.get("trainingFold") != "1,2,3":
                 failures.append(f"fold-inheritance: expected trainingFold='1,2,3', got {meta.get('trainingFold')!r}")
 
+        # 6a. released-before
+        fx_dated = write_synthetic_fixtures(scratch / "fx-dated", n_series=220, training_fold="1,2,3")
+        con = sqlite3.connect(fx_dated["dump"])
+        con.executemany(
+            "UPDATE series SET year = ?, published_start_date = ?, published_start_date_is_estimated = ? WHERE id = ?",
+            [
+                (2023, "2024-01-01", 0, 1001), (None, "2023-12-31", 0, 1002), (None, "2023-01-01", 1, 1003),
+                (None, "2024-01-01", 1, 1004), (None, None, 0, 1005), (None, "2023-05", 0, 1006), (2024, "2023-12-30", 0, 1007),
+                (2023, "2023-02-01", 0, 1008),
+            ],
+        )
+        con.commit()
+        con.close()
+        spec = importlib.util.spec_from_file_location("build_feel_vectors", BUILDER)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        all_ids = np.arange(1001, 1221)
+        newer = builder.titles_maybe_released_from(fx_dated["dump"], all_ids, datetime.date(2024, 1, 1))
+        by_year = {int(i) for i in all_ids if (i - 1001) % 20 == 19}
+        if newer != by_year | {1001, 1004, 1005, 1007}:
+            failures.append(f"released-before: unexpected newer titles {sorted(newer ^ by_year)}")
+        mid_year = builder.titles_maybe_released_from(fx_dated["dump"], all_ids, datetime.date(2023, 6, 1))
+        if not {1002, 1003, 1006} <= mid_year or 1008 in mid_year:
+            failures.append("released-before: only an exact 2023 date can count as older than 2023-06-01")
+        dated_args = [
+            "--dump", str(fx_dated["dump"]), "--embeddings", str(fx_dated["embeddings"]),
+            "--qwen-text", str(fx_dated["qwen_text"]), "--content-weight", "0.0", "--cone-shift", "0.15",
+            "--epochs", "2", "--batch-size", "32", "--seed", "42", "--max-deg", "3",
+        ]
+        pair_args = ["--coread", str(fx_dated["coread"]), "--reco", str(fx_dated["reco"])]
+        out_dated, out_deleted = scratch / "feel-dated.db", scratch / "feel-deleted.db"
+        res = run_builder(dated_args + pair_args + ["--pairs-released-before", "2024-01-01", "--out", str(out_dated)])
+        for key in ("coread", "reco"):
+            con = sqlite3.connect(fx_dated[key])
+            con.executemany("DELETE FROM pair WHERE a_id = ? OR b_id = ?", [(i, i) for i in newer])
+            con.commit()
+            con.close()
+        res_deleted = run_builder(dated_args + pair_args + ["--out", str(out_deleted)])
+        if res.returncode != 0 or res_deleted.returncode != 0:
+            failures.append(f"released-before: exit {res.returncode}/{res_deleted.returncode}\n{res.stderr}\n{res_deleted.stderr}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_dated)
+            _, meta_deleted, _, vecs_deleted = read_feel_db(out_deleted)
+            if len(ids) != 220 or not np.array_equal(vecs, vecs_deleted) or meta.get("pairs") != meta_deleted.get("pairs"):
+                failures.append("released-before: differs from a build on files without those pairs")
+            if (
+                meta.get("pairsReleasedBefore") != "2024-01-01"
+                or meta.get("titlesWithoutPairs") != str(len(newer))
+                or "pairsReleasedBefore" in meta_deleted
+            ):
+                failures.append(f"released-before: unexpected meta {meta}")
+
+        # 6b. Wave 2 training flags (--mask-inbatch-neighbors + --weight-by-support) + mixed coreadStatuses refusal
+        fx_mixed = write_synthetic_fixtures(
+            scratch / "fx-mixed", n_series=220, training_fold="all", coread_statuses="COMPLETED,CURRENT"
+        )
+        out_flags = scratch / "feel-flags.db"
+        res = run_builder([
+            "--dump", str(fx_mixed["dump"]),
+            "--embeddings", str(fx_mixed["embeddings"]),
+            "--coread", str(fx_mixed["coread"]),
+            "--reco", str(fx_mixed["reco"]),
+            "--epochs", "2", "--batch-size", "32", "--seed", "42",
+            "--mask-inbatch-neighbors", "--weight-by-support",
+            "--out", str(out_flags),
+        ])
+        if res.returncode != 0:
+            failures.append(f"wave2-flags: exit {res.returncode}\n{res.stderr}\n{res.stdout}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_flags)
+            norms = np.linalg.norm(vecs, axis=1)
+            if (
+                meta.get("maskInbatchNeighbors") != "true"
+                or meta.get("weightBySupport") != "true"
+                or meta.get("coreadStatuses") != "COMPLETED,CURRENT"
+                or not meta.get("coreadSha256")
+            ):
+                failures.append(f"wave2-flags: unexpected meta {meta}")
+            if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
+                failures.append(f"wave2-flags: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
+            pack_mixed = subprocess.run(
+                ["dotnet", "run", str(PACKER), "--", "feel", str(out_flags), str(scratch / "pack-mixed"), "50"],
+                capture_output=True, text=True, cwd=REPO,
+            )
+            if pack_mixed.returncode == 0 or "coreadStatuses" not in pack_mixed.stdout:
+                failures.append(f"pack-mixed-coread: expected refusal, got rc={pack_mixed.returncode} out={pack_mixed.stdout!r}")
+
         # 7. validation errors (assert specific stderr diagnostics)
         bad_cases = [
             ("bad-cone", ["--cone-shift", "1.0", "--qwen-text", str(fx["qwen_text"])], "--cone-shift must be finite in [0, 1)"),
@@ -390,7 +496,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: arctic-default, multimodal-full, partial-no-qwen, content-only, fold-inheritance, pack-clean, validation")
+        print("ok: arctic-default, multimodal-full, partial-no-qwen, content-only, fold-inheritance, released-before, pack-clean, validation")
     return 1 if failures else 0
 
 

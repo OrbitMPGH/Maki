@@ -112,10 +112,6 @@ export function moveSection(sections: PageSection[], from: number, to: number): 
   return next
 }
 
-export function sameLayout(a: PageSection[], b: PageSection[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
-}
-
 /** Whether a section shows anything at all: switched on, and for a panel section, some panel on. */
 export function sectionVisible(section: PageSection): boolean {
   return section.enabled && (section.panels == null || section.panels.some((p) => p.enabled))

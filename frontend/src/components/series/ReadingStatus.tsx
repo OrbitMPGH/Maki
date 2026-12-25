@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Menu, Text, Tooltip } from '@mantine/core'
+import { Button, Menu, Text } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { useSetReadingStatus } from '../../api/hooks'
@@ -7,6 +7,7 @@ import { useLabel } from '../../i18n-context'
 import { IconCheck, IconChevronDown } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { READING_STATUSES, readingStatusVisual, statusToken, type ReadingStatus } from '../ui/status'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Sets the signed-in user's status on a series; the tracker push runs on the server. Shared by the series page and Home. */
 export function useChangeReadingStatus() {
@@ -40,7 +41,6 @@ export function ReadingStatusMenu({
       <Menu.Target>
         <Tooltip
           label={auto ? t`Your reading status, set automatically after a while without reading` : t`Your reading status`}
-          withArrow
           disabled={opened}
           events={{ hover: true, focus: true, touch: false }}
         >

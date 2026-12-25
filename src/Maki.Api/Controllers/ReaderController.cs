@@ -258,7 +258,7 @@ public class ReaderController(
         // read next), and ReadCounts for the numerator. Both are counted at manifest time and go
         // stale within the chapter, which is exactly right: they only move when a chapter is
         // finished, and finishing one refetches this.
-        var ending = await EndingAsync(slice.Series.Id, next, ct);
+        var ending = await EndingAsync(slice.Chapter, next, ct);
 
         // Whether finishing this chapter finishes the series, so the end screen can ask for the final
         // rating without waiting for the write that sets the flag. Only a completed series can end.
@@ -277,7 +277,7 @@ public class ReaderController(
         var pace = await estimates.PaceAsync(
             slice.Series.Id, ReadingTimeEstimateService.ModeFor(slice.Series.Type, resolved), ct);
         var paceTotal = Math.Max(slice.Series.TotalChapters ?? 0,
-            ending.WantedCount > 0 ? ending.WantedCount : ending.ChapterCount);
+            ending.SeriesLength > 0 ? ending.SeriesLength : ending.ChapterCount);
 
         var enhanceServer = await enhanceAvailability.GetAsync(ct);
         var tier = slice.FileTier;
@@ -316,6 +316,7 @@ public class ReaderController(
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
+            passedOverOnDisk = ending.PassedOverOnDisk,
             seriesCoverUrl = SeriesDto.CoverUrlFor(slice.Series.Id, slice.Series.CoverPath, slice.Series.LastMetadataRefresh),
             prefs = resolved.Prefs,
             prefsSource = resolved.Source.ToString(),
@@ -355,7 +356,7 @@ public class ReaderController(
         }
 
         var (_, next) = await reader.NeighboursAsync(chapter, ct);
-        var ending = await EndingAsync(chapter.SeriesId, next, ct);
+        var ending = await EndingAsync(chapter, next, ct);
         var state = await db.UserSeriesStates
             .Where(s => s.SeriesId == chapter.SeriesId)
             .Select(s => new { s.Rating, s.ProvisionalRating, s.RateHintDismissedAt })
@@ -365,6 +366,7 @@ public class ReaderController(
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
+            passedOverOnDisk = ending.PassedOverOnDisk,
             seriesChapterCount = ending.ChapterCount,
             seriesReadCount = ending.ReadCount,
             seriesWantedCount = ending.WantedCount,
@@ -384,17 +386,20 @@ public class ReaderController(
     }
 
     private sealed record EndingState(
-        int ChapterCount, int ReadCount, int WantedCount, string? NextLabel, decimal? NextNumber);
+        int ChapterCount, int ReadCount, int WantedCount, int SeriesLength, string? NextLabel, decimal? NextNumber,
+        IReadOnlyList<int> PassedOverOnDisk);
 
-    private async Task<EndingState> EndingAsync(int seriesId, int? next, CancellationToken ct)
+    private async Task<EndingState> EndingAsync(Chapter current, int? next, CancellationToken ct)
     {
+        var seriesId = current.SeriesId;
         // Out of the chapters on disk, which is what ChapterCount counts: this screen's unread figure is
         // what is left to read here, so a chapter read without a file stays out of it.
         var readCount = await ReadCounts.Read(db).CountAsync(p => p.SeriesId == seriesId &&
             db.Chapters.Any(c => c.Id == p.ChapterId && (c.ChapterFileId != null || c.FileRemovedAt != null)), ct);
 
-        // WantedCount is how long the series actually is, which the downloaded count can't say.
-        // Same rule the series page's denominator uses.
+        // SeriesLength is how long the series actually is, which the downloaded count can't say: the
+        // series page's denominator. WantedCount leaves out the same switched-off chapters ChapterCount
+        // does, so the gap between the two is only chapters still to download.
         var counts = await db.Chapters
             .Where(c => c.SeriesId == seriesId)
             .GroupBy(_ => 1)
@@ -416,14 +421,31 @@ public class ReaderController(
                 .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
                 .FirstOrDefaultAsync(ct)
             : null;
+        // Chapters the reading order leaves out because they are switched off are still here, so the
+        // jump over them is not one over missing chapters.
+        List<int> passedOver = [];
+        if (current.Number is { } from && nextChapter?.Number is { } to && to - from > 1)
+        {
+            var off = await db.Chapters.AsNoTracking()
+                .Where(c => c.SeriesId == seriesId && c.Language == current.Language &&
+                            c.ChapterFileId != null && !c.Wanted && c.Number != null)
+                .Select(c => c.Number!.Value)
+                .ToListAsync(ct);
+            // x.1 stands for x as its first part; an extra such as x.5 does not.
+            passedOver = [.. off.Where(n => n > from && n < to && n - decimal.Floor(n) <= 0.1m)
+                .Select(n => (int)decimal.Floor(n)).Distinct().Order()];
+        }
+
         return new EndingState(
             Math.Max(0, (counts?.Downloaded ?? 0) - unwantedHad),
             readCount,
+            Math.Max(0, (counts?.Wanted ?? 0) - unwantedHad),
             counts?.Wanted ?? 0,
             nextChapter is null
                 ? null
                 : ChapterLabel.For(nextChapter.Number, nextChapter.Volume, nextChapter.Title, nextChapter.IsOneShot),
-            nextChapter?.Number);
+            nextChapter?.Number,
+            passedOver);
     }
 
     [HttpGet("chapter/{id:int}/page/{page:int}")]
@@ -718,6 +740,7 @@ public class ReaderController(
             return NotFound();
         }
 
+        reader.EnhancedPageServed(slice);
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(

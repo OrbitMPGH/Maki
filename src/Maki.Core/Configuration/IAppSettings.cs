@@ -111,6 +111,10 @@ public static class SettingKeys
     public const string SuwayomiAuthMode = "suwayomi.authmode";
     public const string SuwayomiUsername = "suwayomi.username";
     public const string SuwayomiPassword = "suwayomi.password";
+
+    /// <summary>The Madokami login, sent as HTTP Basic auth on every request to the site.</summary>
+    public const string MadokamiUsername = "madokami.username";
+    public const string MadokamiPassword = "madokami.password";
     /// <summary>
     /// JSON array of every source installed in Suwayomi at the last refresh (<c>SuwayomiStoredSource</c>).
     /// A snapshot, so the source registry is the same at startup whether Suwayomi is reachable or not.
@@ -170,6 +174,12 @@ public static class SettingKeys
     /// otherwise download the whole series. Held chapters stay wanted, so "Search missing" gets them.
     /// </summary>
     public const string MonitoringBulkHoldThreshold = "monitoring.bulkholdthreshold";
+
+    /// <summary>
+    /// How far past a series' total chapters, or past the chapter before it, a source's chapter number may
+    /// jump before the sync leaves it out (<c>StrayChapters</c>). Default 20; 0 keeps every chapter.
+    /// </summary>
+    public const string MonitoringStrayChapterLimit = "monitoring.straychapterlimit";
 
     /// <summary>
     /// "false" → refresh every series every 30 minutes, as before. On unless set: each series is
@@ -411,6 +421,13 @@ public static class SettingKeys
     /// </summary>
     public const string UiAppearanceAnnouncement = "ui.appearanceannouncement";
 
+    /// <summary>
+    /// Per user: the one-off notice that Maki now looks for sources for series already in the library
+    /// (<see cref="SourcesDiscovery"/>). Same lifecycle as <see cref="UiLanguageAnnouncement"/>,
+    /// written as "pending" for admins only by the <c>SourceDiscoveryAnnouncement</c> migration.
+    /// </summary>
+    public const string UiSourceDiscoveryAnnouncement = "ui.sourcediscoveryannouncement";
+
     /// <summary>Per user: keyboard shortcut overrides as a JSON object (<c>ShortcutBindings</c>). Unset = defaults.</summary>
     public const string UiShortcuts = "ui.shortcuts";
 
@@ -563,12 +580,25 @@ public static class SettingKeys
     public const string SourcesScoutOnMatch = "sources.scoutonmatch";
 
     /// <summary>
+    /// Anything but "false" → <c>SourceDiscoveryJob</c> searches a few library series per source every
+    /// half hour for sources they are not linked to yet. On by default. Off stops only the job; adding
+    /// a series and Auto-match still search every source.
+    /// </summary>
+    public const string SourcesDiscovery = "sources.discovery";
+
+    /// <summary>
     /// "true" → a new series looks for a volume release before anything is downloaded from its sources:
     /// the volume search runs once its sources are matched, a series with no files is eligible for it,
     /// and automatic source downloads wait while a release is pending or downloading
     /// (<c>VolumeFirstGate</c>). Off by default.
     /// </summary>
     public const string DownloadsVolumeFirst = "downloads.volumefirst";
+
+    /// <summary>
+    /// "true" → downloading the next chapters of a series, by hand, in bulk or by Smart Download, takes a volume
+    /// a linked source hosts where it beats the chapters' own source (<c>VolumeSubstitution</c>). Off by default.
+    /// </summary>
+    public const string DownloadsVolumeSubstitution = "downloads.volumesubstitution";
 
     /// <summary>"true" turns on the daily automatic upgrade scan. A per-series manual scan ignores it.</summary>
     public const string UpgradesEnabled = "upgrades.enabled";
@@ -764,7 +794,8 @@ public static class SettingKeys
     /// "false" → weight every unrated recommendation seed equally, as before behavioural seeding
     /// existed. Default on: seeds the user never rated get a weight derived from how much of the
     /// series they finished, how long they spent and how recently, so a library is not seeded as if
-    /// every title in it were read the same amount. Explicit ratings are unaffected either way.
+    /// every title in it were read the same amount. An explicit rating replaces that weight, but on a
+    /// whole-shelf page a rated series still fades with the age of its last read.
     /// <para>
     /// Instance-wide, like every <c>recommendations.*</c> key but
     /// <see cref="RecommendationsDefaults"/>: it is a kill-switch for a derivation, not a taste
@@ -823,6 +854,20 @@ public static class SettingKeys
     /// </summary>
     public static string RecommendationsAnimeSignalsSourceKey(string service) =>
         $"recommendations.animesignals.source.{service}";
+
+    /// <summary>
+    /// Per user, per tracker: may the titles on this service's manga list count as reading when Maki
+    /// recommends. Unset means off. Switching it off deletes the stored list.
+    /// </summary>
+    public static string RecommendationsMangaListsSourceKey(string service) =>
+        RecommendationsMangaListsSourcePrefix + service;
+
+    public const string RecommendationsMangaListsSourcePrefix = "recommendations.mangalists.source.";
+
+    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap, or a
+    /// <c>reset:</c> value once the stored list was dropped.</summary>
+    public static string RecommendationsMangaListsLastSyncKey(string service) =>
+        $"recommendations.mangalists.lastsync.{service}";
 
     /// <summary>
     /// Kill-switch for the co-recommendation channel: whether recommendations may use the
@@ -951,6 +996,19 @@ public static class SettingKeys
     /// <summary>The installer's record of when the installed feel-engine page-share table was generated.</summary>
     public const string RecommendationsPageShareFeelGeneratedAt = "recommendations.pagesharefeelgeneratedat";
 
+    /// <summary>
+    /// Kill switch for the personal-shelf ranker (<c>ranker.db</c>), the same shape as
+    /// <see cref="RecommendationsPageShare"/>: default on, no UI, folded into the pool cache key.
+    /// Off means no download and the hand-set blend.
+    /// </summary>
+    public const string RecommendationsRanker = "recommendations.ranker";
+
+    /// <summary>Manifest the ranker is downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsRankerUrl = "recommendations.rankerurl";
+
+    /// <summary>The installer's record of what it put on disk, as for the EASE table.</summary>
+    public const string RecommendationsRankerGeneratedAt = "recommendations.rankergeneratedat";
+
     /// <summary>Manifest URL for the published co-read graph. Same trust caveat as
     /// <see cref="RecommendationsCoGraphUrl"/>.</summary>
     public const string RecommendationsCoReadUrl = "recommendations.coreadurl";
@@ -1049,6 +1107,9 @@ public static class SettingKeys
     /// unset = off and not asked yet, which is what the one-time question looks for.
     /// </summary>
     public static string ScrobbleSoFarKey(string service) => $"scrobble.{service}.sofar";
+
+    /// <summary>Per user, per tracker: mark chapters read up to the number the tracker has. Unset = off.</summary>
+    public static string ScrobbleImportProgressKey(string service) => $"scrobble.{service}.importprogress";
 
     /// <summary>Instance switch for the scheduled import list pass. Unset = on.</summary>
     public const string ImportListEnabled = "importlist.enabled";

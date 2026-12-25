@@ -56,7 +56,8 @@ public class RecommendationServiceTasteTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Seen.Add(seedWeights);
             SeenAvoid.Add(avoidWeights);
@@ -112,9 +113,9 @@ public class RecommendationServiceTasteTests : IDisposable
     }
 
     private int SeedSeries(int mangaBakaId) =>
-        _db.SeedSeries($"Series {mangaBakaId}", configure: s => s.MangaBakaId = mangaBakaId);
+        _db.SeedSeries($"Series {mangaBakaId}", configure: s => (s.MangaBakaId, s.Added) = (mangaBakaId, Now));
 
-    private void SeedFinished(int seriesId, int chapters = 40)
+    private void SeedFinished(int seriesId, int chapters = 40, DateTime? readAt = null)
     {
         using var db = _db.NewContext();
         var files = new ChapterFile[chapters];
@@ -146,8 +147,8 @@ public class RecommendationServiceTasteTests : IDisposable
                 PageCount = 20,
                 Completed = true,
                 ReadSeconds = 600,
-                StartedAt = Now,
-                UpdatedAt = Now
+                StartedAt = readAt ?? Now,
+                UpdatedAt = readAt ?? Now
             };
         }
 
@@ -182,6 +183,27 @@ public class RecommendationServiceTasteTests : IDisposable
         Assert.NotNull(weights);
         Assert.True(weights[101] > TasteWeights.Neutral);
         Assert.False(weights.ContainsKey(202));
+    }
+
+    [Fact]
+    public async Task Old_reading_fades_on_the_whole_shelf_and_not_on_chosen_seeds()
+    {
+        SeedFinished(SeedSeries(101));
+        var old = SeedSeries(202);
+        SeedFinished(old, readAt: Now.AddDays(-360));
+        SeedRating(old, 10);
+        SeedSeries(303);
+
+        var (service, recommender) = Service();
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        await service.GetAsync(new RecommendationRequest(SeedIds: [101, 202]), new TestCurrentUser(1));
+
+        var shelf = recommender.Seen[0]!;
+        var chosen = recommender.Seen[1]!;
+        Assert.InRange(shelf[202] / shelf[101], 0.2, 0.4);
+        Assert.Equal(2.0, chosen[202]);
+        Assert.Equal(chosen[101] + chosen[202], shelf[101] + shelf[202], 1);
+        Assert.False(shelf.ContainsKey(303));
     }
 
     [Fact]

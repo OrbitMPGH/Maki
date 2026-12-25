@@ -16,6 +16,7 @@ public class PersistedEnumTests
         { typeof(SeriesNotificationMode), "Default=0, All=1, Reading=2, Muted=3" },
         { typeof(WeeklyIssueOutcome), "Published=1, InsufficientSignals=2, NoMatches=3" },
         { typeof(WeeklyPickSource), "FocusOutside=1, ShelfBelow=2, Wildcard=3, FocusInside=4" },
+        { typeof(SourceSearchOutcome), "NoMatch=0, NearMiss=1, Failed=2" },
         { typeof(MakiPermission), "None=0, Admin=1, AddSeries=2, DeleteSeries=4, DownloadChapters=8, ManageDownloadQueue=16, ManageSources=32, EditMetadata=64, ManageTags=128, ChangeContentRating=256, UseTrackers=512, UseOpds=1024, ImportLibrary=2048, ArchiveSeries=4096" },
     };
 

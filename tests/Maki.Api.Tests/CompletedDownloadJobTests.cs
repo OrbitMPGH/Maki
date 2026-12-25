@@ -1247,8 +1247,10 @@ public class CompletedDownloadJobTests : IDisposable
                 var releases = new ReleaseService(
                     db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings,
                     NullLogger<ReleaseService>.Instance);
+                using var batches = new DownloadBatchNotifier(new RecordingNotifications(), new RecordingInbox(), new TestLocalizer(),
+                    new TestUserLocaleResolver(), TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
                 var controller = new Maki.Api.Controllers.QueueController(
-                    new TestLocalizer(), db, null!, null!, null!, null!, Importer(db, settings, releases),
+                    new TestLocalizer(), db, null!, batches, null!, null!, Importer(db, settings, releases),
                     new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()), null!,
                     NullLogger<Maki.Api.Controllers.QueueController>.Instance);
 
@@ -1313,8 +1315,10 @@ public class CompletedDownloadJobTests : IDisposable
                 var releases = new ReleaseService(
                     db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings,
                     NullLogger<ReleaseService>.Instance);
+                using var batches = new DownloadBatchNotifier(new RecordingNotifications(), new RecordingInbox(), new TestLocalizer(),
+                    new TestUserLocaleResolver(), TimeProvider.System, NullLogger<DownloadBatchNotifier>.Instance);
                 var controller = new Maki.Api.Controllers.QueueController(
-                    new TestLocalizer(), db, null!, null!, null!, null!, Importer(db, settings, releases),
+                    new TestLocalizer(), db, null!, batches, null!, null!, Importer(db, settings, releases),
                     events, null!, NullLogger<Maki.Api.Controllers.QueueController>.Instance);
 
                 await controller.Import(id, new Maki.Api.Dtos.ImportDecisionDto(Maki.Api.Dtos.ImportDecision.Replace), CancellationToken.None);

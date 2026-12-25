@@ -4,22 +4,7 @@ import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import {
-  ActionIcon,
-  Badge,
-  Button,
-  Group,
-  Modal,
-  NumberInput,
-  Tabs,
-  Select,
-  Skeleton,
-  Stack,
-  Text,
-  Textarea,
-  Tooltip,
-  Divider,
-} from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconCheck,
@@ -61,6 +46,7 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { Thumb } from '../components/ui/Thumb'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const STATUS_COLOR: Record<SeriesRequest['status'], string> = {
   Pending: 'var(--warn)',
@@ -397,7 +383,7 @@ export default function RequestsPage() {
 
                     <div className="requests-row-actions">
                       {r.seriesId != null && (
-                        <Tooltip label={t`Open series`} withArrow>
+                        <Tooltip label={t`Open series`}>
                           <ActionIcon
                             component={Link}
                             to={`/series/${r.seriesId}`}
@@ -411,7 +397,7 @@ export default function RequestsPage() {
                       )}
                       {isAdmin && r.status === 'Pending' && (
                         <>
-                          <Tooltip label={t`Change the chapter range`} withArrow>
+                          <Tooltip label={t`Change the chapter range`}>
                             <ActionIcon
                               variant="subtle"
                               color="var(--neutral)"
@@ -447,7 +433,7 @@ export default function RequestsPage() {
                         </>
                       )}
                       {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
-                        <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`} withArrow>
+                        <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`}>
                           <ActionIcon
                             variant="subtle"
                             color="var(--danger)"

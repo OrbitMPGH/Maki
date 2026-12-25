@@ -44,6 +44,8 @@
     <InternalsVisibleTo Include="Maki.Api.Startup.Tests" />
     <!-- The file-based eval tool grades a requantized copy of the index (VectorIndex.Requantized). -->
     <InternalsVisibleTo Include="eval-reco-labels" />
+    <!-- The ranker packer validates bundles with RankerInstaller's own checks. -->
+    <InternalsVisibleTo Include="pack-ranker" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -254,10 +254,8 @@ public sealed class SeriesBulkWorker(
         }
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
-        var result = await services.GetRequiredService<DownloadQueueService>().EnqueueChaptersAsync(
-            Chapter.NextWanted(chapters, int.MaxValue), DownloadOrigin.Manual, userId, ct);
-        var queued = result.Queued.Select(item => item.Id).ToList();
-        await services.GetRequiredService<DownloadBatchNotifier>().QueuedAsync(series.Id, series.Title, queued);
+        var result = await services.GetRequiredService<VolumeSubstitution>().QueueAsync(
+            series.Id, series.Title, Chapter.NextWanted(chapters, int.MaxValue), DownloadOrigin.Manual, userId, ct);
         return result.Error is { } key ? Text(services, key) : null;
     }
 

@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { chaptersFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
+import { volumeInPlaceItem } from '../../.storybook/mocks/operations/queue'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
@@ -69,6 +70,24 @@ export const ChapterFilterMissing: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('radio', { name: /^Not downloaded/ }))
     await expect((await canvas.findAllByText(/Ch\. 17\b/))[0]).toBeVisible()
+  },
+}
+
+/** Chapters a volume is bringing are on their way, and the count left to download leaves them out. */
+export const ChaptersComingWithAVolume: Story = {
+  parameters: {
+    ...at(1, '?tab=chapters'),
+    msw: seriesMsw(
+      http.get(api('/chapter'), () =>
+        HttpResponse.json(chaptersFor(1, { limit: 36, missing: [19, 20, 21, 22, 23, 30], trailingMissing: 0 })),
+      ),
+      http.get(api('/queue'), () => HttpResponse.json({ items: [volumeInPlaceItem], total: 1, page: 1, pageSize: 200 })),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('In place of 5 chapters')).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByText('Downloading 37%').length).toBe(5))
+    await expect(canvas.getByRole('button', { name: 'Download 1 wanted' })).toBeVisible()
   },
 }
 

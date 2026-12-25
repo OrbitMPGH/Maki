@@ -268,8 +268,9 @@ public sealed class ArtifactLineageTests : IDisposable
         }
 
         Assert.Equal(100_000, EaseInstaller.ValidateStaged(CreateEaseDb("ease-ok.db", "1", "none")));
-        var exEaseFmt = Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(CreateEaseDb("ease-v2.db", "2", "none")));
-        Assert.Contains("formatVersion 2", exEaseFmt.Message);
+        Assert.Equal(100_000, EaseInstaller.ValidateStaged(CreateEaseDb("ease-v2.db", "2", "none")));
+        var exEaseFmt = Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(CreateEaseDb("ease-v3.db", "3", "none")));
+        Assert.Contains("formatVersion 3", exEaseFmt.Message);
         var exEaseRes = Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(CreateEaseDb("ease-res.db", "1", "maki-reserve-v2:1500")));
         Assert.Contains("maki-reserve-v2:1500", exEaseRes.Message);
 

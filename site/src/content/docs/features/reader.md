@@ -81,6 +81,11 @@ you stopped part-way through a chapter or between two. Series you put On hold or
 until you read them again. **Recently added**, **You might like** and
 the other rails follow, and a library rail can show one of your saved Library filters. Every part can be reordered or switched off per user in the layout editor.
 
+When nothing is left to continue, the large card stays and keeps the five-week reading card.
+
+![Home with the large card saying Nothing to pick up right now, a Browse library button and the last five weeks of reading](../../../assets/ui/home/nothing-to-continue.webp)
+<hr>
+
 ![Home layout editor listing Continue reading as the hero, then Recently added, You might like, Continue from the anime, New from creators you follow, Currently popular and a Romance on the shelf library rail, with drag handles and Add a rail](../../../assets/ui/home/edit-layout.webp)
 
 ## Install as an app and read offline

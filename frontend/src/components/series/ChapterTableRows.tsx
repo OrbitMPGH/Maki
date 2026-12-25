@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -39,7 +39,7 @@ import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { usePhoneSheet } from '../notes/phone'
 import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
-import { queueErrorMessage } from '../../api/queue'
+import { queueErrorMessage, queueProgressText } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
 import type { ChapterDto, QueueItemDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate } from '../../format'
@@ -55,6 +55,7 @@ import { HoverTooltip } from './HoverTooltip'
 import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
+import { Tooltip } from '../ui/Tooltip'
 
 const LazyChapterNotesDropdown = retryableLazy(() =>
   import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
@@ -294,7 +295,6 @@ export const ChapterRow = memo(function ChapterRow({
                                     ? t`${markerLabel} Anime adaptation starts here`
                                     : t`${markerLabel} Anime adaptation ends here`
                           }
-                          withArrow
                       >
                         <LightBadge
                             color="var(--anime)"
@@ -354,7 +354,7 @@ export const ChapterRow = memo(function ChapterRow({
                 // pills made every row about 61px tall for one line of data.
                 return (
                     <LightGroup gap={4} wrap="wrap">
-                      <HoverTooltip label={origin.hint} withArrow disabled={!origin.hint}>
+                      <HoverTooltip label={origin.hint} disabled={!origin.hint}>
                         <LightBadge color="var(--neutral)">
                           {origin.label}
                         </LightBadge>
@@ -373,14 +373,18 @@ export const ChapterRow = memo(function ChapterRow({
                   const visual = queueStatusVisual(queueItem.status)
                   const failure = queueErrorMessage(queueItem, renderLabel)
                   const queueTone = visual.color
+                  const progress = queueProgressText(queueItem)
+                  const release = queueItem.releaseTitle
+                  const volumeTip = release === null ? null : t`Comes with ${release}`
                   return (
                       <Tooltip
-                        label={failure ?? renderLabel(visual.label)}
-                        withArrow
-                        disabled={failure === null}
+                        label={failure ?? volumeTip}
+                        disabled={failure === null && volumeTip === null}
+                        maw={320}
                       >
                         <Group gap={6} wrap="nowrap">
-                          {queueItem.pagesTotal > 0 && (
+                          {/* A volume's bar is in the banner above, not once per chapter. */}
+                          {release === null && queueItem.pagesTotal > 0 && (
                               <Progress
                                   value={(queueItem.pagesDone / queueItem.pagesTotal) * 100}
                                   w={72}
@@ -394,9 +398,7 @@ export const ChapterRow = memo(function ChapterRow({
                               leftSection={<visual.Icon size={12} />}
                               className="tnum"
                           >
-                            {queueItem.pagesTotal > 0
-                                ? `${renderLabel(visual.label)} ${queueItem.pagesDone}/${queueItem.pagesTotal}`
-                                : renderLabel(visual.label)}
+                            {progress === null ? renderLabel(visual.label) : `${renderLabel(visual.label)} ${progress}`}
                           </LightBadge>
                         </Group>
                       </Tooltip>
@@ -405,9 +407,7 @@ export const ChapterRow = memo(function ChapterRow({
             ) : c.hasFile && c.fileMissing ? (
                 <HoverTooltip
                     label={t`The last health scan couldn't find this file on disk. Relink files finds it if it was moved or renamed.`}
-                    withArrow
-                    multiline
-                    w={280}
+                    maw={280}
                 >
                   <LightBadge color="var(--warn)" leftSection={<IconFileUnknown size={12} />}>
                     <Trans>File missing</Trans>
@@ -427,9 +427,7 @@ export const ChapterRow = memo(function ChapterRow({
                     return (
                         <HoverTooltip
                             label={t`Everyone has read this chapter, so read file cleanup deletes the file around ${dueOn}. It gets no upgrades until then.`}
-                            withArrow
-                            multiline
-                            w={280}
+                            maw={280}
                         >
                           <LightBadge color="var(--warn)" leftSection={<IconClock size={12} />}>
                             {daysLeft === 0
@@ -449,9 +447,7 @@ export const ChapterRow = memo(function ChapterRow({
                   return (
                       <HoverTooltip
                           label={t`Read file cleanup deleted the file on ${removedOn} after everyone read it. Turn Wanted back on to download it again.`}
-                          withArrow
-                          multiline
-                          w={280}
+                          maw={280}
                       >
                         <LightBadge color="var(--neutral)" leftSection={<IconTrashX size={12} />}>
                           <Trans>Auto-removed</Trans>
@@ -460,7 +456,7 @@ export const ChapterRow = memo(function ChapterRow({
                   )
                 })()
             ) : c.fileRemovedAt ? (
-                <HoverTooltip label={t`The file was deleted on purpose. Maki won't download it again unless you ask.`} withArrow>
+                <HoverTooltip label={t`The file was deleted on purpose. Maki won't download it again unless you ask.`}>
                   <LightBadge color="var(--neutral)" leftSection={<IconTrash size={12} />}>
                     <Trans>File removed</Trans>
                   </LightBadge>
@@ -475,9 +471,7 @@ export const ChapterRow = memo(function ChapterRow({
               return (
                   <HoverTooltip
                       label={t`No source has listed this chapter since ${delistedOn}. A source may have filed it here by mistake, so check the file. Sources also drop chapters after a licence takedown, and then the file is fine.`}
-                      withArrow
-                      multiline
-                      w={280}
+                      maw={280}
                   >
                     <LightBadge
                         color={c.hasFile ? 'var(--warn)' : 'var(--neutral)'}
@@ -495,10 +489,9 @@ export const ChapterRow = memo(function ChapterRow({
                       watched
                           ? t`Marked watched, not read. Doesn't count toward reading stats`
                           : external
-                              ? t`Read in Kavita`
+                              ? t`Read outside Maki`
                               : t`Read in Maki`
                     }
-                    withArrow
                 >
                   <LightBadge
                       color={watched ? 'var(--anime)' : 'var(--brand)'}
@@ -622,7 +615,7 @@ export const ChapterRow = memo(function ChapterRow({
                           )}
                           {canSaveOffline && (canDownload || canDelete) && <Menu.Divider />}
                           {canDownload && c.number !== null && canFindBetterCopy && !removing && (
-                              <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
+                              <Tooltip label={sourceToolsDisabledReason} position="left" disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
                               <Menu.Item
                                   leftSection={<IconPhotoSearch size={16} />}
                                   data-disabled={sourceToolsDisabledReason !== null || undefined}
@@ -643,7 +636,7 @@ export const ChapterRow = memo(function ChapterRow({
                               </Tooltip>
                           )}
                           {canDownload && !removing && (
-                          <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
+                          <Tooltip label={sourceToolsDisabledReason} position="left" disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
                           <Menu.Item
                               leftSection={upgradingThis ? <Loader size={16} /> : <IconCircleArrowUp size={16} />}
                               disabled={upgradePending}
@@ -783,7 +776,6 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                         ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
                         : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
               }
-              withArrow
           >
             <LightSwitch
                 checked={allWanted}
@@ -854,7 +846,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
         <LightTd onClick={(e) => e.stopPropagation()}>
           <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {/* The menu goes last, in the chapter rows' menu column; without one the chevron keeps its slot. */}
-            <HoverTooltip label={t`Expand`} withArrow>
+            <HoverTooltip label={t`Expand`}>
               <LightActionIcon
                   variant="subtle"
                   color="var(--neutral)"
@@ -1102,7 +1094,6 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                         ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
                         : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
               }
-              withArrow
           >
             <LightSwitch
                 checked={allWanted}
@@ -1155,7 +1146,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
         <LightTd className="chapter-volume-actions" onClick={(e) => e.stopPropagation()}>
           <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {canDownload ? (
-                <HoverTooltip label={missingCount > 0 ? t`Download ${missingCount} missing` : t`Nothing to download`} withArrow>
+                <HoverTooltip label={missingCount > 0 ? t`Download ${missingCount} missing` : t`Nothing to download`}>
                   {missingCount > 0 ? (
                       <Button
                           variant="default"
@@ -1303,7 +1294,7 @@ function ChapterNotesCount({
   )
   if (phone) {
     return (
-      <HoverTooltip label={label} withArrow>
+      <HoverTooltip label={label}>
         {button}
       </HoverTooltip>
     )
@@ -1320,7 +1311,7 @@ function ChapterNotesCount({
       closeOnClickOutside={!dialogOpen}
       closeOnEscape={!dialogOpen}
     >
-      <HoverTooltip label={label} withArrow>
+      <HoverTooltip label={label}>
         <Popover.Target>{button}</Popover.Target>
       </HoverTooltip>
       {opened && (

@@ -106,6 +106,9 @@ public class AppPaths
     /// <summary>The same table built from the feel-vector engine's pages (tag <c>page-share-feel-latest</c>).</summary>
     public string PageShareFeelDbPath => Path.Combine(ConfigDir, "page-share-feel.db");
 
+    /// <summary>The personal-shelf ranker and its page-share table (tag <c>ranker-v1-latest</c>).</summary>
+    public string RankerDbPath => Path.Combine(ConfigDir, "ranker.db");
+
     /// <summary>
     /// The reader-cohort aggregates. Never <c>coread-graph.db</c>, which is the fetcher's working
     /// state and holds per-user reading data; this file has no user axis at all. Absent is the
@@ -118,6 +121,8 @@ public class AppPaths
     public string ModelsDir => Path.Combine(ConfigDir, "models");
     public string LogDir => Path.Combine(ConfigDir, "logs");
     public string CacheDir => Path.Combine(ConfigDir, "cache");
+    /// <summary>The colour of every cover, so a restart does not decode them again. Regenerable.</summary>
+    public string CoverAccentsPath => Path.Combine(CacheDir, "cover-accents.txt");
     public string DownloadCacheDir => Path.Combine(CacheDir, "downloads");
     /// <summary>Reader page thumbnails, one folder per ChapterFile. Regenerable; swept by HousekeepingJob.</summary>
     public string ReaderCacheDir => Path.Combine(CacheDir, "reader");

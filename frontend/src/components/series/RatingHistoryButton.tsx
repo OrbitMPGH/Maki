@@ -1,9 +1,10 @@
-import { ActionIcon, Group, Popover, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Group, Popover, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconHistory } from '../../lib/icons'
 import { useRatingHistory, type RatingHistoryEntry } from '../../api/hooks'
 import { formatDate, formatDecimal } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
+import { Tooltip } from '../ui/Tooltip'
 
 function EntryLabel({ entry }: { entry: RatingHistoryEntry }) {
   const { format } = useRatingFormat()
@@ -24,7 +25,7 @@ export function RatingHistoryButton({ seriesId }: { seriesId: number }) {
   return (
     <Popover position="bottom-start" withArrow shadow="md">
       <Popover.Target>
-        <Tooltip label={t`Your rating over time`} withArrow>
+        <Tooltip label={t`Your rating over time`}>
           <ActionIcon size="sm" variant="subtle" color="var(--neutral)" aria-label={t`Your rating over time`}>
             <IconHistory size={16} />
           </ActionIcon>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Maki.Core.Http;
@@ -104,7 +103,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         var (manga, response) = await GetMangaAsync(sourceSeriesId, ct);
-        if (!manga.TryGetProperty("chapters", out var chaptersEl) || chaptersEl.ValueKind != JsonValueKind.Array)
+        if (!manga.TryGetArray("chapters", out var chaptersEl))
         {
             throw Unexpected(response);
         }
@@ -134,7 +133,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
 
             var parsed = ChapterNumberParser.Parse(rawNumber);
             var chapterTitle = GetString(row, "title");
-            var releaseDate = ParseDate(GetString(row, "published_at"));
+            var releaseDate = UtcDate.Parse(GetString(row, "published_at"));
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -175,7 +174,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
             throw new ChapterLockedException($"Chapter {chapterSlug} of {mangaSlug} has no pages");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
         var cleanHeaders = new Dictionary<string, string>(headers) { ["User-Agent"] = BrowserUserAgent.Value };
         var pages = new List<PageRequest>();
         foreach (var pageEl in pagesEl.EnumerateArray())
@@ -219,9 +218,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
             return raw;
         }
 
-        var method = scrambleEl.TryGetProperty("method", out var methodEl) && methodEl.ValueKind == JsonValueKind.String
-            ? methodEl.GetString()
-            : null;
+        var method = scrambleEl.StringOrNull("method");
 
         // A present, non-null scramble object with anything other than "tiled-v1" - including a
         // missing or null method - means pages are scrambled some way we don't recognise. Throw
@@ -290,15 +287,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
         var body = await response.Content.ReadAsStringAsync(ct);
         var url = request.RequestUri!;
 
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            return new JsonResponse(doc.RootElement.Clone(), body, url);
-        }
-        catch (JsonException)
-        {
-            throw new InvalidOperationException($"Unexpected response from {url}: {BodyText.Snippet(body)}");
-        }
+        return new JsonResponse(JsonRead.ParseOrThrow(body, url), body, url);
     }
 
     private static JsonElement RequireProperty(JsonResponse response, string name)
@@ -322,27 +311,13 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
     }
 
     private static InvalidOperationException Unexpected(JsonResponse response) =>
-        new($"Unexpected response from {response.Url}: {BodyText.Snippet(response.Body)}");
+        BodyText.Unexpected(response.Url, response.Body);
 
     private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object &&
-        element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+        element.ValueKind == JsonValueKind.Object ? element.StringOrNull(property) : null;
 
     private static int? GetInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object &&
-        element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.Number
-            ? value.GetInt32()
-            : null;
-
-    private static DateTime? ParseDate(string? raw) =>
-        raw is not null && DateTime.TryParse(
-            raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
+        element.ValueKind == JsonValueKind.Object ? element.Int32OrNull(property) : null;
 
     private readonly record struct JsonResponse(JsonElement Root, string Body, Uri Url);
 }

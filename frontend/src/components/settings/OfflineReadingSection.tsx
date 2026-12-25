@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
-import { api } from '../../api/client'
+import { useApiQuery } from '../../api/apiHelpers'
 import { SERIES_LIST_KEY } from '../../api/hooks'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
@@ -34,6 +33,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
+import { Tooltip } from '../ui/Tooltip'
 
 export function OfflineReadingSection() {
   return (
@@ -69,9 +69,7 @@ function OfflineControls() {
     if (userId !== null) void getAutoKeep(userId).then(setKeep)
   }, [userId])
 
-  const { data: series } = useQuery({
-    queryKey: SERIES_LIST_KEY,
-    queryFn: () => api<SeriesDto[]>('/series'),
+  const { data: series } = useApiQuery<SeriesDto[]>(SERIES_LIST_KEY, '/series', {
     enabled: records.size > 0,
     meta: { silent: true },
   })
@@ -264,9 +262,7 @@ function SavedSeriesGroup({
   progress: ReadonlyMap<number, SaveProgress>
 }) {
   const { t, i18n } = useLingui()
-  const { data: chapters } = useQuery({
-    queryKey: ['chapters', seriesId],
-    queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
+  const { data: chapters } = useApiQuery<ChapterDto[]>(['chapters', seriesId], `/chapter?seriesId=${seriesId}`, {
     meta: { silent: true },
   })
   const order = useMemo(() => {
@@ -295,7 +291,7 @@ function SavedSeriesGroup({
             {size}
           </Text>
         </Group>
-        <Tooltip label={t`Remove this series from the device`} withArrow>
+        <Tooltip label={t`Remove this series from the device`}>
           <ActionIcon
             variant="subtle"
             color="var(--danger)"
@@ -316,7 +312,7 @@ function SavedSeriesGroup({
                 {label}
               </Text>
               {record.reason === 'auto' && (
-                <Tooltip label={t`Saved by Keep upcoming chapters, removed once read`} withArrow>
+                <Tooltip label={t`Saved by Keep upcoming chapters, removed once read`}>
                   <Badge size="xs" variant="light" color="var(--neutral)">
                     <Trans>Automatic</Trans>
                   </Badge>
@@ -326,7 +322,7 @@ function SavedSeriesGroup({
             <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
               <OfflineStateText record={record} saving={saving} />
               {record.state === 'error' && (
-                <Tooltip label={t`Try again`} withArrow>
+                <Tooltip label={t`Try again`}>
                   <ActionIcon
                     variant="subtle"
                     color="var(--neutral)"

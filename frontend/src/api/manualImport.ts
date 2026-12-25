@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { apiPost, useApiMutation } from './apiHelpers'
 import { api } from './client'
 import type { ImportDecision, ImportDecisionResultDto, ImportPlanChapterDto, ImportPlanFileDto } from './types'
 
@@ -51,35 +52,32 @@ export function useManualImportBrowse(path: string | null) {
 export function useManualImportPlan(path: string | null, seriesId: number | null) {
   return useQuery({
     queryKey: ['manualimport', 'plan', path, seriesId],
-    queryFn: () =>
-      api<ManualImportPlanDto>('/manualimport/plan', {
-        method: 'POST',
-        body: JSON.stringify({ path, seriesId }),
-      }),
+    queryFn: () => apiPost<ManualImportPlanDto>('/manualimport/plan', { path, seriesId }),
     enabled: path !== null && seriesId !== null,
   })
 }
 
 export function useManualImport() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: {
+  return useApiMutation(
+    (body: {
       path: string
       seriesId: number
       mode: Exclude<ImportDecision, 'Reject'>
       skipFiles?: string[]
       move: boolean
       parsingFingerprint?: string
-    }) => api<ImportDecisionResultDto>('/manualimport/import', { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['manualimport'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-ending', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
+    }) => apiPost<ImportDecisionResultDto>('/manualimport/import', body),
+    {
+      invalidates: (_data, { seriesId }) => [
+        'manualimport',
+        'queue-history',
+        'series',
+        ['chapters', seriesId],
+        ['series-files', seriesId],
+        ['reader-continue', seriesId],
+        ['reader-ending', seriesId],
+        ['home', 'recently-added'],
+      ],
     },
-  })
+  )
 }

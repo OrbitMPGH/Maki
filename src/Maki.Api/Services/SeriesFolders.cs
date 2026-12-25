@@ -23,23 +23,24 @@ public static class SeriesFolders
             .Where(f => f.SeriesId == series.Id)
             .Select(f => f.RelativePath)
             .ToListAsync(ct);
+        var folders = new List<string> { series.FolderName };
+        var seen = new HashSet<string>(folders, LibraryPaths.FolderComparer);
+        var elsewhere = paths.Select(LibraryPaths.TopFolder)
+            .OfType<string>()
+            .Where(folder => folder is not ("" or "." or "..") && seen.Add(folder))
+            .ToList();
+        if (elsewhere.Count == 0)
+        {
+            return folders;
+        }
+
         var others = (await db.Series
                 .Where(s => s.RootFolderId == series.RootFolderId && s.Id != series.Id)
                 .Select(s => s.FolderName)
                 .ToListAsync(ct))
             .ToHashSet(LibraryPaths.FolderComparer);
 
-        var folders = new List<string> { series.FolderName };
-        var seen = new HashSet<string>(folders, LibraryPaths.FolderComparer);
-        foreach (var path in paths)
-        {
-            if (LibraryPaths.TopFolder(path) is { } folder && folder is not ("" or "." or "..") &&
-                !others.Contains(folder) && seen.Add(folder))
-            {
-                folders.Add(folder);
-            }
-        }
-
+        folders.AddRange(elsewhere.Where(folder => !others.Contains(folder)));
         return folders;
     }
 

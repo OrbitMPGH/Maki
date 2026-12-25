@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
 using Maki.Metadata.CoRead;
@@ -36,6 +37,8 @@ public class RecommendationPoolPagingTests : IDisposable
         public int Builds { get; private set; }
         public int LastLimit { get; private set; }
         public int LastDepth { get; private set; }
+        public EmbeddingMath.Weights? LastChannelWeights { get; private set; }
+        public bool LastUseRanker { get; private set; }
 
         public override bool IsReady() => true;
 
@@ -56,11 +59,14 @@ public class RecommendationPoolPagingTests : IDisposable
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
             bool stampFranchises = true, bool? feel = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool useRanker = false, bool rankerOnLanes = false)
         {
             Builds++;
             LastLimit = limit;
             LastDepth = depth;
+            LastChannelWeights = weights;
+            LastUseRanker = useRanker;
             var take = Math.Min(totalPicks, depth);
             var picks = Enumerable.Range(1, take)
                 .Select(i => new RankedRecommendationPick(
@@ -158,19 +164,39 @@ public class RecommendationPoolPagingTests : IDisposable
         }
     }
 
-    private (RecommendationService Service, CompactRecommender Recommender, HydratingStore Store) Create(int totalPicks = 1000)
+    private (RecommendationService Service, CompactRecommender Recommender, HydratingStore Store) Create(
+        int totalPicks = 1000, Maki.Metadata.Ranking.RankerCache? rankerCache = null, FakeAppSettings? settings = null)
     {
         var recommender = new CompactRecommender(totalPicks);
         var store = new HydratingStore();
-        var settings = new FakeAppSettings();
+        settings ??= new FakeAppSettings();
         var service = new RecommendationService(
             _db.ScopeFactory(),
             store,
             recommender,
             new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
             settings,
-            NullLogger<RecommendationService>.Instance);
+            NullLogger<RecommendationService>.Instance,
+            rankerCache: rankerCache);
         return (service, recommender, store);
+    }
+
+    private void SeedFinishedSeries(int mangaBakaId = 1)
+    {
+        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = mangaBakaId);
+        using var db = _db.NewContext();
+        var file = new ChapterFile { SeriesId = seriesId, RelativePath = "1.cbz", DateAdded = DateTime.UtcNow };
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
+        var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = file.Id };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 20, Completed = true,
+            ReadSeconds = 600, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        });
+        db.SaveChanges();
     }
 
     [Fact]
@@ -414,5 +440,165 @@ public class RecommendationPoolPagingTests : IDisposable
             user);
         Assert.Single(store.EditionCheckBatchSizes);
         Assert.Equal(118, page1.TotalSimilar);
+    }
+
+    [Fact]
+    public async Task Compact_pool_build_passes_the_weights_of_the_shelf_or_of_where_the_seeds_come_from()
+    {
+        var (service, recommender, _) = Create(60);
+        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile { SeriesId = seriesId, RelativePath = "1.cbz", DateAdded = DateTime.UtcNow };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = file.Id };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 20, Completed = true,
+                ReadSeconds = 600, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            db.SaveChanges();
+        }
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.Equal(true, recommender.LastChannelWeights!.NormalizeEligible);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.LastChannelWeights);
+
+        // The same seeds in one of the app's own rows are another pool. Without seeds the row means nothing.
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.SideInterest), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.Recent), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.RecentRow, recommender.LastChannelWeights);
+        Assert.Equal(4, recommender.Builds);
+        await service.GetAsync(new RecommendationRequest(Page: 0, Row: SeedSource.Recent), new TestCurrentUser(1));
+        Assert.Equal(4, recommender.Builds);
+    }
+
+    [Fact]
+    public async Task Only_whole_shelf_requests_ask_for_the_ranker_and_its_switch_turns_it_off()
+    {
+        var cache = new Maki.Metadata.Ranking.RankerCache(
+            new Maki.Metadata.Ranking.RankerOptions(Path.Combine(Path.GetTempPath(), $"maki-no-ranker-{Guid.NewGuid():N}.db")),
+            NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+        var settings = new FakeAppSettings();
+        var (service, recommender, _) = Create(60, cache, settings);
+        SeedFinishedSeries();
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.True(recommender.LastUseRanker);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
+        Assert.False(recommender.LastUseRanker);
+
+        await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Page: 0, Row: SeedSource.SideInterest), new TestCurrentUser(1), default,
+            PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
+        Assert.False(recommender.LastUseRanker);
+
+        await settings.SetAsync(SettingKeys.RecommendationsRanker, "false");
+        var builds = recommender.Builds;
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.Equal(builds + 1, recommender.Builds);
+        Assert.False(recommender.LastUseRanker);
+    }
+
+    [Fact]
+    public async Task A_rail_without_seeds_never_shares_a_pool_with_one_that_names_the_whole_shelf()
+    {
+        var (service, recommender, _) = Create(60);
+        SeedFinishedSeries();
+        var user = new TestCurrentUser(1);
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), user, default, PoolOrigin.Rail, false, null);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), user, default, PoolOrigin.Rail, false, null);
+        Assert.Equal(2, recommender.Builds);
+        Assert.Equal(EmbeddingMath.Weights.ChosenSeeds, recommender.LastChannelWeights);
+    }
+
+    [Fact]
+    public async Task Side_interests_rank_with_the_whole_shelf_weights_and_no_ranker()
+    {
+        var dir = Directory.CreateTempSubdirectory("maki-side-weights-").FullName;
+        using var dump = new Maki.Metadata.Tests.DumpDbBuilder();
+        try
+        {
+            var options = new EmbeddingOptions(
+                dir, Path.Combine(dir, "embeddings.db"), dir, EmbeddingModelProfile.Base with { Dimensions = 4 });
+            var embeddings = new EmbeddingStore(options);
+            embeddings.EnsureSchema();
+            embeddings.UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Detectives", 2, false, "Occupations") });
+            for (var id = 1; id <= 8; id++)
+            {
+                dump.AddSeries(id, $"Series {id}", genresJson: """["Mystery"]""", rating: 80);
+                SeedFinishedSeries(id);
+                embeddings.UpsertBatch([(id, "h", [1f, 0f, 0f, 0f])]);
+                embeddings.UpsertTagsBatch([(id, id <= 2 ? TagMath.Pack([(1, TagMath.Core)]) : [])]);
+            }
+
+            var index = new VectorIndexCache(
+                options, new MangaBakaDumpOptions(dump.Path, dir), NullLogger<VectorIndexCache>.Instance);
+            var ranker = new Maki.Metadata.Ranking.RankerCache(
+                new Maki.Metadata.Ranking.RankerOptions(Path.Combine(dir, "no-ranker.db")),
+                NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+            var settings = new FakeAppSettings();
+            var (service, recommender, _) = Create(60, ranker, settings);
+            var rails = new SideInterestRailService(
+                _db.ScopeFactory(), service,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                index, embeddings);
+
+            await rails.GetAsync(new TestCurrentUser(1), refresh: false);
+
+            Assert.Equal(1, recommender.Builds);
+            Assert.Equal(EmbeddingMath.Weights.PersonalShelfRow, recommender.LastChannelWeights);
+            Assert.False(recommender.LastUseRanker);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_ranker_cache_whole_shelf_requests_keep_the_blend()
+    {
+        var (service, recommender, _) = Create(60);
+        SeedFinishedSeries();
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+
+        Assert.False(recommender.LastUseRanker);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+    }
+
+    [Fact]
+    public async Task A_new_ranker_bundle_rebuilds_a_cached_whole_shelf_pool()
+    {
+        var cache = new Maki.Metadata.Ranking.RankerCache(
+            new Maki.Metadata.Ranking.RankerOptions(Path.Combine(Path.GetTempPath(), $"maki-no-ranker-{Guid.NewGuid():N}.db")),
+            NullLogger<Maki.Metadata.Ranking.RankerCache>.Instance);
+        var (service, recommender, _) = Create(60, cache);
+        SeedFinishedSeries();
+        var user = new TestCurrentUser(1);
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        var builds = recommender.Builds;
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        Assert.Equal(builds, recommender.Builds);
+
+        // A swap or invalidation moves the generation, which is in the pool key.
+        cache.Invalidate();
+        await service.GetAsync(new RecommendationRequest(Page: 0), user);
+        Assert.Equal(builds + 1, recommender.Builds);
     }
 }

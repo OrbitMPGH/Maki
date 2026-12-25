@@ -107,10 +107,61 @@ public sealed class PairGraphIndex
         var generatedAt = reader.ReadInt64();
         var hasGeneratedAt = reader.ReadBoolean();
         var targets = isNarrow ? narrow.Length : wide.Length;
-        return offsets.Length == ids.Length + 1 && targets == weights.Length && offsets[^1] == weights.Length
+        var consistent = offsets.Length == ids.Length + 1
+            && targets == weights.Length
+            && offsets[^1] == weights.Length
+            && (!isNarrow || ids.Length <= ushort.MaxValue + 1)
+            && Ascending(ids.Span)
+            && (ids.Length == 0 || (isNarrow
+                ? SlicesInRange(offsets.Span, narrow.Span, ids.Length)
+                : SlicesInRange(offsets.Span, wide.Span, ids.Length)));
+        return consistent
             ? new PairGraphIndex(
                 ids, offsets, isNarrow, narrow, wide, weights, hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
             : null;
+    }
+
+    private static bool Ascending(ReadOnlySpan<long> ids)
+    {
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] <= ids[i - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SlicesInRange<T>(ReadOnlySpan<int> offsets, ReadOnlySpan<T> targets, int nodeCount)
+        where T : unmanaged, System.Numerics.IBinaryInteger<T>
+    {
+        if (offsets[0] != 0)
+        {
+            return false;
+        }
+
+        for (var node = 1; node < offsets.Length; node++)
+        {
+            var start = offsets[node - 1];
+            var end = offsets[node];
+            if (end < start)
+            {
+                return false;
+            }
+
+            for (var i = start; i < end; i++)
+            {
+                var target = int.CreateTruncating(targets[i]);
+                if (target < 0 || target >= nodeCount)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Series that carry at least one edge.</summary>

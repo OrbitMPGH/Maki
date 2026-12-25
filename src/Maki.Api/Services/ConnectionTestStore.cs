@@ -28,6 +28,7 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
     public const string DownloadClient = "downloadclient";
     public const string Suwayomi = "suwayomi";
     public const string SourceProxy = "sourceproxy";
+    public const string Madokami = "madokami";
 
     public static string IndexerKey(IndexerBackend backend) => "indexer:" + backend.Key();
 
@@ -36,6 +37,8 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
     public static string FlareSolverrFingerprint(string? url) => Hash(Url(url));
 
     public static string SourceProxyFingerprint(string? url) => Hash(Url(url));
+
+    public static string MadokamiFingerprint(string? username, string? password) => Hash(username?.Trim(), password);
 
     public static string IndexerFingerprint(IndexerSettings s) => Hash(s.Backend.Key(), Url(s.Url), s.ApiKey);
 
@@ -108,6 +111,7 @@ public sealed class ConnectionTestStore(MakiDbContext db, IAppSettings settings,
             [FlareSolverr] = FlareSolverrFingerprint(await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct)),
             [DownloadClient] = DownloadClientFingerprint(await DownloadClientSettingsStore.LoadAsync(settings, ct)),
             [SourceProxy] = SourceProxyFingerprint(SourceProxyConfig.Parse(await settings.GetAsync(SettingKeys.SourceProxy, ct)).DefaultUrl),
+            [Madokami] = MadokamiFingerprint(await settings.GetAsync(SettingKeys.MadokamiUsername, ct), await settings.GetAsync(SettingKeys.MadokamiPassword, ct)),
         };
         foreach (var backend in Enum.GetValues<IndexerBackend>())
         {

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -19,8 +18,6 @@ namespace Maki.Sources.Dynasty;
 public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-dynasty";
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "dynasty";
     public string DisplayName => "Dynasty Scans";
@@ -48,8 +45,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"search?q={Uri.EscapeDataString(title)}&classes%5B%5D=Series", ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var link in doc.QuerySelectorAll("dl.chapter-list dd a.name[href^='/series/']"))
@@ -97,7 +93,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         var root = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json", ct);
         RequireSeries(sourceSeriesId, root);
 
-        if (!root.TryGetProperty("taggings", out var initial) || initial.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("taggings", out var initial))
         {
             throw new InvalidOperationException(
                 $"Dynasty Scans entry '{sourceSeriesId}' has a missing or non-array 'taggings'");
@@ -113,7 +109,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
             for (var page = 2; page <= totalPages; page++)
             {
                 var pageRoot = await JsonRead.GetAsync(Client, $"series/{sourceSeriesId}.json?page={page}", ct);
-                if (pageRoot.TryGetProperty("taggings", out var more) && more.ValueKind == JsonValueKind.Array)
+                if (pageRoot.TryGetArray("taggings", out var more))
                 {
                     taggings.AddRange(more.EnumerateArray());
                 }
@@ -161,7 +157,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
                 parsed.Volume,
                 chapterTitle,
                 Language: "en",
-                ReleaseDate: ReleasedOn(tagging),
+                ReleaseDate: UtcDate.ParseExact(JsonRead.Property(tagging, "released_on"), "yyyy-MM-dd"),
                 Url: $"{BaseUrl}/chapters/{permalink}"));
         }
 
@@ -171,25 +167,17 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var root = await JsonRead.GetAsync(Client, $"chapters/{chapter.SourceChapterId}.json", ct);
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
-
-        if (!root.TryGetProperty("pages", out var pageArray) || pageArray.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("pages", out var pageArray))
         {
             throw new InvalidOperationException(
                 $"No page list in the response for chapters/{chapter.SourceChapterId}.json");
         }
 
-        var pages = new List<PageRequest>();
-        foreach (var page in pageArray.EnumerateArray())
-        {
-            var url = JsonRead.Property(page, "url");
-            if (!string.IsNullOrEmpty(url))
-            {
-                pages.Add(new PageRequest($"{BaseUrl}{url}", headers));
-            }
-        }
-
-        return new ChapterPages(pages);
+        return new ChapterPages(pageArray.EnumerateArray()
+            .Select(page => JsonRead.Property(page, "url"))
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Select(url => $"{BaseUrl}{url}")
+            .ToPageRequests(BaseUrl));
     }
 
     private static void RequireSeries(string sourceSeriesId, JsonElement root)
@@ -202,20 +190,9 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         }
     }
 
-    private static DateTime? ReleasedOn(JsonElement tagging)
-    {
-        var text = JsonRead.Property(tagging, "released_on");
-        return text is not null &&
-            DateTime.TryParseExact(
-                text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
-            ? date
-            : null;
-    }
-
     private static string? StatusTag(JsonElement root)
     {
-        if (!root.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("tags", out var tags))
         {
             return null;
         }
