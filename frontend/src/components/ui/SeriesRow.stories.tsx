@@ -30,6 +30,16 @@ export const BehindAndQueued: Story = {
   },
 }
 
+/** Chapters marked read without a file are left out of the ring and its tooltip alike. */
+export const ReadWithoutAFile: Story = {
+  args: {
+    series: { ...byId(1), readChapterCount: 2, progressTotal: 3, progressHave: 2, progressReadable: 2, progressRead: 1 },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('img', { name: '1 of 2 downloaded read' })).toBeVisible()
+  },
+}
+
 /** The grid card's pill: unread files in the latest batch, not every unread chapter. */
 export const NewChapters: Story = {
   args: { series: { ...byId(1), newChapterCount: 2 } },
