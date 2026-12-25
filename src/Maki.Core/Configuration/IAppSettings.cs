@@ -421,6 +421,13 @@ public static class SettingKeys
     /// </summary>
     public const string UiAppearanceAnnouncement = "ui.appearanceannouncement";
 
+    /// <summary>
+    /// Per user: the one-off notice that Maki now looks for sources for series already in the library
+    /// (<see cref="SourcesDiscovery"/>). Same lifecycle as <see cref="UiLanguageAnnouncement"/>,
+    /// written as "pending" for admins only by the <c>SourceDiscoveryAnnouncement</c> migration.
+    /// </summary>
+    public const string UiSourceDiscoveryAnnouncement = "ui.sourcediscoveryannouncement";
+
     /// <summary>Per user: keyboard shortcut overrides as a JSON object (<c>ShortcutBindings</c>). Unset = defaults.</summary>
     public const string UiShortcuts = "ui.shortcuts";
 
