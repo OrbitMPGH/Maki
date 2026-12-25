@@ -20,9 +20,13 @@ public class TrackerProgressImportService(
 {
     /// <param name="Marked">Chapters that went from unread to read.</param>
     /// <param name="Chapter">The furthest of them.</param>
-    public sealed record ImportedSeries(int SeriesId, string Title, int Marked, decimal Chapter);
+    /// <param name="KavitaSeriesId">Set when pushes for this series go through its Kavita mapping.</param>
+    public sealed record ImportedSeries(
+        int SeriesId, string Title, int Marked, decimal Chapter, RemoteListEntry Entry, int? KavitaSeriesId);
 
-    private sealed record Match(int SeriesId, string Title, RemoteListEntry Entry);
+    /// <param name="UpTo">The number to mark up to: the tracker's, or less when Maki put it there.</param>
+    private sealed record Match(
+        int SeriesId, string Title, RemoteListEntry Entry, int UpTo, double Mark, int? KavitaSeriesId);
 
     private sealed record UnreadChapter(int Id, decimal Number);
 
@@ -35,9 +39,10 @@ public class TrackerProgressImportService(
     /// it was mapped to, which the reader may have corrected or ignored, so the import reads that same entry.
     /// </param>
     /// <param name="enabled">Asked again once the list is in, since reading a long one takes a while.</param>
+    /// <param name="skip">Library series to leave for a later sync.</param>
     public async Task<IReadOnlyList<ImportedSeries>> ImportAsync(
         int userId, bool allRootFolders, bool ownsKavita, IScrobbleTracker tracker,
-        Func<Task<bool>> enabled, CancellationToken ct)
+        Func<Task<bool>> enabled, CancellationToken ct, IReadOnlySet<int>? skip = null)
     {
         var list = await tracker.ReadListAsync(userId, TrackerListPolicy.Statuses, ct);
         var entries = list.Entries
@@ -49,22 +54,23 @@ public class TrackerProgressImportService(
             return [];
         }
 
+        var matches = (await MatchAsync(userId, allRootFolders, ownsKavita, tracker.Name, entries, ct))
+            .Where(m => m.UpTo > 0 && skip?.Contains(m.SeriesId) != true);
         var imported = new List<ImportedSeries>();
-        foreach (var chunk in (await MatchAsync(userId, allRootFolders, ownsKavita, tracker.Name, entries, ct)).Chunk(200))
+        foreach (var chunk in matches.Chunk(200))
         {
-            var unread = await UnreadAsync(userId, chunk, ct);
+            var unread = await UnreadAsync(userId, chunk.Select(m => m.SeriesId).ToList(), ct);
             foreach (var match in chunk)
             {
                 ct.ThrowIfCancellationRequested();
-                var chapters = unread[match.SeriesId].Where(c => c.Number <= match.Entry.Chapters!.Value).ToList();
-                if (chapters.Count == 0)
+                if (!unread[match.SeriesId].Any(c => c.Number <= match.UpTo))
                 {
                     continue;
                 }
 
                 try
                 {
-                    if (await ApplyAsync(userId, match, chapters, ct) is { } result)
+                    if (await ApplyAsync(userId, match, ct) is { } result)
                     {
                         imported.Add(result);
                     }
@@ -92,26 +98,32 @@ public class TrackerProgressImportService(
             .Where(s => s.Incognito == IncognitoMode.Off)
             .Select(s => new { s.Id, s.Title, s.MalId, s.AniListId, s.MangaBakaId, s.KitsuId, s.MangaUpdatesId })
             .ToListAsync(ct);
-        var mapped = new Dictionary<int, string>();
-        if (ownsKavita)
-        {
-            var rows = await (
-                    from r in db.ReadingStates
-                    join m in db.ScrobbleMappings on r.KavitaSeriesId equals m.KavitaSeriesId
-                    where r.UserId == userId && m.UserId == userId && m.Service == service && r.SeriesId != null
-                    orderby r.MaxChapter, r.Id
-                    select new { SeriesId = r.SeriesId!.Value, m.RemoteId })
-                .ToListAsync(ct);
-            foreach (var row in rows)
-            {
-                mapped[row.SeriesId] = row.RemoteId;
-            }
-        }
+
+        // Two Kavita series can be one library series; the furthest row is the one that counts.
+        var states = (await db.ReadingStates.AsNoTracking()
+                .Where(r => r.UserId == userId && r.SeriesId != null)
+                .OrderBy(r => r.MaxChapter).ThenBy(r => r.Id)
+                .Select(r => new { SeriesId = r.SeriesId!.Value, r.MaxChapter, r.KavitaSeriesId })
+                .ToListAsync(ct))
+            .GroupBy(r => r.SeriesId)
+            .ToDictionary(g => g.Key, g => (
+                Mark: g.Last().MaxChapter,
+                Kavita: ownsKavita ? g.LastOrDefault(r => r.KavitaSeriesId != null)?.KavitaSeriesId : null));
+        var mapped = ownsKavita
+            ? await db.ScrobbleMappings.AsNoTracking()
+                .Where(m => m.UserId == userId && m.Service == service)
+                .ToDictionaryAsync(m => m.KavitaSeriesId, m => m.RemoteId, ct)
+            : [];
+        var pushed = (await db.TrackerPushes.AsNoTracking()
+                .Where(p => p.UserId == userId && p.Service == service)
+                .ToListAsync(ct))
+            .ToDictionary(p => p.RemoteId, StringComparer.OrdinalIgnoreCase);
 
         var matches = new List<Match>();
         foreach (var s in series)
         {
-            var remoteId = mapped.TryGetValue(s.Id, out var saved)
+            var (mark, kavitaSeriesId) = states.GetValueOrDefault(s.Id);
+            var remoteId = kavitaSeriesId is { } kavita && mapped.TryGetValue(kavita, out var saved)
                 ? saved
                 : service switch
                 {
@@ -122,10 +134,19 @@ public class TrackerProgressImportService(
                     "mangaupdates" => s.MangaUpdatesId,
                     _ => null,
                 };
-            if (!string.IsNullOrEmpty(remoteId) && entries.TryGetValue(remoteId, out var entry))
+            if (string.IsNullOrEmpty(remoteId) || !entries.TryGetValue(remoteId, out var entry))
             {
-                matches.Add(new Match(s.Id, s.Title, entry));
+                continue;
             }
+
+            // Still the number Maki sent: only what it replaced was read elsewhere.
+            var upTo = entry.Chapters!.Value;
+            if (pushed.TryGetValue(remoteId, out var own) && own.Chapter == upTo)
+            {
+                upTo = own.Before;
+            }
+
+            matches.Add(new Match(s.Id, s.Title, entry, upTo, mark, kavitaSeriesId));
         }
 
         return matches;
@@ -133,15 +154,14 @@ public class TrackerProgressImportService(
 
     /// <summary>Numbered chapters the reader has neither read nor marked unread, by series.</summary>
     private async Task<ILookup<int, UnreadChapter>> UnreadAsync(
-        int userId, IReadOnlyCollection<Match> matches, CancellationToken ct)
+        int userId, IReadOnlyCollection<int> seriesIds, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var ids = matches.Select(m => m.SeriesId).ToList();
 
         // Numbers are compared by the caller: EF's SQLite provider cannot compare decimals.
         return (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
-                .Where(c => ids.Contains(c.SeriesId) && c.Number != null &&
+                .Where(c => seriesIds.Contains(c.SeriesId) && c.Number != null &&
                             !db.ChapterProgress.IgnoreQueryFilters().Any(p =>
                                 p.UserId == userId && p.ChapterId == c.Id && (p.Completed || p.UnreadAt != null)))
                 .Select(c => new { c.SeriesId, c.Id, Number = c.Number!.Value })
@@ -149,23 +169,19 @@ public class TrackerProgressImportService(
             .ToLookup(c => c.SeriesId, c => new UnreadChapter(c.Id, c.Number));
     }
 
-    private async Task<ImportedSeries?> ApplyAsync(
-        int userId, Match match, IReadOnlyList<UnreadChapter> chapters, CancellationToken ct)
+    private async Task<ImportedSeries?> ApplyAsync(int userId, Match match, CancellationToken ct)
     {
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var remote = match.Entry.Chapters!.Value;
-
-        var states = await db.ReadingStates.IgnoreQueryFilters().AsNoTracking()
-            .Where(r => r.UserId == userId && r.SeriesId == match.SeriesId)
-            .Select(r => new { r.MaxChapter, r.WithdrawnChapter })
-            .ToListAsync(ct);
-        if (states.Any(s => s.WithdrawnChapter is { } withdrawn && (int)Math.Floor(withdrawn) == remote))
+        // Asked again: the chunk's answer is as old as the series before this one took.
+        var chapters = (await UnreadAsync(userId, [match.SeriesId], ct))[match.SeriesId]
+            .Where(c => c.Number <= match.UpTo)
+            .ToList();
+        if (chapters.Count == 0)
         {
-            // Maki's own push of a chapter that has been removed since, not reading.
             return null;
         }
 
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var status = await db.UserSeriesStates.IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.SeriesId == match.SeriesId)
             .Select(s => (ReadingStatus?)s.Status)
@@ -176,38 +192,51 @@ public class TrackerProgressImportService(
             ScrobbleStatus.Dropped => ReadingStatus.Dropped,
             _ => null,
         };
-        var readFurther = remote > states.Select(s => s.MaxChapter).DefaultIfEmpty(0).Max();
+        var top = chapters.Max(c => c.Number);
+        var readFurther = (double)top > match.Mark;
         var resumes = held is null &&
                       (status == ReadingStatus.PlanToRead ||
                        (readFurther && !(status == ReadingStatus.Completed && match.Entry.Status == ScrobbleStatus.Completed)));
 
+        // The mark first: if it fails, the chapters are still unread and the next sync tries again.
+        var progress = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
+        await progress.ImportSilentAsync(
+            userId, match.SeriesId, kavitaSeriesId: null, match.Title, (double)top, 0, ct);
+
         // The save hook moves any read series to Reading. Chapters filled in behind the mark are no reason
         // to undo a hold, a drop or a finish, and neither is a series the tracker itself has on hold.
-        var marked = 0;
+        int marked;
         using (resumes ? null : db.MovingReads())
         {
             marked = await MarkAsync(db, userId, match.SeriesId, chapters, ct);
         }
 
-        // From here on the chapters no longer show as unread, so no later sync would come back for the rest.
-        var progress = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
-        var top = chapters.Max(c => c.Number);
+        if (marked == 0)
+        {
+            return null;
+        }
+
+        // Again, now that the chapters are read: this is what moves a finished series to Completed.
         await progress.ImportSilentAsync(
-            userId, match.SeriesId, kavitaSeriesId: null, match.Title, (double)top, 0, CancellationToken.None);
+            userId, match.SeriesId, kavitaSeriesId: null, match.Title, (double)top, 0, ct);
         if (held is { } hold && status == ReadingStatus.PlanToRead)
         {
             // Without it the series reads as unstarted here and goes to the reader's other trackers as Reading.
             await scope.ServiceProvider.GetRequiredService<ReadingStatusService>()
-                .SetAsync(userId, [match.SeriesId], hold, auto: false, CancellationToken.None);
+                .SetAsync(userId, [match.SeriesId], hold, auto: false, ct);
         }
 
-        return new ImportedSeries(match.SeriesId, match.Title, marked, top);
+        return new ImportedSeries(match.SeriesId, match.Title, marked, top, match.Entry, match.KavitaSeriesId);
     }
 
     private static async Task<int> MarkAsync(
         MakiDbContext db, int userId, int seriesId, IReadOnlyList<UnreadChapter> chapters, CancellationToken ct)
     {
         var ids = chapters.Select(c => c.Id).ToList();
+
+        // Takes the write lock before reading, so a chapter marked unread meanwhile is seen as unread.
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var existing = await db.ChapterProgress.IgnoreQueryFilters()
             .Where(p => p.UserId == userId && p.SeriesId == seriesId && ids.Contains(p.ChapterId))
             .ToDictionaryAsync(p => p.ChapterId, ct);
@@ -235,7 +264,10 @@ public class TrackerProgressImportService(
             }
             else if (!row.Completed && row.UnreadAt is null)
             {
+                // Half read here, finished elsewhere. The position stays; the finish is not a read Maki saw.
                 row.Completed = true;
+                row.BulkMarked = true;
+                row.External = true;
                 row.UpdatedAt = now;
             }
             else
@@ -247,6 +279,7 @@ public class TrackerProgressImportService(
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return marked;
     }
 }

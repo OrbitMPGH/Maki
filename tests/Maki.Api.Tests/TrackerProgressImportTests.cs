@@ -40,9 +40,9 @@ public sealed class TrackerProgressImportTests : IDisposable
         new(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<TrackerProgressImportService>.Instance);
 
     private Task<IReadOnlyList<TrackerProgressImportService.ImportedSeries>> ImportAsync(
-        ListTracker tracker, bool ownsKavita = false, int? user = null, bool allRootFolders = true) =>
+        ListTracker tracker, bool ownsKavita = false, bool allRootFolders = true, IReadOnlySet<int>? skip = null) =>
         Importer().ImportAsync(
-            user ?? _user, allRootFolders, ownsKavita, tracker, () => Task.FromResult(true), CancellationToken.None);
+            _user, allRootFolders, ownsKavita, tracker, () => Task.FromResult(true), CancellationToken.None, skip);
 
     private static ListTracker Tracker(
         int chapters, ScrobbleStatus status = ScrobbleStatus.Reading, string remoteId = "100", string name = "anilist") =>
@@ -92,14 +92,24 @@ public sealed class TrackerProgressImportTests : IDisposable
         db.SaveChanges();
     }
 
-    private void Mark(int seriesId, double maxChapter, double? withdrawn = null, int? kavitaSeriesId = null)
+    private void Mark(int seriesId, double maxChapter, int? kavitaSeriesId = null)
     {
         using var db = _db.NewContext();
         db.ReadingStates.Add(new ReadingState
         {
             UserId = _user, SeriesId = seriesId, Title = "Series", MaxChapter = maxChapter,
-            WithdrawnChapter = withdrawn, KavitaSeriesId = kavitaSeriesId,
+            KavitaSeriesId = kavitaSeriesId,
             LastProgressAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        });
+        db.SaveChanges();
+    }
+
+    private void Pushed(int chapter, int before)
+    {
+        using var db = _db.NewContext();
+        db.TrackerPushes.Add(new TrackerPush
+        {
+            UserId = _user, Service = "anilist", RemoteId = "100", Chapter = chapter, Before = before,
         });
         db.SaveChanges();
     }
@@ -191,21 +201,64 @@ public sealed class TrackerProgressImportTests : IDisposable
 
         using var db = _db.NewContext();
         var row = db.ChapterProgress.IgnoreQueryFilters().Single(p => p.SeriesId == series);
-        Assert.True(row is { Completed: true, PageIndex: 7, PageCount: 20 });
+        Assert.True(row is { Completed: true, PageIndex: 7, PageCount: 20, BulkMarked: true, External: true });
     }
 
-    // A removed bogus chapter 123 was pushed before it was removed. Read back, it would mark every real one.
+    // A bogus chapter 123 was pushed before it was removed, or the full count of a series marked Completed.
     [Fact]
-    public async Task A_number_Maki_pushed_for_a_removed_chapter_is_not_read_back()
+    public async Task A_number_Maki_sent_counts_as_the_one_it_replaced()
     {
-        var series = Series(1, 2, 3);
-        Mark(series, 1, withdrawn: 123);
+        var series = Series(1, 2, 3, 4, 5);
+        Mark(series, 123);
+        Pushed(123, before: 2);
 
-        Assert.Empty(await ImportAsync(Tracker(123)));
-        Assert.Empty(Read(series));
-
-        await ImportAsync(Tracker(2));
+        await ImportAsync(Tracker(123));
         Assert.Equal([1m, 2m], Read(series));
+
+        // The reader moved the entry since, in either direction.
+        await ImportAsync(Tracker(3));
+        Assert.Equal([1m, 2m, 3m], Read(series));
+        await ImportAsync(Tracker(124));
+        Assert.Equal([1m, 2m, 3m, 4m, 5m], Read(series));
+    }
+
+    [Fact]
+    public async Task A_number_Maki_sent_to_one_tracker_says_nothing_about_the_same_number_on_another()
+    {
+        var series = _db.SeedSeries("Series", configure: s => { s.AniListId = 100; s.MalId = 100; });
+        AddChapters(series, 1, 2, 3);
+        Pushed(3, before: 0);
+
+        Assert.Empty(await ImportAsync(Tracker(3)));
+        await ImportAsync(Tracker(3, name: "mal"));
+
+        Assert.Equal([1m, 2m, 3m], Read(series));
+    }
+
+    [Fact]
+    public async Task A_series_whose_Kavita_progress_could_not_be_read_waits_for_the_next_sync()
+    {
+        var series = Series(1);
+
+        Assert.Empty(await ImportAsync(Tracker(1), skip: new HashSet<int> { series }));
+        Assert.Empty(Read(series));
+        Assert.Null(MarkOf(series));
+    }
+
+    // The tracker is ahead, but only of the listing: no chapter past the mark was read.
+    [Fact]
+    public async Task Filling_a_gap_behind_the_mark_does_not_resume_a_series_on_hold()
+    {
+        var series = Series(1, 2, 5);
+        Mark(series, 5);
+        Progress(series, 1, p => p.Completed = true);
+        Progress(series, 5, p => p.Completed = true);
+        Status(series, ReadingStatus.OnHold);
+
+        await ImportAsync(Tracker(500));
+
+        Assert.Equal([1m, 2m, 5m], Read(series));
+        Assert.Equal(ReadingStatus.OnHold, StatusOf(series));
     }
 
     [Theory]
@@ -319,6 +372,27 @@ public sealed class TrackerProgressImportTests : IDisposable
         using var db = _db.NewContext();
         Assert.Equal(["scrobble.log.importFailed", "scrobble.log.imported"],
             db.ScrobbleLog.IgnoreQueryFilters().OrderBy(l => l.Id).Select(l => l.MessageKey!).ToList());
+    }
+
+    // Otherwise a first import of a long list has the next sync ask the tracker about every series in it.
+    [Fact]
+    public async Task The_next_push_pass_does_not_ask_the_tracker_about_a_series_just_imported()
+    {
+        var series = Series(1, 2, 3);
+        var settings = new FakeUserSettingsStore(_db);
+        var tracker = Tracker(3);
+        await settings.SetAsync(_user, SettingKeys.ScrobbleImportProgressKey("anilist"), "true");
+        var service = Scrobbler(settings);
+
+        await service.ImportPassAsync(_user, [tracker], ownsKavita: false, Importer(), [], CancellationToken.None);
+        var counts = await service.NativePassAsync(_user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        // GetEntryAsync throws here, which would count as an error.
+        Assert.Equal(new ScrobbleService.PassCounts(0, 1, 0), counts);
+        using var db = _db.NewContext();
+        var state = db.SeriesScrobbleStates.IgnoreQueryFilters().Single(s => s.SeriesId == series);
+        Assert.Equal(("100", 3, ""), (state.RemoteId, state.Chapter, state.Error ?? ""));
+        Assert.Empty(db.TrackerPushes.IgnoreQueryFilters());
     }
 
     [Fact]

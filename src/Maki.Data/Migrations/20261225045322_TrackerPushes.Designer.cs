@@ -8,8 +8,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Maki.Data.Migrations
 {
     [DbContext(typeof(MakiDbContext))]
-    [Migration("20261225041853_WithdrawnChapterMark")]
-    partial class WithdrawnChapterMark
+    [Migration("20261225045322_TrackerPushes")]
+    partial class TrackerPushes
     {
     }
 }

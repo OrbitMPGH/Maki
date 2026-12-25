@@ -240,9 +240,9 @@ public class ReadingProgressService(
             state.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
 
-            // Every caller runs once per change, never on a timer (mark read or watched, an import, an
-            // anime tick, a volume handed over to its chapters), so filling in the chapters before the
-            // mark completes the series too.
+            // Every caller runs once per change (mark read or watched, an import, an anime tick, a volume
+            // handed over to its chapters), never for a series that stayed as it was, so filling in the
+            // chapters before the mark completes the series too.
             await CompleteIfReadThroughAsync(userId, state, ct);
             return true;
         }, ct);
@@ -319,7 +319,6 @@ public class ReadingProgressService(
                     logger.LogInformation(
                         "Reading mark of series {SeriesId} for user {UserId} moved back from {From} to {To}: the chapters behind it were removed",
                         seriesId, state.UserId, state.MaxChapter, mark);
-                    state.WithdrawnChapter = Math.Max(state.WithdrawnChapter ?? 0, state.MaxChapter);
                     state.MaxChapter = mark;
                     state.UpdatedAt = DateTime.UtcNow;
                 }

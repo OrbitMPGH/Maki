@@ -421,7 +421,6 @@ public sealed class ReadingProgressServiceTests : IDisposable
         await RemoveChaptersAsync(seriesId, ids[123]);
 
         Assert.Equal(119, States().Single().MaxChapter);
-        Assert.Equal(123, States().Single().WithdrawnChapter);
     }
 
     [Fact]

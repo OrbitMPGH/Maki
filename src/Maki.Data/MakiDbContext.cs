@@ -77,6 +77,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<ScrobbleMapping> ScrobbleMappings => Set<ScrobbleMapping>();
     public DbSet<ScrobbleSyncState> ScrobbleSyncStates => Set<ScrobbleSyncState>();
     public DbSet<SeriesScrobbleState> SeriesScrobbleStates => Set<SeriesScrobbleState>();
+    public DbSet<TrackerPush> TrackerPushes => Set<TrackerPush>();
     public DbSet<ScrobbleUnmatched> ScrobbleUnmatched => Set<ScrobbleUnmatched>();
     public DbSet<ScrobbleLogEntry> ScrobbleLog => Set<ScrobbleLogEntry>();
     public DbSet<StatsEvent> StatsEvents => Set<StatsEvent>();
@@ -1246,6 +1247,13 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
+        });
+
+        modelBuilder.Entity<TrackerPush>(e =>
+        {
+            e.HasIndex(p => new { p.UserId, p.Service, p.RemoteId }).IsUnique();
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
         modelBuilder.Entity<ReadingState>(e =>

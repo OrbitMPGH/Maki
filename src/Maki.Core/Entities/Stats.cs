@@ -109,13 +109,6 @@ public class ReadingState : IUserOwned
     public string Title { get; set; } = string.Empty;
     public double MaxChapter { get; set; }
     public double MaxVolume { get; set; }
-
-    /// <summary>
-    /// The highest <see cref="MaxChapter"/> taken back because its chapters were removed. A tracker still
-    /// showing that number got it from Maki, so the progress import must not read it as reading.
-    /// </summary>
-    public double? WithdrawnChapter { get; set; }
-
     public bool Finished { get; set; }
 
     /// <summary>Last time the mark advanced — drives the "dropped series" computation.</summary>
