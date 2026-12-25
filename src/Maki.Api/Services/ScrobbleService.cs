@@ -37,7 +37,8 @@ public class ScrobbleService(
     KitsuTracker kitsu,
     MangaUpdatesTracker mangaUpdates,
     ILogger<ScrobbleService> logger,
-    KavitaLiveCoverage? liveCoverage = null)
+    KavitaLiveCoverage? liveCoverage = null,
+    TrackerProgressImportService? progressImport = null)
 {
     public const int DefaultIntervalMinutes = 30;
 
@@ -172,6 +173,10 @@ public class ScrobbleService(
     /// <summary>Per-user, per-tracker toggle: also push "so far" scores? Unset = off.</summary>
     public async Task<bool> SyncSoFarEnabledAsync(int userId, string service, CancellationToken ct = default) =>
         await userSettings.GetAsync(userId, SettingKeys.ScrobbleSoFarKey(service), ct) == "true";
+
+    /// <summary>Per-user, per-tracker toggle: mark chapters read up to this service's number? Unset = off.</summary>
+    public async Task<bool> ImportProgressEnabledAsync(int userId, string service, CancellationToken ct = default) =>
+        await userSettings.GetAsync(userId, SettingKeys.ScrobbleImportProgressKey(service), ct) == "true";
 
     /// <summary>
     /// The trackers to ask "send so-far scores here too?": this reader holds sign-in details for them,
@@ -446,7 +451,62 @@ public class ScrobbleService(
             parts.Add($"kavita: {kavitaCounts}");
         }
 
+        if (progressImport is not null)
+        {
+            // Last, so reading Kavita reports has already been counted: the import raises the same mark
+            // silently, and would leave the Kavita pass nothing to record.
+            var imported = await ImportPassAsync(userId, trackers, ownsKavita, progressImport, blocked, ct);
+            if (imported > 0)
+            {
+                parts.Add($"imported: {imported} chapters");
+            }
+        }
+
         return $"user {userId}: {string.Join("; ", parts)}";
+    }
+
+    /// <summary>Imports progress from every tracker the user switched it on for. Returns the chapters marked read.</summary>
+    internal async Task<int> ImportPassAsync(
+        int userId, IReadOnlyList<IScrobbleTracker> trackers, bool ownsKavita, TrackerProgressImportService importer,
+        HashSet<string> blocked, CancellationToken ct)
+    {
+        var chapters = 0;
+        foreach (var tracker in trackers)
+        {
+            if (blocked.Contains(tracker.Name) || !await ImportProgressEnabledAsync(userId, tracker.Name, ct))
+            {
+                continue;
+            }
+
+            try
+            {
+                var imported = await importer.ImportAsync(
+                    userId, await AllRootFoldersAsync(userId, ct), ownsKavita, tracker,
+                    () => ImportProgressEnabledAsync(userId, tracker.Name, ct), ct);
+                foreach (var series in imported)
+                {
+                    chapters += series.Marked;
+                    await AddKeyedLogAsync(userId, "info", tracker.Name, series.Title, "scrobble.log.imported",
+                        new { count = series.Marked, chapter = series.Chapter.ToString("0.###", CultureInfo.InvariantCulture) },
+                        ct);
+                }
+            }
+            catch (TrackerBackOffException)
+            {
+                logger.LogWarning("{Service} is backing off, progress not imported", tracker.Name);
+                await AddKeyedLogAsync(
+                    userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("Could not import {Service} progress for user {UserId}: {Error}",
+                    tracker.Name, userId, e.Message);
+                await AddKeyedLogAsync(userId, "error", tracker.Name, "", "scrobble.log.importFailed",
+                    new { detail = e.Message }, ct);
+            }
+        }
+
+        return chapters;
     }
 
     private Task LogPassAsync(int userId, string key, PassCounts counts, CancellationToken ct) =>

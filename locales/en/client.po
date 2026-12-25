@@ -10720,6 +10720,10 @@ msgstr "Each person gets their own account and reading history."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Each series is searched at most once a week, even with the daily scan off."
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr "Earlier week"
@@ -13308,6 +13312,11 @@ msgstr "Import preview"
 msgid "Import progress"
 msgstr "Import progress"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+
 #: src/components/TrackerSyncControls.tsx
 msgid "Import ratings"
 msgstr "Import ratings"
@@ -13323,6 +13332,11 @@ msgstr "Import read status"
 #: src/pages/settings/ReadingCards.tsx
 msgid "Import read status from Kavita"
 msgstr "Import read status from Kavita"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr "Import reading progress"
 
 #: src/api/queue.ts
 msgid "Import rejected, the library was left as it was"
@@ -13392,6 +13406,10 @@ msgstr "Importing…"
 #: src/components/import/RecentImports.tsx
 msgid "Imports can be undone for 30 days."
 msgstr "Imports can be undone for 30 days."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr "Imports progress"
 
 #: src/components/TagBrowserModal.tsx
 msgid "In {groupName}"
@@ -20574,10 +20592,6 @@ msgid "Read from {clientName}"
 msgstr "Read from {clientName}"
 
 #: src/components/series/ChapterTableRows.tsx
-msgid "Read in Kavita"
-msgstr "Read in Kavita"
-
-#: src/components/series/ChapterTableRows.tsx
 msgid "Read in Maki"
 msgstr "Read in Maki"
 
@@ -20632,6 +20646,10 @@ msgstr "Read on {daysRead} of the last {daysSoFar} days."
 #: src/components/series/ChapterTableRows.tsx
 msgid "Read or watched"
 msgstr "Read or watched"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr "Read outside Maki"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Read the seed limits from {clientName}"

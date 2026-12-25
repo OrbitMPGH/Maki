@@ -47,6 +47,23 @@ chapter markers only completes on the last page, since Maki cannot tell how far 
 - **Live read sync** is opt-in and pulls your Kavita progress as you read. It records read marks but
   does not move the high-water mark itself. The next scrobble sync does that.
 
+## Progress read elsewhere
+
+With **Import reading progress** on for a tracker, each sync marks every chapter up to the tracker's
+number as read, downloaded or not. Press **Sync now** on the Scrobble page to run it straight away.
+
+- It only adds reads. A lower number on the tracker changes nothing, and a chapter you marked unread
+  stays unread.
+- A tracker knows one number, not a list. If you skipped to chapter 50 there, chapters 1 to 49 are
+  marked read too.
+- Chapters are matched by number, so a tracker that numbers a series differently from your source
+  marks the wrong ones. Leave the switch off for that tracker.
+- Imported chapters don't count in your reading stats, because the tracker does not say when you read
+  them.
+- Your other trackers get the new number on the sync after that.
+- A series you have not started in Maki becomes Reading, or On hold or Dropped when the tracker says so.
+- One-shots and volume progress are not imported.
+
 ## Komga-compatible API
 
 Apps using the Komga API report a page number and an optional completed flag.

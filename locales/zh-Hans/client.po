@@ -12756,6 +12756,10 @@ msgstr "每个人都有自己的账户和阅读历史。"
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "即使关闭每日扫描，每个系列每周也最多搜索一次。"
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -15912,6 +15916,11 @@ msgstr "导入预览"
 msgid "Import progress"
 msgstr "导入进度"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -15931,6 +15940,11 @@ msgstr "导入阅读状态"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "从 Kavita 导入阅读状态"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16016,6 +16030,10 @@ msgstr "正在导入…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "导入可在 30 天内撤销。"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -24701,11 +24719,6 @@ msgstr "从 {clientName} 读取"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "在 Kavita 中阅读"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "在 Maki 中阅读"
 
@@ -24773,6 +24786,10 @@ msgstr "最近 {daysSoFar} 天中有 {daysRead} 天在阅读。"
 #, fuzzy
 msgid "Read or watched"
 msgstr "已读或已看"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

@@ -319,6 +319,7 @@ public class ReadingProgressService(
                     logger.LogInformation(
                         "Reading mark of series {SeriesId} for user {UserId} moved back from {From} to {To}: the chapters behind it were removed",
                         seriesId, state.UserId, state.MaxChapter, mark);
+                    state.WithdrawnChapter = Math.Max(state.WithdrawnChapter ?? 0, state.MaxChapter);
                     state.MaxChapter = mark;
                     state.UpdatedAt = DateTime.UtcNow;
                 }

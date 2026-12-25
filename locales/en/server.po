@@ -4319,6 +4319,16 @@ msgstr ""
 "Reader: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}"
 "{errors, plural, =0 {} other {, # failed}}"
 
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.imported"
+msgstr "{count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}"
+
+#. {detail} is the tracker's own error text and is not translated.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.importFailed"
+msgstr "Could not import progress: {detail}"
+
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.log.kavitaPass"
 msgstr ""

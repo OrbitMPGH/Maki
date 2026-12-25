@@ -1101,6 +1101,9 @@ public static class SettingKeys
     /// </summary>
     public static string ScrobbleSoFarKey(string service) => $"scrobble.{service}.sofar";
 
+    /// <summary>Per user, per tracker: mark chapters read up to the number the tracker has. Unset = off.</summary>
+    public static string ScrobbleImportProgressKey(string service) => $"scrobble.{service}.importprogress";
+
     /// <summary>Instance switch for the scheduled import list pass. Unset = on.</summary>
     public const string ImportListEnabled = "importlist.enabled";
     /// <summary>Minutes between scheduled import list passes. Default 360.</summary>

@@ -59,6 +59,9 @@ Every tracker block has these switches:
 
 - **Scrobble reading** sends your progress. See
   [What counts as read](/Maki/guides/trackers/what-counts-as-read/) for when a chapter is sent.
+- **Import reading progress** goes the other way: each sync marks every chapter up to the number on
+  that tracker as read. It is off by default. See
+  [Progress read elsewhere](/Maki/guides/trackers/what-counts-as-read/#progress-read-elsewhere).
 - **Sync ratings** sends your final Maki ratings. See
   [Ratings and "so far" scores](/Maki/guides/trackers/ratings/) for how they are set.
 - **Also sync "so far" ratings** sends the scores you set partway through a series. It needs
@@ -72,7 +75,7 @@ Every tracker block has these switches:
 - On AniList and MyAnimeList, **Use anime for recommendation taste** controls whether Discover reads
   your anime list.
 
-Series in incognito, at either level, are never sent to a tracker.
+Series in incognito, at either level, are never sent to a tracker or read back from one.
 
 Progress only moves forward. Maki never lowers a tracker's progress and never demotes a completed
 entry.

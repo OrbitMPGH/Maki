@@ -2015,6 +2015,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double?>("WithdrawnChapter")
+                        .HasColumnType("REAL");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SeriesId");
