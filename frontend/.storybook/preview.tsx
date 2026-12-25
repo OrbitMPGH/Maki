@@ -19,7 +19,7 @@ import '../src/lib/tabIndicator'
 const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)
 if (!isVitestBrowser) {
   void import('@fontsource-variable/onest')
-  void import('@fontsource-variable/bricolage-grotesque/opsz.css')
+  void import('../src/fonts/bricolage-grotesque.css')
 }
 import { ACCENTS, BACKGROUNDS, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
 import { loadFullLocale, SUPPORTED_LOCALES, type LocaleCode } from '../src/i18n'

@@ -144,10 +144,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--ink-hi);
-  font-family: var(--font-display);
+  font-family: var(--font-title);
   font-size: clamp(2rem, 3.6vw, 3.5rem);
-  font-weight: var(--fw-bold);
-  letter-spacing: -0.025em;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
   line-height: 0.96;
   overflow-wrap: anywhere;
 }

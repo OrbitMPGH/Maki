@@ -119,11 +119,10 @@
      off-scale value. */
   --type-display: clamp(2rem, 5vw, 4rem);
   --type-route: clamp(2rem, 3vw, 2.8rem);
-  /* A page title is a label for where you are, so it stays one clear step over the section titles
-     under it and no more; the hero title is the subject. */
-  --type-page-title: 1.7rem;
+  /* No taller than the 44px header row at line-height 1. */
+  --type-page-title: clamp(2rem, 2.6vw, 2.75rem);
   --type-feature: clamp(1.25rem, 1.8vw, 1.625rem);
-  --type-section-title: 1.375rem;
+  --type-section-title: 1.5rem;
   --type-figure: 1.3125rem;
   --type-section: 1.125rem;
   --type-subhead: 1rem;
@@ -212,6 +211,8 @@
 
   --font-display: 'Bricolage Grotesque Variable', 'Onest Variable', ui-sans-serif, -apple-system,
     'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  /* For titles of 28px and up. 'Title Fallback' holds their line breaks while the font loads. */
+  --font-title: 'Bricolage Grotesque Variable', 'Title Fallback', var(--font-display);
 }
 /* Japanese and Korean faces draw lighter than Onest at the same weight; a title tagged with its
    language steps up one so it matches the Latin titles beside it. */
@@ -221,7 +222,9 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 
 /* The display face carries names and headline numbers: page, section, modal and series titles, card
    and row titles, and figures (.figure below). Body copy, tables, inputs and buttons stay in Onest.
-   No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. */
+   No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. The letters follow their
+   size by themselves (scripts/frontend/build-title-font.py): the text cut up to 21px, then narrower
+   and tighter, the display cut at 64px. */
 .series-hero-title,
 .page-header .mantine-Title-root,
 .auth-panel-title,
@@ -258,7 +261,13 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 
 .page-header .mantine-Title-root {
   font-size: var(--type-page-title);
-  line-height: 1.15;
+  line-height: 1;
+}
+.series-hero-title,
+.page-header .mantine-Title-root {
+  font-family: var(--font-title);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
 }
 /* One title row on every page: 44px, the tallest header control, with the title and the actions
    centred in it. Bottom-aligning to the actions put Library, Discover and Health titles at three
@@ -269,7 +278,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
   min-height: 44px;
 }
 .page-header-title > .mantine-Title-root + * {
-  margin-top: calc((var(--type-page-title) * 1.15 - 44px) / 2);
+  margin-top: calc((var(--type-page-title) - 44px) / 2);
 }
 .page-header-actions {
   min-height: 44px;
@@ -15543,6 +15552,7 @@ button.import-plan-folder-head:hover {
   --mantine-font-family: var(--font-readable);
   --mantine-font-family-headings: var(--font-readable);
   --font-display: var(--font-readable);
+  --font-title: var(--font-readable);
 }
 
 /* Wider text spacing: the WCAG 1.4.12 values for letters, words and lines. */

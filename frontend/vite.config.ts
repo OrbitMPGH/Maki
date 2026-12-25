@@ -120,7 +120,7 @@ function preloadFonts(): Plugin {
         for (const file of Object.keys(ctx.bundle ?? {})) {
           if (
             /^assets\/onest-latin-wght-normal-[\w-]+\.woff2$/.test(file) ||
-            /^assets\/bricolage-grotesque-latin-wght-normal-[\w-]+\.woff2$/.test(file)
+            /^assets\/bricolage-grotesque-latin-title-normal-[\w-]+\.woff2$/.test(file)
           ) {
             tags.push({
               tag: 'link',
