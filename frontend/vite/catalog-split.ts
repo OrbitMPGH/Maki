@@ -141,9 +141,9 @@ const PO_REGEX = /\.po(?:\?slice=([\w-]+))?$/
  * The partition is computed once from `sourceLocale` (`en`) origins, so every locale splits on the
  * exact same message IDs and every message lands in exactly one slice.
  */
-export function splitCatalogs(): Plugin {
+export function splitCatalogs({ diskCache = false } = {}): Plugin {
   let config: LinguiConfigNormalized
-  let isServe = false
+  let useDiskCache = diskCache
   let cacheDir = ''
   let pluginStamp = ''
   let originSlicesPromise: Promise<Map<string, CatalogSlice>> | null = null
@@ -190,7 +190,7 @@ export function splitCatalogs(): Plugin {
     enforce: 'pre',
     configResolved(resolved) {
       config = getConfig()
-      isServe = resolved.command === 'serve'
+      useDiskCache = diskCache || resolved.command === 'serve'
       cacheDir = path.join(resolved.root, 'node_modules/.cache/maki-catalog-split')
       try {
         const selfStat = fs.statSync(fileURLToPath(import.meta.url))
@@ -219,7 +219,7 @@ export function splitCatalogs(): Plugin {
         const cleanId = id.split('?')[0]
         const sourceLocale = config.sourceLocale ?? 'en'
         let diskCachePath: string | null = null
-        if (isServe && cacheDir) {
+        if (useDiskCache && cacheDir) {
           try {
             const targetStat = fs.statSync(cleanId)
             const sourcePoPath = path.join(path.dirname(path.dirname(cleanId)), sourceLocale, path.basename(cleanId))

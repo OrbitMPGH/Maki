@@ -35,7 +35,9 @@ async function openStep(body: Body, userEvent: { click: (el: Element) => Promise
   await body.findByRole('heading', { name: TITLES[0] })
   for (let i = 1; i <= step; i++) {
     await userEvent.click(await body.findByRole('button', { name: 'Continue' }))
-    await body.findByRole('heading', { name: TITLES[i] })
+    const title = await body.findByRole('heading', { name: TITLES[i] })
+    // The step takes focus a frame after it shows. Typing that starts before then loses its remaining letters.
+    await waitFor(() => expect(title).toHaveFocus())
   }
 }
 
