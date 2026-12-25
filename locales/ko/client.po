@@ -12772,6 +12772,10 @@ msgstr "사람마다 각자 계정과 읽기 기록을 가집니다."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "일일 검색을 꺼도 시리즈는 일주일에 한 번 이하로 검색합니다."
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -15934,6 +15938,11 @@ msgstr "가져오기 미리 보기"
 msgid "Import progress"
 msgstr "가져오기 진행 상황"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -15953,6 +15962,11 @@ msgstr "읽음 상태 가져오기"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "Kavita에서 읽음 상태 가져오기"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16038,6 +16052,10 @@ msgstr "가져오는 중…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "가져오기는 30일 동안 되돌릴 수 있습니다."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -24736,11 +24754,6 @@ msgstr "{clientName}에서 읽기"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "Kavita에서 읽음"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "Maki에서 읽음"
 
@@ -24808,6 +24821,10 @@ msgstr "최근 {daysSoFar}일 중 {daysRead}일 읽었습니다."
 #, fuzzy
 msgid "Read or watched"
 msgstr "읽거나 시청함"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

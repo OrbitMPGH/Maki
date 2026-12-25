@@ -9,7 +9,8 @@ description: Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka and
 <hr>
 
 Sends read progress to AniList, MyAnimeList, Kitsu, MangaBaka and MangaUpdates, whether the reading
-happened in Maki, over OPDS, in KOReader or in Kavita. Your lists on those trackers can also be
+happened in Maki, over OPDS, in KOReader or in Kavita. Maki can also mark chapters read up to the
+number a tracker has, if you turn that on. Your lists on those trackers can also be
 imported into the library from Settings.
 
 ## Anime tie-in

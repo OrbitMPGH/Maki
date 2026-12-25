@@ -144,6 +144,39 @@ public class ScrobbleServiceTests
         Assert.Equal("200", read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).RemoteId);
     }
 
+    // The progress import must tell a number Maki sent from one the reader reached elsewhere (#408).
+    [Fact]
+    public async Task NativePassAsync_RemembersWhatItRaisedAnEntryTo_AndTheLastNumberThatWasNotMakis()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var series = db.SeedSeries("Raised", configure: s => s.MangaBakaId = 100);
+        SeedReading(db, user, series, 5);
+        var service = BuildService(db, new FakeUserSettingsStore(db));
+
+        async Task<(int Chapter, int Before)> SyncAsync(int mark, int remote)
+        {
+            using (var write = db.NewContext())
+            {
+                write.ReadingStates.IgnoreQueryFilters().ExecuteUpdate(x => x.SetProperty(r => r.MaxChapter, mark));
+                write.SeriesScrobbleStates.IgnoreQueryFilters().ExecuteDelete();
+            }
+
+            await service.NativePassAsync(
+                user, [new FakeScrobbleTracker { Entry = new RemoteEntry(ProgressChapter: remote) }],
+                ownsKavita: false, CancellationToken.None);
+            using var read = db.NewContext();
+            var push = Assert.Single(read.TrackerPushes.IgnoreQueryFilters());
+            Assert.Equal((user, "mangabaka", "100"), (push.UserId, push.Service, push.RemoteId));
+            return (push.Chapter, push.Before);
+        }
+
+        Assert.Equal((5, 3), await SyncAsync(mark: 5, remote: 3));
+        Assert.Equal((6, 3), await SyncAsync(mark: 6, remote: 5)); // over Maki's own 5
+        Assert.Equal((6, 3), await SyncAsync(mark: 6, remote: 9)); // the tracker is ahead, nothing raised
+        Assert.Equal((12, 9), await SyncAsync(mark: 12, remote: 9));
+    }
+
     [Fact]
     public async Task SaveMappingAsync_ToAnotherEntryForgetsWhatWasPushedToTheOldOne()
     {

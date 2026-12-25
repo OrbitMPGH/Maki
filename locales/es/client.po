@@ -12906,6 +12906,10 @@ msgstr "Cada persona tiene su propia cuenta e historial de lectura."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Cada serie se busca como mucho una vez a la semana, incluso con la búsqueda diaria desactivada."
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -16078,6 +16082,11 @@ msgstr "Vista previa de la importación"
 msgid "Import progress"
 msgstr "Progreso de la importación"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -16097,6 +16106,11 @@ msgstr "Importar estado de lectura"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "Importar estado de lectura de Kavita"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16182,6 +16196,10 @@ msgstr "Importando…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "Las importaciones se pueden deshacer durante 30 días."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -24895,11 +24913,6 @@ msgstr "Leer de {clientName}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "Leído en Kavita"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "Leído en Maki"
 
@@ -24967,6 +24980,10 @@ msgstr "Leíste en {daysRead} de los últimos {daysSoFar} días."
 #, fuzzy
 msgid "Read or watched"
 msgstr "Leído o visto"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

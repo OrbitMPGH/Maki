@@ -5004,6 +5004,8 @@ export interface ScrobbleConnection {
   animeSignals: boolean
   /** Per-tracker: titles read on this service's manga list count in recommendations. Absent on older responses. */
   mangaList?: boolean
+  /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
+  importProgress?: boolean
   /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
@@ -5139,6 +5141,7 @@ export function useScrobblePreferences() {
       anime,
       soFar,
       mangaList,
+      importProgress,
     }: {
       service: string
       reading: boolean
@@ -5149,6 +5152,8 @@ export function useScrobblePreferences() {
       soFar?: boolean
       /** Omitted unless this switch changed. Off deletes what the server stored of the list. */
       mangaList?: boolean
+      /** Omitted unless this switch changed. */
+      importProgress?: boolean
     }) =>
       apiPut<{
         service: string
@@ -5157,9 +5162,10 @@ export function useScrobblePreferences() {
         anime: boolean | null
         soFar: boolean | null
         mangaList: boolean | null
+        importProgress: boolean | null
       }>(
         `/scrobble/preferences/${service}`,
-        { reading, ratings, anime, soFar, mangaList },
+        { reading, ratings, anime, soFar, mangaList, importProgress },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })

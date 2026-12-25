@@ -12905,6 +12905,10 @@ msgstr "Her kişinin kendi hesabı ve okuma geçmişi olur."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Günlük tarama kapalı olsa bile her seri haftada en fazla bir kez aranır."
 
+#: src/components/TrackerSyncControls.tsx
+msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+msgstr ""
+
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
 msgstr ""
@@ -16077,6 +16081,11 @@ msgstr "İçe aktarma önizlemesi"
 msgid "Import progress"
 msgstr "İçe aktarma ilerlemesi"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress"
+msgstr ""
+
 #: src/components/TrackerSyncControls.tsx
 #, fuzzy
 msgid "Import ratings"
@@ -16096,6 +16105,11 @@ msgstr "Okuma durumunu içe aktar"
 #, fuzzy
 msgid "Import read status from Kavita"
 msgstr "Okuma durumunu Kavita'dan içe aktar"
+
+#: src/components/TrackerSyncControls.tsx
+#: src/pages/settings/registry.ts
+msgid "Import reading progress"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -16181,6 +16195,10 @@ msgstr "İçe aktarılıyor…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "İçe aktarmalar 30 gün boyunca geri alınabilir."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Imports progress"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -24894,11 +24912,6 @@ msgstr "{clientName} üzerinden oku"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
-msgid "Read in Kavita"
-msgstr "Kavita'da oku"
-
-#: src/components/series/ChapterTableRows.tsx
-#, fuzzy
 msgid "Read in Maki"
 msgstr "Maki'de oku"
 
@@ -24966,6 +24979,10 @@ msgstr "Son {daysSoFar} günün {daysRead} tanesinde okundu."
 #, fuzzy
 msgid "Read or watched"
 msgstr "Okundu veya izlendi"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Read outside Maki"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy

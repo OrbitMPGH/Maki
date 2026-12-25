@@ -1224,6 +1224,7 @@ try
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaBakaTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.KitsuTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaUpdatesTracker>();
+    builder.Services.AddSingleton<TrackerProgressImportService>();
     builder.Services.AddSingleton<ScrobbleService>();
     // The same five instances, in ScrobbleService's order, for consumers that only need the interface.
     builder.Services.AddSingleton<Maki.Core.Scrobbling.IScrobbleTracker>(sp => sp.GetRequiredService<Maki.Core.Scrobbling.AniListTracker>());

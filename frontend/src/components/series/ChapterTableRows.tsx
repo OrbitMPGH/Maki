@@ -489,7 +489,7 @@ export const ChapterRow = memo(function ChapterRow({
                       watched
                           ? t`Marked watched, not read. Doesn't count toward reading stats`
                           : external
-                              ? t`Read in Kavita`
+                              ? t`Read outside Maki`
                               : t`Read in Maki`
                     }
                 >
