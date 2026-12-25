@@ -3384,10 +3384,10 @@ img[data-fade] {
   display: grid;
   height: 20px;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   background: var(--surface-hover);
   color: var(--ink-hi);
-  font-size: 10px;
+  font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 1;
 }
@@ -3399,7 +3399,6 @@ img[data-fade] {
 }
 .reading-weeks-day[data-today] {
   box-shadow: inset 0 0 0 1.5px var(--brand-fg);
-  font-size: var(--type-badge);
 }
 /* The 1st carries its number as the anchor for the month name beside its row, lighter than today's. */
 .reading-weeks-day[data-month] {
@@ -3458,7 +3457,7 @@ img[data-fade] {
   height: 5px;
   overflow: hidden;
   border-radius: var(--radius-pill);
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
 }
 .reading-weeks-bar > span {
   display: block;
@@ -6742,6 +6741,12 @@ button.tag-chip.site-chip:hover {
 .review-row:last-child {
   padding-bottom: 0;
 }
+/* The loading bars and the line that replaces them when no site answers hold the same height, so the
+   panel under the reviews stays where it is. Room for three lines and the button. */
+.review-wait {
+  min-height: 6.75rem;
+  margin-top: var(--mantine-spacing-md);
+}
 .review-likes {
   display: inline-flex;
   align-items: center;
@@ -8190,8 +8195,9 @@ button.tag-chip.site-chip:hover {
 .section-header-action > .mantine-Group-root > .mantine-Button-root[data-variant='subtle']:last-child {
   margin-inline-end: calc(-1 * var(--button-padding-x, var(--button-padding-x-sm)));
 }
-/* Drawn inside the button so it shares the hit area, whatever element the caller passed. */
-.section-header-action[data-chevron] .mantine-Button-inner::after {
+/* Drawn inside the button so it shares the hit area, whatever element the caller passed. The last
+   button is the one that opens the bigger view. */
+.section-header-action[data-chevron] .mantine-Button-root:not(:has(~ .mantine-Button-root)) .mantine-Button-inner::after {
   content: '';
   flex-shrink: 0;
   width: 14px;

@@ -273,6 +273,90 @@ public class HomeControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_reading_item_says_when_the_offered_chapter_arrived()
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1, addedAt: Base);
+        SeedChapter(seriesId, 2, addedAt: Base.AddDays(9));
+        SeedChapter(seriesId, 3, addedAt: Base.AddDays(12));
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base.AddDays(2));
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(Base.AddDays(9), item.ArrivedAt);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_relinked_or_redownloaded_chapter_has_no_arrival_date(bool relinked)
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2, addedAt: Base.AddDays(9));
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base.AddDays(2));
+        using (var db = _db.NewContext())
+        {
+            var fileId = db.Chapters.Single(c => c.Id == second).ChapterFileId;
+            var file = db.ChapterFiles.Single(f => f.Id == fileId);
+            if (relinked)
+            {
+                file.SourceName = ChapterFile.RelinkSourceName;
+            }
+            else
+            {
+                file.ReplacedAtUtc = file.DateAdded;
+            }
+
+            db.SaveChanges();
+        }
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(second, item.ChapterId);
+        Assert.Null(item.ArrivedAt);
+    }
+
+    [Fact]
+    public async Task The_chapter_before_is_offered_to_reread()
+    {
+        // 2.5 has no file and was never read, so the chapter before 3 is 2.
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2);
+        SeedMissingChapter(seriesId, 2.5m);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, second, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1));
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(second, item.PreviousChapterId);
+        Assert.Equal("Ch.2", item.PreviousChapterLabel);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_chapter_before_that_is_gone_or_only_watched_is_not_offered(bool gone)
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, second, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1), watched: !gone);
+        if (gone)
+        {
+            RemoveFile(second);
+        }
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Null(item.PreviousChapterId);
+    }
+
+    [Fact]
     public async Task Reading_drops_series_with_every_downloaded_chapter_read()
     {
         var seriesId = _db.SeedSeries();

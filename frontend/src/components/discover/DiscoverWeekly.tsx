@@ -379,6 +379,7 @@ function PickInfo({
   const { can } = useAuth()
   const reasonText = useWeeklyReasonText()
   const { item } = pick
+  const { title } = item
   const typeLabel = pick.type ? (TYPE_LABELS[pick.type] ? label(TYPE_LABELS[pick.type]) : pick.type) : null
   const synopsis = cleanSynopsis(item.description)
   const author = pick.authors[0]
@@ -440,9 +441,9 @@ function PickInfo({
             className="weekly-primary"
             leftSection={<IconPlus size={16} />}
             onClick={onDetails}
-            aria-label={can('AddSeries') ? t`Add to library: ${item.title}` : t`Request: ${item.title}`}
+            aria-label={can('AddSeries') ? t`View and add ${title}` : t`Request: ${item.title}`}
           >
-            {can('AddSeries') ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}
+            {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
           </Button>
         )}
         {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} source={source} inline />}
@@ -644,16 +645,56 @@ function WeeklyFailed({ error, onRetry, retrying }: { error: unknown; onRetry: (
   )
 }
 
+/** An issue of ordinary length, so the empty stage wraps, and so stands, like the one that replaces it. */
+const FILLER_ISSUE: WeeklyIssue = {
+  week: '2024-01-01',
+  currentWeek: '2024-01-01',
+  isCurrent: true,
+  nextRefreshUtc: '2024-01-08T00:00:00Z',
+  state: 'Ready',
+  generatedAtUtc: null,
+  earlierWeek: null,
+  laterWeek: null,
+  picks: Array.from({ length: 5 }, (_, i) => ({
+    position: i,
+    item: {
+      providerId: `filler-${i}`,
+      title: 'nnnnnn nnnnn nnnn nnnnn nnnnnn',
+      coverUrl: null,
+      thumbUrl: null,
+      thumbUrlHiDpi: null,
+      year: 2024,
+      description: 'nnnnnn '.repeat(60),
+      status: 'Ongoing',
+      rating: 80,
+      totalChapters: 100,
+      matchedGenres: [],
+      matchedTags: [],
+      authorMatch: false,
+      relationKind: null,
+      relatedToTitle: null,
+      becauseOfTitle: null,
+    },
+    type: 'manga',
+    authors: ['nnnnnn nnnnnn'],
+    genres: ['nnnnnn', 'nnnnnnn', 'nnnnnnnnnn', 'nnnnnnnn'],
+    reason: { key: 'feel', term: null, title: 'nnnnnn nnnnn nnnnnn', titleId: null },
+  })),
+}
+
+/** The stage itself with its content hidden, so the box has the height of the stage at every width. */
 function WeeklyStageSkeleton() {
   return (
     <section className="weekly" aria-busy>
-      <WeeklyPlainHeading />
-      <div className="weekly-stage weekly-stage-skeleton" aria-hidden />
+      <WeeklyPlainHeading loading />
+      <div className="weekly-stage-skeleton" aria-hidden>
+        <WeeklyStage issue={FILLER_ISSUE} seriesIdFor={() => null} shortlisted={null} onOpen={() => {}} />
+      </div>
     </section>
   )
 }
 
-function WeeklyPlainHeading() {
+function WeeklyPlainHeading({ loading }: { loading?: boolean }) {
   return (
     <div className="section-header weekly-heading">
       <span className="section-header-lead">
@@ -665,6 +706,8 @@ function WeeklyPlainHeading() {
         </h2>
       </span>
       <span className="section-header-rule" aria-hidden />
+      {/* The week controls' slot, which on a phone is a row of its own. */}
+      {loading && <div className="section-header-end weekly-heading-end weekly-heading-wait" aria-hidden />}
     </div>
   )
 }

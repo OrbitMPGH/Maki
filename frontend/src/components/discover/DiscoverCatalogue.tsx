@@ -75,7 +75,7 @@ export const DiscoverCatalogue = memo(function DiscoverCatalogue({
           rightSection={<IconChevronRight size={16} />}
           onClick={() => onShowMore(active)}
         >
-          <Trans>Show more</Trans>
+          <Trans>Show all</Trans>
         </Button>
       </Group>
 
@@ -91,16 +91,6 @@ export const DiscoverCatalogue = memo(function DiscoverCatalogue({
           />
         ))}
       </SimpleGrid>
-
-      <Group justify="center" mt="lg">
-        <Button
-          variant="default"
-          rightSection={<IconChevronRight size={16} />}
-          onClick={() => onShowMore(active)}
-        >
-          <Trans>Show more</Trans>
-        </Button>
-      </Group>
         </>
       )}
     </>

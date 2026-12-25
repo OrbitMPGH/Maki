@@ -11,7 +11,8 @@ namespace Maki.Api.Services;
 /// <param name="ChapterId">The next downloaded, wanted chapter that has not been read.</param>
 /// <param name="Label">Rendered server-side — see <see cref="ChapterLabel"/> for why.</param>
 /// <param name="UnreadChapters">Downloaded, wanted chapters in the series still unread, this one included.</param>
-public record NextChapter(int ChapterId, string Label, int UnreadChapters)
+/// <param name="Previous">The last read chapter before this one, when it was really read (not only watched) and is still on disk.</param>
+public record NextChapter(int ChapterId, string Label, int UnreadChapters, PreviousChapter? Previous = null)
 {
     private IReadOnlySet<int>? _unreadChapterIds;
 
@@ -20,6 +21,9 @@ public record NextChapter(int ChapterId, string Label, int UnreadChapters)
     /// <summary>The chapters <see cref="UnreadChapters"/> counts, by id. Made into a set when first asked for: most callers want the count.</summary>
     public IReadOnlySet<int> UnreadChapterIds => _unreadChapterIds ??= Unread.ToHashSet();
 }
+
+/// <summary>The read chapter before the next one, for reading it again.</summary>
+public record PreviousChapter(int ChapterId, string Label);
 
 /// <summary>
 /// Resolves "what do I read next" for a <em>set</em> of series in a fixed number of queries.
@@ -53,13 +57,14 @@ public class ContinueReadingService(MakiDbContext db)
 
         // A tombstone (explicitly marked unread) is Completed = false, so it correctly falls out of
         // this set and the chapter is offered again as next-to-read.
-        var completed = (await db.ChapterProgress
-                .AsNoTracking()
-                .OwnedByScopeUser(db)
-                .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
-                .Select(p => p.ChapterId)
-                .ToListAsync(ct))
-            .ToHashSet();
+        var completedRows = await db.ChapterProgress
+            .AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
+            .Select(p => new { p.ChapterId, p.Watched })
+            .ToListAsync(ct);
+        var completed = completedRows.Select(p => p.ChapterId).ToHashSet();
+        var watched = completedRows.Where(p => p.Watched).Select(p => p.ChapterId).ToHashSet();
 
         var unmonitoredSeries = (await db.Series
                 .AsNoTracking()
@@ -72,7 +77,7 @@ public class ContinueReadingService(MakiDbContext db)
         // its volume sits, and those chapters may not be on disk. A chapter with Wanted off is never
         // offered, though it can be on disk (specials inside a volume file); a None series has every
         // switch off, so there they mean nothing. Title is omitted here and fetched only for the
-        // winning next chapter per series below. Read one series at a time: a rail of a hundred
+        // winning next chapter per series, and the one before it, below. Read one series at a time: a rail of a hundred
         // series would otherwise hold every chapter of them at once.
         var chapters = db.Chapters
             .AsNoTracking()
@@ -81,7 +86,7 @@ public class ContinueReadingService(MakiDbContext db)
             .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted))
             .AsAsyncEnumerable();
 
-        var winners = new List<(int SeriesId, Row Next, int[] Unread)>();
+        var winners = new List<(int SeriesId, Row Next, int[] Unread, Row? Previous)>();
         var series = new List<Row>();
         await foreach (var chapter in chapters.WithCancellation(ct))
         {
@@ -101,9 +106,9 @@ public class ContinueReadingService(MakiDbContext db)
 
         void Pick()
         {
-            if (Next(series, completed, unmonitoredSeries.Contains(series[0].SeriesId)) is { } found)
+            if (Next(series, completed, watched, unmonitoredSeries.Contains(series[0].SeriesId)) is { } found)
             {
-                winners.Add((series[0].SeriesId, found.Next, found.Unread));
+                winners.Add((series[0].SeriesId, found.Next, found.Unread, found.Previous));
             }
         }
 
@@ -112,20 +117,25 @@ public class ContinueReadingService(MakiDbContext db)
             return [];
         }
 
-        var winnerIds = winners.Select(w => w.Next.Id).ToList();
+        var winnerIds = winners.Select(w => w.Next.Id)
+            .Concat(winners.Where(w => w.Previous is not null).Select(w => w.Previous!.Value.Id))
+            .ToList();
         var titles = await db.Chapters
             .AsNoTracking()
             .Where(c => winnerIds.Contains(c.Id))
             .Select(c => new { c.Id, c.Title })
             .ToDictionaryAsync(c => c.Id, c => c.Title, ct);
 
+        string LabelOf(Row c) => ChapterLabel.For(c.Number, c.Volume, titles.GetValueOrDefault(c.Id), c.IsOneShot);
+
         var result = new Dictionary<int, NextChapter>(winners.Count);
         foreach (var w in winners)
         {
             result[w.SeriesId] = new NextChapter(
                 w.Next.Id,
-                ChapterLabel.For(w.Next.Number, w.Next.Volume, titles.GetValueOrDefault(w.Next.Id), w.Next.IsOneShot),
-                w.Unread.Length)
+                LabelOf(w.Next),
+                w.Unread.Length,
+                w.Previous is { } previous ? new PreviousChapter(previous.Id, LabelOf(previous)) : null)
             {
                 Unread = w.Unread,
             };
@@ -137,8 +147,12 @@ public class ContinueReadingService(MakiDbContext db)
     private readonly record struct Row(
         int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted);
 
-    /// <summary>The chapter to read next in one series and every unread one in reading order, or null with nothing left.</summary>
-    private static (Row Next, int[] Unread)? Next(List<Row> chapters, HashSet<int> completed, bool unmonitored)
+    /// <summary>
+    /// The chapter to read next in one series, every unread one in reading order and the read one just
+    /// before it, or null with nothing left.
+    /// </summary>
+    private static (Row Next, int[] Unread, Row? Previous)? Next(
+        List<Row> chapters, HashSet<int> completed, HashSet<int> watched, bool unmonitored)
     {
         HashSet<(decimal, int?)>? readSlots = null;
         foreach (var c in chapters)
@@ -224,7 +238,34 @@ public class ContinueReadingService(MakiDbContext db)
             }
         }
 
-        return (ordered[next], [.. unread]);
+        return (ordered[next], [.. unread], Previous());
+
+        // The last read chapter before it, skipping what was never read. Any copy of it will do, so another
+        // language's read counts for the one on disk.
+        Row? Previous()
+        {
+            var last = next - 1;
+            while (last >= 0 && !read[last])
+            {
+                last--;
+            }
+
+            if (last < 0)
+            {
+                return null;
+            }
+
+            var slot = SlotOf(ordered[last].Number, ordered[last].Volume);
+            for (var i = last; i >= 0 && (i == last || (slot is not null && SlotOf(ordered[i].Number, ordered[i].Volume) == slot)); i--)
+            {
+                if (ordered[i].HasFile && !watched.Contains(ordered[i].Id))
+                {
+                    return ordered[i];
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary>

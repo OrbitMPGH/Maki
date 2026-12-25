@@ -470,7 +470,7 @@ export function DiscoverDetailModal({
   const readerHintHigher = readerHint ? readerHint.score > readerHint.baseline : false
 
   return (
-    // Explicit zIndex: Discover's fullscreen "Show more" modal (FeedExpandModal) can open this
+    // Explicit zIndex: Discover's fullscreen "Show all" modal (FeedExpandModal) can open this
     // one from a card click inside it, and both default to the same Mantine modal z-index, so
     // whichever mounted first would otherwise win and this modal opened from behind it.
     //

@@ -215,23 +215,32 @@
   gap: var(--mantine-spacing-xs);
   margin-top: 20px;
 }
-/* A phone fits all three on one row once the buttons share the width; wrapping left the menu
-   alone on a second row. */
+.continue-hero-actions-rest {
+  display: contents;
+}
+.continue-hero-start-short {
+  display: none;
+}
+/* On a phone the buttons share one row. When the labels don't fit, the second button and the menu move
+   down together, so no label is cut and the menu never stands alone. */
 @media (max-width: 30em) {
-  .continue-hero-actions {
-    flex-wrap: nowrap;
-  }
-  .continue-hero-actions > .mantine-Button-root {
+  .continue-hero-actions-rest {
+    display: flex;
     flex: 1 1 auto;
-    min-width: 0;
-    padding-inline: 12px;
+    gap: inherit;
   }
-  .continue-hero-actions .mantine-Button-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .continue-hero-actions .mantine-Button-root {
+    flex: 1 1 auto;
+    padding-inline: 10px;
   }
-  .continue-hero-actions > .continue-hero-menu {
+  .continue-hero-menu {
     flex: none;
+  }
+  .continue-hero-start-long {
+    display: none;
+  }
+  .continue-hero-start-short {
+    display: inline;
   }
 }
 

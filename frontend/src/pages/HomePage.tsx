@@ -71,14 +71,14 @@ import { useConnectivity } from '../lib/connectivity'
 import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
 import { useOfflineChapters } from '../pwa/offlineChapters'
 
-/** How many catalogue picks each borrowed Discover rail shows before "Show more". */
+/** How many catalogue picks each borrowed Discover rail shows before "Show all". */
 const RAIL_SIZE = 20
 
-/** Opens the rail's own longer list, the same place Discover's "Show more" for that rail goes. */
-function ShowMoreLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
+/** Opens the rail's own longer list, the same place Discover's "Show all" for that rail goes. */
+function ShowAllLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
   return (
-    <Button component={Link} to={to} state={state} variant="subtle" size="compact-sm">
-      <Trans>Show more</Trans>
+    <Button component={Link} to={to} state={state} variant="subtle" size="xs">
+      <Trans>Show all</Trans>
     </Button>
   )
 }
@@ -333,7 +333,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             count={fromAnime.total}
             action={
               <Button variant="subtle" size="xs" onClick={() => setFromAnimeExpanded(true)}>
-                <Trans>Show more</Trans>
+                <Trans>Show all</Trans>
               </Button>
             }
             chevron
@@ -365,7 +365,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ) : (
       youMightLike.length > 0 && (
         <>
-          <SectionHeader icon={IconCompass} title={t`You might like`} action={<ShowMoreLink to="/discover/recommended" />} chevron />
+          <SectionHeader icon={IconCompass} title={t`You might like`} action={<ShowAllLink to="/discover/recommended" />} chevron />
           <EngineRailRow
             items={youMightLike}
             seriesIdFor={seriesIdFor}
@@ -382,7 +382,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       popular.length > 0 && (
         <>
           <SectionHeader icon={IconFlame} title={t`Currently popular`}
-            action={<ShowMoreLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
+            action={<ShowAllLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
             chevron
           />
           <DiscoverRailRow

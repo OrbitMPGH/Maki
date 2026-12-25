@@ -1197,6 +1197,13 @@ export interface HomeReadingItem {
   coverAccent: string | null
   /** The series' content rating, so the card can hide mature pages. */
   contentRating?: string | null
+  /** When the chapter first came into the library; null when unknown (relinked or downloaded again). */
+  arrivedAt?: string | null
+  /** Chapters of the series read, which with `unreadChapters` makes the whole. */
+  readChapters?: number
+  /** The read chapter before this one, while its file is still there to reread. */
+  previousChapterId?: number | null
+  previousChapterLabel?: string | null
 }
 
 export interface HomeReadingResponse {

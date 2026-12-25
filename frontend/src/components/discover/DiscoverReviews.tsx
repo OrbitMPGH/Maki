@@ -1,5 +1,6 @@
-import { Anchor, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
-import { IconExternalLink, IconMessage2, IconThumbUp } from '../../lib/icons'
+import { useState } from 'react'
+import { Anchor, Button, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
+import { IconExternalLink, IconMessage2, IconRefresh, IconThumbUp } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import {
@@ -9,12 +10,12 @@ import {
   type ReviewIds,
   type SeriesReviews,
 } from '../../api/hooks'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { siteInfo } from '../../lib/metadataSites'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
+import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
 import { ListError } from '../ui/ListState'
-import { Note } from '../ui/Note'
 import { ScoreInline } from '../ui/ScoreInline'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
@@ -65,7 +66,7 @@ export function ReviewList({
   return (
     <>
       {isLoading && (
-        <Stack gap="xs" mt="md" aria-hidden>
+        <Stack gap="xs" className="review-wait" aria-hidden>
           <Skeleton h={14} w="40%" />
           <Skeleton h={12} />
           <Skeleton h={12} />
@@ -107,9 +108,13 @@ export function ReviewList({
 
       {/* A site that didn't answer is worth saying out loud: a missing site would otherwise read as
           "nobody reviewed it there". */}
-      {data?.unavailable.map((site) => (
-        <UnavailableNote key={site} site={site} />
-      ))}
+      {data && data.unavailable.length > 0 && (
+        <UnansweredSites
+          sites={data.unavailable}
+          alone={data.reviews.length === 0 && data.quickTakes.length === 0}
+          onRetry={onRetry}
+        />
+      )}
     </>
   )
 }
@@ -206,12 +211,50 @@ function SourceMark({ site }: { site: string }) {
   )
 }
 
-function UnavailableNote({ site }: { site: string }) {
-  const { label } = siteInfo(site)
+/** One box for every site that did not answer, so it cannot pass for the text of the review above. `alone` is when there is none. */
+function UnansweredSites({ sites, alone, onRetry }: { sites: string[]; alone: boolean; onRetry?: () => unknown }) {
+  const [retrying, setRetrying] = useState(false)
+  const names = formatList(sites.map((site) => siteInfo(site).label))
+  const count = sites.length
+
+  const retry = async () => {
+    setRetrying(true)
+    try {
+      await onRetry?.()
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   return (
-    <Note tone="warn" mt>
-      <Trans>{label} didn't respond, so its reviews are missing for now.</Trans>
-    </Note>
+    <div className={alone ? 'review-wait' : undefined}>
+      <Callout
+        role="status"
+        mt={alone ? undefined : 'md'}
+        actions={
+          onRetry && (
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconRefresh size={16} />}
+              loading={retrying}
+              onClick={() => void retry()}
+            >
+              <Trans>Try again</Trans>
+            </Button>
+          )
+        }
+      >
+        {alone
+          ? plural(count, {
+              one: `No reviews right now. ${names} didn't respond.`,
+              other: `No reviews right now. ${names} didn't respond.`,
+            })
+          : plural(count, {
+              one: `${names} didn't respond, so its reviews are missing for now.`,
+              other: `${names} didn't respond, so their reviews are missing for now.`,
+            })}
+      </Callout>
+    </div>
   )
 }

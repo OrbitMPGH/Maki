@@ -27,6 +27,9 @@ namespace Maki.Api.Controllers;
 /// <param name="CoverAccent">The colour the cover lends to the card's bar and button, as
 /// <c>#rrggbb</c>; null when the art has none to lend, and the card keeps the theme accent.</param>
 /// <param name="ContentRating">The series' content rating, so the card can hide mature pages.</param>
+/// <param name="ArrivedAt">When the chapter's file first came into the library, so the card can tell a new
+/// chapter from the next one. Null when that is unknown: a relinked file, or one downloaded again.</param>
+/// <param name="PreviousChapterId">The read chapter before this one, while its file is still there to reread.</param>
 public record HomeReadingItem(
     int SeriesId,
     string SeriesTitle,
@@ -38,7 +41,10 @@ public record HomeReadingItem(
     DateTime LastReadAt,
     int UnreadChapters,
     string? CoverAccent,
-    string? ContentRating = null);
+    string? ContentRating = null,
+    DateTime? ArrivedAt = null,
+    int? PreviousChapterId = null,
+    string? PreviousChapterLabel = null);
 
 public record HomeReadingResponse(IReadOnlyList<HomeReadingItem> ContinueReading);
 
@@ -254,7 +260,9 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     latest.UpdatedAt,
                     upNext?.UnreadChapters ?? 0,
                     accents.AccentFor(series.Id),
-                    series.ContentRating));
+                    series.ContentRating,
+                    PreviousChapterId: chapterId == upNext?.ChapterId ? upNext.Previous?.ChapterId : null,
+                    PreviousChapterLabel: chapterId == upNext?.ChapterId ? upNext.Previous?.Label : null));
 
                 if (items.Count == limit)
                 {
@@ -268,7 +276,15 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             }
         }
 
-        return Ok(new HomeReadingResponse(items));
+        var chapterIds = items.Select(i => i.ChapterId).ToList();
+        var arrivedAt = await db.ChapterFiles
+            .AsNoTracking()
+            .Where(ChapterFile.IsNewContent)
+            .Join(db.Chapters.Where(c => chapterIds.Contains(c.Id)), f => f.Id, c => c.ChapterFileId, (f, c) => new { c.Id, f.DateAdded })
+            .ToDictionaryAsync(f => f.Id, f => f.DateAdded, ct);
+
+        return Ok(new HomeReadingResponse(
+            [.. items.Select(i => arrivedAt.TryGetValue(i.ChapterId, out var at) ? i with { ArrivedAt = at } : i)]));
     }
 
     /// <summary>Takes a series off this user's reading rails until they next read it.</summary>

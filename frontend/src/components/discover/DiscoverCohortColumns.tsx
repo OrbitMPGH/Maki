@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { VisuallyHidden } from '@mantine/core'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
 import { cohortGenres, cohortRows, useCohortName, type CohortRow } from './discoverBrowse'
@@ -122,7 +122,7 @@ function GroupColumn({
         <CohortRowView key={row.item.providerId} row={row} top={top} seriesIdFor={seriesIdFor} onOpen={onOpen} />
       ))}
       <button type="button" className="discover-cohort-more" onClick={onSeeAll}>
-        <Trans>See all {formatNumber(group.members.length)}</Trans>
+        <Plural value={group.members.length} one="Show all #" other="Show all #" />
         <IconChevronRight size={16} />
       </button>
     </section>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Anchor, Button, Group, Modal } from '@mantine/core'
-import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
+import { IconBell, IconSettings } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
 import {
@@ -126,16 +126,12 @@ export function FollowingRail({
                 >
                   <Trans>Manage</Trans>
                 </Button>
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  rightSection={<IconChevronRight size={16} />}
-                  onClick={() => onShowMore(expanded)}
-                >
-                  <Trans>Show more</Trans>
+                <Button variant="subtle" size="xs" onClick={() => onShowMore(expanded)}>
+                  <Trans>Show all</Trans>
                 </Button>
               </Group>
             }
+            chevron
           />
           {items && items.length > 0 ? (
             <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
