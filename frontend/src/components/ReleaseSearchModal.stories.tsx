@@ -22,7 +22,29 @@ export const Results: Story = {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/Northwind\] Lanterns Over Kasumi v01-v05/)).toBeVisible()
     await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
-    await expect(await within(dialog).findByText(/results? from \d+ indexers?/)).toBeVisible()
+    await expect(await within(dialog).findByText(/results? from \d+ sources?/)).toBeVisible()
+  },
+}
+
+/** A linked source's own volume has no seeders, and a failed indexer does not hide it. */
+export const DirectWithoutIndexer: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/release'), () =>
+        HttpResponse.json({
+          query: 'Lanterns Over Kasumi',
+          indexerFailed: true,
+          releases: [{ ...releases[0], guid: 'direct:madokami:v01', indexer: 'Madokami', protocol: 'direct', seeders: null, infoUrl: null }],
+        }),
+      ),
+    ),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('Direct')).toBeVisible()
+    await expect(within(dialog).getByText(/The indexer did not answer/)).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Grab' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText(/^Added to the queue: /)).toBeVisible()
   },
 }
 
@@ -92,15 +114,25 @@ export const NoReleasesAfterFallbacks: Story = {
   },
 }
 
-export const TitleButtonFillsTheBox: Story = {
+/** Pressing another title searches for it at once. */
+export const TitleButtonSearches: Story = {
   args: { titles: ['Lanterns Over Kasumi', 'Kasumi no Tomoshibi'] },
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/release'), ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query')
+        return HttpResponse.json({ query: query ?? 'Lanterns Over Kasumi', releases: query === 'Kasumi no Tomoshibi' ? releases : [] })
+      }),
+    ),
+  },
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)
     const box = await within(dialog).findByRole('textbox', { name: 'Search query' })
     await waitFor(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
+    await expect(within(dialog).queryByRole('button', { name: 'Grab' })).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kasumi no Tomoshibi' }))
     await expect(box).toHaveValue('Kasumi no Tomoshibi')
-    await expect(box).toHaveFocus()
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Grab' })).toHaveLength(releases.length))
   },
 }
 
@@ -118,7 +150,7 @@ export const Searching: Story = {
   parameters: { msw: seriesMsw(http.get(api('/release'), () => neverResolve())) },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await expect(await within(dialog).findByText(/Searching indexers/)).toBeVisible()
+    await expect(await within(dialog).findByText(/Searching/)).toBeVisible()
   },
 }
 

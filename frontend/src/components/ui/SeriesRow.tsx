@@ -52,12 +52,12 @@ export const SeriesRow = memo(function SeriesRow({
   const synopsis = useMemo(() => splitSynopsis(cleanSynopsis(series.overview)).body, [series.overview])
   const status = seriesStatusVisual(series.status)
   const download = seriesDownloadStateVisual(series)
-  const { total, nothingWanted, have, pct, complete, readPct, unread } = seriesProgressVisual(
+  const { total, nothingWanted, have, readable, pct, complete, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
-  const { readChapterCount, newChapterCount = 0 } = series
-  const readTip = t`${readChapterCount} of ${have} downloaded read`
+  const { newChapterCount = 0 } = series
+  const readTip = t`${{ readChapterCount: read }} of ${{ have: readable }} downloaded read`
   const monitoredTip = series.monitored ? t`Monitored` : t`Not monitored`
   const mutedTip = t`Notifications muted`
   const newTip = plural(newChapterCount, { one: '# new chapter to read', other: '# new chapters to read' })

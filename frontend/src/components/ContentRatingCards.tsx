@@ -18,6 +18,13 @@ const SUBTITLES: Record<ContentRating, MessageDescriptor> = {
   pornographic: msg`Everything, no filter`,
 }
 
+const TONES: Record<ContentRating, string> = {
+  safe: 'cr-safe',
+  suggestive: 'cr-suggestive',
+  erotica: 'cr-erotica',
+  pornographic: 'cr-explicit',
+}
+
 /**
  * Selecting a card allows it and everything to its left (Safe → Pornographic is an ascending
  * explicitness scale), so the rightmost card is "show all content". Used by both the Settings
@@ -37,6 +44,7 @@ export function ContentRatingCards({
     value: rating,
     title: label(CONTENT_RATING_LABELS[rating]),
     subtitle: label(SUBTITLES[rating]),
+    tone: TONES[rating],
   }))
   return <SelectCards options={options} value={value} onChange={onChange} fillLeft={true} disabled={disabled} />
 }

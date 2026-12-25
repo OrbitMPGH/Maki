@@ -64,6 +64,8 @@ ripper.
 A copy's score is the sum of its matched format scores plus measured points:
 
 - **Resolution** uses the median page width. Each doubling adds the resolution weight.
+- A copy enlarged from a smaller original is scored at the width it was made from. **Find a better
+  copy** marks it **Upscaled**.
 - **Compression** uses image data per pixel. Each doubling adds the compression weight.
 
 Maki measures once it has the archive. Before a download, it scores a listing from what it knows and
@@ -102,6 +104,8 @@ a **Default profile** under **Upgrade scan** on the Downloads tab.
 - **Max upgrades per day**: `0` means no cap.
 - **Quiet period (days)**: a chapter is skipped this long after it was added or last upgraded. Only
   the daily scan waits. A manual scan ignores it.
+- **Read chapters**: **Skipped** leaves out chapters that everyone reading the series has finished. It
+  covers the daily scan and the volume release search.
 - **Scan incognito series**: off skips series set to No scrobble or Full incognito.
 
 Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for **Trash retention (days)**

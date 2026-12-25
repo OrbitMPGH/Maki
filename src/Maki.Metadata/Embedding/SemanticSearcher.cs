@@ -291,7 +291,8 @@ public class SemanticSearcher(
         Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
             IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles, bool PartOfTitle)>? lexicalTask =
             indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
-                // SQLite never yields, so without its own thread this would run before the query model starts.
+                // On its own thread: SQLite answers synchronously, so calling it here would finish the
+                // title lookup before the query model starts.
                 ? Task.Run(() => GetLexicalRanksAsync(parsed.FreeText, filters, null, ct), ct)
                 : null;
 
@@ -368,7 +369,7 @@ public class SemanticSearcher(
         var pool = Math.Clamp(limit * tuning.PoolMultiplier, tuning.PoolMin, tuning.PoolMax);
 
         var started = DateTime.UtcNow;
-        lexicalTask ??= GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct);
+        lexicalTask ??= Task.Run(() => GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct), ct);
         var profileTask = searchProfiles?.GetAsync(ct);
         var tokens = CatalogueText.Tokenize(text);
 

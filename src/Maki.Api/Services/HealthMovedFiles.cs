@@ -47,8 +47,11 @@ public static class HealthMovedFiles
     public static async Task<Dictionary<int, Found>> FindAsync(MakiDbContext db, IReadOnlyCollection<int> missingIds, CancellationToken ct,
         ISet<int>? ambiguous = null)
     {
+        // An unmounted disk makes every file missing, so each id list goes as one JSON parameter:
+        // SQLite refuses a statement with more than 32,766 of them.
+        var askedIds = missingIds.ToArray();
         var asking = await db.HealthFiles.AsNoTracking()
-            .Where(f => missingIds.Contains(f.Id) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
+            .Where(f => EF.Parameter(askedIds).Contains(f.Id) && !f.Removed && f.Size < 0 && f.ChapterFileId != null)
             .Select(f => new { f.RootFolderId, f.RelativePath }).ToListAsync(ct);
         if (asking.Count == 0) return [];
         var rootIds = asking.Select(a => a.RootFolderId).Distinct().ToList();
@@ -60,8 +63,8 @@ public static class HealthMovedFiles
                 .ToListAsync(ct))
             .Where(m => askedNames.Contains(FileName(m.RelativePath)))
             .ToList();
-        var recordIds = missing.Select(m => m.ChapterFileId).ToList();
-        var records = await db.ChapterFiles.AsNoTracking().Where(f => recordIds.Contains(f.Id))
+        var recordIds = missing.Select(m => m.ChapterFileId).ToArray();
+        var records = await db.ChapterFiles.AsNoTracking().Where(f => EF.Parameter(recordIds).Contains(f.Id))
             .Select(f => new { f.Id, f.SeriesId, f.Size, f.PageCount }).ToDictionaryAsync(f => f.Id, ct);
 
         var names = missing.Select(m => FileName(m.RelativePath)).ToHashSet(NameComparer);
@@ -72,7 +75,6 @@ public static class HealthMovedFiles
             .Where(f => names.Contains(FileName(f.RelativePath)))
             .ToList();
         if (candidates.Count == 0) return [];
-        var candidatesByName = candidates.ToLookup(c => FileName(c.RelativePath), NameComparer);
 
         // A path a chapter file already names belongs to that record, whatever its inventory row says.
         var claimed = (await db.ChapterFiles.AsNoTracking()
@@ -86,19 +88,26 @@ public static class HealthMovedFiles
         int? OwnerOf(int rootId, string path) => series
             .Where(s => s.RootFolderId == rootId && HealthMatchService.Contains(s.FolderName, path))
             .OrderByDescending(s => s.FolderName.Length).Select(s => (int?)s.Id).FirstOrDefault();
+        // Inside another series' folder a file belongs to that series, however alike the names. Grouped by
+        // that first: with a whole library missing, thousands of series each have their own "Chapter 001.cbz".
+        var candidatesIn = candidates
+            .Where(c => !claimed.Contains((c.RootFolderId, LibraryPaths.ComparisonKey(c.RelativePath))))
+            .GroupBy(c => (c.RootFolderId, Folder: c.RelativePath[..^FileName(c.RelativePath).Length]))
+            .GroupBy(folder => (folder.Key.RootFolderId, Owner: OwnerOf(folder.Key.RootFolderId, folder.First().RelativePath)))
+            .ToDictionary(g => g.Key, g => g.SelectMany(folder => folder).ToLookup(c => FileName(c.RelativePath), NameComparer));
 
-        var candidateIds = candidates.Select(c => c.Id).ToList();
-        var candidatePages = (await db.HealthFiles.AsNoTracking().Where(f => candidateIds.Contains(f.Id))
+        var candidateIds = candidates.Select(c => c.Id).ToArray();
+        var candidatePages = (await db.HealthFiles.AsNoTracking().Where(f => EF.Parameter(candidateIds).Contains(f.Id))
                 .Select(f => new { f.Id, f.AnalysisJson }).ToListAsync(ct))
             .ToDictionary(f => f.Id, f => Pages(f.AnalysisJson));
-        var ids = missing.Select(m => m.Id).ToList();
+        var ids = missing.Select(m => m.Id).ToArray();
         var oldHashes = (await db.HealthFileVersions.AsNoTracking()
-                .Where(v => ids.Contains(v.FileId) && v.ContentHash != null)
+                .Where(v => EF.Parameter(ids).Contains(v.FileId) && v.ContentHash != null)
                 .Select(v => new { v.FileId, v.ContentHash }).ToListAsync(ct))
             .Concat(missing.Where(m => m.ContentHash != null).Select(m => new { FileId = m.Id, m.ContentHash }))
             .ToLookup(v => v.FileId, v => v.ContentHash!);
-        var allOld = oldHashes.SelectMany(g => g).Distinct().ToList();
-        var oldPages = (await db.HealthAnalyses.AsNoTracking().Where(a => allOld.Contains(a.ContentHash))
+        var allOld = oldHashes.SelectMany(g => g).Distinct().ToArray();
+        var oldPages = (await db.HealthAnalyses.AsNoTracking().Where(a => EF.Parameter(allOld).Contains(a.ContentHash))
                 .Select(a => new { a.ContentHash, a.AnalysisJson }).ToListAsync(ct))
             .GroupBy(a => a.ContentHash).ToDictionary(g => g.Key, g => Pages(g.First().AnalysisJson));
 
@@ -109,11 +118,10 @@ public static class HealthMovedFiles
             if (!records.TryGetValue(m.ChapterFileId, out var record)) continue;
             var name = FileName(m.RelativePath);
             var options = new List<Found>();
-            foreach (var c in candidatesByName[name].Where(c => c.RootFolderId == m.RootFolderId))
+            var own = candidatesIn.GetValueOrDefault((m.RootFolderId, (int?)record.SeriesId))?[name] ?? [];
+            var unowned = candidatesIn.GetValueOrDefault((m.RootFolderId, null))?[name] ?? [];
+            foreach (var c in own.Concat(unowned))
             {
-                if (claimed.Contains((c.RootFolderId, LibraryPaths.ComparisonKey(c.RelativePath)))) continue;
-                // Inside another series' folder it belongs to that series, however alike the names.
-                if (OwnerOf(c.RootFolderId, c.RelativePath) is { } owner && owner != record.SeriesId) continue;
                 var pages = candidatePages.GetValueOrDefault(c.Id) ?? [];
                 var hashes = oldHashes[m.Id].ToList();
                 var evidence =

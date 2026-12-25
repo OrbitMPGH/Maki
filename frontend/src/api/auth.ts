@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { stopConnection } from './signalr'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
 import { noteSignedInUser, noteSignedOut } from '../lib/pageState'
 import { useSaveSettingsRecord } from './settingsRecord'
@@ -167,7 +168,7 @@ export function useLogin(beforeEnter?: () => Promise<void>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { username: string; password: string }) =>
-      api<Me & LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<Me & LoginResult>('/auth/login', body),
     // The form shows the failure inline.
     meta: { silent: true },
     onMutate: () => ({ session: currentSession() }),
@@ -187,8 +188,7 @@ export function useLogin(beforeEnter?: () => Promise<void>) {
 export function useVerifyTwoFactor(beforeEnter?: () => Promise<void>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { code: string; rememberMachine: boolean }) =>
-      api<Me>('/auth/2fa', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: { code: string; rememberMachine: boolean }) => apiPost<Me>('/auth/2fa', body),
     // The form shows the failure inline.
     meta: { silent: true },
     onMutate: () => ({ session: currentSession() }),
@@ -207,7 +207,7 @@ export function useSetup() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { username: string; password: string; displayName?: string }) =>
-      api<Me>('/auth/setup', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<Me>('/auth/setup', body),
     // The form shows the failure inline.
     meta: { silent: true },
     onMutate: () => ({ session: currentSession() }),
@@ -226,7 +226,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: async () => {
       await dropPushSubscription()
-      return api<void>('/auth/logout', { method: 'POST' })
+      return apiPost<void>('/auth/logout')
     },
     onMutate: () => ({ session: currentSession() }),
     onSuccess: (_data, _vars, context) => {
@@ -245,30 +245,25 @@ export function useLogout() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: (body: { currentPassword: string; newPassword: string }) =>
-      api<void>('/account/password', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<void>('/account/password', body),
     onSuccess: () => void repostPushSubscription(),
   })
 }
 
 export function useTwoFactorStatus() {
-  return useQuery({
-    queryKey: ['account', '2fa'],
-    queryFn: () =>
-      api<{
+  return useApiQuery<{
         enabled: boolean
         hasAuthenticator: boolean
         recoveryCodesLeft: number
         available: boolean
         hasPassword: boolean
         ssoDelegated: boolean
-      }>('/account/2fa'),
-  })
+      }>(['account', '2fa'], '/account/2fa')
 }
 
 export function useStartTwoFactorSetup() {
   return useMutation({
-    mutationFn: () =>
-      api<{ sharedKey: string; authenticatorUri: string }>('/account/2fa/setup', { method: 'POST' }),
+    mutationFn: () => apiPost<{ sharedKey: string; authenticatorUri: string }>('/account/2fa/setup'),
     onSuccess: () => void repostPushSubscription(),
   })
 }
@@ -277,48 +272,35 @@ export function useEnableTwoFactor() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { code: string; password: string }) =>
-      api<{ recoveryCodes: string[] }>('/account/2fa/enable', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
+      apiPost<{ recoveryCodes: string[] }>('/account/2fa/enable', body),
     onSuccess: () => {
       void repostPushSubscription()
-      void qc.invalidateQueries({ queryKey: ['account', '2fa'] })
-      void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
+      invalidateKeys(qc, [['account', '2fa'], ME_QUERY_KEY])
     },
   })
 }
 
 export function useRegenerateRecoveryCodes() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { code: string; password: string }) =>
-      api<{ recoveryCodes: string[] }>('/account/2fa/recovery-codes', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['account', '2fa'] }),
-  })
+  return useApiMutation(
+    (body: { code: string; password: string }) =>
+      apiPost<{ recoveryCodes: string[] }>('/account/2fa/recovery-codes', body),
+    { invalidates: [['account', '2fa']] },
+  )
 }
 
 export function useDisableTwoFactor() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (password: string) =>
-      api<void>('/account/2fa/disable', { method: 'POST', body: JSON.stringify({ password }) }),
+    mutationFn: (password: string) => apiPost<void>('/account/2fa/disable', { password }),
     onSuccess: () => {
       void repostPushSubscription()
-      void qc.invalidateQueries({ queryKey: ['account', '2fa'] })
-      void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
+      invalidateKeys(qc, [['account', '2fa'], ME_QUERY_KEY])
     },
   })
 }
 
 export function useApiKeys() {
-  return useQuery({
-    queryKey: ['account', 'apikeys'],
-    queryFn: () => api<ApiKey[]>('/account/apikeys'),
-  })
+  return useApiQuery<ApiKey[]>(['account', 'apikeys'], '/account/apikeys')
 }
 
 export interface MintProof {
@@ -332,11 +314,7 @@ export const MINT_PROOF_QUERY_KEY = ['account', 'mint-proof'] as const
 
 /** What creating an API key or OPDS token will ask for. */
 export function useMintProof(enabled = true) {
-  return useQuery({
-    queryKey: MINT_PROOF_QUERY_KEY,
-    queryFn: () => api<MintProof>('/account/mint-proof'),
-    enabled,
-  })
+  return useApiQuery<MintProof>(MINT_PROOF_QUERY_KEY, '/account/mint-proof', { enabled })
 }
 
 /** A refused mint because the sign-in went stale: refetch so the form shows why. */
@@ -348,24 +326,19 @@ export function refreshMintProofOn(qc: QueryClient, error: unknown) {
 
 export function useCreateApiKey() {
   const qc = useQueryClient()
-  return useMutation({
+  return useApiMutation(
     // Full keys only: the OPDS feed token is minted and rotated on the OPDS settings card.
-    mutationFn: (body: { name: string; password: string }) =>
-      api<CreatedApiKey>('/account/apikeys', {
-        method: 'POST',
-        body: JSON.stringify({ ...body, scope: 'Full' }),
-      }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['account', 'apikeys'] }),
-    onError: (error) => refreshMintProofOn(qc, error),
-  })
+    (body: { name: string; password: string }) =>
+      apiPost<CreatedApiKey>('/account/apikeys', { ...body, scope: 'Full' }),
+    { invalidates: [['account', 'apikeys']], onError: (error) => refreshMintProofOn(qc, error) },
+  )
 }
 
 export function useRevokeApiKey() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/account/apikeys/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['account', 'apikeys'] }),
-  })
+  return useApiMutation(
+    (id: number) => apiDelete<void>(`/account/apikeys/${id}`),
+    { invalidates: [['account', 'apikeys']] },
+  )
 }
 
 /**
@@ -374,15 +347,14 @@ export function useRevokeApiKey() {
  */
 export function useConfirmOidcLink() {
   return useMutation({
-    mutationFn: (password: string) =>
-      api<void>('/auth/oidc/link', { method: 'POST', body: JSON.stringify({ password }) }),
+    mutationFn: (password: string) => apiPost<void>('/auth/oidc/link', { password }),
   })
 }
 
 export function useUnlinkOidc() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<void>('/account/oidc', { method: 'DELETE' }),
+    mutationFn: () => apiDelete<void>('/account/oidc'),
     onSuccess: () => {
       void repostPushSubscription()
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
@@ -392,7 +364,7 @@ export function useUnlinkOidc() {
 
 export function useRevokeSessions() {
   return useMutation({
-    mutationFn: () => api<void>('/account/sessions/revoke-all', { method: 'POST' }),
+    mutationFn: () => apiPost<void>('/account/sessions/revoke-all'),
     onSuccess: () => void repostPushSubscription(),
   })
 }
@@ -403,25 +375,14 @@ export function useRevokeSessions() {
  * two Kavita users apart from this side.
  */
 export function useKavitaUser() {
-  return useQuery({
-    queryKey: ['settings', 'kavita', 'user'],
-    queryFn: () => api<{ userId: number | null }>('/settings/kavita'),
-  })
+  return useApiQuery<{ userId: number | null }>(['settings', 'kavita', 'user'], '/settings/kavita')
 }
 
 export function useSetKavitaUser() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (userId: number | null) =>
-      api<{ userId: number | null }>('/settings/kavita/user', {
-        method: 'PUT',
-        body: JSON.stringify({ userId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'kavita', 'user'] })
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] })
-    },
-  })
+  return useApiMutation(
+    (userId: number | null) => apiPut<{ userId: number | null }>('/settings/kavita/user', { userId }),
+    { invalidates: [['settings', 'kavita', 'user'], ['settings', 'reader']] },
+  )
 }
 
 /**
@@ -430,11 +391,7 @@ export function useSetKavitaUser() {
  * that can only ever 403.
  */
 export function useUsers(enabled = true) {
-  return useQuery({
-    queryKey: ['users'],
-    queryFn: () => api<UserSummary[]>('/users'),
-    enabled,
-  })
+  return useApiQuery<UserSummary[]>(['users'], '/users', { enabled })
 }
 
 export interface SaveUserBody {
@@ -457,17 +414,13 @@ export interface UserMode {
 const USER_MODE_KEY = ['settings', 'usermode'] as const
 
 export function useUserMode() {
-  return useQuery({
-    queryKey: USER_MODE_KEY,
-    queryFn: () => api<UserMode>('/settings/usermode'),
-  })
+  return useApiQuery<UserMode>(USER_MODE_KEY, '/settings/usermode')
 }
 
 export function useSetUserMode() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (singleUser: boolean) =>
-      api<UserMode>('/settings/usermode', { method: 'PUT', body: JSON.stringify({ singleUser }) }),
+    mutationFn: (singleUser: boolean) => apiPut<UserMode>('/settings/usermode', { singleUser }),
     onSuccess: (mode) => {
       qc.setQueryData(USER_MODE_KEY, mode)
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
@@ -478,37 +431,29 @@ export function useSetUserMode() {
 const LOGIN_NAMES_KEY = ['settings', 'loginnames'] as const
 
 export function useLoginNames() {
-  return useQuery({
-    queryKey: LOGIN_NAMES_KEY,
-    queryFn: () => api<{ visible: boolean }>('/settings/loginnames'),
-  })
+  return useApiQuery<{ visible: boolean }>(LOGIN_NAMES_KEY, '/settings/loginnames')
 }
 
 export function useSetLoginNames() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (visible: boolean) =>
-      api<{ visible: boolean }>('/settings/loginnames', { method: 'PUT', body: JSON.stringify({ visible }) }),
+    mutationFn: (visible: boolean) => apiPut<{ visible: boolean }>('/settings/loginnames', { visible }),
     onSuccess: (setting) => {
       qc.setQueryData(LOGIN_NAMES_KEY, setting)
-      void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: ['notes'] })
+      invalidateKeys(qc, [ME_QUERY_KEY, 'notes'])
     },
   })
 }
 
 /** Adding, disabling or removing an account can end or start single-user mode. */
 function invalidateAccountCount(qc: QueryClient) {
-  void qc.invalidateQueries({ queryKey: ['users'] })
-  void qc.invalidateQueries({ queryKey: USER_MODE_KEY })
-  void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
+  invalidateKeys(qc, ['users', USER_MODE_KEY, ME_QUERY_KEY])
 }
 
 export function useCreateUser() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: SaveUserBody) =>
-      api<UserSummary>('/users', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: SaveUserBody) => apiPost<UserSummary>('/users', body),
     onSuccess: () => invalidateAccountCount(qc),
   })
 }
@@ -516,8 +461,7 @@ export function useCreateUser() {
 export function useUpdateUser() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: SaveUserBody & { id: number }) =>
-      api<UserSummary>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    mutationFn: ({ id, ...body }: SaveUserBody & { id: number }) => apiPut<UserSummary>(`/users/${id}`, body),
     onSuccess: (_, { id }) => {
       // Also covers the edited account being the caller's own, whose permissions drive the whole nav.
       invalidateAccountCount(qc)
@@ -529,23 +473,19 @@ export function useUpdateUser() {
 export function useDeleteUser() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/users/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/users/${id}`),
     onSuccess: () => invalidateAccountCount(qc),
   })
 }
 
 export function useResetUserTwoFactor() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/users/${id}/2fa/reset`, { method: 'POST' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['users'] }),
-  })
+  return useApiMutation((id: number) => apiPost<void>(`/users/${id}/2fa/reset`), { invalidates: ['users'] })
 }
 
 export function useUnlinkUserOidc() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/users/${id}/oidc`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/users/${id}/oidc`),
     onSuccess: (_, id) => {
       void qc.invalidateQueries({ queryKey: ['users'] })
       if (qc.getQueryData<Me | null>(ME_QUERY_KEY)?.id === id) {
@@ -553,13 +493,6 @@ export function useUnlinkUserOidc() {
         void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
       }
     },
-  })
-}
-
-export function useAuditLog(limit = 200) {
-  return useQuery({
-    queryKey: ['users', 'auditlog', limit],
-    queryFn: () => api<AuthEvent[]>(`/users/auditlog?limit=${limit}`),
   })
 }
 
@@ -572,10 +505,7 @@ export interface SecuritySettings {
 }
 
 export function useSecuritySettings() {
-  return useQuery({
-    queryKey: ['settings', 'security'],
-    queryFn: () => api<SecuritySettings>('/settings/security'),
-  })
+  return useApiQuery<SecuritySettings>(['settings', 'security'], '/settings/security')
 }
 
 export function useSaveSecuritySettings() {
@@ -588,10 +518,7 @@ export interface SignInPageSettings {
 }
 
 export function useSignInPageSettings() {
-  return useQuery({
-    queryKey: ['settings', 'signin'],
-    queryFn: () => api<SignInPageSettings>('/settings/signin'),
-  })
+  return useApiQuery<SignInPageSettings>(['settings', 'signin'], '/settings/signin')
 }
 
 export function useSaveSignInPageSettings() {
@@ -617,17 +544,12 @@ export interface OidcSettings {
 }
 
 export function useOidcSettings() {
-  return useQuery({
-    queryKey: ['settings', 'oidc'],
-    queryFn: () => api<OidcSettings>('/settings/oidc'),
-  })
+  return useApiQuery<OidcSettings>(['settings', 'oidc'], '/settings/oidc')
 }
 
 export function useSaveOidcSettings() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (body: OidcSettings) =>
-      api<OidcSettings>('/settings/oidc', { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['settings', 'oidc'] }),
-  })
+  return useApiMutation(
+    (body: OidcSettings) => apiPut<OidcSettings>('/settings/oidc', body),
+    { invalidates: [['settings', 'oidc']] },
+  )
 }

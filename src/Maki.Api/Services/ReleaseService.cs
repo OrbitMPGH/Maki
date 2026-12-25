@@ -4,6 +4,7 @@ using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Indexers;
 using Maki.Core.Parsing;
+using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,9 @@ public record ReleaseDto(
     /// only when the series resolves to a profile.
     /// </summary>
     public Dtos.ReleaseParsedDto? Parsed { get; init; }
+
+    /// <summary>Set for an archive a linked source lists, which Maki downloads itself.</summary>
+    public DirectRelease? Direct { get; init; }
 }
 
 /// <summary>
@@ -53,16 +57,19 @@ public record ReleaseResultDto(
 
 /// <summary><see cref="Tried"/> lists every query sent, in order, so the dialog can say what an empty search covered.</summary>
 /// <param name="MinSeeders">The fewest seeders Maki takes a release with on its own, so the dialog can mark the ones below it.</param>
+/// <param name="IndexerFailed">The indexer did not answer, so these are only the linked sources' releases.</param>
 public record ReleaseSearchResponse(
     string Query, IReadOnlyList<string> Tried, IReadOnlyList<ReleaseResultDto> Releases,
-    int MinSeeders = UpgradeOptions.DefaultMinSeeders);
+    int MinSeeders = UpgradeOptions.DefaultMinSeeders, bool IndexerFailed = false);
 
 /// <summary>
-/// Payload persisted on torrent queue items (DownloadQueueItem.ReleaseInfoJson). <see cref="ContentPath"/>
+/// Payload persisted on torrent and direct queue items (DownloadQueueItem.ReleaseInfoJson). <see cref="ContentPath"/>
 /// is where the client said the finished download is, as the client sees it (before the path map), so
 /// the files can still be found once the client no longer lists the torrent. <see cref="AddedBeforeGrab"/>
 /// says the client already had the torrent when Maki grabbed it (a duplicate add the client accepted, or a
 /// torrent claimed by name), so it is the user's and Maki never removes it; null until the poll first sees it.
+/// <see cref="RequestedChapterIds"/> is set on a volume taken in place of chapters (<see cref="VolumeSubstitution"/>):
+/// those chapters, until it settles. Set at all, even empty, it means the import may not take a chapter off any file.
 /// </summary>
 public record ReleaseInfo(
     string Guid,
@@ -70,11 +77,24 @@ public record ReleaseInfo(
     string Indexer,
     string? TorrentHash,
     string? ContentPath = null,
-    bool? AddedBeforeGrab = null);
+    bool? AddedBeforeGrab = null,
+    DirectRelease? Direct = null,
+    IReadOnlyList<int>? RequestedChapterIds = null)
+{
+    /// <summary>The <c>ChapterFile.SourceName</c> of the files imported from it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Provenance => Direct is { } direct ? DirectRelease.ProvenanceOf(direct.Source) : $"torrent:{Indexer}";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReleaseSpan Span => Direct?.SpanOf(Title) ?? ReleaseTitleParser.Parse(Title).Span;
+}
 
 public record ReleaseSearchResult(string Query, IReadOnlyList<ReleaseDto> Releases)
 {
     public IReadOnlyList<string> Tried { get; init; } = [Query];
+
+    /// <summary>The indexer is set up and did not answer, and a linked source had releases to show anyway.</summary>
+    public bool IndexerFailed { get; init; }
 
     /// <summary>The backend that answered; release guids and links only mean something to it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -89,6 +109,12 @@ public sealed class ReleaseRefusedException(string key, string message) : Invali
     public const string IndexerNotConfigured = "error.release.indexerNotConfigured";
     public const string DownloadClientNotConfigured = "error.release.downloadClientNotConfigured";
     public const string SeriesArchived = "error.series.archived";
+    public const string AlreadyQueued = "error.release.alreadyQueued";
+
+    /// <summary>The release's source is unlinked, switched off or signed out, which can change back.</summary>
+    public const string DirectUnavailable = "error.release.directUnavailable";
+    public const string DirectGone = "error.release.directGone";
+    public const string DirectChanged = "error.release.directChanged";
 
     public string Key { get; } = key;
 }
@@ -100,8 +126,14 @@ public class ReleaseService(
     SettingsService settings,
     ILogger<ReleaseService> logger,
     TorrentPollState? pollState = null,
-    DownloadDiskHold? diskHold = null)
+    DownloadDiskHold? diskHold = null,
+    DirectReleaseService? directReleases = null,
+    DownloadQueueService? queue = null)
 {
+    /// <summary>
+    /// The indexer's releases and the linked sources' own. One failing does not hide the other: without an
+    /// indexer, or with one that does not answer, the sources' releases stand alone.
+    /// </summary>
     public virtual async Task<ReleaseSearchResult> SearchAsync(int seriesId, string? query = null, CancellationToken ct = default)
     {
         var series = await db.Series.FindAsync([seriesId], ct)
@@ -111,6 +143,35 @@ public class ReleaseService(
             throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
         }
 
+        IReadOnlyList<ReleaseDto> direct = directReleases is null ? [] : await directReleases.ListAsync(seriesId, ct);
+        var configured = await IndexerSettingsStore.LoadAsync(settings, ct);
+        if (!configured.IsConfigured && directReleases is not null && await directReleases.CanServeAsync(seriesId, ct))
+        {
+            return DirectOnly(indexerFailed: false);
+        }
+
+        try
+        {
+            var found = await SearchIndexerAsync(series, query, ct);
+            return found with { Releases = [.. direct, .. found.Releases] };
+        }
+        catch (Exception ex) when (direct.Count > 0 && ex is HttpRequestException or InvalidOperationException or TaskCanceledException
+                                       && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "The indexer search for '{Title}' failed; showing what the linked sources have", series.Title);
+            return DirectOnly(indexerFailed: true);
+        }
+
+        ReleaseSearchResult DirectOnly(bool indexerFailed)
+        {
+            var title = string.IsNullOrWhiteSpace(query) ? series.Title : query.Trim();
+            return new ReleaseSearchResult(title, direct) { Backend = configured.Backend, Tried = [], IndexerFailed = indexerFailed };
+        }
+    }
+
+    private async Task<ReleaseSearchResult> SearchIndexerAsync(Series series, string? query, CancellationToken ct)
+    {
+        var seriesId = series.Id;
         var indexerSettings = await GetIndexerSettingsAsync(ct);
         var indexer = indexers.For(indexerSettings.Backend);
 
@@ -192,19 +253,11 @@ public class ReleaseService(
         int seriesId, ReleaseDto release, DownloadOrigin origin, int? queuedByUserId, string? upgradeInfoJson,
         CancellationToken ct = default)
     {
-        var series = await db.Series
-            .Where(s => s.Id == seriesId)
-            .Select(s => new { s.ArchivedAt })
-            .FirstOrDefaultAsync(ct)
-            ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
-
-        // The queue's own backstop never sees this row: it is inserted here, not through an Enqueue method.
-        if (series.ArchivedAt is not null)
+        await EnsureGrabbableAsync(seriesId, ct);
+        if (release.Direct is { } direct)
         {
-            throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
+            return await GrabDirectAsync(seriesId, release, direct, origin, queuedByUserId, upgradeInfoJson, null, null, ct);
         }
-
-        if (diskHold is not null) await diskHold.ThrowIfGrabHeldAsync(db, seriesId, ct);
 
         var client = await GetClientSettingsAsync(ct);
         if (release.MagnetUrl is null && release.DownloadUrl is null)
@@ -233,6 +286,94 @@ public class ReleaseService(
 
         logger.LogInformation("Grabbed '{Title}' from {Indexer} for series {SeriesId}",
             release.Title, release.Indexer, seriesId);
+        return item;
+    }
+
+    /// <summary>
+    /// Queues a linked source's volume in place of <paramref name="chapterIds"/>. Refused when none of them is
+    /// still needed; one another download took meanwhile is left to it.
+    /// </summary>
+    public async Task<DownloadQueueItem> GrabForChaptersAsync(
+        int seriesId, ReleaseDto release, IReadOnlyList<int> chapterIds, DownloadOrigin origin, int? queuedByUserId,
+        QueuePriority priority, CancellationToken ct)
+    {
+        await EnsureGrabbableAsync(seriesId, ct);
+        return await GrabDirectAsync(seriesId, release, release.Direct!, origin, queuedByUserId, null, chapterIds, priority, ct);
+    }
+
+    private async Task EnsureGrabbableAsync(int seriesId, CancellationToken ct)
+    {
+        var series = await db.Series
+            .Where(s => s.Id == seriesId)
+            .Select(s => new { s.ArchivedAt })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new ReleaseRefusedException(ReleaseRefusedException.SeriesNotFound, "Series not found");
+
+        // The queue's own backstop never sees this row: it is inserted here, not through an Enqueue method.
+        if (series.ArchivedAt is not null)
+        {
+            throw new ReleaseRefusedException(ReleaseRefusedException.SeriesArchived, "Series is archived");
+        }
+
+        if (diskHold is not null) await diskHold.ThrowIfGrabHeldAsync(db, seriesId, ct);
+    }
+
+    private async Task<DownloadQueueItem> GrabDirectAsync(
+        int seriesId, ReleaseDto release, DirectRelease direct, DownloadOrigin origin, int? queuedByUserId,
+        string? upgradeInfoJson, IReadOnlyList<int>? chapterIds, QueuePriority? priority, CancellationToken ct)
+    {
+        if (directReleases is null || queue is null)
+        {
+            throw new InvalidOperationException("Direct releases need the catalogue and the download queue");
+        }
+
+        await directReleases.EnsureCurrentAsync(seriesId, direct, ct);
+        var item = new DownloadQueueItem
+        {
+            SeriesId = seriesId,
+            Protocol = AcquisitionProtocol.Direct,
+            Status = QueueStatus.Queued,
+            Title = release.Title,
+            SourceMappingId = direct.MappingId,
+            SourceChapterId = direct.Path,
+            QueuedAt = DateTime.UtcNow,
+            SortOrder = await DownloadQueueService.NextSortOrderAsync(db, ct),
+            Priority = priority ?? QueuePriorities.For(origin, bulk: false),
+            Origin = origin,
+            QueuedByUserId = queuedByUserId,
+            UpgradeInfoJson = upgradeInfoJson
+        };
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
+        try
+        {
+            if (await DirectReleaseService.OnQueue(db, seriesId, direct.MappingId, direct.Path).AnyAsync(ct))
+            {
+                throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "The release is already on the queue");
+            }
+
+            if (chapterIds is not null)
+            {
+                chapterIds = await DirectReleaseService.StillNeededAsync(db, seriesId, chapterIds, ct);
+                if (chapterIds.Count == 0)
+                {
+                    throw new ReleaseRefusedException(ReleaseRefusedException.AlreadyQueued, "Its chapters are already on the queue");
+                }
+            }
+
+            item.ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo(release.Guid, release.Title, release.Indexer,
+                TorrentHash: null, Direct: direct, RequestedChapterIds: chapterIds));
+
+            db.DownloadQueue.Add(item);
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
+        }
+
+        await queue.SignalAsync(item.Id, ct);
+
+        logger.LogInformation("Queued '{Title}' from {Source} for series {SeriesId}", release.Title, direct.Source, seriesId);
         return item;
     }
 

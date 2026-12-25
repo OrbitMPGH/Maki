@@ -1,8 +1,8 @@
-import { msg } from '@lingui/core/macro'
-import { t as now } from '@lingui/core/macro'
+import { i18n } from '@lingui/core'
+import { msg, plural, t as now } from '@lingui/core/macro'
 import { chapterLabel, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
-import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
+import type { QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
 const QUEUE_ORIGINS: QueueOrigin[] = [
@@ -35,12 +35,12 @@ export function queueHold(
   return null
 }
 
-/** True when a scraper row waiting in the queue is held back by a pause or a low disk rather than by anything wrong with it. */
-export function isHeldByPause(
-  pause: QueuePauseDto | undefined,
-  item: Pick<QueueItemDto, 'sourceName' | 'seriesId' | 'rootFolderId'>,
-): boolean {
-  return queueHold(pause, item) !== null
+/**
+ * Rows being worked on right now. The summary's `active` also holds the ones still waiting their
+ * turn, which are counted as queued wherever both numbers show.
+ */
+export function queueDownloading(summary: QueueSummaryDto | undefined): number {
+  return Math.max(0, (summary?.active ?? 0) - (summary?.queued ?? 0))
 }
 
 /** Whether this series' own pause is on, as opposed to one on everything or on a source. */
@@ -131,6 +131,12 @@ const ERROR_LABELS: Record<string, MessageDescriptor> = {
   'error.download.ghostChapter': msg`The source answered every page it was asked for with the same error page, so it likely lists a placeholder`,
   'error.download.sourceError': msg`The source answered with an error`,
   'error.download.sourceNeedsPurchase': msg`The source wants a login or a purchase for this chapter`,
+  'error.download.directContentsDiffer': msg`The file holds different chapters than the source showed. Check it before importing.`,
+  'error.download.directContentsAmbiguous': msg`The chapter numbers inside this file don't match this series. Check it before importing.`,
+  'error.download.volumeContentsDiffer': msg`The volume holds different chapters than the source showed, so they are downloaded one by one.`,
+  'error.release.directUnavailable': msg`The source of this release is disabled, unlinked or not signed in.`,
+  'error.release.directGone': msg`The source no longer has this release.`,
+  'error.release.directChanged': msg`The source replaced this file since you chose it. Search again to grab the new one.`,
   'error.download.network': msg`Could not reach the source`,
   'error.download.proxy': msg`The source's proxy could not be reached or refused the request`,
   'error.download.disk': msg`Could not write the chapter to disk`,
@@ -179,6 +185,22 @@ const REASON_GROUP_LABELS: Record<string, MessageDescriptor> = {
 export function queueFailureKeyLabel(key: string, render: (m: MessageDescriptor) => string): string {
   const label = REASON_GROUP_LABELS[key] ?? ERROR_LABELS[key]
   return label ? render(label) : key
+}
+
+/**
+ * How far a row is: "12/40" pages of a chapter, "37%" of a release, whose size is not in pages. Null before it
+ * has started.
+ */
+export function queueProgressText(item: QueueItemDto): string | null {
+  if (item.pagesTotal <= 0) return null
+  if (item.releaseTitle === null) return `${item.pagesDone}/${item.pagesTotal}`
+  return i18n.number(item.pagesDone / item.pagesTotal, { style: 'percent', maximumFractionDigits: 0 })
+}
+
+/** "In place of 5 chapters" for a volume Maki took on its own, or null. */
+export function queueCoversText(item: QueueItemDto): string | null {
+  const count = item.coveredChapterIds?.length ?? 0
+  return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
 }
 
 /**

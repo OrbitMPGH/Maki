@@ -410,9 +410,7 @@ public class DiscoverWeeklyService(
 
         async Task<RankedCandidates?> RankFocusAsync(WeeklyFocus focus, int depth) =>
             await recommendations.RankAsync(
-                new RecommendationRequest(SeedIds: focus.Seeds, Filters: filters,
-                    Obscurity: defaults.Obscurity, Diversity: defaults.Diversity),
-                user, ct, PoolOrigin.Weekly, skipRelated: true, poolSizeOverride: depth);
+                FocusRequest(focus, filters, defaults), user, ct, PoolOrigin.Weekly, skipRelated: true, poolSizeOverride: depth);
 
         var first = await RankFocusAsync(plan[0], DiscoverWeeklySelector.Depth);
         // Earlier picks as the works they are now: an id merged into another since its week
@@ -587,6 +585,11 @@ public class DiscoverWeeklyService(
             .ToListAsync(ct));
         return excluded;
     }
+
+    internal static RecommendationRequest FocusRequest(
+        WeeklyFocus focus, RecommendationFilters? filters, RecommendationDefaultsSpec defaults) => new(
+        SeedIds: focus.Seeds, Filters: filters,
+        Obscurity: defaults.Obscurity, Diversity: defaults.Diversity, Row: SeedSource.Recent);
 
     /// <summary>The saved Recommended panel as filters, the same translation the client makes on Apply.</summary>
     internal static RecommendationFilters FiltersOf(RecommendationDefaultsSpec spec, string? maxContentRating) => new(

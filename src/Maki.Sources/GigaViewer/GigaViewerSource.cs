@@ -1,9 +1,8 @@
-using System.Globalization;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Images;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.GigaViewer;
 
@@ -24,8 +23,6 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     /// of that site). One per site so it carries the site's proxy route; Program.cs gives them a
     /// shared rate limit.</summary>
     public static string ImageClientNameFor(GigaViewerSite site) => $"source-{site.Name}-img";
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => site.Name;
     public string DisplayName => site.DisplayName;
@@ -56,8 +53,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             return [];
         }
 
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"search?q={Uri.EscapeDataString(title)}", ct);
 
         var results = new List<SourceSeriesResult>();
         var seen = new HashSet<string>();
@@ -92,7 +88,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             }
 
             var url = href.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? href : $"{BaseUrl}{href}";
-            var cover = item.QuerySelector("img")?.GetAttribute("src");
+            var cover = item.AttrOf("img", "src");
 
             results.Add(new SourceSeriesResult(seriesId, resultTitle, url, cover));
         }
@@ -102,16 +98,16 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
+        var doc = await Client.GetDocumentAsync($"episode/{sourceSeriesId}", ct);
 
-        var title = doc.QuerySelector("h1.series-header-title")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector("p.series-header-description")?.TextContent.Trim();
+        var title = doc.TextOf("h1.series-header-title") ?? sourceSeriesId;
+        var description = doc.TextOf("p.series-header-description");
         if (string.IsNullOrEmpty(description))
         {
-            description = doc.QuerySelector("meta[property='og:description']")?.GetAttribute("content")?.Trim();
+            description = doc.AttrOf("meta[property='og:description']", "content")?.Trim();
         }
 
-        var cover = doc.QuerySelector("meta[property='og:image']")?.GetAttribute("content");
+        var cover = doc.AttrOf("meta[property='og:image']", "content");
 
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description);
     }
@@ -119,7 +115,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var doc = await GetEpisodeDocumentAsync(sourceSeriesId, ct);
+        var doc = await Client.GetDocumentAsync($"episode/{sourceSeriesId}", ct);
         var aggregateId = ReadAggregateId(doc, sourceSeriesId);
 
         var chapters = new List<SourceChapter>();
@@ -179,10 +175,9 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var episodeUrl = chapter.Url ?? $"{BaseUrl}/episode/{chapter.SourceChapterId}";
-        var html = await Client.GetStringAsync($"episode/{chapter.SourceChapterId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"episode/{chapter.SourceChapterId}", ct);
 
-        var raw = doc.QuerySelector("script#episode-json")?.GetAttribute("data-value");
+        var raw = doc.AttrOf("script#episode-json", "data-value");
         if (string.IsNullOrEmpty(raw))
         {
             // Missing entirely means the markup changed under us, not that the episode is
@@ -195,15 +190,12 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
         if (!json.RootElement.TryGetProperty("readableProduct", out var readableProduct) ||
             !readableProduct.TryGetProperty("pageStructure", out var pageStructure) ||
             pageStructure.ValueKind != JsonValueKind.Object ||
-            !pageStructure.TryGetProperty("pages", out var pageArray) ||
-            pageArray.ValueKind != JsonValueKind.Array)
+            !pageStructure.TryGetArray("pages", out var pageArray))
         {
             throw new ChapterLockedException($"{Name}: episode {chapter.SourceChapterId} is locked");
         }
 
-        var choJuGiga = pageStructure.TryGetProperty("choJuGiga", out var choJuGigaEl)
-            ? choJuGigaEl.GetString()
-            : null;
+        var choJuGiga = pageStructure.GetString("choJuGiga");
         var headers = new Dictionary<string, string> { ["Referer"] = episodeUrl };
 
         var pages = new List<PageRequest>();
@@ -214,7 +206,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
                 continue;
             }
 
-            var src = pageEl.TryGetProperty("src", out var srcEl) ? srcEl.GetString() : null;
+            var src = pageEl.GetString("src");
             if (string.IsNullOrEmpty(src))
             {
                 continue;
@@ -248,34 +240,28 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
     // data-title, then the thumbnail's alt text, in the order the plan lists them.
     private static string? ExtractSearchTitle(AngleSharp.Dom.IElement item)
     {
-        var classic = item.QuerySelector(".series-title")?.TextContent.Trim();
+        var classic = item.TextOf(".series-title");
         if (!string.IsNullOrEmpty(classic))
         {
             return classic;
         }
 
-        var next = item.QuerySelector("p[class^='SearchResultItem_series_title__']")?.TextContent.Trim();
+        var next = item.TextOf("p[class^='SearchResultItem_series_title__']");
         if (!string.IsNullOrEmpty(next))
         {
             return next;
         }
 
         var dataTitle = item.GetAttribute("data-title");
-        return !string.IsNullOrEmpty(dataTitle) ? dataTitle : item.QuerySelector("img")?.GetAttribute("alt");
-    }
-
-    private async Task<AngleSharp.Dom.IDocument> GetEpisodeDocumentAsync(string episodeId, CancellationToken ct)
-    {
-        var html = await Client.GetStringAsync($"episode/{episodeId}", ct);
-        return await Parser.ParseDocumentAsync(html, ct);
+        return !string.IsNullOrEmpty(dataTitle) ? dataTitle : item.AttrOf("img", "alt");
     }
 
     private string ReadAggregateId(AngleSharp.Dom.IDocument doc, string episodeId)
     {
-        var aggregateId = doc.QuerySelector("script.js-valve")?.GetAttribute("data-giga_series");
+        var aggregateId = doc.AttrOf("script.js-valve", "data-giga_series");
         if (string.IsNullOrEmpty(aggregateId))
         {
-            aggregateId = doc.QuerySelector(".js-readable-products-pagination")?.GetAttribute("data-aggregate-id");
+            aggregateId = doc.AttrOf(".js-readable-products-pagination", "data-aggregate-id");
         }
 
         if (string.IsNullOrEmpty(aggregateId))
@@ -288,7 +274,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
     private SourceChapter? ParseChapterItem(JsonElement item, string sourceSeriesId)
     {
-        var id = item.TryGetProperty("readable_product_id", out var idEl) ? idEl.GetString() : null;
+        var id = item.GetString("readable_product_id");
         if (string.IsNullOrEmpty(id))
         {
             return null;
@@ -296,8 +282,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
         var isFree = item.TryGetProperty("purchase_info", out var purchaseInfo) &&
                      purchaseInfo.ValueKind == JsonValueKind.Object &&
-                     purchaseInfo.TryGetProperty("is_free", out var isFreeEl) &&
-                     isFreeEl.ValueKind == JsonValueKind.True;
+                     purchaseInfo.IsTrue("is_free");
 
         if (!isFree)
         {
@@ -314,17 +299,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             return null;
         }
 
-        var title = item.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
-        DateTime? releaseDate = null;
-        if (item.TryGetProperty("display_open_at", out var dateEl) &&
-            dateEl.ValueKind == JsonValueKind.String &&
-            DateTime.TryParse(
-                dateEl.GetString(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedDate))
-        {
-            releaseDate = parsedDate;
-        }
-
+        var title = item.GetString("title");
         var number = GigaViewerChapterNumber.Parse(title);
 
         return new SourceChapter(
@@ -336,7 +311,7 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             Volume: null,
             Title: title,
             Language: "ja",
-            ReleaseDate: releaseDate,
+            ReleaseDate: item.UtcDateOrNull("display_open_at"),
             Url: $"{BaseUrl}/episode/{id}");
     }
 

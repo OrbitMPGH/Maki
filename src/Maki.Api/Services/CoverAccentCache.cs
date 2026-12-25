@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Threading.Channels;
+using Maki.Api.Configuration;
 using Maki.Core.Images;
 using Maki.Core.Io;
 
@@ -9,7 +11,8 @@ namespace Maki.Api.Services;
 /// The colour each cover lends to the chrome around it (<see cref="CoverAccent"/>), computed once
 /// per cover version and kept in memory. Keyed on the poster's write time, the same version the
 /// cover URL's cache-buster follows, so a replaced cover gets a fresh colour and an unchanged one
-/// never decodes twice. Not persisted: the whole library recomputes in well under a second.
+/// never decodes twice. The known colours are also kept in <see cref="AppPaths.CoverAccentsPath"/>,
+/// because after a restart Home waits for every cover on its first rows to be read and decoded.
 /// </summary>
 public class CoverAccentCache
 {
@@ -17,17 +20,36 @@ public class CoverAccentCache
     private readonly ILogger<CoverAccentCache> logger;
     private readonly ConcurrentDictionary<int, (long Version, string? Hex)> cache = new();
     private readonly ConcurrentDictionary<int, byte> queued = new();
+    private readonly ConcurrentDictionary<int, byte> unread = new();
     private readonly Channel<int> pending = Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly string? savedPath;
+    private readonly Lazy<bool> restored;
+    private readonly Lock saving = new();
     private int workerStarted;
+    private int saveQueued;
 
-    public CoverAccentCache(CoverService covers, ILogger<CoverAccentCache> logger)
+    public CoverAccentCache(CoverService covers, ILogger<CoverAccentCache> logger, AppPaths? paths = null)
     {
         this.covers = covers;
         this.logger = logger;
+        savedPath = paths?.CoverAccentsPath;
+        restored = new Lazy<bool>(Restore);
         covers.CoverDeleted += Remove;
     }
 
-    public void Remove(int seriesId) => cache.TryRemove(seriesId, out _);
+    /// <summary>One write for a burst of new colours, such as the first Library load after an import.</summary>
+    internal TimeSpan SaveDelay { get; init; } = TimeSpan.FromSeconds(5);
+
+    internal Task LastSave { get; private set; } = Task.CompletedTask;
+
+    public void Remove(int seriesId)
+    {
+        _ = restored.Value;
+        if (cache.TryRemove(seriesId, out _))
+        {
+            QueueSave();
+        }
+    }
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
@@ -45,6 +67,7 @@ public class CoverAccentCache
             return null;
         }
 
+        _ = restored.Value;
         var known = cache.TryGetValue(seriesId, out var hit);
         if (known && hit.Version == version)
         {
@@ -96,12 +119,14 @@ public class CoverAccentCache
             return null;
         }
 
+        _ = restored.Value;
         if (cache.TryGetValue(seriesId, out var hit) && hit.Version == version)
         {
             return hit.Hex;
         }
 
         string? hex = null;
+        var failed = false;
         try
         {
             hex = CoverAccent.FromImage(File.ReadAllBytes(path));
@@ -109,6 +134,7 @@ public class CoverAccentCache
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // A cover that will not decode is a cosmetic loss here; the cover endpoint reports it.
+            failed = true;
             logger.LogDebug(ex, "Could not read a colour from the cover of series {SeriesId}", seriesId);
         }
         finally
@@ -119,7 +145,88 @@ public class CoverAccentCache
             }
         }
 
-        cache[seriesId] = (version.Value, hex);
+        if (failed)
+        {
+            // Remembered for this run only: a share that was offline must not cost the cover its colour for good.
+            // Marked before it is published, or a save in between would write it.
+            unread[seriesId] = 0;
+            cache[seriesId] = (version.Value, null);
+        }
+        else
+        {
+            cache[seriesId] = (version.Value, hex);
+            unread.TryRemove(seriesId, out _);
+            QueueSave();
+        }
+
         return hex;
+    }
+
+    private static string Header => string.Create(CultureInfo.InvariantCulture, $"maki-cover-accents {CoverAccent.Version}");
+
+    private bool Restore()
+    {
+        if (savedPath is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var lines = File.ReadLines(savedPath).GetEnumerator();
+            if (!lines.MoveNext() || lines.Current != Header)
+            {
+                return false;
+            }
+
+            while (lines.MoveNext())
+            {
+                var parts = lines.Current.Split(' ');
+                if (parts is [var id, var version, var hex]
+                    && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var seriesId)
+                    && long.TryParse(version, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+                    && (hex == "-" || hex is ['#', ..] && hex.Length == 7))
+                {
+                    cache.TryAdd(seriesId, (ticks, hex == "-" ? null : hex));
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "No saved cover colours to read");
+            return false;
+        }
+    }
+
+    private void QueueSave()
+    {
+        if (savedPath is not null && Interlocked.Exchange(ref saveQueued, 1) == 0)
+        {
+            LastSave = Task.Delay(SaveDelay).ContinueWith(_ => Save(savedPath), TaskScheduler.Default);
+        }
+    }
+
+    private void Save(string path)
+    {
+        Interlocked.Exchange(ref saveQueued, 0);
+        lock (saving)
+        {
+            var temp = path + ".tmp";
+            try
+            {
+                File.WriteAllLines(temp, cache
+                    .Where(entry => !unread.ContainsKey(entry.Key))
+                    .Select(entry => string.Create(
+                        CultureInfo.InvariantCulture, $"{entry.Key} {entry.Value.Version} {entry.Value.Hex ?? "-"}"))
+                    .Prepend(Header));
+                File.Move(temp, path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not save the cover colours");
+            }
+        }
     }
 }

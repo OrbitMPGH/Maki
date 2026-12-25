@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
@@ -23,6 +23,7 @@ import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { useSetFileTrusted } from '../api/upgrades'
 import type { SeriesFileDto } from '../api/types'
 import { formatBytes, serverChapterLabel } from '../format'
+import { LazyRowMenu } from './series/ChapterTableRows'
 import { FileQualityBadge } from './series/FileQualityBadge'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -75,10 +76,18 @@ function mappedLabel(file: SeriesFileDto): string {
   return now`Ch. ${chapters}`
 }
 
+const comparable = (label: string) => label.replace(/\s/g, '').replace(/–/g, '-').toLowerCase()
+
+/** What the file name says, in the house form, when that is not what the file is mapped to. */
+export function parsedElsewhere(file: SeriesFileDto): string | null {
+  if (file.parsedLabel === null) return null
+  const parsed = serverChapterLabel(file.parsedLabel)
+  return comparable(parsed) === comparable(mappedLabel(file)) ? null : parsed
+}
+
 const hasLinks = (file: SeriesFileDto) => file.mappedChapters.length > 0 || file.status === 'linked'
 const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
-// The fixed columns take 784px; this leaves the file name about 190px, so a phone sees it and the
-// parsed label before the table scrolls.
+// The fixed columns take 784px; this leaves the file name about 190px before the table scrolls.
 const FILE_TABLE_MIN_WIDTH = 974
 
 export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
@@ -108,7 +117,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const closeConfirm = () => {
     setConfirmOpen(false)
     setBinRefused(false)
-    // A row's own delete button selects just that file; cancelling leaves nothing selected.
+    // A row's own Delete selects just that file; cancelling leaves nothing selected.
     if (!selectMode) setSelected(new Set())
   }
 
@@ -172,9 +181,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       <Table.Tr>
         {selectMode && <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>}
         <Table.Th><Trans>File</Trans></Table.Th>
-        <Table.Th w={100}><Trans>Parsed</Trans></Table.Th>
         <Table.Th w={156}><Trans>Status</Trans></Table.Th>
-        <Table.Th w={152}><Trans>Mapped to</Trans></Table.Th>
+        <Table.Th w={252}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
         {!selectMode && <Table.Th w={52 + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
@@ -402,6 +410,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                   {files.map((f) => {
                     const v = fileStatusVisual(f.status)
                     const { fileName } = f
+                    const parsed = parsedElsewhere(f)
+                    const parsedNote = parsed !== null && t`The file name says ${parsed}.`
                     return (
                       <Table.Tr key={f.relativePath} data-muted={f.status === 'missing' || undefined}>
                         {selectMode && (
@@ -430,22 +440,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             />
                           </Group>
                         </Table.Td>
-                        <Table.Td className="files-cell-parsed">
-                          {f.parsedLabel ? (
-                            <Badge
-                              size="sm"
-                              variant="light"
-                              color={f.isVolume ? 'var(--volume)' : 'var(--neutral)'}
-                              className="tnum files-parsed-pill"
-                            >
-                              {serverChapterLabel(f.parsedLabel)}
-                            </Badge>
-                          ) : (
-                            <Text size="sm" c="var(--ink-3)">
-                              -
-                            </Text>
-                          )}
-                        </Table.Td>
                         <Table.Td className="files-cell-status">
                           <Badge size="sm" variant="light" color={v.color} leftSection={<v.Icon size={12} />}>
                             {renderLabel(v.label)}
@@ -462,6 +456,12 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                   })}
                                   <br />
                                   {mappedLabel(f)}
+                                  {parsedNote && (
+                                    <>
+                                      <br />
+                                      {parsedNote}
+                                    </>
+                                  )}
                                 </>
                               }
                               maw={360}
@@ -472,24 +472,48 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                               </Text>
                             </Tooltip>
                           ) : !hasLinks(f) && f.onDisk && canLink && !selectMode ? (
-                            <Button
-                              size="compact-xs"
-                              variant="light"
-                              leftSection={<IconLink size={13} />}
-                              onClick={() => setLinkFile(f)}
-                            >
-                              <Trans>Link chapters</Trans>
-                            </Button>
+                            <Tooltip label={parsedNote} disabled={!parsedNote}>
+                              <Button
+                                size="compact-xs"
+                                variant="light"
+                                leftSection={<IconLink size={13} />}
+                                onClick={() => setLinkFile(f)}
+                              >
+                                <Trans>Link chapters</Trans>
+                              </Button>
+                            </Tooltip>
                           ) : hasLinks(f) ? (
-                            <Tooltip label={mappedLabel(f)} maw={360} events={MAPPED_TOOLTIP_EVENTS}>
+                            <Tooltip
+                              label={
+                                parsedNote ? (
+                                  <>
+                                    {mappedLabel(f)}
+                                    <br />
+                                    {parsedNote}
+                                  </>
+                                ) : (
+                                  mappedLabel(f)
+                                )
+                              }
+                              maw={360}
+                              events={MAPPED_TOOLTIP_EVENTS}
+                            >
                               <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
                             </Tooltip>
                           ) : (
-                            <Text size="sm" c="var(--ink-3)" className="tnum" truncate="end">
-                              {mappedLabel(f)}
-                            </Text>
+                            <Tooltip label={parsedNote} disabled={!parsedNote} events={MAPPED_TOOLTIP_EVENTS}>
+                              <Text
+                                size="sm"
+                                c="var(--ink-3)"
+                                className="tnum"
+                                truncate="end"
+                                tabIndex={parsedNote ? 0 : undefined}
+                              >
+                                {mappedLabel(f)}
+                              </Text>
+                            </Tooltip>
                           )}
                         </Table.Td>
                         <Table.Td className="files-cell-size">
@@ -542,21 +566,22 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 </ActionIcon>
                               </Tooltip>
                             )}
-                            <Tooltip label={f.onDisk ? t`Delete from disk` : t`File missing`}>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--danger)"
-                                data-row-action="danger"
-                                disabled={!f.onDisk}
-                                onClick={() => {
-                                  setSelected(new Set([f.relativePath]))
-                                  setConfirmOpen(true)
-                                }}
-                                aria-label={t`Delete ${fileName}`}
-                              >
-                                <IconTrash size={19} />
-                              </ActionIcon>
-                            </Tooltip>
+                            <LazyRowMenu
+                              ariaLabel={t`More actions for ${fileName}`}
+                              renderDropdown={() => (
+                                <Menu.Item
+                                  color="var(--danger)"
+                                  leftSection={<IconTrash size={16} />}
+                                  disabled={!f.onDisk}
+                                  onClick={() => {
+                                    setSelected(new Set([f.relativePath]))
+                                    setConfirmOpen(true)
+                                  }}
+                                >
+                                  <Trans>Delete file</Trans>
+                                </Menu.Item>
+                              )}
+                            />
                             </Group>
                           </Table.Td>
                         )}
@@ -619,9 +644,8 @@ function FileRowSkeletons() {
           <Skeleton h={14} w={nameWidth} />
         </Group>
       </Table.Td>
-      <Table.Td><Skeleton h={18} w={44} radius="sm" /></Table.Td>
       <Table.Td><Skeleton h={18} w={78} radius="sm" /></Table.Td>
-      <Table.Td><Skeleton h={14} w={64} /></Table.Td>
+      <Table.Td><Skeleton h={14} w={120} /></Table.Td>
       <Table.Td><Skeleton h={14} w={52} /></Table.Td>
       <Table.Td><Skeleton h={18} w={110} radius="sm" /></Table.Td>
       <Table.Td><Skeleton h={18} w={56} ml="auto" /></Table.Td>

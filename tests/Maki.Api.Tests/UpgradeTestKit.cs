@@ -77,8 +77,11 @@ internal sealed class UpgradeWorld : IDisposable
 
 
     /// <param name="officialCapabilities">What "official" declares, for a test of a capability-gated path.</param>
-    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None)
+    /// <param name="extra">Registered beside the two; a test links it to the series itself.</param>
+    /// <param name="db">Used instead of an in-memory database, and disposed with this.</param>
+    public UpgradeWorld(SourceCapabilities officialCapabilities = SourceCapabilities.None, ISource? extra = null, TestDb? db = null)
     {
+        Db = (db ?? new TestDb()).WithDistinctSeriesIds();
         Root = Path.Combine(Path.GetTempPath(), "maki-upgrade-" + Guid.NewGuid().ToString("N")[..8]);
         Paths = new AppPaths(Path.Combine(Root, "config"));
         Registry = new SourceRegistry([
@@ -88,13 +91,14 @@ internal sealed class UpgradeWorld : IDisposable
                 Name = Official, Kind = SourceKind.Official, OnGetPages = c => OfficialPages(c),
                 Capabilities = officialCapabilities,
                 OnListChapters = id => OfficialListing(id)
-            }
+            },
+            .. extra is null ? [] : new[] { extra }
         ]);
         Queue = new DownloadQueueService(Db.ScopeFactory(), TimeProvider.System,
             Sources.Resolver(Registry, Availability), NullLogger<DownloadQueueService>.Instance);
     }
 
-    public TestDb Db { get; } = new TestDb().WithDistinctSeriesIds();
+    public TestDb Db { get; }
     public AppPaths Paths { get; }
     public FakeAppSettings Settings { get; } = new();
     public string Root { get; }
@@ -228,9 +232,11 @@ internal sealed class UpgradeWorld : IDisposable
         Notifications, Inbox, new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System,
         NullLogger<DownloadBatchNotifier>.Instance);
 
+    public UpgradeScanGate ScanGate { get; } = new();
+
     public UpgradeScanService Scanner(MakiDbContext db, DownloadBatchNotifier batches) => new(
         db, new UpgradeEvaluationService(db, TestQuality.Create(Registry)), Registry, Availability, Probes(), Queue,
-        batches, Settings, TimeProvider.System, NullLogger<UpgradeScanService>.Instance);
+        batches, Settings, TimeProvider.System, ScanGate, NullLogger<UpgradeScanService>.Instance);
 
     public ChapterDownloadProcessor Processor(MakiDbContext db, DownloadBatchNotifier batches, StatsEventService? stats = null) => new(
         db, Registry, Sources.Resolver(Registry, Availability),

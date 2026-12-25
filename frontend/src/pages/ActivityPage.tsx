@@ -66,6 +66,7 @@ import type {
   UpgradeQueueInfoDto,
 } from '../api/upgrades'
 import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
+import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
@@ -95,7 +96,10 @@ import {
   queueEtaSpan,
   queueEtaText,
   queueHold,
+  queueCoversText,
+  queueDownloading,
   queueItemLabel,
+  queueProgressText,
   queueOriginOrUnknown,
 } from '../api/queue'
 import { useLabel } from '../i18n-context'
@@ -368,7 +372,7 @@ const QueueRow = memo(function QueueRow({
   const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
   const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
   const seriesTitle = q.seriesTitle
-  const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
+  const pausable = q.protocol === DIRECT_PROTOCOL || (q.releaseTitle === null && q.sourceName !== 'torrent')
   const { retryCount, nextAttempt } = q
   const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
   const retryInfo =
@@ -385,6 +389,7 @@ const QueueRow = memo(function QueueRow({
   const failure = queueErrorMessage(q, renderLabel)
   const tooltipLabel =
     diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
+  const covers = queueCoversText(q)
   const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
@@ -418,6 +423,11 @@ const QueueRow = memo(function QueueRow({
     >
       <Table.Td>
         <QueueSeriesCell item={q} />
+        {covers && (
+          <Text size="xs" c="var(--ink-3)" className="queue-eta">
+            {covers}
+          </Text>
+        )}
         {etaSeconds != null && etaSeconds > 0 && (
           <Text size="xs" c="var(--ink-3)" className="queue-eta">
             {queueEtaText(etaSeconds)}
@@ -449,7 +459,7 @@ const QueueRow = memo(function QueueRow({
         )}
       </Table.Td>
       <Table.Td>
-        {q.pagesTotal > 0 ? (
+        {q.pagesTotal > 0 && (
           <Group gap="xs" wrap="nowrap">
             <Progress
               value={(q.pagesDone / q.pagesTotal) * 100}
@@ -459,13 +469,9 @@ const QueueRow = memo(function QueueRow({
               aria-label={t`Download progress`}
             />
             <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
-              {q.pagesDone}/{q.pagesTotal}
+              {queueProgressText(q)}
             </Text>
           </Group>
-        ) : (
-          <Text size="xs" c="var(--ink-3)">
-            -
-          </Text>
         )}
       </Table.Td>
       <Table.Td>
@@ -491,7 +497,7 @@ const QueueRow = memo(function QueueRow({
       </Table.Td>
       <Table.Td>
         <Group gap={4} wrap="nowrap" justify="flex-end">
-          {reorderable && !exiting && (
+          {canManageQueue && reorderable && !exiting && (
             <>
               <ActionIcon
                 variant="subtle"
@@ -522,7 +528,7 @@ const QueueRow = memo(function QueueRow({
               </ActionIcon>
             </>
           )}
-          {canManageQueue && scraperRow && (reorderable || q.status === 'Resolving') && (
+          {canManageQueue && pausable && (reorderable || q.status === 'Resolving') && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -543,7 +549,7 @@ const QueueRow = memo(function QueueRow({
               <Trans>Review</Trans>
             </Button>
           )}
-          {q.status === 'Failed' && (
+          {canManageQueue && q.status === 'Failed' && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -554,7 +560,7 @@ const QueueRow = memo(function QueueRow({
               <IconRefresh size={16} />
             </ActionIcon>
           )}
-          {!exiting && (
+          {canManageQueue && !exiting && (
             <ActionIcon
               variant="subtle"
               color="var(--danger)"
@@ -626,6 +632,8 @@ export default function ActivityPage() {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [reviewing, setReviewing] = useState<number | null>(null)
   const [removingRelease, setRemovingRelease] = useState<number | null>(null)
+  // Kept apart from the row's id, so the sentence stays while the dialog closes.
+  const [removingCovers, setRemovingCovers] = useState(0)
   const [blockRelease, setBlockRelease] = useState(true)
   const [historyStatus, setHistoryStatus] = useState<QueueHistoryStatusFilter>('all')
   const [historySearch, setHistorySearch] = useState('')
@@ -1132,6 +1140,7 @@ export default function ActivityPage() {
         return
       }
       setBlockRelease(true)
+      setRemovingCovers(q.coveredChapterIds?.length ?? 0)
       setRemovingRelease(q.id)
     },
   }
@@ -1154,16 +1163,16 @@ export default function ActivityPage() {
   const stats = useMemo(() => {
     const listedReview = queueItems.filter((q) => needsImportReview(q.status)).length
     const listedFailed = queueItems.filter((q) => q.status === 'Failed').length
-    const listedActive = queueItems.filter((q) => isQueueActive(q.status)).length
+    const listedDownloading = queueItems.filter((q) => isQueueActive(q.status) && q.status !== 'Queued').length
     const listedQueued = queueItems.filter((q) => q.status === 'Queued').length
     return {
-      active: Math.max(summary?.active ?? 0, listedActive),
+      downloading: Math.max(queueDownloading(summary), listedDownloading),
       queued: Math.max(summary?.queued ?? 0, listedQueued),
       review: Math.max(summary?.awaitingImport ?? 0, listedReview),
       failed: Math.max(summary?.failed ?? 0, listedFailed),
     }
   }, [queueItems, summary])
-  const stripShown = stats.active + stats.queued + stats.review + stats.failed > 0
+  const stripShown = stats.downloading + stats.queued + stats.review + stats.failed > 0
   const tabSwitched = useTabSwitched(tab)
 
   return (
@@ -1210,7 +1219,7 @@ export default function ActivityPage() {
         <FigureStripReveal shown={stripShown}>
           <FigureStrip
             figures={[
-              { label: t`In progress`, value: stats.active, tone: 'info' },
+              { label: t`Downloading`, value: stats.downloading, tone: 'info' },
               { label: t`Queued`, value: stats.queued },
               { label: t`Needs review`, value: stats.review, tone: 'warn' },
               { label: t`Failed`, value: stats.failed, tone: 'danger' },
@@ -1316,7 +1325,16 @@ export default function ActivityPage() {
       <ConfirmDialog
         opened={removingRelease !== null}
         onClose={() => setRemovingRelease(null)}
-        title={<Trans>Remove this torrent?</Trans>}
+        title={<Trans>Remove this release?</Trans>}
+        description={
+          removingCovers > 0 ? (
+            <Plural
+              value={removingCovers}
+              one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
+              other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
+            />
+          ) : undefined
+        }
         confirmLabel={<Trans>Remove</Trans>}
         loading={remove.isPending}
         onConfirm={() => {

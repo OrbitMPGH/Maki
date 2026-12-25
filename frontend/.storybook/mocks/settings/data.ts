@@ -474,6 +474,7 @@ export const downloadSettings: DownloadSettings = {
   itemTimeoutMinutes: 120,
   useHardlinks: true,
   bulkHoldThreshold: 5,
+  strayChapterLimit: 20,
   sourceOrder: 'manual',
   scoutOnMatch: false,
   adaptiveRefresh: true,
@@ -481,6 +482,7 @@ export const downloadSettings: DownloadSettings = {
   removeData: true,
   volumeFirst: false,
   sourceDiscovery: true,
+  volumeSubstitution: false,
 }
 
 export const readFileCleanup: ReadFileCleanupSettings = { enabled: false, days: 7, keepLast: true }
@@ -889,6 +891,7 @@ export const scrobbleSettings: ScrobbleSettings = {
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',
+  libraryNames: { 1: 'Manga' },
   isAdmin: true,
 }
 
@@ -1151,6 +1154,15 @@ const upscaleCatalog = {
     status: 'ready',
     bundled: true,
   },
+  maki2xPro: {
+    id: 'maki-2x-pro',
+    bytes: 4.4 * MB,
+    license: 'GPL-3.0',
+    author: 'Maki',
+    source: 'https://github.com/OrbitMPGH/Maki/tree/main/distribution/upscale-models/distill',
+    status: 'ready',
+    bundled: true,
+  },
   spanS: {
     id: 'span-s',
     bytes: 0.9 * MB,
@@ -1200,11 +1212,12 @@ export const upscalingOff = {
   settings: { enabled: false, models: [], threads: 2, cacheMb: 1024, maxThreads: 8, jpegXl: true, jpegXlAvailable: true },
   catalog: [
     upscaleCatalog.maki2x,
+    upscaleCatalog.maki2xPro,
     upscaleCatalog.spanS,
     { ...upscaleCatalog.realesrganAv3, bytes: null },
   ].map((m) => ({
     ...m,
-    status: 'missing',
+    status: 'bundled' in m && m.bundled ? 'ready' : 'missing',
   })),
   cache: { bytes: 0, files: 0 },
   queue: { pending: 0, working: 0 },
@@ -1246,6 +1259,7 @@ export const upscalingOn = {
   },
   catalog: [
     upscaleCatalog.maki2x,
+    upscaleCatalog.maki2xPro,
     upscaleCatalog.spanS,
     { ...upscaleCatalog.realesrganAv3, status: 'downloading' },
   ],
@@ -1368,6 +1382,7 @@ export const upscalingFailed = {
   ...upscalingOn,
   catalog: [
     upscaleCatalog.maki2x,
+    upscaleCatalog.maki2xPro,
     upscaleCatalog.spanS,
     {
       ...upscaleCatalog.realesrganAv3,
@@ -1498,7 +1513,7 @@ export const setupDoneGpu = {
   seconds: 0.31,
   ratio: null,
   gpuName: ARC,
-  defaultModel: 'realesrgan-av3',
+  defaultModel: 'maki-2x-pro',
 } satisfies UpscaleSetup
 
 

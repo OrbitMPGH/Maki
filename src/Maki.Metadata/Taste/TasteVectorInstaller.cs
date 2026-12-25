@@ -251,7 +251,7 @@ public class TasteVectorInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(TasteVectorManifest manifest, CancellationToken ct)
     {
-        if (!options.HasArtifact)
+        if (!options.HasArtifact || index.LayerLoadFailed(options.ActivePath))
         {
             return true;
         }

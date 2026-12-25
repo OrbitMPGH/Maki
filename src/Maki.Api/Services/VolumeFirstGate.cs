@@ -160,28 +160,46 @@ public class VolumeFirstGate(
             .Where(p => p.SeriesId == seriesId && p.VolumeFirst && p.Status == TorrentProposalStatus.Pending &&
                         p.CreatedAtUtc > now - ProposalHold)
             .OrderByDescending(p => p.CreatedAtUtc)
-            .Select(p => new { p.Id, p.Title, p.CreatedAtUtc })
+            .Select(p => new { p.Id, p.Title, p.CreatedAtUtc, p.ReleaseInfoJson })
             .FirstOrDefaultAsync(ct);
         if (proposal is not null)
         {
             return new VolumeHold(VolumeHoldReason.Proposal,
-                await torrents.CoveredThroughAsync(seriesId, proposal.Title, ct), proposal.Id,
+                await torrents.CoveredThroughAsync(seriesId, proposal.Title, ct,
+                    TorrentUpgradeService.StoredRelease(proposal.ReleaseInfoJson)?.Direct), proposal.Id,
                 proposal.CreatedAtUtc + ProposalHold);
         }
 
-        // The flag lives in the row's JSON; a series has a handful of torrent rows at most.
-        var download = (await db.DownloadQueue.AsNoTracking()
-                .Where(q => q.SeriesId == seriesId && q.Protocol == AcquisitionProtocol.Torrent &&
+        // The flag lives in the row's JSON; a series has a handful of release rows at most.
+        var downloads = (await db.DownloadQueue.AsNoTracking()
+                .Where(q => q.SeriesId == seriesId && q.Protocol != AcquisitionProtocol.Scraper &&
                             q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
                             q.Status != QueueStatus.Cancelled && q.QueuedAt > now - DownloadHold)
-                .Select(q => new { q.Title, q.QueuedAt, q.UpgradeInfoJson })
+                .Select(q => new { q.Title, q.QueuedAt, q.UpgradeInfoJson, q.ReleaseInfoJson })
                 .ToListAsync(ct))
             .Where(q => TorrentUpgradeInfo.Parse(q.UpgradeInfoJson) is { VolumeFirst: true })
-            .MaxBy(q => q.QueuedAt);
-        return download is null
-            ? VolumeHold.None
-            : new VolumeHold(VolumeHoldReason.Downloading,
-                download.Title is { Length: > 0 } title ? await torrents.CoveredThroughAsync(seriesId, title, ct) : null,
-                Until: download.QueuedAt + DownloadHold);
+            .ToList();
+        if (downloads.Count == 0)
+        {
+            return VolumeHold.None;
+        }
+
+        // A source's volumes come one row each, so together they hold through the last chapter of any of them.
+        decimal? through = 0;
+        foreach (var download in downloads)
+        {
+            var last = download.Title is { Length: > 0 } title
+                ? await torrents.CoveredThroughAsync(seriesId, title, ct, TorrentUpgradeService.ParseRelease(download.ReleaseInfoJson)?.Direct)
+                : null;
+            if (last is null)
+            {
+                through = null;
+                break;
+            }
+
+            through = Math.Max(through.Value, last.Value);
+        }
+
+        return new VolumeHold(VolumeHoldReason.Downloading, through, Until: downloads.Max(q => q.QueuedAt) + DownloadHold);
     }
 }

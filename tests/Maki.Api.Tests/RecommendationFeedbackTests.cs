@@ -4,6 +4,7 @@ using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
 using Maki.Core.Scrobbling;
+using Maki.Data;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
@@ -668,6 +669,92 @@ public class RecommendationFeedbackTests : IDisposable
         Assert.Equal("finished", seed.GetProperty("source").GetString());
         Assert.Equal(JsonValueKind.Null, seed.GetProperty("value").ValueKind);
         Assert.True(seed.GetProperty("weight").GetDouble() > TasteWeights.Neutral);
+    }
+
+    [Fact]
+    public async Task Lab_steering_says_when_age_took_a_weight_below_neutral()
+    {
+        var now = DateTime.UtcNow;
+        var old = _fixture.SeedSeries("Rated Long Ago", configure: s => s.MangaBakaId = 772);
+        var undated = _fixture.SeedSeries("Marked Completed", configure: s => s.MangaBakaId = 773);
+        using var db = _fixture.NewContext(1);
+        db.UserSeriesStates.AddRange(
+            new Maki.Data.Identity.UserSeriesState { UserId = 1, SeriesId = old, Rating = 9, UpdatedAt = now },
+            new Maki.Data.Identity.UserSeriesState
+            {
+                UserId = 1, SeriesId = undated, Status = ReadingStatus.Completed, StatusChangedAt = now, UpdatedAt = now,
+            });
+        await db.SaveChangesAsync();
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Now", configure: s => s.MangaBakaId = 771), now);
+        await SeedReadAsync(db, old, now.AddYears(-3));
+
+        var steering = await SteeringAsync(db);
+        Assert.Null(steering[771].GetProperty("aged").GetString());
+        Assert.Equal("old", steering[772].GetProperty("aged").GetString());
+        Assert.Equal("undated", steering[773].GetProperty("aged").GetString());
+    }
+
+    [Fact]
+    public async Task Lab_steering_does_not_blame_age_for_a_series_barely_read_two_weeks_ago()
+    {
+        var now = DateTime.UtcNow;
+        var barely = _fixture.SeedSeries("Barely Read", configure: s => s.MangaBakaId = 772);
+        using var db = _fixture.NewContext(1);
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Now", configure: s => s.MangaBakaId = 771), now);
+        await SeedReadAsync(db, barely, now.AddDays(-14));
+        db.Chapters.AddRange(Enumerable.Range(2, 40)
+            .Select(n => new Chapter { SeriesId = barely, Number = n, FileRemovedAt = now }));
+        await db.SaveChangesAsync();
+
+        var seed = (await SteeringAsync(db))[772];
+        Assert.True(seed.GetProperty("weight").GetDouble() < TasteWeights.Neutral);
+        Assert.Null(seed.GetProperty("aged").GetString());
+    }
+
+    [Fact]
+    public async Task Lab_steering_keeps_titles_that_only_faded_unread_out_of_its_low_end()
+    {
+        var now = DateTime.UtcNow;
+        using var db = _fixture.NewContext(1);
+        for (var i = 0; i < 6; i++)
+        {
+            _fixture.SeedSeries($"Waiting {i}", configure: s => (s.MangaBakaId, s.Added) = (800 + i, now.AddYears(-6)));
+        }
+
+        var low = _fixture.SeedSeries("Rated Low, Unread", configure: s => s.MangaBakaId = 773);
+        db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState { UserId = 1, SeriesId = low, Rating = 4.5, UpdatedAt = now });
+        await db.SaveChangesAsync();
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Now", configure: s => s.MangaBakaId = 771), now);
+        await SeedReadAsync(db, _fixture.SeedSeries("Read Long Ago", configure: s => s.MangaBakaId = 772), now.AddYears(-3));
+
+        Assert.Equal([771, 772, 773], (await SteeringAsync(db)).Keys.Order());
+    }
+
+    private static async Task SeedReadAsync(MakiDbContext db, int seriesId, DateTime readAt)
+    {
+        var chapter = new Chapter { SeriesId = seriesId, Number = 1, FileRemovedAt = readAt };
+        db.Chapters.Add(chapter);
+        await db.SaveChangesAsync();
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = seriesId, ChapterId = chapter.Id, Completed = true,
+            PageIndex = 19, PageCount = 20, ReadSeconds = 600, StartedAt = readAt, UpdatedAt = readAt,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Dictionary<long, JsonElement>> SteeringAsync(MakiDbContext db)
+    {
+        var controller = new RecommendationFeedbackController(Service(db, 1), new TestCurrentUser(1), new TestLocalizer(), db,
+            new NotReadyRecommender(),
+            new FakeAppSettings(),
+            new SeedWeightService(
+                new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings()),
+            Avoidance(), NoAnimeSources());
+        var payload = JsonSerializer.SerializeToElement(
+            Assert.IsType<OkObjectResult>(await controller.Lab(default)).Value);
+        return payload.GetProperty("steering").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("mangaBakaId").GetInt64());
     }
 
     [Fact]

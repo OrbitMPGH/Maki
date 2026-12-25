@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { apiPut } from './apiHelpers'
 import { api } from './client'
 
 interface SettingsRecordOptions<T> {
@@ -29,7 +30,7 @@ export function useSaveSettingsRecord<T extends object>(
     meta,
     mutationFn: async (patch: Partial<T>) => {
       const current = await api<T>(path)
-      return api<T>(path, { method: 'PUT', body: JSON.stringify(merge(current, patch)) })
+      return apiPut<T>(path, merge(current, patch))
     },
     onMutate: optimistic
       ? async (patch) => {

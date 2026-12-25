@@ -40,8 +40,8 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
 
     public string? ResolveSeriesIdFromUrl(Uri url)
     {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/detail/", firstSegmentOnly: false);
-        return tail is not null && !tail.Contains('/') && SeriesIdPattern().IsMatch(tail) ? tail : null;
+        var tail = UrlText.OnlySegmentAfter(url, BaseUrl, "/detail/");
+        return tail is not null && SeriesIdPattern().IsMatch(tail) ? tail : null;
     }
 
     private const int SearchPageSize = 30;
@@ -61,9 +61,9 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         {
             var url = $"api/search/keywords?keywords={encodedTitle}&limit={SearchPageSize}&offset={offset}";
             var (body, root) = await GetJsonAsync(url, ct);
-            if (!root.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array)
+            if (!root.TryGetArray("result", out var result))
             {
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
             var pageCount = 0;
@@ -71,14 +71,14 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             foreach (var item in result.EnumerateArray())
             {
                 pageCount++;
-                var code = item.TryGetProperty("code", out var codeEl) ? codeEl.GetString() : null;
+                var code = item.GetString("code");
                 if (string.IsNullOrEmpty(code) || !seenCodes.Add(code))
                 {
                     continue;
                 }
 
                 added++;
-                var seriesTitle = item.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
+                var seriesTitle = item.GetString("title");
                 results.Add(new SourceSeriesResult(code, seriesTitle ?? code, $"{BaseUrl}/detail/{code}", Cover(item)));
             }
 
@@ -101,9 +101,9 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var (_, _, root) = await GetWorkAsync(sourceSeriesId, ct);
         var work = root.GetProperty("work");
 
-        var title = work.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
-        var summary = work.TryGetProperty("summary", out var summaryEl) ? summaryEl.GetString() : null;
-        var status = work.TryGetProperty("serializationStatus", out var statusEl) ? statusEl.GetString() : null;
+        var title = work.GetString("title");
+        var summary = work.GetString("summary");
+        var status = work.GetString("serializationStatus");
 
         return new SourceSeriesDetail(
             sourceSeriesId,
@@ -124,7 +124,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     {
         var (url, body, root) = await GetWorkAsync(sourceSeriesId, ct);
         var work = root.GetProperty("work");
-        var language = work.TryGetProperty("language", out var languageEl) ? languageEl.GetString() : null;
+        var language = work.GetString("language");
         language = string.IsNullOrEmpty(language) ? "ja" : language;
 
         // A present but empty "result" is a real zero-chapter answer and must still return [].
@@ -132,10 +132,9 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         // shape: returning [] here would read to ChapterSyncService as a successful sync and
         // silently clear the mapping's chapter snapshot.
         if (!root.TryGetProperty("latestEpisodes", out var latestEpisodes) ||
-            !latestEpisodes.TryGetProperty("result", out var episodes) ||
-            episodes.ValueKind != JsonValueKind.Array)
+            !latestEpisodes.TryGetArray("result", out var episodes))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         var chapters = new List<SourceChapter>();
@@ -144,24 +143,24 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             // Only free-to-read regular episodes. "pr" is site announcements, and an
             // inactive episode is paid until a later campaign frees it; the next sync
             // picks those up once isActive flips.
-            var type = episode.TryGetProperty("type", out var typeEl) ? typeEl.GetString() : null;
-            var isActive = episode.TryGetProperty("isActive", out var activeEl) && activeEl.ValueKind == JsonValueKind.True;
+            var type = episode.GetString("type");
+            var isActive = episode.IsTrue("isActive");
             if (type != "normal" || !isActive)
             {
                 continue;
             }
 
-            var id = episode.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-            var code = episode.TryGetProperty("code", out var codeEl) ? codeEl.GetString() : null;
+            var id = episode.GetString("id");
+            var code = episode.GetString("code");
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(code))
             {
                 // Passed the type == "normal" && isActive gate, so this episode is eligible and
                 // should be downloadable. A missing id/code here is a broken response, not
                 // something to silently drop.
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
-            var episodeTitle = episode.TryGetProperty("title", out var titleEl) ? titleEl.GetString() : null;
+            var episodeTitle = episode.GetString("title");
             if (string.IsNullOrEmpty(episodeTitle))
             {
                 // An empty title is a real (if rare) shape, unlike a missing id/code - fall back to
@@ -174,16 +173,10 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
                 episodeTitle = episodeNo ?? code;
             }
 
-            var subTitle = episode.TryGetProperty("subTitle", out var subTitleEl) ? subTitleEl.GetString() : null;
+            var subTitle = episode.GetString("subTitle");
             var displayTitle = string.IsNullOrEmpty(subTitle) ? episodeTitle : $"{episodeTitle} - {subTitle}";
 
-            DateTime? releaseDate = episode.TryGetProperty("updateDate", out var dateEl) &&
-                                     dateEl.ValueKind == JsonValueKind.String &&
-                                     DateTime.TryParse(
-                                         dateEl.GetString(), CultureInfo.InvariantCulture,
-                                         DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedDate)
-                ? parsedDate
-                : null;
+            DateTime? releaseDate = episode.UtcDateOrNull("updateDate");
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -205,9 +198,9 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     {
         var url = $"api/contents/viewer?episodeId={Uri.EscapeDataString(chapter.SourceChapterId)}&imageSizeType=width:1284";
         var (body, root) = await GetJsonAsync(url, ct);
-        if (!root.TryGetProperty("manuscripts", out var manuscripts) || manuscripts.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("manuscripts", out var manuscripts))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         if (manuscripts.GetArrayLength() == 0)
@@ -219,7 +212,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var pages = new List<(int Page, PageRequest Request)>();
         foreach (var manuscript in manuscripts.EnumerateArray())
         {
-            var drmMode = manuscript.TryGetProperty("drmMode", out var drmModeEl) ? drmModeEl.GetString() : null;
+            var drmMode = manuscript.GetString("drmMode");
             if (drmMode != "xor")
             {
                 throw new NotSupportedException(
@@ -227,11 +220,11 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             }
 
             var page = manuscript.TryGetProperty("page", out var pageEl) ? JsonRead.Int(pageEl) ?? 0 : 0;
-            var imageUrl = manuscript.TryGetProperty("drmImageUrl", out var imageUrlEl) ? imageUrlEl.GetString() : null;
-            var drmHash = manuscript.TryGetProperty("drmHash", out var drmHashEl) ? drmHashEl.GetString() : null;
+            var imageUrl = manuscript.GetString("drmImageUrl");
+            var drmHash = manuscript.GetString("drmHash");
             if (string.IsNullOrEmpty(imageUrl) || string.IsNullOrEmpty(drmHash))
             {
-                throw Unexpected(url, body);
+                throw BodyText.Unexpected(url, body);
             }
 
             pages.Add((page, new PageRequest(imageUrl, Headers: null, XorKeyHex: drmHash)));
@@ -247,7 +240,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             return cover;
         }
 
-        return item.TryGetProperty("originalThumbnail", out var originalThumbnail) ? originalThumbnail.GetString() : null;
+        return item.GetString("originalThumbnail");
     }
 
     private async Task<(string Url, string Body, JsonElement Root)> GetWorkAsync(string workCode, CancellationToken ct)
@@ -256,7 +249,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         var (body, root) = await GetJsonAsync(url, ct);
         if (!root.TryGetProperty("work", out _))
         {
-            throw Unexpected(url, body);
+            throw BodyText.Unexpected(url, body);
         }
 
         return (url, body, root);
@@ -265,17 +258,6 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
     private async Task<(string Body, JsonElement Root)> GetJsonAsync(string url, CancellationToken ct)
     {
         var body = await Client.GetStringAsync(url, ct);
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            return (body, doc.RootElement.Clone());
-        }
-        catch (JsonException)
-        {
-            throw Unexpected(url, body);
-        }
+        return (body, JsonRead.ParseOrThrow(body, url));
     }
-
-    private static InvalidOperationException Unexpected(string url, string body) =>
-        new($"Unexpected response from {url}: {(body.Length <= 100 ? body : body[..100])}");
 }

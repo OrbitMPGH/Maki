@@ -178,7 +178,8 @@ Use a scratch series here: reaching a chapter's last page marks it read and adds
 - [ ] **5.3** Leave mid-chapter and reopen: it resumes on the right page.
 - [ ] **5.4** With **Auto-advance to next chapter** off, finish the chapter. The end screen offers the next
       chapter, and the chapter now shows as read on the series page and in **Continue reading** on
-      Home. (With auto-next on, the reader goes straight into the next chapter instead, which is expected.)
+      Home. (With auto-next on, the reader goes straight into the next chapter instead, which is expected,
+      unless a chapter in between isn't downloaded.)
 - [ ] **5.5** Incognito toggle: reading with it on writes no progress.
 - [ ] **5.6** Phone width (375px): the reader and the series page are usable, nothing overflows
       sideways.
@@ -276,12 +277,24 @@ builds some on the old version first.
 - [ ] **8.6** If a recommendation installer tag, format version, or whole-shelf ranking changed
       since the previous tag (for example Wave 2's `ease-table-v2-latest`, `page-share-feel-v2-latest`,
       and `page-share-v2-latest`, and Wave 3's `ranker-v1-latest`), publish the matching
-      full-population (`reserveSpec=none`; the ranker's model is the one exception, see
-      `docs/agent-notes/recommendations.md`) artifacts **before** cutting the release tag, one run
-      per artifact: `./distribution/publish-graph.ps1 -Graph <name> -Publish` for each of `ease`
-      (add `-SkipExport` to publish the table already built), `pageshare`, `pagesharefeel` and
-      `ranker` (the default `-Graph both` covers only the vote and co-read graphs). Upgraded installs
-      then pull the matched bundle instead of running on stale local tables.
+      full-population artifacts **before** cutting the release tag (`reserveSpec=none`; the ranker's
+      model is the one exception, see `docs/agent-notes/recommendations.md`). The four files belong
+      together: the page-share tables are made from pages of one exact `ease-table.db`. Build them
+      with the code that ships (`distribution/history/v25-factor-model.md`, "Publishing") and run
+      the script from that same code, because an older packer leaves the factors out of the compact
+      download. One run per file, in this order, each asking y/N before it uploads:
+      1. `./distribution/publish-graph.ps1 -Graph ease -SkipExport -ArtifactsDir <folder> -Publish`.
+         Without `-SkipExport` it fits a new table, which the page-share tables do not belong to.
+         Before answering y, check that it printed `factors    : 40000 titles` and `momentum   : 0.1`.
+      2. The same with `-Graph pagesharefeel`, then `-Graph pageshare`, then `-Graph ranker`
+         (`-SkipExport` changes nothing for these three).
+
+      The default `-Graph both` covers only the vote and co-read graphs. Upgraded installs then pull
+      the matched files instead of running on stale local tables.
+
+      Going back to v0.41.0 costs a new download of the reader table, which its job makes after the
+      start. A `dev` build from before the factor model can go without the table until its next daily
+      run or a restart.
 
 ## 9. Release-specific
 
@@ -307,6 +320,24 @@ same files, but installed copies never update to it: the tray only follows stabl
 - [ ] **10.4** **[manual]** The setup exe installs into a folder picked on its folder page (say
       `D:\Apps\Maki`), refuses a folder that already has other files in it, and the copy there
       updates and uninstalls like a default one. Uninstalling leaves `%LOCALAPPDATA%\Maki` alone.
+
+## 11. Docs site
+
+Do this before the release PR merges, and before `changes/` is emptied. The site deploys from `main`,
+so what is on `dev` at the merge is what readers get.
+
+- [ ] **11.1** For every entry in `changes/`, the docs in `site/src/content/docs/` describe the new
+      behaviour. Also search the docs for statements the entry makes wrong (a setting that moved, "has
+      no page in the interface", a default that changed). A patch release only needs the second half.
+- [ ] **11.2** `reference/settings.md` has a row for every card in
+      `frontend/src/pages/settings/registry.ts`, `reference/environment-variables.md` lists every
+      `MAKI_` variable the code reads, and `guides/sources/built-in-sources.md` lists every source.
+- [ ] **11.3** New or changed screens have a shot in `scripts/doc-shots/manifest.mjs`. In
+      `scripts/doc-shots`, run `npm run shots` (about 20 minutes) and then `npm run publish`, with none
+      failed. Look through `out/index.html` and the images git shows as changed.
+- [ ] **11.4** `npm run build` in `site/` passes.
+- [ ] **11.5** After the merge, the `Docs` workflow on `main` is green, and one page changed in this
+      release shows the new text on <https://orbitmpgh.github.io/Maki/docs/>.
 
 ## Recording a run
 

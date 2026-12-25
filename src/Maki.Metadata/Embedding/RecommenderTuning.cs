@@ -470,6 +470,13 @@ public sealed record RecommenderTuning
     public double MinReasonShare { get; init; } = 0.25;
 
     /// <summary>
+    /// Lets the ranker order a request the reader table's factor model took part in. Off, because the
+    /// shipped ranker never saw those scores and the blend does better on them. Eval key
+    /// <c>rankerwithfactors</c>. See distribution/history, "v25".
+    /// </summary>
+    public bool RankerWithFactors { get; init; }
+
+    /// <summary>
     /// Score subtracted from a pick that lands on every reader's page: this times its
     /// <see cref="PageFrequency"/> share raised to <see cref="CommonPower"/>. 0 is off; 4 ships. Only
     /// applies when a table is installed (<c>page-share.db</c>) and the caller asks for it (personal
@@ -514,6 +521,15 @@ public sealed record RecommenderTuning
     /// distribution/history, "v8: a shelf-relative fame cap" and "v8: what shipped".
     /// </summary>
     public double FameCapRatio { get; init; } = 1.0;
+
+    /// <summary>
+    /// Evaluation only: scores every candidate as on its release day. Votes, co-read, EASE and taste
+    /// vectors count as missing for it, in the lanes too, and its rating, popularity rank and page share are not read.
+    /// Seeds keep theirs. The artifacts hold reading done after a dated reader's cutoff, so without
+    /// this a new title is graded with crowd data nobody had yet. Eval key <c>coldcandidates</c>. See
+    /// distribution/history/v15-new-releases.md.
+    /// </summary>
+    public bool ColdCandidates { get; init; }
 
     /// <summary>
     /// Seed weight <see cref="ShelfFame.Limits"/> adds on the famous side, so a shelf of a few

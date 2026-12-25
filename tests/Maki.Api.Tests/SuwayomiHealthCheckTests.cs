@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class SuwayomiHealthCheckTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -51,7 +50,7 @@ public sealed class SuwayomiHealthCheckTests : IDisposable
         var services = new ServiceCollection().AddSingleton(_world.Queue).AddSingleton(_client).BuildServiceProvider();
         var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _registry,
             new SourceAvailability(_world.Settings, _registry), services, new RecordingNotifications(), _world.Inbox,
-            new TestLocalizer(), new TestUserLocaleResolver(), null!);
+            new TestLocalizer(), new TestUserLocaleResolver(), null!, new HealthRefreshGate());
         await monitor.RefreshAsync(CancellationToken.None);
     }
 

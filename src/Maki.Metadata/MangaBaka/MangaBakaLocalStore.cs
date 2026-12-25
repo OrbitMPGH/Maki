@@ -1,6 +1,7 @@
 using Maki.Core;
 using Maki.Core.Io;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -951,16 +952,107 @@ public class MangaBakaLocalStore(
         // One edit for short titles, two for longer ones. Adjacent swapped letters count as one.
         var budget = normalized.Length < 12 ? 1 : 2;
         var letters = Letters(normalized);
+
+        void Keep(List<(long Id, int Distance)> found)
+        {
+            foreach (var (id, distance) in found)
+            {
+                matches[id] = Math.Min(matches.GetValueOrDefault(id, int.MaxValue), distance);
+            }
+        }
+
+        var (first, stopped) = ReadNearTitles(
+            conn, expression, normalized, letters, budget, long.MinValue, long.MaxValue, FewNearTitles, ct);
+        Keep(first);
+        if (stopped is not { } after)
+        {
+            return matches;
+        }
+
+        // A common word pulls in thousands of titles spread over the whole index, each a read of its
+        // own while the dump is not in the file cache.
+        using var last = conn.CreateCommand();
+        last.CommandText = $"SELECT rowid FROM {MangaBakaDumpService.SearchTableName} ORDER BY rowid DESC LIMIT 1";
+        var rows = (await last.ExecuteScalarAsync(ct) as long? ?? after) - after;
+        var parts = await ReadInPartsAsync(conn, rows, (own, from, to) => ReadNearTitles(
+            own, expression, normalized, letters, budget, after + from, after + to, int.MaxValue, ct).Found, ct);
+        foreach (var part in parts)
+        {
+            Keep(part);
+        }
+
+        return matches;
+    }
+
+    /// <summary>Titles read on one connection before opening more is worth it.</summary>
+    private const int FewNearTitles = 256;
+
+    /// <summary>How many connections share a read of many scattered rows, for a disk that serves several at once.</summary>
+    private static readonly int ReadParts = Math.Clamp(Environment.ProcessorCount, 1, 4);
+
+    /// <summary>
+    /// Reads <paramref name="count"/> items, numbered from 0, over several connections, each given its own
+    /// stretch. <paramref name="first"/> is the connection the read began on: when a part opens another dump
+    /// than that one, because an install replaced the file in between, it reads everything instead.
+    /// </summary>
+    internal async Task<IReadOnlyList<T>> ReadInPartsAsync<T>(
+        SqliteConnection first, long count, Func<SqliteConnection, long, long, T> read, CancellationToken ct)
+        where T : class
+    {
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        var parts = (int)Math.Min(ReadParts, count);
+        if (parts > 1 && ConnectionStamps.TryGetValue(first, out var dump))
+        {
+            var found = await Task.WhenAll(Enumerable.Range(0, parts).Select(part => Task.Run(() =>
+            {
+                using var own = Open();
+                return ConnectionStamps.TryGetValue(own, out var opened) && opened == dump
+                    ? read(own, count * part / parts, count * (part + 1) / parts)
+                    : null;
+            }, ct)));
+            if (found.All(part => part is not null))
+            {
+                return found!;
+            }
+        }
+
+        return [read(first, 0, count)];
+    }
+
+    /// <summary>
+    /// The near titles among the rows after <paramref name="after"/> up to and including
+    /// <paramref name="upTo"/>, and the row it stopped at when <paramref name="most"/> were read first.
+    /// </summary>
+    private static (List<(long Id, int Distance)> Found, long? StoppedAt) ReadNearTitles(
+        SqliteConnection conn, string expression, string normalized, int letters, int budget, long after, long upTo, int most,
+        CancellationToken ct)
+    {
+        var found = new List<(long, int)>();
         var scratch = new int[(normalized.Length + 1) * 3];
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
-            SELECT series_id, title FROM {MangaBakaDumpService.SearchTableName}
-            WHERE {MangaBakaDumpService.SearchTableName} MATCH $query
+            SELECT series_id, title, rowid FROM {MangaBakaDumpService.SearchTableName}
+            WHERE {MangaBakaDumpService.SearchTableName} MATCH $query AND rowid > $after AND rowid <= $upTo
+            ORDER BY rowid
             """;
         cmd.Parameters.AddWithValue("$query", expression);
-        using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        cmd.Parameters.AddWithValue("$after", after);
+        cmd.Parameters.AddWithValue("$upTo", upTo);
+        using var reader = cmd.ExecuteReader();
+        long? last = null;
+        for (var read = 0; reader.Read(); read++)
         {
+            ct.ThrowIfCancellationRequested();
+            if (read == most)
+            {
+                return (found, last);
+            }
+
+            last = reader.GetInt64(2);
             // Every edit moves the letter count by at most one, so most rows a common word or the
             // last token's prefix pulls in are rejected here without being folded.
             var raw = reader.GetString(1);
@@ -973,12 +1065,11 @@ public class MangaBakaLocalStore(
             var distance = CatalogueText.BoundedDistance<char>(title.AsSpan(), normalized.AsSpan(), budget, scratch);
             if (distance <= budget)
             {
-                var id = reader.GetInt64(0);
-                matches[id] = Math.Min(matches.GetValueOrDefault(id, int.MaxValue), distance);
+                found.Add((reader.GetInt64(0), distance));
             }
         }
 
-        return matches;
+        return (found, null);
     }
 
     /// <summary>
@@ -1181,6 +1272,43 @@ public class MangaBakaLocalStore(
     /// </summary>
     public const int UnknownOwnedPilotChapters = 3;
 
+    /// <summary>
+    /// The rows of <paramref name="ids"/>, which are in ascending order, and how many of the ids were done
+    /// when <paramref name="most"/> had passed.
+    /// </summary>
+    private static (List<(long Id, (string? Type, string Native, double? Chapters, string? RawRels) Row)> Rows, int Done) ReadEditionRows(
+        SqliteConnection conn, ReadOnlySpan<long> ids, TimeSpan most, CancellationToken ct)
+    {
+        var rows = new List<(long, (string?, string, double?, string?))>(ids.Length);
+        var started = Stopwatch.GetTimestamp();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT id, type, native_title, total_chapters, relationships_v2 FROM series " +
+            $"WHERE id IN ({string.Join(",", ids.ToArray())}) ORDER BY id";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = reader.GetInt64(0);
+            var chapters = double.TryParse(GetString(reader, 3), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                && double.IsFinite(n) ? n : (double?)null;
+            rows.Add((id, (GetString(reader, 1), StripWhiteSpace(GetString(reader, 2)), chapters, GetString(reader, 4))));
+            if (most != Timeout.InfiniteTimeSpan && Stopwatch.GetElapsedTime(started) > most)
+            {
+                return (rows, ids.BinarySearch(id) + 1);
+            }
+        }
+
+        return (rows, ids.Length);
+    }
+
+    /// <summary>
+    /// How long one connection may take over the edition rows before four share the rest. In the file cache
+    /// all of them take under 10 ms, and opening more connections made that slower; from a disk they take
+    /// several hundred.
+    /// </summary>
+    internal TimeSpan SlowEditionRead { get; init; } = TimeSpan.FromMilliseconds(25);
+
     public virtual async Task<IReadOnlySet<long>> GetOwnedEditionIdsAsync(
         IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default)
     {
@@ -1190,22 +1318,26 @@ public class MangaBakaLocalStore(
             return found;
         }
 
-        var rows = new Dictionary<long, (string? Type, string Native, double? Chapters, string? RawRels)>();
-        using var conn = Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "SELECT id, type, native_title, total_chapters, relationships_v2 FROM series " +
-            $"WHERE id IN ({string.Join(",", owned.Concat(candidates).Distinct())})";
-        using (var reader = await cmd.ExecuteReaderAsync(ct))
+        Dictionary<long, (string? Type, string Native, double? Chapters, string? RawRels)> rows;
+        using (var conn = Open())
         {
-            while (await reader.ReadAsync(ct))
+            // Everything below needs an alternative relation between an owned title and a candidate. Asking the
+            // small table first leaves a few rows to read instead of a thousand, 6 KB each and far apart.
+            if (FranchiseGraph.AlternativesBetween(conn, owned, candidates.Except(owned).ToHashSet()) is { } related)
             {
-                var rawNative = GetString(reader, 2);
-                var native = StripWhiteSpace(rawNative);
-                var chapters = double.TryParse(GetString(reader, 3), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
-                    && double.IsFinite(n) ? n : (double?)null;
-                rows[reader.GetInt64(0)] = (GetString(reader, 1), native, chapters, GetString(reader, 4));
+                if (related.To.Count == 0)
+                {
+                    return found;
+                }
+
+                (owned, candidates) = (related.From, related.To);
             }
+
+            var ids = owned.Concat(candidates).Distinct().Order().ToArray();
+            var (read, done) = ReadEditionRows(conn, ids, SlowEditionRead, ct);
+            var parts = await ReadInPartsAsync(conn, ids.Length - done, (own, from, to) => ReadEditionRows(
+                own, ids.AsSpan((done + (int)from)..(done + (int)to)), Timeout.InfiniteTimeSpan, ct).Rows, ct);
+            rows = read.Concat(parts.SelectMany(p => p)).ToDictionary(r => r.Id, r => r.Row);
         }
 
         var ownedSet = owned.ToHashSet();

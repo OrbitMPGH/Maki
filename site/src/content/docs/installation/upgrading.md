@@ -28,7 +28,11 @@ To upgrade on purpose instead of following `latest`, pin a version tag such as
 `ghcr.io/orbitmpgh/maki:X.Y.Z`. CI publishes `X.Y.Z`, `X.Y` and `X` tags for each release. The `latest`
 tag only moves on stable releases.
 
-![Updates card in a Docker install with Check for updates on, the available version, a Check now button and a What's new link, noting that updating is manual](../../../assets/ui/settings/updates-docker.webp)
+![Updates card in a Docker install with Check for updates on, the available version, a Check now button and a What's new button, noting that updating is manual](../../../assets/ui/settings/updates-docker.webp)
+
+**What's new in** followed by the version opens the release notes in Maki.
+
+![Release notes dialog opened from the Updates card](../../../assets/ui/settings/release-notes.webp)
 
 ## Unraid
 
@@ -85,7 +89,7 @@ corrupt data, so restore the pre-upgrade backup or upgrade again.
 After an upgrade, **Settings** has a **New** tab listing the settings added since the version you
 upgraded from. It stays until the next upgrade.
 
-![Settings New tab listing Keyboard shortcuts and Ratings from Reading, each marked New, and Server upscaling from Library with Maki 2x HQ new in it](../../../assets/ui/pages/settings-new.webp)
+![Settings New tab listing Maki 2x Pro, the Stray chapter limit, Look for new sources, Download a volume instead of its chapters, Madokami and two tracker switches, each under the settings page it belongs to](../../../assets/ui/pages/settings-new.webp)
 
 ## Going back
 

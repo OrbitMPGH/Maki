@@ -14,6 +14,9 @@ from __future__ import annotations
 import re
 
 DEFAULT_RESERVE_SPEC = "maki-reserve-v2:1500"
+# The dated readers (eval-temporal.py) split once by reader: a third to choose on, the rest to confirm
+# on. Changing this string moves readers between the two sides, so it never changes.
+DATED_DEV_SPEC = "maki-dated-split-v1:3333"
 _SALT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -62,3 +65,8 @@ def is_reserved(user_id: int, spec: str | tuple[str, int] | None) -> bool:
     for b in payload:
         h = ((h ^ b) * 16777619) & 0xFFFFFFFF
     return (h % 10000) < bps
+
+
+def dated_split(user_id: int) -> str:
+    """'dev' or 'confirm' for a dated reader, the same in every dated cohort."""
+    return "dev" if is_reserved(user_id, DATED_DEV_SPEC) else "confirm"

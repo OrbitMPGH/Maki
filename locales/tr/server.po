@@ -1156,8 +1156,9 @@ msgstr "Bu klasör zaten kitaplıktaki başka bir seriye ait"
 
 #. English: This folder belongs to another library folder
 #: src/Maki.Api/Services/LibraryImportService.cs
+#, fuzzy
 msgid "error.libraryImport.folderInOtherRoot"
-msgstr ""
+msgstr "Bu klasör başka bir kitaplık klasörüne ait"
 
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
@@ -1199,8 +1200,9 @@ msgstr "Seri klasöründe aynı adlı dosyalar zaten bulunduğundan \"{folder}\"
 
 #. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
 #: src/Maki.Api/Services/LibraryImportService.cs
+#, fuzzy
 msgid "error.libraryImport.mergeLockedFiles"
-msgstr ""
+msgstr "{count, plural, one {Kullanımda olduğu için # dosya «{folder}» içinde kaldı} other {Kullanımda oldukları için # dosya «{folder}» içinde kaldı}}"
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1352,8 +1354,9 @@ msgstr "Bu içe aktarmayı geri almak bir seriyi kaldırır. Bunun için Seriyi 
 
 #. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
+#, fuzzy
 msgid "error.libraryImport.undoNeedsArchiveSeries"
-msgstr ""
+msgstr "Bu içe aktarımı geri almak seriyi arşive geri koyar. Bunun için seriyi arşivleme izni gerekir."
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -1763,11 +1766,11 @@ msgstr "Bu inceleme açıldıktan sonra dosya adı ayrıştırma ayarları deği
 msgid "error.queue.onlyFailedCanRetry"
 msgstr "Yalnızca başarısız öğeler yeniden denenebilir"
 
-#. English: Only torrent downloads are imported as files
+#. English: Only whole releases are imported as files
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Yalnızca torrent indirmeleri dosya olarak içe aktarılır"
+msgstr "Yalnızca tam sürümler dosya olarak içe aktarılır"
 
 #. English: The resume time has already passed
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -2144,6 +2147,34 @@ msgstr "Seri bulunamadı"
 msgid "error.release.searchExpired"
 msgstr "Bu arama sonucunun süresi doldu. Yeniden arayın, sonra sürümü alın."
 
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#. English: This release is already in the download queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.alreadyQueued"
+msgstr "Bu sürüm zaten indirme kuyruğunda."
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#. English: The source of this release is disabled, unlinked or not signed in.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directUnavailable"
+msgstr "Bu sürümün kaynağı devre dışı, bağlantısı kesilmiş veya oturum açılmamış."
+
+#. The source no longer lists the volume archive.
+#. English: The source no longer has this release.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directGone"
+msgstr "Kaynak artık bu sürümü içermiyor."
+
+#. The source replaced the volume archive since it was approved or queued.
+#. English: The source replaced this file since you chose it. Search again to grab the new one.
+#: src/Maki.Api/Services/ReleaseService.cs
+#, fuzzy
+msgid "error.release.directChanged"
+msgstr "Seçtikten sonra kaynak bu dosyayı değiştirdi. Yenisini almak için yeniden arayın."
+
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
 #. free-text rejection notes, so it is rendered once, in the requester's language, at write time.
@@ -2195,8 +2226,9 @@ msgstr "Son bölüm, ilk bölümden daha küçük olamaz"
 
 #. English: A note can be at most {max} characters
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "error.requests.noteTooLong"
-msgstr ""
+msgstr "Bir not en fazla {max} karakter olabilir"
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3456,8 +3488,9 @@ msgstr "Maki bu modeli tanımıyor."
 
 #. English: Tick at least one model.
 #: src/Maki.Api/Controllers/UpscalingController.cs
+#, fuzzy
 msgid "error.upscaling.noModel"
-msgstr ""
+msgstr "En az bir model işaretleyin."
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -3559,6 +3592,12 @@ msgstr "İndirme zaman aşımı 0 (sınırsız) olmalı veya {min} ile {max} dak
 #, fuzzy
 msgid "error.settings.bulkHoldRange"
 msgstr "Toplu bekletme 0 (kapalı) ile {max} bölüm arasında olmalı"
+
+#. English: Stray chapter limit must be between 0 (off) and {max}
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.settings.strayChapterRange"
+msgstr "Dağınık bölüm sınırı 0 (kapalı) ile {max} arasında olmalı"
 
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #. English: The stall limit must be between 0 (off) and {max} hours
@@ -3860,18 +3899,21 @@ msgstr "FlareSolverr yanıt vermedi"
 
 #. English: Enter a Madokami username and password
 #: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
 msgid "error.settings.madokamiNotConfigured"
-msgstr ""
+msgstr "Bir Madokami kullanıcı adı ve parola girin"
 
 #. English: Madokami refused this username and password
 #: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
 msgid "error.settings.madokamiLoginRefused"
-msgstr ""
+msgstr "Madokami bu kullanıcı adı ve parolayı reddetti"
 
 #. English: Madokami did not respond
 #: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
 msgid "error.settings.madokamiNoResponse"
-msgstr ""
+msgstr "Madokami yanıt vermedi"
 
 #. {language} is the code the caller sent, e.g. "xx".
 #. English: Maki has no volume or chapter words for the language "{language}"
@@ -4941,15 +4983,17 @@ msgstr "{series}: {file} dönüştürülmüş kopyasıyla değiştirilemedi ya d
 
 #. English: Page conversion skipped a file
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.interrupted.title"
-msgstr ""
+msgstr "Sayfa dönüştürme bir dosyayı atladı"
 
 #. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
 #. this file, most likely because a page needed more memory than the server has. The file is left as it was.
 #. English: {series}: {file} was left as it was because Maki stopped twice while converting it
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.interrupted.body"
-msgstr ""
+msgstr "{series}: {file} dosyası, Maki dönüştürürken iki kez durduğu için olduğu gibi bırakıldı"
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5058,14 +5102,16 @@ msgstr "{series}: {sources} eşleşti. {failed} aranamadı; geri döndüklerinde
 
 #. English: New sources found
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+#, fuzzy
 msgid "inbox.sourceMatch.discovered.title"
-msgstr ""
+msgstr "Yeni kaynaklar bulundu"
 
 #. {sources} is a comma-separated list of site names, none of which are translated.
 #. English: {series}: now also on {sources}
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+#, fuzzy
 msgid "inbox.sourceMatch.discovered.body"
-msgstr ""
+msgstr "{series}: artık {sources} üzerinde de var"
 
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5122,13 +5168,15 @@ msgstr "Katalogda {count, plural, one {# yeni başlık} other {# yeni başlık}}
 
 #. English: Discover Weekly is ready
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
+#, fuzzy
 msgid "inbox.discoverWeekly.title"
-msgstr ""
+msgstr "Discover Weekly hazır"
 
 #. English: {count, plural, one {# new series} other {# new series}} picked for this week.
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
+#, fuzzy
 msgid "inbox.discoverWeekly.body"
-msgstr ""
+msgstr "{count, plural, one {Bu hafta için # yeni seri seçildi.} other {Bu hafta için # yeni seri seçildi.}}"
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -5453,6 +5501,27 @@ msgstr "İndirilen bölümler"
 #, fuzzy
 msgid "error.download.noPages"
 msgstr "Kaynak hiç sayfa döndürmedi"
+
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#. English: The file holds different chapters than the source showed. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+#, fuzzy
+msgid "error.download.directContentsDiffer"
+msgstr "Dosya, kaynağın gösterdiğinden farklı bölümler içeriyor. İçe aktarmadan önce kontrol edin."
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#. English: The chapter numbers inside this file don't match this series. Check it before importing.
+#: src/Maki.Api/Services/TorrentImportService.cs
+#, fuzzy
+msgid "error.download.directContentsAmbiguous"
+msgstr "Bu dosyanın içindeki bölüm numaraları bu seriyle eşleşmiyor. İçe aktarmadan önce kontrol edin."
+
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#. English: The volume holds different chapters than the source showed, so they are downloaded one by one.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+#, fuzzy
+msgid "error.download.volumeContentsDiffer"
+msgstr "Cilt, kaynağın gösterdiğinden farklı bölümler içeriyor, bu yüzden bölümler tek tek indirilir."
 
 #. English: The approved source no longer has these pages
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -6057,6 +6126,20 @@ msgstr "Bağlı bir takip hizmeti yok, yalnızca okuma istatistikleri takip edil
 #, fuzzy
 msgid "scrobble.log.readerPass"
 msgstr "Okuyucu: {updated} güncellendi{skipped, plural, =0 {} one {, # zaten güncel} other {, # zaten güncel}}{errors, plural, =0 {} one {, # başarısız} other {, # başarısız}}"
+
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#. English: {count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}
+#: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
+msgid "scrobble.log.imported"
+msgstr "{count, plural, one {# bölüm okundu olarak işaretlendi} other {# bölüm okundu olarak işaretlendi}}, {chapter} bölümüne kadar"
+
+#. {detail} is the tracker's own error text and is not translated.
+#. English: Could not import progress: {detail}
+#: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
+msgid "scrobble.log.importFailed"
+msgstr "İlerleme içe aktarılamadı: {detail}"
 
 #. English: Kavita: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}{errors, plural, =0 {} other {, # failed}}{noProgress, plural, =0 {} other {, # with pages read but no finished chapter}}
 #: src/Maki.Api/Services/ScrobbleService.cs
@@ -6884,6 +6967,12 @@ msgstr "Bölüm dosyalarını ölç"
 msgid "health.job.chapterPageCounts"
 msgstr "Bölüm sayfalarını say"
 
+#. English: Read volume contents on sources
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.releaseContents"
+msgstr "Kaynaklardaki cilt içeriklerini oku"
+
 #. English: Check for updates
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -6934,8 +7023,9 @@ msgstr "Sayfa payı tablosunu kur"
 
 #. English: Install the recommendation ranker
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.ranker"
-msgstr ""
+msgstr "Öneri sıralayıcısını kur"
 
 #. English: Check the drop folder
 #: src/Maki.Api/Services/JobLabels.cs
@@ -6973,8 +7063,9 @@ msgstr "Takip edilen yapımcılarda yeni seriler ara"
 
 #. English: Pick Discover Weekly series
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.discoverWeekly"
-msgstr ""
+msgstr "Discover Weekly serilerini seç"
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7024,6 +7115,12 @@ msgstr "MangaBaka veritabanını güncelle"
 msgid "health.job.mangaBakaTableBackfill"
 msgstr "MangaBaka veritabanı tablolarını hazırla"
 
+#. English: Manga list sync for recommendations
+#: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
+msgid "health.job.mangaListSignals"
+msgstr "Öneriler için manga listesi eşitlemesi"
+
 #. English: Refresh metadata
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7062,8 +7159,9 @@ msgstr "İzlenen serilerde yeni bölümleri denetle"
 
 #. English: Look for new sources
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.sourceDiscovery"
-msgstr ""
+msgstr "Yeni kaynakları ara"
 
 #. English: Look for new sequels and spin-offs
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7255,11 +7353,37 @@ msgstr "{count, plural, one {Kaydı diskteki dosya boyutuna güncellendi} other 
 msgid "health.history.deletedRelinked"
 msgstr "Yinelenen {path} silindi; bölümleri artık {target} konumundaki birebir kopyadan okunuyor"
 
-#. English: Scan {scan}: {completed} of {total} files, {status}
+#. English: Scan {scan}: {completed} of {total} files, {status, select, partial {partial} other {completed}}
 #: src/Maki.Api/Services/HealthScanService.cs
 #, fuzzy
 msgid "health.history.scan"
 msgstr "Tarama {scan}: {total} dosyanın {completed} tanesi, {status}"
+
+#. What the last scan could not look at. {path} is a library folder on the server.
+#. English: The last scan skipped {path}: it was offline.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootOffline"
+msgstr ""
+
+#. English: The last scan could not finish {path}: Maki is not allowed to read all of it.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootDenied"
+msgstr ""
+
+#. English: The last scan could not finish {path}: it has a symbolic link, or a path that leads outside the folder.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootLink"
+msgstr ""
+
+#. English: The last scan could not finish {path}: the folder could not be read.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootUnreadable"
+msgstr ""
+
+#. English: The last scan could not read {count, plural, one {# file} other {# files}}.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.filesUnreadable"
+msgstr ""
 
 #. English: {kind}: {state}
 #: src/Maki.Api/Controllers/HealthController.cs
@@ -7440,8 +7564,9 @@ msgstr "Uygulama kesintiye uğradı ve geri alındı; yeniden denemeden önce ta
 
 #. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
 #: src/Maki.Api/Services/HealthOperationService.cs
+#, fuzzy
 msgid "health.operation.error.recoveryFailed"
-msgstr ""
+msgstr "Kesilen işlem kurtarılamadı; çünkü dosyaları veya kayıtları değişti. Yeniden denemeden önce klasörü kontrol edin."
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
@@ -7822,8 +7947,9 @@ msgstr "Yayımlanan grafik, bu derlemenin okuyabildiğinden daha yeni bir şema 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph is an evaluation build; ignoring it.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+#, fuzzy
 msgid "install.graph.evaluationBuild"
-msgstr ""
+msgstr "Yayımlanan grafik bir değerlendirme sürümü; yok sayılıyor."
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.
@@ -7963,39 +8089,46 @@ msgstr "Yayımlanan sayfa payı tablosu eksik görünüyor; yok sayılıyor."
 
 #. English: The local recommendation ranker is already current.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.current"
-msgstr ""
+msgstr "Yerel öneri sıralayıcısı zaten güncel."
 
 #. English: The recommendation ranker is turned off.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.disabled"
-msgstr ""
+msgstr "Öneri sıralayıcısı kapalı."
 
 #. {rows} is the raw install count.
 #. English: Installed the recommendation ranker ({rows, plural, one {# page-share row} other {# page-share rows}})
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.installed"
-msgstr ""
+msgstr "Öneri sıralayıcısı kuruldu ({rows, plural, one {# sayfa payı satırı} other {# sayfa payı satırı}})"
 
 #. English: The recommendation ranker manifest is malformed.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.manifestMalformed"
-msgstr ""
+msgstr "Öneri sıralayıcısının manifestosu bozuk."
 
 #. English: Could not read the recommendation ranker manifest.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.manifestUnavailable"
-msgstr ""
+msgstr "Öneri sıralayıcısının manifestosu okunamadı."
 
 #. English: The published recommendation ranker uses a newer format than this build reads.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.schemaNewer"
-msgstr ""
+msgstr "Yayımlanan öneri sıralayıcısı, bu sürümün okuyabildiğinden daha yeni bir biçim kullanıyor."
 
 #. English: The published recommendation ranker looks truncated; ignoring it.
 #: src/Maki.Metadata/Ranking/RankerInstaller.cs
+#, fuzzy
 msgid "install.ranker.truncated"
-msgstr ""
+msgstr "Yayımlanan öneri sıralayıcısı kesik görünüyor; yok sayılıyor."
 
 #. English: The local index is already current.
 #: src/Maki.Metadata/Embedding/PrebuiltIndexInstaller.cs

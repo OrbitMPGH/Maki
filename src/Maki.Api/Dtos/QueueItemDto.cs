@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ namespace Maki.Api.Dtos;
 /// are what name it.
 /// </param>
 /// <param name="ChapterNumber">
-/// Null for a torrent grab, which is series-level and named by <paramref name="ReleaseTitle"/>.
+/// Null for a release grab, which is series-level and named by <paramref name="ReleaseTitle"/>.
 /// </param>
 /// <param name="ErrorKey">
 /// The catalogue key for why the item stopped, or null when the reason is not Maki's own words.
@@ -33,6 +34,11 @@ namespace Maki.Api.Dtos;
 /// </param>
 /// <param name="Priority">The claim class: <c>high</c>, <c>normal</c> or <c>low</c>.</param>
 /// <param name="RootFolderId">The series' root folder, which a disk hold is keyed by.</param>
+/// <param name="Protocol"><c>scraper</c> for a chapter, <c>torrent</c> or <c>direct</c> for a release.</param>
+/// <param name="CoveredChapterIds">
+/// The chapters a volume was taken in place of (<see cref="ReleaseInfo.RequestedChapterIds"/>), which are as good as
+/// queued. Null for every other row.
+/// </param>
 public record QueueItemDto(
     int Id,
     int ChapterId,
@@ -57,8 +63,15 @@ public record QueueItemDto(
     UpgradeQueueInfoDto? Upgrade,
     string? SeriesCoverUrl,
     string Priority = "normal",
-    int RootFolderId = 0)
+    int RootFolderId = 0,
+    string Protocol = "scraper",
+    IReadOnlyList<int>? CoveredChapterIds = null)
 {
+    /// <summary>The source as the queue shows it. The mapping must be loaded for a row that has one.</summary>
+    public static string SourceNameOf(DownloadQueueItem item) => item.Protocol == AcquisitionProtocol.Torrent
+        ? DownloadQueueService.TorrentSourceName
+        : item.SourceMapping?.SourceName ?? DownloadQueueService.UnknownSourceName;
+
     /// <param name="upgradeHistory">The applied upgrade's history state, when the caller looked it up.</param>
     public static QueueItemDto FromEntity(DownloadQueueItem item, Chapter? chapter, Series series, string sourceName,
         UpgradeHistoryState? upgradeHistory = null)
@@ -94,8 +107,14 @@ public record QueueItemDto(
             UpgradeQueueInfoDto.From(item.UpgradeInfoJson, upgradeHistory),
             SeriesDto.CoverUrlFor(series.Id, series.CoverPath, series.LastMetadataRefresh),
             item.Priority.ToString().ToLowerInvariant(),
-            series.RootFolderId);
+            series.RootFolderId,
+            item.Protocol.ToString().ToLowerInvariant(),
+            CoveredBy(item.Protocol, item.ReleaseInfoJson));
     }
+
+    /// <summary>Null when the row stands for no chapters, a volume whose chapters were queued after all included.</summary>
+    public static IReadOnlyList<int>? CoveredBy(AcquisitionProtocol protocol, string? releaseInfoJson) =>
+        protocol == AcquisitionProtocol.Direct && DirectReleaseService.RequestedIn(releaseInfoJson) is { Count: > 0 } ids ? ids : null;
 
     /// <summary>
     /// Never throws. A row whose params JSON is malformed still has a key worth showing, and a
@@ -165,10 +184,11 @@ public record QueueClearDto(int Cleared);
 
 /// <summary>One bucket of Failed rows: how many share a failure key and a source.</summary>
 /// <param name="ReasonKey">Null for a row whose reason is another program's own text.</param>
-public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count);
+/// <param name="Releases">How many of them are whole releases, which a remove can block.</param>
+public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count, int Releases = 0);
 
 /// <summary>Which Failed rows a bulk retry or remove acts on; both filters null means all of them.</summary>
-/// <param name="BlockReleases">Remove only: also stop the volume search grabbing the removed torrent releases again.</param>
+/// <param name="BlockReleases">Remove only: also stop the volume search grabbing the removed releases again.</param>
 public record QueueFailedActionDto(string? Reason = null, string? Source = null, bool BlockReleases = true);
 
 public record QueueBulkResultDto(int Affected);

@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ReaderPrefs } from '../pages/reader/prefs'
-import { api } from './client'
+import { apiDelete, apiPost, apiPut, useApiMutation, useApiQuery } from './apiHelpers'
 
 /** The MangaBaka type vocabulary a profile can claim. Mirrors `SeriesTypes.All` on the server. */
 export const SERIES_TYPES = ['manga', 'manhwa', 'manhua', 'oel', 'other'] as const
@@ -30,11 +29,7 @@ export interface ReadingProfile {
 export type ReadingProfileInput = Pick<ReadingProfile, 'name' | 'prefs' | 'seriesTypes'>
 
 export function useReadingProfiles() {
-  return useQuery({
-    queryKey: ['reading-profiles'],
-    queryFn: () => api<ReadingProfile[]>('/readingprofiles'),
-    staleTime: 60_000,
-  })
+  return useApiQuery<ReadingProfile[]>(['reading-profiles'], '/readingprofiles', { staleTime: 60_000 })
 }
 
 /**
@@ -42,28 +37,21 @@ export function useReadingProfiles() {
  * currently rendering with, so retuning one from the settings page has to reach an open reader.
  */
 function useProfileMutation<TArgs>(fn: (args: TArgs) => Promise<unknown>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reading-profiles'] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-manifest'] })
-    },
-  })
+  return useApiMutation(fn, { invalidates: ['reading-profiles', 'reader-manifest'] })
 }
 
 export function useCreateReadingProfile() {
   return useProfileMutation((input: ReadingProfileInput) =>
-    api<ReadingProfile>('/readingprofiles', { method: 'POST', body: JSON.stringify(input) }),
+    apiPost<ReadingProfile>('/readingprofiles', input),
   )
 }
 
 export function useUpdateReadingProfile() {
   return useProfileMutation(({ id, ...input }: ReadingProfileInput & { id: number }) =>
-    api<ReadingProfile>(`/readingprofiles/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    apiPut<ReadingProfile>(`/readingprofiles/${id}`, input),
   )
 }
 
 export function useDeleteReadingProfile() {
-  return useProfileMutation((id: number) => api(`/readingprofiles/${id}`, { method: 'DELETE' }))
+  return useProfileMutation((id: number) => apiDelete(`/readingprofiles/${id}`))
 }

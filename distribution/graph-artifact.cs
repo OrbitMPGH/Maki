@@ -317,6 +317,8 @@ bool TryReadMetaRow(string key, out string? value)
 // Read by the caches to decide freshness, and by the installers' compatibility gate. A file without
 // them is from before the meta table existed and predates anything worth publishing.
 var metaPresent = HasTable("meta");
+var easeMomentum = "";
+var easeFactors = "none";
 var schemaVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'schemaVersion'") : "";
 string? formatVersionRaw = null;
 var hasFormatVersion = metaPresent && TryReadMetaRow("formatVersion", out formatVersionRaw);
@@ -554,6 +556,19 @@ else if (isEase)
 
     manifest["trainingFold"] = trainingFold;
     manifest["trainedReaders"] = trainedReaders;
+    if (HasTable("factor"))
+    {
+        try
+        {
+            easeFactors = CompactGraphWire.DescribeEaseFactors(dbPath);
+        }
+        catch (InvalidDataException ex)
+        {
+            problems.Add($"the factor table is damaged: {ex.Message}");
+        }
+    }
+
+    easeMomentum = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'momentum'") : "";
 }
 else if (isPageShare)
 {
@@ -686,6 +701,14 @@ else if (isVectors)
 
     if (isFeel)
     {
+        var releasedBefore = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'pairsReleasedBefore'") : "";
+        if (!string.IsNullOrWhiteSpace(releasedBefore))
+        {
+            problems.Add(
+                $"meta.pairsReleasedBefore is '{releasedBefore}', so this is an EVALUATION build that never saw "
+                + "a pair with a newer title");
+        }
+
         var coreadStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'coreadStatuses'") : "";
         if (!string.IsNullOrWhiteSpace(coreadStatuses)
             && !coreadStatuses.Equals("none", StringComparison.OrdinalIgnoreCase)
@@ -857,6 +880,7 @@ if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
     var compactArchivePath = Path.Combine(outDir, compactArchiveName);
     File.Delete(wirePath);
     File.Delete(compactArchivePath);
+    var wireVersion = CompactGraphWire.CurrentWireVersion;
 
     switch (kind)
     {
@@ -867,7 +891,7 @@ if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
             CompactGraphWire.EncodeRecoFromSqlite(dbPath, wirePath);
             break;
         case "ease":
-            CompactGraphWire.EncodeEaseFromSqlite(dbPath, wirePath);
+            wireVersion = CompactGraphWire.EncodeEaseFromSqlite(dbPath, wirePath);
             break;
         case "cohorts":
             CompactGraphWire.EncodeCohortsFromSqlite(dbPath, wirePath);
@@ -890,7 +914,7 @@ if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
 
     manifest["compact"] = new JsonObject
     {
-        ["wireVersion"] = CompactGraphWire.CurrentWireVersion,
+        ["wireVersion"] = wireVersion,
         ["fileName"] = compactArchiveName,
         ["sizeBytes"] = new FileInfo(compactArchivePath).Length,
         ["uncompressedBytes"] = new FileInfo(wirePath).Length,
@@ -929,6 +953,8 @@ else if (isCohorts)
 else if (isEase)
 {
     Console.WriteLine($"built from : {manifest["trainedReaders"]} readers");
+    Console.WriteLine($"factors    : {easeFactors}");
+    Console.WriteLine($"momentum   : {(string.IsNullOrWhiteSpace(easeMomentum) ? "none" : easeMomentum)}");
 }
 else if (isPageShare)
 {

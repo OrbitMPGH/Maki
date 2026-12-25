@@ -4,6 +4,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
@@ -11,6 +12,7 @@ using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Indexers;
+using Maki.Core.Kavita;
 using Maki.Core.Parsing;
 using Maki.Core.Ratings;
 using Maki.Core.Scrobbling;
@@ -191,12 +193,15 @@ public class SettingsController(
     /// <param name="RemoveData">See <see cref="SettingKeys.DownloadClientRemoveData"/>. Null on a write leaves it alone.</param>
     /// <param name="VolumeFirst">See <see cref="SettingKeys.DownloadsVolumeFirst"/>. Null on a write leaves it alone.</param>
     /// <param name="SourceDiscovery">See <see cref="SettingKeys.SourcesDiscovery"/>. Null on a write leaves it alone.</param>
+    /// <param name="VolumeSubstitution">See <see cref="SettingKeys.DownloadsVolumeSubstitution"/>. Null on a write leaves it alone.</param>
+    /// <param name="StrayChapterLimit">See <see cref="SettingKeys.MonitoringStrayChapterLimit"/>. Null on a write leaves it alone.</param>
     public record DownloadSettings(
         int ConcurrentChapters, bool RetryEnabled, int RetryMaxAttempts,
         int SmartDownloadChaptersLeft, int SmartDownloadChapters, int ItemTimeoutMinutes,
         bool UseHardlinks = true, int? BulkHoldThreshold = null, string? SourceOrder = null, bool? ScoutOnMatch = null,
         bool? AdaptiveRefresh = null, string? RemoveCompleted = null, bool? RemoveData = null,
-        bool? VolumeFirst = null, bool? SourceDiscovery = null);
+        bool? VolumeFirst = null, bool? SourceDiscovery = null, bool? VolumeSubstitution = null,
+        int? StrayChapterLimit = null);
     /// <param name="Enabled">Turns the daily upgrade scan on.</param>
     /// <param name="DefaultProfileId">The upgrade profile a series without its own pin uses, or null for none.</param>
     /// <param name="MaxPerDay">0 means no cap.</param>
@@ -298,7 +303,8 @@ public class SettingsController(
     /// Whether this user still has the one-off "Maki speaks your language now" notice waiting.
     /// </param>
     /// <param name="Appearance">Same, for the notice about the new background and accent choices.</param>
-    public record AnnouncementsResponse(bool Language, bool Appearance);
+    /// <param name="SourceDiscovery">Same, for the notice that library series are matched to sources automatically. Admins only.</param>
+    public record AnnouncementsResponse(bool Language, bool Appearance, bool SourceDiscovery);
 
     /// <param name="Password">
     /// The account password, required only when this request mints the first token (enabling with
@@ -774,10 +780,14 @@ public class SettingsController(
     public async Task<IActionResult> GetAnnouncements(CancellationToken ct)
     {
         var rows = await userSettings.GetManyAsync(
-            [SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement], ct);
+            [
+                SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement,
+                SettingKeys.UiSourceDiscoveryAnnouncement
+            ], ct);
         return Ok(new AnnouncementsResponse(
             rows.GetValueOrDefault(SettingKeys.UiLanguageAnnouncement) == "pending",
-            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending"));
+            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending",
+            rows.GetValueOrDefault(SettingKeys.UiSourceDiscoveryAnnouncement) == "pending"));
     }
 
     /// <summary>Marks the language notice as shown. Idempotent, and only ever for the caller.</summary>
@@ -909,6 +919,14 @@ public class SettingsController(
     public async Task<IActionResult> SeenAppearanceAnnouncement(CancellationToken ct)
     {
         await userSettings.SetAsync(SettingKeys.UiAppearanceAnnouncement, "seen", ct);
+        return NoContent();
+    }
+
+    /// <summary>Marks the source discovery notice as shown. Idempotent, and only ever for the caller.</summary>
+    [HttpPost("announcements/sourceDiscovery/seen")]
+    public async Task<IActionResult> SeenSourceDiscoveryAnnouncement(CancellationToken ct)
+    {
+        await userSettings.SetAsync(SettingKeys.UiSourceDiscoveryAnnouncement, "seen", ct);
         return NoContent();
     }
 
@@ -1307,7 +1325,9 @@ public class SettingsController(
         await RemoveCompletedAsync(ct),
         await RemoveDataAsync(ct),
         await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
-        await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"));
+        await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false",
+        await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true",
+        await ChapterSyncService.StrayChapterLimitAsync(settings, ct)));
 
     private async Task<string> RemoveCompletedAsync(CancellationToken ct) =>
         TorrentRemovalModes.Parse(await settings.GetAsync(SettingKeys.DownloadClientRemoveCompleted, ct)) ?? TorrentRemovalModes.Never;
@@ -1347,6 +1367,11 @@ public class SettingsController(
         if (request.BulkHoldThreshold is < 0 or > 1000)
         {
             return this.Fail(localizer, "error.settings.bulkHoldRange", new { max = 1000 });
+        }
+
+        if (request.StrayChapterLimit is < 0 or > 1000)
+        {
+            return this.Fail(localizer, "error.settings.strayChapterRange", new { max = 1000 });
         }
 
         if (request.SmartDownloadChaptersLeft is < SmartDownloadJob.MinChapters or > SmartDownloadJob.MaxChaptersLeft)
@@ -1394,6 +1419,12 @@ public class SettingsController(
                 bulkHold.ToString(CultureInfo.InvariantCulture), ct);
         }
 
+        if (request.StrayChapterLimit is { } strayLimit)
+        {
+            await settings.SetAsync(SettingKeys.MonitoringStrayChapterLimit,
+                strayLimit.ToString(CultureInfo.InvariantCulture), ct);
+        }
+
         if (sourceOrder is { } order)
         {
             await settings.SetAsync(SettingKeys.DownloadSourceOrder, SourceOrderService.Name(order), ct);
@@ -1419,6 +1450,11 @@ public class SettingsController(
             await settings.SetAsync(SettingKeys.DownloadsVolumeFirst, volumeFirst ? "true" : "false", ct);
         }
 
+        if (request.VolumeSubstitution is { } substitution)
+        {
+            await settings.SetAsync(SettingKeys.DownloadsVolumeSubstitution, substitution ? "true" : "false", ct);
+        }
+
         if (request.SourceDiscovery is { } discovery)
         {
             await settings.SetAsync(SettingKeys.SourcesDiscovery, discovery ? "true" : "false", ct);
@@ -1441,7 +1477,9 @@ public class SettingsController(
             RemoveCompleted = await RemoveCompletedAsync(ct),
             RemoveData = await RemoveDataAsync(ct),
             VolumeFirst = await settings.GetAsync(SettingKeys.DownloadsVolumeFirst, ct) == "true",
-            SourceDiscovery = await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false"
+            SourceDiscovery = await settings.GetAsync(SettingKeys.SourcesDiscovery, ct) != "false",
+            VolumeSubstitution = await settings.GetAsync(SettingKeys.DownloadsVolumeSubstitution, ct) == "true",
+            StrayChapterLimit = await ChapterSyncService.StrayChapterLimitAsync(settings, ct)
         });
     }
 
@@ -2250,6 +2288,7 @@ public class SettingsController(
         try
         {
             var libraries = await kavita.GetLibrariesAsync(url, apiKey, ct);
+            await RememberKavitaLibrariesAsync(libraries, ct);
             return Ok(libraries.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Select(l => new { l.Id, l.Name }));
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException
@@ -2258,6 +2297,52 @@ public class SettingsController(
             logger.LogWarning(ex, "Could not list Kavita libraries");
             return StatusCode(StatusCodes.Status502BadGateway,
                 new { code = "error.settings.kavitaNoResponse", error = localizer.Get("error.settings.kavitaNoResponse") });
+        }
+    }
+
+    /// <summary>
+    /// Keeps the names for the scrobble filter to show while Kavita is away. A library Kavita no longer lists
+    /// keeps its name for as long as the filter still holds it.
+    /// </summary>
+    private async Task RememberKavitaLibrariesAsync(IEnumerable<KavitaClient.KavitaLibrary> libraries, CancellationToken ct)
+    {
+        var known = await KavitaLibraryNamesAsync(ct);
+        var picked = (await settings.GetAsync(SettingKeys.ScrobbleLibraryIds, ct) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var id in picked)
+        {
+            if (known.TryGetValue(id, out var name))
+            {
+                names[id] = name;
+            }
+        }
+
+        foreach (var library in libraries)
+        {
+            if (!string.IsNullOrWhiteSpace(library.Name))
+            {
+                names[library.Id.ToString(CultureInfo.InvariantCulture)] = library.Name;
+            }
+        }
+
+        if (names.Count != known.Count || names.Any(n => known.GetValueOrDefault(n.Key) != n.Value))
+        {
+            await settings.SetAsync(SettingKeys.KavitaLibraryNames, JsonSerializer.Serialize(names), ct);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> KavitaLibraryNamesAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await settings.GetAsync(SettingKeys.KavitaLibraryNames, ct) is { Length: > 0 } json
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? []
+                : new Dictionary<string, string>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>();
         }
     }
 
@@ -2351,6 +2436,10 @@ public class SettingsController(
             {
                 values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
             }
+
+            // What it was searched for without a login says nothing about what it has.
+            await db.SourceSearchStates.IgnoreQueryFilters()
+                .Where(s => s.SourceName == Maki.Sources.Madokami.MadokamiSource.SourceName).ExecuteDeleteAsync(ct);
         }
 
         await settings.SetManyAsync(values, ct);
@@ -3083,7 +3172,11 @@ public class SettingsController(
         /// empty keeps the stored one, so a field typed in and erased again cannot wipe it; this is the only way
         /// to remove one.
         /// </summary>
-        IReadOnlyList<string>? ClearSecrets = null);
+        IReadOnlyList<string>? ClearSecrets = null,
+        /// <summary>
+        /// Read only: Kavita's library names by id, as of its last answer. Null for a non-admin, like the filter.
+        /// </summary>
+        IReadOnlyDictionary<string, string>? LibraryNames = null);
 
     /// <summary>
     /// What a save does with one secret: writes a new value, removes it when <see cref="ScrobbleSettings.ClearSecrets"/>
@@ -3146,7 +3239,8 @@ public class SettingsController(
             AniListClientSecretSet:
                 admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct)),
             MalClientSecretSet:
-                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))));
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct)),
+            LibraryNames: admin ? await KavitaLibraryNamesAsync(ct) : null));
     }
 
     [Authorize(Policy = Policies.UseTrackers)]
@@ -3156,7 +3250,18 @@ public class SettingsController(
         // The caller's own remote accounts, always writable.
         if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
         {
+            var before = await userSettings.GetAsync(SettingKeys.ScrobbleMangaBakaToken, ct);
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
+            if ((mangaBakaToken ?? "") != (before ?? ""))
+            {
+                // Another token is usually the same account's.
+                if (string.IsNullOrWhiteSpace(mangaBakaToken))
+                {
+                    await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
+                }
+
+                await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
+            }
         }
 
         await SaveKitsuCredentialsAsync(request, ct);
@@ -3210,6 +3315,10 @@ public class SettingsController(
         {
             changed = request.KitsuEmail.Trim() != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim();
             await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "kitsu", ct);
+            }
         }
 
         if (SecretWrite(request, "kitsuPassword", request.KitsuPassword) is (true, var password))
@@ -3226,6 +3335,9 @@ public class SettingsController(
             }
 
             kitsu?.Forget(currentUser.UserId);
+            await ForgetMangaListAsync("kitsu", ct,
+                await userSettings.GetAsync(SettingKeys.ScrobbleKitsuEmail, ct),
+                await userSettings.GetAsync(SettingKeys.ScrobbleKitsuPassword, ct));
         }
     }
 
@@ -3248,9 +3360,13 @@ public class SettingsController(
 
         if (request.MangaUpdatesUsername is not null)
         {
-            changed |= request.MangaUpdatesUsername !=
+            changed = request.MangaUpdatesUsername !=
                 stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesUsername, "");
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, request.MangaUpdatesUsername, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangaupdates", ct);
+            }
         }
 
         if (passwordWrite is (true, var password))
@@ -3267,8 +3383,19 @@ public class SettingsController(
             }
 
             mangaUpdates?.Forget(currentUser.UserId);
+            await ForgetMangaListAsync("mangaupdates", ct,
+                await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, ct),
+                await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, ct));
         }
     }
+
+    /// <summary>
+    /// The stored manga list belongs to the account these details used to open. Clearing a detail is how
+    /// a reader unlinks these trackers, so that also switches the list off. New ones are read on the next tick.
+    /// </summary>
+    private Task ForgetMangaListAsync(string service, CancellationToken ct, params string?[] details) =>
+        MangaListSignalService.ForgetAsync(
+            db, currentUser.UserId, service, optOut: details.Any(string.IsNullOrWhiteSpace), ct);
 
     public record ImportListSettings(bool Enabled, int IntervalMinutes);
 

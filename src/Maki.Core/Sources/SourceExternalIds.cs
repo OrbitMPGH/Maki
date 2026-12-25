@@ -200,6 +200,15 @@ public static partial class SourceExternalIds
     }
 
     /// <summary>
+    /// Whether at most one service publishes an id for both. A <see cref="ExternalIdVerdict.Mismatch"/> then
+    /// rests on a single link, which a site can simply have wrong.
+    /// </summary>
+    public static bool SharesOneServiceAtMost(
+        IReadOnlyDictionary<string, string>? ours, IReadOnlyDictionary<string, string>? theirs) =>
+        ours is null || theirs is null ||
+        ours.Keys.Count(s => theirs.TryGetValue(s, out var other) && !string.IsNullOrWhiteSpace(other)) <= 1;
+
+    /// <summary>
     /// Compares the ids we hold against a candidate's.
     /// <para>
     /// One agreeing service is enough for <see cref="ExternalIdVerdict.Match"/> even when another

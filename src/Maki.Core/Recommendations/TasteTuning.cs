@@ -44,7 +44,9 @@ namespace Maki.Core.Recommendations;
 /// </param>
 /// <param name="MaxWeight">
 /// Ceiling. Kept just under the 2.0 that a 10/10 rating produces (<c>rating / 5.0</c>) so an explicit
-/// rating always outranks anything inferred, on the scale as well as by the blend rule.
+/// rating always outranks anything inferred, on the scale as well as by the blend rule. That holds for the plain
+/// weights only: on whole-shelf requests dated ratings age like reads, and a new unread title of an import can
+/// weigh more than a 10. A limit there lost, see distribution/history/v23-unread-seeds.md.
 /// </param>
 /// <param name="NeutralSignal">
 /// The signal value that maps to weight 1.0, i.e. today's behaviour. Below it a series is weighted
@@ -99,6 +101,61 @@ public sealed record TasteTuning(
     /// and the aggregate is not worth running.
     /// </summary>
     public bool IsUniform => DepthWeight <= 0 && RatioWeight <= 0 && EngageWeight <= 0;
+
+    /// <summary>
+    /// Days for a read series to lose half its weight on a whole-shelf request, counted back from the
+    /// reader's newest read. Applies to rated series too. 0 turns it off. See
+    /// <see cref="TasteWeights.ForShelf"/> and distribution/history/v13-recency-seeds.md.
+    /// </summary>
+    public double ShelfHalfLifeDays { get; init; } = 180;
+
+    /// <summary>
+    /// What a series that was read at an unknown time keeps of its weight on a whole-shelf request. Left
+    /// at a neutral weight, undated reads undo the whole gain of <see cref="ShelfHalfLifeDays"/>.
+    /// </summary>
+    public double ShelfUndatedScale { get; init; } = 0.1;
+
+    /// <summary>
+    /// What read series may weigh together when a tracker list adds to them, however few unread series
+    /// are on the shelf. See <see cref="TasteWeights.ReadTotal"/>.
+    /// </summary>
+    public double ShelfMinReadTotal { get; init; } = 20;
+
+    /// <summary>
+    /// The largest part of the read weight one title may hold when a tracker list takes part. Ages count
+    /// from the newest read, so one new date on a list would otherwise fade a library nobody has read in
+    /// for years down to nothing.
+    /// </summary>
+    public double ShelfMaxShare { get; init; } = 0.25;
+
+    /// <summary>
+    /// Days for a series nobody has opened to lose half of what it can lose on a whole-shelf request, counted
+    /// from when it was added back from the newest read or add. 0 turns it off. See
+    /// <see cref="TasteWeights.FadeUnread"/> and distribution/history/v23-unread-seeds.md.
+    /// </summary>
+    public double ShelfUnreadHalfLifeDays { get; init; } = 180;
+
+    /// <summary>What a series nobody has opened keeps of its weight however long ago it was added.</summary>
+    public double ShelfUnreadFloor { get; init; } = 0.1;
+
+    /// <summary>
+    /// Where a date says nothing about the reader (a read without one, or a day on which a whole folder was
+    /// imported), a series weighs (this + years since it was released) to the power of
+    /// -<see cref="ShelfReleasePower"/>. Lower favours new series more, 0 or less turns it off. See distribution/history/v23-unread-seeds.md.
+    /// </summary>
+    public double ShelfReleaseOffsetYears { get; init; } = 2;
+
+    /// <summary>
+    /// How strongly the release year counts. Higher gains more and makes the pages of different readers more
+    /// alike: 0.5 went past the limit for that on an imported library.
+    /// </summary>
+    public double ShelfReleasePower { get; init; } = 0.4;
+
+    /// <summary>The age in years of a series whose release year is unknown.</summary>
+    public int ShelfUnknownReleaseYears { get; init; } = 15;
+
+    /// <summary>Unread series added on one day from which that day counts as an import.</summary>
+    public int ShelfImportSize { get; init; } = 20;
 
     /// <summary>
     /// Multiplier on the seed weight of a shelf series with no rating and no chapter read. 1 ships.

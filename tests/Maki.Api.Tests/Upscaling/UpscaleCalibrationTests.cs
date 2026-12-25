@@ -307,18 +307,21 @@ public sealed class UpscaleCalibrationTests : IDisposable
         var held = new TaskCompletionSource();
         _probe.HoldNext = held;
         var calibration = New();
-        calibration.QuietBefore = TimeSpan.FromMilliseconds(300);
         calibration.Request(UpscaleModelId.Maki2x);
         await held.Task.WaitAsync(Wait);
         Assert.True(calibration.Running);
         Assert.True(calibration.HoldsBackground);
 
+        // The quiet wait must not run out before the asserts below, however slow the machine is.
+        calibration.QuietBefore = TimeSpan.FromHours(1);
         calibration.Preempt();
 
         await WaitUntil(() => !calibration.Running);
         Assert.Equal([UpscaleModelId.Maki2x], calibration.Due);
         Assert.Null(_state.Probe("ovcpu|maki-2x|s4|nopin"));
         Assert.False(calibration.HoldsBackground);
+
+        calibration.QuietBefore = TimeSpan.Zero;
         await Settled(calibration);
         Assert.NotNull(_state.Calibration(UpscaleModelId.Maki2x));
         Assert.Equal(10, _probe.Requests.Count);

@@ -7,6 +7,7 @@ import {
   type QueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query'
+import { apiDelete, apiPatch, apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import { CUSTOM_RAIL_PREFIX } from './customRails'
 import { DISCOVER_SECTIONS, HOME_SECTIONS, type DiscoverRail, type HomeSectionKey, type RecommendationItem } from './hooks'
@@ -205,11 +206,7 @@ export function useIsShortlisted(providerId: string): boolean {
 }
 
 export function useShortlist(enabled = true) {
-  return useQuery({
-    queryKey: LIST_KEY,
-    queryFn: () => api<ShortlistList>('/shortlist'),
-    enabled,
-  })
+  return useApiQuery<ShortlistList>(LIST_KEY, '/shortlist', { enabled })
 }
 
 function patchList(client: QueryClient, update: (entries: ShortlistEntry[]) => ShortlistEntry[]) {
@@ -217,8 +214,7 @@ function patchList(client: QueryClient, update: (entries: ShortlistEntry[]) => S
 }
 
 function invalidateShortlist(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: SHORTLIST_IDS_KEY })
-  void client.invalidateQueries({ queryKey: LIST_KEY })
+  invalidateKeys(client, [SHORTLIST_IDS_KEY, LIST_KEY])
 }
 
 function patchIds(client: QueryClient, id: number, present: boolean) {
@@ -239,15 +235,11 @@ function saveToShortlistOptions(
   client: QueryClient,
 ): UseMutationOptions<void, Error, SaveShortlistVars, { wasSaved: boolean }> {
   return {
-    mutationFn: ({ id, source, note }) =>
-      api<void>(`/shortlist/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          savedFrom: source.savedFrom,
-          savedFromDetail: source.savedFromDetail ?? undefined,
-          note: note || undefined,
-        }),
-      }),
+    mutationFn: ({ id, source, note }) => apiPut<void>(`/shortlist/${id}`, {
+      savedFrom: source.savedFrom,
+      savedFromDetail: source.savedFromDetail ?? undefined,
+      note: note || undefined,
+    }),
     onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
       const wasSaved = client.getQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY)?.ids.includes(id) ?? false
@@ -263,11 +255,6 @@ export function executeSaveToShortlist(client: QueryClient, vars: SaveShortlistV
   return client.getMutationCache().build(client, saveToShortlistOptions(client)).execute(vars)
 }
 
-export function useSaveToShortlist() {
-  const client = useQueryClient()
-  return useMutation(saveToShortlistOptions(client))
-}
-
 /**
  * Saves several titles in one go (the trail's "Shortlist trail"), each with its own source. Resolves
  * to the ids this call created, which is what an Undo removes again, and how many saves failed: a
@@ -281,10 +268,10 @@ export function useSaveManyToShortlist() {
       let failed = 0
       for (const { id, source } of entries) {
         try {
-          const saved = await api<{ created?: boolean } | undefined>(`/shortlist/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined }),
-          })
+          const saved = await apiPut<{ created?: boolean } | undefined>(
+            `/shortlist/${id}`,
+            { savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined },
+          )
           patchIds(client, id, true)
           if (saved?.created) added.push(id)
         } catch {
@@ -303,7 +290,7 @@ export function useRemoveManyFromShortlist() {
   return useMutation({
     mutationFn: async (ids: number[]) => {
       for (const id of ids) {
-        await api<RemovedShortlistEntry | undefined>(`/shortlist/${id}`, { method: 'DELETE' })
+        await apiDelete<RemovedShortlistEntry | undefined>(`/shortlist/${id}`)
         patchIds(client, id, false)
       }
     },
@@ -314,8 +301,7 @@ export function useRemoveManyFromShortlist() {
 export function useUpdateShortlistNote() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, note }: { id: number; note: string }) =>
-      api<void>(`/shortlist/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) }),
+    mutationFn: ({ id, note }: { id: number; note: string }) => apiPatch<void>(`/shortlist/${id}`, { note }),
     onMutate: ({ id, note }) => {
       patchList(client, (entries) =>
         entries.map((e) => (e.mangaBakaId === id || e.item?.providerId === String(id) ? { ...e, note: note.trim() || null } : e)),
@@ -328,7 +314,7 @@ export function useUpdateShortlistNote() {
 export function useAcknowledgeShortlistChange() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id }: { id: number }) => api<void>(`/shortlist/${id}/acknowledge`, { method: 'POST' }),
+    mutationFn: ({ id }: { id: number }) => apiPost<void>(`/shortlist/${id}/acknowledge`),
     onSettled: () => invalidateShortlist(client),
   })
 }
@@ -337,8 +323,7 @@ function removeFromShortlistOptions(
   client: QueryClient,
 ): UseMutationOptions<RemovedShortlistEntry | undefined, Error, { id: number }> {
   return {
-    mutationFn: ({ id }) =>
-      api<RemovedShortlistEntry | undefined>(`/shortlist/${id}`, { method: 'DELETE' }),
+    mutationFn: ({ id }) => apiDelete<RemovedShortlistEntry | undefined>(`/shortlist/${id}`),
     onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
       await client.cancelQueries({ queryKey: LIST_KEY })
@@ -357,18 +342,11 @@ export function executeRemoveFromShortlist(
   return client.getMutationCache().build(client, removeFromShortlistOptions(client)).execute(vars)
 }
 
-/** Resolves to the removed entry, or undefined when there was none. Hand it to {@link useRestoreShortlistEntry} to undo. */
-export function useRemoveFromShortlist() {
-  const client = useQueryClient()
-  return useMutation(removeFromShortlistOptions(client))
-}
-
 function restoreShortlistEntryOptions(
   client: QueryClient,
 ): UseMutationOptions<void, Error, RemovedShortlistEntry> {
   return {
-    mutationFn: (entry) =>
-      api<void>(`/shortlist/${entry.mangaBakaId}/restore`, { method: 'POST', body: JSON.stringify(entry) }),
+    mutationFn: (entry) => apiPost<void>(`/shortlist/${entry.mangaBakaId}/restore`, entry),
     onMutate: async (entry) => {
       await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
       patchIds(client, entry.mangaBakaId, true)
@@ -380,9 +358,4 @@ function restoreShortlistEntryOptions(
 
 export function executeRestoreShortlistEntry(client: QueryClient, entry: RemovedShortlistEntry): Promise<void> {
   return client.getMutationCache().build(client, restoreShortlistEntryOptions(client)).execute(entry)
-}
-
-export function useRestoreShortlistEntry() {
-  const client = useQueryClient()
-  return useMutation(restoreShortlistEntryOptions(client))
 }

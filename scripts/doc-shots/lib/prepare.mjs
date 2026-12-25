@@ -11,7 +11,8 @@ const SHIFT_BEFORE = 400 * DAY
 // unaligned run, so they stay put too.
 const SHIFT_AFTER = 21 * DAY
 
-const SKIP_TABLES = new Set(['AppConfig', 'UserSettings', 'sqlite_stat1', '__EFMigrationsHistory', '__EFMigrationsLock'])
+// WeeklyIssues.WeekStart has to stay a Monday; the backend picks the current week's issue itself.
+const SKIP_TABLES = new Set(['WeeklyIssues', 'AppConfig', 'UserSettings', 'sqlite_stat1', '__EFMigrationsHistory', '__EFMigrationsLock'])
 // Facts about the world rather than about this library's activity.
 const SKIP_COLUMNS = new Set(['AnimeSignals.StartDate', 'AnimeSignals.EndDate'])
 
@@ -197,6 +198,8 @@ function stageStates(db, states) {
  */
 function quietTrackers(db, now) {
   setConfig(db, 'scrobble.lastsyncat', new Date(now).toISOString())
+  // A run would otherwise search real sites for the showcase's series. The setting still shows as on.
+  setConfig(db, 'sources.discovery', 'false')
   // The showcase reads a shared catalogue it never refreshes itself, which Health would flag as stale.
   setConfig(db, 'mangabaka.dumprefreshedat', new Date(now - DAY).toISOString())
   const fixed = db

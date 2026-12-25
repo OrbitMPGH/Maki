@@ -14,7 +14,6 @@ using Quartz;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public class UpgradesControllerTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -48,7 +47,7 @@ public class UpgradesControllerTests : IDisposable
         using var db = _world.Db.NewContext();
         using var batches = _world.Batches();
         var controller = new UpgradesController(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db,
-            new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+            new TestLocalizer(), NullLogger<UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         return await controller.Scan(request, _world.Scanner(db, batches), _scheduler,
             new TestCurrentUser(1, permissions: permissions), _tracker, CancellationToken.None);
     }
@@ -136,7 +135,7 @@ public class UpgradesControllerTests : IDisposable
 
     private UpgradesController Controller(Maki.Data.MakiDbContext db) =>
         new(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db, new TestLocalizer(),
-            NullLogger<UpgradesController>.Instance);
+            NullLogger<UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
 
     private TorrentUpgradeService Torrents(Maki.Data.MakiDbContext db) => new(db,
         new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), _releases, _world.Inbox, _world.Settings,

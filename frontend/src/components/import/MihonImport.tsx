@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, FileInput, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, FileButton, FileInput, Group, Progress, Stack, Text } from '@mantine/core'
 import { IconFileZip } from '../../lib/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -30,6 +30,7 @@ type Phase =
   | { kind: 'importing'; done: number; total: number }
   | { kind: 'done' }
 
+const BACKUP_TYPES = '.tachibk,.proto.gz,.gz'
 const MAX_BACKUP_MB = 100
 const MAX_BACKUP_BYTES = MAX_BACKUP_MB * 1024 * 1024
 
@@ -61,6 +62,7 @@ export function MihonImport() {
   )
 
   const reset = () => {
+    parse.reset()
     setFile(null)
     setParsed(null)
     setRows([])
@@ -138,29 +140,27 @@ export function MihonImport() {
     if (partial) finishResolve(partial.data, partial.results)
   }
 
-  const startParse = () => {
-    if (!file) return
-    if (file.size > MAX_BACKUP_BYTES) {
+  const parse = useMutation({ mutationFn: parseMihonBackup, meta: { silent: true } })
+
+  /** Reads a backup as soon as it is chosen. */
+  const chooseFile = (chosen: File | null) => {
+    reset()
+    setFile(chosen)
+    if (!chosen) return
+    if (chosen.size > MAX_BACKUP_BYTES) {
       setError(sizeMessage())
       return
     }
-    parse.mutate(file)
+    // Callbacks here rather than on the mutation: these stay quiet once another read has begun or
+    // this one was cancelled, so an abandoned file cannot land its answer.
+    parse.mutate(chosen, {
+      onSuccess: (data) => {
+        setParsed(data)
+        if (data.manga.length > 0) void resolveAll(data)
+      },
+      onError: (e) => setError(e instanceof ApiError && e.status === 413 ? sizeMessage() : errorText(e)),
+    })
   }
-
-  const parse = useMutation({
-    mutationFn: parseMihonBackup,
-    meta: { silent: true },
-    onSuccess: (data) => {
-      setParsed(data)
-      setError(null)
-      if (data.manga.length === 0) {
-        setPhase({ kind: 'pick' })
-        return
-      }
-      void resolveAll(data)
-    },
-    onError: (e) => setError(e instanceof ApiError && e.status === 413 ? sizeMessage() : errorText(e)),
-  })
 
   const cancelResolve = () => {
     runRef.current++
@@ -253,6 +253,30 @@ export function MihonImport() {
     )
   }
 
+  if (parse.isPending) {
+    const fileName = file?.name ?? ''
+    return (
+      <Panel>
+        <Stack gap="sm">
+          <PanelTitle icon={IconFileZip}>
+            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+              <Trans>Reading {fileName}</Trans>
+            </span>
+          </PanelTitle>
+          {/* The server answers once, at the end, so there is no share to show. */}
+          <Progress.Root data-indeterminate="" role="progressbar" aria-label={t`Reading ${fileName}`}>
+            <Progress.Section value={0} color="var(--info)" withAria={false} />
+          </Progress.Root>
+          <div>
+            <Button variant="default" onClick={reset}>
+              <Trans>Cancel</Trans>
+            </Button>
+          </div>
+        </Stack>
+      </Panel>
+    )
+  }
+
   if (phase.kind === 'resolving' || phase.kind === 'importing') {
     const { done, total } = phase
     return (
@@ -261,7 +285,7 @@ export function MihonImport() {
           <PanelTitle>
             {phase.kind === 'resolving' ? <Trans>Matching your library to MangaBaka</Trans> : <Trans>Importing</Trans>}
           </PanelTitle>
-          <Progress value={total === 0 ? 0 : (100 * done) / total} animated />
+          <Progress value={total === 0 ? 0 : (100 * done) / total} color="var(--info)" animated />
           <Text size="sm" c="var(--ink-3)">
             <Trans>
               {done} of {total}
@@ -290,18 +314,26 @@ export function MihonImport() {
           label={t`Mihon backup`}
           description={t`In Mihon, open More > Settings > Data and storage > Create backup, then choose the .tachibk file it makes. Only manga in your library are imported.`}
           placeholder={t`Choose a .tachibk file`}
-          accept=".tachibk,.proto.gz,.gz"
+          accept={BACKUP_TYPES}
           leftSection={<IconFileZip size={16} />}
           value={file}
-          onChange={(f) => {
-            setFile(f)
-            setError(null)
-            setParsed(null)
-          }}
+          onChange={chooseFile}
           clearable
         />
         {error && (
-          <Callout tone="danger" role="alert">
+          <Callout
+            tone="danger"
+            role="alert"
+            actions={
+              <FileButton accept={BACKUP_TYPES} onChange={chooseFile}>
+                {(props) => (
+                  <Button {...props} size="xs" variant="default">
+                    <Trans>Choose another file</Trans>
+                  </Button>
+                )}
+              </FileButton>
+            }
+          >
             {error}
           </Callout>
         )}
@@ -314,11 +346,6 @@ export function MihonImport() {
             />
           </Text>
         )}
-        <div>
-          <Button disabled={!file} loading={parse.isPending} onClick={startParse}>
-            <Trans>Read backup</Trans>
-          </Button>
-        </div>
       </Stack>
     </Panel>
   )

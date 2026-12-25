@@ -95,7 +95,9 @@ export const HelpMenuOpen: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /Help & feedback/ }))
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByRole('menuitem', { name: /Report a bug/ })).toBeVisible())
-    await expect(await body.findByRole('menuitem', { name: /Documentation/ })).toBeVisible()
+    const docs = await body.findByRole('menuitem', { name: /Documentation/ })
+    await expect(docs).toBeVisible()
+    await expect(docs).toHaveAttribute('href', 'https://orbitmpgh.github.io/Maki/docs/')
     await expect(await body.findByRole('menuitem', { name: /What's new in v0.32.0/ })).toBeVisible()
   },
 }

@@ -216,6 +216,8 @@ public class SeriesPageController(
     private static async Task<ChapterSummaryDto> BuildChapterSummaryAsync(
         MakiDbContext db, int seriesId, int? nextChapterId, CancellationToken ct)
     {
+        // Read before the rows, as in QueueController.SeriesChapters.
+        var coveredChapterIds = await DirectReleaseService.CoveredChaptersAsync(db, [seriesId], ct);
         var queuedChapterIds = (await db.DownloadQueue
                 .AsNoTracking()
                 .Where(q => q.SeriesId == seriesId && q.ChapterId != null
@@ -225,6 +227,7 @@ public class SeriesPageController(
                 .Select(q => q.ChapterId!.Value)
                 .ToListAsync(ct))
             .ToHashSet();
+        queuedChapterIds.UnionWith(coveredChapterIds);
 
         // Project only the minimal columns needed for counters; nextChapter is fetched by PK below.
         var rows = await db.Chapters

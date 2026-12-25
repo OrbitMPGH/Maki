@@ -508,4 +508,30 @@ public class QualityScorerTests
         Assert.False(QualityScorer.IsUnmeasuredAtLeastAsGood(profile, S(QualityTier.Volume), false, S(QualityTier.Scanlator, 100)));
         Assert.False(QualityScorer.IsUnmeasuredAtLeastAsGood(profile, S(QualityTier.Scanlator), true, S(QualityTier.Volume)));
     }
+
+    [Theory]
+    [InlineData(QualityTier.Aggregator, QualityTier.Volume, 0, 0, null, true)]
+    [InlineData(QualityTier.Volume, QualityTier.Volume, 0, 50, null, false)]
+    [InlineData(QualityTier.Volume, QualityTier.Official, 0, 50, null, false)]
+    [InlineData(QualityTier.Unknown, QualityTier.Volume, 0, 0, null, false)]
+    [InlineData(QualityTier.Aggregator, QualityTier.Volume, 30, 0, 20, false)]
+    [InlineData(QualityTier.Aggregator, QualityTier.Volume, 20, 0, 20, true)]
+    public void An_unmeasured_release_needs_a_higher_tier_and_not_too_low_a_score(
+        QualityTier current, QualityTier candidate, int currentScore, int candidateScore, int? maxDrop, bool expected)
+    {
+        var profile = Profile(p => p.MaxTierScoreDrop = maxDrop);
+
+        Assert.Equal(expected, QualityScorer.OutranksUnmeasured(profile,
+            new QualityScore(current, currentScore, []), new QualityScore(candidate, candidateScore, [])));
+    }
+
+    [Fact]
+    public void Any_allowed_tier_outranks_one_the_profile_rules_out()
+    {
+        var profile = Profile(p => p.Tiers = [.. p.Tiers.Select(t => t.Tier == QualityTier.Official ? t with { Allowed = false } : t)]);
+        QualityScore Of(QualityTier tier) => new(tier, 0, []);
+
+        Assert.True(QualityScorer.OutranksUnmeasured(profile, Of(QualityTier.Official), Of(QualityTier.Scanlator)));
+        Assert.False(QualityScorer.OutranksUnmeasured(profile, Of(QualityTier.Scanlator), Of(QualityTier.Official)));
+    }
 }

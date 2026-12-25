@@ -1,6 +1,6 @@
-using AngleSharp.Html.Parser;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaPill;
 
@@ -11,8 +11,6 @@ namespace Maki.Sources.MangaPill;
 public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-mangapill";
-
-    private static readonly HtmlParser Parser = new();
 
     public string Name => "mangapill";
     public string DisplayName => "MangaPill";
@@ -29,8 +27,7 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"search?q={Uri.EscapeDataString(title)}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"search?q={Uri.EscapeDataString(title)}", ct);
 
         var results = new List<SourceSeriesResult>();
         foreach (var link in doc.QuerySelectorAll("a.mb-2[href^='/manga/']"))
@@ -44,7 +41,7 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
             }
 
             var cover = link.ParentElement?.ParentElement
-                ?.QuerySelector("figure img")?.GetAttribute("data-src");
+                ?.AttrOf("figure img", "data-src");
 
             results.Add(new SourceSeriesResult(seriesId, name, $"{BaseUrl}{href}", cover));
         }
@@ -54,19 +51,17 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
-        var title = doc.QuerySelector("h1")?.TextContent.Trim() ?? sourceSeriesId;
-        var description = doc.QuerySelector("p.text-sm, p.text-secondary")?.TextContent.Trim();
+        var title = doc.TextOf("h1") ?? sourceSeriesId;
+        var description = doc.TextOf("p.text-sm, p.text-secondary");
         return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}", null, description);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"manga/{sourceSeriesId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var link in doc.QuerySelectorAll("a[href^='/chapters/']"))
@@ -97,15 +92,11 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var html = await Client.GetStringAsync($"chapters/{chapter.SourceChapterId}", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await Client.GetDocumentAsync($"chapters/{chapter.SourceChapterId}", ct);
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = doc.QuerySelectorAll("img.js-page")
             .Select(img => img.GetAttribute("data-src") ?? img.GetAttribute("src"))
-            .Where(src => !string.IsNullOrEmpty(src))
-            .Select(src => new PageRequest(src!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {

@@ -184,7 +184,7 @@ Today `ImportListService.RunTrackerAsync` adds or requests every entry whose sta
 
 ### Data
 
-`frontend/src/api/shortlist.ts`: `useIsShortlisted(id)` and `useShortlistCount()` over the one ids query (long `staleTime`), `useShortlist()`, and mutations `useSaveToShortlist`, `useUpdateShortlistNote`, `useAcknowledgeShortlistChange`, `useRemoveFromShortlist`. Saving and removing update the ids cache optimistically and roll back on error, then invalidate `shortlist`. Adding a series and the hide/dislike feedback mutations also invalidate both keys, since the server removed the entry. MSW handlers and fixtures for Storybook under `.storybook/mocks`.
+`frontend/src/api/shortlist.ts`: `useIsShortlisted(id)` and `useShortlistCount()` over the one ids query (long `staleTime`), `useShortlist()`, the mutations `useUpdateShortlistNote` and `useAcknowledgeShortlistChange`, and the functions `executeSaveToShortlist` and `executeRemoveFromShortlist`, which take the `QueryClient`. Saving and removing update the ids cache optimistically and roll back on error, then invalidate `shortlist`. Adding a series and the hide/dislike feedback mutations also invalidate both keys, since the server removed the entry. MSW handlers and fixtures for Storybook under `.storybook/mocks`.
 
 ### Discover tab
 

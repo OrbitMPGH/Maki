@@ -3,7 +3,7 @@ import { Button, Group, Progress, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { QueueItemDto } from '../../api/types'
-import { queueErrorMessage } from '../../api/queue'
+import { queueCoversText, queueErrorMessage } from '../../api/queue'
 import { useLabel } from '../../i18n-context'
 import { IconDownload } from '../../lib/icons'
 import { ImportReviewModal } from '../ImportReviewModal'
@@ -34,6 +34,7 @@ export function SeriesTorrentDownloads({
         const visual = queueStatusVisual(q.status)
         const toneStem = statusToken(visual.color)
         const failure = queueErrorMessage(q, renderLabel)
+        const covers = queueCoversText(q)
         const percent = q.pagesTotal > 0 ? Math.round((q.pagesDone / q.pagesTotal) * 100) : null
         const showProgress = q.status === 'Downloading' && percent != null
         return (
@@ -62,6 +63,11 @@ export function SeriesTorrentDownloads({
                     <StatusDot tone={toneStem} live={isQueueActive(q.status)}>
                       {renderLabel(visual.label)}
                     </StatusDot>
+                    {covers && (
+                      <Text size="xs" c="var(--ink-3)" className="tnum">
+                        {covers}
+                      </Text>
+                    )}
                     {/* Bar and figure wrap together, so a narrow card moves both under the status. */}
                     {showProgress && (
                       <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 140, maxWidth: 290 }}>

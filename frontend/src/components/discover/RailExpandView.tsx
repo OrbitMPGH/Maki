@@ -11,6 +11,7 @@ import {
   type DiscoverRail,
   type RecommendationFilters,
   type RecommendationItem,
+  type RecommendationRequest,
 } from '../../api/hooks'
 import { CUSTOM_RAIL_PREFIX } from '../../api/customRails'
 import { FOLLOWING_RAIL_KEY } from '../../api/following'
@@ -41,7 +42,7 @@ const FEED_MAX = 600
 const COHORT_MAX = 120
 
 /**
- * "Show more" on a Discover rail: the same feed as a page of its own, drawn in place of Discover's
+ * "Show all" on a Discover rail: the same feed as a page of its own, drawn in place of Discover's
  * sections so the sidebar and top bar stay put. Filterable (genre / status / type / year / rating /
  * chapters, like the Recommended panel), with the filters pinned under the top bar, and loading
  * further results as the end comes into view.
@@ -83,7 +84,7 @@ export function RailExpandView({
   const seedCover = useSeedCover()
   const headingId = useId()
 
-  // Focus lands on the view so a screen reader announces it. Discover hands it back to the Show more
+  // Focus lands on the view so a screen reader announces it. Discover hands it back to the Show all
   // that opened it on the way out.
   const rootRef = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -173,8 +174,10 @@ export function RailExpandView({
     if (base?.tags?.length) {
       filters.tags = [...new Set([...base.tags, ...(applied.tags ?? [])])]
     }
-    return { seedIds: seedIds ?? undefined, filters }
-  }, [seedIds, rail.filters, applied])
+    const row: RecommendationRequest['row'] =
+      rail.feed === 'RecentActivity' ? 'Recent' : rail.feed === 'SideInterest' ? 'SideInterest' : undefined
+    return { seedIds: seedIds ?? undefined, row, filters }
+  }, [seedIds, rail.feed, rail.filters, applied])
   const recQuery = useRecommendations(recRequest, personalised, true)
   // Relations lead here for the same reason they lead the rail itself: a sequel to something just
   // finished is the most actionable pick. They come from page 0 only, since the pager walks `similar`.

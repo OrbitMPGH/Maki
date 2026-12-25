@@ -1,3 +1,4 @@
+using Maki.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -96,6 +97,12 @@ public static class ApiResults
     /// </summary>
     public static IActionResult BinRefused(this ControllerBase controller, ILocalizer localizer, string key) =>
         controller.BadRequest(new { code = key, error = localizer.Get(key, null), permanentDeleteAvailable = true });
+
+    /// <summary>A search or grab that was refused: 409 for what the series or the queue is in the way of, else 400.</summary>
+    public static IActionResult ReleaseRefused(this ControllerBase controller, ILocalizer localizer, ReleaseRefusedException ex) =>
+        ex.Key is ReleaseRefusedException.SeriesArchived or ReleaseRefusedException.AlreadyQueued
+            ? controller.Conflict(localizer, ex.Key)
+            : controller.Fail(localizer, ex.Key);
 
     private static object Body(ILocalizer localizer, string key, object? args) =>
         new { code = key, error = localizer.Get(key, args) };

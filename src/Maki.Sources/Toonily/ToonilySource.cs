@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -22,8 +19,6 @@ namespace Maki.Sources.Toonily;
 public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 {
     private readonly IHtmlFetcher _fetcher = htmlFetcher.For("toonily");
-
-    private static readonly HtmlParser Parser = new();
 
     /// <summary>Opts search into mature titles; series and chapter pages serve them without it.</summary>
     private static readonly IReadOnlyDictionary<string, string> MatureCookie =
@@ -87,7 +82,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 
         var html = await _fetcher.FetchAsync(
             new HtmlFetchRequest($"{BaseUrl}/wp-admin/admin-ajax.php", MatureCookie, BuildFormBody(form)), ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
         return ToResults(MadaraParser.ParseArchive(doc));
     }
 
@@ -100,7 +95,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
         }
 
         var html = await _fetcher.FetchAsync(new HtmlFetchRequest($"{BaseUrl}/search/{slug}", MatureCookie), ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await HtmlRead.ParseAsync(html, ct);
         return ToResults(MadaraParser.ParseArchive(doc));
     }
 
@@ -134,8 +129,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var seriesId = NormalizeSeriesId(sourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/serie/{seriesId}/", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/serie/{seriesId}/", ct);
 
         var info = MadaraParser.ParseSeries(doc);
         return new SourceSeriesDetail(
@@ -179,8 +173,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 
         // The chapter list is server-rendered into the same document as the series page (Toonily's
         // ajax chapter endpoint is a POST, which the fetcher cannot make), so no extra request.
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/serie/{seriesId}/", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/serie/{seriesId}/", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var item in MadaraParser.ParseChapters(doc))
@@ -239,14 +232,7 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 
         text = text.Trim();
 
-        if (DateTime.TryParseExact(
-                text, "MMM d, yy", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var absolute))
-        {
-            return absolute;
-        }
-
-        return RelativeDate.Parse(text);
+        return UtcDate.ParseExact(text, "MMM d, yy") ?? RelativeDate.Parse(text);
     }
 
     // ── Page images ───────────────────────────────────────────────────
@@ -254,11 +240,10 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
         var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
-        var html = await _fetcher.GetHtmlAsync($"{BaseUrl}/serie/{seriesId}/{chapter.SourceChapterId}/", ct);
-        var doc = await Parser.ParseDocumentAsync(html, ct);
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/serie/{seriesId}/{chapter.SourceChapterId}/", ct);
 
         // The CDN 403s a page request with no Referer.
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
+        var headers = PageRequests.RefererHeader(BaseUrl);
 
         var pages = new List<PageRequest>();
         foreach (var img in MadaraParser.ParsePages(doc))

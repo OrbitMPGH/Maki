@@ -79,8 +79,10 @@ export const KeepsFadeAfterScrollingAway: Story = {
       page.scrollTop = top
       await new Promise((resolve) => setTimeout(resolve, 250))
     }
-    await waitFor(() => expect(rail).toHaveAttribute('data-fade-end'))
-    await expect(rail.scrollWidth).toBeGreaterThan(rail.clientWidth)
+    await waitFor(() => {
+      expect(rail).toHaveAttribute('data-fade-end')
+      expect(rail.scrollWidth).toBeGreaterThan(rail.clientWidth)
+    })
   },
 }
 

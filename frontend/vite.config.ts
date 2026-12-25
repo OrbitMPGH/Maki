@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
@@ -10,6 +11,7 @@ import { linguiTransformerBabelPreset } from '@lingui/vite-plugin'
 import { serviceWorker } from './vite/sw-plugin.ts'
 import { splitCatalogs } from './vite/catalog-split.ts'
 import { splitIcons } from './vite/icon-split.ts'
+import { stableInlineStyles } from './vite/stable-inline-styles.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -17,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // compressing every response; PrecompressedFileProvider on the API side picks them by Accept-Encoding.
 const COMPRESSIBLE = /\.(?:js|css|html|svg|json|webmanifest|txt|xml)$/
 const MIN_BYTES = 1024
+const brotliAsync = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
 
 function precompress(): Plugin {
   let outDir = ''
@@ -31,21 +35,27 @@ function precompress(): Plugin {
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir)
     },
-    closeBundle() {
-      for (const file of walk(outDir)) {
-        if (!COMPRESSIBLE.test(file)) continue
-        const source = readFileSync(file)
-        if (source.length < MIN_BYTES) continue
-        const br = brotliCompressSync(source, {
-          params: {
-            [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
-            [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
-          },
-        })
-        const gz = gzipSync(source, { level: constants.Z_BEST_COMPRESSION })
-        if (br.length < source.length) writeFileSync(`${file}.br`, br)
-        if (gz.length < source.length) writeFileSync(`${file}.gz`, gz)
-      }
+    // Side by side on zlib's own threads: at brotli's top quality this is most of the build.
+    async closeBundle() {
+      await Promise.all(
+        walk(outDir)
+          .filter((file) => COMPRESSIBLE.test(file))
+          .map(async (file) => {
+            const source = readFileSync(file)
+            if (source.length < MIN_BYTES) return
+            const [br, gz] = await Promise.all([
+              brotliAsync(source, {
+                params: {
+                  [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+                  [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+                },
+              }),
+              gzipAsync(source, { level: constants.Z_BEST_COMPRESSION }),
+            ])
+            if (br.length < source.length) writeFileSync(`${file}.br`, br)
+            if (gz.length < source.length) writeFileSync(`${file}.gz`, gz)
+          }),
+      )
     },
   }
 }
@@ -232,6 +242,7 @@ export default defineConfig(({ mode }) => {
       // to cold boot.
       splitCatalogs(),
       splitIcons(),
+      stableInlineStyles(),
       // The `t` / `Trans` / `plural` macros are a build-time transform, and `@vitejs/plugin-react` is
       // oxc-based from v6 with no Babel hook of its own, so the transform runs as its own pass. The
       // preset filters on the macro import, so files that never mention Lingui skip Babel entirely.

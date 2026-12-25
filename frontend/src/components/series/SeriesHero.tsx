@@ -19,7 +19,7 @@ import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import { useBackTarget } from '../../lib/navHistory'
-import { useCoverColour, useCoverTint } from '../../lib/coverTint'
+import { useCoverTint, useSampledCover } from '../../lib/coverTint'
 import {HeroBackdrop} from './HeroBackdrop'
 import { MetadataLock } from './MetadataLock'
 import { TYPE_LABELS } from '../CatalogueFilters'
@@ -113,7 +113,8 @@ export function SeriesHero({
     useCoverTint(series.coverUrl)
     // The band's own tint, on every ground: the Cover tint ground's --ground-tint is only set when
     // that ground is chosen.
-    const heroTint = useCoverColour(series.coverUrl)
+    const sampled = useSampledCover(series.coverUrl)
+    const heroTint = sampled?.tint ?? null
     // The strip's pages load only once it is first opened, then stay so closing it can animate.
     const [stripOpened, setStripOpened] = useState<string | null>(null)
     if (strip?.open && stripOpened !== strip.id) setStripOpened(strip.id)
@@ -288,6 +289,7 @@ export function SeriesHero({
         <Box
             className="series-hero"
             style={heroTint ? ({ '--hero-tint': heroTint } as CSSProperties) : undefined}
+            data-tint-late={sampled?.late || undefined}
             data-pages={strip?.open || undefined}
         >
             <HeroBackdrop coverUrl={series.coverUrl} fullCover />
@@ -579,9 +581,11 @@ export function SeriesHero({
                                         sourceGap={sourceGap ? { highest: sourceGap.highest, missing: sourceGap.missing } : null}
                                         figures={{
                                             readCount: readTracking && readChapters != null ? readCount : null,
+                                            readTotal: haveCount,
                                             diskHave: downloads.have,
                                             diskTotal: totalCount,
                                             diskComplete: downloads.complete,
+                                            diskWanted: !downloads.nothingWanted && wantedSwitches >= totalCount,
                                             missingWanted,
                                             notWanted,
                                         }}
@@ -713,7 +717,7 @@ export function SeriesHeroSkeleton() {
                         <Skeleton h={12} w="60%" mt="lg" />
                     </Panel>
                     <Group gap={28} className="series-hero-tabs" pb={12}>
-                        {[72, 86, 64, 58, 70].map((w) => (
+                        {[72, 86, 64].map((w) => (
                             <Skeleton key={w} h={12} w={w} />
                         ))}
                     </Group>

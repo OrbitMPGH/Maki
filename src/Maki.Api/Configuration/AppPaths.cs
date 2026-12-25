@@ -124,6 +124,8 @@ public class AppPaths
     public string ModelsDir => Path.Combine(ConfigDir, "models");
     public string LogDir => Path.Combine(ConfigDir, "logs");
     public string CacheDir => Path.Combine(ConfigDir, "cache");
+    /// <summary>The colour of every cover, so a restart does not decode them again. Regenerable.</summary>
+    public string CoverAccentsPath => Path.Combine(CacheDir, "cover-accents.txt");
     public string DownloadCacheDir => Path.Combine(CacheDir, "downloads");
     /// <summary>Reader page thumbnails, one folder per ChapterFile. Regenerable; swept by HousekeepingJob.</summary>
     public string ReaderCacheDir => Path.Combine(CacheDir, "reader");

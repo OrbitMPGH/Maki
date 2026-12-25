@@ -166,8 +166,10 @@ export const NothingToPickUp: Story = {
     msw: homePage(http.get(api('/home/reading'), () => HttpResponse.json({ continueReading: [] }))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing to pick up yet')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { level: 2, name: 'Nothing to pick up right now' })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('link', { name: /browse library/i })).toHaveAttribute('href', '/library'))
+    // The glance keeps its place in the card.
+    await expect((await canvas.findByRole('region', { name: 'Last 5 weeks' })).closest('.continue-section')).not.toBeNull()
   },
 }
 
@@ -175,7 +177,8 @@ export const ReadingFailed: Story = {
   parameters: { msw: homePage(http.get(api('/home/reading'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load your reading progress/i)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    // The other sections arriving can replace the button between finding it and checking it.
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible())
   },
 }
 

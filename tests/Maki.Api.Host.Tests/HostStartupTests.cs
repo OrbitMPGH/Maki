@@ -275,6 +275,18 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
 
         Assert.Empty(problems);
 
+        // A job that waits on the build gate takes its turn in the chain, not at its own offset behind it.
+        foreach (var key in await scheduler.GetJobKeys(Quartz.Impl.Matchers.GroupMatcher<Quartz.JobKey>.AnyGroup()))
+        {
+            var job = (await scheduler.GetJobDetail(key))!.JobType;
+            if (job.GetConstructors().Any(c => c.GetParameters().Any(p =>
+                    p.ParameterType == typeof(Maki.Api.Jobs.ArtifactBuildGate) && !p.HasDefaultValue)))
+            {
+                var triggers = (await scheduler.GetTriggersOfJob(key)).Select(t => t.Key.Name);
+                Assert.True(triggers.Intersect(Maki.Api.Jobs.StartupSequence.Chain).Any(), $"{job.Name} is not in the startup chain");
+            }
+        }
+
         // The sequence finds its run listener on the scheduler.
         Assert.IsType<Maki.Api.Jobs.StartupRuns>(
             scheduler.ListenerManager.GetJobListener(Maki.Api.Jobs.StartupRuns.ListenerName));

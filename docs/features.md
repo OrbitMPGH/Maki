@@ -10,7 +10,7 @@
   sync brings back chapters read offline on the device.
 - **Recommendations.** Local ONNX embeddings over the MangaBaka catalog find titles similar to
   what is already in your library, using more than shared genre tags. The Browse tab adds genre
-  rails, blind spots, **Readers like you**, and a **Your Taste** view of how your reading has
+  rails, side interests, **Readers like you**, and a **Your Taste** view of how your reading has
   shifted.
 - **Local metadata.** A local copy of the [MangaBaka](https://mangabaka.org) database gives
   instant search with no API rate limits, and links each series to its MyAnimeList, AniList,
@@ -81,12 +81,14 @@ screen. It is off until a reader turns it on. Library files are never modified.
 
 - **Two tiers, one setting.** Browser methods (**Light**, **Balanced**, **Strong**) run Anime4K
   shaders on the reader's own device. They are always available and need WebGL2. Server methods
-  (**Maki 2x**, **Real-ESRGAN**, **SPAN-S**) run ONNX models on the Maki server and appear in the
-  Method list, under "On the server", once an admin has enabled them. Real-ESRGAN is animevideov3,
-  the crispest line art (it flattens screentone); SPAN-S is IllustrationJaNai's sharp model; Maki 2x
-  is Maki's own model, trained to look like Real-ESRGAN at well under half its cost per page. Maki 2x
-  is the default method and the recommended server model: it is ticked when an admin first turns server
-  upscaling on, and a reader who never picked a method gets it whenever the server offers it
+  (**Maki 2x**, **Maki 2x Pro**, **SPAN-S**, **Real-ESRGAN**) run ONNX models on the Maki server and
+  appear in the Method list, under "On the server", once an admin has enabled them. Maki 2x is Maki's
+  fast model, trained to look like Real-ESRGAN at well under half its cost per page; Maki 2x Pro is
+  Maki's highest quality bundled model, using separate black-and-white and colour weights automatically;
+  SPAN-S is IllustrationJaNai's sharp model; Real-ESRGAN is animevideov3, with crisp line art (it
+  flattens screentone). Maki 2x is the default method on CPU and integrated graphics, while server
+  upscaling setup recommends Maki 2x Pro on a discrete GPU (falling back to Maki 2x if pages ever run
+  on the CPU). A reader who never picked a method gets the server's default whenever it is offered
   (Balanced otherwise). The settings page marks each server model's speed and quality. A greyscale
   page stays greyscale whichever method draws it.
 - **Turning it on.** In the reader toolbar's settings popover, set **Enhance** to Off, Auto or
@@ -155,8 +157,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
   library. Seed them from your whole library or from specific titles, and filter by year, rating,
   type, status, genre, chapter count, content rating, and popularity.
 - **Browse.** The Browse tab has catalog and genre rails, recent-reading picks, side interests,
-  blind spots, and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
-  and how your taste has moved. Every rail has a fullscreen **Show more** view. Detail cards show
+  and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
+  and how your taste has moved. **Show more** opens the full list of a rail. Detail cards show
   categorized tags, alternate titles, creators, per-source ratings, and reviews from MyAnimeList and AniList, plus Kitsu reactions.
 - **Metadata.** One MangaBaka search identifies a series and brings along its MyAnimeList,
   AniList, MangaUpdates, and Kitsu IDs. The local

@@ -1,6 +1,7 @@
 using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
+using Maki.Core.Entities;
 using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Microsoft.AspNetCore.Mvc;
@@ -48,6 +49,22 @@ public sealed class ScrobbleControllerMatchTests : IDisposable
             mangaUpdates: new MangaUpdatesTracker(
                 http, userSettings, tokens, options, NullLogger<MangaUpdatesTracker>.Instance),
             logger: NullLogger<ScrobbleService>.Instance);
+    }
+
+    /// <summary>An expired sign-in is one that stopped working; none at all was never set up.</summary>
+    [Fact]
+    public async Task ASignInCountsAsSavedOnlyForTheReaderWhoHasOne()
+    {
+        var service = NewService();
+        var anilist = service.Trackers.Single(t => t.Name == "anilist");
+        await new ScrobbleTokenStore(_db.ScopeFactory()).SaveAsync(new ScrobbleToken
+        {
+            UserId = 1, Service = "anilist", AccessToken = "expired", ExpiresAt = DateTime.UtcNow.AddDays(-1),
+        });
+
+        Assert.True(await Controller(1, service).SavedDetailsAsync(anilist, default));
+        Assert.False(await Controller(2, service).SavedDetailsAsync(anilist, default));
+        Assert.Null(await Controller(1, service).SavedDetailsAsync(service.Trackers.Single(t => t.Name == "kitsu"), default));
     }
 
     private sealed class NoHttpClientFactory : IHttpClientFactory

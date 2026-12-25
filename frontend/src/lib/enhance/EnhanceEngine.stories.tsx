@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { expect, waitFor } from 'storybook/test'
 import { EnhanceError, loadEnhanceEngine, type EnhancePreset } from './index'
 import { spans, tileLimit } from './tiles'
+import { useEnhanceEngine } from '../../pages/reader/enhanceRuntime'
 
 interface DemoProps {
   preset: EnhancePreset
@@ -55,6 +56,8 @@ function EnhanceDemo({ preset, width, height, targetWidth, targetHeight, seamChe
   const out = useRef<HTMLCanvasElement>(null)
   const crop = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<{ status: string; url?: string; boundary?: number; tiles?: number }>({ status: 'loading' })
+  // The reader disposes of the shared engine 15 s after its last use, which could be an earlier story's.
+  useEnhanceEngine(true)
 
   useEffect(() => {
     let live = true

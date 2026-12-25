@@ -168,7 +168,7 @@ public class RankerInstaller(
 
     private async Task<bool> IsNewerThanLocalAsync(RankerManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }

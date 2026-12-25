@@ -1,3 +1,16 @@
+diff --git a/node_modules/storybook/dist/_browser-chunks/chunk-MEXTPDJG.js b/node_modules/storybook/dist/_browser-chunks/chunk-MEXTPDJG.js
+index 4f4fe6b..7f352dc 100644
+--- a/node_modules/storybook/dist/_browser-chunks/chunk-MEXTPDJG.js
++++ b/node_modules/storybook/dist/_browser-chunks/chunk-MEXTPDJG.js
+@@ -10,7 +10,7 @@ function isTestEnvironment() {
+   }
+ }
+ function pauseAnimations(atEnd = !0) {
+-  if (!("document" in globalThis && "createElement" in globalThis.document))
++  if (globalThis.__vitest_browser__ || !("document" in globalThis && "createElement" in globalThis.document))
+     return () => {
+     };
+   let disableStyle = document.createElement("style");
 diff --git a/node_modules/storybook/dist/instrumenter/index.js b/node_modules/storybook/dist/instrumenter/index.js
 index 95d425b..ebbf24c 100644
 --- a/node_modules/storybook/dist/instrumenter/index.js

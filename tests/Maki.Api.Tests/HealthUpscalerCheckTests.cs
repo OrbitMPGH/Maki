@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>The server upscaling row: each condition in order, the stored keys worded at read time, and the row in a real run.</summary>
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class HealthUpscalerCheckTests : IDisposable
 {
     private const string ArcName = "Intel(R) Arc(TM) A310 LP Graphics (dGPU)";
@@ -159,7 +158,7 @@ public sealed class HealthUpscalerCheckTests : IDisposable
 
         var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry,
             _world.Availability, collection.BuildServiceProvider(), new RecordingNotifications(), _world.Inbox,
-            new TestLocalizer(), new TestUserLocaleResolver(), null!);
+            new TestLocalizer(), new TestUserLocaleResolver(), null!, new HealthRefreshGate());
         await monitor.RefreshAsync(CancellationToken.None);
     }
 

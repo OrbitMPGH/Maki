@@ -371,17 +371,13 @@
 }
 
 /* Two-panel rows where one side carries the chart and the other the facts beside it. */
-.stats-grid-main,
-.stats-grid-side {
+.stats-grid-main {
   display: grid;
   gap: var(--mantine-spacing-lg);
   min-width: 0;
 }
 .stats-grid-main {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-}
-.stats-grid-side {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
 }
 .stats-grid-main[data-empty] {
   grid-template-columns: minmax(0, 1fr);
@@ -392,16 +388,6 @@
 }
 .stats-panel-start {
   align-self: start;
-}
-/* A panel whose chart can grow into the height its row neighbour gives it. */
-.stats-panel-fill {
-  display: flex;
-  flex-direction: column;
-}
-.stats-panel-fill > .stats-hist {
-  flex: 1;
-  height: auto;
-  min-height: 140px;
 }
 
 /* The window a table column counts over, on its own line under the header so the column keeps
@@ -473,6 +459,56 @@
   margin-inline-end: 6px;
   border-radius: var(--radius-2xs);
   vertical-align: -1px;
+}
+
+/* Where the reader's series stand: one segment per group, as wide as its share. */
+.stats-stand {
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+.stats-stand-seg {
+  display: flex;
+  flex-basis: 0;
+  align-items: center;
+  min-width: 40px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  font-weight: var(--fw-bold);
+}
+.stats-stand-seg[data-kind='finished'],
+.stats-stand-swatch[data-kind='finished'] {
+  background: var(--ok);
+  color: var(--ok-on);
+}
+.stats-stand-seg[data-kind='reading'],
+.stats-stand-swatch[data-kind='reading'] {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.stats-stand-seg[data-kind='quiet'],
+.stats-stand-swatch[data-kind='quiet'] {
+  background: var(--neutral);
+  color: var(--neutral-on);
+}
+
+/* The series gone quiet, as covers. */
+.stats-quiet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 40%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stats-quiet-rest {
+  padding-top: 12px;
+}
+.stats-quiet-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 /* Cover, title with a sub line or meter, value on the right. Covers use .thumb. */
@@ -965,8 +1001,7 @@
 }
 
 @media (max-width: 61.9375em) {
-  .stats-grid-main,
-  .stats-grid-side {
+  .stats-grid-main {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1029,10 +1064,7 @@
   cursor: pointer;
   user-select: none;
   color: var(--on-art-ink);
-  background:
-    radial-gradient(90rem 60rem at 85% -10%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 60%),
-    radial-gradient(70rem 50rem at -10% 110%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 55%),
-    var(--rewind-ground);
+  background: var(--rewind-ground);
   animation: rewind-overlay-in var(--dur-slow) var(--ease) both;
 }
 @keyframes rewind-overlay-in {

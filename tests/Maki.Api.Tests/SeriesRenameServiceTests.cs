@@ -3,6 +3,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Naming;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -116,7 +117,63 @@ public class SeriesRenameServiceTests : IDisposable
         Assert.Equal("Berserk (1989)", plan.FolderTo);
         Assert.True(plan.FolderChanged);
         Assert.Single(plan.Files);
-        Assert.Equal(Path.Combine("Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"), plan.Files[0].To);
+        Assert.Equal("Berserk (1989)/Berserk Vol.3 Ch.24.cbz", plan.Files[0].To);
+    }
+
+    /// <summary>Rewrites how the series' rows spell their folders, as another system would have.</summary>
+    private void Respell(int seriesId, char separator)
+    {
+        using var db = _db.NewContext();
+        foreach (var file in db.ChapterFiles.Where(f => f.SeriesId == seriesId).ToList())
+        {
+            file.RelativePath = file.RelativePath.Replace('\\', separator).Replace('/', separator);
+        }
+
+        db.SaveChanges();
+    }
+
+    [Theory]
+    [InlineData('/')]
+    [InlineData('\\')]
+    public async Task Plan_shows_every_path_with_forward_slashes(char stored)
+    {
+        var id = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
+        Respell(id, stored);
+
+        var plan = await Service().PlanAsync(id, CancellationToken.None);
+
+        var file = Assert.Single(plan!.Files);
+        Assert.Equal("Berserk/Berserk Vol.3 Ch.24.cbz", file.From);
+        Assert.Equal("Berserk (1989)/Berserk Vol.3 Ch.24.cbz", file.To);
+    }
+
+    [Theory]
+    [InlineData('/')]
+    [InlineData('\\')]
+    public async Task A_name_that_differs_only_in_its_slashes_is_not_a_rename(char stored)
+    {
+        var id = SeedSeries("Berserk", "Berserk (1989)", chapters: (24m, 3, "en"));
+        Respell(id, stored);
+
+        var plan = await Service().PlanAsync(id, CancellationToken.None);
+
+        Assert.False(plan!.HasChanges);
+        Assert.Empty(plan.Files);
+    }
+
+    [Fact]
+    public async Task The_plan_shown_and_the_plan_confirmed_have_one_fingerprint()
+    {
+        var id = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
+        Respell(id, '/');
+        var shown = await Service().PlanAsync(id, CancellationToken.None);
+
+        using var db = _db.NewContext();
+        var series = db.Series.Include(s => s.RootFolder).Single(s => s.Id == id);
+        var confirmed = await Service().PlanAsync(series, CancellationToken.None);
+
+        Assert.Equal(shown!.Fingerprint, confirmed.Fingerprint);
+        Assert.Equal(Path.Combine("Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"), confirmed.Files[0].To);
     }
 
     [Fact]

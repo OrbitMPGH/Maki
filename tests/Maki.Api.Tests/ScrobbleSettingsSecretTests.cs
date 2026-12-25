@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Kavita;
 using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +17,7 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private SettingsController Controller(int userId, bool admin = false)
+    private SettingsController Controller(int userId, bool admin = false, KavitaClient? kavita = null)
     {
         var db = _db.NewContext(userId);
         var current = new TestCurrentUser(
@@ -23,7 +25,7 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         return new SettingsController(
             localizer: new TestLocalizer(), userLocales: new TestUserLocaleResolver(),
             settings: new SettingsService(_db.ScopeFactory()), naming: null!, flareSolverr: null!, indexers: null!,
-            torrentClients: null!, kavita: null!, sourceRegistry: null!, sourceAvailability: null!,
+            torrentClients: null!, kavita: kavita!, sourceRegistry: null!, sourceAvailability: null!,
             mangaBakaDump: null!, embeddingModel: null!, embeddingStore: null!, embeddingStatus: null!,
             embeddingIndexer: null!, prebuiltIndex: null!, recoGraph: null!,
             recoGraphCache: null!, coReadInstaller: null!, coReadCache: null!, easeInstaller: null!, easeCache: null!, readerCohortInstaller: null!,
@@ -70,6 +72,78 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         string? aniListSecret, string? malSecret, params string[] clear) =>
         new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null,
             ClearSecrets: clear);
+
+    [Fact]
+    public async Task Another_account_forgets_what_was_sent_to_the_one_before_and_a_new_password_does_not()
+    {
+        async Task<string[]> LeftAfterAsync(SettingsController.ScrobbleSettings request)
+        {
+            using (var seed = _db.NewContext())
+            {
+                seed.TrackerPushes.ExecuteDelete();
+                seed.TrackerPushes.AddRange(new[] { "kitsu", "mangabaka", "mangaupdates" }.Select(s =>
+                    new TrackerPush { UserId = 1, Service = s, RemoteId = "1", Chapter = 5 }));
+                seed.SaveChanges();
+            }
+
+            await Controller(1).SetScrobble(request, CancellationToken.None);
+            using var db = _db.NewContext();
+            return [.. db.TrackerPushes.Select(p => p.Service).Order()];
+        }
+
+        await Controller(1).SetScrobble(Request("old", token: "first"), CancellationToken.None);
+        await Controller(1).SetScrobble(MuRequest("reader", "old"), CancellationToken.None);
+
+        Assert.Equal(["kitsu", "mangabaka", "mangaupdates"], await LeftAfterAsync(Request("new", token: "second")));
+        Assert.Equal(["kitsu", "mangabaka", "mangaupdates"], await LeftAfterAsync(MuRequest("reader", "new")));
+        Assert.Equal(["mangabaka", "mangaupdates"], await LeftAfterAsync(Request("new") with { KitsuEmail = "other@example.com" }));
+        Assert.Equal(["kitsu", "mangabaka"], await LeftAfterAsync(MuRequest("other", "new")));
+        Assert.Equal(["kitsu", "mangaupdates"], await LeftAfterAsync(MuRequest(null, null, "mangaBakaToken")));
+    }
+
+    private async Task<(int Rows, bool On)> MangaListAsync(int userId, string service)
+    {
+        using var db = _db.NewContext(userId);
+        return (db.MangaListSignals.Count(x => x.Service == service),
+            await UserSettingsStore.GetAsync(db, userId, SettingKeys.RecommendationsMangaListsSourceKey(service)) == "true");
+    }
+
+    private async Task StoreMangaListAsync(int userId, string service)
+    {
+        using var db = _db.NewContext(userId);
+        db.MangaListSignals.Add(new MangaListSignal { UserId = userId, Service = service, RemoteId = "1", MangaBakaId = 7 });
+        await UserSettingsStore.SetAsync(db, userId, SettingKeys.RecommendationsMangaListsSourceKey(service), "true");
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>New details may open another account, and clearing them is how these three trackers are unlinked.</summary>
+    [Theory]
+    [InlineData("mangabaka")]
+    [InlineData("kitsu")]
+    [InlineData("mangaupdates")]
+    public async Task Changed_details_forget_the_stored_manga_list_and_cleared_ones_switch_it_off(string service)
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        SettingsController.ScrobbleSettings Details(string? secret, params string[] clear) => service switch
+        {
+            "mangabaka" => Request(null, secret, clear),
+            "kitsu" => Request(secret, null, clear),
+            _ => MuRequest("me", secret, clear),
+        };
+        await Controller(userId).SetScrobble(Details("one"), default);
+        await StoreMangaListAsync(userId, service);
+
+        await Controller(userId).SetScrobble(Details("one"), default);
+        await Controller(userId).SetScrobble(Details(null), default);
+        Assert.Equal((1, true), await MangaListAsync(userId, service));
+
+        await Controller(userId).SetScrobble(Details("two"), default);
+        Assert.Equal((0, true), await MangaListAsync(userId, service));
+
+        var secretName = service switch { "mangabaka" => "mangaBakaToken", "kitsu" => "kitsuPassword", _ => "mangaUpdatesPassword" };
+        await Controller(userId).SetScrobble(Details(null, secretName), default);
+        Assert.Equal((0, false), await MangaListAsync(userId, service));
+    }
 
     [Fact]
     public async Task The_anilist_and_mal_client_secrets_are_never_returned_only_whether_one_is_set()
@@ -252,5 +326,58 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         var read = Body(await Controller(userId).GetScrobble(default));
         Assert.False(read.MangaBakaTokenSet);
         Assert.Null(read.MangaBakaToken);
+    }
+
+    private sealed class FakeKavita : HttpMessageHandler, IHttpClientFactory
+    {
+        /// <summary>The library list as JSON, or null while Kavita is away.</summary>
+        public string? Libraries { get; set; }
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Libraries is null)
+            {
+                throw new HttpRequestException("no route");
+            }
+
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/libraries", StringComparison.Ordinal)
+                ? Libraries
+                : """{"token":"jwt"}""";
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task The_library_filter_keeps_the_last_names_while_kavita_is_away()
+    {
+        var userId = _db.SeedUser("admin", MakiPermission.Admin);
+        var readerId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        var settings = new SettingsService(_db.ScopeFactory());
+        await settings.SetAsync(SettingKeys.KavitaUrl, "http://kavita.test");
+        await settings.SetAsync(SettingKeys.KavitaApiKey, "key");
+        await settings.SetAsync(SettingKeys.ScrobbleLibraryIds, "2");
+        var kavita = new FakeKavita { Libraries = """[{"id":2,"name":"Manga"},{"id":5,"name":"Comics"}]""" };
+        SettingsController Admin() => Controller(userId, admin: true, kavita: new KavitaClient(kavita));
+
+        Assert.IsType<OkObjectResult>(await Admin().GetKavitaLibraries(default));
+        kavita.Libraries = null;
+        Assert.Equal(502, Assert.IsType<ObjectResult>(await Admin().GetKavitaLibraries(default)).StatusCode);
+
+        Assert.Equal("Manga", Body(await Admin().GetScrobble(default)).LibraryNames!["2"]);
+        Assert.Null(Body(await Controller(readerId).GetScrobble(default)).LibraryNames);
+
+        // Gone from Kavita: the picked one keeps its name, the other is forgotten. A rename is followed.
+        kavita.Libraries = """[{"id":7,"name":"Novels"}]""";
+        await Admin().GetKavitaLibraries(default);
+        var names = Body(await Admin().GetScrobble(default)).LibraryNames!;
+        Assert.Equal(["2", "7"], names.Keys.Order());
+        kavita.Libraries = """[{"id":2,"name":"Manga (new)"}]""";
+        await Admin().GetKavitaLibraries(default);
+        Assert.Equal("Manga (new)", Body(await Admin().GetScrobble(default)).LibraryNames!["2"]);
     }
 }

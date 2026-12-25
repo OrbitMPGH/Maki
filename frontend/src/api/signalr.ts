@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
+import { invalidateKeys } from './apiHelpers'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
@@ -11,7 +12,8 @@ import { refreshNotes } from './notes'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
-import { patchQueuePage, patchSeriesQueueChapters, type SeriesQueueChapterDto } from './queuePatch'
+import { DIRECT_PROTOCOL } from './directReleases'
+import { patchQueuePage, patchSeriesQueueChapters, heldQueueRow, heldRowArrived, type SeriesQueueChapterDto } from './queuePatch'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -200,6 +202,9 @@ export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   }, [event])
 }
 
+/** Where a chapter lands once its source is found, or not. */
+const SETTLED_AFTER_RESOLVE = new Set(['Queued', 'RateLimited', 'Waiting', 'Failed'])
+
 /** Subscribes the query cache to live queue/import events for the app's lifetime. */
 export function useLiveEvents() {
   const queryClient = useQueryClient()
@@ -257,10 +262,7 @@ export function useLiveEvents() {
         const byId = new Map(data.map((c) => [c.id, c]))
         releaseHeld(
           a,
-          [...items.values()].filter((q) => {
-            const chapter = q.chapterId == null ? undefined : byId.get(q.chapterId)
-            return !chapter || chapter.hasFile
-          }).map((q) => q.id),
+          [...items.values()].filter((q) => heldRowArrived(q, byId)).map((q) => q.id),
         )
       } else if (root === 'queue' && a === 'series' && typeof b === 'number') {
         const items = held.get(b)
@@ -287,10 +289,7 @@ export function useLiveEvents() {
       const ids = [...importedSeries]
       importedSeries.clear()
       for (const id of ids) {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', id] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', id] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-ending', id] })
+        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
       }
       if (ids.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
@@ -323,6 +322,7 @@ export function useLiveEvents() {
         ['reader-progress'],
         ['progress'],
         ['sourcemappings'],
+        ['direct-releases'],
         ['sourcenearmisses'],
         ['source-order'],
         ['sourcematch-progress'],
@@ -347,8 +347,7 @@ export function useLiveEvents() {
       liveConn = conn
       // These stop polling once the socket is up, so whatever changed between their first fetch and
       // the handlers below being registered would otherwise stay missed.
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
+      invalidateKeys(queryClient, ['queue-summary', 'queue-pause'])
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
         // An in-flight progress push arriving before DELETE /queue/{id} lands would otherwise find
@@ -358,23 +357,32 @@ export function useLiveEvents() {
         // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix. A row
         // past the end of a truncated page is refetched, once per burst, rather than prepended.
         const patch = (old: QueueHistoryDto | undefined) => patchQueuePage(old, item, scheduleQueueRefetch)
+        // A list on its way was read before this change and will replace it, and a row waiting for its
+        // turn may send nothing more for hours. Progress of a running download follows by itself.
+        if (SETTLED_AFTER_RESOLVE.has(item.status) && queryClient.isFetching({ queryKey: ['queue'] }) > 0) {
+          scheduleQueueRefetch()
+        }
         queryClient.setQueriesData<QueueHistoryDto>({
           queryKey: ['queue'],
           predicate: (q) => typeof q.queryKey[1] === 'number',
         }, patch)
         const seriesKey = ['queue', 'series', item.seriesId]
         const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
-        const chapter = queryClient
-          .getQueryData<ChapterDto[]>(['chapters', item.seriesId])
-          ?.find((c) => c.id === item.chapterId)
-        if (item.status === 'Completed' && shown && chapter && !chapter.hasFile) {
-          holdCompleted(item, shown)
+        const kept = heldQueueRow(item, shown, queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]))
+        if (kept) {
+          holdCompleted(item, kept)
+          queryClient.setQueryData<QueueHistoryDto>(seriesKey, (old) =>
+            old ? { ...old, items: old.items.map((q) => (q.id === kept.id ? kept : q)) } : old,
+          )
         } else {
           queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
         }
         queryClient.setQueryData<SeriesQueueChapterDto[]>([...seriesKey, 'chapters'], (old) =>
           patchSeriesQueueChapters(old, item),
         )
+        if (item.protocol === DIRECT_PROTOCOL && item.status !== 'Downloading') {
+          void queryClient.invalidateQueries({ queryKey: ['direct-releases', item.seriesId] })
+        }
         // The item moved into history, so refresh the paginated history feed, once per burst.
         if (isDone && historyTimer === null) {
           historyTimer = setTimeout(() => {
@@ -395,8 +403,7 @@ export function useLiveEvents() {
       // Refetched rather than taken from the push: the paused series' titles are filtered to what this
       // viewer may see, and the push is one payload for every manager.
       listen(conn, 'queuePauseChanged', () => {
-        void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
-        void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
+        invalidateKeys(queryClient, ['queue-pause', 'queue-eta'])
       })
 
       // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
@@ -431,6 +438,7 @@ export function useLiveEvents() {
         // to empty while the refetches are in flight.
         void Promise.allSettled([
           queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
+          queryClient.invalidateQueries({ queryKey: ['direct-releases', seriesId] }),
           queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
           // The scout-on-match run is registered before this push goes out; the refetch sees it
           // running and starts the source order's progress polling.
@@ -450,6 +458,7 @@ export function useLiveEvents() {
       listen(conn, 'sourcesDiscovered', ({ seriesId }: { seriesId: number }) => {
         for (const queryKey of [
           ['sourcemappings', seriesId],
+          ['direct-releases', seriesId],
           ['sourcenearmisses', seriesId],
           ['source-order', seriesId],
           ['chapters', seriesId],
@@ -464,9 +473,7 @@ export function useLiveEvents() {
       // An imported series' files were linked after its match. The chapter table, the Files tab and
       // the series row (which carries the pending flag the detail page polls on) all change.
       listen(conn, 'seriesFilesLinked', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId], ['series', seriesId]])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
       })
@@ -504,14 +511,15 @@ export function useLiveEvents() {
 
       // Kavita's live sync marked chapters read. Same queries a manual mark-read invalidates.
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
-        void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        invalidateKeys(queryClient, [
+          ['reader-progress', seriesId],
+          ['reader-continue', seriesId],
+          ['chapters', seriesId, 'summary'],
+          ['series', seriesId],
+        ])
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
-        void queryClient.invalidateQueries({ queryKey: ['home'] })
-        void queryClient.invalidateQueries({ queryKey: ['progress'] })
+        invalidateKeys(queryClient, ['home', 'progress'])
       })
 
       // Only ids travel: the text and the author come back through the filtered endpoints.

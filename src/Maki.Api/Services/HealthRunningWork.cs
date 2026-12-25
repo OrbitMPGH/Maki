@@ -394,7 +394,7 @@ public sealed class HealthRunningWork(
     private async Task AddDownloadsAsync(List<RunningItem> items, CancellationToken ct)
     {
         var counts = await db.DownloadQueue.IgnoreQueryFilters()
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         (InFlight.Contains(q.Status) || q.Status == QueueStatus.Queued))
             .GroupBy(q => q.Status == QueueStatus.Queued)
             .Select(g => new { Queued = g.Key, Count = g.Count() })

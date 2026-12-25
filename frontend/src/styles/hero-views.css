@@ -1439,12 +1439,13 @@ button.run-c {
   animation-delay: 0ms;
 }
 
-/* Beside the text when there is room for it (22rem at least), between the copy and the grid. */
+/* Beside the text when there is room for it (22rem at least), between the copy and the grid. The empty
+   card has no stage, so its copy keeps the whole space. */
 @container continue-card (min-width: 95rem) {
-  .continue-lead .continue-hero[data-glance] .continue-hero-body {
+  .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body {
     grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr) var(--glance-w);
   }
-  .continue-lead .continue-hero[data-glance] .continue-hero-body > .home-glance {
+  .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body > .home-glance {
     grid-column: 4;
   }
   .continue-lead .continue-hero[data-glance] .hstage {
@@ -1456,7 +1457,7 @@ button.run-c {
   }
 }
 @container continue-card (min-width: 71rem) {
-  .continue-lead .continue-hero:not([data-glance]) .continue-hero-body {
+  .continue-lead .continue-hero:not([data-glance]):not([data-empty]) .continue-hero-body {
     grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr);
   }
   .continue-lead .continue-hero:not([data-glance]) .hstage {

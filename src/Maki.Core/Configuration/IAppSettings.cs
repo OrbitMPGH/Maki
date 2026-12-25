@@ -176,6 +176,12 @@ public static class SettingKeys
     public const string MonitoringBulkHoldThreshold = "monitoring.bulkholdthreshold";
 
     /// <summary>
+    /// How far past a series' total chapters, or past the chapter before it, a source's chapter number may
+    /// jump before the sync leaves it out (<c>StrayChapters</c>). Default 20; 0 keeps every chapter.
+    /// </summary>
+    public const string MonitoringStrayChapterLimit = "monitoring.straychapterlimit";
+
+    /// <summary>
     /// "false" → refresh every series every 30 minutes, as before. On unless set: each series is
     /// checked on a tier picked from how recently it last had a new chapter (<c>RefreshSchedule</c>).
     /// </summary>
@@ -415,6 +421,13 @@ public static class SettingKeys
     /// </summary>
     public const string UiAppearanceAnnouncement = "ui.appearanceannouncement";
 
+    /// <summary>
+    /// Per user: the one-off notice that Maki now looks for sources for series already in the library
+    /// (<see cref="SourcesDiscovery"/>). Same lifecycle as <see cref="UiLanguageAnnouncement"/>,
+    /// written as "pending" for admins only by the <c>SourceDiscoveryAnnouncement</c> migration.
+    /// </summary>
+    public const string UiSourceDiscoveryAnnouncement = "ui.sourcediscoveryannouncement";
+
     /// <summary>Per user: keyboard shortcut overrides as a JSON object (<c>ShortcutBindings</c>). Unset = defaults.</summary>
     public const string UiShortcuts = "ui.shortcuts";
 
@@ -580,6 +593,12 @@ public static class SettingKeys
     /// (<c>VolumeFirstGate</c>). Off by default.
     /// </summary>
     public const string DownloadsVolumeFirst = "downloads.volumefirst";
+
+    /// <summary>
+    /// "true" → downloading the next chapters of a series, by hand, in bulk or by Smart Download, takes a volume
+    /// a linked source hosts where it beats the chapters' own source (<c>VolumeSubstitution</c>). Off by default.
+    /// </summary>
+    public const string DownloadsVolumeSubstitution = "downloads.volumesubstitution";
 
     /// <summary>"true" turns on the daily automatic upgrade scan. A per-series manual scan ignores it.</summary>
     public const string UpgradesEnabled = "upgrades.enabled";
@@ -775,7 +794,8 @@ public static class SettingKeys
     /// "false" → weight every unrated recommendation seed equally, as before behavioural seeding
     /// existed. Default on: seeds the user never rated get a weight derived from how much of the
     /// series they finished, how long they spent and how recently, so a library is not seeded as if
-    /// every title in it were read the same amount. Explicit ratings are unaffected either way.
+    /// every title in it were read the same amount. An explicit rating replaces that weight, but on a
+    /// whole-shelf page a rated series still fades with the age of its last read.
     /// <para>
     /// Instance-wide, like every <c>recommendations.*</c> key but
     /// <see cref="RecommendationsDefaults"/>: it is a kill-switch for a derivation, not a taste
@@ -834,6 +854,20 @@ public static class SettingKeys
     /// </summary>
     public static string RecommendationsAnimeSignalsSourceKey(string service) =>
         $"recommendations.animesignals.source.{service}";
+
+    /// <summary>
+    /// Per user, per tracker: may the titles on this service's manga list count as reading when Maki
+    /// recommends. Unset means off. Switching it off deletes the stored list.
+    /// </summary>
+    public static string RecommendationsMangaListsSourceKey(string service) =>
+        RecommendationsMangaListsSourcePrefix + service;
+
+    public const string RecommendationsMangaListsSourcePrefix = "recommendations.mangalists.source.";
+
+    /// <summary>Per user, per tracker: when that manga list was last read in full or up to its page cap, or a
+    /// <c>reset:</c> value once the stored list was dropped.</summary>
+    public static string RecommendationsMangaListsLastSyncKey(string service) =>
+        $"recommendations.mangalists.lastsync.{service}";
 
     /// <summary>
     /// Kill-switch for the co-recommendation channel: whether recommendations may use the
@@ -1072,6 +1106,8 @@ public static class SettingKeys
     public const string ScrobblePlanToRead = "scrobble.plantoread";
     /// <summary>CSV of Kavita library ids to restrict scrobbling to; empty = all.</summary>
     public const string ScrobbleLibraryIds = "scrobble.libraryids";
+    /// <summary>JSON of Kavita library id to name from its last answer, so the filter can name them while Kavita is away.</summary>
+    public const string KavitaLibraryNames = "kavita.librarynames";
     public const string ScrobbleLastSyncAt = "scrobble.lastsyncat";
 
     /// <summary>Per-tracker "push reading progress to this service" toggle. Unset = on.</summary>
@@ -1085,6 +1121,9 @@ public static class SettingKeys
     /// unset = off and not asked yet, which is what the one-time question looks for.
     /// </summary>
     public static string ScrobbleSoFarKey(string service) => $"scrobble.{service}.sofar";
+
+    /// <summary>Per user, per tracker: mark chapters read up to the number the tracker has. Unset = off.</summary>
+    public static string ScrobbleImportProgressKey(string service) => $"scrobble.{service}.importprogress";
 
     /// <summary>Instance switch for the scheduled import list pass. Unset = on.</summary>
     public const string ImportListEnabled = "importlist.enabled";

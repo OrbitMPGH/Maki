@@ -48,8 +48,13 @@ every three months. A site that failed is retried within a week. A source found 
 the series' existing sources and shows a **Found later** badge. Its new chapters download under the
 same rules as a refresh, so a large batch is held back for you to start.
 
+![The Sources section of Frieren's series page, where Atsumaru carries a Found later badge](../../../../assets/ui/series/found-later.webp)
+
 To stop it, turn off **Look for new sources** in **Settings → Downloads → Sources**. Adding a series
-and Auto-match still search every source.
+and Auto-match still search every source. Admins who upgrade from a version before 0.42.0 see this
+notice once, with the same switch in it:
+
+![The notice Maki now finds new sources for your library, warning about extra downloads at first and a few wrong matches, with the Look for new sources switch on](../../../../assets/ui/settings/source-discovery-notice.webp)
 
 ## Priority order
 
@@ -69,7 +74,8 @@ enabled languages is skipped by auto-match, but you can still link it by hand.
 MangaDex often has several uploads of one chapter by different groups. An admin can set preferred
 groups, in order, and blocked groups for every series from the scanlation groups button on the
 MangaDex row in **Manage sources**. A series can override them from its actions menu, which
-suggests the groups that actually upload that series. A chapter released only by blocked groups is
+suggests the groups that actually upload that series. With no preferred group, Maki takes the upload
+from the group that translated most of the series. A chapter released only by blocked groups is
 taken from another source instead.
 
 ## Download order
@@ -81,8 +87,9 @@ Two settings decide how a source is picked for each download.
 - The **Download order** menu on a series overrides that default for one series. Its options are
   the default, **Manual priority** and **Best quality first**.
 
-Each linked source also has a priority number. In manual order, a lower number is tried first. In
-quality order, the priority number only breaks ties between sources of equal quality.
+The Sources table on a series page lists sources in the order downloads try them. In manual order, drag
+a row or use its arrows to move it. In quality order, your manual order only breaks ties between
+sources of equal quality.
 
 Quality comes from sampling. **Measure** on the series page takes a few pages from three chapters on
 every enabled source and records a quality tier for each, and **Compare** shows the same chapter from
@@ -104,6 +111,8 @@ alone.
 - Sources measured on the series go ahead of unmeasured ones.
 - Paused sources, sources cooling down after failures, and sources that only serve previews are
   tried last.
+- A source tried last despite its quality shows a **Tried last** badge. Hover it to see why: its
+  downloads keep failing, or its chapters look like short previews.
 - A Suwayomi source that wants a login or a purchase for a chapter fails over to the next source
   straight away, and isn't retried every few minutes. A manual retry still works once you've logged
   in or bought the chapter.
@@ -129,7 +138,7 @@ chapters are deleted too.
 Either way, Maki remembers the entry you removed and never links it to that series again on its own.
 Linking the same entry by hand undoes that.
 
-![The Remove Atsumaru? dialog with the Also delete detached files from disk checkbox, a warning that reading progress and bookmarks will be deleted, and Remove without cleanup and Remove and clean up buttons](../../../../assets/ui/series/remove-source.webp)
+![The Remove MangaDex? dialog with the Also delete detached files from disk checkbox, a note that reading progress goes with the removed chapters, and Remove without cleanup and Remove and clean up buttons](../../../../assets/ui/series/remove-source.webp)
 
 ## Turning sources off
 
@@ -137,6 +146,20 @@ Linking the same entry by hand undoes that.
   stay in place and come back when you turn it on again. Each series that uses it shows a note that
   the series' own setting is kept.
 - The **Enabled** switch on a series' source row turns that one link off for that series.
+
+## Using a proxy for blocked sources
+
+Some sites block the address of a VPN or a hosting provider. An admin can send chosen sources through
+one HTTP proxy under **Settings → Downloads → Source proxy**. Enter the proxy's address, pick
+the sources that use it, then press **Test**.
+
+![Source proxy card with a proxy address, a Test button and the sources that go through it](../../../../assets/ui/settings/source-proxy.webp)
+
+- Everything for those sources goes through the proxy: chapter lists, page images, covers, the
+  headless browser and FlareSolverr's solves. FlareSolverr must be able to reach the proxy's address
+  too.
+- When the proxy is down, those sources fail. Maki never falls back to a direct connection.
+- Suwayomi sources cannot use it, because Suwayomi makes its own connections.
 
 :::tip
 Suwayomi sources are all off until you turn them on. A mixed-language Suwayomi source also needs a

@@ -161,7 +161,7 @@ public sealed class RatingCheckpointTests : IDisposable
     }
 
     private static SeriesController Controller(Maki.Data.MakiDbContext db, int userId) =>
-        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!,
+        new(new TestLocalizer(), db, null!, null!, null!, null!, null!,
             null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
             new TestCurrentUser(userId), null!, null!, null!, null!);
 

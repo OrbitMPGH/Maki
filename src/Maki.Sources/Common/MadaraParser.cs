@@ -25,7 +25,7 @@ internal static class MadaraParser
                 continue;
             }
 
-            var postId = card.QuerySelector("[data-post-id]")?.GetAttribute("data-post-id");
+            var postId = card.AttrOf("[data-post-id]", "data-post-id");
             var cover = ImageUrl(card.QuerySelector("img"));
             items.Add(new ArchiveItem(postId, href, link.TextContent.Trim(), cover));
         }
@@ -54,13 +54,13 @@ internal static class MadaraParser
         string? status = null;
         foreach (var item in doc.QuerySelectorAll("div.post-content_item"))
         {
-            var label = item.QuerySelector(".summary-heading h5")?.TextContent.Trim();
+            var label = item.TextOf(".summary-heading h5");
             if (!string.Equals(label, "Status", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            status = item.QuerySelector(".summary-content")?.TextContent.Trim();
+            status = item.TextOf(".summary-content");
             break;
         }
 
@@ -131,10 +131,10 @@ internal static class MadaraParser
             return null;
         }
 
-        var dateText = li.QuerySelector("span.chapter-release-date i")?.TextContent.Trim();
+        var dateText = li.TextOf("span.chapter-release-date i");
         if (string.IsNullOrEmpty(dateText))
         {
-            dateText = li.QuerySelector("span.chapter-release-date a[title]")?.GetAttribute("title")?.Trim();
+            dateText = li.AttrOf("span.chapter-release-date a[title]", "title")?.Trim();
         }
 
         return new ChapterItem(
@@ -196,9 +196,9 @@ internal static class MadaraParser
 
     /// <summary>The WordPress post id the older <c>admin-ajax.php</c> chapter endpoint takes, or null.</summary>
     public static string? PostId(IDocument doc) =>
-        doc.QuerySelector("#manga-chapters-holder[data-id]")?.GetAttribute("data-id")
-        ?? doc.QuerySelector("input.rating-post-id[value]")?.GetAttribute("value")
-        ?? doc.QuerySelector("[data-post-id]")?.GetAttribute("data-post-id");
+        doc.AttrOf("#manga-chapters-holder[data-id]", "data-id")
+        ?? doc.AttrOf("input.rating-post-id[value]", "value")
+        ?? doc.AttrOf("[data-post-id]", "data-post-id");
 
     private static string OwnText(IElement element) =>
         string.Concat(element.ChildNodes

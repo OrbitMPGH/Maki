@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Maki.Core.Configuration;
+using Maki.Core.Quality;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Sources.Madokami;
@@ -46,6 +47,8 @@ public class MadokamiSourceTests : IDisposable
         Assert.DoesNotContain("Manga/T/TE/TEST", ids);
         Assert.DoesNotContain(ids, id => id.StartsWith("Novels/", StringComparison.Ordinal));
         Assert.DoesNotContain(ids, id => id.Split('/')[^1].StartsWith('!'));
+        // Fan works, filed under the exact title of the series they are about.
+        Assert.DoesNotContain(ids, id => id.StartsWith("Manga/_Doujinshi/", StringComparison.Ordinal));
 
         var flight = results.Single(r => r.SourceSeriesId == "Manga/T/TE/TEST/Test Flight Girls");
         Assert.Equal("Test Flight Girls", flight.Title);
@@ -92,7 +95,8 @@ public class MadokamiSourceTests : IDisposable
                 : FakeHttpClientFactory.Fixture("madokami-series.html"));
         });
 
-        var chapters = await SourceFor(http).ListChaptersAsync(Series);
+        var listing = await SourceFor(http).ListWithReleasesAsync(Series);
+        var chapters = listing.Chapters;
 
         Assert.All(auth, header => Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("reader:secret")), header));
         Assert.Equal(2, http.Requests.Count);
@@ -112,12 +116,54 @@ public class MadokamiSourceTests : IDisposable
 
         Assert.Contains(chapters, c => c.Number == 1m);
 
-        var volumes = chapters.Where(c => c.Number is null).ToList();
-        Assert.Equal(Enumerable.Range(1, 7), volumes.Select(v => v.Volume!.Value).Order());
-        Assert.All(volumes, v => Assert.True(v.IsVolumeEntry));
-        Assert.All(volumes, v => Assert.Null(v.Title));
-        Assert.Equal("1r0n", volumes.Single(v => v.Volume == 1).Group);
-        Assert.DoesNotContain(chapters.Where(c => c.Number is not null), c => c.WholeVolume);
+        // A volume is a release to grab whole, never a chapter.
+        Assert.DoesNotContain(chapters, c => c.Number is null);
+        Assert.Equal(Enumerable.Range(1, 7), listing.Releases!.Files.Select(f => f.VolumeStart!.Value).Order());
+    }
+
+    [Theory]
+    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", true)]
+    [InlineData("!chapters (web) [Viz]/Dandadan - c099 (web) [Viz].zip", true)]
+    [InlineData("Dandadan - c008 (NA) [dig] [LuCaZ].zip", true)]
+    [InlineData("Dandadan 231.1 (2026) (Digital) (Rillant).cbz", true)]
+    [InlineData("Dandadan 184 (Rillant).cbz", false)]
+    [InlineData("!scanlation/Dandadan - c001 (web) [A pair of 2+].zip", false)]
+    [InlineData("Dandadan v11 (2024) (Digital) (1r0n).cbz", false)]
+    [InlineData("Dandadan - c006-014x1 (v02) (cmp) (web) [Viz].zip", false)]
+    [InlineData("Dandadan - c001-010 (web) [Viz].zip", false)]
+    [InlineData("Dandadan One-shot (Digital).cbz", false)]
+    public void Only_a_single_chapter_named_as_the_web_copy_is_a_web_release(string path, bool expected)
+    {
+        var source = SourceFor(new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException()));
+        var id = $"Manga/D/DA/DAND/Dandadan/{path}";
+
+        Assert.Equal(expected, source.IsWebRelease(id));
+        Assert.Equal(expected ? QualityTier.Official : QualityTier.Aggregator, source.TierOf(id));
+    }
+
+    [Fact]
+    public async Task A_web_release_wins_over_a_scanlation_of_the_same_chapter_wherever_it_lies()
+    {
+        static string Row(string path) =>
+            $"<tr><td><a href=\"/{Uri.EscapeDataString(path).Replace("%2F", "/")}\">{path.Split('/')[^1]}</a></td><td>3M</td><td>2025-04-01 10:00</td></tr>";
+        static string Table(params string[] rows) => $"<table id=\"index-table\"><tbody>{string.Concat(rows)}</tbody></table>";
+        var web = $"{Series}/!chapters/Love Game 002 (web) [Viz].zip";
+        var http = new ScriptedHttpClientFactory((request, _) => Html(
+            request.RequestUri!.AbsolutePath.Contains("chapters", StringComparison.Ordinal)
+                ? Table(Row($"{Series}/!chapters/Love Game 001 (web) [Viz].zip"), Row(web), Row($"{Series}/!chapters/Love Game 003 (Late).zip"),
+                    Row($"{Series}/!chapters/Love Game v01 c004 (web) [Viz].zip"))
+                : Table(
+                    $"<tr><td><a href=\"/{Uri.EscapeDataString($"{Series}/!chapters").Replace("%2F", "/")}\">!chapters/</a></td><td>-</td><td>2025-04-01 10:00</td></tr>",
+                    Row($"{Series}/Love Game 001 (Digital) (1r0n).cbz"), Row($"{Series}/Love Game 002 (Fans).cbz"),
+                    Row($"{Series}/Love Game 003 (Fans).cbz"), Row($"{Series}/Love Game 004 (Fans).cbz"))));
+
+        var chapters = await SourceFor(http).ListChaptersAsync(Series);
+
+        Assert.Equal(
+            [$"{Series}/Love Game 001 (Digital) (1r0n).cbz", web, $"{Series}/Love Game 003 (Fans).cbz",
+                // Sync files "004" and "v01 c004" under one chapter.
+                $"{Series}/!chapters/Love Game v01 c004 (web) [Viz].zip"],
+            chapters.Select(c => c.SourceChapterId));
     }
 
     [Fact]
@@ -157,7 +203,7 @@ public class MadokamiSourceTests : IDisposable
 
         var bytes = buffer.ToArray();
         var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, null, "en", null, WholeVolume: true);
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", "Game v01", null, 1, null, "en", null);
 
         var pages = await SourceFor(http).GetPagesAsync(chapter);
 
@@ -170,6 +216,7 @@ public class MadokamiSourceTests : IDisposable
         }
 
         Assert.Equal(["p1.jpg", "p2.jpg", "p10.jpg"], contents);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), pages.ContentId);
         // The downloader takes each page's extension from its URL path.
         Assert.All(pages.Pages, p => Assert.EndsWith(".jpg", new Uri(p.Url).AbsolutePath));
         Assert.Equal(3, pages.Pages.Select(p => p.Url).Distinct().Count());
@@ -179,7 +226,7 @@ public class MadokamiSourceTests : IDisposable
     }
 
     private static SourceChapter Volume1 =>
-        new("madokami", Series, $"{Series}/Game v01 & more.cbz", "Game v01", null, 1, null, "en", null, WholeVolume: true);
+        new("madokami", Series, $"{Series}/Game v01 & more.cbz", "Game v01", null, 1, null, "en", null);
 
     /// <summary>
     /// The site's reader: /login hands out a session cookie and redirects, and anything else without a
@@ -304,6 +351,67 @@ public class MadokamiSourceTests : IDisposable
         Assert.Equal(2, reader.Logins);
     }
 
+    [Fact]
+    public async Task Page_names_are_read_off_the_reader_and_an_empty_list_is_told_from_a_broken_answer()
+    {
+        var reader = new Reader();
+        var source = SourceFor(reader.Http);
+        Assert.Equal(["p1.jpg", "p2.PNG", "p10.jpg"], await source.ReadPageNamesAsync(Volume1.SourceChapterId));
+
+        reader.Files = """["notes.txt"]""";
+        await Assert.ThrowsAsync<ReleaseUnreadableException>(() => source.ReadPageNamesAsync(Volume1.SourceChapterId));
+        reader.Files = "not json";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ReadPageNamesAsync(Volume1.SourceChapterId));
+        await Assert.ThrowsAsync<ArgumentException>(() => source.ReadPageNamesAsync("Manga/../secret.cbz"));
+    }
+
+    [Theory]
+    [InlineData("Dandadan v02 (2023) (Digital) (1r0n).cbz", 2, 2, "")]
+    [InlineData("Title v01-03 (2022) (Digital) (1r0n).cbz", 1, 3, "")]
+    [InlineData("Dandadan - c006-009x1 (v02) (cmp) (web) [Viz].zip", 2, 2, "6,7,8,9")]
+    [InlineData("One Piece - c001-008 (v01) [Aosh+Various].rar", 1, 1, "1,2,3,4,5,6,7,8")]
+    [InlineData("One Piece - Digital Colored Comics v008 (PZG, VLT).cbz", 8, 8, "")]
+    [InlineData("Shadow Star - v04 [DH].zip", 4, 4, "")]
+    [InlineData("Title c010-012.5 [Group].zip", null, null, "10,11,12,12.5")]
+    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", 0, 0, null)]
+    [InlineData("Title v01 c004 [Group].zip", 0, 0, null)]
+    [InlineData("Title - c019.1-019.3 [Group].zip", 0, 0, null)]
+    [InlineData("Naruto Artbook.rar", 0, 0, null)]
+    public void An_archive_of_several_chapters_is_a_release(string name, int? first, int? last, string? named)
+    {
+        var release = MadokamiSource.ToRelease(new MadokamiSource.ListedFile($"{Series}/{name}", name, null, 5));
+
+        Assert.Equal(named is null, release is null);
+        if (release is not null)
+        {
+            Assert.Equal((first, last), (release.VolumeStart, release.VolumeEnd));
+            Assert.Equal(named, string.Join(',', release.NamedChapters.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+    }
+
+    [Fact]
+    public async Task The_listing_keeps_every_archive_with_its_size_from_the_same_requests()
+    {
+        static string Row(string name, string size, string folder = "") =>
+            $"<tr><td><a href=\"/{Uri.EscapeDataString($"{Series}/{folder}{name}").Replace("%2F", "/")}\">{name}</a></td><td>{size}</td><td>2025-04-01 10:00</td></tr>";
+        var http = new ScriptedHttpClientFactory((request, _) => Html("<table id=\"index-table\"><tbody>" +
+            (request.RequestUri!.AbsolutePath.Contains("old", StringComparison.Ordinal)
+                ? Row("Title v01 [Other].zip", "1.5G", "!old/")
+                : Row("!old/", "-") + Row("Title v01 (Digital) (1r0n).cbz", "204.5M") + Row("Title 010 (Fans).cbz", "3M")) +
+            "</tbody></table>"));
+
+        var listing = await SourceFor(http).ListWithReleasesAsync(Series);
+
+        Assert.Equal(2, http.Requests.Count);
+        Assert.Equal(10m, Assert.Single(listing.Chapters).Number);
+        Assert.True(listing.Releases!.Complete);
+        Assert.Equal([($"{Series}/Title v01 (Digital) (1r0n).cbz", 214_433_792L), ($"{Series}/!old/Title v01 [Other].zip", 1_610_612_736L)],
+            listing.Releases.Files.Select(f => (f.Path, f.SizeBytes!.Value)));
+
+        var empty = await SourceFor(new ScriptedHttpClientFactory((_, _) => Html("<p>one moment</p>"))).ListWithReleasesAsync(Series);
+        Assert.False(empty.Releases!.Complete);
+    }
+
     [Theory]
     [InlineData("[]")]
     [InlineData("not json")]
@@ -311,7 +419,7 @@ public class MadokamiSourceTests : IDisposable
     {
         var reader = new Reader { Files = files };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => SourceFor(reader.Http).GetPreviewPagesAsync(Volume1));
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => SourceFor(reader.Http).GetPreviewPagesAsync(Volume1));
         Assert.All(reader.Http.Requests, r => Assert.DoesNotContain("/Manga/", new Uri(r).AbsolutePath));
     }
 
@@ -326,20 +434,16 @@ public class MadokamiSourceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Dandadan - c006-014x1 (v02) (cmp) (web) [Viz].zip", null, 2, "Viz")]
-    [InlineData("Dandadan - c001-005x1 (v01) [dig] [VIZ Media] [LuCaZ].zip", null, 1, "VIZ Media")]
-    [InlineData("Dandadan - c008 (NA) [web] [VIZ Media] [LuCaZ].zip", 8, null, "VIZ Media")]
-    [InlineData("Dandadan - c086 (v11) [dig] [LuCaZ].zip", 86, null, "LuCaZ")]
-    [InlineData("Dandadan - c001-010 (v2) [Group].zip", 1, null, "Group")]
-    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", 184, null, "1r0n")]
-    public void A_file_named_for_a_volumes_chapters_is_that_volume(string name, int? number, int? volume, string group)
+    [InlineData("Dandadan - c008 (NA) [web] [VIZ Media] [LuCaZ].zip", 8, "VIZ Media")]
+    [InlineData("Dandadan - c086 (v11) [dig] [LuCaZ].zip", 86, "LuCaZ")]
+    [InlineData("Dandadan 184 (2025) (Digital) (1r0n).cbz", 184, "1r0n")]
+    public void A_file_of_one_chapter_is_that_chapter(string name, int number, string group)
     {
         var chapter = SourceFor(new ScriptedHttpClientFactory((_, _) => throw new InvalidOperationException()))
             .ToChapter(Series, new MadokamiSource.ListedFile($"{Series}/{name}", name, null));
 
-        Assert.Equal((decimal?)number, chapter.Number);
-        Assert.Equal(volume, chapter.Volume);
-        Assert.Equal(volume is not null, chapter.IsVolumeEntry);
+        Assert.Equal(number, chapter.Number);
+        Assert.Null(chapter.Volume);
         Assert.Equal(group, chapter.Group);
     }
 
@@ -416,7 +520,7 @@ public class MadokamiSourceTests : IDisposable
 
         var bytes = buffer.ToArray();
         var http = new ScriptedHttpClientFactory((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", null, null, 1, null, "en", null, WholeVolume: true);
+        var chapter = new SourceChapter("madokami", Series, $"{Series}/Game v01.cbz", null, null, 1, null, "en", null);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => SourceFor(http).GetPagesAsync(chapter));
         Assert.Empty(Directory.GetDirectories(_staging));

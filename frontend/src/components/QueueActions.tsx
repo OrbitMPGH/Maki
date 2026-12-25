@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Menu, Modal, Select, Stack, Text } from '@mantine/core'
-import { IconDots, IconRefresh, IconTrash } from '../lib/icons'
+import { Button, Checkbox, Menu, Modal, Select, Stack, Text } from '@mantine/core'
+import { IconRefresh, IconTrash } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -13,6 +13,7 @@ import { queueFailureKeyLabel } from '../api/queue'
 import type { QueueFailedAction, QueueFailureGroupDto } from '../api/types'
 import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
+import { OverflowButton } from './ui/OverflowButton'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
@@ -52,7 +53,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     (m !== 'retry' || g.sourceName !== TORRENT_SOURCE)
   const matching = all.filter((g) => matches(g, mode))
   const matchingCount = matching.reduce((sum, g) => sum + g.count, 0)
-  const includesTorrents = matching.some((g) => g.sourceName === TORRENT_SOURCE)
+  const includesReleases = matching.some((g) => g.sourceName === TORRENT_SOURCE || (g.releases ?? 0) > 0)
 
   const total = all.reduce((sum, g) => sum + g.count, 0)
   const retryable = all.some((g) => g.sourceName !== TORRENT_SOURCE)
@@ -113,7 +114,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     const freshCount = fresh.filter((g) => matches(g, 'remove')).reduce((sum, g) => sum + g.count, 0)
     if (freshCount !== matchingCount) return
     remove.mutate(
-      { ...filter(), blockReleases: includesTorrents ? blockReleases : undefined },
+      { ...filter(), blockReleases: includesReleases ? blockReleases : undefined },
       {
         onSuccess: ({ affected }) => {
           notifications.show({
@@ -196,11 +197,11 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
             <Trans>They leave the queue with their failure details. This can't be undone.</Trans>
           </Text>
           {pickers}
-          {includesTorrents && (
+          {includesReleases && (
             <Checkbox
               checked={blockReleases}
               onChange={(e) => setBlockReleases(e.currentTarget.checked)}
-              label={t`Don't grab removed torrent releases again`}
+              label={t`Don't grab removed releases again`}
             />
           )}
         </Stack>
@@ -219,9 +220,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
       )}
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
-          <ActionIcon variant="default" size="input-sm" aria-label={t`More queue actions`}>
-            <IconDots size={18} />
-          </ActionIcon>
+          <OverflowButton variant="default" size="input-sm" aria-label={t`More queue actions`} />
         </Menu.Target>
         <Menu.Dropdown>
           {total > 0 && (

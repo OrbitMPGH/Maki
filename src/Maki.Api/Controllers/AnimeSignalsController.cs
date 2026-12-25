@@ -75,7 +75,10 @@ public class AnimeSignalsController(
                 .Concat(await RecommendationFeedbackService.DislikedAsync(db, user.UserId, ct))),
             (await db.RecommendationSignalOverrides.AsNoTracking()
                 .Where(x => x.UserId == user.UserId && x.IgnoreAsSeed)
-                .Select(x => x.ProviderId).ToListAsync(ct)).ToHashSet());
+                .Select(x => x.ProviderId).ToListAsync(ct)).ToHashSet(),
+            (await db.MangaListSignals.AsNoTracking()
+                .Where(x => x.UserId == user.UserId && x.MangaBakaId != null)
+                .Select(x => x.MangaBakaId!.Value).ToListAsync(ct)).ToHashSet());
 
         // One dump read for every matched row, rather than one per entry: the panel lists a whole
         // watch history and a point query each would be thousands of opens.
@@ -130,6 +133,7 @@ public class AnimeSignalsController(
                     AnimeSupersededBy.Library => "library",
                     AnimeSupersededBy.Feedback => "feedback",
                     AnimeSupersededBy.Ignored => "ignored",
+                    AnimeSupersededBy.MangaList => "mangaList",
                     _ => null,
                 },
             };

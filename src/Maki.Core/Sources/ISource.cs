@@ -27,6 +27,12 @@ public interface ISource
     /// </summary>
     bool ReleaseDatesAreReliable => true;
 
+    /// <summary>
+    /// A new upload can take the place of an old one under the same chapter id, and only
+    /// <see cref="SourceChapter.ReleaseDate"/> (its upload time) tells the two apart in the listing.
+    /// </summary>
+    bool ReplacesUploadsInPlace => false;
+
     /// <summary>Formats this source publishes.</summary>
     SourceContent Content => SourceContent.Manga;
 
@@ -241,7 +247,7 @@ public enum SourceCapabilities
 /// <see cref="ISource.GetExternalIdsAsync"/> instead.
 /// </summary>
 /// <param name="UserGenerated">
-/// Self-published by a site's users (WEBTOON's CANVAS) rather than a catalogued release. Anyone can
+/// Self-published by a site's users (WEBTOON's CANVAS, Tapas community comics) rather than a catalogued release. Anyone can
 /// call their comic anything, so a matching title says nothing about which work it is.
 /// </param>
 /// <param name="Author">The creator credit the search result shows, when it shows one.</param>
@@ -287,11 +293,6 @@ public record SourceSeriesDetail(
 /// <param name="UnlockAt">
 /// When a <see cref="Locked"/> chapter opens, when the listing says. Null for unknown or never.
 /// </param>
-/// <param name="WholeVolume">
-/// One file holding all of <see cref="Volume"/> with no chapter number (Madokami's volume archives).
-/// Sync stores it as a volume entry (<c>Chapter.IsVolumeEntry</c>), unwanted at discovery, rather than
-/// a one-shot, and it matches by volume instead of title.
-/// </param>
 public record SourceChapter(
     string SourceName,
     string SourceSeriesId,
@@ -306,12 +307,7 @@ public record SourceChapter(
     string? Group = null,
     bool Locked = false,
     int? PageCount = null,
-    DateTimeOffset? UnlockAt = null,
-    bool WholeVolume = false)
-{
-    /// <summary><see cref="WholeVolume"/> with the shape it needs: no number, a volume.</summary>
-    public bool IsVolumeEntry => WholeVolume && Number is null && Volume is not null;
-}
+    DateTimeOffset? UnlockAt = null);
 
 /// <summary>
 /// Resolved page list for a chapter. Dispose once the pages have been downloaded so any source that
@@ -320,6 +316,12 @@ public record SourceChapter(
 public sealed record ChapterPages(IReadOnlyList<PageRequest> Pages) : IDisposable
 {
     private Action? _onDispose;
+
+    /// <summary>
+    /// Names the exact upload these pages came from, for a source that can replace one under the same id.
+    /// Pages cached from another one are dropped rather than resumed.
+    /// </summary>
+    public string? ContentId { get; init; }
 
     public ChapterPages(IReadOnlyList<PageRequest> Pages, Action? onDispose) : this(Pages) => _onDispose = onDispose;
 

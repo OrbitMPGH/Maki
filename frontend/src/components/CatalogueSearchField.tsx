@@ -43,7 +43,8 @@ export function CatalogueSearchField({
   ]
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+    // Enter while an input method is composing picks a candidate (Safari reports keyCode 229).
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
     e.preventDefault()
     onSubmit()
   }

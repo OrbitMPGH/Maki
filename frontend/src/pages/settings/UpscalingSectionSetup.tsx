@@ -836,13 +836,13 @@ function ModelsStep({
   const why =
     recommended === GPU_MODEL ? (
       <Trans>
-        {gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if
+        {gpuName} is fast enough for Maki 2x Pro, the highest quality model. Maki 2x stays ticked because it is the quick one if
         pages ever fall back to the CPU.
       </Trans>
     ) : result.device === 'gpu:integrated' ? (
-      <Trans>Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower.</Trans>
+      <Trans>Maki 2x is the best fit for integrated graphics. Maki 2x Pro looks better and is slower.</Trans>
     ) : (
-      <Trans>Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long.</Trans>
+      <Trans>Maki 2x is the best fit for a CPU. Maki 2x Pro looks better and is slower.</Trans>
     )
   return (
     <Stack gap="sm">

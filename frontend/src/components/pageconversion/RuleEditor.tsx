@@ -209,7 +209,7 @@ export function RuleEditor({
         return (
           <TagsInput
             label={renderLabel(CONDITION_LABELS.sources)}
-            description={t`Names such as import or mangafire. End with * to match a prefix, like torrent:*.`}
+            description={t`Names such as import or mangafire. End with * to match a prefix, like torrent:* or direct:*.`}
             value={c.sources ?? []}
             onChange={(next) => setConditions({ sources: next })}
             splitChars={[',', ' ']}

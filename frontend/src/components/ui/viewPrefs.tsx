@@ -1,11 +1,12 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { ActionIcon, Menu, SegmentedControl } from '@mantine/core'
-import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
+import { ActionIcon, Menu, SegmentedControl, useMatches } from '@mantine/core'
+import { IconCheck, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { useLingui } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
+import { OverflowButton } from './OverflowButton'
 import { Tooltip } from './Tooltip'
 
 /**
@@ -50,6 +51,22 @@ export const POSTER_COLS_BY_DENSITY: Record<Density, Record<string, number>> = {
   // Two on a phone, where three cut titles to stubs and dropped the year; Compact keeps the three.
   default: { base: 2, xs: 3, sm: 4, md: 5, lg: 6, xl: 8 },
   comfortable: { base: 2, xs: 2, sm: 3, md: 4, lg: 5, xl: 6 },
+}
+
+/**
+ * About how many posters fill the window at a density, in whole rows. Worked out from the window's
+ * size because it decides how many mount first, before there is a grid to measure.
+ */
+export function usePostersInView(density: Density): number {
+  const columns = useMatches(POSTER_COLS_BY_DENSITY[density], { getInitialValueInEffect: false })
+  const gap = 16
+  const phone = window.innerWidth < 768
+  // The sidebar with the padding beside it, and the right gutter of wide windows (`--page-gutter-end`).
+  const beside = phone ? 32 : 272 + Math.max(16, Math.min((window.innerWidth - 1200) * 0.15, 160))
+  const gridWidth = window.innerWidth - beside
+  const rowHeight = ((gridWidth - gap * (columns - 1)) / columns) * 1.5 + gap
+  // The header and the filter bar take at least 160 px above the first row.
+  return columns * Math.max(1, Math.ceil((window.innerHeight - 160) / rowHeight))
 }
 
 const VIEW_MODES: readonly ViewMode[] = ['grid', 'list']
@@ -220,9 +237,7 @@ export function ToolbarMenuButton({
   const { t } = useLinguiMacro()
   return (
     <Tooltip label={t`More options`}>
-      <ActionIcon {...rest} variant="default" size={size} aria-label={t`More options`}>
-        <IconDots size={16} />
-      </ActionIcon>
+      <OverflowButton {...rest} variant="default" size={size} aria-label={t`More options`} />
     </Tooltip>
   )
 }

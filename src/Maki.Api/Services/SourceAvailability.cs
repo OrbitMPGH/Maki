@@ -102,6 +102,13 @@ public class SourceAvailability(IAppSettings settings, SourceRegistry sourceRegi
     public static async Task<bool> HasLoginAsync(ISource source, CancellationToken ct = default) =>
         source is ILoginSource login && await login.HasLoginAsync(ct);
 
+    /// <summary>
+    /// Whether <paramref name="source"/> needs a login that is not saved. It can be switched on like that, and then
+    /// answers every search with nothing, which must not be read as "this site does not have the series".
+    /// </summary>
+    public static async Task<bool> LacksLoginAsync(ISource source, CancellationToken ct = default) =>
+        source.Capabilities.HasFlag(SourceCapabilities.NeedsLogin) && !await HasLoginAsync(source, ct);
+
     public async Task<bool> IsEnabledAsync(string sourceName, CancellationToken ct = default) =>
         !(await DisabledAsync(ct)).Contains(sourceName, StringComparer.OrdinalIgnoreCase);
 

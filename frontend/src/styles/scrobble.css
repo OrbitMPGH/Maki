@@ -49,9 +49,6 @@
   flex: none;
 }
 .scrobble-connection-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   color: var(--ink-3);
 }
 @media (pointer: coarse) {
@@ -81,16 +78,13 @@
   gap: 2px 12px;
   padding: 5px var(--mantine-spacing-md);
   font-size: var(--type-meta);
-  box-shadow: inset 2px 0 transparent;
 }
 .scrobble-log-line + .scrobble-log-line {
   border-top: 1px solid var(--hairline);
 }
-.scrobble-log-line[data-level='warning'] {
-  box-shadow: inset 2px 0 var(--warn);
-}
-.scrobble-log-line[data-level='error'] {
-  box-shadow: inset 2px 0 var(--danger);
+.scrobble-log-level {
+  margin-inline-end: 6px;
+  vertical-align: -2px;
 }
 .scrobble-log-time {
   color: var(--ink-3);

@@ -19,6 +19,72 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     public decimal? NumberEnd { get; init; }
 
     /// <summary>
+    /// First and last chapter of a name that gives a range of them, for a volume ("c006-014 (v02)") as well as
+    /// for a chapter file ("c001-010"). Null for a single chapter and its split ("c049-049.5").
+    /// </summary>
+    public (decimal First, decimal Last)? Chapters { get; init; }
+
+    /// <summary>"c006-014.5" names 6, 7 … 14 and 14.5: the whole numbers, and the ends as written.</summary>
+    public IReadOnlyList<decimal> NamedChapters
+    {
+        get
+        {
+            if (Chapters is not var (first, last))
+            {
+                return [];
+            }
+
+            var numbers = new SortedSet<decimal> { first, last };
+            for (var n = decimal.Ceiling(first); n <= last; n++)
+            {
+                numbers.Add(n);
+            }
+
+            return [.. numbers];
+        }
+    }
+
+    /// <summary>
+    /// The chapters the file holds: what its page names mark, else the <paramref name="known"/> ones inside the
+    /// range its name gives. A chapter file never holds more than that range, whatever its pages are called.
+    /// </summary>
+    public IReadOnlyList<decimal> Contents(IReadOnlyList<decimal> markers, IEnumerable<decimal?> known)
+    {
+        if (Chapters is not var (first, last) || (IsVolume && markers.Count > 0))
+        {
+            return markers;
+        }
+
+        bool Inside(decimal n) => n >= first && n <= last;
+        var marked = markers.Where(Inside).ToList();
+        return marked.Count > 0 ? marked : [.. known.OfType<decimal>().Where(Inside).Distinct().Order()];
+    }
+
+    /// <summary>Whether the name covers a chapter with this number and volume: its range when it gives one.</summary>
+    public bool Names(decimal? number, int? volume) =>
+        Chapters is var (first, last) ? number >= first && number <= last
+        : IsChapter ? number == Number
+        : IsVolume && volume >= Volume && volume <= (VolumeEnd ?? Volume);
+
+    /// <summary>"Ch.12", "Ch.1-5", "Vol.2", "Vol.1-2" or "Vol.2 Ch.6-10"; null for an unrecognized name.</summary>
+    public string? Label
+    {
+        get
+        {
+            static string Text(decimal n) => n.ToString("0.###", CultureInfo.InvariantCulture);
+            var chapters = Chapters is var (first, last) ? $"Ch.{Text(first)}-{Text(last)}"
+                : Number is { } number ? $"Ch.{Text(number)}" : null;
+            if (!IsVolume)
+            {
+                return chapters;
+            }
+
+            var volume = VolumeEnd is { } end && end != Volume ? $"Vol.{Volume}-{end}" : $"Vol.{Volume}";
+            return chapters is null ? volume : $"{volume} {chapters}";
+        }
+    }
+
+    /// <summary>
     /// Trimmed contents of every parenthesised or bracketed group in the file name, in order of
     /// appearance: "(2024) (Digital) (1r0n)" becomes ["2024", "Digital", "1r0n"]. Read by
     /// <c>ReleaseTags</c> to tell a release's year, group and digital flag apart. Defaults to
@@ -115,7 +181,34 @@ public static partial class ReleaseNameParser
             parsed = ParseCleanedName(name, profile);
         }
 
-        return parsed with { Tags = tags };
+        return AsRange(parsed with { Tags = tags });
+    }
+
+    /// <summary>Past this a range is a year or a typo rather than contents.</summary>
+    private const int MaxRange = 1500;
+
+    // Two digits at least: "(v2)" marks a second scan of the same chapters, not volume 2.
+    [GeneratedRegex(@"^v(?:ol\.?\s*)?([0-9]{2,3})$", RegexOptions.IgnoreCase)]
+    private static partial Regex VolumeTag();
+
+    /// <summary>
+    /// "Title - c006-014x1 (v02) [dig].zip" is volume 2 under its chapter numbers. Read as a chapter file it
+    /// would back chapter 6 alone.
+    /// </summary>
+    private static ParsedReleaseFile AsRange(ParsedReleaseFile parsed)
+    {
+        if (parsed is not { Number: { } first, NumberEnd: { } last } || last - first is < 1 or > MaxRange)
+        {
+            return parsed;
+        }
+
+        parsed = parsed with { Chapters = (first, last) };
+        var volume = parsed.Volume ?? parsed.Tags
+            .Select(t => VolumeTag().Match(t))
+            .Where(m => m.Success)
+            .Select(m => (int?)int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+        return volume is null ? parsed : parsed with { Number = null, NumberEnd = null, Volume = volume };
     }
 
     /// <summary>

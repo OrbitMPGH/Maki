@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { apiPut } from '../../api/apiHelpers'
 import { readerSettingsQuery } from '../../api/reader'
 import type { PrefsSource, ReaderManifest, ResolvedReaderPrefs } from '../../api/reader'
 import { useReadingProfiles, type ReadingProfile } from '../../api/readingProfiles'
@@ -20,6 +20,7 @@ export type EnhanceMethod =
   | 'server:span-s'
   | 'server:realesrgan-av3'
   | 'server:maki-2x'
+  | 'server:maki-2x-pro'
 export type EnhanceFallback = 'a4k-s' | 'a4k-m' | 'a4k-a' | 'off'
 export type EnhanceProgress = 'line' | 'detailed' | 'off'
 
@@ -240,10 +241,7 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
       const { resolved: current, profiles: known } = target.current
 
       if (current.source === 'Series' && seriesId) {
-        void api(`/reader/series/${seriesId}/prefs`, {
-          method: 'PUT',
-          body: JSON.stringify({ prefs: next }),
-        }).catch(() => {})
+        void apiPut(`/reader/series/${seriesId}/prefs`, { prefs: next }).catch(() => {})
         return
       }
 
@@ -257,10 +255,10 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
         }
         const profile = known.find((p) => p.id === current.profileId)
         if (!profile) return
-        void api(`/readingprofiles/${profile.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ name: profile.name, prefs: next, seriesTypes: profile.seriesTypes }),
-        })
+        void apiPut(
+          `/readingprofiles/${profile.id}`,
+          { name: profile.name, prefs: next, seriesTypes: profile.seriesTypes },
+        )
           .then(() => queryClient.invalidateQueries({ queryKey: ['reading-profiles'] }))
           .catch(() => {})
         return
@@ -275,10 +273,9 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
         .catch(() => queryClient.getQueryData(readerSettingsQuery.queryKey))
         .then((settings) => {
           if (!settings) return
-          return api('/settings/reader', {
-            method: 'PUT',
-            body: JSON.stringify({ defaults: next, pushToKavita: settings.pushToKavita }),
-          }).then(() => queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] }))
+          return apiPut('/settings/reader', { defaults: next, pushToKavita: settings.pushToKavita }).then(() =>
+            queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] }),
+          )
         })
         .catch(() => {})
     },
@@ -329,10 +326,7 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
       const next = { ...prefsRef.current, ...patch }
       prefsRef.current = next
       setPrefs(next)
-      void api<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, {
-        method: 'PUT',
-        body: JSON.stringify({ prefs: next }),
-      })
+      void apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs: next })
         .then((answer) => {
           setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
           setResolved(answer)
@@ -358,15 +352,11 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
 
       const request =
         next === 'series'
-          ? api<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, {
-              method: 'PUT',
-              // Carry the current look across, so switching to a per-series override starts from
-              // what is on screen instead of snapping to defaults.
-              body: JSON.stringify({ prefs }),
-            })
-          : api<ResolvedReaderPrefs>(`/reader/series/${seriesId}/profile`, {
-              method: 'PUT',
-              body: JSON.stringify({ profileId: next === 'auto' ? null : next }),
+          ? // Carry the current look across, so switching to a per-series override starts from
+            // what is on screen instead of snapping to defaults.
+            apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs })
+          : apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/profile`, {
+              profileId: next === 'auto' ? null : next,
             })
 
       void request

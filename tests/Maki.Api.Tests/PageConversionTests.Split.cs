@@ -208,13 +208,13 @@ public sealed class PageConversionSplitTests : PageConversionTestBase
     }
 
     [Fact]
-    public async Task A_pass_waits_while_someone_reads_a_file_it_would_split()
+    public async Task A_pass_leaves_a_file_someone_is_reading_whether_it_would_split_it_or_not()
     {
         var (_, fileId, path) = StripChapter(1);
         await using (await _world.Archives.OpenPageAsync(path, "001.jpg", CancellationToken.None)) { }
 
         Assert.Equal(FileConversionStatus.Busy, (await ConvertWithAsync(fileId, PageConversionPlan.For(WebpSplit))).Status);
-        Assert.Equal(FileConversionStatus.Converted, (await ConvertWithAsync(fileId, PageConversionPlan.For(Webp))).Status);
+        Assert.Equal(FileConversionStatus.Busy, (await ConvertWithAsync(fileId, PageConversionPlan.For(Webp))).Status);
     }
 
     [Fact]

@@ -363,6 +363,27 @@ def load_features(emb_path: Path, dump_path: Path, top_tags_k: int = 512, top_ge
     return ids, id_to_row, X
 
 
+def titles_maybe_released_from(dump_path: Path, ids: np.ndarray, day: datetime.date) -> set[int]:
+    """Ids that may have been released on or after `day`. A year or an estimated date counts as the last day of
+    its year, the later one decides when year and date disagree, and a title with neither counts as new."""
+    known: dict[int, list[datetime.date]] = {}
+    dump = sqlite3.connect(f"file:{dump_path}?mode=ro", uri=True)
+    for sid, year, start, estimated in dump.execute(
+        "SELECT id, year, published_start_date, published_start_date_is_estimated FROM series"
+    ):
+        days = known[sid] = [datetime.date(int(year), 12, 31)] if year else []
+        try:
+            exact = datetime.date.fromisoformat(start or "")
+            if not estimated and year == exact.year:
+                days.clear()
+            days.append(datetime.date(exact.year, 12, 31) if estimated else exact)
+        except ValueError:
+            if start and start[:4].isdigit() and int(start[:4]):
+                days.append(datetime.date(int(start[:4]), 12, 31))
+    dump.close()
+    return {int(i) for i in ids if max(known.get(int(i)) or [datetime.date.max]) >= day}
+
+
 def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg: int = 25, min_votes: int = 2):
     pairs = []
     co_weights = []
@@ -645,6 +666,8 @@ def main():
                    help="mask true positive neighbors out of in-batch InfoNCE negatives (Feel v11 arm)")
     p.add_argument("--weight-by-support", action="store_true",
                    help="weight per-pair InfoNCE loss by normalized edge strength/votes (Feel v11 arm)")
+    p.add_argument("--pairs-released-before", type=datetime.date.fromisoformat, default=None, metavar="YYYY-MM-DD",
+                   help="Evaluation only: train on no pair with a title that may be released on or after this day, unknown dates included")
     p.add_argument("--bundle-version", default=None,
                    help="optional release bundle identifier recorded in meta.bundleVersion")
 
@@ -741,6 +764,11 @@ def main():
             )
 
     ids, id_to_row, X_arctic, F_extra = load_base_features(emb_path, dump_path, top_pubs_k=a.publishers)
+    left_out: set[int] = set()
+    if a.pairs_released_before:
+        left_out = titles_maybe_released_from(dump_path, ids, a.pairs_released_before)
+        id_to_row = {i: r for i, r in id_to_row.items() if i not in left_out}
+        log(f"Pairs of {len(left_out):,} titles that may be released on or after {a.pairs_released_before} are left out")
     pairs, pair_weights, training_fold, reserve_spec, trained_readers, coread_statuses, coread_sha256 = load_pairs(
         co_path, rc_path, id_to_row, max_deg=a.max_deg
     )
@@ -753,6 +781,11 @@ def main():
                 f"--exclude-reserve {expected_reserve} requires --coread meta.reserveSpec == '{expected_reserve}', "
                 f"but {co_path} reports '{reserve_spec}'"
             )
+
+    dated_meta = {
+        "pairsReleasedBefore": a.pairs_released_before.isoformat(),
+        "titlesWithoutPairs": str(len(left_out)),
+    } if a.pairs_released_before else {}
 
     if not is_multimodal:
         X = np.hstack([X_arctic, F_extra]).astype(np.float32)
@@ -784,6 +817,7 @@ def main():
             "pairs": str(len(pairs)),
             "maskInbatchNeighbors": "true" if a.mask_inbatch_neighbors else "false",
             "weightBySupport": "true" if a.weight_by_support else "false",
+            **dated_meta,
         }
         if a.bundle_version:
             meta["bundleVersion"] = a.bundle_version
@@ -902,6 +936,7 @@ def main():
             "pairs": str(len(pairs)),
             "maskInbatchNeighbors": "true" if a.mask_inbatch_neighbors else "false",
             "weightBySupport": "true" if a.weight_by_support else "false",
+            **dated_meta,
         })
     else:
         meta["mode"] = "content-only"

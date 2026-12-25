@@ -25,7 +25,7 @@ first. With nothing in flight, the button opens this page directly.
 ![Activity dropdown showing the in-progress count with a Kaguya-sama torrent, a Frieren chapter from MangaDex downloading and another chapter queued, with an Open Activity button](../../../../assets/ui/activity/dropdown.webp)
 
 The queue updates live. Each row can be moved to the top, moved up or down, retried or
-removed. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything
+removed. Removing one chapter offers **Undo**, which puts it back in the same place. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything
 still pending and cancels downloads in progress.
 
 ![Queue tab with counters for In progress, Queued, Needs review and Failed above a table of two downloading rows and one queued row with move to top, up, down, pause and remove buttons](../../../../assets/ui/activity/queue-torrent.webp)

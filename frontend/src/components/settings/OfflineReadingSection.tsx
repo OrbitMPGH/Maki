@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
-import { api } from '../../api/client'
+import { useApiQuery } from '../../api/apiHelpers'
 import { SERIES_LIST_KEY } from '../../api/hooks'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
@@ -20,6 +19,8 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
+  browsingCopiesBytes,
+  clearBrowsingCopies,
   getAutoKeep,
   removeEverythingOffline,
   removeSeriesOffline,
@@ -70,9 +71,7 @@ function OfflineControls() {
     if (userId !== null) void getAutoKeep(userId).then(setKeep)
   }, [userId])
 
-  const { data: series } = useQuery({
-    queryKey: SERIES_LIST_KEY,
-    queryFn: () => api<SeriesDto[]>('/series'),
+  const { data: series } = useApiQuery<SeriesDto[]>(SERIES_LIST_KEY, '/series', {
     enabled: records.size > 0,
     meta: { silent: true },
   })
@@ -98,6 +97,11 @@ function OfflineControls() {
         : plural(count, { one: 'The next unread chapter', other: 'The next # unread chapters' }),
   }))
 
+  // Reading offline leaves positions to send even with no chapter saved, and only the full removal drops them.
+  useEffect(() => {
+    if (userId !== null) void queuedProgressCount(userId).then(setUnsent, () => {})
+  }, [userId])
+
   async function openRemoveAll() {
     if (userId === null) return
     if (connectivity === 'online') await replayProgress()
@@ -109,6 +113,7 @@ function OfflineControls() {
     setRemoving(true)
     try {
       await removeEverythingOffline()
+      setUnsent(0)
     } finally {
       setRemoving(false)
       setConfirmOpen(false)
@@ -205,23 +210,29 @@ function OfflineControls() {
         )}
       </Stack>
 
-      <Stack gap="xs">
-        <Text size="xs" c="var(--ink-3)">
-          <Trans>
-            Signing out keeps saved chapters on this device. They come back when you sign in again.
-          </Trans>
-        </Text>
-        <Group>
-          <Button
-            variant="light"
-            color="var(--danger)"
-            leftSection={<IconDeviceMobileOff size={16} />}
-            onClick={() => void openRemoveAll()}
-          >
-            <Trans>Remove everything from this device</Trans>
-          </Button>
-        </Group>
-      </Stack>
+      {records.size === 0 && unsent === 0 ? (
+        userId !== null && <BrowsingCopies userId={userId} onCleared={() => void estimate().then(setUsage)} />
+      ) : (
+        <Stack gap="xs">
+          {records.size > 0 && (
+            <Text size="xs" c="var(--ink-3)">
+              <Trans>
+                Signing out keeps saved chapters on this device. They come back when you sign in again.
+              </Trans>
+            </Text>
+          )}
+          <Group>
+            <Button
+              variant="light"
+              color="var(--danger)"
+              leftSection={<IconDeviceMobileOff size={16} />}
+              onClick={() => void openRemoveAll()}
+            >
+              <Trans>Remove everything from this device</Trans>
+            </Button>
+          </Group>
+        </Stack>
+      )}
 
       <ConfirmDialog
         opened={confirmOpen}
@@ -253,6 +264,40 @@ function OfflineControls() {
   )
 }
 
+/** With no chapter saved and nothing left to send, the copies that browsing leaves are all there is to remove, and it makes them again. */
+function BrowsingCopies({ userId, onCleared }: { userId: number; onCleared: () => void }) {
+  const [bytes, setBytes] = useState<number | null>(null)
+  const [clearing, setClearing] = useState(false)
+
+  useEffect(() => {
+    void browsingCopiesBytes(userId).then(setBytes, () => setBytes(0))
+  }, [userId])
+
+  async function clear() {
+    setClearing(true)
+    try {
+      await clearBrowsingCopies(userId)
+      setBytes(await browsingCopiesBytes(userId))
+      onCleared()
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  const size = bytes ? formatBytes(bytes) : null
+  return (
+    <Group justify="space-between" wrap="nowrap">
+      {/* Measuring a full cache takes a moment, and until then neither sentence is true. */}
+      <Text size="sm" c="var(--ink-3)" className="tnum" style={bytes === null ? { visibility: 'hidden' } : undefined}>
+        {size ? <Trans>Page copies for browsing offline, {size}</Trans> : <Trans>No page copies for browsing offline</Trans>}
+      </Text>
+      <Button size="xs" variant="default" flex="none" loading={clearing} disabled={!bytes} onClick={() => void clear()}>
+        <Trans>Clear</Trans>
+      </Button>
+    </Group>
+  )
+}
+
 function SavedSeriesGroup({
   seriesId,
   title,
@@ -265,9 +310,7 @@ function SavedSeriesGroup({
   progress: ReadonlyMap<number, SaveProgress>
 }) {
   const { t, i18n } = useLingui()
-  const { data: chapters } = useQuery({
-    queryKey: ['chapters', seriesId],
-    queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
+  const { data: chapters } = useApiQuery<ChapterDto[]>(['chapters', seriesId], `/chapter?seriesId=${seriesId}`, {
     meta: { silent: true },
   })
   const order = useMemo(() => {

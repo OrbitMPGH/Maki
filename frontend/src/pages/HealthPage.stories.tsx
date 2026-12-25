@@ -201,10 +201,12 @@ export const SourceWithAffectedSeries: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
     await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Refresh' })).toBeEnabled())
+    // Idle, the button is only as wide as its own label; the count's width is held once it runs.
+    await expect(canvas.getByRole('button', { name: 'Refresh' }).querySelector('.pending-reserve')).toBeNull()
   },
 }
 
-/** While a source refreshes, the button keeps its width and counts the series it has done. */
+/** While a source refreshes, the button counts the series it has done. */
 export const SourceRefreshing: Story = {
   parameters: {
     msw: [
@@ -218,7 +220,7 @@ export const SourceRefreshing: Story = {
   },
 }
 
-/** Before the first poll has a count, the button already holds the width of its widest count. */
+/** Before the first poll has a count, the running button already holds the width of its widest count. */
 export const SourceRefreshStartsWithoutJump: Story = {
   parameters: {
     msw: [
@@ -233,24 +235,35 @@ export const SourceRefreshStartsWithoutJump: Story = {
     await expect(reserve).toHaveTextContent('Refreshing 3 of 3')
     await expect(getComputedStyle(reserve).visibility).toBe('hidden')
     await expect(button).not.toHaveAccessibleName(/3 of 3/)
+    // Both copies share one row, or the label sits off the button's centre line.
+    const shown = reserve.previousElementSibling as HTMLElement
+    await expect(shown.getBoundingClientRect().top).toBe(reserve.getBoundingClientRect().top)
   },
 }
 
 export const ScanRunning: Story = {
   parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2 })] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Index scan 7: running')).toBeVisible()
-    await expect(await canvas.findByText('Verify scan 8: pending')).toBeVisible()
+    await expect(await canvas.findByText('Index scan 7: Running')).toBeVisible()
+    await expect(await canvas.findByText('Verify scan 8: Pending')).toBeVisible()
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Cancel scan' })).toHaveLength(2))
   },
 }
 
 export const PartialScanError: Story = {
   parameters: {
-    msw: [withOverview({ scans: [{ id: 9, status: 'partial', completed: 3100, total: 6200, verify: true, error: 'The scan stopped when /library/manhwa went offline' }] })],
+    msw: [withOverview({ scanNotes: ['The last scan skipped /library/manhwa: it was offline.'] })],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Last partial scan: The scan stopped/)).toBeVisible()
+    await expect(await canvas.findByText('The last scan skipped /library/manhwa: it was offline.')).toBeVisible()
+  },
+}
+
+/** A scan from before reasons were stored keeps the English text it was written with. */
+export const PartialScanFromBefore: Story = {
+  parameters: { msw: [withOverview({ scanNoteStored: 'Root 1: Root folder unavailable' })] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Last partial scan: Root 1: Root folder unavailable')).toBeVisible()
   },
 }
 

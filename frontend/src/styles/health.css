@@ -82,9 +82,7 @@
    read as the group's members, each keeping its Open and Acknowledge. A row repeats no status the
    summary already shows; one that differs keeps its own. */
 .health-check-group-body {
-  margin-left: 14px;
-  border-left: 1px solid var(--hairline);
-  padding-left: 14px;
+  padding-inline-start: 28px;
 }
 .health-check-group-body .health-check:not([data-own-status]) {
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -223,8 +221,19 @@
   border-top: 1px solid var(--hairline);
 }
 .health-summary-row[data-active] {
-  box-shadow: inset 3px 0 0 var(--brand);
-  padding-inline-start: var(--mantine-spacing-sm);
+  margin-inline: calc(var(--mantine-spacing-xs) * -1);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--brand-soft);
+  padding-inline: var(--mantine-spacing-xs);
+}
+.health-summary-row:has(> .health-on-hold) {
+  flex-wrap: nowrap;
+}
+.health-on-hold {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
 }
 .health-summary-label {
   display: grid;

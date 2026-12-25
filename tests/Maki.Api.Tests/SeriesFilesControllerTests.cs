@@ -41,8 +41,7 @@ public sealed class SeriesFilesControllerTests : IDisposable
             seriesCreation: null!,
             seriesRename: null!,
             metadataRefresh: null!,
-            downloadQueue: null!,
-            downloadBatches: null!,
+            downloads: null!,
             appSettings: null!,
             kavitaScans: new KavitaScanService(
                 new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(), _db.ScopeFactory(),

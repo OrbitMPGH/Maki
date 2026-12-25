@@ -33,6 +33,14 @@ export const BeforeScanning: Story = {
   },
 }
 
+/** The only root folder needs no picking, so Scan works straight away. */
+export const OneRootFolder: Story = {
+  parameters: { msw: [http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders.slice(0, 1)))] },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan' })).toHaveAttribute('aria-disabled', 'false'))
+  },
+}
+
 /** While the first scan runs, the table's outline holds its place instead of the "Choose a root folder" prompt. */
 export const Scanning: Story = {
   parameters: {

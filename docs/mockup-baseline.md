@@ -134,7 +134,7 @@ If the new thing fits none of these, raise it with the owner rather than borrowi
 
 ## 4. Settled rulings that mockups keep breaking
 
-Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-21; whoever records a new ruling appends it here as one line and updates this date.
+Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-25; whoever records a new ruling appends it here as one line and updates this date. Lines marked (decided) are the owner's picks from the 2026-12-24 design pass that the app may not show yet: draw them in a mockup anyway, and drop the mark when they land.
 
 **Frame and heroes**
 - The hero band (cover art behind the title) is only for the series page, the Discover detail modal, sign-in and Rewind. Every other page is a plain `PageHeader` inside the page frame. No panel or band hung beside a `PageHeader` (Home's glance row beside the title on wide screens is the one exception).
@@ -142,23 +142,31 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - No alt titles in heroes; the year goes in the type pill.
 - The series page and the Discover modal are the model for the rest of the app: cover hero, big Bricolage title, poster, progress.
 - Normal left sidebar or top bar. No vertical spine tabs, no vertical side text.
+- Work pages (Activity, Health, Import, Notifications, Page conversion, Requests, Scrobble, Settings) and Stats are 100rem wide and centred. Home, Library, Discover and the creator page use the full window (decided).
+- Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
+- Titles use a large-size cut of Bricolage, one width for hero, page and section titles (decided).
+- One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "..." (decided).
+- On a phone a bottom bar holds the main places with a strip for the last chapter, and dialogs and menus open as one kind of sheet (decided).
 
 **Surfaces and depth**
 - No glass, no `backdrop-filter`, no glows, no radial wash behind a hero. Anything floating is opaque; selection is a flat ring or fill.
 - Grouped content keeps its outline: figure strips, the Library index, Stats figures and the series synopsis stay bordered. Unboxing them was rejected twice ("printed on the background").
 - Hero grounds stay at `app-bg`; lifting them washes the art out.
 - A coloured panel edge means state only (warn, danger, attention), never decoration.
-- No coloured left edge, rail or spine to show structure on rows. Separate groups with height, fill, gap and type size. The read-row accent stripe is the one kept use.
+- No coloured left edge, rail or spine to show structure on rows. Separate groups with height, fill, gap and type size. The read-row accent stripe is the one kept use; unread notifications have none.
+- Notices keep their coloured boxes. Only their stacking and order may change.
 
 **Colour and life**
 - Refine, don't strip. Removing colour, icons and section icons "lost a lot of life". The accent stays on section icons and should reach plenty of places, not only primary buttons.
 - Figure deltas: up green, down red. Thumbs up and down keep green and red even at zero.
+- A bar's colour says what it measures: read is the accent, on disk green, waiting amber, working blue, a share neutral. Its length is the number, never relative to the best row (decided).
+- Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue (decided).
 - Table pills stay pills; values-as-plain-text was reverted.
 
 **Covers**
 - Rounded corners, translucent rim, status disc at top right, title and progress on the cover over the "Mild" scrim. Don't move text under the cover or darken the scrim.
 - Hover effects go on the card, never on the image (`filter` or `transform` on the image causes a compositor glitch).
-- On cover cards the download bar stays primary and coloured; reading progress is secondary.
+- On cover cards the download bar stays the main mark and coloured, in the on-disk green (decided; pink until then). With Series cards set to show reading on the bar it is the accent, also when everything is read.
 
 **Controls and settings**
 - Settings panels that set a few options use the drill-panel grammar: rows showing their current value, sub-pages that slide in, segmented choices with one help line. No dropdowns inside a raised panel.
@@ -166,10 +174,17 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Catalogue filters stay inline and apply live; no side drawer.
 - Library's Select and the dice stay visible, never folded into "...".
 - Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
+- One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom (decided).
+- One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card (decided).
+- "Show all" opens a full list, "Show more" unfolds text or adds rows in place, "View and add" opens the window of a series you don't have. Never "See all".
+- The Home hero's bar shows only inside a chapter. The pill says "114 left" in every state, never "37 of 151 read".
+- A message about missing content under content of the same kind (reviews) is a tinted `Callout`, never plain text: it read as part of the review above.
 - Figures stay visual (strips, not folded text); the Library figure strip stays hidden on a phone.
 
 **Behaviour that shows in a mockup**
 - Rebuildable single items go with an Undo toast; the user's own writing asks to confirm; a delete names what can't be undone.
+- A confirm with several consequences lists them as "goes", "stays" and "your choice", not as prose (decided).
+- Problems that need the reader's action stand in one "Needs you" group on the work pages, the worst one also in the top bar. Nobody gets a row they can't act on (decided).
 - Lists: skeleton, then danger `Callout` with Retry on failure, then `EmptyState` only when the list is truly empty.
 
 ## 5. Before handing a mockup over

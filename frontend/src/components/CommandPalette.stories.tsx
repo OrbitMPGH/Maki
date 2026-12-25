@@ -205,6 +205,41 @@ export const ReboundKeysLeaveTypingAndButtonsAlone: Story = {
   },
 }
 
+/** Keys pressed right after the last letter pick from the results for that text, even when those are not drawn yet. */
+export const FastKeysPickFromTheNewResults: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    const input = await body.findByRole<HTMLInputElement>('combobox', { name: INPUT_NAME })
+    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
+    // All in one task, so that nothing can render in between.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'moon')
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp']) input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    await waitFor(() => expect(body.getAllByRole('option').at(-1)).toHaveTextContent('Search for “moon”'))
+    await waitFor(() => expect(body.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true'))
+  },
+}
+
+/** Enter pressed for a text that is gone before its results came picks nothing. */
+export const ChangedTextDropsEarlyKeys: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    const input = await body.findByRole<HTMLInputElement>('combobox', { name: INPUT_NAME })
+    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
+    const type = (text: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }
+    type('moon')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    type('moo')
+    await waitFor(() => expect(body.getAllByRole('option').at(-1)).toHaveTextContent('Search for “moo”'))
+    await expect(input).toBeVisible()
+  },
+}
+
 /** Once there is text, a clear button empties the field and hands focus back to it. */
 export const ClearsTheQuery: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

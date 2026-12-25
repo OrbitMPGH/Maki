@@ -48,6 +48,12 @@ public class ScrobbleSyncState : IUserOwned
     public string Title { get; set; } = string.Empty;
     public DateTime SyncedAt { get; set; }
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Whether Maki ever wrote to the entry. False while the row only records progress read from it, so what the
+    /// tracker says about the title is still the reader's own.
+    /// </summary>
+    public bool Pushed { get; set; }
 }
 
 /// <summary>
@@ -71,12 +77,33 @@ public class SeriesScrobbleState : IUserOwned
     public DateTime SyncedAt { get; set; }
     public string? Error { get; set; }
 
+    /// <summary>As <see cref="ScrobbleSyncState.Pushed"/>, for the entry in <see cref="RemoteId"/>.</summary>
+    public bool Pushed { get; set; }
+
     /// <summary>
     /// The tracker entry the progress above was pushed to. A series matched to another entry since then reads
     /// as never synced, so the new entry gets its progress. The upgrade that added it filled older rows from
     /// the series' match at the time; null only where the series had no id for that tracker.
     /// </summary>
     public string? RemoteId { get; set; }
+}
+
+/// <summary>
+/// The last chapter number Maki itself raised a tracker entry to. While the tracker still shows it, the
+/// number is Maki's own words and says nothing about reading done elsewhere: it may be a chapter removed
+/// since, or the full count sent for a series marked Completed. <see cref="Before"/> is what counts then.
+/// Keyed by the tracker's entry and not by the series, so it outlives a series deleted and added again.
+/// </summary>
+public class TrackerPush : IUserOwned
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public string Service { get; set; } = string.Empty;
+    public string RemoteId { get; set; } = string.Empty;
+    public int Chapter { get; set; }
+
+    /// <summary>The last number the entry had that did not come from Maki.</summary>
+    public int Before { get; set; }
 }
 
 /// <summary>A series that could not be matched automatically and needs user review.</summary>

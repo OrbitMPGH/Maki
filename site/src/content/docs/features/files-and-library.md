@@ -61,6 +61,15 @@ Upgrades, source quality estimates and the quality shown on the series page keep
 converted chapter by the size and format it was downloaded in, so converting never makes a copy
 look like a worse release.
 
+## Watermarks
+
+Off by default. Turn on **Remove aggregator watermarks** under **Settings → Library → Watermarks**, and
+Maki learns the see-through logo a site stamps on a series' pages. It takes the logo off as pages are
+served and before they are upscaled. The files on disk stay as they are, and fully opaque badges are
+left in place.
+
+![Watermarks card switched on, with 1,286 of 2,140 chapter files searched and the logo found in 6 series so far](../../../assets/ui/settings/watermarks.webp)
+
 ## Library view
 
 ![Library page with series, monitored, on disk and missing counts, the filter bar with saved filters, and a grid of covers with read progress and new-chapter badges](../../../assets/ui/library/top.webp)
@@ -69,7 +78,8 @@ look like a worse release.
 Grid, list or table view, with density options. Shows download state, read progress and monitor
 status. Each cover has a menu on hover or focus to open, continue, monitor or mute the series.
 Reading progress is a ring around the status disc, which turns into a check once you've read
-everything. "N new" counts the unread chapters in the series' latest batch of added files. The
+everything. It can sit on the progress bar instead, under **Settings → Preferences → Series cards**.
+**Automatic** switches to the bar once you have read in Maki's reader on 3 days in the last 30. "N new" counts the unread chapters in the series' latest batch of added files. The
 title filter tolerates typos, and shows the closest titles when nothing matches exactly.
 
 - **Table view.** A small cover and the title, plus columns you pick and order yourself: status,
@@ -99,7 +109,7 @@ title filter tolerates typos, and shows the closest titles when nothing matches 
 
 ![Library in select mode with a bar showing the selected count, Select all, and Search missing, Monitoring, Tags, Refresh, More, Archive, Remove and Done actions above the cover grid](../../../assets/ui/library/select.webp)
 
-Per-series incognito mode keeps a title out of stats and progress without hiding it.
+Per-series incognito mode keeps a title out of Stats and trackers without hiding it from the library.
 
 Every series also has your own **reading status**: Plan to read, Reading, Completed, On hold or
 Dropped. A new series starts as Plan to read, and reading it anywhere Maki can see moves it to
@@ -121,7 +131,7 @@ bulk. See [Archiving a series](/Maki/guides/library/archiving/).
 
 ## Library health
 
-![Health overview with server issue, open file problem and scanned file counts, a Running now panel, two system check warnings for FlareSolverr and the MangaBaka database, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)
+![Health overview with server issue, open file problem and scanned file counts, a Running now panel, a system check warning for FlareSolverr, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)
 <hr>
 
 Admins can index and verify archives, and find missing, unreadable, duplicate or suspicious files.

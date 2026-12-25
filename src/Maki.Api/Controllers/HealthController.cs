@@ -168,16 +168,67 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         analysis.Verified,
     };
 
-    [HttpGet]
-    public async Task<IActionResult> Overview(CancellationToken ct) => Ok(new
+    /// <summary>A scan as the page reads it: same fields, with <c>error</c> worded in the caller's own language.</summary>
+    private object Rendered(HealthScan scan) => new
     {
-        checks = (await db.HealthChecks.AsNoTracking().OrderBy(c => c.Category).ThenBy(c => c.Id).ToListAsync(ct))
-            .Select(Rendered),
-        openFindings = await db.HealthFindings.CountAsync(f => f.State == "open", ct),
-        files = await db.HealthFiles.CountAsync(f => !f.Removed, ct),
-        scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).Take(10).ToListAsync(ct),
-        roots = await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(ct)
-    });
+        scan.Id,
+        scan.Status,
+        scan.RootFolderId,
+        scan.SeriesId,
+        scan.FileIdsJson,
+        scan.Force,
+        scan.Verify,
+        scan.Completed,
+        scan.Total,
+        Error = HealthScanProblems.Parse(scan.Error) is { } problems ? string.Join(' ', Worded(problems.Roots, problems.Unread?.Values.Sum() ?? 0)) : scan.Error,
+        scan.CreatedAt,
+        scan.FinishedAt,
+    };
+
+    private IEnumerable<string> Worded(IEnumerable<SkippedRoot> roots, int files) =>
+        roots.Select(r => localizer.Get(r.Reason switch
+        {
+            HealthScanProblems.Offline => "health.scan.rootOffline",
+            HealthScanProblems.Denied => "health.scan.rootDenied",
+            HealthScanProblems.Link => "health.scan.rootLink",
+            _ => "health.scan.rootUnreadable",
+        }, new { path = r.Path }))
+        .Concat(files > 0 ? [localizer.Get("health.scan.filesUnreadable", new { count = files })] : []);
+
+    [HttpGet]
+    public async Task<IActionResult> Overview(CancellationToken ct)
+    {
+        var scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).Take(10).ToListAsync(ct);
+        var lastFull = await db.HealthScans.AsNoTracking()
+            .Where(s => s.RootFolderId == null && s.SeriesId == null && s.FileIdsJson == "[]" && s.FinishedAt != null)
+            .OrderByDescending(s => s.Id).Select(s => new { s.Id, s.FinishedAt, s.Status }).FirstOrDefaultAsync(ct);
+        var roots = await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(ct);
+        var offline = await HealthMonitor.OfflineRootsAsync(db, ct);
+        var onHold = offline.Count == 0 ? [] : await db.HealthFiles
+            .Where(f => !f.Removed && offline.Contains(f.RootFolderId)
+                && db.HealthFindings.Any(i => i.FileId == f.Id && i.Version == f.Version && i.Kind == "missing" && i.State == "open"))
+            .GroupBy(f => f.RootFolderId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        // Not the ten above: a busy day queues a scan per series, and those would push the note out.
+        var since = lastFull?.Id ?? 0;
+        var unseen = HealthScanProblems.Outstanding(await db.HealthScans.AsNoTracking()
+            .Where(s => s.Id >= since && s.FinishedAt != null && (s.Error != null || s.SeriesId == null && s.FileIdsJson == "[]"))
+            .OrderByDescending(s => s.Id).Take(500).ToListAsync(ct));
+        return Ok(new
+        {
+            checks = (await db.HealthChecks.AsNoTracking().OrderBy(c => c.Category).ThenBy(c => c.Id).ToListAsync(ct))
+                .Select(Rendered),
+            openFindings = await db.HealthFindings.CountAsync(f => f.State == "open", ct),
+            // Every path is at least "", which is what lets SQLite count in the index of files still there.
+            // Without it the count reads the whole table, stored analyses included.
+            files = await db.HealthFiles.CountAsync(f => !f.Removed && string.Compare(f.RelativePath, "") >= 0, ct),
+            scans = scans.Select(Rendered),
+            scanNotes = Worded(unseen.Roots.Where(s => roots.Any(r => r.Id == s.Id)), unseen.Unread.Where(u => roots.Any(r => r.Id == u.Key)).Sum(u => u.Value)),
+            // Only a scan from before problems were stored as codes has this, in the English it was written with.
+            scanNoteStored = unseen.Stored,
+            lastFullScan = lastFull,
+            roots = roots.Select(r => new { r.Id, r.Path, Offline = offline.Contains(r.Id), OnHold = onHold.GetValueOrDefault(r.Id) }),
+        });
+    }
 
     /// <summary>
     /// One review decision on the audit trail. Both review endpoints write the same line, so the
@@ -195,7 +246,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     };
 
     [HttpPost("refresh")]
-    public async Task<IActionResult> Refresh(CancellationToken ct) => Ok(new { refreshed = await monitor.RefreshAsync(ct) });
+    public async Task<IActionResult> Refresh(CancellationToken ct) => Ok(new { refreshed = await monitor.RefreshAsync(ct, asked: true) });
 
     [HttpGet("options")]
     public async Task<IActionResult> Options(CancellationToken ct) => Ok(JsonSerializer.Deserialize<HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new());
@@ -312,11 +363,16 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     /// <summary>
     /// The Missing filter's two answers: files found again at a new path (relink), and files gone for
     /// good, grouped by folder because a deleted or renamed series folder takes every file with it.
+    /// Files of an offline root are neither, only out of reach, so their folders come apart from both,
+    /// with nothing to act on.
     /// </summary>
     private async Task<object> MissingSummary(IQueryable<HealthFile> query, IReadOnlyCollection<int> shown, CancellationToken ct)
     {
         var missing = await query.Where(f => f.Size < 0 && f.ChapterFileId != null)
-            .Select(f => new { f.Id, f.Version, f.RelativePath }).ToListAsync(ct);
+            .Select(f => new { f.Id, f.Version, f.RelativePath, f.RootFolderId }).ToListAsync(ct);
+        var offline = await HealthMonitor.OfflineRootsAsync(db, ct);
+        var held = missing.Where(m => offline.Contains(m.RootFolderId)).ToList();
+        if (held.Count > 0) missing = missing.Where(m => !offline.Contains(m.RootFolderId)).ToList();
         // A file two records could have moved to is neither found nor gone.
         var ambiguous = new HashSet<int>();
         var found = await HealthMovedFiles.FindAsync(db, missing.Select(m => m.Id).ToList(), ct, ambiguous);
@@ -331,6 +387,9 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
                 items = g.OrderBy(m => m.RelativePath).Take(SpareBatch).Select(m => new { m.Id, m.Version, m.RelativePath }),
             })
             .ToList();
+        var onHold = held.GroupBy(m => LibraryPaths.TopFolder(m.RelativePath) ?? "", LibraryPaths.FolderComparer)
+            .OrderByDescending(g => g.Count()).Take(20)
+            .Select(g => new { folder = g.Key, count = g.Count() });
         return new
         {
             total = strong.Count,
@@ -342,6 +401,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             }),
             rows = shown.Where(found.ContainsKey).ToDictionary(id => id, id => new { found[id].TargetPath, found[id].Evidence }),
             gone,
+            onHold,
         };
     }
 
@@ -450,6 +510,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var record = file.ChapterFileId is { } recordId ? await db.ChapterFiles.AsNoTracking().FirstOrDefaultAsync(f => f.Id == recordId, ct) : null;
         return Ok(new
         {
+            rootOffline = (await HealthMonitor.OfflineRootsAsync(db, ct)).Contains(file.RootFolderId),
             moved = moved == null ? null : new { moved.TargetId, moved.TargetVersion, moved.TargetPath, moved.TargetSize, moved.TargetPages, moved.Evidence },
             recordSize = record?.Size,
             recordPages = record?.PageCount,
@@ -1261,7 +1322,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
 
     [HttpGet("scans/{id:int}")]
     public async Task<IActionResult> ScanStatus(int id, CancellationToken ct) =>
-        await db.HealthScans.FindAsync([id], ct) is {} scan ? Ok(scan) : NotFound();
+        await db.HealthScans.FindAsync([id], ct) is {} scan ? Ok(Rendered(scan)) : NotFound();
 
     [HttpGet("findings")]
     public async Task<IActionResult> Findings([FromQuery] int? fileId = null, [FromQuery] string? state = null, [FromQuery] int page = 1, CancellationToken ct = default)

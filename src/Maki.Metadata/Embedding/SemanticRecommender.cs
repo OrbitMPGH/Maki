@@ -74,11 +74,28 @@ public class SemanticRecommender(
     /// <summary>Set once the installed ranker first ranks a request, so the log says so once per process.</summary>
     private int _rankerAnnounced;
 
+    private long _rankedRequests;
+    private long _rankerFallbacks;
+
+    /// <summary>
+    /// Scoring passes the learned ranker ordered. The ranker steps aside without an error when a layer
+    /// it needs is missing, so the evaluation harness reads this to prove it graded the ranker.
+    /// </summary>
+    public long RankedRequests => Interlocked.Read(ref _rankedRequests);
+
+    /// <summary>
+    /// Scoring passes that asked for the learned ranker and were ordered by the blend instead. A side
+    /// taste of one title does this by design, since EASE needs <see cref="EaseTuning.MinSeeds"/>.
+    /// </summary>
+    public long RankerFallbacks => Interlocked.Read(ref _rankerFallbacks);
+
     /// <summary>
     /// Optional at the end of the constructor rather than required, so the eval harness and the
     /// tests can sweep it without every existing call site having to name the shipped default.
     /// </summary>
-    private readonly RecommenderTuning _tuning = tuning ?? RecommenderTuning.Default;
+    private readonly RecommenderTuning _tuning = tuning is { ColdCandidates: true }
+        ? tuning with { FameCapRatio = 0, CommonWeight = 0 }
+        : tuning ?? RecommenderTuning.Default;
 
     /// <summary>Optional for the same reason <see cref="_tuning"/> is.</summary>
     private readonly TasteVectorTuning _tasteTuning = tasteTuning ?? TasteVectorTuning.Default;
@@ -636,6 +653,9 @@ public class SemanticRecommender(
         var started = Stopwatch.GetTimestamp();
         var page = whole.Picks.Take(size).ToList();
         var onPage = page.Select(p => p.SeriesId).ToHashSet();
+        // The whole-shelf EASE weights were set for pages the blend orders from end to end. Under the
+        // ranker the lanes keep the weight they were graded with.
+        var laneWeights = shared.Ranked && weights is not null ? weights with { Ease = 0, EaseWithFactors = 0 } : weights;
         var laneExclude = excludeIds.Concat(seedIds).Distinct().ToList();
         var queues = new List<(List<RankedRecommendationPick> Picks, int Need)>();
         var mergedSeeds = new Dictionary<long, ReasonSeed>(whole.Seeds);
@@ -643,7 +663,7 @@ public class SemanticRecommender(
         {
             var (lane, _, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, useRanker && rankerOnLanes, ct);
+                diversity, laneWeights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, null, useRanker && rankerOnLanes, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -712,6 +732,9 @@ public class SemanticRecommender(
         public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
         public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
 
+        /// <summary>Whether a ranker, installed or the harness's, ordered the whole-shelf build.</summary>
+        public bool Ranked { get; set; }
+
         /// <summary>
         /// The installed ranker's page-share table once the whole-shelf build ran on the ranker, so
         /// the side-taste lanes, which keep the blend, still take the penalty fitted to its pages.
@@ -773,6 +796,10 @@ public class SemanticRecommender(
             store.EnsureSchema(); // older DBs predate the tag tables the index build joins
             DropStatsIfDumpChanged();
         }
+
+        var cold = _tuning.ColdCandidates;
+        coGraph &= !cold;
+        coRead &= !cold;
 
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
@@ -965,13 +992,32 @@ public class SemanticRecommender(
             w = w with { CoRead = coReadTuning.Weight };
         }
 
-        using var easeScores = easeLive
-            ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
-            : EaseChannelScores.Empty;
-        if (easeScores.HasScores)
+        // A row's raised weight and share were set together with its page-share penalty. With no table to
+        // take that from, they would only bring in more famous titles.
+        if (easeLive && !cold && w.CommonWithFactors > 0
+            && (!common || _tuning.CommonWeight <= 0
+                || (pageFrequency ?? await PageShareTableAsync(useFeel, ct)) is null))
         {
-            w = w with { Ease = _easeTuning.Weight };
+            w = w with { EaseWithFactors = 0, FactorShare = 0, CommonWithFactors = 0 };
         }
+
+        using var easeScores = easeLive && !cold
+            ? await BuildEaseScoresAsync(
+                index, seedIds, seedWeights,
+                // The shipped ranker's lanes were graded on the weights alone, like the page they join.
+                shared.Ranked && !_tuning.RankerWithFactors ? _easeTuning with { FactorShare = 0 }
+                    : w.FactorShare > 0 && _easeTuning.FactorShare > 0 ? _easeTuning with { FactorShare = w.FactorShare }
+                    : _easeTuning,
+                channelEligible, easeRawMax, ct)
+            : EaseChannelScores.Empty;
+        // What the channel could speak about in this request: titles with only a vector count when the factors took part.
+        var easeTuning = easeScores.UsesFactors ? _easeTuning : _easeTuning with { FactorShare = 0 };
+        w = w with
+        {
+            Ease = easeScores.HasScores
+                ? _easeTuning.WeightFor(easeScores.UsesFactors ? w.EaseWithFactors : w.Ease, easeScores.Covered)
+                : 0,
+        };
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the
@@ -989,7 +1035,7 @@ public class SemanticRecommender(
         // Behavioural queries, built from whichever seeds the artifact actually covers. A seed can
         // have a text vector and no behavioural one (nobody on AniList listed it) or the reverse, so
         // the two sets are assembled independently rather than one being filtered by the other.
-        var (tasteQueries, tasteClusterShares) = tasteLive
+        var (tasteQueries, tasteClusterShares) = tasteLive && !cold
             ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
             : (new List<SeedQuery>(), (double[]?)null);
 
@@ -1137,7 +1183,7 @@ public class SemanticRecommender(
                 using var scaledRanks = PagedScoreBuffer.RentDense(poolRows.Count);
                 for (var i = 0; i < poolRows.Count; i++)
                 {
-                    var stored = index.PopularityAt(poolRows[i]);
+                    var stored = _tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(poolRows[i]);
                     var popRank = stored == VectorIndex.Unknown ? maxPopularity : Math.Max(1, stored);
                     scaledRanks[i] = Math.Clamp(Math.Log(popRank) / logMaxPopularity, 0, 1);
                 }
@@ -1153,6 +1199,13 @@ public class SemanticRecommender(
         var easeTableForRanker = easeLive && easeCache is not null
             ? (easeScores.Table ?? await easeCache.GetAsync(ct))
             : null;
+        // Decided before the bundle is read, so a file no request uses costs no memory.
+        if (useRanker && !RankerBeatsBlend(easeScores.UsesFactors))
+        {
+            useRanker = false;
+            rankerCache?.Unload();
+        }
+
         // An explicit model (the evaluation harness) wins over the installed bundle. The bundle's
         // page-share table replaces the engine's, since the penalty was fitted to the ranker's pages.
         var bundle = useRanker && ranker is null && rankerCache is not null ? await rankerCache.GetAsync(ct) : null;
@@ -1171,6 +1224,16 @@ public class SemanticRecommender(
         {
             logger.LogInformation("Whole-shelf recommendations are ranked by the installed ranker ({Trees} trees)", bundle.Model.TreeCount);
         }
+        if (activeRanker is not null)
+        {
+            shared.Ranked = true;
+            Interlocked.Increment(ref _rankedRequests);
+        }
+        else if (useRanker && candidateRanker is not null)
+        {
+            Interlocked.Increment(ref _rankerFallbacks);
+        }
+
         if (activeRanker is not null && bundle is not null)
         {
             shared.RankerPageShare = bundle.PageShare;
@@ -1227,13 +1290,14 @@ public class SemanticRecommender(
             Weights = w,
             Demote = demote,
             PageShare = pageShare,
-            CommonWeight = _tuning.CommonWeight,
+            CommonWeight = easeScores.UsesFactors && w.CommonWithFactors > 0 ? w.CommonWithFactors : _tuning.CommonWeight,
             CommonPower = _tuning.CommonPower,
             Ranker = activeRanker,
             RankerContext = rankerContext,
             // The channel's own table, null when no seed produced EASE scores: the training export
             // marks has_ease from the same table, so a shelf the channel skipped reads as no EASE here too.
             EaseTable = easeScores.Table,
+            EaseTuning = easeTuning,
         };
 
         if (poolRows.Count >= PoolParallelThreshold)
@@ -1301,7 +1365,7 @@ public class SemanticRecommender(
                         featureChunks[chunk][offset] = BuildCandidateFeatures(
                             index, cand, result,
                             RouteOf(poolIndex, pooledCount, injectedCount, coReadInjectedCount, tasteInjectedCount),
-                            easeScores.Table, coReadScores.Graph, graphScores.Graph);
+                            easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates);
                     }
 
                     keptWord |= 1UL << (poolIndex - start);
@@ -1374,7 +1438,7 @@ public class SemanticRecommender(
                 features?.Add(BuildCandidateFeatures(
                     index, candidate, result,
                     RouteOf(poolIndex, pooled.Count, injected.Count, coReadInjected.Count, tasteInjected.Count),
-                    easeScores.Table, coReadScores.Graph, graphScores.Graph));
+                    easeScores.Table, easeTuning, coReadScores.Graph, graphScores.Graph, _tuning.ColdCandidates));
                 scored.Add(candidate);
             }
         }
@@ -1940,8 +2004,10 @@ public class SemanticRecommender(
         PoolRowScore result,
         int route,
         EaseTable? easeTable,
+        EaseTuning easeTuning,
         PairGraphIndex? coReadGraph,
-        PairGraphIndex? voteGraph)
+        PairGraphIndex? voteGraph,
+        bool cold)
     {
         byte avail = 0;
         if (index.HasFeelAt(cand.Row))
@@ -1949,12 +2015,12 @@ public class SemanticRecommender(
             avail |= EmbeddingMath.AvailFeel;
         }
 
-        if (index.HasTasteAt(cand.Row))
+        if (!cold && index.HasTasteAt(cand.Row))
         {
             avail |= EmbeddingMath.AvailTaste;
         }
 
-        if (easeTable is not null && easeTable.TryGetItem(result.SeriesId, out _))
+        if (easeTable is not null && easeTable.Covers(result.SeriesId, easeTuning))
         {
             avail |= EmbeddingMath.AvailEase;
         }
@@ -1973,7 +2039,7 @@ public class SemanticRecommender(
         var chapters = index.ChaptersAt(cand.Row);
         return new EmbeddingMath.CandidateFeatures(
             result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, cand.AuthorMatch ? 1 : 0,
-            index.RatingAt(cand.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
+            (cold ? VectorIndex.Unknown : index.RatingAt(cand.Row)) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
             Math.Max(0, cand.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
             route,
             result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank,
@@ -2055,6 +2121,7 @@ public class SemanticRecommender(
         public required RankerModel? Ranker { get; init; }
         public required RankerRequestContext RankerContext { get; init; }
         public required EaseTable? EaseTable { get; init; }
+        public required EaseTuning EaseTuning { get; init; }
 
         /// <returns>
         /// False when the cosine floor drops the row; <see cref="PoolRowScore.CrowdFloored"/> then
@@ -2123,7 +2190,7 @@ public class SemanticRecommender(
             // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
             // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
             // spreads that popular cluster out so the dial can actually reorder it.
-            var storedRank = index.PopularityAt(row);
+            var storedRank = Tuning.ColdCandidates ? VectorIndex.Unknown : index.PopularityAt(row);
             var rank = storedRank == VectorIndex.Unknown ? MaxPopularity : Math.Max(1, storedRank);
             var scaledRank = Math.Clamp(Math.Log(rank) / LogMaxPopularity, 0, 1);
             var percentile = Obscurity == 0 ? 0.5 : scaledRank;
@@ -2152,7 +2219,7 @@ public class SemanticRecommender(
             if (Ranker is not null)
             {
                 Span<float> rankerFeatures = stackalloc float[RankerFeatureSchema.FeatureCount];
-                var hasEase = EaseTable is not null && EaseTable.TryGetItem(seriesId, out _);
+                var hasEase = EaseTable is not null && EaseTable.Covers(seriesId, EaseTuning);
                 var candYear = index.YearAt(row);
                 RankerContext.FillFeatures(
                     rankerFeatures,
@@ -2165,7 +2232,7 @@ public class SemanticRecommender(
                     tasteScore,
                     easeScore,
                     Math.Max(0, distinctiveness),
-                    index.HasTasteAt(row),
+                    !Tuning.ColdCandidates && index.HasTasteAt(row),
                     hasEase,
                     index.TypeAt(row),
                     candYear == VectorIndex.Unknown ? 0 : candYear);
@@ -2180,7 +2247,7 @@ public class SemanticRecommender(
                     genreSum,
                     tagScore,
                     authorMatch,
-                    index.RatingAt(row),
+                    Tuning.ColdCandidates ? VectorIndex.Unknown : index.RatingAt(row),
                     Obscurity,
                     percentile,
                     Weights,
@@ -2364,10 +2431,11 @@ public class SemanticRecommender(
         if (tuning.LanesHybrid && clusters)
         {
             return ShelfLanes.HybridSides(
-                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel);
+                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge, useFeel,
+                tuning.ColdCandidates);
         }
 
-        if (tuning.LanesCluster && clusters)
+        if (tuning.LanesCluster && clusters && !tuning.ColdCandidates)
         {
             return ShelfLanes.ClusterSides(
                 index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge);
@@ -4245,13 +4313,20 @@ public class SemanticRecommender(
         public void Dispose() => Scores.Dispose();
     }
 
-    private sealed class EaseChannelScores(EaseTable? table, PagedScoreBuffer scores, bool hasScores) : IDisposable
+    private sealed class EaseChannelScores(
+        EaseTable? table, PagedScoreBuffer scores, bool hasScores, bool usesFactors = false, double covered = 0) : IDisposable
     {
         public static readonly EaseChannelScores Empty = new(null, PagedScoreBuffer.Empty, false);
 
         public EaseTable? Table { get; } = table;
         public PagedScoreBuffer Scores { get; } = scores;
         public bool HasScores { get; } = hasScores;
+
+        /// <summary><see cref="EaseShelf.UsesFactors"/>.</summary>
+        public bool UsesFactors { get; } = usesFactors;
+
+        /// <summary><see cref="EaseShelf.Covered"/>.</summary>
+        public double Covered { get; } = covered;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double ScoreOf(long id) =>
@@ -4331,6 +4406,7 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        EaseTuning easeTuning,
         Func<long, bool>? isEligible,
         ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
@@ -4341,15 +4417,24 @@ public class SemanticRecommender(
             return EaseChannelScores.Empty;
         }
 
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax);
+        var shelf = new EaseShelf();
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, easeTuning, isEligible, rawMax, ct, shelf);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();
             return EaseChannelScores.Empty;
         }
 
-        return new EaseChannelScores(table, scores, true);
+        return new EaseChannelScores(table, scores, true, shelf.UsesFactors, shelf.Covered);
     }
+
+    /// <summary>
+    /// Whether a request that asked for the ranker gets it. The shipped model was trained on a reader
+    /// table without factors. Where they took part, the blend puts more of what readers start next on the
+    /// page, and a refit on the new scores did not beat it (<c>distribution/history/v25-factor-model.md</c>).
+    /// A ranker that does goes here.
+    /// </summary>
+    private bool RankerBeatsBlend(bool usesFactors) => !usesFactors || _tuning.RankerWithFactors;
 
     /// <summary>
     /// Gives a pick the EASE table pushed up the co-read card reason, "Readers who finished X also

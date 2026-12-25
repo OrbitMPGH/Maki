@@ -1,5 +1,6 @@
 using Maki.Core.Entities;
 using Maki.Core.Quality;
+using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,6 +78,43 @@ public static class SourceQualitySamples
             .ToListAsync(ct);
         var estimates = new Dictionary<int, SourceQualityEstimate>();
         foreach (var group in samples.GroupBy(s => s.SourceMappingId))
+        {
+            if (SourceQualityEstimate.From([.. group.OrderByDescending(s => s.MeasuredAtUtc).Take(Keep)]) is { } estimate)
+            {
+                estimates[group.Key] = estimate;
+            }
+        }
+
+        return estimates;
+    }
+
+    /// <summary>
+    /// <see cref="EstimatesAsync"/> with a source's web releases (<see cref="IWebReleaseSource"/>) kept apart
+    /// from its other uploads, which measure nothing alike. Told apart by the chapter's current link.
+    /// </summary>
+    public static async Task<Dictionary<(int MappingId, bool Web), SourceQualityEstimate>> EstimatesByReleaseAsync(
+        MakiDbContext db, SourceRegistry registry, int seriesId, CancellationToken ct)
+    {
+        var samples = await OfChapters(db).AsNoTracking()
+            .Where(s => s.SeriesId == seriesId)
+            .ToListAsync(ct);
+        var mirrors = (await db.SourceMappings.AsNoTracking()
+                .Where(m => m.SeriesId == seriesId)
+                .Select(m => new { m.Id, m.SourceName })
+                .ToListAsync(ct))
+            .Where(m => registry.Find(m.SourceName) is IWebReleaseSource)
+            .ToDictionary(m => m.Id, m => registry.Find(m.SourceName)!);
+        var web = mirrors.Count == 0
+            ? []
+            : (await db.ChapterSourceLinks.AsNoTracking()
+                .Where(l => mirrors.Keys.Contains(l.SourceMappingId))
+                .Select(l => new { l.SourceMappingId, l.ChapterId, l.SourceChapterId })
+                .ToListAsync(ct))
+            .Where(l => mirrors[l.SourceMappingId].IsWebRelease(l.SourceChapterId))
+            .Select(l => (l.SourceMappingId, l.ChapterId))
+            .ToHashSet();
+        var estimates = new Dictionary<(int, bool), SourceQualityEstimate>();
+        foreach (var group in samples.GroupBy(s => (s.SourceMappingId, web.Contains((s.SourceMappingId, s.ChapterId)))))
         {
             if (SourceQualityEstimate.From([.. group.OrderByDescending(s => s.MeasuredAtUtc).Take(Keep)]) is { } estimate)
             {

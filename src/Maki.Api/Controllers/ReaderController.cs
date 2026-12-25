@@ -224,6 +224,40 @@ public class ReaderController(
     private const int MinPageWidth = 16;
     private const int MaxPageWidth = 20000;
 
+    /// <summary>
+    /// The 404 for a chapter that cannot be opened. One the caller may see also says which chapter it
+    /// is and where to go next; for any other id the answer is the same as for one that does not exist.
+    /// </summary>
+    private async Task<IActionResult> UnreadableAsync(int id, CancellationToken ct)
+    {
+        const string key = "error.reader.chapterNotReadable";
+        var row = await db.Chapters.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new { Chapter = c, c.Series!.Title, c.Series.CoverPath, c.Series.LastMetadataRefresh })
+            .FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return this.NotFoundMessage(localizer, key);
+        }
+
+        var (_, next) = await reader.NeighboursAsync(row.Chapter, ct);
+        var nextChapter = next is int nextId
+            ? await db.Chapters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == nextId, ct)
+            : null;
+        return NotFound(new
+        {
+            code = key,
+            error = localizer.Get(key, null),
+            seriesId = row.Chapter.SeriesId,
+            seriesTitle = row.Title,
+            seriesCoverUrl = SeriesDto.CoverUrlFor(row.Chapter.SeriesId, row.CoverPath, row.LastMetadataRefresh),
+            label = ChapterLabel.For(row.Chapter),
+            hasFile = row.Chapter.ChapterFileId != null,
+            nextChapterId = nextChapter?.Id,
+            nextChapterLabel = nextChapter is null ? null : ChapterLabel.For(nextChapter),
+        });
+    }
+
     [HttpGet("chapter/{id:int}")]
     public async Task<IActionResult> Manifest(
         int id,
@@ -236,7 +270,7 @@ public class ReaderController(
         var slice = await reader.SliceAsync(id, ct);
         if (slice is null)
         {
-            return this.NotFoundMessage(localizer, "error.reader.chapterNotReadable");
+            return await UnreadableAsync(id, ct);
         }
 
         // Every page's box is held before its image arrives, so the strip does not reflow as pages
@@ -258,7 +292,7 @@ public class ReaderController(
         // read next), and ReadCounts for the numerator. Both are counted at manifest time and go
         // stale within the chapter, which is exactly right: they only move when a chapter is
         // finished, and finishing one refetches this.
-        var ending = await EndingAsync(slice.Series.Id, next, ct);
+        var ending = await EndingAsync(slice.Chapter, next, ct);
 
         // Whether finishing this chapter finishes the series, so the end screen can ask for the final
         // rating without waiting for the write that sets the flag. Only a completed series can end.
@@ -316,6 +350,7 @@ public class ReaderController(
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
+            passedOverOnDisk = ending.PassedOverOnDisk,
             seriesCoverUrl = SeriesDto.CoverUrlFor(slice.Series.Id, slice.Series.CoverPath, slice.Series.LastMetadataRefresh),
             prefs = resolved.Prefs,
             prefsSource = resolved.Source.ToString(),
@@ -355,7 +390,7 @@ public class ReaderController(
         }
 
         var (_, next) = await reader.NeighboursAsync(chapter, ct);
-        var ending = await EndingAsync(chapter.SeriesId, next, ct);
+        var ending = await EndingAsync(chapter, next, ct);
         var state = await db.UserSeriesStates
             .Where(s => s.SeriesId == chapter.SeriesId)
             .Select(s => new { s.Rating, s.ProvisionalRating, s.RateHintDismissedAt })
@@ -365,6 +400,7 @@ public class ReaderController(
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
+            passedOverOnDisk = ending.PassedOverOnDisk,
             seriesChapterCount = ending.ChapterCount,
             seriesReadCount = ending.ReadCount,
             seriesWantedCount = ending.WantedCount,
@@ -384,10 +420,12 @@ public class ReaderController(
     }
 
     private sealed record EndingState(
-        int ChapterCount, int ReadCount, int WantedCount, int SeriesLength, string? NextLabel, decimal? NextNumber);
+        int ChapterCount, int ReadCount, int WantedCount, int SeriesLength, string? NextLabel, decimal? NextNumber,
+        IReadOnlyList<int> PassedOverOnDisk);
 
-    private async Task<EndingState> EndingAsync(int seriesId, int? next, CancellationToken ct)
+    private async Task<EndingState> EndingAsync(Chapter current, int? next, CancellationToken ct)
     {
+        var seriesId = current.SeriesId;
         // Out of the chapters on disk, which is what ChapterCount counts: this screen's unread figure is
         // what is left to read here, so a chapter read without a file stays out of it.
         var readCount = await ReadCounts.Read(db).CountAsync(p => p.SeriesId == seriesId &&
@@ -417,6 +455,21 @@ public class ReaderController(
                 .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
                 .FirstOrDefaultAsync(ct)
             : null;
+        // Chapters the reading order leaves out because they are switched off are still here, so the
+        // jump over them is not one over missing chapters.
+        List<int> passedOver = [];
+        if (current.Number is { } from && nextChapter?.Number is { } to && to - from > 1)
+        {
+            var off = await db.Chapters.AsNoTracking()
+                .Where(c => c.SeriesId == seriesId && c.Language == current.Language &&
+                            c.ChapterFileId != null && !c.Wanted && c.Number != null)
+                .Select(c => c.Number!.Value)
+                .ToListAsync(ct);
+            // x.1 stands for x as its first part; an extra such as x.5 does not.
+            passedOver = [.. off.Where(n => n > from && n < to && n - decimal.Floor(n) <= 0.1m)
+                .Select(n => (int)decimal.Floor(n)).Distinct().Order()];
+        }
+
         return new EndingState(
             Math.Max(0, (counts?.Downloaded ?? 0) - unwantedHad),
             readCount,
@@ -425,7 +478,8 @@ public class ReaderController(
             nextChapter is null
                 ? null
                 : ChapterLabel.For(nextChapter.Number, nextChapter.Volume, nextChapter.Title, nextChapter.IsOneShot),
-            nextChapter?.Number);
+            nextChapter?.Number,
+            passedOver);
     }
 
     [HttpGet("chapter/{id:int}/page/{page:int}")]
@@ -720,6 +774,7 @@ public class ReaderController(
             return NotFound();
         }
 
+        reader.EnhancedPageServed(slice);
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(

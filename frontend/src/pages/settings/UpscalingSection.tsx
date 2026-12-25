@@ -49,7 +49,7 @@ const MB = 1024 ** 2
 const sameModels = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 /** Models added since the last release, by the id of their Settings registry entry. */
-const NEW_MODELS: Record<string, string> = {}
+const NEW_MODELS: Record<string, string> = { 'maki-2x-pro': 'upscaling-maki-2x-pro' }
 
 const PREPARE_DEFAULTS: PrepareAheadSettings = { enabled: false, days: 14, series: 8, chapters: 1, mb: 4096 }
 

@@ -198,6 +198,45 @@ public class ReleaseNameParserTests
         Assert.Equal((decimal)number, parsed.Number);
     }
 
+    [Theory]
+    [InlineData("Dandadan - c001-005x1 (v01) (cmp) (web) [Viz].zip", 1, 1, 5)]
+    [InlineData("Dandadan - c024-032 (v04) (cmp) (web) [Viz].zip", 4, 24, 32)]
+    [InlineData("My Series v02 c006-014.cbz", 2, 6, 14)]
+    [InlineData("My Series Vol.2 Ch.6-14.5.cbz", 2, 6, 14.5)]
+    public void A_volume_named_by_its_chapters_is_a_volume(string file, int volume, double first, double last)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(file);
+        Assert.True(parsed.IsVolume);
+        Assert.Equal(volume, parsed.Volume);
+        Assert.Equal(((decimal)first, (decimal)last), parsed.Chapters);
+    }
+
+    [Theory]
+    [InlineData("My Series c001-005 (v2).cbz", true)]
+    [InlineData("My Series c049-049.5 (v07).cbz", false)]
+    [InlineData("My Series c005-2024 (v07).cbz", false)]
+    [InlineData("My Series v01 c004.cbz", false)]
+    public void Other_names_stay_chapter_files(string file, bool range)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(file);
+        Assert.True(parsed.IsChapter);
+        Assert.Equal(range, parsed.Chapters is not null);
+    }
+
+    [Fact]
+    public void A_range_holds_what_its_pages_mark_and_otherwise_the_chapters_it_names()
+    {
+        decimal?[] known = [1, 1.5m, 2, 3, 4, null];
+        var volume = ReleaseNameParser.ParseFileName("My Series c001-003 (v01).cbz");
+        var chapters = ReleaseNameParser.ParseFileName("My Series c001-003.cbz");
+
+        Assert.Equal([1, 1.5m, 2, 3], volume.Contents([], known));
+        Assert.Equal([1, 2, 4], volume.Contents([1, 2, 4], known));
+        Assert.Equal([1, 2], chapters.Contents([1, 2, 4], known));
+        Assert.Equal([1, 1.5m, 2, 3], chapters.Contents([], known));
+        Assert.Equal([1, 2, 3], chapters.NamedChapters);
+    }
+
     // Maki's own names put " - " before the chapter title, and a title can start with a number.
     [Theory]
     [InlineData("My Series Ch.10 - 15 Years Later.cbz", 10)]
@@ -243,6 +282,25 @@ public class ReleaseNameParserTests
     public void A_scene_name_ends_in_its_group(string name, string group)
     {
         Assert.Equal(group, ReleaseNameParser.ExtractTags(name)[^1]);
+    }
+
+    [Theory]
+    [InlineData("Title c012.cbz", "Ch.12", "12", null)]
+    [InlineData("Title c001-005.cbz", "Ch.1-5", "1,3,5", null)]
+    [InlineData("Title c006-010 (v02).cbz", "Vol.2 Ch.6-10", "6,8,10", null)]
+    [InlineData("Title v02.cbz", "Vol.2", null, 2)]
+    [InlineData("Title v01-03.cbz", "Vol.1-3", null, 3)]
+    [InlineData("Title.cbz", null, null, null)]
+    public void A_name_says_which_chapters_it_covers(string name, string? label, string? numbers, int? volume)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(name);
+
+        Assert.Equal(label, parsed.Label);
+        Assert.Equal(numbers?.Split(',').Select(decimal.Parse) ?? [],
+            Enumerable.Range(1, 15).Select(n => (decimal)n).Where(n => parsed.Names(n, 2))
+                .Where(n => numbers?.Split(',').Contains($"{n}") == true));
+        Assert.False(parsed.Names(11, 4));
+        Assert.Equal(volume is not null, parsed.Names(11, volume));
     }
 
     [Fact]

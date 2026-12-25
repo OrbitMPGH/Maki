@@ -39,7 +39,7 @@ export const SwitchFeed: Story = {
 
 export const ShowMore: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    const [button] = await canvas.findAllByRole('button', { name: 'Show more' })
+    const [button] = await canvas.findAllByRole('button', { name: 'Show all' })
     await userEvent.click(button)
     await waitFor(() => expect(args.onShowMore).toHaveBeenCalledWith(expect.objectContaining({ key: 'popular' })))
   },

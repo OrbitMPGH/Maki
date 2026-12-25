@@ -215,24 +215,64 @@
   gap: var(--mantine-spacing-xs);
   margin-top: 20px;
 }
-/* A phone fits all three on one row once the buttons share the width; wrapping left the menu
-   alone on a second row. */
+.continue-hero-actions-rest {
+  display: contents;
+}
+.continue-hero-start-short {
+  display: none;
+}
+/* On a phone the buttons share one row. When the labels don't fit, the second button and the menu move
+   down together, so no label is cut and the menu never stands alone. */
 @media (max-width: 30em) {
-  .continue-hero-actions {
-    flex-wrap: nowrap;
-  }
-  .continue-hero-actions > .mantine-Button-root {
+  .continue-hero-actions-rest {
+    display: flex;
     flex: 1 1 auto;
-    min-width: 0;
-    padding-inline: 12px;
+    gap: inherit;
   }
-  .continue-hero-actions .mantine-Button-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .continue-hero-actions .mantine-Button-root {
+    flex: 1 1 auto;
+    padding-inline: 10px;
   }
-  .continue-hero-actions > .continue-hero-menu {
+  .continue-hero-menu {
     flex: none;
   }
+  .continue-hero-start-long {
+    display: none;
+  }
+  .continue-hero-start-short {
+    display: inline;
+  }
+}
+
+/* Nothing to continue: the poster is an empty cover slot (the outline the empty shelf uses), and with
+   no cover art to show the card is only as tall as what is in it. */
+.continue-hero[data-empty] {
+  min-height: 0;
+}
+.continue-hero[data-empty] .continue-hero-body {
+  align-items: center;
+}
+.continue-hero[data-empty] .continue-hero-poster {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 65%, transparent);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+.continue-hero[data-empty] .continue-hero-poster svg {
+  width: 44%;
+  height: auto;
+}
+.continue-hero[data-empty] .continue-hero-title {
+  font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+  line-height: 1.05;
+}
+.continue-hero-note {
+  max-width: 52ch;
+  margin: 10px 0 0;
+  color: var(--ink-3);
+  font-size: var(--type-body);
 }
 
 /* Wide: the glance is a card in a column of its own on the right. With Next up beside it the hero
@@ -359,6 +399,18 @@
   }
   .continue-hero-title {
     font-size: 1.75rem;
+  }
+  .continue-hero[data-empty] .continue-hero-poster {
+    grid-row: 1 / span 2;
+  }
+  .continue-hero[data-empty] .continue-hero-title {
+    align-self: end;
+    font-size: var(--type-section);
+  }
+  .continue-hero-note {
+    align-self: start;
+    margin-top: 6px;
+    font-size: var(--type-meta);
   }
   .continue-hero-actions {
     grid-column: 1 / -1;

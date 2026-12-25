@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 
 /** Where the continuous strip is scrolled to, measured by ContinuousView on scroll. */
 export interface StripPlace {
@@ -64,10 +64,6 @@ export function createStripTracker(): StripTracker {
     anchorAt: null,
     resolveAnchor: null,
   }
-}
-
-export function useStripPlace(tracker: StripTracker): StripPlace | null {
-  return useSyncExternalStore(tracker.subscribe, tracker.get, tracker.get)
 }
 
 /** How long the strip has to rest before its offset counts as a position worth saving. */

@@ -55,9 +55,13 @@ const ALL_LIMIT = 1000
 /** The Progress card's figures, so the legend reads the same numbers as the bars it replaces. */
 export interface MapFigures {
   readCount: number | null
+  /** The downloaded chapters Read counts out of. */
+  readTotal: number
   diskHave: number
   diskTotal: number
   diskComplete: boolean
+  /** Every chapter in the On disk total has Wanted on, so it may be called wanted. */
+  diskWanted: boolean
   missingWanted: number
   notWanted: number
 }
@@ -230,6 +234,14 @@ export function SeriesChapterMap({
   // render, read before this one's layout replaces it.
   const box = useRef<HTMLDivElement | null>(null)
   const natural = useRef(0)
+  // Stable: a new function each render would detach and attach the box, and render the map again.
+  const setBox = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el
+      boxRef(el)
+    },
+    [boxRef],
+  )
   const clampHeight = (h: number) => (scrolls ? Math.min(h, 352) : h)
   useLayoutEffect(() => {
     const el = box.current
@@ -358,13 +370,9 @@ export function SeriesChapterMap({
   }
 
   const gapCount = chapterCells.filter((c) => c.kind === 'gap').length + gapMissing
-  // Read counts the cells, so it agrees with the pink on the map; it can pass the bars' figure,
-  // which counts only chapters still on disk.
-  const readCells = chapterCells.filter((c) => c.kind === 'read').length
-  const chapterRows = chapterCells.length
   const firstShown = shown[0]?.number ?? ''
   const lastShown = shown[shown.length - 1]?.number ?? ''
-  const { readCount, diskHave, diskTotal, diskComplete, missingWanted, notWanted } = figures
+  const { readCount, readTotal, diskHave, diskTotal, diskComplete, diskWanted, missingWanted, notWanted } = figures
 
   return (
     <div className="cmap-host">
@@ -403,10 +411,7 @@ export function SeriesChapterMap({
       </div>
       {rangeControl}
       <div
-        ref={(el) => {
-          box.current = el
-          boxRef(el)
-        }}
+        ref={setBox}
         className="cmap-box"
         data-scroll={scrolls || undefined}
       >
@@ -431,12 +436,15 @@ export function SeriesChapterMap({
         )}
       </div>
       <div className="run-keys">
-        {readCount !== null && chapterRows > 0 && (
+        {/* The bars' own totals: the map's pink can be more, since it also marks chapters read elsewhere. */}
+        {readCount !== null && readTotal > 0 && (
           <span className="run-key">
             <CellSwatch kind="read" />
             <Trans>Read</Trans>
             <b className="tnum">
-              {readCells} / {chapterRows}
+              <Trans>
+                {readCount} of {readTotal} downloaded
+              </Trans>
             </b>
           </span>
         )}
@@ -444,7 +452,15 @@ export function SeriesChapterMap({
           <CellSwatch kind="disk" />
           <Trans>On disk</Trans>
           <b className="tnum">
-            {diskHave} / {diskTotal}
+            {diskWanted ? (
+              <Trans>
+                {diskHave} of {diskTotal} wanted
+              </Trans>
+            ) : (
+              <Trans>
+                {diskHave} of {diskTotal}
+              </Trans>
+            )}
           </b>
           {diskComplete && <IconCircleCheck size={16} className="hero-bar-done" aria-hidden />}
         </span>

@@ -16,12 +16,12 @@ public class TeamXSourceTests
         <!DOCTYPE html><html><body>
         <div class="author-info-title"><h1>Test Series</h1></div>
         <div class="chapter-card" data-date="1700000000" data-number="5">
-            <a href="https://olympustaff.com/series/TS/5" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/5" class="chapter-link"></a>
             <span class="status-badge locked"></span>
             <div class="chapter-title">الفصل 5</div>
         </div>
         <div class="chapter-card" data-date="1700000100" data-number="6">
-            <a href="https://olympustaff.com/series/TS/6" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/6" class="chapter-link"></a>
             <div class="chapter-title">فصل مميز</div>
         </div>
         </body></html>
@@ -32,13 +32,13 @@ public class TeamXSourceTests
         <!DOCTYPE html><html><body>
         <div class="author-info-title"><h1>Test Series</h1></div>
         <div class="chapter-card" data-date="1700000300" data-number="10">
-            <a href="https://olympustaff.com/series/TS/10" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/10" class="chapter-link"></a>
             <div class="chapter-title">فصل عاشر</div>
         </div>
         <ul class="pagination">
             <li class="page-item active"><span class="page-link">1</span></li>
-            <li class="page-item"><a class="page-link" href="https://olympustaff.com/series/TS?page=2">2</a></li>
-            <li class="page-item"><a class="page-link" href="https://olympustaff.com/series/TS?page=3">3</a></li>
+            <li class="page-item"><a class="page-link" href="https://fareeqx.com/series/TS?page=2">2</a></li>
+            <li class="page-item"><a class="page-link" href="https://fareeqx.com/series/TS?page=3">3</a></li>
         </ul>
         </body></html>
         """;
@@ -48,12 +48,12 @@ public class TeamXSourceTests
         <!DOCTYPE html><html><body>
         <div class="author-info-title"><h1>Test Series</h1></div>
         <div class="chapter-card" data-date="1700000200" data-number="9">
-            <a href="https://olympustaff.com/series/TS/9" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/9" class="chapter-link"></a>
             <span class="status-badge locked"></span>
             <div class="chapter-title">الفصل 9</div>
         </div>
         <div class="chapter-card" data-date="1700000150" data-number="8">
-            <a href="https://olympustaff.com/series/TS/8" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/8" class="chapter-link"></a>
             <span class="status-badge locked"></span>
             <div class="chapter-title">الفصل 8</div>
         </div>
@@ -65,7 +65,7 @@ public class TeamXSourceTests
         <!DOCTYPE html><html><body>
         <div class="author-info-title"><h1>Test Series</h1></div>
         <div class="chapter-card" data-date="1700000000" data-number="1">
-            <a href="https://olympustaff.com/series/TS/1" class="chapter-link"></a>
+            <a href="https://fareeqx.com/series/TS/1" class="chapter-link"></a>
             <div class="chapter-title">فصل اول</div>
         </div>
         </body></html>
@@ -102,9 +102,9 @@ public class TeamXSourceTests
 
         var soloLeveling = results.Single(r => r.SourceSeriesId == "SL");
         Assert.Equal("Solo Leveling", soloLeveling.Title);
-        Assert.Equal("https://olympustaff.com/series/SL", soloLeveling.Url);
+        Assert.Equal("https://fareeqx.com/series/SL", soloLeveling.Url);
         Assert.Equal(
-            "https://olympustaff.com/images/manga/b05147568d52f22c663c084172fc0dac.png",
+            "https://cdn.fareeqx.com/images/manga/b05147568d52f22c663c084172fc0dac.png",
             soloLeveling.CoverUrl);
 
         // Slugs are case-sensitive and must never be lower-cased.
@@ -123,9 +123,9 @@ public class TeamXSourceTests
 
         Assert.Equal("SL", detail.SourceSeriesId);
         Assert.Equal("Solo Leveling", detail.Title);
-        Assert.Equal("https://olympustaff.com/series/SL", detail.Url);
+        Assert.Equal("https://fareeqx.com/series/SL", detail.Url);
         Assert.Equal(
-            "https://olympustaff.com/images/manga/b05147568d52f22c663c084172fc0dac.png",
+            "https://cdn.fareeqx.com/images/manga/b05147568d52f22c663c084172fc0dac.png",
             detail.CoverUrl);
         Assert.Equal("Completed", detail.Status);
         Assert.Contains("الباب", detail.Description);
@@ -140,7 +140,7 @@ public class TeamXSourceTests
         }));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetSeriesAsync("SL"));
-        Assert.Contains("https://olympustaff.com/series/SL", ex.Message);
+        Assert.Contains("https://fareeqx.com/series/SL", ex.Message);
     }
 
     [Fact]
@@ -168,9 +168,9 @@ public class TeamXSourceTests
         Assert.Equal(200.5m, chapters[^1].Number);
 
         Assert.Contains(
-            "https://olympustaff.com/series/SL?page=6", fetcher.Requested);
+            "https://fareeqx.com/series/SL?page=6", fetcher.Requested);
         Assert.Contains(
-            "https://olympustaff.com/series/SL?page=2", fetcher.Requested);
+            "https://fareeqx.com/series/SL?page=2", fetcher.Requested);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class TeamXSourceTests
         Assert.Null(one.Title);
         Assert.Equal("1", one.NumberRaw);
         Assert.Equal(new DateTime(2023, 1, 10, 20, 0, 0, DateTimeKind.Utc), one.ReleaseDate);
-        Assert.Equal("https://olympustaff.com/series/SL/1", one.Url);
+        Assert.Equal("https://fareeqx.com/series/SL/1", one.Url);
 
         var afterword = chapters.Single(c => c.Number == 200.5m);
         Assert.Equal("رسالة الخاتمة من الاستوديو", afterword.Title);
@@ -238,7 +238,7 @@ public class TeamXSourceTests
         Assert.Contains(chapters, c => c.Number == 1m);
         Assert.Contains(chapters, c => c.Number == 10m);
         Assert.DoesNotContain(chapters, c => c.Number is 9m or 8m);
-        Assert.Contains("https://olympustaff.com/series/TS?page=3", fetcher.Requested);
+        Assert.Contains("https://fareeqx.com/series/TS?page=3", fetcher.Requested);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class TeamXSourceTests
         }));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("SL"));
-        Assert.Contains("https://olympustaff.com/series/SL", ex.Message);
+        Assert.Contains("https://fareeqx.com/series/SL", ex.Message);
     }
 
     [Fact]
@@ -267,8 +267,8 @@ public class TeamXSourceTests
         Assert.Equal(13, pages.Pages.Count);
         Assert.All(pages.Pages, p =>
         {
-            Assert.StartsWith("https://olympustaff.com/uploads/", p.Url);
-            Assert.Equal("https://olympustaff.com/", p.Headers!["Referer"]);
+            Assert.StartsWith("https://cdn.fareeqx.com/uploads/", p.Url);
+            Assert.Equal("https://fareeqx.com/", p.Headers!["Referer"]);
         });
 
         // The promo banner sits right after div.image_list in the recorded page and must never
@@ -288,7 +288,7 @@ public class TeamXSourceTests
             "teamx", "SL", "200", "200", 200m, null, null, "ar", null);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(chapter));
-        Assert.Contains("https://olympustaff.com/series/SL/200", ex.Message);
+        Assert.Contains("https://fareeqx.com/series/SL/200", ex.Message);
     }
 
     [Fact]
@@ -312,9 +312,9 @@ public class TeamXSourceTests
     {
         var source = new TeamXSource(new FakeHtmlFetcher([]));
 
-        Assert.Equal("SL", source.ResolveSeriesIdFromUrl(new Uri("https://olympustaff.com/series/SL")));
-        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://olympustaff.com/series/SL/200")));
-        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://olympustaff.com/search?keyword=solo")));
+        Assert.Equal("SL", source.ResolveSeriesIdFromUrl(new Uri("https://fareeqx.com/series/SL")));
+        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://fareeqx.com/series/SL/200")));
+        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://fareeqx.com/search?keyword=solo")));
         Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://example.com/series/SL")));
     }
 }

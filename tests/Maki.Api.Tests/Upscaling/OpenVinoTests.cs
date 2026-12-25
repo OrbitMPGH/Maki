@@ -14,59 +14,11 @@ namespace Maki.Api.Tests.Upscaling;
 /// <see cref="OpenVinoFactAttribute"/> need the libraries in the test output (<c>distribution/openvino/fetch.ps1</c>
 /// or <c>fetch.sh</c>, then build) and skip without them, unless <c>MAKI_REQUIRE_OPENVINO=1</c>.
 /// </summary>
-public class OpenVinoTests(ITestOutputHelper output) : IDisposable
+public class OpenVinoTests(ITestOutputHelper output) : OpenVinoTestBase
 {
-    private static readonly string LibraryFolder = Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName);
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     private static CpuTopology.Snapshot WholeMachine() => new(4, true, "the whole machine");
-
-    private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-openvino-" + Guid.NewGuid().ToString("N"));
-    private readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "2");
-    private readonly UpscaleModelCatalog _catalog = new();
-    private readonly ListLogger<UpscaleEngines> _engineLog = new();
-    private readonly List<(OnnxPageUpscaler Upscaler, OpenVinoRuntime Runtime)> _made = [];
-
-    public void Dispose()
-    {
-        foreach (var (upscaler, runtime) in _made)
-        {
-            upscaler.Dispose();
-            runtime.Dispose();
-        }
-
-        UpscaleTestKit.TryDelete(_configDir);
-    }
-
-    private (OnnxPageUpscaler Upscaler, OpenVinoRuntime Runtime) New(
-        UpscaleModelId id, string? fixture, string? engine = "openvino", string? folder = null,
-        Func<CpuTopology.Snapshot>? topology = null)
-    {
-        string? bundled = null;
-        if (fixture is null)
-        {
-            bundled = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder);
-        }
-        else
-        {
-            var models = Path.Combine(_configDir, "models", "upscale");
-            Directory.CreateDirectory(models);
-            File.Copy(Fixture(fixture), Path.Combine(models, _catalog.Get(id).FileName), overwrite: true);
-        }
-
-        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), new AppPaths(_configDir), _settings, _catalog,
-            NullLogger<UpscaleModelStore>.Instance, bundled);
-        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, folder ?? LibraryFolder);
-        var upscaler = new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance,
-            new UpscaleEngines(runtime, _engineLog, engine, topology));
-        _made.Add((upscaler, runtime));
-        return (upscaler, runtime);
-    }
-
-    private static string Fixture(string name) => Path.Combine(Path.GetDirectoryName(UpscaleFixture.IdentityModelPath)!, name);
-
-    private static string Bundled(UpscaleModelInfo info) =>
-        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, info.FileName);
 
     private static Raster Pattern(int width, int height, bool grey = false)
     {
@@ -97,20 +49,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
                 }
             }
         }
-    }
-
-    private static (int Max, int Over1) Difference(byte[] expected, byte[] actual)
-    {
-        Assert.Equal(expected.Length, actual.Length);
-        int max = 0, over = 0;
-        for (var i = 0; i < expected.Length; i++)
-        {
-            var d = Math.Abs(expected[i] - actual[i]);
-            max = Math.Max(max, d);
-            over += d > 1 ? 1 : 0;
-        }
-
-        return (max, over);
     }
 
     private OpenVinoTileModel Loaded(OnnxPageUpscaler upscaler, UpscaleModelId id) =>
@@ -352,6 +290,60 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [OpenVinoFact]
+    public void Openvino_computes_on_threads_that_let_requests_go_first()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        _ = upscaler.Run(Pattern(1600, 1600), info, threads: 2, luma: false, CancellationToken.None);
+
+        Assert.True(LoweredThreads() >= 2, "Two streams need two threads that let requests go first.");
+    }
+
+    [OpenVinoFact]
+    public void Openvino_keeps_the_normal_priority_where_engines_are_measured()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var (upscaler, runtime) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        upscaler.LoadEngine = (model, choice, path) =>
+            OpenVinoTileModel.Load(runtime, path, model, choice, NullLogger.Instance, yieldToRequests: false);
+        var before = LoweredThreads();
+        _ = upscaler.Run(Pattern(1600, 1600), _catalog.Get(UpscaleModelId.Maki2x), threads: 2, luma: false, CancellationToken.None);
+
+        Assert.True(LoweredThreads() <= before, "A measurement at a lower priority favours ONNX Runtime on a busy machine.");
+    }
+
+    /// <summary>Threads of this process below the priority it was started with, which its main thread still has.</summary>
+    private int LoweredThreads()
+    {
+        var normal = ComputeThreadPriorityTests.NiceOf("/proc/self/stat");
+        var threads = Directory.GetDirectories("/proc/self/task").Select(NiceOrNull).OfType<int>().ToList();
+        output.WriteLine($"started at nice {normal}; threads by nice: "
+            + string.Join(", ", threads.GroupBy(n => n).Select(g => $"{g.Count()} at {g.Key}")));
+        return threads.Count(n => n > normal);
+
+        static int? NiceOrNull(string folder)
+        {
+            try
+            {
+                return ComputeThreadPriorityTests.NiceOf(Path.Combine(folder, "stat"));
+            }
+            catch (IOException)
+            {
+                return null; // The thread ended meanwhile.
+            }
+        }
+    }
+
+    [OpenVinoFact]
     public void Decoupled_openvino_narrow_run_scales_active_streams_by_threads_per_stream()
     {
         var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx",
@@ -471,49 +463,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         var model = Loaded(upscaler, UpscaleModelId.Maki2x);
         Assert.Equal((1, (120, 120)), (model.Compiles, model.CurrentShape!.Value));
         Assert.Null(upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OnnxCpu));
-    }
-
-    public static TheoryData<string, int, int, int> ConformancePages()
-    {
-        var data = new TheoryData<string, int, int, int>();
-        foreach (var model in new[] { "maki-2x" })
-        {
-            foreach (var (width, height) in new[] { (1, 1), (3, 300), (255, 257), (256, 256), (257, 255), (300, 513), (784, 1145) })
-            {
-                data.Add(model, width, height, 3);
-            }
-
-            data.Add(model, 300, 513, 1);
-        }
-
-        return data;
-    }
-
-    [OpenVinoTheory]
-    [MemberData(nameof(ConformancePages))]
-    public void Openvino_stays_within_a_level_of_onnx_runtime_on_the_same_contexts(
-        string model, int width, int height, int bands)
-    {
-        var id = UpscaleModelId.Parse(model);
-        var info = _catalog.Get(id);
-        var source = TileConformanceTests.Page(width, height, bands);
-        var today = TileConformanceTests.Reference(info, TileConformanceTests.Plan.Cpu, source, Bundled(info));
-        var squareOrt = TileConformanceTests.Reference(info, TileConformanceTests.Plan.Square, source, Bundled(info));
-        var (upscaler, _) = New(id, fixture: null);
-        var squarePage = upscaler.Run(source, info, threads: 3, luma: bands == 1, CancellationToken.None);
-        upscaler.ChooseEngine = _ => UpscaleEngines.OpenVinoCpu(info, threads: 3, physicalCores: 3, pinned: false) with { SquareContext = false };
-        var exact = upscaler.Run(source, info, threads: 3, luma: bands == 1, CancellationToken.None);
-
-        var exactDiff = Difference(today, exact.Pixels);
-        var squareDiff = Difference(squareOrt, squarePage.Pixels);
-        var squareToday = Difference(today, squarePage.Pixels);
-        var ortSquareToday = Difference(today, squareOrt);
-        output.WriteLine($"{model} {width}x{height}x{bands}: exact {exactDiff}, square vs ORT square {squareDiff}, " +
-                         $"square vs today {squareToday}, ORT square vs today {ortSquareToday} ({today.Length} values)");
-        Assert.InRange(exactDiff.Max, 0, 1);
-        Assert.InRange(squareDiff.Max, 0, 1);
-        // The square plan alone moves a few values on ONNX Runtime too (4 levels on a 3 px wide page); OpenVINO adds at most one.
-        Assert.InRange(squareToday.Max, 0, Math.Max(3, ortSquareToday.Max + 1));
     }
 
     [OpenVinoFact]

@@ -16,11 +16,12 @@ screen. It is off until a reader turns it on. Library files are never modified.
 
 - **Browser methods** (**Light**, **Balanced**, **Strong**) run Anime4K shaders on the reader's own
   device. They are always available and need WebGL2.
-- **Server methods** (**Maki 2x**, **Real-ESRGAN**, **SPAN-S**) run ONNX models on
+- **Server methods** (**Maki 2x**, **Maki 2x Pro**, **Real-ESRGAN**, **SPAN-S**) run ONNX models on
   the Maki server. They appear in the Method list under "On the server" once an admin has enabled
   them, and stay disabled, marked Downloading or Not available, until the model is ready. Maki 2x is
   Maki's own model, trained to look like Real-ESRGAN at well under half the cost, and is the default
-  and the recommended one. Real-ESRGAN (animevideov3) gives the crispest line art and flattens screentone.
+  and the recommended one. Maki 2x Pro is slower and looks better, with separate weights for greyscale
+  and colour pages. Real-ESRGAN (animevideov3) gives the crispest line art and flattens screentone.
   SPAN-S is IllustrationJaNai's sharp model. The settings page marks each one's speed and quality.
 
 A greyscale page stays greyscale whichever method draws it.
@@ -89,7 +90,7 @@ on this device".
 
 ## Server upscaling (admins)
 
-![Server upscaling card with Enable server upscaling on, Real-ESRGAN as the model readers can pick, a Manage models button, and Processing, Page cache and Prepare ahead rows](../../../assets/ui/settings/upscaling.webp)
+![Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows](../../../assets/ui/settings/upscaling.webp)
 
 Settings, Library, **Server upscaling** has:
 
@@ -101,7 +102,7 @@ Settings, Library, **Server upscaling** has:
 - **Test speed**, which times one built-in sample page
 - **Prepare chapters ahead**, off by default
 
-Maki 2x ships with Maki and works offline. Maki downloads the others from a Maki GitHub release when
+Maki 2x and Maki 2x Pro ship with Maki and work offline. Maki downloads the others from a Maki GitHub release when
 an admin ticks one and saves, or from its Download button, and checks its SHA-256. Some are licensed for non-commercial use only; the per-model licences are in
 [THIRD_PARTY_NOTICES.md](https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md).
 

@@ -21,6 +21,14 @@ public class RecommendationRequestNormalizeTests
         Assert.Equal(RecommendationService.PoolSize, normalized.Cursor);
     }
 
+    [Theory]
+    [InlineData(99, SeedSource.Chosen)]
+    [InlineData(-1, SeedSource.Chosen)]
+    [InlineData((int)SeedSource.Recent, SeedSource.Recent)]
+    [InlineData((int)SeedSource.SideInterest, SeedSource.SideInterest)]
+    public void ARowNumberThatMeansNothingIsAChosenRequest(int row, SeedSource expected) =>
+        Assert.Equal(expected, RecommendationService.Normalize(new RecommendationRequest(SeedIds: [1], Row: (SeedSource)row)).Row);
+
     [Fact]
     public void AnOrdinaryRequestIsLeftAlone()
     {

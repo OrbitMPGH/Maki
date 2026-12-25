@@ -22,7 +22,7 @@ public class AnimeSamaSourceTests
         var first = results[0];
         Assert.Equal("one-piece", first.SourceSeriesId);
         Assert.Equal("One Piece", first.Title);
-        Assert.Equal("https://anime-sama.to/catalogue/one-piece/", first.Url);
+        Assert.Equal("https://anime-sama.tv/catalogue/one-piece/", first.Url);
         Assert.StartsWith("https://cdn.jsdelivr.net", first.CoverUrl);
     }
 
@@ -137,8 +137,8 @@ public class AnimeSamaSourceTests
 
         Assert.Equal(18, pages.Pages.Count);
         var page = pages.Pages[0];
-        Assert.Equal("https://anime-sama.to/s2/scans/One%20Piece/1194/1.jpg", page.Url);
-        Assert.Equal("https://anime-sama.to/", page.Headers!["Referer"]);
+        Assert.Equal("https://anime-sama.tv/s2/scans/One%20Piece/1194/1.jpg", page.Url);
+        Assert.Equal("https://anime-sama.tv/", page.Headers!["Referer"]);
     }
 
     [Fact]
@@ -218,6 +218,45 @@ public class AnimeSamaSourceTests
     {
         var html = FakeHttpClientFactory.Fixture("animesama-series.html");
         Assert.Equal("scan/vf", AnimeSamaSource.FirstScanPanel(html));
+    }
+
+    [Fact]
+    public void FirstScanPanel_skips_a_template_that_names_a_real_looking_path()
+    {
+        const string html = """
+            <script>/* panneauScan("nom", "scan/vf"); */</script>
+            <script>panneauScan("Scans (noir et blanc)", "scan_noir-et-blanc/vf");</script>
+            """;
+        Assert.Equal("scan_noir-et-blanc/vf", AnimeSamaSource.FirstScanPanel(html));
+    }
+
+    [Fact]
+    public async Task GetSeries_reads_the_status_of_the_scans_not_of_the_anime()
+    {
+        const string html = """
+            <html><body><h1 id="titreOeuvre">Foo</h1>
+            <dl class="oe-infos"><dt>Statut</dt><dd>Terminé</dd></dl>
+            <dl class="oe-infos"><dt>Format</dt><dd>Manga</dd><dt>Statut</dt><dd>En cours</dd></dl>
+            </body></html>
+            """;
+        var source = new AnimeSamaSource(new FakeHtmlFetcher(new() { ["/catalogue/foo/"] = html }));
+
+        Assert.Equal("En cours", (await source.GetSeriesAsync("foo")).Status);
+    }
+
+    [Fact]
+    public async Task A_name_ending_in_a_space_keeps_it_in_the_count_and_image_urls()
+    {
+        var source = new AnimeSamaSource(new FakeHtmlFetcher(new()
+        {
+            ["/catalogue/one-punch-man/scan/vf/"] = """<html><body><h1 id="titreOeuvre">One Punch Man </h1></body></html>""",
+            ["get_nb_chap_et_img.php?oeuvre=One%20Punch%20Man%20"] = """{"1":2}"""
+        }));
+
+        var chapter = Assert.Single(await source.ListChaptersAsync("one-punch-man/scan/vf"));
+        var pages = await source.GetPagesAsync(chapter);
+
+        Assert.Equal("https://anime-sama.tv/s2/scans/One%20Punch%20Man%20/1/1.jpg", pages.Pages[0].Url);
     }
 
     [Fact]

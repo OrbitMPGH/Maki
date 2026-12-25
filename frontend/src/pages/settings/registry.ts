@@ -731,6 +731,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-maki-2x-pro',
+    tab: 'library',
+    since: '0.42.0',
+    title: msg`Maki 2x Pro`,
+    admin: true,
+    within: 'upscaling',
+    nested: true,
+    keywords: msg({
+      message: `maki 2x pro, pro model, upscaling model, sharper, colour, color, black and white, manga, webtoon`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'credit-scan',
     tab: 'library',
     since: '0.37.0',
@@ -827,6 +840,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'stray-chapters',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Stray chapter limit`,
+    admin: true,
+    within: 'downloads',
+    keywords: msg({
+      message: `stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'smart-download',
     tab: 'downloads',
     title: msg`Smart download`,
@@ -880,9 +905,21 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'volume-substitution',
+    tab: 'downloads',
+    since: '0.42.0',
+    title: msg`Download a volume instead of its chapters`,
+    admin: true,
+    within: 'sources',
+    keywords: msg({
+      message: `volume, whole volume, next chapters, smart download, madokami, better quality`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'source-discovery',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Look for new sources`,
     admin: true,
     within: 'sources',
@@ -904,7 +941,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'madokami',
     tab: 'downloads',
-    since: 'next',
+    since: '0.42.0',
     title: msg`Madokami`,
     admin: true,
     keywords: msg({
@@ -1023,7 +1060,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'missing-chapter-search',
     tab: 'downloads',
     since: '0.37.0',
-    title: msg`Search torrents for chapters no source has`,
+    title: msg`Search releases for chapters no source has`,
     admin: true,
     within: 'volume-releases',
     keywords: msg({
@@ -1083,6 +1120,32 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     permission: 'UseTrackers',
     keywords: msg({
       message: `anilist, myanimelist, mal, mangabaka, kitsu, mangaupdates, mu, trackers, oauth, client id, client secret, sync interval, plan to read`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'tracker-import-progress',
+    tab: 'integrations',
+    since: '0.42.0',
+    title: msg`Import reading progress`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `import progress, mark read, read elsewhere, two-way sync, pull progress, anilist, tracker progress`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'tracker-manga-list',
+    tab: 'integrations',
+    since: '0.42.0',
+    title: msg`Use manga list for recommendations`,
+    permission: 'UseTrackers',
+    within: 'scrobbling',
+    nested: true,
+    keywords: msg({
+      message: `manga list, already read, read elsewhere, recommendations, taste, tracker list, stop recommending`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

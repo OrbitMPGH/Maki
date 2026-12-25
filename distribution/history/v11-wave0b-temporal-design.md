@@ -2,6 +2,8 @@
 
 Date: 2026-12-17. Design, rights check, and owner-approved execution on 6,000 non-reserved Fold 0 readers.
 
+Since 2026-12-22 these cohorts carry seed dates and a fixed dev/confirm split, and decide whole-shelf changes: `v12-dated-ruler.md`.
+
 ## 1. Live AniList API v2 Terms Check
 
 Checked against AniList API v2 documentation (`docs.anilist.co`, 2026-12-17):

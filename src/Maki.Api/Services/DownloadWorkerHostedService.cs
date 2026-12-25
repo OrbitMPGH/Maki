@@ -333,11 +333,10 @@ public class DownloadWorkerHostedService(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        // Only scraper items go through the page pipeline; torrent items are
-        // tracked externally by CompletedDownloadJob and must keep their status.
+        // Torrent items are tracked externally by CompletedDownloadJob and must keep their status.
         var pending = await db.DownloadQueue
             .Include(q => q.SourceMapping)
-            .Where(q => q.Protocol == AcquisitionProtocol.Scraper &&
+            .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
                         q.Status != QueueStatus.Completed &&
                         q.Status != QueueStatus.Failed &&
                         q.Status != QueueStatus.Cancelled)
@@ -353,8 +352,16 @@ public class DownloadWorkerHostedService(
         // for a missing root folder says nothing about its source and must not cool it down.
         foreach (var item in interrupted)
         {
-            if (item.Status == QueueStatus.Waiting)
+            if (item.Status is QueueStatus.Waiting or QueueStatus.AwaitingImport)
             {
+                continue;
+            }
+
+            // A release import that died halfway may have placed some of its files, so the user decides.
+            if (item is { Protocol: AcquisitionProtocol.Direct, Status: QueueStatus.Importing })
+            {
+                item.Status = QueueStatus.AwaitingImport;
+                item.PagesDone = item.PagesTotal;
                 continue;
             }
 
@@ -465,7 +472,6 @@ public class DownloadWorkerHostedService(
                     // loops straight back to ClaimNextAsync, which will skip that tracker in favor of
                     // the next-highest-priority item on a different one.
                     using var scope = scopeFactory.CreateScope();
-                    var processor = scope.ServiceProvider.GetRequiredService<ChapterDownloadProcessor>();
 
                     // Bounded so one item can never own a worker for the life of the process. The
                     // orphan sweep cannot rescue this case — the row still carries an in-flight
@@ -474,8 +480,20 @@ public class DownloadWorkerHostedService(
                     // worker giving up on it.
                     var workCancellation = queue.WorkCancellationToken(queueItemId);
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct, workCancellation);
-                    deadline.CancelAfter(itemTimeout);
-                    await processor.ProcessAsync(queueItemId, deadline.Token);
+                    if (await scope.ServiceProvider.GetRequiredService<MakiDbContext>().DownloadQueue
+                            .AnyAsync(q => q.Id == queueItemId && q.Protocol == AcquisitionProtocol.Direct, deadline.Token))
+                    {
+                        // No deadline: a whole pack can rightly take hours and would start over, and a download
+                        // that stops moving ends itself (IArchiveReleaseSource.DownloadReleaseAsync).
+                        await scope.ServiceProvider.GetRequiredService<DirectReleaseProcessor>()
+                            .ProcessAsync(queueItemId, deadline.Token);
+                    }
+                    else
+                    {
+                        deadline.CancelAfter(itemTimeout);
+                        await scope.ServiceProvider.GetRequiredService<ChapterDownloadProcessor>()
+                            .ProcessAsync(queueItemId, deadline.Token);
+                    }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {

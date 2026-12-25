@@ -1,17 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
 import { archivedLibrarySeries, libraryHandlers } from '../../../.storybook/mocks/library'
 import { ArchivedList } from './ArchivedList'
-
-const preview = http.get(api('/series/:id/archive-preview'), ({ params }) =>
-  HttpResponse.json({
-    freeableBytes: Number(params.id) === 12 ? 0 : 3_400_000_000,
-    otherActiveReaders: 0,
-    redownloadableChapters: 0,
-  }),
-)
 
 const meta = {
   component: ArchivedList,
@@ -28,7 +18,7 @@ const meta = {
     onRate: fn(),
     onAction: fn(),
   },
-  parameters: { layout: 'padded', msw: [preview, ...libraryHandlers] },
+  parameters: { layout: 'padded', msw: libraryHandlers },
 } satisfies Meta<typeof ArchivedList>
 
 export default meta
@@ -38,7 +28,9 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Restore / })).toHaveLength(archivedLibrarySeries.length))
     await expect(await canvas.findByText('Removed')).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByText(/GB on disk/).length).toBeGreaterThan(0))
+    // Sizes and skipped counts come with the list; no row asks for its own.
+    await expect(canvas.getAllByText(/GB on disk/).length).toBeGreaterThan(0)
+    await expect(canvas.getByText(/2 .*skipped/)).toBeVisible()
   },
 }
 

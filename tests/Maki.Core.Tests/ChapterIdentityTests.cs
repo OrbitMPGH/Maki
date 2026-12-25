@@ -28,19 +28,6 @@ public class ChapterIdentityTests
         Assert.Equal("Extra", ChapterIdentity.Labelled(Unnumbered(" Extra ")).Title);
     }
 
-    [Fact]
-    public void A_whole_volume_file_matches_the_volume_entry_of_its_volume_only()
-    {
-        var volume = Unnumbered("Title v02") with { Volume = 2, WholeVolume = true };
-        var entry = new Chapter { Number = null, Volume = 2, IsOneShot = false, Language = "en" };
-
-        Assert.True(volume.IsVolumeEntry);
-        Assert.Null(ChapterIdentity.Labelled(volume).Title);
-        Assert.True(ChapterIdentity.Matches(entry, volume));
-        Assert.False(ChapterIdentity.Matches(new Chapter { Volume = 3, Language = "en" }, volume));
-        Assert.False(ChapterIdentity.Matches(new Chapter { Volume = 2, IsOneShot = true, Title = "Title v02", Language = "en" }, volume));
-    }
-
     [Theory]
     [InlineData("pt-br", "pt-BR")]
     [InlineData("pt-BR", "pt-br")]

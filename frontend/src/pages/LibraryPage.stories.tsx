@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useContext, useEffect, useMemo } from 'react'
+import { UNSAFE_NavigationContext, useLocation } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { archivedLibraryHandlers, libraryHandlers, seedLibraryPrefs } from '../../.storybook/mocks/library'
@@ -288,6 +288,40 @@ export const GroupByWritesTheLink: Story = {
   },
 }
 
+const replaced = fn()
+
+/** A router that has already gone to a series while the page it leaves is still up, as during a page transition. */
+function LeavingForSeries({ children }: { children: React.ReactNode }) {
+  const context = useContext(UNSAFE_NavigationContext)
+  const value = useMemo(
+    () => ({
+      ...context,
+      navigator: { ...context.navigator, replace: replaced, location: { pathname: '/series/1' } },
+    }),
+    [context],
+  )
+  return <UNSAFE_NavigationContext.Provider value={value}>{children}</UNSAFE_NavigationContext.Provider>
+}
+
+export const TypingThenLeavingKeepsTheClick: Story = {
+  decorators: [
+    (Story) => (
+      <LeavingForSeries>
+        <Story />
+      </LeavingForSeries>
+    ),
+  ],
+  beforeEach: () => {
+    replaced.mockClear()
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Filter library…' }), 'kasumi')
+    await expect(await canvas.findByText('1 of 14')).toBeVisible()
+    await new Promise((done) => setTimeout(done, 100))
+    await expect(replaced).not.toHaveBeenCalled()
+  },
+}
+
 export const DensityChoiceIsKept: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
@@ -484,7 +518,7 @@ export const ActiveFilterChips: Story = {
     await expect(await canvas.findByText('5 of 14')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Behind/ }))
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove filter: Behind/ })).toBeNull())
-    await expect(await canvas.findByRole('button', { name: /^Remove filter: Ongoing/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ })).toBeVisible()
   },
 }
 

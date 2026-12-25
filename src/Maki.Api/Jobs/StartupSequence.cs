@@ -49,6 +49,7 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         DiscoverCacheWarmJob.ScheduledTriggerName,
         "ease-table-trigger",
         "page-share-trigger",
+        "ranker-trigger",
         "reader-cohorts-trigger",
     ];
 
@@ -69,6 +70,7 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         new("upgrade-scan-trigger", TimeSpan.FromMinutes(5)),
         // After the first monitored sync has had its turn at the sources.
         new("chapter-page-count-trigger", TimeSpan.FromMinutes(10)),
+        new("release-contents-trigger", TimeSpan.FromMinutes(12)),
     ];
 
     /// <summary>

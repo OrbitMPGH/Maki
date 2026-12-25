@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, useApiQuery } from './apiHelpers'
 
 export type DropFolderPlacement = 'move' | 'copy'
 
@@ -33,17 +33,13 @@ export interface DropFolderStatus {
 }
 
 export function useDropFolderSettings() {
-  return useQuery({
-    queryKey: ['dropfolder', 'settings'],
-    queryFn: () => api<DropFolderSettings>('/dropfolder/settings'),
-  })
+  return useApiQuery<DropFolderSettings>(['dropfolder', 'settings'], '/dropfolder/settings')
 }
 
 export function useSaveDropFolderSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: DropFolderSettings) =>
-      api<DropFolderSettings>('/dropfolder/settings', { method: 'PUT', body: JSON.stringify(body) }),
+    mutationFn: (body: DropFolderSettings) => apiPut<DropFolderSettings>('/dropfolder/settings', body),
     onSuccess: (data) => {
       queryClient.setQueryData(['dropfolder', 'settings'], data)
       void queryClient.invalidateQueries({ queryKey: ['dropfolder', 'status'] })
@@ -53,9 +49,7 @@ export function useSaveDropFolderSettings() {
 
 /** Admin only; pass `enabled` false for anyone else, whom the endpoint answers with a 403. */
 export function useDropFolderStatus(enabled = true) {
-  return useQuery({
-    queryKey: ['dropfolder', 'status'],
-    queryFn: () => api<DropFolderStatus>('/dropfolder'),
+  return useApiQuery<DropFolderStatus>(['dropfolder', 'status'], '/dropfolder', {
     enabled,
     refetchInterval: 60_000,
   })
@@ -64,7 +58,7 @@ export function useDropFolderStatus(enabled = true) {
 export function useRunDropFolder() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<DropFolderStatus>('/dropfolder/run', { method: 'POST' }),
+    mutationFn: () => apiPost<DropFolderStatus>('/dropfolder/run'),
     onSuccess: (data) => {
       queryClient.setQueryData(['dropfolder', 'status'], data)
       void queryClient.invalidateQueries({ queryKey: ['queue-history'] })

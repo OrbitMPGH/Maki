@@ -26,6 +26,26 @@ public class TapasSourceTests
         Assert.StartsWith("https://us-a.tapas.io/", first.CoverUrl);
         Assert.StartsWith("h-goon", first.Author);
         Assert.StartsWith("Mysterious portals", first.Description);
+        Assert.False(first.UserGenerated);
+    }
+
+    [Fact]
+    public async Task Search_marks_community_comics_as_user_made()
+    {
+        const string html = """
+            <ul class="content-list-wrap"><li class="search-item-wrap"><div class="title-section">
+            <p class="title force mbx"><a class="link" data-series-id="209105" data-series-type="COMMUNITY"
+            href="/series/Fools_In_Love"><strong>Fools</strong> <strong>In</strong> <strong>Love</strong></a></p>
+            <p class="sub-title force mbm"><span>by</span> <a class="link" href="/graygrey">GRAYGREY</a></p>
+            </div></li></ul>
+            """;
+        var source = SourceFor(new() { ["search?q="] = html });
+
+        var result = Assert.Single(await source.SearchAsync("Fools in Love"));
+
+        Assert.Equal("Fools In Love", result.Title);
+        Assert.Equal("GRAYGREY", result.Author);
+        Assert.True(result.UserGenerated);
     }
 
     [Fact]

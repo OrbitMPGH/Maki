@@ -43,7 +43,7 @@ export const Open: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible())
     await expect(await body.findByText('Download failed: Iron Petal Academy')).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'See all notifications' })).toBeVisible()
+    await expect(await body.findByRole('button', { name: 'Show all notifications' })).toBeVisible()
   },
 }
 

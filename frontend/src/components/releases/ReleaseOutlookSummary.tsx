@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCalendarEvent } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -11,13 +12,13 @@ import { HoverTooltip } from '../series/HoverTooltip'
 import { relativeTime } from '../ui/time'
 import { Note } from '../ui/Note'
 import { ListError, listState } from '../ui/ListState'
-import { CONFIDENCE_LABEL, REFRESH_TIER_TEXT } from './outlookText'
+import { CONFIDENCE_LABEL, REFRESH_TIER_TEXT, expectsMore } from './outlookText'
 
-/** Why the refresh skips a series, when the page can tell: no enabled source, or finished and caught up. */
+/** Why there is no next chapter to wait for, when the page can tell: no enabled source, or finished and all listed. */
 export type OutlookIdleReason = 'noSource' | 'finished'
 
 /** The series page's "Next chapter" block. Holds its place with bars while the outlook loads. */
-export function ReleaseOutlookSummary({
+export const ReleaseOutlookSummary = memo(function ReleaseOutlookSummary({
   seriesId,
   divided,
   idleReason,
@@ -56,7 +57,7 @@ export function ReleaseOutlookSummary({
       {divided && <Divider my="md" color="var(--hairline)" />}
     </>
   )
-}
+})
 
 export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOutlookDto; idleReason?: OutlookIdleReason }) {
   const { t } = useLingui()
@@ -71,6 +72,19 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
   const announced = announcedAt ? formatWeekdayDateTime(announcedAt) : null
   const nextDue = nextCheckAt != null && new Date(nextCheckAt).getTime() <= Date.now()
   const next = nextCheckAt && !nextDue ? relativeTime(nextCheckAt) : null
+
+  if (idleReason === 'finished' && !expectsMore(outlook)) {
+    return (
+      <Stack gap={6} className="release-outlook">
+        <PanelTitle>
+          <Trans>Release</Trans>
+        </PanelTitle>
+        <Text size="sm">
+          <Trans>Finished, nothing more to come.</Trans>
+        </Text>
+      </Stack>
+    )
+  }
 
   return (
     <Stack gap={6} className="release-outlook">

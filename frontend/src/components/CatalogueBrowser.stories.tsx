@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, spyOn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { Text } from '@mantine/core'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
@@ -33,6 +33,21 @@ export const SearchResults: Story = {
     await userEvent.type(await canvas.findByRole('textbox'), 'salt')
     await expect(await canvas.findByText('1 match', {}, { timeout: 4000 })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'View and add The Salt Cartographer' })).toBeVisible()
+  },
+}
+
+export const EnterSearchesAtOnce: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const real = window.setTimeout
+    // The pause after typing never ends, so only Enter can start the search.
+    const timers = spyOn(window, 'setTimeout').mockImplementation(((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+      ms === 400 ? -1 : real(run, ms, ...args)) as typeof window.setTimeout)
+    try {
+      await userEvent.type(await canvas.findByRole('textbox'), 'salt{Enter}')
+      await expect(await canvas.findByText('1 match', {}, { timeout: 4000 })).toBeVisible()
+    } finally {
+      timers.mockRestore()
+    }
   },
 }
 

@@ -10,9 +10,9 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 
 ## Checks
 
-- `npm run check:all` in `frontend/` runs the CI checks in CI's order (Release build with warnings as errors, tests, lint, secure-context, design drift, `tsc -b`, boot budget, conventions, catalogues, Storybook). Run it before opening a PR, with `--release` for a release PR. `--skip-storybook` and `--skip-dotnet` shorten it while iterating. Tests that need libjxl or 7-Zip skip locally without them; CI fails them.
+- `npm run check:all` in `frontend/` runs the CI checks (Release build with warnings as errors, tests, lint, secure-context, design drift, `tsc -b`, boot budget, conventions, catalogues, Storybook) side by side, and one failure does not stop the rest; `--serial` runs them one at a time. Run it before opening a PR, with `--release` for a release PR. `--skip-storybook` and `--skip-dotnet` shorten it while iterating. Tests that need libjxl or 7-Zip skip locally without them; CI fails them.
 - `npm run check:conventions` is the fast one, and CI also runs it on every push to `dev`: settings registry marks, `since: 'next'` on new settings, no em dashes or filler in what you add, `changes/` front matter, constants that must move together.
-- Type-check with `npx tsc -b`. `npx tsc --noEmit` checks nothing here (project references).
+- Type-check with `npx tsc -b`. `npx tsc --noEmit` checks nothing here (project references). `tsc` is TypeScript 7; `import 'typescript'` is still 6, see `docs/agent-notes/storybook.md` before changing either. If `npx tsc --version` says 6, run `npm ci`.
 
 ## Writing
 
@@ -30,11 +30,14 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 - A worktree instance copies the config dir without the dump (`robocopy .simulated <worktree>\.simulated /E /XF mangabaka.db* mangabaka.catalogue`) and runs with `MAKI_SHARED_DUMP_DIR=<main checkout>\.simulated`, except on a branch that changes what the dump install writes.
 - Open a PR only when the owner says so (or the original request said to). Then: `npm run check:all`, push, PR titled as a Conventional Commit, body from `.github/pull_request_template.md` via `gh pr create --body-file` (`--body` and `--fill` skip the template; drop its HTML comments) (under 300 words, only what the diff can't show, only the Touches that apply, say what was not checked).
 - Right after opening it, without reporting back first: a fresh Opus reviewer (Agent tool, effort medium) plus, if `orchestrator_capabilities` lists them, GPT 6.2 Sol (codex, reasoningEffort medium) and Gemini 4 Neon (antigravity, `gemini-4-neon`, thought_level medium) reviewers via `delegate_task`, all launched at once with the same brief (PR number, base branch, agent notes that apply, no opinion of yours). Fix every finding or say in the handover why not, push, watch CI (`watch_pull_request`), fix failures, and hand over when green with the link, a summary and what you did not check.
-- Merge only when the owner says so ("merge" while CI runs means merge once green). Then move notes worth keeping to `research/<topic>/<date>-<name>/` in the main checkout, `gh pr merge <n> --merge`, pull `dev`, remove the worktree, delete the branch locally and on origin. Ask before removing a dropped branch.
-- Windows: `git worktree remove` needs `git config --global core.longpaths true`; clear a half-removed folder with `rd /s /q "\\?\<path>"`, then `git worktree prune`.
+- Merge only when the owner says so ("merge" while CI runs means merge once green). Then move notes worth keeping to `research/<topic>/<date>-<name>/` in the main checkout, `gh pr merge <n> --merge`, pull `dev`, and run `node scripts/remove-worktree.mjs <folder or branch>`: it removes the worktree and the branch, locally and on origin. Ask before removing a dropped branch.
+- Remove a worktree only with that script. `git worktree remove` fails on Windows while your own session sits in the folder, and the harness refuses `rd` and `rm -rf` on it.
 
 ## Gotchas
 
+- Search with `git grep -n` (several terms at once: `git grep -nE 'a|b'`) or a ripgrep-based search tool, never `grep -r` or `find` from the repo root or `frontend/`: those walk `node_modules`, build output and every worktree, and can take minutes. `git grep` skips untracked files (add `--untracked`) and ignored folders such as `research/` and `.artifacts/`; search those by naming the narrowest folder.
+- Not installed: `sqlite3`, `jq`, `rg`. Use Python's `sqlite3` and `json`.
+- The harness refuses a whole command when it contains `rm` on a bare variable. Write `"${DIR:?}"/*.svg` or the literal path.
 - State lives in `MAKI_CONFIG_DIR` (`/config` in Docker, `%APPDATA%\Maki` on Windows). In dev set it to `.devconfig`; the `backend` launch preset uses the real APPDATA, so use `backend-dev` for anything destructive.
 - Migrations: `node scripts/add-migration.mjs <Name>`, never plain `dotnet ef migrations add` (each would add a 5,000-line copy of the schema). Run it without a name after editing the newest migration by hand. To undo one, delete its two files and put `MakiDbContextModelSnapshot.cs` back to its state before that migration; `dotnet ef migrations remove` empties the snapshot. They apply on startup.
 - `/` is a redirect (`StartPageRedirect`), not a page. `/discover` and `/home` bounce to `/` when unavailable, so a `/` redirect to either loops.

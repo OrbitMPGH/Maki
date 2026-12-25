@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using AngleSharp.Html.Parser;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -30,8 +29,6 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
 
     /// <summary>Images and covers live on a separate host that needs no Referer.</summary>
     private const string CdnUrl = "https://cdn.flamecomics.xyz";
-
-    private static readonly HtmlParser Parser = new();
 
     private readonly SourceCatalog _catalog = new(TimeSpan.FromMinutes(30));
 
@@ -72,7 +69,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     {
         // The whole list arrives in one response — no pagination even at 300+ chapters.
         var props = await GetPagePropsAsync($"series/{sourceSeriesId}", ct);
-        if (!props.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!props.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
                 $"Flame Comics series/{sourceSeriesId} has a missing or non-array 'chapters'");
@@ -145,7 +142,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     private async Task<List<SourceSeriesResult>> FetchCatalogAsync(CancellationToken ct)
     {
         var props = await GetPagePropsAsync("browse", ct);
-        if (!props.TryGetProperty("series", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!props.TryGetArray("series", out var rows))
         {
             throw new InvalidOperationException("Flame Comics browse page data has no series array");
         }
@@ -178,7 +175,7 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     /// </summary>
     private async Task<JsonElement> GetPagePropsAsync(string path, CancellationToken ct)
     {
-        var doc = await Parser.ParseDocumentAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
+        var doc = await HtmlRead.ParseAsync(await _fetcher.GetContentHtmlAsync($"{BaseUrl}/{path}", ct), ct);
         var payload = doc.QuerySelector("script#__NEXT_DATA__")?.TextContent;
         if (string.IsNullOrWhiteSpace(payload))
         {
@@ -213,7 +210,5 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     private static DateTime? UnixTime(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
-            ? DateTimeOffset.FromUnixTimeSeconds(value.GetInt64()).UtcDateTime
-            : null;
+        element.Int64OrNull(name) is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
 }

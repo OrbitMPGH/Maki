@@ -51,7 +51,7 @@ import { useReadTracking } from '../api/reader'
 import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
 import { warmDiscoverDetailModal } from '../components/discover/discoverDetailModalChunk'
 import { FollowingRail } from '../components/discover/FollowingRail'
-import { ContinueHero, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
+import { ContinueHero, ContinueHeroEmpty, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
 import { ContinueRail } from '../components/home/ContinueRail'
 import { DiscoverZone, type HomeSeparation } from '../components/home/HomeZones'
 import { OfflineHome } from '../components/home/OfflineHome'
@@ -71,14 +71,14 @@ import { useConnectivity } from '../lib/connectivity'
 import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
 import { useOfflineChapters } from '../pwa/offlineChapters'
 
-/** How many catalogue picks each borrowed Discover rail shows before "Show more". */
+/** How many catalogue picks each borrowed Discover rail shows before "Show all". */
 const RAIL_SIZE = 20
 
-/** Opens the rail's own longer list, the same place Discover's "Show more" for that rail goes. */
-function ShowMoreLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
+/** Opens the rail's own longer list, the same place Discover's "Show all" for that rail goes. */
+function ShowAllLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
   return (
-    <Button component={Link} to={to} state={state} variant="subtle" size="compact-sm">
-      <Trans>Show more</Trans>
+    <Button component={Link} to={to} state={state} variant="subtle" size="xs">
+      <Trans>Show all</Trans>
     </Button>
   )
 }
@@ -202,10 +202,10 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   const similar = recommendations.data?.pages[0]?.similar
   const youMightLike = useMemo(() => similar?.slice(0, RAIL_SIZE) ?? [], [similar])
 
-  // The glance belongs to Continue reading: in its hero when that draws one, a strip at its slot
-  // otherwise. Without read tracking every day would read as missed, so it waits for that.
+  // The glance belongs to Continue reading: in its hero card, or a strip above the rail when
+  // the hero is switched off. Without read tracking every day would read as missed, so it waits for that.
   // Memoized because the hero card is: a fresh element each render would re-render it every time.
-  const glanceHosted = heroOn('continue') && continueReading.length > 0
+  const glanceHosted = heroOn('continue') || continueReading.length === 0
   const glanceLoading = glanceOn && readTracking && (progressLoading || (progress?.enabled === true && heatmapLoading))
   // A brand-new reader would get a card of zeros, so the glance waits for the first day read.
   const glanceNode = useMemo(
@@ -272,7 +272,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     )
   }
 
-  // Keep a skeleton up rather than let the per-section fallbacks (`StartReadingPrompt` and the
+  // Keep a skeleton up rather than let the per-section fallbacks (`ContinueHeroEmpty` and the
   // like) flash empty while `ui` is still loading and every gated query above is held off by `on`.
   if (uiLoading) {
     return (
@@ -308,10 +308,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
         )}
       </>
     ) : (
-      <>
-        {glanceNode}
-        <StartReadingPrompt tracking={readTracking} />
-      </>
+      <ContinueHeroEmpty tracking={readTracking} glance={glanceNode} />
     ),
 
     recent: recentLoading ? (
@@ -336,7 +333,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             count={fromAnime.total}
             action={
               <Button variant="subtle" size="xs" onClick={() => setFromAnimeExpanded(true)}>
-                <Trans>Show more</Trans>
+                <Trans>Show all</Trans>
               </Button>
             }
             chevron
@@ -368,7 +365,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ) : (
       youMightLike.length > 0 && (
         <>
-          <SectionHeader icon={IconCompass} title={t`You might like`} action={<ShowMoreLink to="/discover/recommended" />} chevron />
+          <SectionHeader icon={IconCompass} title={t`You might like`} action={<ShowAllLink to="/discover/recommended" />} chevron />
           <EngineRailRow
             items={youMightLike}
             seriesIdFor={seriesIdFor}
@@ -385,7 +382,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       popular.length > 0 && (
         <>
           <SectionHeader icon={IconFlame} title={t`Currently popular`}
-            action={<ShowMoreLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
+            action={<ShowAllLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
             chevron
           />
           <DiscoverRailRow
@@ -583,33 +580,6 @@ function ReadingErrorPrompt({ onRetry }: { onRetry: () => void }) {
   return (
     <Box mt="xl">
       <EmptyState title={t`Couldn't load your reading progress`} actionLabel={t`Retry`} onAction={onRetry} />
-    </Box>
-  )
-}
-
-/**
- * Shown when nothing has been read yet. Split by whether progress is tracked at all: with no
- * tracking configured the rails would stay empty no matter how much the user reads elsewhere.
- */
-function StartReadingPrompt({ tracking }: { tracking: boolean }) {
-  const { t } = useLingui()
-  return (
-    <Box mt="md">
-      <EmptyState
-        compact
-        mood="asleep"
-        title={t`Nothing to pick up yet`}
-        description={
-          tracking ? undefined : (
-            <Trans>
-              Open any chapter in the built-in reader, or connect Kavita, and Maki starts tracking
-              where you are.
-            </Trans>
-          )
-        }
-        actionLabel={t`Browse library`}
-        actionTo="/library"
-      />
     </Box>
   )
 }

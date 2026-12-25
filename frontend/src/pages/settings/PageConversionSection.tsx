@@ -78,7 +78,7 @@ export function PageConversionSection() {
                 <Trans>Change settings</Trans>
               </Button>
             ) : (
-              <Button component={Link} to="/settings/page-conversion" size="xs" leftSection={<IconSettings size={16} />}>
+              <Button component={Link} to="/settings/page-conversion" size="xs" variant="light" leftSection={<IconSettings size={16} />}>
                 <Trans>Set up conversion</Trans>
               </Button>
             )}

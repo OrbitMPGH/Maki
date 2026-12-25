@@ -71,7 +71,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
         using var response = await Client.PostAsJsonAsync("auth/search", new { query = title.Trim(), limit = 25 }, ct);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        if (!document.RootElement.TryGetProperty("results", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!document.RootElement.TryGetArray("results", out var rows))
         {
             return [];
         }
@@ -87,7 +87,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
                 continue;
             }
 
-            var authors = row.TryGetProperty("authors", out var a) && a.ValueKind == JsonValueKind.Array
+            var authors = row.TryGetArray("authors", out var a)
                 ? string.Join(", ", a.EnumerateArray().Select(JsonRead.Text).Where(n => !string.IsNullOrWhiteSpace(n)))
                 : null;
             results.Add(new SourceSeriesResult(
@@ -111,7 +111,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
         var content = root.TryGetProperty("content", out var c) ? JsonRead.Property(c, "rendered") : null;
         string? cover = null;
         if (root.TryGetProperty("_embedded", out var embedded) &&
-            embedded.TryGetProperty("wp:featuredmedia", out var media) && media.ValueKind == JsonValueKind.Array)
+            embedded.TryGetArray("wp:featuredmedia", out var media))
         {
             cover = media.EnumerateArray().Select(m => JsonRead.Property(m, "source_url")).FirstOrDefault(u => u is not null);
         }
@@ -135,7 +135,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             }
 
             var root = await ChapterPageAsync(sourceSeriesId, page * ChapterPageSize, ct);
-            if (!root.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            if (!root.TryGetArray("chapters", out var rows))
             {
                 throw new InvalidOperationException($"MangaTaro manga-chapters for {sourceSeriesId} has no chapter array");
             }
@@ -177,17 +177,15 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
         RequireNumeric(chapter.SourceChapterId, "chapter");
         var path = $"auth/chapter-content?chapter_id={chapter.SourceChapterId}";
         var root = await JsonRead.GetAsync(Client, path, ct);
-        if (!root.TryGetProperty("images", out var images) || images.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetArray("images", out var images))
         {
             throw new InvalidOperationException($"MangaTaro {path} has no image list");
         }
 
-        var headers = new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" };
         var pages = images.EnumerateArray()
             .Select(JsonRead.Text)
             .Where(u => !string.IsNullOrWhiteSpace(u) && !IsSiteAsset(u!))
-            .Select(u => new PageRequest(u!, headers))
-            .ToList();
+            .ToPageRequests(BaseUrl);
         return new ChapterPages(pages);
     }
 
@@ -237,8 +235,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             }
 
             response.EnsureSuccessStatusCode();
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            return document.RootElement.Clone();
+            return JsonRead.Parse(await response.Content.ReadAsStringAsync(ct));
         }
     }
 

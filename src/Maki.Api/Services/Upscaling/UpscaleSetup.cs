@@ -163,9 +163,9 @@ public sealed partial class UpscaleSetup : IDisposable
     public static string StateOf(bool enabled, UpscaleSetupRecord? record) =>
         record is not null ? StateDone : enabled ? StateNotRun : StateNone;
 
-    /// <summary>The model setup recommends: Real-ESRGAN on a discrete GPU, Maki 2x everywhere else.</summary>
+    /// <summary>The model setup recommends: Maki 2x Pro on a discrete GPU, Maki 2x everywhere else.</summary>
     public static UpscaleModelId Recommended(string device) =>
-        device == "gpu:discrete" ? UpscaleModelId.RealEsrganAv3 : UpscaleModelId.Maki2x;
+        device == "gpu:discrete" ? UpscaleModelId.Maki2xPro : UpscaleModelId.Maki2x;
 
     public static bool IsDevice(string? device) => device is not null && Devices.Contains(device);
 

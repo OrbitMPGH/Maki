@@ -9,7 +9,7 @@ filter), through the gated test `tests/Maki.Api.Tests/RecommendationServiceProfi
   python distribution/reco-profile-probe.py prepare --out <dir> --cfg <fold cfg dir> --ease <table>
          --cohorts <reader-cohorts.db> --page-table <id<TAB>share file>
   python distribution/reco-profile-probe.py report  --out <dir> --dump <mangabaka.db>
-         --listed <next-listed.tsv> [--baseline w1]
+         --listed <next-listed.tsv> [--baseline shipped]
 
 `select`  readers of the held-out fold only (the harness's FNV-1a fold hash), minus every reader a
           pick dump came from (the page-share table's builders), mapped to MangaBaka the way the
@@ -297,7 +297,7 @@ def prepare(args):
     (cfg / "page-share-fold.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
     cases = out / "cases.tsv"
     if not cases.exists():
-        cases.write_text("".join(f"w{w}\teaseweight={w}\n" for w in (0, 1, 4)), encoding="utf-8")
+        cases.write_text("shipped\t\nnoease\tease=false\n", encoding="utf-8")
     print(f"prepared {cfg}")
 
 
@@ -495,7 +495,7 @@ def main():
     r.add_argument("--out", required=True)
     r.add_argument("--dump", required=True)
     r.add_argument("--listed", required=True)
-    r.add_argument("--baseline", default="w1")
+    r.add_argument("--baseline", default="shipped")
     r.add_argument("--household", type=float, default=0.10)
     r.add_argument("--long-chapters", type=int, default=150)
     r.add_argument("--flood", type=float, default=0.15)

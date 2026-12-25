@@ -52,6 +52,7 @@ public class SeriesChildFilterScopeTests : IDisposable
         db.Tags.Add(tag);
         db.SaveChanges();
         db.ChapterSourceLinks.Add(new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = mapping.Id });
+        db.SourceReleases.Add(new SourceRelease { SourceMappingId = mapping.Id, Path = "v01.cbz" });
         db.SeriesTags.Add(new SeriesTag { SeriesId = seriesId, TagId = tag.Id });
         db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = seriesId, ChapterId = chapter.Id, Status = QueueStatus.Queued });
         db.SourceNearMisses.Add(new SourceNearMiss { SeriesId = seriesId, SourceName = "near", SourceSeriesId = "n" + seriesId });
@@ -70,8 +71,10 @@ public class SeriesChildFilterScopeTests : IDisposable
         // Mapped outside the query: IgnoreQueryFilters anywhere in one query turns off every filter in it.
         using var all = _db.NewContext();
         var seriesOfFile = all.ChapterFiles.ToDictionary(f => f.Id, f => f.SeriesId);
+        var seriesOfMapping = all.SourceMappings.ToDictionary(m => m.Id, m => m.SeriesId);
         return new()
         {
+        ["SourceReleases"] = [.. db.SourceReleases.Select(r => r.SourceMappingId).AsEnumerable().Select(id => seriesOfMapping[id]).Order()],
         ["Chapters"] = [.. db.Chapters.Select(c => c.SeriesId).Distinct().Order()],
         ["ChapterFiles"] = [.. db.ChapterFiles.Select(f => f.SeriesId).Distinct().Order()],
         ["SourceMappings"] = [.. db.SourceMappings.Select(m => m.SeriesId).Distinct().Order()],

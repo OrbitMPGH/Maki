@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, apiUpload } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, invalidateKeys, useApiQuery } from './apiHelpers'
+import { apiUpload } from './client'
 import type { LocalizedTitle, MetadataField } from './types'
 
 export interface MetadataState {
@@ -46,9 +47,7 @@ export interface MetadataChange {
 }
 
 export function useSeriesMetadataHistory(seriesId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['series', seriesId, 'metadata-history'],
-    queryFn: () => api<MetadataChange[]>(`/series/${seriesId}/metadata/history`),
+  return useApiQuery<MetadataChange[]>(['series', seriesId, 'metadata-history'], `/series/${seriesId}/metadata/history`, {
     enabled,
   })
 }
@@ -57,8 +56,7 @@ export function useSeriesMetadataHistory(seriesId: number, enabled: boolean) {
 function useInvalidateSeries() {
   const queryClient = useQueryClient()
   return (seriesId: number) => {
-    void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-    void queryClient.invalidateQueries({ queryKey: ['series'] })
+    invalidateKeys(queryClient, [['series', seriesId], 'series'])
   }
 }
 
@@ -66,7 +64,7 @@ export function useEditSeriesMetadata() {
   const invalidate = useInvalidateSeries()
   return useMutation({
     mutationFn: ({ seriesId, ...request }: EditMetadataRequest & { seriesId: number }) =>
-      api<MetadataState>(`/series/${seriesId}/metadata`, { method: 'PUT', body: JSON.stringify(request) }),
+      apiPut<MetadataState>(`/series/${seriesId}/metadata`, request),
     onSuccess: (_data, { seriesId }) => invalidate(seriesId),
   })
 }
@@ -75,7 +73,7 @@ export function useResetSeriesMetadata() {
   const invalidate = useInvalidateSeries()
   return useMutation({
     mutationFn: ({ seriesId, fields }: { seriesId: number; fields: MetadataField[] }) =>
-      api<MetadataState>(`/series/${seriesId}/metadata/reset`, { method: 'POST', body: JSON.stringify({ fields }) }),
+      apiPost<MetadataState>(`/series/${seriesId}/metadata/reset`, { fields }),
     onSuccess: (_data, { seriesId }) => invalidate(seriesId),
   })
 }
@@ -85,7 +83,7 @@ export function useLinkSeriesMetadata() {
   const invalidate = useInvalidateSeries()
   return useMutation({
     mutationFn: ({ seriesId, providerId }: { seriesId: number; providerId: string }) =>
-      api<MetadataState>(`/series/${seriesId}/metadata/link`, { method: 'POST', body: JSON.stringify({ providerId }) }),
+      apiPost<MetadataState>(`/series/${seriesId}/metadata/link`, { providerId }),
     onSuccess: (_data, { seriesId }) => invalidate(seriesId),
   })
 }
@@ -94,9 +92,7 @@ type CoverResult = { coverUrl: string | null; lockedFields: MetadataField[] }
 
 /** Pages in a downloaded chapter of this series, for picking one as the poster. */
 export function useCoverChapterPages(seriesId: number, chapterId: number | null) {
-  return useQuery({
-    queryKey: ['series', seriesId, 'cover-pages', chapterId],
-    queryFn: () => api<{ pageCount: number }>(`/mediacover/${seriesId}/cover/chapter/${chapterId}/pages`),
+  return useApiQuery<{ pageCount: number }>(['series', seriesId, 'cover-pages', chapterId], `/mediacover/${seriesId}/cover/chapter/${chapterId}/pages`, {
     enabled: chapterId != null,
   })
 }
@@ -112,7 +108,7 @@ export function usePickSeriesCover() {
   return useMutation({
     mutationFn: ({ seriesId, pick }: { seriesId: number; pick: CoverPick }) => {
       const { from, ...body } = pick
-      return api<CoverResult>(`/mediacover/${seriesId}/cover/from-${from}`, { method: 'POST', body: JSON.stringify(body) })
+      return apiPost<CoverResult>(`/mediacover/${seriesId}/cover/from-${from}`, body)
     },
     onSuccess: (_data, { seriesId }) => invalidate(seriesId),
   })

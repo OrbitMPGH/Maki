@@ -1,4 +1,5 @@
-import { api, apiUpload } from './client'
+import { apiPost } from './apiHelpers'
+import { apiUpload } from './client'
 import type { MetadataSearchResult } from './types'
 
 /** One favourite manga of a Mihon backup (`MihonParsedManga`). */
@@ -85,17 +86,11 @@ export function parseMihonBackup(file: File): Promise<MihonParseResponse> {
 }
 
 export async function resolveMihon(items: MihonResolveItem[]): Promise<MihonResolveResult[]> {
-  const res = await api<{ results: MihonResolveResult[] }>('/mihonimport/resolve', {
-    method: 'POST',
-    body: JSON.stringify({ items }),
-  })
+  const res = await apiPost<{ results: MihonResolveResult[] }>('/mihonimport/resolve', { items })
   return res.results
 }
 
 export async function importMihon(body: MihonImportRequest): Promise<MihonImportResult[]> {
-  const res = await api<{ results: MihonImportResult[] }>('/mihonimport/import', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
+  const res = await apiPost<{ results: MihonImportResult[] }>('/mihonimport/import', body)
   return res.results
 }

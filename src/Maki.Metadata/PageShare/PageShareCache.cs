@@ -43,6 +43,9 @@ public sealed class PageShareCache(PageShareOptions options, ILogger<PageShareCa
 
     public string DatabasePath => options.DatabasePath;
 
+    /// <summary>False also for a file whose last load failed, so the next install replaces it.</summary>
+    public bool HasArtifact => File.Exists(options.DatabasePath) && !_failed.LastLoadFailed(options.DatabasePath);
+
     /// <summary>
     /// Moves on every swap and invalidation, so a recommendation pool built against the previous
     /// table is keyed apart from one built against this one.

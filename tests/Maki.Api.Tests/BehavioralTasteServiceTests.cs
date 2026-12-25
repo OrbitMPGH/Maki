@@ -421,4 +421,23 @@ public class BehavioralTasteServiceTests : IDisposable
         Assert.Equal(recent, signals[101].LastReadAt);
         Assert.Equal(recent, signals[202].LastReadAt);
     }
+
+    [Fact]
+    public async Task Duplicate_series_takes_its_depth_from_one_copy_and_the_latest_read_of_any()
+    {
+        var recent = Now.AddDays(-1);
+        var deep = SeedSeries(101);
+        var current = SeedSeries(101);
+        foreach (var number in new[] { 1, 2, 3 })
+        {
+            SeedProgress(1, deep, SeedChapter(deep, number), readSeconds: 600, updatedAt: Now.AddYears(-3), bulkMarked: false);
+        }
+
+        SeedProgress(1, current, SeedChapter(current, 4), readSeconds: 600, updatedAt: recent, bulkMarked: false);
+
+        var signal = (await SignalsAsync(1, [101L]))[101];
+
+        Assert.Equal(3, signal.Completed);
+        Assert.Equal(recent, signal.LastReadAt);
+    }
 }

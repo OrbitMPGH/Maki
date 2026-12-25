@@ -1,4 +1,3 @@
-using System.Globalization;
 using AngleSharp.Dom;
 using Maki.Core.Parsing;
 using Maki.Core.Sources.Custom;
@@ -192,8 +191,7 @@ public static class ChapterListGuesser
 
     private static DateTime? Absolute(string text) =>
         text.Any(char.IsLetter) || text.Count(c => c is '-' or '/' or '.') >= 2
-            ? DateTime.TryParse(text.Trim(), CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date) ? date : null
+            ? UtcDate.Parse(text.Trim())
             : null;
 
     private static DateTime? DateOf(string? text, DateExtractor? date) =>

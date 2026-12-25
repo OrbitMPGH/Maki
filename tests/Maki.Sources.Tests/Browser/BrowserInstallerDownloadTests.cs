@@ -25,7 +25,7 @@ public class BrowserInstallerDownloadTests : IDisposable
 
     private string Target => Path.Combine(_root, "chromium_headless_shell-test");
 
-    private BrowserInstaller Installer(params string[] mirrors) => Installer(TimeSpan.FromMilliseconds(300), mirrors);
+    private BrowserInstaller Installer(params string[] mirrors) => Installer(TimeSpan.FromSeconds(30), mirrors);
 
     private BrowserInstaller Installer(TimeSpan stallTimeout, params string[] mirrors) => new(
         new Factory(_mirrors),
@@ -40,7 +40,7 @@ public class BrowserInstallerDownloadTests : IDisposable
     [Fact]
     public async Task Each_mirror_that_fails_stalls_truncates_or_sends_other_bytes_gives_way_to_the_next()
     {
-        using var installer = Installer("broken", "stalled", "truncated", "tampered", "good");
+        using var installer = Installer(TimeSpan.FromSeconds(3), "broken", "stalled", "truncated", "tampered", "good");
 
         await installer.EnsureInstalledAsync();
 

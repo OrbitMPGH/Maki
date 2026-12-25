@@ -37,7 +37,8 @@ public class RecommendationController(
     SeriesReviewService seriesReviews,
     AnimeResumeService animeResume,
     ScoreStandings scoreStandings,
-    VectorIndexCache vectorIndex) : ControllerBase
+    VectorIndexCache vectorIndex,
+    MakiDbContext db) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Get([FromBody] RecommendationRequest? request, CancellationToken ct)
@@ -429,7 +430,14 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
 
-            var profile = await discover.GetCreatorAsync(request with { Filters = clamped }, ct, currentUser.MaxContentRating);
+            // Through the scoped query filter, so a series in a folder this caller cannot see is not counted.
+            var owned = await db.Series
+                .Where(s => s.MangaBakaId != null)
+                .Select(s => (long)s.MangaBakaId!.Value)
+                .ToHashSetAsync(ct);
+
+            var profile = await discover.GetCreatorAsync(
+                request with { Filters = clamped }, ct, currentUser.MaxContentRating, owned);
             return profile is null
                 ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound")
                 : Ok(profile with { Items = profile.Items.Select(item => item.SlimForWire()).ToList() });

@@ -256,10 +256,20 @@ public partial class SourceMatchService(
         ISource source, MatchTarget target, IReadOnlyList<SourceSeriesResult> results, CancellationToken ct)
     {
         var rejected = new HashSet<string>(StringComparer.Ordinal);
+        var doubtful = new HashSet<string>(StringComparer.Ordinal);
         var ours = target.ExternalIds;
+        void Reject(SourceSeriesResult result, IReadOnlyDictionary<string, string>? ids)
+        {
+            rejected.Add(result.SourceSeriesId);
+            if (SourceExternalIds.SharesOneServiceAtMost(ours, ids))
+            {
+                doubtful.Add(result.SourceSeriesId);
+            }
+        }
+
         if (ours.Count == 0 || results.Count == 0)
         {
-            return new CrossIdVerdict(null, null, rejected);
+            return new CrossIdVerdict(null, null, rejected, doubtful);
         }
 
         // Results whose ids arrived with the search itself. No request to make, so every one is read.
@@ -268,9 +278,9 @@ public partial class SourceMatchService(
             switch (SourceExternalIds.Compare(ours, result.ExternalIds))
             {
                 case ExternalIdVerdict.Match:
-                    return new CrossIdVerdict(result, result.ExternalIds, rejected);
+                    return new CrossIdVerdict(result, result.ExternalIds, rejected, doubtful);
                 case ExternalIdVerdict.Mismatch:
-                    rejected.Add(result.SourceSeriesId);
+                    Reject(result, result.ExternalIds);
                     break;
             }
         }
@@ -308,27 +318,29 @@ public partial class SourceMatchService(
             {
                 case ExternalIdVerdict.Match:
                     return new CrossIdVerdict(
-                        result, SourceExternalIds.Merge(result.ExternalIds, theirs), rejected);
+                        result, SourceExternalIds.Merge(result.ExternalIds, theirs), rejected, doubtful);
                 case ExternalIdVerdict.Mismatch:
                     logger.LogDebug(
                         "Ruled out {Source} result '{Result}' for {Title}: cross-site ids disagree",
                         source.Name, result.Title, target.Title);
-                    rejected.Add(result.SourceSeriesId);
+                    Reject(result, theirs);
                     break;
             }
         }
 
-        return new CrossIdVerdict(null, null, rejected);
+        return new CrossIdVerdict(null, null, rejected, doubtful);
     }
 
     /// <summary>
     /// What the cross-id pass decided for one source: the result proven to be the same work (with
-    /// every id we saw for it), and the results proven not to be.
+    /// every id we saw for it), and the results proven not to be. <c>Doubtful</c> are the rejected ones a
+    /// single disagreeing id ruled out.
     /// </summary>
     private sealed record CrossIdVerdict(
         SourceSeriesResult? Confirmed,
         IReadOnlyDictionary<string, string>? ConfirmedIds,
-        HashSet<string> Rejected);
+        HashSet<string> Rejected,
+        HashSet<string> Doubtful);
 
     /// <summary>
     /// Each credited name, reduced to its words in sorted order so "Fujimoto Tatsuki" and
@@ -707,6 +719,19 @@ public partial class SourceMatchService(
             .OrderByDescending(x => x.Score)
             .Cast<(ScrobbleCandidate Candidate, double Score)?>()
             .FirstOrDefault();
+
+        // One id that disagrees keeps a result from being linked, but a site can carry a wrong link: Madokami's
+        // Dandadan names another MangaUpdates entry. The very same title is worth asking about.
+        var ourTitle = ScrobbleMatching.NormalizeTitle(target.Title);
+        if (near is null && ourTitle.Length > 0 && results.FirstOrDefault(r =>
+                verdict.Doubtful.Contains(r.SourceSeriesId) && !r.UserGenerated &&
+                turnedDown?.Contains(r.SourceSeriesId) != true &&
+                ScrobbleMatching.NormalizeTitle(r.Title) == ourTitle) is { } sameTitle)
+        {
+            return new SourceOutcome(source, priority, null, SourceMappingOrigin.TitleSearch, null,
+                NearMiss: sameTitle, NearMissScore: 1);
+        }
+
         return new SourceOutcome(source, priority, null, SourceMappingOrigin.TitleSearch, null,
             NearMiss: near is { } n ? usable.First(r => r.SourceSeriesId == n.Candidate.Id) : null,
             NearMissScore: near?.Score ?? 0);
@@ -936,6 +961,13 @@ public partial class SourceMatchService(
         var languages = await SourceLanguagePreference.LoadAsync(settings, ct);
         var orderedSources = SourceLanguagePreference.Rank(baseOrder, languages);
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
+        foreach (var source in orderedSources)
+        {
+            if (await SourceAvailability.LacksLoginAsync(source, ct))
+            {
+                disabledSources.Add(source.Name);
+            }
+        }
 
         // Priority is the position in the *full* ordered list, so switching a source off
         // (or back on) never renumbers the mappings around it, and matches what

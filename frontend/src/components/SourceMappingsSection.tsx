@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { memo, Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -28,7 +28,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconColumns,
-  IconDots,
+  IconDotsVertical,
   IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
@@ -64,6 +64,7 @@ import {
 } from '../api/hooks'
 import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 import type { LocalizedTitle, SourceMappingDto } from '../api/types'
+import { useDirectReleases, volumesText } from '../api/directReleases'
 import { englishSearchTitles } from '../api/titles'
 import {
   QUALITY_TIER_COLOR,
@@ -91,6 +92,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
 import { pressable } from '../lib/pressable'
 import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
@@ -106,6 +108,7 @@ const LazyManageSourcesModal = retryableLazy(() =>
   })),
 )
 import { useSourceLabel } from '../sourceLabels'
+import { SourceReleases } from './SourceReleases'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -134,7 +137,7 @@ const ORIGIN_COLORS: Record<string, string> = {
   Unknown: 'var(--neutral)'
 }
 
-export function SourceMappingsSection({
+export const SourceMappingsSection = memo(function SourceMappingsSection({
   seriesId,
   seriesTitle,
   altTitles = [],
@@ -208,6 +211,7 @@ export function SourceMappingsSection({
   const autoMatch = useAutoMatchSources()
   const refreshSnapshots = useRefreshSourceSnapshots()
   const { can } = useAuth()
+  const { data: directReleases } = useDirectReleases(seriesId, can('DownloadChapters'))
 
   const { t, i18n } = useLingui()
   const renderLabel = useLabel()
@@ -288,8 +292,7 @@ export function SourceMappingsSection({
   const wasFoldingRef = useRef(folding)
   useEffect(() => {
     if (wasFoldingRef.current && !folding) {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+      invalidateKeys(queryClient, [['series', seriesId], ['chapters', seriesId]])
     }
     wasFoldingRef.current = folding
   }, [folding, queryClient, seriesId])
@@ -395,7 +398,9 @@ export function SourceMappingsSection({
       value: 'default',
       label:
         sourceOrder?.defaultMode === 'quality' ? t`Default (best quality first)` : t`Default (manual priority)`,
-      hint: t`Follows the order set in Settings.`,
+      hint: mappings?.some((m) => m.sourceName === 'madokami' && m.enabled && !sourceDisabled(m.sourceName))
+        ? t`Follows the order set in Settings, but Madokami's digital chapters go first unless another source measures better.`
+        : t`Follows the order set in Settings.`,
     },
     { value: 'manual', label: t`Manual priority`, hint: t`Lower number = tried first when downloading` },
     {
@@ -519,7 +524,7 @@ export function SourceMappingsSection({
           <Menu position="bottom-end" width={280} withinPortal>
             <Menu.Target>
               <ActionIcon variant="default" size={30} aria-label={t`More source actions`}>
-                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDots size={16} />}
+                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDotsVertical size={19} />}
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
@@ -714,6 +719,10 @@ export function SourceMappingsSection({
               const wholeNames = clashing('sub', 'whole')
               const subNames = clashing('whole', 'sub')
               const open = expanded[m.id] ?? false
+              const toggleDetails = () => setExpanded((prev) => ({ ...prev, [m.id]: !open }))
+              const volumes = (directReleases ?? []).filter((r) => r.mappingId === m.id)
+              const volumesLabel = volumesText(volumes) ?? plural(volumes.length, { one: '# release', other: '# releases' })
+              const discoveredOn = m.discoveredAt ? formatDateTime(m.discoveredAt) : ''
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.sourceName}>
@@ -780,8 +789,21 @@ export function SourceMappingsSection({
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
                         </HoverTooltip>}
+                        {volumes.length > 0 && (
+                          <HoverTooltip label={t`${sourceName} hosts whole volumes. Open to grab one.`} maw={260}>
+                            <button
+                              type="button"
+                              className="source-volumes-toggle tnum"
+                              aria-expanded={open}
+                              aria-controls={open ? detailsId : undefined}
+                              onClick={toggleDetails}
+                            >
+                              {volumesLabel}
+                            </button>
+                          </HoverTooltip>
+                        )}
                         {m.discoveredAt && (
-                          <HoverTooltip label={t`Found by the background search for new sources on ${formatDateTime(m.discoveredAt)}`}>
+                          <HoverTooltip label={t`Found by the background search for new sources on ${discoveredOn}`}>
                             <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
                               <Trans>Found later</Trans>
                             </LightBadge>
@@ -891,7 +913,7 @@ export function SourceMappingsSection({
                       aria-expanded={open}
                       aria-controls={open ? detailsId : undefined}
                       aria-label={t`Details for ${sourceName}`}
-                      onClick={() => setExpanded((prev) => ({ ...prev, [m.id]: !open }))}
+                      onClick={toggleDetails}
                     >
                       {open ? <IconChevronUp size={19} /> : <IconChevronDown size={19} />}
                     </ActionIcon>
@@ -917,6 +939,11 @@ export function SourceMappingsSection({
                 <Table.Tr id={detailsId} className="sources-table-details">
                   <Table.Td colSpan={6}>
                     <SourceMappingDetails mapping={m} />
+                    {volumes.length > 0 && (
+                      <Box mt="xs">
+                        <SourceReleases seriesId={seriesId} releases={volumes} />
+                      </Box>
+                    )}
                   </Table.Td>
                 </Table.Tr>
               )}
@@ -1410,7 +1437,7 @@ export function SourceMappingsSection({
       )}
     </>
   )
-}
+})
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */
 function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {

@@ -1,10 +1,17 @@
-import type { QueueHistoryDto, QueueItemDto } from './types'
+import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 
 /** One active queue row of a series, from `GET queue/series/{id}/chapters`: every row, unpaged. */
 export interface SeriesQueueChapterDto {
   id: number
   chapterId: number
   status: string
+}
+
+/** The chapters a row brings: its own, or those a volume was taken in place of. */
+export function queueChapterIds(item: QueueItemDto): readonly number[] {
+  if (item.coveredChapterIds) return item.coveredChapterIds
+  // A release's row has no chapter, which the server sends as 0.
+  return item.chapterId ? [item.chapterId] : []
 }
 
 export const isQueueDone = (status: string) => status === 'Completed' || status === 'Cancelled'
@@ -47,22 +54,49 @@ export function patchSeriesQueueChapters(
   old: SeriesQueueChapterDto[] | undefined,
   item: QueueItemDto,
 ): SeriesQueueChapterDto[] | undefined {
-  if (!old || item.chapterId === null) return old
-  if (isQueueDone(item.status)) {
-    const next = old.filter((row) => row.id !== item.id)
-    return next.length === old.length ? old : next
+  if (!old) return old
+  const ids = isQueueDone(item.status) ? [] : queueChapterIds(item)
+  const current = old.filter((row) => row.id === item.id)
+  // A volume's chapters can change while it is queued: more are asked for, or they go their own way.
+  if (current.length === ids.length && current.every((row, i) => row.chapterId === ids[i] && row.status === item.status)) {
+    return old
   }
-  const idx = old.findIndex((row) => row.id === item.id)
-  if (idx === -1) return [...old, { id: item.id, chapterId: item.chapterId, status: item.status }]
-  if (old[idx].status === item.status) return old
-  const next = [...old]
-  next[idx] = { ...old[idx], status: item.status }
-  return next
+  const rows = ids.map((chapterId) => ({ id: item.id, chapterId, status: item.status }))
+  const at = old.findIndex((row) => row.id === item.id)
+  if (at === -1) return [...old, ...rows]
+  return [...old.slice(0, at), ...rows, ...old.slice(at).filter((row) => row.id !== item.id)]
 }
 
 /**
- * The queue row each chapter of a series shows: its newest one, so a retry shows over the failed row it
- * replaced. For one row, the full version (the series' first page, with progress and errors) wins over
+ * What a completed row goes on showing until the chapter list has its files: its last state, for the chapters
+ * still without one. Null when there is nothing to wait for.
+ */
+export function heldQueueRow(
+  item: QueueItemDto,
+  shown: QueueItemDto | undefined,
+  chapters: readonly ChapterDto[] | undefined,
+): QueueItemDto | null {
+  if (item.status !== 'Completed' || !shown) return null
+  const brought = new Set(queueChapterIds(item))
+  const waiting = (chapters ?? []).filter((c) => brought.has(c.id) && !c.hasFile).map((c) => c.id)
+  if (waiting.length === 0) return null
+  return item.coveredChapterIds ? { ...shown, coveredChapterIds: waiting } : shown
+}
+
+/** Whether a held row's files are in. A volume may leave a chapter out, so any of its chapters will do. */
+export function heldRowArrived(row: QueueItemDto, chapters: ReadonlyMap<number, ChapterDto>): boolean {
+  const known = queueChapterIds(row).flatMap((id) => chapters.get(id) ?? [])
+  return known.length === 0 || known.some((c) => c.hasFile)
+}
+
+/** A chapter that failed on its own can join a volume queued before it, so a failed row shows only when alone. */
+const outranks = (a: { id: number; status: string }, b: { id: number; status: string }) => {
+  const failed = a.status === 'Failed'
+  return failed === (b.status === 'Failed') ? a.id > b.id : !failed
+}
+
+/**
+ * The queue row each chapter of a series shows: its newest one that has not failed, else its newest. For one row, the full version (the series' first page, with progress and errors) wins over
  * the bare one the whole-series list gives.
  */
 export function queueByChapter(
@@ -72,13 +106,15 @@ export function queueByChapter(
 ): Map<number, QueueItemDto> {
   const map = new Map<number, QueueItemDto>()
   for (const q of items) {
-    if (q.seriesId !== series.id || q.chapterId === null) continue
-    const shown = map.get(q.chapterId)
-    if (!shown || q.id > shown.id) map.set(q.chapterId, q)
+    if (q.seriesId !== series.id) continue
+    for (const chapterId of queueChapterIds(q)) {
+      const shown = map.get(chapterId)
+      if (!shown || outranks(q, shown)) map.set(chapterId, q)
+    }
   }
   for (const row of rows ?? []) {
     const shown = map.get(row.chapterId)
-    if (shown && shown.id >= row.id) continue
+    if (shown && (shown.id === row.id || !outranks(row, shown))) continue
     map.set(row.chapterId, bareQueueItem(row, series))
   }
   return map

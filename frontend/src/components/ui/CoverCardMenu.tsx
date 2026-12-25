@@ -2,7 +2,7 @@ import { useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Menu } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowRight, IconBell, IconBellOff, IconBook, IconDots, IconEye, IconEyeOff } from '../../lib/icons'
+import { IconArrowRight, IconBell, IconBellOff, IconBook, IconDotsVertical, IconEye, IconEyeOff } from '../../lib/icons'
 import type { SeriesDto } from '../../api/types'
 import { useLibrarySettings, useSetMonitorMode, useSetSeriesNotificationMode } from '../../api/hooks'
 import { useContinueReading } from '../../api/reader'
@@ -11,7 +11,7 @@ import { rememberCoverNear } from '../../lib/pageTransition'
 import { LazyOverlay } from '../LazyOverlay'
 
 /**
- * The ⋯ button on a library cover. A sibling of the card's link, like Home's `ReadingCardMenu`, but
+ * The ⋮ button on a library cover. A sibling of the card's link, like Home's `ReadingCardMenu`, but
  * the Mantine menu only mounts while open: the grid draws hundreds of these, and a Menu per card at
  * rest costs a floating-ui instance each.
  */
@@ -52,7 +52,7 @@ export function CoverCardMenu({ series }: { series: SeriesDto }) {
           setOpen(true)
         }}
       >
-        <IconDots size={16} />
+        <IconDotsVertical size={16} />
       </button>
       <LazyOverlay open={open}>
         {(committed, onExited) => (

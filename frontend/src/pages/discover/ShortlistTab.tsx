@@ -205,7 +205,7 @@ function ShortlistRow({
   const coverProps = item ? recommendationCoverProps(item) : null
   const hashStyle = item ? thumbHashStyle(item.thumbHash) : undefined
   const coverNode = coverProps ? (
-    <img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />
+    <img {...coverProps} sizes="76px" {...fadeInImage} alt="" loading="lazy" decoding="async" />
   ) : (
     <div className="cover-placeholder" aria-hidden>
       {shown}
@@ -213,7 +213,7 @@ function ShortlistRow({
   )
 
   return (
-    <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
+    <Panel className="shortlist-row" p="md">
       {item ? (
         <button
           type="button"

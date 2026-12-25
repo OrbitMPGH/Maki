@@ -126,20 +126,32 @@ public record DiscoverFeedRequest(
     int? ReleasedWithinMonths = null);
 
 /// <summary>One creator or publisher, and the works credited to them.</summary>
+/// <param name="Sort">A <see cref="BrowseSort"/>, or null for the order that suits who it is.</param>
 public record CreatorRequest(
     string Name,
     string? Role = null,
     RecommendationFilters? Filters = null,
-    string Sort = BrowseSort.Popular,
+    string? Sort = null,
     int Offset = 0,
     int Limit = 60);
 
 /// <param name="WorkCount">Everything credited to them, before filters and paging.</param>
+/// <param name="InLibrary">How many of those works the caller's library holds.</param>
+/// <param name="ActiveSince">The earliest year among them, or null when none is known.</param>
+/// <param name="AverageScore">Mean rating out of 100, or null when none is rated.</param>
+/// <param name="Sort">The order the works came in, which the request may have left open.</param>
 public record CreatorProfile(
     string Name,
     IReadOnlyList<string> Roles,
     int WorkCount,
+    int InLibrary,
+    int? ActiveSince,
+    double? AverageScore,
+    string Sort,
     IReadOnlyList<MangaBakaRecommendation> Items);
+
+/// <summary>The header figures of a creator page, over every work inside the caller's ceiling.</summary>
+internal readonly record struct CreatorFigures(int InLibrary, int? ActiveSince, double? AverageScore);
 
 /// <summary>Free-text Discover search — a plot description, a mood, or just a title.</summary>
 /// <param name="Engine">
@@ -204,7 +216,8 @@ public record DiscoverSearchResponse(
 /// the caches are shared across users, keyed only by the viewer's content-rating ceiling (see
 /// <see cref="Ceiling"/>) since that is the one thing about the viewer the rails do depend on. The
 /// dump only changes on install, which re-warms them, so only an admin's refresh rebuilds a set, and
-/// other readers keep the previous one while it runs.
+/// other readers keep the previous one while it runs. A built set is also saved
+/// (<see cref="BrowseRailFile"/>), so a restart reads it back instead of scanning a cold dump.
 /// </summary>
 public class DiscoverService(
     MangaBakaLocalStore store,
@@ -212,7 +225,8 @@ public class DiscoverService(
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
     ILogger<DiscoverService> logger,
-    DescriptiveSearcher? descriptiveSearcher = null)
+    DescriptiveSearcher? descriptiveSearcher = null,
+    BrowseRailFile? savedRails = null)
 {
     public const int RailSize = 40;
 
@@ -296,16 +310,44 @@ public class DiscoverService(
     // already the bottleneck.
     private static readonly int FeedScanConcurrency = Math.Min(Rails.Length, Environment.ProcessorCount);
 
-    private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt);
+    /// <param name="Stamp">What the rails were built from, when that held still during the build.</param>
+    private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt, BrowseRailStamp? Stamp);
 
-    private sealed class RailSet
+    private enum RailLoad
     {
+        /// <summary>The cached set while it is fresh.</summary>
+        Cached,
+
+        /// <summary>A set that a rebuild would not change, cached or saved; rebuilt otherwise.</summary>
+        Current,
+
+        /// <summary>Always a rebuild.</summary>
+        Rebuild,
+    }
+
+    private static readonly string BuildIdentity =
+        typeof(DiscoverService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+
+    private sealed class RailSet(string name)
+    {
+        public string Name => name;
         public SemaphoreSlim Build { get; } = new(1, 1);
         public ConcurrentDictionary<string, CachedRails> Entries { get; } = new(StringComparer.Ordinal);
     }
 
-    private readonly RailSet _feeds = new();
-    private readonly RailSet _genreFeeds = new();
+    private readonly RailSet _feeds = new("browse");
+    private readonly RailSet _genreFeeds = new("genres");
+
+    /// <summary>
+    /// Makes sure both sets for a ceiling are what a rebuild would return and stay fresh for another
+    /// <see cref="CacheFor"/>, scanning the dump only when it or the build has changed.
+    /// </summary>
+    public async Task WarmAsync(string? maxContentRating, CancellationToken ct = default)
+    {
+        await EnsureAvailableAsync(ct);
+        await LoadFeedsAsync(RailLoad.Current, maxContentRating, RailSize, ct);
+        await LoadGenreFeedsAsync(RailLoad.Current, maxContentRating, RailSize, ct);
+    }
 
     /// <param name="maxContentRating">
     /// The viewer's ceiling (<c>ICurrentUser.MaxContentRating</c>). Absent or unrecognised resolves
@@ -319,8 +361,14 @@ public class DiscoverService(
         bool refresh, string? maxContentRating, CancellationToken ct = default, int depth = RailSize)
     {
         await EnsureAvailableAsync(ct);
+        return await LoadFeedsAsync(refresh ? RailLoad.Rebuild : RailLoad.Cached, maxContentRating, depth, ct);
+    }
+
+    private Task<IReadOnlyList<DiscoverRail>> LoadFeedsAsync(
+        RailLoad load, string? maxContentRating, int depth, CancellationToken ct)
+    {
         var (ceiling, filters) = Ceiling(maxContentRating);
-        return await CachedAsync(_feeds, ceiling, refresh, depth, async () =>
+        return CachedAsync(_feeds, ceiling, load, depth, async () =>
         {
             var started = DateTime.UtcNow;
             // Bounded-concurrent, same as the genre set below: each rail is an independent query on
@@ -329,19 +377,10 @@ public class DiscoverService(
             using var gate = new SemaphoreSlim(FeedScanConcurrency);
             var tasks = Rails.Select(rail => Task.Run(async () =>
             {
-                var (feed, key, title) = rail;
                 await gate.WaitAsync(ct);
                 try
                 {
-                    var items = await store.GetBrowseAsync(
-                        feed, RefillRailSize, filters: filters, ct: ct);
-                    if (items.Count == 0)
-                    {
-                        return null;
-                    }
-
-                    var keepDescriptions = key == "trending" ? items.Count : 0;
-                    return new DiscoverRail(key, title, feed.ToString(), null, SlimForCache(items, keepDescriptions));
+                    return await BuildFeedAsync(rail, filters, ct);
                 }
                 finally
                 {
@@ -356,22 +395,55 @@ public class DiscoverService(
                 "Computed {Count} Discover rail(s) for ceiling {Ceiling} in {Elapsed:F1}s",
                 rails.Count, ceiling, (DateTime.UtcNow - started).TotalSeconds);
             return rails;
-        }, ct);
+        }, ct, async kept =>
+        {
+            var rails = new List<DiscoverRail>(Rails.Length);
+            foreach (var rail in Rails)
+            {
+                var current = rail.Feed == BrowseFeed.New
+                    ? await BuildFeedAsync(rail, filters, ct)
+                    : kept.FirstOrDefault(r => r.Key == rail.Key);
+                if (current is not null)
+                {
+                    rails.Add(current);
+                }
+            }
+
+            return rails;
+        });
+    }
+
+    private async Task<DiscoverRail?> BuildFeedAsync(
+        (BrowseFeed Feed, string Key, string Title) rail, RecommendationFilters filters, CancellationToken ct)
+    {
+        var items = await store.GetBrowseAsync(rail.Feed, RefillRailSize, filters: filters, ct: ct);
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        var keepDescriptions = rail.Key == "trending" ? items.Count : 0;
+        return new DiscoverRail(rail.Key, rail.Title, rail.Feed.ToString(), null, SlimForCache(items, keepDescriptions));
     }
 
     /// <summary>
     /// One rail set per ceiling, always built to <see cref="RefillRailSize"/> and cut to the depth
     /// asked for. A fresh entry is served without waiting; so is an expired one while another build
     /// of the same set is running, because a rebuild must not stall every reader of a shared page. A
-    /// refresh always waits its turn and rebuilds, or a warm-up after a dump install could keep the
-    /// old rails for another twelve hours.
+    /// refresh and a warm-up always wait their turn, and take the build they waited for only when it
+    /// read the dump that is there now, or the old rails could stay for another twelve hours after an
+    /// install.
     /// </summary>
+    /// <param name="forNewDay">
+    /// Turns rails built on another day into today's, or null when the day makes no difference to them.
+    /// </param>
     private async Task<IReadOnlyList<DiscoverRail>> CachedAsync(
-        RailSet set, string ceiling, bool refresh, int depth,
-        Func<Task<IReadOnlyList<DiscoverRail>>> build, CancellationToken ct)
+        RailSet set, string ceiling, RailLoad load, int depth,
+        Func<Task<IReadOnlyList<DiscoverRail>>> build, CancellationToken ct,
+        Func<IReadOnlyList<DiscoverRail>, Task<IReadOnlyList<DiscoverRail>>>? forNewDay = null)
     {
         set.Entries.TryGetValue(ceiling, out var hit);
-        if (hit is not null && !refresh && (Fresh(hit) || set.Build.CurrentCount == 0))
+        if (hit is not null && load == RailLoad.Cached && (Fresh(hit) || set.Build.CurrentCount == 0))
         {
             return Slice(hit.Rails, depth);
         }
@@ -379,15 +451,43 @@ public class DiscoverService(
         await set.Build.WaitAsync(ct);
         try
         {
+            var stamp = savedRails?.CurrentStamp(BuildIdentity);
             if (set.Entries.TryGetValue(ceiling, out var raced) && Fresh(raced)
-                && (!refresh || !ReferenceEquals(raced, hit)))
+                && (load == RailLoad.Cached
+                    || (!ReferenceEquals(raced, hit) && raced.Stamp?.Source == stamp?.Source)))
             {
                 return Slice(raced.Rails, depth);
             }
 
-            var rails = await build();
-            set.Entries[ceiling] = new CachedRails(rails, DateTime.UtcNow);
-            ScheduleScanCacheDrop();
+            var name = $"{set.Name}-{ceiling}";
+            CachedRails? kept = null;
+            if (load != RailLoad.Rebuild && stamp is not null)
+            {
+                kept = raced?.Stamp?.Source == stamp.Source ? raced : ReadSaved(name, stamp.Source);
+                if (kept is not null && (forNewDay is null || kept.Stamp!.Day == stamp.Day))
+                {
+                    set.Entries[ceiling] = kept with { GeneratedAt = DateTime.UtcNow };
+                    return Slice(kept.Rails, depth);
+                }
+            }
+
+            var rails = kept is null ? await build() : await forNewDay!(kept.Rails);
+            if (stamp is not null && stamp != savedRails!.CurrentStamp(BuildIdentity))
+            {
+                stamp = null;
+            }
+
+            set.Entries[ceiling] = new CachedRails(rails, DateTime.UtcNow, stamp);
+            if (kept is null)
+            {
+                ScheduleScanCacheDrop();
+            }
+
+            if (stamp is not null)
+            {
+                SaveRails(name, stamp, rails);
+            }
+
             return Slice(rails, depth);
         }
         finally
@@ -395,6 +495,30 @@ public class DiscoverService(
             set.Build.Release();
         }
     }
+
+    private CachedRails? ReadSaved(string name, string source) =>
+        savedRails!.TryRead(name, source) is var (day, rails)
+            ? new CachedRails(
+                rails.Select(r => new DiscoverRail(r.Key, r.Title, r.Feed, r.Genre, r.Items, TitleArgs: TitleArgsFor(r.Genre))).ToList(),
+                DateTime.UtcNow, new BrowseRailStamp(source, day))
+            : null;
+
+    private void SaveRails(string name, BrowseRailStamp stamp, IReadOnlyList<DiscoverRail> rails)
+    {
+        try
+        {
+            if (!savedRails!.Save(name, stamp, [.. rails.Select(r => new SavedBrowseRail(r.Key, r.Title, r.Feed, r.Genre, r.Items))]))
+            {
+                logger.LogWarning("The Discover rails carry a field the saved copy does not keep; they are rebuilt after a restart");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogInformation(ex, "Could not save the Discover rails");
+        }
+    }
+
+    private static object? TitleArgsFor(string? genre) => genre is null ? null : new { genre };
 
     private static bool Fresh(CachedRails entry) => DateTime.UtcNow - entry.GeneratedAt < CacheFor;
 
@@ -496,8 +620,14 @@ public class DiscoverService(
         bool refresh, string? maxContentRating, CancellationToken ct = default, int depth = RailSize)
     {
         await EnsureAvailableAsync(ct);
+        return await LoadGenreFeedsAsync(refresh ? RailLoad.Rebuild : RailLoad.Cached, maxContentRating, depth, ct);
+    }
+
+    private Task<IReadOnlyList<DiscoverRail>> LoadGenreFeedsAsync(
+        RailLoad load, string? maxContentRating, int depth, CancellationToken ct)
+    {
         var (ceiling, filters) = Ceiling(maxContentRating);
-        return await CachedAsync(_genreFeeds, ceiling, refresh, depth, async () =>
+        return CachedAsync(_genreFeeds, ceiling, load, depth, async () =>
         {
             var started = DateTime.UtcNow;
             var byGenre = await store.GetGenreBrowseBatchAsync(Genres, RefillRailSize, filters, ct);
@@ -510,7 +640,7 @@ public class DiscoverService(
                     rails.Add(new DiscoverRail(
                         $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
                         BrowseFeed.GenreSpotlight.ToString(), genre, SlimForCache(items, keepDescriptions),
-                        TitleArgs: new { genre }));
+                        TitleArgs: TitleArgsFor(genre)));
                 }
             }
 
@@ -600,8 +730,10 @@ public class DiscoverService(
     }
 
     /// <summary>One creator or publisher and their works, for the creator page.</summary>
+    /// <param name="owned">The MangaBaka ids in the caller's library.</param>
     public async Task<CreatorProfile?> GetCreatorAsync(
-        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null)
+        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null,
+        IReadOnlySet<long>? owned = null)
     {
         await EnsureAvailableAsync(ct);
 
@@ -635,6 +767,9 @@ public class DiscoverService(
         var limit = Math.Clamp(request.Limit, 1, 600);
         var offset = Math.Max(0, request.Offset);
 
+        var roles = catalogue.Credits.RoleLabelsAt(nameId);
+        var sort = vector is null ? BrowseSort.Popular : request.Sort ?? DefaultCreatorSort(role, roles);
+
         // Ordering and the structured filters both need the index; without it the works still list,
         // in the popularity order CreditIndex stores them in. The content-rating ceiling is the one
         // filter that must not degrade with it — it is what the caller is allowed to see, not how
@@ -643,18 +778,92 @@ public class DiscoverService(
         if (vector is { } index)
         {
             var plan = index.Plan(request.Filters).RestrictTo(index.BuildRowMask(works));
-            page = OrderRows(index, plan, request.Sort, offset, limit);
+            page = OrderRows(index, plan, sort, offset, limit);
         }
         else
         {
             page = works.Skip(offset).Take(limit).ToList();
         }
 
+        var figures = await CreatorFiguresAsync(vector, works, allowed, owned, ct);
         return new CreatorProfile(
             catalogue.Credits.NameAt(nameId),
-            catalogue.Credits.RoleLabelsAt(nameId),
+            roles,
             visibleWorks,
+            figures.InLibrary,
+            figures.ActiveSince,
+            figures.AverageScore,
+            sort,
             await store.GetByIdsAsync(page, request.Filters?.ContentRatings, ct));
+    }
+
+    /// <summary>
+    /// Newest first for a publisher: what it has out now says more than its all-time hits. Popular for
+    /// a person, and for a name that is both unless the publisher side was asked for.
+    /// </summary>
+    internal static string DefaultCreatorSort(CreditRole asked, IReadOnlyList<string> held) =>
+        asked == CreditRole.Publisher || held is ["studio"] ? BrowseSort.Newest : BrowseSort.Popular;
+
+    /// <summary>Works read from the dump when the index holds none of a creator's.</summary>
+    private const int MaxFigureReads = 600;
+
+    /// <summary>
+    /// The figures over a creator's works. Year and score come from the vector index, which holds the
+    /// titles the page can list. Works it lacks are only read from the dump when it holds none of
+    /// them: a large publisher has thousands, and each one is a random read on a slow disk.
+    /// </summary>
+    internal async Task<CreatorFigures> CreatorFiguresAsync(
+        VectorIndex? index, IReadOnlyList<long> works, IReadOnlyList<string> ratings, IReadOnlySet<long>? owned,
+        CancellationToken ct)
+    {
+        var inLibrary = 0;
+        var indexed = 0;
+        var ownedElsewhere = new List<long>();
+        var years = new List<int>();
+        var scores = new List<double>();
+        var plan = index?.Plan(new RecommendationFilters(ContentRatings: ratings));
+        foreach (var id in works)
+        {
+            if (index is null || !index.TryGetRow(id, out var row))
+            {
+                if (owned?.Contains(id) == true)
+                {
+                    ownedElsewhere.Add(id);
+                }
+
+                continue;
+            }
+
+            indexed++;
+            if (plan!.Impossible || !index.Matches(row, plan))
+            {
+                continue;
+            }
+
+            if (owned?.Contains(id) == true)
+            {
+                inLibrary++;
+            }
+
+            years.Add(index.YearAt(row));
+            scores.Add(index.RatingAt(row));
+        }
+
+        if (indexed == 0 && works.Count <= MaxFigureReads)
+        {
+            foreach (var work in await store.GetByIdsAsync(works, ratings, ct))
+            {
+                years.Add(work.Year ?? 0);
+                scores.Add(work.Rating ?? 0);
+            }
+        }
+
+        var known = years.Where(y => y > 0).ToList();
+        var rated = scores.Where(s => s > 0).ToList();
+        return new CreatorFigures(
+            inLibrary + await store.CountWithinRatingsAsync(ownedElsewhere, ratings, ct),
+            known.Count > 0 ? known.Min() : null,
+            rated.Count > 0 ? rated.Average() : null);
     }
 
     /// <summary>

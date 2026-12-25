@@ -3,7 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith } from '../../../.storybook/mocks/api'
-import { importListsSettings, scrobbleSettings } from '../../../.storybook/mocks/settings/data'
+import { importListsSettings, scrobbleSettings, scrobbleStatus } from '../../../.storybook/mocks/settings/data'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
 
 const meta = {
@@ -60,6 +60,27 @@ export const TrackersReader: Story = {
     await expect(await canvas.findByLabelText('Personal Access Token')).toBeInTheDocument()
     await expect(canvas.queryByRole('textbox', { name: 'Client ID' })).toBeNull()
     await expect(canvas.queryByRole('textbox', { name: 'Sync interval (minutes)' })).toBeNull()
+  },
+}
+
+/** Not connected yet, and a sign-in that stopped working: both are put right on the Scrobble page. */
+export const TrackersConnectedElsewhere: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/scrobble/status'), () =>
+        HttpResponse.json({
+          ...scrobbleStatus,
+          connections: scrobbleStatus.connections.map((c) =>
+            c.oAuth ? { ...c, configured: true, connected: false, savedDetails: c.service === 'mal' } : c,
+          ),
+        }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^AniList.*Not connected/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^MyAnimeList.*Not connected/ })).toBeVisible()
+    await expect(canvas.getAllByText('Connect your account on the Scrobble page.')).toHaveLength(2)
   },
 }
 
@@ -121,6 +142,8 @@ export const KavitaLibrariesUnavailable: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Could not load libraries from Kavita/)).toBeVisible()
+    // The picked library keeps the name Kavita last gave it.
+    await expect(await canvas.findByText('Manga')).toBeVisible()
   },
 }
 

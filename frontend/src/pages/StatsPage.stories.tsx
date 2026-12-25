@@ -17,7 +17,7 @@ export const Default: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Stats' })).toBeVisible()
     await expect(await canvas.findByText('Day by day')).toBeVisible()
     await expect(await canvas.findByText('Hour of day and weekday')).toBeVisible()
-    await expect(await canvas.findByText('Finish rate')).toBeVisible()
+    await expect(await canvas.findByText('Gone quiet', { selector: 'h4' })).toBeVisible()
     await expect(await canvas.findByText('Growth')).toBeVisible()
     await expect(await canvas.findByText('Level 12')).toBeVisible()
   },
@@ -46,7 +46,7 @@ export const AllTime: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('radio', { name: 'All time' }))
     await waitFor(() => expect(canvas.getByRole('radio', { name: 'All time' })).toBeChecked())
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
+    await expect(await canvas.findByText('Month by month')).toBeVisible()
   },
 }
 

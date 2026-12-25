@@ -79,9 +79,11 @@ export const overview = (over: Partial<HealthOverview> = {}): HealthOverview => 
   openFindings: 0,
   files: 6200,
   scans: [{ id: 6, status: 'completed', completed: 6200, total: 6200, verify: false }],
+  scanNotes: [],
+  lastFullScan: { finishedAt: hoursAgo(3), status: 'completed' },
   roots: [
-    { id: 1, path: '/library/manga' },
-    { id: 2, path: '/library/manhwa' },
+    { id: 1, path: '/library/manga', offline: false, onHold: 0 },
+    { id: 2, path: '/library/manhwa', offline: false, onHold: 0 },
   ],
   ...over,
 })
@@ -154,6 +156,7 @@ const analysis = (status: string, verified: boolean, pages = 18, over: Partial<A
 export const fileDetails: Record<number, FileDetail> = {
   1: {
     file: healthFiles[0],
+    rootOffline: false,
     analysis: analysis('corrupt', true, 22, {
       problems: [{ kind: 'corrupt', severity: 'error', message: 'Page 12 failed its CRC check' }],
     }),
@@ -172,6 +175,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   2: {
     file: healthFiles[1],
+    rootOffline: false,
     analysis: analysis('partial', false, 20, {
       problems: [{ kind: 'incomplete', severity: 'info', message: 'Indexed only: page contents were not read.' }],
     }),
@@ -195,6 +199,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   3: {
     file: healthFiles[2],
+    rootOffline: false,
     analysis: analysis('complete', true, 30),
     findings: healthFiles[2].findings,
     chapters: [],
@@ -230,6 +235,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   4: {
     file: healthFiles[3],
+    rootOffline: false,
     analysis: analysis('failed', false, 0),
     findings: healthFiles[3].findings,
     chapters: [
@@ -273,6 +279,7 @@ const volumeCopies: DuplicateCopy[] = [
 
 /** The copy that backs the chapters: delete the spare, or hand the chapters to it and delete this one. */
 export const keptDuplicateDetail: FileDetail = {
+  rootOffline: false,
   file: keptVolume,
   analysis: analysis('complete', true, 184),
   findings: keptVolume.findings,
@@ -288,6 +295,7 @@ export const keptDuplicateDetail: FileDetail = {
 
 /** The spare itself, opened from its own row: unlinked too, but its only rival is its own twin. */
 export const spareDuplicateDetail: FileDetail = {
+  rootOffline: false,
   file: spareVolume,
   analysis: analysis('complete', true, 184),
   findings: spareVolume.findings,
@@ -365,6 +373,7 @@ const resizedFile = file(10, 'Snowfield Letters/Snowfield Letters - Ch.9.cbz', {
 
 /** A tagger rewrote ComicInfo.xml, so the record's size is a few hundred bytes off. */
 export const sizeMismatchDetail: FileDetail = {
+  rootOffline: false,
   file: resizedFile,
   analysis: analysis('complete', true, 24),
   findings: resizedFile.findings,
@@ -385,6 +394,7 @@ const unreadableFile = file(11, 'Iron Petal Academy/Iron Petal Academy - Ch.3.cb
 })
 
 export const unreadableDetail: FileDetail = {
+  rootOffline: false,
   file: unreadableFile,
   analysis: analysis('partial', false, 0),
   findings: unreadableFile.findings,
@@ -434,8 +444,26 @@ const missingMoves: MissingSummary = {
       items: missingRows.slice(1).map(({ id, version, relativePath }) => ({ id, version, relativePath })),
     },
   ],
+  onHold: [],
 }
 export const missingFilesPage: HealthFilesPage = { items: missingRows, total: missingRows.length, moves: missingMoves }
+
+/** The same filter with a folder of more files than one press takes, and folders of an offline root. */
+export const heldFilesPage: HealthFilesPage = {
+  items: missingRows,
+  total: missingRows.length,
+  moves: {
+    ...missingMoves,
+    total: 0,
+    items: [],
+    rows: {},
+    gone: [{ ...missingMoves.gone[0], count: 187 }],
+    onHold: [
+      { folder: 'Clockwork Tea House', count: 146 },
+      { folder: 'Neon Shrine Maiden', count: 1 },
+    ],
+  },
+}
 
 /** What the Unlinked filter serves: every file sorted into what it needs. */
 const unlinkedRows: HealthFile[] = [
@@ -584,16 +612,6 @@ export const relinkDeleteDetail: OperationDetail = {
   candidates: [],
   requiresReset: false,
   retryable: false,
-}
-
-export const healthyDeleteDetail: OperationDetail = {
-  operation: operations[1],
-  file: healthFiles[0],
-  chapters: [{ id: 5701, title: 'The Lamp Keeper', wanted: false }],
-  candidates: [],
-  requiresReset: false,
-  retryable: false,
-  relinkTo: null,
 }
 
 export const historyEntries = [

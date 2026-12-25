@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-query'
 import { msg, t } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { ApiError, api, getInitialize, xsrfHeader } from './client'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
@@ -206,7 +207,7 @@ export interface RecommendationItem {
   title: string
   /** Full-size cover art (~460x690). For the detail card only, poster cards use `thumbUrl`. */
   coverUrl: string | null
-  /** 167x250 cover for poster cards, with `thumbUrlHiDpi` (334x500) as the preferred card source.
+  /** 167x250 cover for poster cards, with `thumbUrlHiDpi` (334x500) for cards drawn wider than that.
    * Null on the title-search fallback path, which has no thumbnail; fall back to `coverUrl` there. */
   thumbUrl: string | null
   thumbUrlHiDpi: string | null
@@ -343,6 +344,8 @@ export interface CatalogueRule {
 export interface RecommendationRequest {
   /** MangaBaka ids to base picks on. Omit/empty = the whole library. */
   seedIds?: number[]
+  /** The rail the seeds came with, so its expanded view ranks as the rail did. Omit for seeds the reader picked. */
+  row?: 'Recent' | 'SideInterest'
   filters?: RecommendationFilters
   /** -1 (mainstream) … 0 (neutral) … +1 (hidden gems). */
   obscurity?: number
@@ -481,6 +484,8 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
+  /** When it was last read. Only the `abandoned` list carries it. */
+  lastReadAt?: string | null
 }
 
 /**
@@ -490,6 +495,11 @@ export interface BehaviourSeries {
 export interface ReadingBehaviour {
   seriesStarted: number
   seriesFinished: number
+  /** Unfinished and read in the last 30 days. */
+  seriesReading: number
+  /** Unfinished, not read for 30 days, and not marked as dropped: the length of `abandoned`. */
+  seriesQuiet: number
+  /** Finished against finished and stopped. Null under ten of those. */
   finishRate: number | null
   medianStopPoint: number | null
   medianSecondsPerChapter: number | null
@@ -502,6 +512,7 @@ export interface ReadingBehaviour {
   biggestDay: string | null
   savoured: BehaviourSeries[]
   devoured: BehaviourSeries[]
+  /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]
@@ -956,11 +967,7 @@ export function useDiscoverCohort(
 ) {
   return useQuery({
     queryKey: discoverCohortKey(request),
-    queryFn: () =>
-      api<DiscoverRail | null>('/recommendations/discover/cohort', {
-        method: 'POST',
-        body: JSON.stringify(request ?? {}),
-      }),
+    queryFn: () => apiPost<DiscoverRail | null>('/recommendations/discover/cohort', request ?? {}),
     enabled: enabled && request != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
@@ -1130,12 +1137,13 @@ export function useDiscoverSearch(
   })
 }
 
-/** One creator, artist or studio and the works credited to them. */
+/** One creator, artist or publisher and the works credited to them. */
 export interface CreatorRequest {
   name: string
   /** `author`, `artist`, `studio`, or omitted for any. */
   role?: string | null
   filters?: RecommendationFilters
+  /** Left out, the server picks: newest first for a publisher, most popular for a person. */
   sort?: BrowseSort
   offset?: number
   limit?: number
@@ -1144,19 +1152,21 @@ export interface CreatorRequest {
 export interface CreatorProfile {
   name: string
   roles: string[]
-  /** Everything credited to them, before filters and paging. */
+  /** Everything credited to them, before filters and paging. The three figures cover the same works. */
   workCount: number
+  inLibrary: number
+  activeSince: number | null
+  /** Out of 100. */
+  averageScore: number | null
+  /** The order `items` came in. */
+  sort: BrowseSort
   items: RecommendationItem[]
 }
 
 export function useCreator(request: CreatorRequest | null) {
   return useQuery({
     queryKey: ['creator', request],
-    queryFn: () =>
-      api<CreatorProfile>('/recommendations/creator', {
-        method: 'POST',
-        body: JSON.stringify(request),
-      }),
+    queryFn: () => apiPost<CreatorProfile>('/recommendations/creator', request),
     enabled: request != null && request.name.trim().length > 0,
     // Paging, sorting and filtering keep the grid on screen while the next set loads; another
     // creator does not inherit the previous one's works.
@@ -1207,6 +1217,11 @@ export interface HomeReadingItem {
   coverAccent: string | null
   /** The series' content rating, so the card can hide mature pages. */
   contentRating?: string | null
+  /** When the chapter first came into the library; null when unknown (relinked or downloaded again). */
+  arrivedAt?: string | null
+  /** The read chapter before this one, while its file is still there to reread. */
+  previousChapterId?: number | null
+  previousChapterLabel?: string | null
 }
 
 export interface HomeReadingResponse {
@@ -1279,9 +1294,7 @@ export const homeRecentlyAddedKey = (limit: number) => ['home', 'recently-added'
 
 /** Series that recently gained chapter files. Invalidated live by the `chapterImported` event. */
 export function useHomeRecentlyAdded(limit = HOME_RAIL_LIMIT, enabled = true) {
-  return useQuery({
-    queryKey: homeRecentlyAddedKey(limit),
-    queryFn: () => api<HomeRecentSeriesItem[]>(`/home/recently-added?limit=${limit}`),
+  return useApiQuery<HomeRecentSeriesItem[]>(homeRecentlyAddedKey(limit), `/home/recently-added?limit=${limit}`, {
     enabled,
     staleTime: 60_000,
   })
@@ -1353,7 +1366,6 @@ export const DISCOVER_SECTION_LABELS: Record<DiscoverSectionKey, MessageDescript
 
 /** A custom rail's key in a page layout. Not in the section lists: which ones exist is per user. */
 export type RailKey = `rail:${number}`
-export type HomeRailKey = RailKey
 
 export type HomeLayoutKey = HomeSectionKey | RailKey
 
@@ -1430,11 +1442,7 @@ export const UI_SETTINGS_KEY = ['settings', 'ui']
 
 /** Which page "/" resolves to, and how Home is laid out. Server-stored, so it follows the user. */
 export function useUiSettings() {
-  return useQuery({
-    queryKey: UI_SETTINGS_KEY,
-    queryFn: () => api<UiSettings>('/settings/ui'),
-    staleTime: 5 * 60 * 1000,
-  })
+  return useApiQuery<UiSettings>(UI_SETTINGS_KEY, '/settings/ui', { staleTime: 5 * 60 * 1000 })
 }
 
 /**
@@ -1446,8 +1454,7 @@ export function useSaveUiSettings() {
   const queryClient = useQueryClient()
   const key = ['settings', 'ui']
   return useMutation({
-    mutationFn: (settings: UiSettings) =>
-      api<UiSettings>('/settings/ui', { method: 'PUT', body: JSON.stringify(settings) }),
+    mutationFn: (settings: UiSettings) => apiPut<UiSettings>('/settings/ui', settings),
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<UiSettings>(key)
@@ -1485,7 +1492,7 @@ export function useSavePageLayout() {
               cardProgress: null,
             }
           : { ...ui, discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] }, cardProgress: null }
-      return api<UiSettings>('/settings/ui', { method: 'PUT', body: JSON.stringify(next) })
+      return apiPut<UiSettings>('/settings/ui', next)
     },
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'ui'], saved),
   })
@@ -1500,14 +1507,14 @@ export interface Announcements {
   language: boolean
   /** Same, for the notice about separate background and accent choices. */
   appearance: boolean
+  /** Same, for the notice that library series are matched to sources automatically. Admins only. */
+  sourceDiscovery: boolean
 }
 
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
 
 export function useAnnouncements() {
-  return useQuery({
-    queryKey: ANNOUNCEMENTS_KEY,
-    queryFn: () => api<Announcements>('/settings/announcements'),
+  return useApiQuery<Announcements>(ANNOUNCEMENTS_KEY, '/settings/announcements', {
     // Nothing but this client ever flips one of these, and it writes the answer into the cache
     // itself. Refetching would only risk re-opening a modal somebody has already closed.
     staleTime: Infinity,
@@ -1517,10 +1524,11 @@ export function useAnnouncements() {
 function useSeenAnnouncement(key: keyof Announcements) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<void>(`/settings/announcements/${key}/seen`, { method: 'POST' }),
+    mutationFn: () => apiPost<void>(`/settings/announcements/${key}/seen`),
     // Written straight into the cache rather than invalidated: the modal closes on the click, and
-    // a refetch that lost the race would put it back.
-    onSuccess: () =>
+    // a refetch that lost the race would put it back. Written before the request answers, so a failed
+    // one does not hold back the next notice; the server offers this one again on the next load.
+    onMutate: () =>
       queryClient.setQueryData(['settings', 'announcements'], (old?: Announcements) =>
         old ? { ...old, [key]: false } : old,
       ),
@@ -1529,6 +1537,7 @@ function useSeenAnnouncement(key: keyof Announcements) {
 
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
+export const useSeenSourceDiscoveryAnnouncement = () => useSeenAnnouncement('sourceDiscovery')
 
 /** One tag in the Discover tag filter, with where it sits in MangaBaka's tag tree. */
 export interface TagOption {
@@ -1541,9 +1550,7 @@ export interface TagOption {
 
 /** The Discover tag vocabulary, most used first (empty until the embedding index is built). */
 export function useRecommendationTags() {
-  return useQuery({
-    queryKey: ['recommendation-tags-v2'],
-    queryFn: () => api<TagOption[]>('/recommendations/tags'),
+  return useApiQuery<TagOption[]>(['recommendation-tags-v2'], '/recommendations/tags', {
     staleTime: 12 * 60 * 60 * 1000,
   })
 }
@@ -1595,9 +1602,7 @@ export interface HiddenContent {
 }
 
 export function useHiddenContent() {
-  return useQuery({
-    queryKey: ['discover-hidden'],
-    queryFn: () => api<HiddenContent>('/recommendations/discover/hidden'),
+  return useApiQuery<HiddenContent>(['discover-hidden'], '/recommendations/discover/hidden', {
     staleTime: 60 * 60 * 1000,
   })
 }
@@ -1612,11 +1617,7 @@ const HIDDEN_SHAPED = new Set([
 export function useSaveHiddenContent() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (spec: HiddenContent) =>
-      api<HiddenContent>('/recommendations/discover/hidden', {
-        method: 'PUT',
-        body: JSON.stringify(spec),
-      }),
+    mutationFn: (spec: HiddenContent) => apiPut<HiddenContent>('/recommendations/discover/hidden', spec),
     onSuccess: (saved) => {
       queryClient.setQueryData(['discover-hidden'], saved)
       // Changing the never-show list rebuilds the pool, so trim multi-page recommendation feeds
@@ -1645,38 +1646,23 @@ export interface DiscoverPreset {
 }
 
 export function useDiscoverPresets() {
-  return useQuery({
-    queryKey: ['discover-presets'],
-    queryFn: () => api<DiscoverPreset[]>('/discover/filters'),
+  return useApiQuery<DiscoverPreset[]>(['discover-presets'], '/discover/filters', {
     staleTime: 60 * 60 * 1000,
   })
 }
 
 export function useCreateDiscoverPreset() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { name: string; spec: SearchDefaults }) =>
-      api<DiscoverPreset>('/discover/filters', { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['discover-presets'] }),
-    meta: { silent: true },
-  })
-}
-
-export function useUpdateDiscoverPreset() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...body }: { id: number; name?: string; spec?: SearchDefaults }) =>
-      api<DiscoverPreset>(`/discover/filters/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['discover-presets'] }),
-  })
+  return useApiMutation(
+    (body: { name: string; spec: SearchDefaults }) => apiPost<DiscoverPreset>('/discover/filters', body),
+    { invalidates: ['discover-presets'], meta: { silent: true } },
+  )
 }
 
 export function useDeleteDiscoverPreset() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/discover/filters/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['discover-presets'] }),
-  })
+  return useApiMutation(
+    (id: number) => apiDelete<void>(`/discover/filters/${id}`),
+    { invalidates: ['discover-presets'] },
+  )
 }
 
 /** A saved seed, with its title snapshotted so a restored seed has a label without a lookup. */
@@ -1710,9 +1696,7 @@ export interface RecommendationDefaults {
 
 /** The caller's saved Recommended defaults; an all-empty spec means they have none. */
 export function useRecommendationDefaults() {
-  return useQuery({
-    queryKey: ['recommendation-defaults'],
-    queryFn: () => api<RecommendationDefaults>('/recommendations/defaults'),
+  return useApiQuery<RecommendationDefaults>(['recommendation-defaults'], '/recommendations/defaults', {
     staleTime: 60 * 60 * 1000,
   })
 }
@@ -1722,10 +1706,7 @@ export function useSaveRecommendationDefaults() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (spec: RecommendationDefaults) =>
-      api<RecommendationDefaults>('/recommendations/defaults', {
-        method: 'PUT',
-        body: JSON.stringify(spec),
-      }),
+      apiPut<RecommendationDefaults>('/recommendations/defaults', spec),
     onSuccess: (saved) => {
       queryClient.setQueryData(['recommendation-defaults'], saved)
     },
@@ -1756,9 +1737,7 @@ export interface SearchDefaults {
 
 /** The caller's saved Discover-search filters; an all-empty spec means they have none. */
 export function useDiscoverSearchDefaults() {
-  return useQuery({
-    queryKey: ['discover-search-defaults'],
-    queryFn: () => api<SearchDefaults>('/recommendations/discover/searchdefaults'),
+  return useApiQuery<SearchDefaults>(['discover-search-defaults'], '/recommendations/discover/searchdefaults', {
     staleTime: 60 * 60 * 1000,
   })
 }
@@ -1768,10 +1747,7 @@ export function useSaveDiscoverSearchDefaults() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (spec: SearchDefaults) =>
-      api<SearchDefaults>('/recommendations/discover/searchdefaults', {
-        method: 'PUT',
-        body: JSON.stringify(spec),
-      }),
+      apiPut<SearchDefaults>('/recommendations/discover/searchdefaults', spec),
     onSuccess: (saved) => {
       queryClient.setQueryData(['discover-search-defaults'], saved)
     },
@@ -1914,9 +1890,7 @@ export const recommendationDetailKey = (id: string | null) => ['recommendation-d
 
 /** Rich detail for a Discover recommendation. `id` is a MangaBaka id; null disables the query. */
 export function useRecommendationDetail(id: string | null, inlineError = false, enabled = true) {
-  return useQuery({
-    queryKey: recommendationDetailKey(id),
-    queryFn: () => api<MangaBakaDetail>(`/recommendations/detail/${id}`),
+  return useApiQuery<MangaBakaDetail>(recommendationDetailKey(id), `/recommendations/detail/${id}`, {
     enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     meta: { silent: inlineError },
@@ -1946,9 +1920,7 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
  * the detail card can start this beside `useRecommendationDetail` instead of after it.
  */
 export function useCatalogueReviews(id: string | null, enabled = true) {
-  return useQuery({
-    queryKey: ['catalogue-reviews', id],
-    queryFn: () => api<SeriesReviews>(`/recommendations/reviews/${id}`),
+  return useApiQuery<SeriesReviews>(['catalogue-reviews', id], `/recommendations/reviews/${id}`, {
     enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
@@ -1992,9 +1964,7 @@ export interface PrebuiltIndexResult {
 }
 
 export function useRecommendationIndex(enabled = true) {
-  return useQuery({
-    queryKey: ['recommendation-index'],
-    queryFn: () => api<RecommendationIndexStatus>('/settings/recommendations'),
+  return useApiQuery<RecommendationIndexStatus>(['recommendation-index'], '/settings/recommendations', {
     enabled,
     // Poll quickly while an index pass or a live model switch is running, or while the server is
     // still counting the catalogue in the background; back off when idle.
@@ -2007,35 +1977,11 @@ export function useRecommendationIndex(enabled = true) {
   })
 }
 
-export function useBuildRecommendationIndex() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api<{ started: boolean; message?: string }>('/settings/recommendations/build', {
-        method: 'POST',
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
 /** Downloads the published index now (skips the freshness check, not the compatibility ones). */
 export function useDownloadPrebuiltIndex() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      api<PrebuiltIndexResult>('/settings/recommendations/prebuilt/download', { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
-export function useSetPrebuiltIndexEnabled() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (enabled: boolean) =>
-      api<{ enabled: boolean }>('/settings/recommendations/prebuilt', {
-        method: 'PUT',
-        body: JSON.stringify({ enabled }),
-      }),
+    mutationFn: () => apiPost<PrebuiltIndexResult>('/settings/recommendations/prebuilt/download'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
   })
 }
@@ -2044,24 +1990,10 @@ export function useSetPrebuiltIndexEnabled() {
 export function useSetEmbeddingModel() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (model: string) =>
-      api<{ model: string; switching: boolean; reason: string }>('/settings/recommendations/model', {
-        method: 'PUT',
-        body: JSON.stringify({ model }),
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
-  })
-}
-
-/** Toggles downloading the larger "full" MangaBaka dump (local index builders only). */
-export function useSetUseFullDump() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (useFullDump: boolean) =>
-      api<{ useFullDump: boolean }>('/settings/recommendations/fulldump', {
-        method: 'PUT',
-        body: JSON.stringify({ useFullDump }),
-      }),
+    mutationFn: (model: string) => apiPut<{ model: string; switching: boolean; reason: string }>(
+      '/settings/recommendations/model',
+      { model },
+    ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recommendation-index'] }),
   })
 }
@@ -2069,8 +2001,7 @@ export function useSetUseFullDump() {
 export function useAddSeries() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (request: AddSeriesRequest) =>
-      api<SeriesDto>('/series', { method: 'POST', body: JSON.stringify(request) }),
+    mutationFn: (request: AddSeriesRequest) => apiPost<SeriesDto>('/series', request),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
@@ -2082,13 +2013,12 @@ export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
-      api<void>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`, { method: 'DELETE' }),
+      apiDelete<void>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`),
     onSuccess: (_, { id }) => {
       // The series page navigates to the Library right after this, before the refetch lands. A stale
       // card there would still be on screen and the poster would fly back into it.
       queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
+      invalidateKeys(queryClient, ['series', 'recycle-bin'])
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
     },
   })
@@ -2096,22 +2026,16 @@ export function useDeleteSeries() {
 
 /** What an archive, restore or file removal changes: the lists, the one series, its chapters and the recycle bin. */
 function invalidateArchiveQueries(queryClient: ReturnType<typeof useQueryClient>, seriesIds: number[]) {
-  void queryClient.invalidateQueries({ queryKey: ['series'] })
-  void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-  void queryClient.invalidateQueries({ queryKey: ['archive-preview'] })
+  invalidateKeys(queryClient, ['series', 'recycle-bin', 'archive-preview'])
   for (const id of seriesIds) {
-    void queryClient.invalidateQueries({ queryKey: ['series', id] })
-    void queryClient.invalidateQueries({ queryKey: ['chapters', id] })
-    void queryClient.invalidateQueries({ queryKey: ['series-files', id] })
+    invalidateKeys(queryClient, [['series', id], ['chapters', id], ['series-files', id]])
   }
   for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
 }
 
 /** The archive and restore dialogs' figures. Fetched only while a dialog is open: the size stats every file. */
 export function useArchivePreview(id: number | null, enabled = true) {
-  return useQuery({
-    queryKey: ['archive-preview', id],
-    queryFn: () => api<ArchivePreview>(`/series/${id}/archive-preview`),
+  return useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, {
     enabled: enabled && id !== null,
     staleTime: 0,
   })
@@ -2121,10 +2045,7 @@ export function useArchiveSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, removeFiles, permanent = false }: { id: number } & ArchiveSeriesRequest) =>
-      api<ArchiveSeriesResponse>(`/series/${id}/archive`, {
-        method: 'POST',
-        body: JSON.stringify({ removeFiles, permanent }),
-      }),
+      apiPost<ArchiveSeriesResponse>(`/series/${id}/archive`, { removeFiles, permanent }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
   })
 }
@@ -2133,10 +2054,7 @@ export function useBulkArchiveSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesIds, removeFiles, permanent = false }: BulkArchiveSeriesRequest) =>
-      api<BulkArchiveSeriesResponse>('/series/archive/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds, removeFiles, permanent }),
-      }),
+      apiPost<BulkArchiveSeriesResponse>('/series/archive/bulk', { seriesIds, removeFiles, permanent }),
     onSuccess: (_, { seriesIds }) => invalidateArchiveQueries(queryClient, seriesIds),
   })
 }
@@ -2145,59 +2063,43 @@ export function useRestoreSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) =>
-      api<RestoreSeriesResponse>(`/series/${id}/restore`, {
-        method: 'POST',
-        body: JSON.stringify({ redownloadRemoved }),
-      }),
+      apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
   })
 }
 
 export function useDismissArchiveHint() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/series/${id}/archive-hint/dismiss`, { method: 'POST' }),
-    onSuccess: (_, id) => void queryClient.invalidateQueries({ queryKey: ['series', id] }),
-  })
+  return useApiMutation(
+    (id: number) => apiPost<void>(`/series/${id}/archive-hint/dismiss`),
+    { invalidates: (_, id) => [['series', id]] },
+  )
 }
 
 export function useDismissCompleteHint() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/series/${id}/complete-hint/dismiss`, { method: 'POST' }),
-    onSuccess: (_, id) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', id] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-ending', id] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiPost<void>(`/series/${id}/complete-hint/dismiss`),
+    { invalidates: (_, id) => [['series', id], ['reader-ending', id]] },
+  )
 }
 
 export function useDismissRateHint() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/series/${id}/rate-hint/dismiss`, { method: 'POST' }),
-    onSuccess: (_, id) => void queryClient.invalidateQueries({ queryKey: ['series', id] }),
-  })
+  return useApiMutation(
+    (id: number) => apiPost<void>(`/series/${id}/rate-hint/dismiss`),
+    { invalidates: (_, id) => [['series', id]] },
+  )
 }
 
 export function useRemoveArchivedFiles() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, permanent = false }: { id: number; permanent?: boolean }) =>
-      api<ArchiveSeriesResponse>(`/series/${id}/archive/removefiles`, {
-        method: 'POST',
-        body: JSON.stringify({ permanent }),
-      }),
+      apiPost<ArchiveSeriesResponse>(`/series/${id}/archive/removefiles`, { permanent }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
   })
 }
 
 export function useChapters(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: ['chapters', seriesId],
-    queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
-    enabled,
-  })
+  return useApiQuery<ChapterDto[]>(['chapters', seriesId], `/chapter?seriesId=${seriesId}`, { enabled })
 }
 
 export function useSeriesFiles(seriesId: number, enabled = true) {
@@ -2225,9 +2127,7 @@ export const seriesFilesSummaryKey = (seriesId: number) => ['series-files', seri
  * Opening a series reads this instead of the listing, which walks the folder on disk.
  */
 export function useSeriesFilesSummary(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: seriesFilesSummaryKey(seriesId),
-    queryFn: () => api<SeriesFilesSummaryDto>(`/series/${seriesId}/files/summary`),
+  return useApiQuery<SeriesFilesSummaryDto>(seriesFilesSummaryKey(seriesId), `/series/${seriesId}/files/summary`, {
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { inlineNotFound: true },
   })
@@ -2236,10 +2136,7 @@ export function useSeriesFilesSummary(seriesId: number, enabled = true) {
 export const seriesScrobbleKey = (seriesId: number) => ['series-scrobble', seriesId]
 
 export function useSeriesScrobble(seriesId: number) {
-  return useQuery({
-    queryKey: seriesScrobbleKey(seriesId),
-    queryFn: () => api<SeriesScrobbleDto>(`/series/${seriesId}/scrobble`),
-  })
+  return useApiQuery<SeriesScrobbleDto>(seriesScrobbleKey(seriesId), `/series/${seriesId}/scrobble`)
 }
 
 export const seriesRelatedKey = (seriesId: number) => ['series-related', seriesId]
@@ -2250,9 +2147,7 @@ export const seriesRelatedKey = (seriesId: number) => ['series-related', seriesI
  * local dump isn't available; a supplementary "Related" rail, not a core feature.
  */
 export function useSeriesRelated(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: seriesRelatedKey(seriesId),
-    queryFn: () => api<RecommendationItem[]>(`/series/${seriesId}/related`),
+  return useApiQuery<RecommendationItem[]>(seriesRelatedKey(seriesId), `/series/${seriesId}/related`, {
     enabled,
   })
 }
@@ -2267,62 +2162,54 @@ export const seriesSimilarKey = (seriesId: number) => ['series-similar', seriesI
  * remount would only re-download the same list.
  */
 export function useSeriesSimilar(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: seriesSimilarKey(seriesId),
-    queryFn: () => api<RecommendationItem[]>(`/series/${seriesId}/similar`),
+  return useApiQuery<RecommendationItem[]>(seriesSimilarKey(seriesId), `/series/${seriesId}/similar`, {
     enabled,
     staleTime: 60 * 60 * 1000,
   })
 }
 
 export function useRefreshSeries() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId: number) =>
-      api<{ newChapters: number }>(`/series/${seriesId}/refresh`, { method: 'POST' }),
-    onSuccess: (_data, seriesId) => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+  return useApiMutation(
+    (seriesId: number) => apiPost<{ newChapters: number }>(`/series/${seriesId}/refresh`),
+    {
+      invalidates: (_data, seriesId) => [
+        ['chapters', seriesId],
+        ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
+        ['source-order', seriesId],
+        'series',
+      ],
     },
-  })
+  )
 }
 
 /** Refreshes chapter listings and cleanup snapshots under the ManageSources permission. */
 export function useRefreshSourceSnapshots() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesId, excludeMappingId }: { seriesId: number; excludeMappingId: number }) =>
-      api<{ newChapters: number }>('/sourcemapping/snapshots/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId, excludeMappingId }),
-      }),
-    onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+  return useApiMutation(
+    ({ seriesId, excludeMappingId }: { seriesId: number; excludeMappingId: number }) =>
+      apiPost<{ newChapters: number }>('/sourcemapping/snapshots/refresh', { seriesId, excludeMappingId }),
+    {
+      invalidates: (_data, { seriesId }) => [
+        ['chapters', seriesId],
+        ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
+        ['source-order', seriesId],
+        'series',
+      ],
     },
-  })
+  )
 }
 
 export function useRefreshMetadata() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId: number) =>
-      api<SeriesDto>(`/series/${seriesId}/refreshmetadata`, { method: 'POST' }),
-    onSuccess: (_data, seriesId) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (seriesId: number) => apiPost<SeriesDto>(`/series/${seriesId}/refreshmetadata`),
+    { invalidates: (_data, seriesId) => [['series', seriesId], 'series'] },
+  )
 }
 
 export function useMoveSeries() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({
+  return useApiMutation(
+    ({
       seriesId,
       rootFolderId,
       moveFiles = true,
@@ -2330,17 +2217,9 @@ export function useMoveSeries() {
       seriesId: number
       rootFolderId: number
       moveFiles?: boolean
-    }) =>
-      api<SeriesDto>(`/series/${seriesId}/move`, {
-        method: 'POST',
-        body: JSON.stringify({ rootFolderId, moveFiles }),
-      }),
-    onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+    }) => apiPost<SeriesDto>(`/series/${seriesId}/move`, { rootFolderId, moveFiles }),
+    { invalidates: (_data, { seriesId }) => [['series', seriesId], ['series-files', seriesId], 'series'] },
+  )
 }
 
 export interface RelinkChapterRef {
@@ -2403,11 +2282,7 @@ export interface RelinkResult {
 export function useRelinkPlan(seriesId: number, options: RelinkOptions, enabled: boolean) {
   return useQuery({
     queryKey: ['relink-plan', seriesId, options],
-    queryFn: () =>
-      api<RelinkPlan>(`/series/${seriesId}/relink/plan`, {
-        method: 'POST',
-        body: JSON.stringify(options),
-      }),
+    queryFn: () => apiPost<RelinkPlan>(`/series/${seriesId}/relink/plan`, options),
     enabled,
     // Every open should reflect the folder as it is now, not a plan from a previous visit. The
     // previous plan stays on screen while an exclusion re-plans, so the table does not blank.
@@ -2421,14 +2296,9 @@ export function useApplyRelink(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (request: RelinkOptions & { deleteSuperseded: boolean; confirmedSuperseded: string[] }) =>
-      api<RelinkResult>(`/series/${seriesId}/relink`, {
-        method: 'POST',
-        body: JSON.stringify(request),
-      }),
+      apiPost<RelinkResult>(`/series/${seriesId}/relink`, request),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId], 'series'])
       void queryClient.removeQueries({ queryKey: ['relink-plan', seriesId] })
     },
   })
@@ -2442,28 +2312,17 @@ export interface RescanResult {
 }
 
 export function useRescanSeries() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId: number) =>
-      api<RescanResult>(`/series/${seriesId}/rescan`, { method: 'POST' }),
-    onSuccess: (_data, seriesId) => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (seriesId: number) => apiPost<RescanResult>(`/series/${seriesId}/rescan`),
+    { invalidates: (_data, seriesId) => [['chapters', seriesId], ['series-files', seriesId], 'series'] },
+  )
 }
 
 export function useSearchChapter() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterId: number) =>
-      api<{ queueItemId: number }>(`/chapter/${chapterId}/search`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-    },
-  })
+  return useApiMutation(
+    (chapterId: number) => apiPost<{ queueItemId: number }>(`/chapter/${chapterId}/search`),
+    { invalidates: ['queue', 'queue-summary'] },
+  )
 }
 
 interface WantedChapterFlight {
@@ -2489,7 +2348,7 @@ export function useToggleChapterWanted() {
       const prevChain = flight?.chain ?? Promise.resolve()
       const next = prevChain
         .catch(() => {})
-        .then(() => api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }))
+        .then(() => apiPut<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`))
       if (flight) flight.chain = next
       return next
     },
@@ -2584,51 +2443,28 @@ export function useToggleChapterWanted() {
 }
 
 export function useSetChaptersWanted() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterIds, wanted }: { chapterIds: number[]; wanted: boolean }) =>
-      api<{ updated: number }>('/chapter/wanted', {
-        method: 'PUT',
-        body: JSON.stringify({ chapterIds, wanted }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ chapterIds, wanted }: { chapterIds: number[]; wanted: boolean }) =>
+      apiPut<{ updated: number }>('/chapter/wanted', { chapterIds, wanted }),
+    { invalidates: ['chapters', 'series'] },
+  )
 }
 
 /** Keeps chapters flagged as delisted: clears the flag, which no sync sets again unless a source lists them anew. */
 export function useClearDelisted() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterIds: number[]) =>
-      api<{ cleared: number }>('/chapter/delisted/clear', {
-        method: 'POST',
-        body: JSON.stringify({ chapterIds }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-    },
-  })
+  return useApiMutation(
+    (chapterIds: number[]) => apiPost<{ cleared: number }>('/chapter/delisted/clear', { chapterIds }),
+    { invalidates: ['chapters'] },
+  )
 }
 
 /** Queues a hand-picked set of chapters, ignoring their wanted flag, see ChapterController. */
 export function useDownloadChapters() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterIds: number[]) =>
-      api<{ queued: number; error: string | null }>('/chapter/download', {
-        method: 'POST',
-        body: JSON.stringify({ chapterIds }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (chapterIds: number[]) =>
+      apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }),
+    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+  )
 }
 
 /**
@@ -2636,54 +2472,34 @@ export function useDownloadChapters() {
  * the "find better copy" pick, where the user has looked at every source's scan of that chapter.
  */
 export function useDownloadChapterFrom() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterId, sourceMappingId }: { chapterId: number; sourceMappingId: number }) =>
-      api<{ queueItemId: number }>(`/chapter/${chapterId}/download-from`, {
-        method: 'POST',
-        body: JSON.stringify({ sourceMappingId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ chapterId, sourceMappingId }: { chapterId: number; sourceMappingId: number }) =>
+      apiPost<{ queueItemId: number }>(`/chapter/${chapterId}/download-from`, { sourceMappingId }),
+    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+  )
+}
+
+/** Chapters queued one by one, and volumes queued in place of others. */
+export interface QueuedDownloads {
+  queued: number
+  volumes: number
 }
 
 /** Queues the next N wanted, undownloaded chapters of a series, lowest number first. */
 export function useDownloadNext() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesId, count }: { seriesId: number; count: number }) =>
-      api<{ queued: number }>(`/series/${seriesId}/download/next`, {
-        method: 'POST',
-        body: JSON.stringify({ count }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ seriesId, count }: { seriesId: number; count: number }) =>
+      apiPost<QueuedDownloads>(`/series/${seriesId}/download/next`, { count }),
+    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+  )
 }
 
 export function useLinkChapters() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterIds, relativePath }: { chapterIds: number[]; relativePath: string }) =>
-      api<{ fileId: number; linked: number }>('/chapter/link', {
-        method: 'PUT',
-        body: JSON.stringify({ chapterIds, relativePath }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ chapterIds, relativePath }: { chapterIds: number[]; relativePath: string }) =>
+      apiPut<{ fileId: number; linked: number }>('/chapter/link', { chapterIds, relativePath }),
+    { invalidates: ['chapters', 'series-files', 'series'] },
+  )
 }
 
 function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>, meta?: { silent: true }) {
@@ -2692,9 +2508,7 @@ function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TRe
     mutationFn,
     meta,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateKeys(queryClient, ['chapters', 'series-files', 'series'])
     },
   })
 }
@@ -2708,7 +2522,7 @@ export function useAddChapter() {
       volume: number | null
       title: string | null
       relativePath: string | null
-    }) => api<{ id: number }>('/chapter', { method: 'POST', body: JSON.stringify(body) }),
+    }) => apiPost<{ id: number }>('/chapter', body),
   )
 }
 
@@ -2716,7 +2530,7 @@ export function useAddChapter() {
 export function useEditChapter() {
   return useChapterEdit(
     ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) =>
-      api<{ edited: number }>(`/chapter/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+      apiPut<{ edited: number }>(`/chapter/${id}`, body),
     // EditChaptersModal says why in the dialog, where the fields to change are.
     { silent: true },
   )
@@ -2726,42 +2540,24 @@ export function useEditChapter() {
 export function useRenumberChapters() {
   return useChapterEdit(
     (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) =>
-      api<{ edited: number }>('/chapter/renumber', { method: 'PUT', body: JSON.stringify(body) }),
+      apiPut<{ edited: number }>('/chapter/renumber', body),
     { silent: true },
   )
 }
 
 export function useUnlinkChapters() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (chapterIds: number[]) =>
-      api<{ unlinked: number }>('/chapter/unlink', {
-        method: 'PUT',
-        body: JSON.stringify(chapterIds),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (chapterIds: number[]) => apiPut<{ unlinked: number }>('/chapter/unlink', chapterIds),
+    { invalidates: ['chapters', 'series-files', 'series'] },
+  )
 }
 
 export function useDeleteChapters() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) =>
-      api<{ deleted: number }>(`/chapter?permanent=${permanent}`, {
-        method: 'DELETE',
-        body: JSON.stringify(chapterIds),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) =>
+      apiDelete<{ deleted: number }>(`/chapter?permanent=${permanent}`, chapterIds),
+    { invalidates: ['recycle-bin', 'chapters', 'series-files', 'series'] },
+  )
 }
 
 /**
@@ -2770,37 +2566,25 @@ export function useDeleteChapters() {
  * still points at them.
  */
 export function useDeleteChapterFiles() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) =>
-      api<{ deleted: number; kept: number; failed: number; chaptersRemoved: number }>(`/chapter/deletefiles?permanent=${permanent}`, {
-        method: 'POST',
-        body: JSON.stringify(chapterIds),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ chapterIds, permanent = false }: { chapterIds: number[]; permanent?: boolean }) =>
+      apiPost<{ deleted: number; kept: number; failed: number; chaptersRemoved: number }>(
+        `/chapter/deletefiles?permanent=${permanent}`,
+        chapterIds,
+      ),
+    { invalidates: ['recycle-bin', 'chapters', 'series-files', 'series'] },
+  )
 }
 
 export function useDeleteSeriesFiles(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ relativePaths, permanent = false }: { relativePaths: string[]; permanent?: boolean }) =>
-      api<{ deleted: number; failed: number }>(`/series/${seriesId}/files?permanent=${permanent}`, {
-        method: 'DELETE',
-        body: JSON.stringify(relativePaths),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ relativePaths, permanent = false }: { relativePaths: string[]; permanent?: boolean }) =>
+      apiDelete<{ deleted: number; failed: number }>(
+        `/series/${seriesId}/files?permanent=${permanent}`,
+        relativePaths,
+      ),
+    { invalidates: ['recycle-bin', ['series-files', seriesId], ['chapters', seriesId], 'series'] },
+  )
 }
 
 /**
@@ -2813,6 +2597,12 @@ function useQueuePushed() {
   return { pushed, connected, live: pushed && connected }
 }
 
+function isQueueIdle(summary: QueueSummaryDto): boolean {
+  return (
+    summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0 && (summary.waiting ?? 0) === 0
+  )
+}
+
 /**
  * How often a queue list or the history polls. Idle means nothing active, failed, awaiting import or
  * waiting, since the summary leaves the last three out of `active`. With pushes live an idle queue does not
@@ -2821,13 +2611,9 @@ function useQueuePushed() {
  */
 function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
-  const { data: summary } = useQueueSummary(enabled)
-  const idle =
-    summary !== undefined &&
-    summary.active === 0 &&
-    summary.awaitingImport === 0 &&
-    summary.failed === 0 &&
-    (summary.waiting ?? 0) === 0
+  // Only the answer, not the counts: those change with every download anywhere, and each change would
+  // render the whole page that asks.
+  const { data: idle = false } = useQuery({ ...useQueueSummaryOptions(enabled), select: isQueueIdle })
   if (live) return idle ? false : 120_000
   return idle ? 60_000 : 10_000
 }
@@ -2881,13 +2667,17 @@ export const QUEUE_SUMMARY_KEY = ['queue-summary']
  * failed, a single remove) send no event, so the slow poll still catches those.
  */
 export function useQueueSummary(enabled = true) {
+  return useQuery(useQueueSummaryOptions(enabled))
+}
+
+function useQueueSummaryOptions(enabled: boolean) {
   const { pushed, connected } = useQueuePushed()
-  return useQuery({
+  return {
     queryKey: QUEUE_SUMMARY_KEY,
     queryFn: () => api<QueueSummaryDto>('/queue/summary'),
     refetchInterval: !pushed ? 30_000 : connected ? 300_000 : 60_000,
     enabled,
-  })
+  }
 }
 
 function queueHistoryParams(page: number, pageSize: number, status: QueueHistoryStatusFilter, search: string) {
@@ -2937,15 +2727,10 @@ export function useGroupedQueueHistory(
 }
 
 export function useRetryQueueItem() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/queue/${id}/retry`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiPost<void>(`/queue/${id}/retry`),
+    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+  )
 }
 
 /**
@@ -2953,18 +2738,15 @@ export function useRetryQueueItem() {
  * reads the download folder and every archive's page names on the server.
  */
 export function useImportPlan(id: number | null) {
-  return useQuery({
-    queryKey: ['import-plan', id],
-    queryFn: () => api<TorrentImportPlanDto>(`/queue/${id}/import-plan`),
+  return useApiQuery<TorrentImportPlanDto>(['import-plan', id], `/queue/${id}/import-plan`, {
     enabled: id !== null,
     meta: { silent: true },
   })
 }
 
 export function useSettleImport() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({
+  return useApiMutation(
+    ({
       id,
       mode,
       skipFiles,
@@ -2975,22 +2757,21 @@ export function useSettleImport() {
       skipFiles?: string[]
       parsingFingerprint?: string
     }) =>
-      api<ImportDecisionResultDto | void>(`/queue/${id}/import`, {
-        method: 'POST',
-        body: JSON.stringify({ mode, skipFiles, parsingFingerprint }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue'] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-ending'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
+      apiPost<ImportDecisionResultDto | void>(`/queue/${id}/import`, { mode, skipFiles, parsingFingerprint }),
+    {
+      invalidates: [
+        'queue',
+        'queue-summary',
+        'queue-history',
+        'series',
+        'chapters',
+        'series-files',
+        'reader-continue',
+        'reader-ending',
+        ['home', 'recently-added'],
+      ],
     },
-  })
+  )
 }
 
 const pendingQueueRemovals = new Set<number>()
@@ -3001,7 +2782,7 @@ export function isQueueRemovalPending(id: number): boolean {
   return pendingQueueRemovals.has(id)
 }
 
-/** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
+/** `blockRelease` only matters for a release row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
   const isQueueList = (q: { queryKey: readonly unknown[] }) =>
@@ -3009,7 +2790,7 @@ export function useRemoveQueueItem() {
   return useMutation({
     mutationKey: ['queue', 'remove'],
     mutationFn: ({ id, blockRelease = true }: { id: number; blockRelease?: boolean }) =>
-      api<void>(`/queue/${id}?blockRelease=${blockRelease}`, { method: 'DELETE' }),
+      apiDelete<void>(`/queue/${id}?blockRelease=${blockRelease}`),
     onMutate: async ({ id }) => {
       activeQueueRemovals++
       pendingQueueRemovals.add(id)
@@ -3082,9 +2863,7 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
     },
   })
 }
@@ -3096,51 +2875,35 @@ export function useRemoveQueueItem() {
 export function useRestoreQueueItem() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/queue/${id}/restore`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<void>(`/queue/${id}/restore`),
     // The Undo shows its own failure.
     meta: { silent: true },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
     },
   })
 }
 
 /** Failed rows bucketed by failure key and source, for picking what a bulk retry or remove acts on. */
 export function useFailedQueueGroups(enabled = true) {
-  return useQuery({
-    queryKey: ['queue-failed'],
-    queryFn: () => api<QueueFailureGroupDto[]>('/queue/failed'),
+  return useApiQuery<QueueFailureGroupDto[]>(['queue-failed'], '/queue/failed', {
     enabled,
     refetchInterval: 10_000,
   })
 }
 
 export function useRetryFailedQueue() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (filter: QueueFailedAction) =>
-      api<{ affected: number }>('/queue/retry-failed', { method: 'POST', body: JSON.stringify(filter) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
-    },
-  })
+  return useApiMutation(
+    (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
+    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+  )
 }
 
 export function useRemoveFailedQueue() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (filter: QueueFailedAction) =>
-      api<{ affected: number }>('/queue/remove-failed', { method: 'POST', body: JSON.stringify(filter) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
-    },
-  })
+  return useApiMutation(
+    (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
+    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+  )
 }
 
 export const QUEUE_PAUSE_KEY = ['queue-pause']
@@ -3162,8 +2925,7 @@ export function useQueuePause() {
 export function usePauseQueue() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (request: QueuePauseRequest) =>
-      api<QueuePauseDto>('/queue/pause', { method: 'PUT', body: JSON.stringify(request) }),
+    mutationFn: (request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request),
     onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
   })
 }
@@ -3173,7 +2935,7 @@ export function useResumeQueue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (source?: string) =>
-      api<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`, { method: 'DELETE' }),
+      apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`),
     onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
   })
 }
@@ -3183,7 +2945,7 @@ export function usePauseSeriesQueue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, resumeAt }: { seriesId: number; resumeAt?: string }) =>
-      api<QueuePauseDto>('/queue/pause/series', { method: 'PUT', body: JSON.stringify({ seriesId, resumeAt }) }),
+      apiPut<QueuePauseDto>('/queue/pause/series', { seriesId, resumeAt }),
     onSuccess: (pause) => {
       queryClient.setQueryData(['queue-pause'], pause)
       void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
@@ -3194,7 +2956,7 @@ export function usePauseSeriesQueue() {
 export function useResumeSeriesQueue() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (seriesId: number) => api<QueuePauseDto>(`/queue/pause/series/${seriesId}`, { method: 'DELETE' }),
+    mutationFn: (seriesId: number) => apiDelete<QueuePauseDto>(`/queue/pause/series/${seriesId}`),
     onSuccess: (pause) => {
       queryClient.setQueryData(['queue-pause'], pause)
       void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
@@ -3217,15 +2979,10 @@ export function useQueueEta(enabled = true) {
 }
 
 export function useClearQueue() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<{ cleared: number }>('/queue', { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
-    },
-  })
+  return useApiMutation(
+    () => apiDelete<{ cleared: number }>('/queue'),
+    { invalidates: ['queue', 'queue-summary', 'queue-history'] },
+  )
 }
 
 /** Sets the active queue's dispatch order, applied optimistically against every cached queue page. */
@@ -3238,7 +2995,7 @@ export function useReorderQueue() {
   return useMutation({
     // `movedId` is the row the person moved; it takes the claim class of its new neighbour.
     mutationFn: ({ orderedIds, movedId }: { orderedIds: number[]; movedId?: number }) =>
-      api<void>('/queue/reorder', { method: 'PUT', body: JSON.stringify({ orderedIds, movedId }) }),
+      apiPut<void>('/queue/reorder', { orderedIds, movedId }),
     onMutate: async ({ orderedIds }) => {
       await queryClient.cancelQueries({ queryKey: ['queue'] })
       const previous = queryClient.getQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueuePage })
@@ -3263,9 +3020,7 @@ export const sourceMappingsKey = (seriesId: number) => ['sourcemappings', series
 
 /** `enabled` is false for a user without ManageSources, whom the endpoint answers with a 403. */
 export function useSourceMappings(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: sourceMappingsKey(seriesId),
-    queryFn: () => api<SourceMappingDto[]>(`/sourcemapping?seriesId=${seriesId}`),
+  return useApiQuery<SourceMappingDto[]>(sourceMappingsKey(seriesId), `/sourcemapping?seriesId=${seriesId}`, {
     enabled,
   })
 }
@@ -3274,9 +3029,7 @@ export const sourceNearMissesKey = (seriesId: number) => ['sourcenearmisses', se
 
 /** Suggestions auto-matching left for sources it could not match: "Is this it?" candidates. */
 export function useSourceNearMisses(seriesId: number, enabled = true) {
-  return useQuery({
-    queryKey: sourceNearMissesKey(seriesId),
-    queryFn: () => api<SourceNearMissDto[]>(`/sourcemapping/nearmisses?seriesId=${seriesId}`),
+  return useApiQuery<SourceNearMissDto[]>(sourceNearMissesKey(seriesId), `/sourcemapping/nearmisses?seriesId=${seriesId}`, {
     enabled,
   })
 }
@@ -3284,7 +3037,7 @@ export function useSourceNearMisses(seriesId: number, enabled = true) {
 export function useDismissNearMiss(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/sourcemapping/nearmisses/${id}/dismiss`, { method: 'POST' }),
+    mutationFn: (id: number) => apiPost<void>(`/sourcemapping/nearmisses/${id}/dismiss`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
   })
 }
@@ -3298,10 +3051,7 @@ export function useSetMonitorMode() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, mode }: { seriesId: number; mode: string }) =>
-      api<MonitorModeResult>(`/series/${seriesId}/monitormode`, {
-        method: 'POST',
-        body: JSON.stringify({ mode }),
-      }),
+      apiPost<MonitorModeResult>(`/series/${seriesId}/monitormode`, { mode }),
     ...optimisticSeries<{ seriesId: number; mode: string }, SeriesDto>(queryClient, ({ mode }) => ({
       monitorNewItems: mode,
       monitored: mode !== 'None',
@@ -3320,18 +3070,11 @@ export interface SetUpgradeProfileResult {
 
 /** Pins (or clears, with null) which upgrade profile a series resolves to instead of the instance default. */
 export function useSetReadFileCleanup() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesId, mode }: { seriesId: number; mode: string }) =>
-      api<{ readFileCleanup: string }>(`/series/${seriesId}/readcleanup`, {
-        method: 'POST',
-        body: JSON.stringify({ mode }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-    },
-  })
+  return useApiMutation(
+    ({ seriesId, mode }: { seriesId: number; mode: string }) =>
+      apiPost<{ readFileCleanup: string }>(`/series/${seriesId}/readcleanup`, { mode }),
+    { invalidates: ['series', 'chapters'] },
+  )
 }
 
 /** Pins how this series' files are converted: follow the rules, never, or a fixed quality. */
@@ -3339,10 +3082,7 @@ export function useSetSeriesPageConversion() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, mode }: { seriesId: number; mode: string }) =>
-      api<{ pageConversion: string }>(`/series/${seriesId}/pageconversion`, {
-        method: 'POST',
-        body: JSON.stringify({ mode }),
-      }),
+      apiPost<{ pageConversion: string }>(`/series/${seriesId}/pageconversion`, { mode }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['page-conversion'], exact: true })
@@ -3357,42 +3097,27 @@ export interface ReadFileCleanupSettings {
 }
 
 export function useReadFileCleanupSettings() {
-  return useQuery({
-    queryKey: ['settings', 'readcleanup'],
-    queryFn: () => api<ReadFileCleanupSettings>('/settings/readcleanup'),
-  })
+  return useApiQuery<ReadFileCleanupSettings>(['settings', 'readcleanup'], '/settings/readcleanup')
 }
 
 export function useSaveReadFileCleanupSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: ReadFileCleanupSettings) =>
-      api<ReadFileCleanupSettings>('/settings/readcleanup', { method: 'PUT', body: JSON.stringify(body) }),
+      apiPut<ReadFileCleanupSettings>('/settings/readcleanup', body),
     ...optimisticMerge(queryClient, ['settings', 'readcleanup'], (body: ReadFileCleanupSettings) => body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'readcleanup'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      invalidateKeys(queryClient, [['settings', 'readcleanup'], 'series', 'chapters'])
     },
   })
 }
 
 export function useSetUpgradeProfile() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesId, upgradeProfileId }: { seriesId: number; upgradeProfileId: number | null }) =>
-      api<SetUpgradeProfileResult>(`/series/${seriesId}/upgradeprofile`, {
-        method: 'POST',
-        body: JSON.stringify({ upgradeProfileId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-    },
-  })
+  return useApiMutation(
+    ({ seriesId, upgradeProfileId }: { seriesId: number; upgradeProfileId: number | null }) =>
+      apiPost<SetUpgradeProfileResult>(`/series/${seriesId}/upgradeprofile`, { upgradeProfileId }),
+    { invalidates: ['series', 'chapters', 'upgrades', 'series-files', 'source-order'] },
+  )
 }
 
 export interface SetIncognitoResult {
@@ -3404,13 +3129,9 @@ export function useSetIncognito() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, mode }: { seriesId: number; mode: string }) =>
-      api<SetIncognitoResult>(`/series/${seriesId}/incognito`, {
-        method: 'POST',
-        body: JSON.stringify({ mode }),
-      }),
+      apiPost<SetIncognitoResult>(`/series/${seriesId}/incognito`, { mode }),
     onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateKeys(queryClient, [['series', seriesId], 'series'])
       invalidateActivityVisibility(queryClient)
     },
   })
@@ -3432,16 +3153,12 @@ export function useSetSeriesNotificationMode() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, mode }: { seriesId: number; mode: string }) =>
-      api<SetSeriesNotificationsResult>(`/series/${seriesId}/notifications`, {
-        method: 'POST',
-        body: JSON.stringify({ mode }),
-      }),
+      apiPost<SetSeriesNotificationsResult>(`/series/${seriesId}/notifications`, { mode }),
     ...optimisticSeries<{ seriesId: number; mode: string }, SeriesDto>(queryClient, ({ mode }) => ({
       notificationMode: mode,
     })),
     onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateKeys(queryClient, [['series', seriesId], 'series'])
     },
   })
 }
@@ -3451,10 +3168,7 @@ export function useSetSeriesPrepareAhead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, chapters }: { seriesId: number; chapters: number | null }) =>
-      api<{ prepareChapters: number | null }>(`/series/${seriesId}/prepare-ahead`, {
-        method: 'POST',
-        body: JSON.stringify({ chapters }),
-      }),
+      apiPost<{ prepareChapters: number | null }>(`/series/${seriesId}/prepare-ahead`, { chapters }),
     ...optimistic<{ seriesId: number; chapters: number | null }>(queryClient, ({ seriesId, chapters }) => [
       {
         key: ['series', seriesId],
@@ -3489,10 +3203,7 @@ export function useSetReadingStatus() {
   }))
   return useMutation({
     mutationFn: ({ seriesId, status }: { seriesId: number; status: ReadingStatus }) =>
-      api<SetReadingStatusResult>(`/series/${seriesId}/reading-status`, {
-        method: 'PUT',
-        body: JSON.stringify({ status }),
-      }),
+      apiPut<SetReadingStatusResult>(`/series/${seriesId}/reading-status`, { status }),
     meta: { silent: true },
     onMutate: async (vars) => {
       readingStatusVersions.set(vars.seriesId, (readingStatusVersions.get(vars.seriesId) ?? 0) + 1)
@@ -3531,9 +3242,7 @@ export function useSetReadingStatus() {
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
     },
     onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-ending', seriesId] })
+      invalidateKeys(queryClient, [['series', seriesId], 'series', ['reader-ending', seriesId]])
     },
   })
 }
@@ -3543,16 +3252,12 @@ export function useBulkSetReadingStatus() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesIds, status }: { seriesIds: number[]; status: ReadingStatus }) =>
-      api<{ updated: number }>('/series/reading-status/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds, status }),
-      }),
+      apiPost<{ updated: number }>('/series/reading-status/bulk', { seriesIds, status }),
     onSuccess: (_data, { seriesIds }) => {
       for (const id of seriesIds) {
         readingStatusVersions.set(id, (readingStatusVersions.get(id) ?? 0) + 1)
       }
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
+      invalidateKeys(queryClient, ['series', ['home', 'reading']])
     },
     meta: { silent: true },
   })
@@ -3560,20 +3265,11 @@ export function useBulkSetReadingStatus() {
 
 /** Pins every given series to a quality profile, or clears the pin with null. */
 export function useBulkSetUpgradeProfile() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesIds, upgradeProfileId }: { seriesIds: number[]; upgradeProfileId: number | null }) =>
-      api<{ updated: number }>('/series/upgradeprofile/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds, upgradeProfileId }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-    },
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    ({ seriesIds, upgradeProfileId }: { seriesIds: number[]; upgradeProfileId: number | null }) =>
+      apiPost<{ updated: number }>('/series/upgradeprofile/bulk', { seriesIds, upgradeProfileId }),
+    { invalidates: ['series', 'upgrades', 'source-order'], meta: { silent: true } },
+  )
 }
 
 /**
@@ -3584,10 +3280,7 @@ export function useBulkSetSeriesNotificationMode() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesIds, mode }: { seriesIds: number[]; mode: string }) =>
-      api<{ updated: number }>('/series/notifications/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds, mode }),
-      }),
+      apiPost<{ updated: number }>('/series/notifications/bulk', { seriesIds, mode }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['series'] }),
     meta: { silent: true },
   })
@@ -3611,10 +3304,7 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
   return useMutation({
     meta: { silent },
     mutationFn: ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      api<SetRatingResult>(`/series/${seriesId}/rating`, {
-        method: 'PUT',
-        body: JSON.stringify({ rating }),
-      }),
+      apiPut<SetRatingResult>(`/series/${seriesId}/rating`, { rating }),
     ...optimisticSeries<{ seriesId: number; rating: number | null }, SeriesDto>(queryClient, ({ rating }) => ({
       rating,
       ...(rating !== null ? { provisionalRating: null } : {}),
@@ -3640,11 +3330,9 @@ function useRatingMutation<V extends { seriesId: number }>(
       const { seriesId } = vars
       after?.(data, vars)
       if (!toPatch) {
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['series'] })
+        invalidateKeys(queryClient, [['series', seriesId], 'series'])
       }
-      void queryClient.invalidateQueries({ queryKey: ['rating-checkpoint', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['rating-history', seriesId] })
+      invalidateKeys(queryClient, [['rating-checkpoint', seriesId], ['rating-history', seriesId]])
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
     },
   })
@@ -3662,10 +3350,7 @@ export interface RatingHistoryEntry {
 
 /** The reader's score on a series over time, oldest first. */
 export function useRatingHistory(seriesId: number) {
-  return useQuery({
-    queryKey: ['rating-history', seriesId],
-    queryFn: () => api<RatingHistoryEntry[]>(`/series/${seriesId}/rating-history`),
-  })
+  return useApiQuery<RatingHistoryEntry[]>(['rating-history', seriesId], `/series/${seriesId}/rating-history`)
 }
 
 export interface RatingCheckpointState {
@@ -3680,9 +3365,7 @@ export interface RatingCheckpointState {
  * first one's.
  */
 export function useRatingCheckpoint(seriesId: number | undefined, chapterId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['rating-checkpoint', seriesId, chapterId],
-    queryFn: () => api<RatingCheckpointState>(`/series/${seriesId}/rating-checkpoint`),
+  return useApiQuery<RatingCheckpointState>(['rating-checkpoint', seriesId, chapterId], `/series/${seriesId}/rating-checkpoint`, {
     enabled: enabled && seriesId != null,
     staleTime: 0,
     refetchInterval: (query) =>
@@ -3693,7 +3376,7 @@ export function useRatingCheckpoint(seriesId: number | undefined, chapterId: num
 export function useDismissRatingCheckpoint() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (seriesId: number) => api<void>(`/series/${seriesId}/rating-checkpoint/dismiss`, { method: 'POST' }),
+    mutationFn: (seriesId: number) => apiPost<void>(`/series/${seriesId}/rating-checkpoint/dismiss`),
     onSuccess: (_, seriesId) => {
       queryClient.setQueriesData<RatingCheckpointState>({ queryKey: ['rating-checkpoint', seriesId] }, (old) =>
         old ? { ...old, checkpoint: null } : old,
@@ -3710,17 +3393,14 @@ export interface RatingPromptsSettings {
 }
 
 export function useRatingPromptsSettings() {
-  return useQuery({
-    queryKey: ['settings', 'rating-prompts'],
-    queryFn: () => api<RatingPromptsSettings>('/settings/rating-prompts'),
-  })
+  return useApiQuery<RatingPromptsSettings>(['settings', 'rating-prompts'], '/settings/rating-prompts')
 }
 
 export function useSaveRatingPromptsSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (settings: RatingPromptsSettings) =>
-      api<RatingPromptsSettings>('/settings/rating-prompts', { method: 'PUT', body: JSON.stringify(settings) }),
+      apiPut<RatingPromptsSettings>('/settings/rating-prompts', settings),
     ...optimisticMerge(queryClient, ['settings', 'rating-prompts'], (settings: RatingPromptsSettings) => settings, { seededBySave: true }),
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'rating-prompts'], saved),
   })
@@ -3734,17 +3414,14 @@ export interface ReadingStatusSettings {
 }
 
 export function useReadingStatusSettings() {
-  return useQuery({
-    queryKey: ['settings', 'reading-status'],
-    queryFn: () => api<ReadingStatusSettings>('/settings/reading-status'),
-  })
+  return useApiQuery<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status')
 }
 
 export function useSaveReadingStatusSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (settings: ReadingStatusSettings) =>
-      api<ReadingStatusSettings>('/settings/reading-status', { method: 'PUT', body: JSON.stringify(settings) }),
+      apiPut<ReadingStatusSettings>('/settings/reading-status', settings),
     ...optimisticMerge(queryClient, ['settings', 'reading-status'], (settings: ReadingStatusSettings) => settings, { seededBySave: true }),
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'reading-status'], saved),
   })
@@ -3754,10 +3431,7 @@ export function useSaveReadingStatusSettings() {
 export function useSetProvisionalRating() {
   return useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      api<SetRatingResult>(`/series/${seriesId}/rating/provisional`, {
-        method: 'PUT',
-        body: JSON.stringify({ rating }),
-      }),
+      apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
     (data, { seriesId }) => {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
@@ -3770,7 +3444,7 @@ export function useSetSoFarSync() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: { services: string[]; enabled: boolean; seriesId?: number }) =>
-      api<{ services: string[]; enabled: boolean }>('/scrobble/sofar', { method: 'PUT', body: JSON.stringify(body) }),
+      apiPut<{ services: string[]; enabled: boolean }>('/scrobble/sofar', body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })
 }
@@ -3778,7 +3452,7 @@ export function useSetSoFarSync() {
 /** Makes the "so far" score the rating, which pushes it to trackers like any other rating. */
 export function useFinalizeRating() {
   return useRatingMutation(({ seriesId }: { seriesId: number }) =>
-    api<SetRatingResult>(`/series/${seriesId}/rating/finalize`, { method: 'POST' }),
+    apiPost<SetRatingResult>(`/series/${seriesId}/rating/finalize`),
   )
 }
 
@@ -3829,49 +3503,28 @@ export function useRateSeries() {
 export const TAGS_KEY = ['tags']
 
 export function useTags(enabled = true) {
-  return useQuery({
-    queryKey: TAGS_KEY,
-    queryFn: () => api<TagDto[]>('/tags'),
-    staleTime: 60 * 1000,
-    enabled,
-  })
+  return useApiQuery<TagDto[]>(TAGS_KEY, '/tags', { staleTime: 60 * 1000, enabled })
 }
 
 /** Creating an existing label is a no-op server-side: it hands back the tag that's already there. */
 /** `silent` for a caller that shows the failure itself. */
 export function useCreateTag({ silent = false }: { silent?: boolean } = {}) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ label, color }: { label: string; color?: string }) =>
-      api<TagDto>('/tags', { method: 'POST', body: JSON.stringify({ label, color }) }),
-    meta: { silent },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tags'] })
-    },
-  })
+  return useApiMutation(
+    ({ label, color }: { label: string; color?: string }) => apiPost<TagDto>('/tags', { label, color }),
+    { meta: { silent }, invalidates: ['tags'] },
+  )
 }
 
 export function useUpdateTag() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, label, color }: { id: number; label?: string; color?: string }) =>
-      api<TagDto>(`/tags/${id}`, { method: 'PUT', body: JSON.stringify({ label, color }) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tags'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ id, label, color }: { id: number; label?: string; color?: string }) =>
+      apiPut<TagDto>(`/tags/${id}`, { label, color }),
+    { invalidates: ['tags', 'series'] },
+  )
 }
 
 export function useDeleteTag() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/tags/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tags'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation((id: number) => apiDelete<void>(`/tags/${id}`), { invalidates: ['tags', 'series'] })
 }
 
 /** Replaces a series' tags with exactly the ids given. */
@@ -3879,85 +3532,59 @@ export function useSetSeriesTags() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) =>
-      api<{ tagIds: number[] }>(`/series/${seriesId}/tags`, {
-        method: 'PUT',
-        body: JSON.stringify({ tagIds }),
-      }),
+      apiPut<{ tagIds: number[] }>(`/series/${seriesId}/tags`, { tagIds }),
     // The series tag editor shows the failure under its input.
     meta: { silent: true },
     onSuccess: (data, { seriesId }) => {
       // The editor builds the next change from these ids: waiting for the refetch let a quick
       // second edit start from the old set and undo the first.
       queryClient.setQueryData<SeriesDto>(seriesDetailKey(seriesId), (series) => series && { ...series, tagIds: data.tagIds })
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['tags'] })
+      invalidateKeys(queryClient, [['series', seriesId], 'series', 'tags'])
     },
   })
 }
 
 /** Adds and/or removes tags across many series in one request (Library bulk bar). */
 export function useBulkTag() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesIds, add, remove }: { seriesIds: number[]; add: number[]; remove: number[] }) =>
-      api<{ updated: number }>('/tags/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds, add, remove }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['tags'] })
-    },
-    meta: { silent: true },
-  })
+  return useApiMutation(
+    ({ seriesIds, add, remove }: { seriesIds: number[]; add: number[]; remove: number[] }) =>
+      apiPost<{ updated: number }>('/tags/bulk', { seriesIds, add, remove }),
+    { invalidates: ['series', 'tags'], meta: { silent: true } },
+  )
 }
 
 export const SAVED_FILTERS_KEY = ['library-filters']
 
 export function useSavedFilters(enabled = true) {
-  return useQuery({
-    queryKey: SAVED_FILTERS_KEY,
-    queryFn: () => api<SavedFilterDto[]>('/library/filters'),
+  return useApiQuery<SavedFilterDto[]>(SAVED_FILTERS_KEY, '/library/filters', {
     staleTime: 60 * 1000,
     enabled,
   })
 }
 
 export function useSaveFilter() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, name, spec }: { id?: number; name: string; spec: LibraryFilterSpec }) =>
+  return useApiMutation(
+    ({ id, name, spec }: { id?: number; name: string; spec: LibraryFilterSpec }) =>
       api<SavedFilterDto>(id ? `/library/filters/${id}` : '/library/filters', {
         method: id ? 'PUT' : 'POST',
         body: JSON.stringify({ name, spec }),
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['library-filters'] })
-    },
-    meta: { silent: true },
-  })
+    { invalidates: ['library-filters'], meta: { silent: true } },
+  )
 }
 
 export function useSetDefaultSavedFilter() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, isDefault }: { id: number; isDefault: boolean }) =>
-      api<SavedFilterDto>(`/library/filters/${id}/default`, {
-        method: 'PUT',
-        body: JSON.stringify({ isDefault }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['library-filters'] })
-    },
-  })
+  return useApiMutation(
+    ({ id, isDefault }: { id: number; isDefault: boolean }) =>
+      apiPut<SavedFilterDto>(`/library/filters/${id}/default`, { isDefault }),
+    { invalidates: ['library-filters'] },
+  )
 }
 
 export function useReorderSavedFilters() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (ids: number[]) =>
-      api<SavedFilterDto[]>('/library/filters/order', { method: 'PUT', body: JSON.stringify({ ids }) }),
+    mutationFn: (ids: number[]) => apiPut<SavedFilterDto[]>('/library/filters/order', { ids }),
     onMutate: async (ids) => {
       await queryClient.cancelQueries({ queryKey: ['library-filters'] })
       queryClient.setQueryData<SavedFilterDto[]>(['library-filters'], (current) =>
@@ -3972,38 +3599,24 @@ export function useReorderSavedFilters() {
 
 /** Undo for a delete: the preset comes back under its old id, so a Home rail built from it works again. */
 export function useRestoreSavedFilter() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (filter: SavedFilterDto) =>
-      api<SavedFilterDto>('/library/filters/restore', { method: 'POST', body: JSON.stringify(filter) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['library-filters'] })
-      void queryClient.invalidateQueries({ queryKey: ['custom-rail-items'] })
-    },
-  })
+  return useApiMutation(
+    (filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter),
+    { invalidates: ['library-filters', 'custom-rail-items'] },
+  )
 }
 
 export function useDeleteSavedFilter() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/library/filters/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['library-filters'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiDelete<void>(`/library/filters/${id}`),
+    { invalidates: ['library-filters'] },
+  )
 }
 
 export function useSearchMissing() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesId: number) =>
-      api<{ queued: number }>(`/series/${seriesId}/searchmissing`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    (seriesId: number) => apiPost<QueuedDownloads>(`/series/${seriesId}/searchmissing`),
+    { invalidates: ['queue', 'queue-summary', 'series'] },
+  )
 }
 
 export interface HealthIssue {
@@ -4015,9 +3628,7 @@ export interface HealthIssue {
 export const HEALTH_KEY = ['health']
 
 export function useHealth(enabled = true) {
-  return useQuery({
-    queryKey: HEALTH_KEY,
-    queryFn: () => api<HealthIssue[]>('/system/health'),
+  return useApiQuery<HealthIssue[]>(HEALTH_KEY, '/system/health', {
     staleTime: STATUS_STALE_MS,
     refetchInterval: 180_000,
     enabled,
@@ -4028,11 +3639,7 @@ export const UPDATE_STATUS_KEY = ['system', 'update']
 
 /** Cached, instant: reflects the last CheckForUpdatesJob run (or a manual check-now). */
 export function useUpdateStatus(enabled = true) {
-  return useQuery({
-    queryKey: UPDATE_STATUS_KEY,
-    queryFn: () => api<UpdateStatusDto>('/system/update'),
-    enabled,
-  })
+  return useApiQuery<UpdateStatusDto>(UPDATE_STATUS_KEY, '/system/update', { enabled })
 }
 
 /**
@@ -4056,10 +3663,7 @@ export interface OpdsSettings {
 }
 
 export function useOpdsSettings() {
-  return useQuery({
-    queryKey: ['settings', 'opds'],
-    queryFn: () => api<OpdsSettings>('/settings/opds'),
-  })
+  return useApiQuery<OpdsSettings>(['settings', 'opds'], '/settings/opds')
 }
 
 export function useSaveOpdsSettings() {
@@ -4077,7 +3681,7 @@ export function useSaveOpdsSettings() {
   return useMutation({
     // `password` is only needed when the save mints the token (first enable); the server decides.
     mutationFn: (settings: { enabled: boolean; trackProgress: boolean; komga?: boolean; password?: string }) =>
-      api<OpdsSettings>('/settings/opds', { method: 'PUT', body: JSON.stringify(settings) }),
+      apiPut<OpdsSettings>('/settings/opds', settings),
     ...merge,
     onError: (error, vars, snapshot) => {
       merge.onError(error, vars, snapshot)
@@ -4095,10 +3699,7 @@ export function useRotateOpdsToken() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (password?: string) =>
-      api<OpdsSettings>('/settings/opds/token', {
-        method: 'POST',
-        body: JSON.stringify({ password: password || undefined }),
-      }),
+      apiPost<OpdsSettings>('/settings/opds/token', { password: password || undefined }),
     onSuccess: (data) => {
       queryClient.setQueryData(['settings', 'opds'], data)
     },
@@ -4107,20 +3708,14 @@ export function useRotateOpdsToken() {
 }
 
 export function useUpdateSettings() {
-  return useQuery({
-    queryKey: ['settings', 'updates'],
-    queryFn: () => api<UpdateSettingsDto>('/settings/updates'),
-  })
+  return useApiQuery<UpdateSettingsDto>(['settings', 'updates'], '/settings/updates')
 }
 
 export function useSaveUpdateSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (checkForUpdates: boolean) =>
-      api<UpdateSettingsDto>('/settings/updates', {
-        method: 'PUT',
-        body: JSON.stringify({ checkForUpdates }),
-      }),
+      apiPut<UpdateSettingsDto>('/settings/updates', { checkForUpdates }),
     ...optimisticMerge(queryClient, ['settings', 'updates'], (checkForUpdates: boolean) => ({ checkForUpdates })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'updates'] })
@@ -4129,18 +3724,13 @@ export function useSaveUpdateSettings() {
 }
 
 export function useHostInfo(enabled = true) {
-  return useQuery({
-    queryKey: ['system', 'host'],
-    queryFn: () => api<HostInfoDto>('/system/host'),
-    enabled,
-  })
+  return useApiQuery<HostInfoDto>(['system', 'host'], '/system/host', { enabled })
 }
 
 export function useSetNetworkAccess() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (allowNetwork: boolean) =>
-      api<HostInfoDto>('/system/host/network', { method: 'PUT', body: JSON.stringify({ allowNetwork }) }),
+    mutationFn: (allowNetwork: boolean) => apiPut<HostInfoDto>('/system/host/network', { allowNetwork }),
     onSuccess: (data) => queryClient.setQueryData(['system', 'host'], data),
   })
 }
@@ -4148,21 +3738,21 @@ export function useSetNetworkAccess() {
 /** Stops Maki so whatever supervises it starts it again. The page loses its connection meanwhile. */
 export function useRestartMaki() {
   return useMutation({
-    mutationFn: () => api<void>('/system/restart', { method: 'POST' }),
+    mutationFn: () => apiPost<void>('/system/restart'),
   })
 }
 
 /** Desktop build: restarts into the update the tray app has downloaded. */
 export function useApplyUpdate() {
   return useMutation({
-    mutationFn: () => api<void>('/system/update/apply', { method: 'POST' }),
+    mutationFn: () => apiPost<void>('/system/update/apply'),
   })
 }
 
 export function useCheckForUpdatesNow() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<UpdateStatusDto>('/settings/updates/check', { method: 'POST' }),
+    mutationFn: () => apiPost<UpdateStatusDto>('/settings/updates/check'),
     onSuccess: (data) => {
       queryClient.setQueryData(['system', 'update'], data)
     },
@@ -4274,12 +3864,7 @@ export type SourceRating = 'general' | 'mature' | 'adult'
 export const SOURCES_KEY = ['sources']
 
 export function useSources(enabled = true) {
-  return useQuery({
-    queryKey: SOURCES_KEY,
-    queryFn: () => api<SourceInfo[]>('/search/sources'),
-    staleTime: Infinity,
-    enabled,
-  })
+  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity, enabled })
 }
 
 /**
@@ -4354,24 +3939,26 @@ export function useResolveSourceUrl(url: string) {
 }
 
 export function useCreateMapping() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (mapping: {
+  return useApiMutation(
+    (mapping: {
       seriesId: number
       sourceName: string
       sourceSeriesId: string
       url: string
       priority?: number
-    }) => api<SourceMappingDto>('/sourcemapping', { method: 'POST', body: JSON.stringify(mapping) }),
-    // The server lists the new source's chapters before it answers.
-    onSuccess: (_d, v) => {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
+    }) => apiPost<SourceMappingDto>('/sourcemapping', mapping),
+    {
+      // The server lists the new source's chapters before it answers.
+      invalidates: (_d, v) => [
+        ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
+        ['sourcenearmisses', v.seriesId],
+        ['source-order', v.seriesId],
+        ['chapters', v.seriesId],
+        ['series', v.seriesId],
+      ],
     },
-  })
+  )
 }
 
 /**
@@ -4380,16 +3967,13 @@ export function useCreateMapping() {
  * Existing mappings are never touched, only sources with none are searched.
  */
 export function useAutoMatchSources() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesIds: number[]) =>
-      api<{ queued: number }>('/sourcemapping/automatch', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds }),
-      }),
-    // Prefix match: picks up ['series', id], whose pending flag drives the spinner and the poll.
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['series'] }),
-  })
+  return useApiMutation(
+    (seriesIds: number[]) => apiPost<{ queued: number }>('/sourcemapping/automatch', { seriesIds }),
+    {
+      // Prefix match: picks up ['series', id], whose pending flag drives the spinner and the poll.
+      invalidates: ['series'],
+    },
+  )
 }
 
 export function useUpdateMapping() {
@@ -4401,10 +3985,7 @@ export function useUpdateMapping() {
     mutationKey,
     scope: { id: 'sourcemapping-update' },
     mutationFn: (mapping: SourceMappingDto) =>
-      api<SourceMappingDto>(`/sourcemapping/${mapping.id}`, {
-        method: 'PUT',
-        body: JSON.stringify(mapping),
-      }),
+      apiPut<SourceMappingDto>(`/sourcemapping/${mapping.id}`, mapping),
     onMutate: async (mapping) => {
       const key = sourceMappingsKey(mapping.seriesId)
       await queryClient.cancelQueries({ queryKey: key })
@@ -4415,9 +3996,7 @@ export function useUpdateMapping() {
     onSettled: (_d, _e, v) => {
       // Refetching while a later save is still queued would put the server's older copy back.
       if (queryClient.isMutating({ mutationKey }) !== 1) return
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
+      invalidateKeys(queryClient, [['sourcemappings', v.seriesId], ['direct-releases', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]])
     },
   })
 }
@@ -4427,18 +4006,11 @@ export function useUpdateMapping() {
  * every rank at once, so doing it through `useUpdateMapping` would fire one request per source.
  */
 export function useReorderMappings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: { seriesId: number; orderedMappingIds: number[] }) =>
-      api<SourceMappingDto[]>('/sourcemapping/priority', {
-        method: 'PUT',
-        body: JSON.stringify(value),
-      }),
-    onSuccess: (_d, v) => {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
-    },
-  })
+  return useApiMutation(
+    (value: { seriesId: number; orderedMappingIds: number[] }) =>
+      apiPut<SourceMappingDto[]>('/sourcemapping/priority', value),
+    { invalidates: (_d, v) => [['sourcemappings', v.seriesId], ['source-order', v.seriesId]] },
+  )
 }
 
 /**
@@ -4449,10 +4021,7 @@ export function useStartSourceCompare() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: { seriesId: number; chapterNumber?: number }) =>
-      api<CompareSnapshot>('/sourcemapping/compare', {
-        method: 'POST',
-        body: JSON.stringify(value),
-      }),
+      apiPost<CompareSnapshot>('/sourcemapping/compare', value),
     onSuccess: (snapshot, v) => {
       queryClient.setQueryData(['source-compare', v.seriesId], snapshot)
     },
@@ -4464,9 +4033,7 @@ export function useStartSourceCompare() {
  * ticking until the backend reports every panel settled.
  */
 export function useSourceCompare(seriesId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['source-compare', seriesId],
-    queryFn: () => api<CompareSnapshot>(`/sourcemapping/compare?seriesId=${seriesId}`),
+  return useApiQuery<CompareSnapshot>(['source-compare', seriesId], `/sourcemapping/compare?seriesId=${seriesId}`, {
     enabled,
     retry: false,
     refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
@@ -4479,32 +4046,25 @@ export function useSourceCompare(seriesId: number, enabled: boolean) {
  * the source they already came from, and files imported from disk are never touched.
  */
 export function useRedownloadFromSource() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: { seriesId: number; sourceName: string }) =>
-      api<{ queued: number; unavailable: number }>('/chapter/redownload', {
-        method: 'POST',
-        body: JSON.stringify(value),
-      }),
-    onSuccess: (_d, v) => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-    },
-  })
+  return useApiMutation(
+    (value: { seriesId: number; sourceName: string }) =>
+      apiPost<{ queued: number; unavailable: number }>('/chapter/redownload', value),
+    { invalidates: (_d, v) => [['chapters', v.seriesId], 'queue', 'queue-summary'] },
+  )
 }
 
 export function useDeleteMapping() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id }: { id: number; seriesId: number }) =>
-      api<void>(`/sourcemapping/${id}`, { method: 'DELETE' }),
-    onSuccess: (_d, v) => {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
+  return useApiMutation(
+    ({ id }: { id: number; seriesId: number }) => apiDelete<void>(`/sourcemapping/${id}`),
+    {
+      invalidates: (_d, v) => [
+        ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
+        ['source-order', v.seriesId],
+        ['series', v.seriesId],
+      ],
     },
-  })
+  )
 }
 
 export interface SourceMappingRemovalResult {
@@ -4518,25 +4078,24 @@ export interface SourceMappingRemovalResult {
 
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
-      api<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, {
-        method: 'POST',
-        body: JSON.stringify({ deleteFiles }),
-      }),
-    onSuccess: (_data, value) => {
-      void queryClient.invalidateQueries({ queryKey: ['sourcemappings', value.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['source-order', value.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', value.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', value.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', value.seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
+  return useApiMutation(
+    ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
+      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
+    {
+      invalidates: (_data, value) => [
+        ['sourcemappings', value.seriesId],
+        ['direct-releases', value.seriesId],
+        ['source-order', value.seriesId],
+        ['chapters', value.seriesId],
+        ['series-files', value.seriesId],
+        ['reader-progress', value.seriesId],
+        'series',
+        'queue',
+        'queue-summary',
+        'queue-history',
+      ],
     },
-  })
+  )
 }
 
 export type IndexerBackend = 'prowlarr' | 'jackett'
@@ -4567,9 +4126,7 @@ export interface DownloadClientKindInfo {
 }
 
 export function useDownloadClientKinds() {
-  return useQuery({
-    queryKey: ['downloadclient-kinds'],
-    queryFn: () => api<DownloadClientKindInfo[]>('/settings/downloadclient/kinds'),
+  return useApiQuery<DownloadClientKindInfo[]>(['downloadclient-kinds'], '/settings/downloadclient/kinds', {
     staleTime: Infinity,
   })
 }
@@ -4590,10 +4147,7 @@ export interface ConnectionTestStatus {
 export const CONNECTION_TESTS_KEY = ['settings', 'connection-tests'] as const
 
 export function useConnectionTests() {
-  return useQuery({
-    queryKey: CONNECTION_TESTS_KEY,
-    queryFn: () => api<ConnectionTestStatus[]>('/settings/connection-tests'),
-  })
+  return useApiQuery<ConnectionTestStatus[]>(CONNECTION_TESTS_KEY, '/settings/connection-tests')
 }
 
 export function useConnectionTest(key: ConnectionTestKey | undefined) {
@@ -4605,29 +4159,23 @@ export const invalidateConnectionTests = (queryClient: QueryClient) =>
   void queryClient.invalidateQueries({ queryKey: CONNECTION_TESTS_KEY })
 
 export function useConnectionSettings<T>(name: ConnectionName) {
-  return useQuery({
-    queryKey: ['settings', name],
-    queryFn: () => api<T>(`/settings/${name}`),
-  })
+  return useApiQuery<T>(['settings', name], `/settings/${name}`)
 }
 
 export function useSaveConnectionSettings<T>(name: ConnectionName) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: T) =>
-      api<T>(`/settings/${name}`, { method: 'PUT', body: JSON.stringify(value) }),
+    mutationFn: (value: T) => apiPut<T>(`/settings/${name}`, value),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', name] })
       invalidateConnectionTests(queryClient)
       // The scrobble card's library picker lists Kavita's libraries through this connection.
       if (name === 'kavita') {
-        void queryClient.invalidateQueries({ queryKey: ['kavita-libraries'] })
-        void queryClient.invalidateQueries({ queryKey: ['reader-used'] })
+        invalidateKeys(queryClient, ['kavita-libraries', 'reader-used'])
       }
       // A source that needs a login is on by default once one is saved.
       if (name === 'madokami') {
-        void queryClient.invalidateQueries({ queryKey: SOURCES_KEY })
-        void queryClient.invalidateQueries({ queryKey: SOURCE_PRIORITY_KEY })
+        invalidateKeys(queryClient, [SOURCES_KEY, SOURCE_PRIORITY_KEY])
       }
     },
   })
@@ -4636,11 +4184,7 @@ export function useSaveConnectionSettings<T>(name: ConnectionName) {
 export function useTestConnectionSettings<T>(name: ConnectionName) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: T) =>
-      api<{ success: boolean }>(`/settings/${name}/test`, {
-        method: 'POST',
-        body: JSON.stringify(value),
-      }),
+    mutationFn: (value: T) => apiPost<{ success: boolean }>(`/settings/${name}/test`, value),
     onSettled: () => invalidateConnectionTests(queryClient),
   })
 }
@@ -4664,18 +4208,13 @@ export interface SourceProxyTestResult {
 const SOURCE_PROXY_KEY = ['settings', 'source-proxy'] as const
 
 export function useSourceProxy(enabled = true) {
-  return useQuery({
-    queryKey: SOURCE_PROXY_KEY,
-    queryFn: () => api<SourceProxySettings>('/settings/source-proxy'),
-    enabled,
-  })
+  return useApiQuery<SourceProxySettings>(SOURCE_PROXY_KEY, '/settings/source-proxy', { enabled })
 }
 
 export function useSaveSourceProxy() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: SourceProxySettings) =>
-      api<SourceProxySettings>('/settings/source-proxy', { method: 'PUT', body: JSON.stringify(value) }),
+    mutationFn: (value: SourceProxySettings) => apiPut<SourceProxySettings>('/settings/source-proxy', value),
     onSuccess: (saved) => {
       queryClient.setQueryData(SOURCE_PROXY_KEY, saved)
       invalidateConnectionTests(queryClient)
@@ -4687,7 +4226,7 @@ export function useTestSourceProxy() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: { url: string | null; source: string }) =>
-      api<SourceProxyTestResult>('/settings/source-proxy/test', { method: 'POST', body: JSON.stringify(value) }),
+      apiPost<SourceProxyTestResult>('/settings/source-proxy/test', value),
     onSettled: () => invalidateConnectionTests(queryClient),
   })
 }
@@ -4717,12 +4256,9 @@ export function useIndexerSettings(backend?: IndexerBackend) {
 export function useSaveIndexerSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: IndexerSettings) =>
-      api<IndexerSettings>('/settings/indexer', { method: 'PUT', body: JSON.stringify(value) }),
+    mutationFn: (value: IndexerSettings) => apiPut<IndexerSettings>('/settings/indexer', value),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'indexer'] })
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'indexer-options'] })
-      void queryClient.invalidateQueries({ queryKey: ['indexer-indexers'] })
+      invalidateKeys(queryClient, [['settings', 'indexer'], ['settings', 'indexer-options'], 'indexer-indexers'])
       invalidateConnectionTests(queryClient)
     },
   })
@@ -4732,29 +4268,24 @@ export function useTestIndexerSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: Partial<IndexerSettings>) =>
-      api<{ success: boolean }>('/settings/indexer/test', { method: 'POST', body: JSON.stringify(value) }),
+      apiPost<{ success: boolean }>('/settings/indexer/test', value),
     onSettled: () => invalidateConnectionTests(queryClient),
   })
 }
 
 /** The indexer and category filter of one backend; the query key and the request name the same backend. */
 export function useIndexerOptions(backend: IndexerBackend | undefined) {
-  return useQuery({
-    queryKey: ['settings', 'indexer-options', backend],
-    queryFn: () => api<IndexerOptions>(`/settings/indexer/options?backend=${backend}`),
+  return useApiQuery<IndexerOptions>(['settings', 'indexer-options', backend], `/settings/indexer/options?backend=${backend}`, {
     enabled: backend !== undefined,
   })
 }
 
 export function useSaveIndexerOptions() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: IndexerOptions & { backend: IndexerBackend }) =>
-      api<IndexerOptions>('/settings/indexer/options', { method: 'PUT', body: JSON.stringify(value) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'indexer-options'] })
-    },
-  })
+  return useApiMutation(
+    (value: IndexerOptions & { backend: IndexerBackend }) =>
+      apiPut<IndexerOptions>('/settings/indexer/options', value),
+    { invalidates: [['settings', 'indexer-options']] },
+  )
 }
 
 export interface KavitaLibrary {
@@ -4764,9 +4295,7 @@ export interface KavitaLibrary {
 
 /** Kavita's libraries, for the scrobble library filter. Admin-only on the server. */
 export function useKavitaLibraries(enabled: boolean) {
-  return useQuery({
-    queryKey: ['kavita-libraries'],
-    queryFn: () => api<KavitaLibrary[]>('/settings/kavita/libraries'),
+  return useApiQuery<KavitaLibrary[]>(['kavita-libraries'], '/settings/kavita/libraries', {
     enabled,
     retry: false,
     staleTime: 5 * 60 * 1000,
@@ -4774,9 +4303,7 @@ export function useKavitaLibraries(enabled: boolean) {
 }
 
 export function useIndexerList(backend: IndexerBackend | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: ['indexer-indexers', backend],
-    queryFn: () => api<IndexerEntry[]>(`/settings/indexer/indexers?backend=${backend}`),
+  return useApiQuery<IndexerEntry[]>(['indexer-indexers', backend], `/settings/indexer/indexers?backend=${backend}`, {
     enabled: enabled && backend !== undefined,
     retry: false,
     staleTime: 5 * 60 * 1000,
@@ -4806,6 +4333,8 @@ export interface ReleaseSearchResult {
   releases: ReleaseRowDto[]
   /** Fewest seeders Maki takes a release with on its own; a manual grab ignores it. */
   minSeeders?: number
+  /** The indexer did not answer, so these are only what the linked sources host. */
+  indexerFailed?: boolean
 }
 
 export function useReleaseSearch(seriesId: number, enabled: boolean, query?: string) {
@@ -4824,23 +4353,22 @@ export function useReleaseSearch(seriesId: number, enabled: boolean, query?: str
 
 export function useGrabRelease() {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (payload: { seriesId: number; release: Pick<ReleaseDto, 'guid'> }) =>
-      api<{ queueItemId: number }>('/release/grab', {
-        method: 'POST',
-        body: JSON.stringify({ seriesId: payload.seriesId, release: { guid: payload.release.guid } }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+  return useApiMutation(
+    (payload: { seriesId: number; release: Pick<ReleaseDto, 'guid'> }) =>
+      apiPost<{ queueItemId: number }>(
+        '/release/grab',
+        { seriesId: payload.seriesId, release: { guid: payload.release.guid } },
+      ),
+    {
+      invalidates: (_, { seriesId }) => ['queue', 'queue-summary', ['direct-releases', seriesId]],
+      onError: (error, { seriesId }) => {
+        // The server forgot the search (restart or expiry), so the cached rows can no longer be grabbed.
+        if (error instanceof ApiError && error.code === 'error.release.searchExpired') {
+          void queryClient.invalidateQueries({ queryKey: ['releases', seriesId] })
+        }
+      },
     },
-    onError: (error, { seriesId }) => {
-      // The server forgot the search (restart or expiry), so the cached rows can no longer be grabbed.
-      if (error instanceof ApiError && error.code === 'error.release.searchExpired') {
-        void queryClient.invalidateQueries({ queryKey: ['releases', seriesId] })
-      }
-    },
-  })
+  )
 }
 
 export interface MetadataSettings {
@@ -4854,9 +4382,7 @@ export interface MetadataSettings {
 export const METADATA_SETTINGS_KEY = ['settings', 'metadata']
 
 export function useMetadataSettings() {
-  return useQuery({
-    queryKey: METADATA_SETTINGS_KEY,
-    queryFn: () => api<MetadataSettings>('/settings/metadata'),
+  return useApiQuery<MetadataSettings>(METADATA_SETTINGS_KEY, '/settings/metadata', {
     // The shell reads a failure here as "Discover is unavailable", so a failed load heals when the
     // user comes back to the tab (and when the live connection returns) instead of sticking.
     refetchOnWindowFocus: (query) => query.state.status === 'error',
@@ -4893,9 +4419,7 @@ export const DUMP_PROGRESS_KEY = ['settings', 'metadata', 'dump-progress']
  * is the fallback for a hub connection that dropped during the transfer.
  */
 export function useDumpProgress(enabled = true) {
-  return useQuery({
-    queryKey: DUMP_PROGRESS_KEY,
-    queryFn: () => api<DumpProgress>('/settings/metadata/dump-progress'),
+  return useApiQuery<DumpProgress>(DUMP_PROGRESS_KEY, '/settings/metadata/dump-progress', {
     enabled,
     staleTime: STATUS_STALE_MS,
     refetchInterval: (query) => (query.state.data?.running ? 5000 : false),
@@ -4910,10 +4434,7 @@ export interface MonitoringSettings {
 }
 
 export function useMonitoringSettings() {
-  return useQuery({
-    queryKey: ['settings', 'monitoring'],
-    queryFn: () => api<MonitoringSettings>('/settings/monitoring'),
-  })
+  return useApiQuery<MonitoringSettings>(['settings', 'monitoring'], '/settings/monitoring')
 }
 
 export function useSaveMonitoringSettings() {
@@ -4921,10 +4442,7 @@ export function useSaveMonitoringSettings() {
   return useMutation({
     // Partial on purpose: the server leaves a field it isn't sent as it is.
     mutationFn: (patch: Partial<MonitoringSettings>) =>
-      api<MonitoringSettings>('/settings/monitoring', {
-        method: 'PUT',
-        body: JSON.stringify(patch),
-      }),
+      apiPut<MonitoringSettings>('/settings/monitoring', patch),
     ...optimisticMerge(queryClient, ['settings', 'monitoring'], (patch: Partial<MonitoringSettings>) => patch),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'monitoring'] })
@@ -4959,20 +4477,14 @@ export interface DiscoverSettings {
 }
 
 export function useDiscoverSettings() {
-  return useQuery({
-    queryKey: ['settings', 'discover'],
-    queryFn: () => api<DiscoverSettings>('/settings/discover'),
-  })
+  return useApiQuery<DiscoverSettings>(['settings', 'discover'], '/settings/discover')
 }
 
 export function useSaveDiscoverSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (maxContentRating: ContentRating) =>
-      api<DiscoverSettings>('/settings/discover', {
-        method: 'PUT',
-        body: JSON.stringify({ maxContentRating }),
-      }),
+      apiPut<DiscoverSettings>('/settings/discover', { maxContentRating }),
     ...optimisticMerge(queryClient, ['settings', 'discover'], (maxContentRating: ContentRating) => ({
       maxContentRating,
     })),
@@ -5018,10 +4530,7 @@ export interface LibrarySettings {
 }
 
 export function useLibrarySettings() {
-  return useQuery({
-    queryKey: ['settings', 'library'],
-    queryFn: () => api<LibrarySettings>('/settings/library'),
-  })
+  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
 }
 
 /**
@@ -5033,11 +4542,7 @@ export function useSaveLibrarySettings() {
   const queryClient = useQueryClient()
   const key = ['settings', 'library']
   return useMutation({
-    mutationFn: (settings: LibrarySettings) =>
-      api<LibrarySettings>('/settings/library', {
-        method: 'PUT',
-        body: JSON.stringify(settings),
-      }),
+    mutationFn: (settings: LibrarySettings) => apiPut<LibrarySettings>('/settings/library', settings),
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<LibrarySettings>(key)
@@ -5079,9 +4584,7 @@ export interface WatermarkSettings {
 }
 
 export function useWatermarkSettings() {
-  return useQuery({
-    queryKey: ['settings', 'watermarks'],
-    queryFn: () => api<WatermarkSettings>('/settings/watermarks'),
+  return useApiQuery<WatermarkSettings>(['settings', 'watermarks'], '/settings/watermarks', {
     refetchInterval: (query) => {
       const data = query.state.data
       if (!data?.enabled) return false
@@ -5095,7 +4598,7 @@ export function useSaveWatermarkSettings() {
   const key = ['settings', 'watermarks']
   return useMutation({
     mutationFn: (settings: { enabled: boolean }) =>
-      api<{ enabled: boolean }>('/settings/watermarks', { method: 'PUT', body: JSON.stringify(settings) }),
+      apiPut<{ enabled: boolean }>('/settings/watermarks', settings),
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<WatermarkSettings>(key)
@@ -5106,8 +4609,7 @@ export function useSaveWatermarkSettings() {
       if (context) queryClient.setQueryData(key, context.previous)
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key })
-      void queryClient.invalidateQueries({ queryKey: ['health-workspace', '/running'] })
+      invalidateKeys(queryClient, [key, ['health-workspace', '/running']])
     },
   })
 }
@@ -5118,10 +4620,7 @@ export interface CreditScanSettings {
 }
 
 export function useCreditScanSettings() {
-  return useQuery({
-    queryKey: ['settings', 'creditscan'],
-    queryFn: () => api<CreditScanSettings>('/settings/creditscan'),
-  })
+  return useApiQuery<CreditScanSettings>(['settings', 'creditscan'], '/settings/creditscan')
 }
 
 export function useSaveCreditScanSettings() {
@@ -5129,7 +4628,7 @@ export function useSaveCreditScanSettings() {
   const key = ['settings', 'creditscan']
   return useMutation({
     mutationFn: (settings: CreditScanSettings) =>
-      api<CreditScanSettings>('/settings/creditscan', { method: 'PUT', body: JSON.stringify(settings) }),
+      apiPut<CreditScanSettings>('/settings/creditscan', settings),
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<CreditScanSettings>(key)
@@ -5162,20 +4661,13 @@ export interface NameParsingSettings {
 }
 
 export function useNameParsingSettings() {
-  return useQuery({
-    queryKey: ['settings', 'nameparsing'],
-    queryFn: () => api<NameParsingSettings>('/settings/nameparsing'),
-  })
+  return useApiQuery<NameParsingSettings>(['settings', 'nameparsing'], '/settings/nameparsing')
 }
 
 export function useSaveNameParsingSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (languages: string[]) =>
-      api<NameParsingSettings>('/settings/nameparsing', {
-        method: 'PUT',
-        body: JSON.stringify({ languages }),
-      }),
+    mutationFn: (languages: string[]) => apiPut<NameParsingSettings>('/settings/nameparsing', { languages }),
     ...optimisticMerge(queryClient, ['settings', 'nameparsing'], (languages: string[]) => ({ languages }), { seededBySave: true }),
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'nameparsing'], saved),
   })
@@ -5203,9 +4695,7 @@ export interface NamingPreview {
 
 /** The token catalogue for the picker. Static per release, so it's cached for the session. */
 export function useNamingTokens() {
-  return useQuery({
-    queryKey: ['settings', 'naming', 'tokens'],
-    queryFn: () => api<NamingToken[]>('/settings/naming/tokens'),
+  return useApiQuery<NamingToken[]>(['settings', 'naming', 'tokens'], '/settings/naming/tokens', {
     staleTime: Infinity,
   })
 }
@@ -5221,15 +4711,11 @@ export function useNamingPreview(
 ) {
   return useQuery({
     queryKey: ['settings', 'naming', 'preview', seriesFolderFormat, chapterFormat, chapterTitleFormat ?? ''],
-    queryFn: () =>
-      api<NamingPreview>('/settings/naming/preview', {
-        method: 'POST',
-        body: JSON.stringify({
-          seriesFolderFormat,
-          chapterFormat,
-          ...(chapterTitleFormat !== undefined ? { chapterTitleFormat } : {}),
-        }),
-      }),
+    queryFn: () => apiPost<NamingPreview>('/settings/naming/preview', {
+      seriesFolderFormat,
+      chapterFormat,
+      ...(chapterTitleFormat !== undefined ? { chapterTitleFormat } : {}),
+    }),
     enabled: seriesFolderFormat.length > 0 && chapterFormat.length > 0,
     placeholderData: (previous) => previous,
   })
@@ -5244,10 +4730,7 @@ export interface UpdateComicInfoResult {
 export function useUpdateComicInfo() {
   return useMutation({
     mutationFn: ({ seriesId, replaceTitles = false }: { seriesId: number; replaceTitles?: boolean }) =>
-      api<UpdateComicInfoResult>(`/series/${seriesId}/updatecomicinfo`, {
-        method: 'POST',
-        body: JSON.stringify({ replaceTitles }),
-      }),
+      apiPost<UpdateComicInfoResult>(`/series/${seriesId}/updatecomicinfo`, { replaceTitles }),
   })
 }
 
@@ -5279,9 +4762,7 @@ export interface SeriesRenameResult {
 
 /** What renaming this series to the current formats would move. Read-only. */
 export function useSeriesRenamePreview(seriesId: number, enabled: boolean) {
-  return useQuery({
-    queryKey: ['series', seriesId, 'rename-preview'],
-    queryFn: () => api<SeriesRenamePlan>(`/series/${seriesId}/rename/preview`),
+  return useApiQuery<SeriesRenamePlan>(['series', seriesId, 'rename-preview'], `/series/${seriesId}/rename/preview`, {
     enabled,
   })
 }
@@ -5290,36 +4771,22 @@ export function useRenameSeries(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (fingerprint: string) =>
-      api<SeriesRenameResult>(`/series/${seriesId}/rename`, {
-        method: 'POST',
-        body: JSON.stringify({ fingerprint }),
-      }),
+      apiPost<SeriesRenameResult>(`/series/${seriesId}/rename`, { fingerprint }),
     // The rename dialog says why it refused (a folder another series owns, the root offline) in place.
     meta: { silent: true },
     // File names and paths changed on disk, so the Files tab and the chapter list are stale too.
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
+      invalidateKeys(queryClient, ['series', ['chapters', seriesId], ['series-files', seriesId]])
     },
   })
 }
 
 /** Applies the current naming formats to every series in one go, e.g. after editing them here. */
 export function useRenameManySeries() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (seriesIds: number[]) =>
-      api<SeriesRenameResult[]>('/series/rename', {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
-    },
-  })
+  return useApiMutation(
+    (seriesIds: number[]) => apiPost<SeriesRenameResult[]>('/series/rename', { seriesIds }),
+    { invalidates: ['series', 'chapters', 'series-files'] },
+  )
 }
 
 export interface SetupStatus {
@@ -5329,25 +4796,14 @@ export interface SetupStatus {
 export const SETUP_STATUS_KEY = ['settings', 'setup']
 
 export function useSetupStatus() {
-  return useQuery({
-    queryKey: SETUP_STATUS_KEY,
-    queryFn: () => api<SetupStatus>('/settings/setup'),
-    staleTime: Infinity,
-  })
+  return useApiQuery<SetupStatus>(SETUP_STATUS_KEY, '/settings/setup', { staleTime: Infinity })
 }
 
 export function useCompleteSetup() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (completed: boolean) =>
-      api<SetupStatus>('/settings/setup', {
-        method: 'PUT',
-        body: JSON.stringify({ completed }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'setup'] })
-    },
-  })
+  return useApiMutation(
+    (completed: boolean) => apiPut<SetupStatus>('/settings/setup', { completed }),
+    { invalidates: [['settings', 'setup']] },
+  )
 }
 
 export interface DownloadSettings {
@@ -5362,6 +4818,8 @@ export interface DownloadSettings {
   useHardlinks: boolean
   /** More new chapters than this in one refresh are held back instead of queued. 0 means never hold. */
   bulkHoldThreshold: number
+  /** How far a chapter number may jump past the series' total before the sync leaves it out. 0 means never. */
+  strayChapterLimit: number
   /** Which source a series without its own setting downloads from first. */
   sourceOrder: SourceOrderMode
   /** Measure every linked source of a newly matched series before anything downloads. */
@@ -5376,6 +4834,8 @@ export interface DownloadSettings {
   volumeFirst: boolean
   /** Search a few library series per source every half hour for sources they are not linked to yet. */
   sourceDiscovery: boolean
+  /** Take a linked source's volume in place of the chapters in it when that is the better copy. */
+  volumeSubstitution: boolean
 }
 
 export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'
@@ -5384,10 +4844,7 @@ export type TorrentRemovalMode = 'never' | 'afterimport' | 'afterseeding'
 export type SourceOrderMode = 'manual' | 'quality'
 
 export function useDownloadSettings() {
-  return useQuery({
-    queryKey: ['settings', 'download'],
-    queryFn: () => api<DownloadSettings>('/settings/download'),
-  })
+  return useApiQuery<DownloadSettings>(['settings', 'download'], '/settings/download')
 }
 
 /** `silentCodes`: error codes the calling form shows under their field, so they don't toast as well. */
@@ -5413,9 +4870,7 @@ export const SOURCE_PRIORITY_KEY = ['settings', 'sources', 'priority']
 
 /** Admin-only endpoint, so callers outside Settings have to gate this on the caller being one. */
 export function useSourcePriority(enabled = true) {
-  return useQuery({
-    queryKey: SOURCE_PRIORITY_KEY,
-    queryFn: () => api<SourcePrioritySettings>('/settings/sources/priority'),
+  return useApiQuery<SourcePrioritySettings>(SOURCE_PRIORITY_KEY, '/settings/sources/priority', {
     enabled,
     // Changes only through its own save, which writes the cache.
     staleTime: 5 * 60 * 1000,
@@ -5426,10 +4881,7 @@ export function useSaveSourcePriority() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: SourcePrioritySettings) =>
-      api<SourcePrioritySettings>('/settings/sources/priority', {
-        method: 'PUT',
-        body: JSON.stringify(value),
-      }),
+      apiPut<SourcePrioritySettings>('/settings/sources/priority', value),
     onSuccess: (saved) => {
       // Written straight in so a reopen right after saving seeds from the new order, not the old
       // cache entry a refetch has yet to replace.
@@ -5454,34 +4906,21 @@ export interface SourceLanguageSettings {
 
 /** Admin-only endpoint, so callers outside Settings have to gate this on the caller being one. */
 export function useSourceLanguages(enabled = true) {
-  return useQuery({
-    queryKey: ['settings', 'sources', 'languages'],
-    queryFn: () => api<SourceLanguageSettings>('/settings/sources/languages'),
+  return useApiQuery<SourceLanguageSettings>(['settings', 'sources', 'languages'], '/settings/sources/languages', {
     enabled,
   })
 }
 
 export function useSaveSourceLanguages() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: SourceLanguageSettings) =>
-      api<SourceLanguageSettings>('/settings/sources/languages', {
-        method: 'PUT',
-        body: JSON.stringify(value),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'sources', 'languages'] })
-      void queryClient.invalidateQueries({ queryKey: ['sources'] })
-    },
-  })
+  return useApiMutation(
+    (value: SourceLanguageSettings) => apiPut<SourceLanguageSettings>('/settings/sources/languages', value),
+    { invalidates: [['settings', 'sources', 'languages'], 'sources'] },
+  )
 }
 
 export function useRefreshMetadataDump() {
   return useMutation({
-    mutationFn: () =>
-      api<{ started: boolean; alreadyRunning: boolean }>('/settings/metadata/refresh', {
-        method: 'POST',
-      }),
+    mutationFn: () => apiPost<{ started: boolean; alreadyRunning: boolean }>('/settings/metadata/refresh'),
   })
 }
 
@@ -5498,9 +4937,7 @@ export const ROOT_FOLDERS_KEY = ['rootfolders']
  */
 export function useRootFolders() {
   const { can } = useAuth()
-  return useQuery({
-    queryKey: ROOT_FOLDERS_KEY,
-    queryFn: () => api<RootFolder[]>('/rootfolder'),
+  return useApiQuery<RootFolder[]>(ROOT_FOLDERS_KEY, '/rootfolder', {
     enabled: can('AddSeries'),
     // Mounted by some twenty components, often several per page. Edits invalidate it; only the
     // free space and the reachable flag move on their own, and a couple of minutes is fine for those.
@@ -5510,28 +4947,22 @@ export function useRootFolders() {
 
 /** Sets the free space below which downloads into a root folder wait: null for the default, 0 for never. */
 export function useSetRootFolderMinFree() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, minFreeBytes }: { id: number; minFreeBytes: number | null }) =>
-      api<RootFolder>(`/rootfolder/${id}/minfree`, { method: 'PUT', body: JSON.stringify({ minFreeBytes }) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
-    },
-  })
+  return useApiMutation(
+    ({ id, minFreeBytes }: { id: number; minFreeBytes: number | null }) =>
+      apiPut<RootFolder>(`/rootfolder/${id}/minfree`, { minFreeBytes }),
+    { invalidates: ['rootfolders', 'queue-pause'] },
+  )
 }
 
 export function useAddRootFolder() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (path: string) =>
-      api<RootFolder>('/rootfolder', { method: 'POST', body: JSON.stringify({ path }) }),
-    // Both forms that add a folder show the refusal under the path.
-    meta: { silent: true },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
+  return useApiMutation(
+    (path: string) => apiPost<RootFolder>('/rootfolder', { path }),
+    {
+      // Both forms that add a folder show the refusal under the path.
+      meta: { silent: true },
+      invalidates: ['rootfolders'],
     },
-  })
+  )
 }
 
 /** One level of the server's filesystem for the folder picker. An empty `path` is the drive list (Windows). */
@@ -5571,32 +5002,23 @@ export interface RootFolderPathCheck {
 export function useCheckRootFolderPath() {
   return useMutation({
     mutationFn: ({ id, path }: { id: number; path: string }) =>
-      api<RootFolderPathCheck>(`/rootfolder/${id}/path/check`, { method: 'POST', body: JSON.stringify({ path }) }),
+      apiPost<RootFolderPathCheck>(`/rootfolder/${id}/path/check`, { path }),
     meta: { silent: true },
   })
 }
 
 export function useChangeRootFolderPath() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, path }: { id: number; path: string }) =>
-      api<RootFolder>(`/rootfolder/${id}/path`, { method: 'PUT', body: JSON.stringify({ path }) }),
-    meta: { silent: true },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useApiMutation(
+    ({ id, path }: { id: number; path: string }) => apiPut<RootFolder>(`/rootfolder/${id}/path`, { path }),
+    { meta: { silent: true }, invalidates: ['rootfolders', 'series'] },
+  )
 }
 
 export function useDeleteRootFolder() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/rootfolder/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiDelete<void>(`/rootfolder/${id}`),
+    { invalidates: ['rootfolders'] },
+  )
 }
 
 // ---- Scrobbling ----
@@ -5618,7 +5040,11 @@ export interface ScrobbleConnection {
   animeList: boolean
   /** Per-tracker: let this service's watched anime steer recommendations. */
   animeSignals: boolean
-  /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
+  /** Per-tracker: titles read on this service's manga list count in recommendations. Absent on older responses. */
+  mangaList?: boolean
+  /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
+  importProgress?: boolean
+  /** Whether this reader has saved details or a sign-in, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
   backOffUntil?: string | null
@@ -5698,52 +5124,30 @@ export function useAppVersion() {
 }
 
 export function useScrobbleStatus(refetchInterval = 5000) {
-  return useQuery({
-    queryKey: ['scrobble', 'status'],
-    queryFn: () => api<ScrobbleStatus>('/scrobble/status'),
-    refetchInterval,
-  })
+  return useApiQuery<ScrobbleStatus>(['scrobble', 'status'], '/scrobble/status', { refetchInterval })
 }
 
 export function useScrobbleSyncNow() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<{ message: string }>('/scrobble/sync', { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-scrobble'] })
-    },
-  })
+  return useApiMutation(
+    () => apiPost<{ message: string }>('/scrobble/sync'),
+    { invalidates: ['scrobble', 'series-scrobble'] },
+  )
 }
 
 export function useScrobbleMatch() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (request: { kavitaSeriesId: number; service: string; remoteId: string }) =>
-      api<{ message: string }>('/scrobble/match', {
-        method: 'POST',
-        body: JSON.stringify(request),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-scrobble'] })
-    },
-  })
+  return useApiMutation(
+    (request: { kavitaSeriesId: number; service: string; remoteId: string }) =>
+      apiPost<{ message: string }>('/scrobble/match', request),
+    { invalidates: ['scrobble', 'series-scrobble'] },
+  )
 }
 
 export function useScrobbleIgnore() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (request: { kavitaSeriesId: number; service: string }) =>
-      api<{ message: string }>('/scrobble/ignore', {
-        method: 'POST',
-        body: JSON.stringify(request),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-      void queryClient.invalidateQueries({ queryKey: ['series-scrobble'] })
-    },
-  })
+  return useApiMutation(
+    (request: { kavitaSeriesId: number; service: string }) =>
+      apiPost<{ message: string }>('/scrobble/ignore', request),
+    { invalidates: ['scrobble', 'series-scrobble'] },
+  )
 }
 
 export function useScrobbleAuthStart() {
@@ -5758,14 +5162,10 @@ export function useScrobbleAuthStart() {
 }
 
 export function useScrobbleDisconnect() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (service: string) =>
-      api<{ message: string }>(`/scrobble/auth/${service}/disconnect`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-    },
-  })
+  return useApiMutation(
+    (service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`),
+    { invalidates: ['scrobble'] },
+  )
 }
 
 /** Sets the per-tracker "scrobble reading" / "sync ratings" toggles. */
@@ -5778,6 +5178,8 @@ export function useScrobblePreferences() {
       ratings,
       anime,
       soFar,
+      mangaList,
+      importProgress,
     }: {
       service: string
       reading: boolean
@@ -5786,10 +5188,22 @@ export function useScrobblePreferences() {
       anime?: boolean
       /** Omitted unless this switch changed: an unset value is also what "not asked yet" means. */
       soFar?: boolean
+      /** Omitted unless this switch changed. Off deletes what the server stored of the list. */
+      mangaList?: boolean
+      /** Omitted unless this switch changed. */
+      importProgress?: boolean
     }) =>
-      api<{ service: string; reading: boolean; ratings: boolean; anime: boolean | null; soFar: boolean | null }>(
+      apiPut<{
+        service: string
+        reading: boolean
+        ratings: boolean
+        anime: boolean | null
+        soFar: boolean | null
+        mangaList: boolean | null
+        importProgress: boolean | null
+      }>(
         `/scrobble/preferences/${service}`,
-        { method: 'PUT', body: JSON.stringify({ reading, ratings, anime, soFar }) },
+        { reading, ratings, anime, soFar, mangaList, importProgress },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })
@@ -5814,7 +5228,7 @@ export function useStartRatingImport() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (service: string) =>
-      api<{ started: boolean }>(`/scrobble/import-ratings/${service}/preview`, { method: 'POST' }),
+      apiPost<{ started: boolean }>(`/scrobble/import-ratings/${service}/preview`),
     // The rating import dialog shows the failure with Retry.
     meta: { silent: true },
     onSuccess: (_data, service) => {
@@ -5825,9 +5239,7 @@ export function useStartRatingImport() {
 
 /** Polls the in-flight/last rating-import preview for a service. Only enabled while a modal is open. */
 export function useRatingImport(service: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['rating-import', service],
-    queryFn: () => api<RatingImportState>(`/scrobble/import-ratings/${service}`),
+  return useApiQuery<RatingImportState>(['rating-import', service], `/scrobble/import-ratings/${service}`, {
     enabled,
     refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
   })
@@ -5835,18 +5247,11 @@ export function useRatingImport(service: string, enabled: boolean) {
 
 /** Applies the chosen previewed remote scores to local ratings. */
 export function useApplyRatingImport() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ service, seriesIds }: { service: string; seriesIds: number[] }) =>
-      api<{ applied: number }>(`/scrobble/import-ratings/${service}/apply`, {
-        method: 'POST',
-        body: JSON.stringify({ seriesIds }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['recommendations'] })
-    },
-  })
+  return useApiMutation(
+    ({ service, seriesIds }: { service: string; seriesIds: number[] }) =>
+      apiPost<{ applied: number }>(`/scrobble/import-ratings/${service}/apply`, { seriesIds }),
+    { invalidates: ['series', 'recommendations'] },
+  )
 }
 
 export interface ScrobbleSettings {
@@ -5871,6 +5276,8 @@ export interface ScrobbleSettings {
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null
+  /** Kavita's library names by id, as of its last answer. Read only, and null for a non-admin. */
+  libraryNames?: Record<string, string> | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
   /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */
@@ -5880,10 +5287,7 @@ export interface ScrobbleSettings {
 export type ScrobbleSecret = 'mangaBakaToken' | 'kitsuPassword' | 'mangaUpdatesPassword' | 'aniListClientSecret' | 'malClientSecret'
 
 export function useScrobbleSettings() {
-  return useQuery({
-    queryKey: ['settings', 'scrobble'],
-    queryFn: () => api<ScrobbleSettings>('/settings/scrobble'),
-  })
+  return useApiQuery<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble')
 }
 
 export function useSaveScrobbleSettings() {
@@ -5901,17 +5305,13 @@ export interface ImportListSettings {
 }
 
 export function useImportListSettings() {
-  return useQuery({
-    queryKey: ['settings', 'importlists'],
-    queryFn: () => api<ImportListSettings>('/settings/importlists'),
-  })
+  return useApiQuery<ImportListSettings>(['settings', 'importlists'], '/settings/importlists')
 }
 
 export function useSaveImportListSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: ImportListSettings) =>
-      api<ImportListSettings>('/settings/importlists', { method: 'PUT', body: JSON.stringify(value) }),
+    mutationFn: (value: ImportListSettings) => apiPut<ImportListSettings>('/settings/importlists', value),
     onSuccess: (saved) => {
       queryClient.setQueryData(['settings', 'importlists'], saved)
       void queryClient.invalidateQueries({ queryKey: ['importlists'] })
@@ -5920,10 +5320,7 @@ export function useSaveImportListSettings() {
 }
 
 export function useImportLists() {
-  return useQuery({
-    queryKey: ['importlists'],
-    queryFn: () => api<ImportListsStatusDto>('/importlists'),
-  })
+  return useApiQuery<ImportListsStatusDto>(['importlists'], '/importlists')
 }
 
 /**
@@ -5942,10 +5339,7 @@ export function useSaveImportListPrefs() {
       const current = queryClient
         .getQueryData<ImportListsStatusDto>(key)
         ?.trackers.find((t) => t.service === service)?.prefs
-      return api<void>('/importlists/prefs', {
-        method: 'PUT',
-        body: JSON.stringify({ service, ...current, ...patch }),
-      })
+      return apiPut<void>('/importlists/prefs', { service, ...current, ...patch })
     },
     onMutate: async ({ service, patch }) => {
       await queryClient.cancelQueries({ queryKey: key })
@@ -5966,34 +5360,24 @@ export function useSaveImportListPrefs() {
 }
 
 export function useRunImportList() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: { service?: string; full: boolean }) =>
-      api<ImportListRunResponse>('/importlists/run', { method: 'POST', body: JSON.stringify(value) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['importlists'] })
-    },
-  })
+  return useApiMutation(
+    (value: { service?: string; full: boolean }) => apiPost<ImportListRunResponse>('/importlists/run', value),
+    { invalidates: ['importlists'] },
+  )
 }
 
 export function useRetryImportListSkip() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/importlists/skipped/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['importlists'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiDelete<void>(`/importlists/skipped/${id}`),
+    { invalidates: ['importlists'] },
+  )
 }
 
 export function useIgnoreImportListSkip() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api<void>(`/importlists/skipped/${id}/ignore`, { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['importlists'] })
-    },
-  })
+  return useApiMutation(
+    (id: number) => apiPost<void>(`/importlists/skipped/${id}/ignore`),
+    { invalidates: ['importlists'] },
+  )
 }
 
 // ---- Backups ---------------------------------------------------------------
@@ -6012,16 +5396,13 @@ export interface BackupInfo {
 }
 
 export function useBackups() {
-  return useQuery({
-    queryKey: ['backups'],
-    queryFn: () => api<BackupInfo[]>('/system/backups'),
-  })
+  return useApiQuery<BackupInfo[]>(['backups'], '/system/backups')
 }
 
 export function useCreateBackup() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api<BackupInfo>('/system/backups', { method: 'POST' }),
+    mutationFn: () => apiPost<BackupInfo>('/system/backups'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['backups'] }),
   })
 }
@@ -6029,8 +5410,7 @@ export function useCreateBackup() {
 export function useDeleteBackup() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) =>
-      api<void>(`/system/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+    mutationFn: (name: string) => apiDelete<void>(`/system/backups/${encodeURIComponent(name)}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['backups'] }),
   })
 }
@@ -6038,9 +5418,7 @@ export function useDeleteBackup() {
 export function useRestoreBackup() {
   return useMutation({
     mutationFn: (name: string) =>
-      api<{ message: string }>(`/system/backups/${encodeURIComponent(name)}/restore`, {
-        method: 'POST',
-      }),
+      apiPost<{ message: string }>(`/system/backups/${encodeURIComponent(name)}/restore`),
     meta: { silent: true },
   })
 }
@@ -6096,20 +5474,14 @@ export interface BackupRetentionSettings {
 }
 
 export function useBackupSettings() {
-  return useQuery({
-    queryKey: ['settings', 'backup'],
-    queryFn: () => api<BackupRetentionSettings>('/settings/backup'),
-  })
+  return useApiQuery<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup')
 }
 
 export function useSaveBackupSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (value: BackupRetentionSettings) =>
-      api<BackupRetentionSettings>('/settings/backup', {
-        method: 'PUT',
-        body: JSON.stringify(value),
-      }),
+      apiPut<BackupRetentionSettings>('/settings/backup', value),
     ...optimisticMerge(queryClient, ['settings', 'backup'], (value: BackupRetentionSettings) => value),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings', 'backup'] }),
   })
@@ -6156,9 +5528,7 @@ export interface ImageCacheInfo {
  * revisited.
  */
 export function useImageCache(awaitingStart = false) {
-  return useQuery({
-    queryKey: ['image-cache'],
-    queryFn: () => api<ImageCacheInfo>('/system/image-cache'),
+  return useApiQuery<ImageCacheInfo>(['image-cache'], '/system/image-cache', {
     // Poll while a rebuild runs; idle costs a walk of the thumbnail folder, so don't poll then.
     refetchInterval: (query) => (query.state.data?.status.running || awaitingStart ? 1500 : false),
   })
@@ -6168,10 +5538,7 @@ export function useRebuildImageCache() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (force: boolean) =>
-      api<{ started: boolean; message?: string }>('/system/image-cache/rebuild', {
-        method: 'POST',
-        body: JSON.stringify({ force }),
-      }),
+      apiPost<{ started: boolean; message?: string }>('/system/image-cache/rebuild', { force }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['image-cache'] }),
   })
 }
@@ -6357,9 +5724,7 @@ export interface LibraryComposition {
 
 /** No userId: the library is shared, and root-folder visibility is applied server-side. */
 export function useLibraryComposition(enabled = true) {
-  return useQuery({
-    queryKey: ['stats', 'library'],
-    queryFn: () => api<LibraryComposition>('/stats/library'),
+  return useApiQuery<LibraryComposition>(['stats', 'library'], '/stats/library', {
     enabled,
     staleTime: 60_000,
   })
@@ -6498,18 +5863,14 @@ export function useReadingHeatmap(userId?: number, enabled = true, days?: number
 }
 
 export function useLeaderboard(enabled = true) {
-  return useQuery({
-    queryKey: ['progress', 'leaderboard'],
-    queryFn: () => api<LeaderboardRow[]>('/progress/leaderboard'),
+  return useApiQuery<LeaderboardRow[]>(['progress', 'leaderboard'], '/progress/leaderboard', {
     enabled,
     staleTime: 60_000,
   })
 }
 
 export function useProgressSettings() {
-  return useQuery({
-    queryKey: ['progress', 'settings'],
-    queryFn: () => api<ProgressSettings>('/progress/settings'),
+  return useApiQuery<ProgressSettings>(['progress', 'settings'], '/progress/settings', {
     staleTime: 5 * 60_000,
   })
 }
@@ -6526,7 +5887,7 @@ export function useSaveReadingGoal() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (goal: { period: string; metric: string; target: number }) =>
-      api<ReadingGoal[]>('/progress/goals', { method: 'PUT', body: JSON.stringify(goal) }),
+      apiPut<ReadingGoal[]>('/progress/goals', goal),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['progress'] }),
   })
 }
@@ -6534,22 +5895,17 @@ export function useSaveReadingGoal() {
 export function useDeleteReadingGoal() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api(`/progress/goals/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete(`/progress/goals/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['progress'] }),
   })
 }
 
 export function useNotifications() {
-  return useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => api<NotificationDto[]>('/notifications'),
-  })
+  return useApiQuery<NotificationDto[]>(['notifications'], '/notifications')
 }
 
 export function useNotificationProviders() {
-  return useQuery({
-    queryKey: ['notifications', 'providers'],
-    queryFn: () => api<NotificationProviderDescriptor[]>('/notifications/providers'),
+  return useApiQuery<NotificationProviderDescriptor[]>(['notifications', 'providers'], '/notifications/providers', {
     staleTime: Infinity,
   })
 }
@@ -6557,8 +5913,7 @@ export function useNotificationProviders() {
 export function useCreateNotification() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (value: NotificationRequest) =>
-      api<NotificationDto>('/notifications', { method: 'POST', body: JSON.stringify(value) }),
+    mutationFn: (value: NotificationRequest) => apiPost<NotificationDto>('/notifications', value),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications'], exact: true })
     },
@@ -6572,7 +5927,7 @@ export function useUpdateNotification() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, value }: { id: number; value: NotificationRequest }) =>
-      api<NotificationDto>(`/notifications/${id}`, { method: 'PUT', body: JSON.stringify(value) }),
+      apiPut<NotificationDto>(`/notifications/${id}`, value),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications'], exact: true })
     },
@@ -6583,7 +5938,7 @@ export function useUpdateNotification() {
 export function useDeleteNotification() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/notifications/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/notifications/${id}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications'], exact: true })
     },
@@ -6595,10 +5950,7 @@ export function useTestNotification() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ value, id }: { value: NotificationRequest; id?: number | null }) =>
-      api<{ success: boolean }>(`/notifications/test${id != null ? `?id=${id}` : ''}`, {
-        method: 'POST',
-        body: JSON.stringify(value),
-      }),
+      apiPost<{ success: boolean }>(`/notifications/test${id != null ? `?id=${id}` : ''}`, value),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications'], exact: true })
     },

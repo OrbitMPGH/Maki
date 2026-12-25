@@ -195,7 +195,12 @@ public sealed class ReaderCohortIndex
     public double GlobalRateAt(int slot) =>
         TotalReaders <= 0 ? 0 : GlobalCompletionsAt(slot) / (double)TotalReaders;
 
-    private int EntryCompletionsAt(int e) =>
+    /// <summary>Where the entries of a slot start; they run up to where the next slot's do.</summary>
+    public int FirstEntryAt(int slot) => _offsets[slot];
+
+    public int EntryCohortAt(int e) => _entryCohort[e];
+
+    public int EntryCompletionsAt(int e) =>
         _isNarrowCounts ? _entryCompletionsNarrow[e] : _entryCompletionsWide[e];
 
     private int EntryRatersAt(int e) =>
@@ -241,9 +246,7 @@ public sealed class ReaderCohortIndex
     }
 
     /// <summary>
-    /// Walks every cohort row in the index, handing back the slot it belongs to. This is how the
-    /// rail scores candidates: one pass in slot order rather than a lookup per candidate per
-    /// cohort.
+    /// Walks every cohort row in the index, handing back the slot it belongs to.
     /// </summary>
     public void ForEachEntry(Action<int, CohortEntry> visit)
     {

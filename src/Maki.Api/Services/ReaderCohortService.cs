@@ -281,61 +281,115 @@ public class ReaderCohortService(
             return [];
         }
 
-        var lists = new Dictionary<int, List<(long Id, double Value, double Share)>>(weights.Count);
+        // Every item the draw takes from a cohort is either picked or already picked for another one,
+        // so no cohort is asked for more than `limit` accepted candidates and only those are kept.
+        var best = new PriorityQueue<(int Slot, double Share), (double Value, int Slot)>?[index.CohortCount];
+        var filteredOut = new (double Value, int Slot)?[index.CohortCount];
         foreach (var cohort in weights.Keys)
         {
-            lists[cohort] = [];
+            best[cohort] = new PriorityQueue<(int, double), (double, int)>(WeakestFirst);
         }
 
         // One pass over the whole structure rather than a lookup per candidate per cohort: the
         // index is item-major, so this walks it in slot order and touches each row once.
-        index.ForEachEntry((slot, entry) =>
+        for (var slot = 0; slot < index.Count; slot++)
         {
-            if (!lists.TryGetValue(entry.Cohort, out var list) || entry.Completions <= 0)
-            {
-                return;
-            }
-
             var id = index.IdAt(slot);
-            if (owned.Contains(id))
+            var divisor = 0.0;
+            bool? accepted = null;
+            for (var e = index.FirstEntryAt(slot); e < index.FirstEntryAt(slot + 1); e++)
             {
-                return;
-            }
+                var cohort = index.EntryCohortAt(e);
+                var completions = index.EntryCompletionsAt(e);
+                if (completions <= 0 || (uint)cohort >= (uint)best.Length || best[cohort] is not { } queue)
+                {
+                    continue;
+                }
 
-            var globalRate = index.GlobalRateAt(slot);
-            if (globalRate <= 0)
-            {
-                // No all-readers row means no denominator, and a lift with no denominator is just
-                // the cohort's own popularity again.
-                return;
-            }
+                if (divisor == 0)
+                {
+                    // No all-readers row means no denominator, and a lift with no denominator is just
+                    // the cohort's own popularity again.
+                    var globalRate = index.GlobalRateAt(slot);
+                    if (globalRate <= 0 || owned.Contains(id))
+                    {
+                        break;
+                    }
 
-            var readers = index.CohortReaders[entry.Cohort];
-            if (readers <= 0)
-            {
-                return;
-            }
+                    divisor = damping <= 0 ? 1 : Math.Pow(globalRate, damping);
+                }
 
-            var rate = entry.Completions / (double)readers;
-            list.Add((id, damping <= 0 ? rate : rate / Math.Pow(globalRate, damping), rate));
-        });
+                var readers = index.CohortReaders[cohort];
+                if (readers <= 0)
+                {
+                    continue;
+                }
+
+                var rate = completions / (double)readers;
+                var rank = (Value: rate / divisor, Slot: slot);
+                var full = queue.Count >= limit;
+                if (full && queue.TryPeek(out _, out var weakest) && WeakestFirst.Compare(rank, weakest) <= 0)
+                {
+                    continue;
+                }
+
+                if (!(accepted ??= accept?.Invoke(id) ?? true))
+                {
+                    if (filteredOut[cohort] is not { } lowest || WeakestFirst.Compare(rank, lowest) < 0)
+                    {
+                        filteredOut[cohort] = rank;
+                    }
+
+                    continue;
+                }
+
+                if (full)
+                {
+                    queue.DequeueEnqueue((slot, rate), rank);
+                }
+                else
+                {
+                    queue.Enqueue((slot, rate), rank);
+                }
+            }
+        }
 
         // Ordered by cohort id so the draw below breaks ties the same way on every request.
-        var draw = new List<(int Cohort, List<(long Id, double Value, double Share)> Items, double Weight)>(lists.Count);
-        foreach (var (cohort, list) in lists.OrderBy(kv => kv.Key))
+        var draw = new List<(int Cohort, List<(long Id, double Share)> Items, double Weight)>(weights.Count);
+        for (var cohort = 0; cohort < best.Length; cohort++)
         {
-            if (list.Count == 0)
+            if (best[cohort] is not { } queue || (queue.Count == 0 && filteredOut[cohort] is null))
             {
                 continue;
             }
 
-            list.Sort(static (a, b) =>
-                a.Value == b.Value ? a.Id.CompareTo(b.Id) : b.Value.CompareTo(a.Value));
-            draw.Add((cohort, list, weights[cohort]));
+            var items = new List<(long Id, double Share)>(queue.Count + 1);
+            if (filteredOut[cohort] is { } last && (!queue.TryPeek(out _, out var kept) || WeakestFirst.Compare(last, kept) < 0))
+            {
+                items.Add((FilteredOut, 0));
+            }
+
+            while (queue.TryDequeue(out var item, out _))
+            {
+                items.Add((index.IdAt(item.Slot), item.Share));
+            }
+
+            items.Reverse();
+            draw.Add((cohort, items, weights[cohort]));
         }
 
-        return Draw(draw, accept, limit);
+        return Draw(draw, limit);
     }
+
+    /// <summary>
+    /// Stands for the filtered candidates below a cohort's last accepted one. Running into them costs
+    /// the cohort a turn, which decides who draws next.
+    /// </summary>
+    private const long FilteredOut = long.MinValue;
+
+    /// <summary>Lowest value first, and of two equal ones the higher id: slots are in id order.</summary>
+    private static readonly Comparer<(double Value, int Slot)> WeakestFirst = Comparer<(double Value, int Slot)>.Create(
+        static (a, b) => a.Value == b.Value ? b.Slot.CompareTo(a.Slot) : a.Value.CompareTo(b.Value));
 
     /// <summary>
     /// Smooth weighted round-robin over the per-cohort lists: every live cohort banks its weight
@@ -343,15 +397,13 @@ public class ReaderCohortService(
     /// holding a quarter of the mix gets ten picks, and it gets them interleaved rather than in a
     /// block at the end where nobody scrolls.
     /// <para>
-    /// <paramref name="accept"/> runs here rather than over the finished list, so a genre filter
-    /// makes a cohort reach further down its own candidates instead of leaving a hole in the rail.
-    /// A cohort whose remaining candidates are all filtered out or already taken drops out of the
-    /// draw and the rest fill the space.
+    /// The caller filtered the candidates before the draw, so a genre filter makes a cohort reach
+    /// further down its own candidates instead of leaving a hole in the rail. A cohort whose
+    /// remaining candidates are all taken drops out of the draw and the rest fill the space.
     /// </para>
     /// </summary>
     private static List<CohortPick> Draw(
-        List<(int Cohort, List<(long Id, double Value, double Share)> Items, double Weight)> draw,
-        Func<long, bool>? accept,
+        List<(int Cohort, List<(long Id, double Share)> Items, double Weight)> draw,
         int limit)
     {
         var picked = new List<CohortPick>(limit);
@@ -392,7 +444,7 @@ public class ReaderCohortService(
             while (cursors[best] < items.Count)
             {
                 var item = items[cursors[best]++];
-                if (!seen.Add(item.Id) || !(accept?.Invoke(item.Id) ?? true))
+                if (item.Id == FilteredOut || !seen.Add(item.Id))
                 {
                     continue;
                 }

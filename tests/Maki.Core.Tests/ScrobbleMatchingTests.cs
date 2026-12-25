@@ -209,6 +209,14 @@ public class ScrobbleMatchingTests
     }
 
     [Fact]
+    public void BestCandidatePrefersTheExactTitleOverOneSpacedDifferently()
+    {
+        var candidates = new List<ScrobbleCandidate> { new("1", "Re Life", [], ""), new("2", "Relife", [], "") };
+
+        Assert.Equal("2", ScrobbleMatching.BestCandidate("Relife", null, candidates)?.Id);
+    }
+
+    [Fact]
     public void BestCandidateStillRejectsASwappedWord()
     {
         var candidates = new List<ScrobbleCandidate> { new("1", "Boy Meets Maria", [], "") };

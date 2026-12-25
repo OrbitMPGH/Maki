@@ -190,11 +190,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
                         CancelIdleTimerLocked(existing);
                         if (!existing.Closing && existing.Leases == 0 && existing.Waiters == 0)
                         {
-                            existing.Closing = true;
-                            deadBrowserToClose = browser;
-                            deadHandlerToDetach = existing.DisconnectedHandler;
-                            existing.Browser = null;
-                            existing.DisconnectedHandler = null;
+                            (deadBrowserToClose, deadHandlerToDetach) = DetachBrowserLocked(existing);
                         }
                     }
                     else if (existing.LaunchTask is { } inFlight && !existing.Evicted)
@@ -364,10 +360,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
 
                 if (slot.Browser is { } browser && !slot.Closing)
                 {
-                    slot.Closing = true;
-                    pooledBrowsers.Add((browser, slot.DisconnectedHandler));
-                    slot.Browser = null;
-                    slot.DisconnectedHandler = null;
+                    pooledBrowsers.Add((browser, DetachBrowserLocked(slot).Handler));
                 }
             }
 
@@ -648,12 +641,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
 
                 if (_disposed || slot.Evicted || disconnectedAtStartup || (slot.Waiters == 0 && slot.Leases == 0))
                 {
-                    if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-                    {
-                        _pool.Remove(slot.Key);
-                    }
-
-                    slot.Evicted = true;
+                    EvictLocked(slot);
                     slot.Closing = true;
                     closeImmediately = true;
                 }
@@ -690,12 +678,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
                 slot.LaunchCts = null;
                 launchCts?.Dispose();
 
-                if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-                {
-                    _pool.Remove(slot.Key);
-                }
-
-                slot.Evicted = true;
+                EvictLocked(slot);
             }
 
             if (browser is not null)
@@ -821,12 +804,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
             var disconnected = !IsConnected(browser);
             if (faulted || disconnected)
             {
-                if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-                {
-                    _pool.Remove(slot.Key);
-                }
-
-                slot.Evicted = true;
+                EvictLocked(slot);
                 CancelIdleTimerLocked(slot);
                 siblingsHoldRetired = !disconnected && slot.Leases > 0;
             }
@@ -835,18 +813,10 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
             {
                 if (disconnected || _disposed || slot.Evicted || IdleTimeout <= TimeSpan.Zero)
                 {
-                    if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-                    {
-                        _pool.Remove(slot.Key);
-                    }
-
-                    slot.Evicted = true;
-                    slot.Closing = true;
+                    EvictLocked(slot);
                     CancelIdleTimerLocked(slot);
-                    browserToClose = slot.Browser ?? browser;
-                    handlerToDetach = slot.DisconnectedHandler;
-                    slot.Browser = null;
-                    slot.DisconnectedHandler = null;
+                    (browserToClose, handlerToDetach) = DetachBrowserLocked(slot);
+                    browserToClose ??= browser;
                 }
                 else
                 {
@@ -891,21 +861,13 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
 
         lock (_poolLock)
         {
-            if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-            {
-                _pool.Remove(slot.Key);
-            }
-
-            slot.Evicted = true;
+            EvictLocked(slot);
             CancelIdleTimerLocked(slot);
 
             if (!slot.Closing)
             {
-                slot.Closing = true;
-                browserToClose = slot.Browser ?? browser;
-                handlerToDetach = slot.DisconnectedHandler;
-                slot.Browser = null;
-                slot.DisconnectedHandler = null;
+                (browserToClose, handlerToDetach) = DetachBrowserLocked(slot);
+                browserToClose ??= browser;
             }
         }
 
@@ -913,6 +875,27 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         {
             _ = CloseDetachedSafeAsync(browserToClose, handlerToDetach);
         }
+    }
+
+    /// <summary>Retires a slot: the pool stops handing it out and no new lease joins it.</summary>
+    private void EvictLocked(PoolSlot slot)
+    {
+        if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
+        {
+            _pool.Remove(slot.Key);
+        }
+
+        slot.Evicted = true;
+    }
+
+    /// <summary>Marks a slot as closing and takes its browser and handler out of it, for the caller to close outside the lock.</summary>
+    private static (IBrowser? Browser, EventHandler? Handler) DetachBrowserLocked(PoolSlot slot)
+    {
+        slot.Closing = true;
+        var detached = (slot.Browser, slot.DisconnectedHandler);
+        slot.Browser = null;
+        slot.DisconnectedHandler = null;
+        return detached;
     }
 
     private (IBrowser? Browser, EventHandler? Handler) HandleUnreferencedLocked(PoolSlot slot)
@@ -924,19 +907,9 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
 
         if (_disposed || slot.Evicted || IdleTimeout <= TimeSpan.Zero || !IsConnected(slot.Browser))
         {
-            if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-            {
-                _pool.Remove(slot.Key);
-            }
-
-            slot.Evicted = true;
-            slot.Closing = true;
+            EvictLocked(slot);
             CancelIdleTimerLocked(slot);
-            var browser = slot.Browser;
-            var handler = slot.DisconnectedHandler;
-            slot.Browser = null;
-            slot.DisconnectedHandler = null;
-            return (browser, handler);
+            return DetachBrowserLocked(slot);
         }
 
         ArmIdleTimerLocked(slot);
@@ -981,18 +954,9 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
                 return;
             }
 
-            if (_pool.TryGetValue(slot.Key, out var current) && ReferenceEquals(current, slot))
-            {
-                _pool.Remove(slot.Key);
-            }
-
-            slot.Evicted = true;
-            slot.Closing = true;
+            EvictLocked(slot);
             CancelIdleTimerLocked(slot);
-            browserToClose = slot.Browser;
-            handlerToDetach = slot.DisconnectedHandler;
-            slot.Browser = null;
-            slot.DisconnectedHandler = null;
+            (browserToClose, handlerToDetach) = DetachBrowserLocked(slot);
         }
 
         if (browserToClose is not null)

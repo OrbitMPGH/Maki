@@ -48,7 +48,7 @@ export const RootFolders: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('/library/manga')).toBeVisible()
     await expect(await canvas.findByText('Inaccessible')).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove root folder' })).toHaveLength(3))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Edit root folder' })).toHaveLength(3))
   },
 }
 
@@ -66,10 +66,10 @@ export const RootFoldersLongPathOnPhone: Story = {
   },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   play: async ({ canvas, canvasElement }) => {
-    const remove = await canvas.findByRole('button', { name: 'Remove root folder' })
+    const edit = await canvas.findByRole('button', { name: 'Edit root folder' })
     const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
     await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
-    await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    await expect(edit.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     const copy = canvas.getByRole('button', { name: /^Copy C:\\Users/ })
     await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     // The head gives way and the tail stays whole: the middle is what goes.
@@ -136,9 +136,13 @@ export const RootFolderAddRejected: Story = {
 
 export const RootFolderRemoveConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const [first] = await canvas.findAllByRole('button', { name: 'Remove root folder' })
+    const [first] = await canvas.findAllByRole('button', { name: 'Edit root folder' })
     await userEvent.click(first)
-    const dialog = await dialogOf(canvasElement.ownerDocument.body)
+    const editor = await dialogOf(canvasElement.ownerDocument.body)
+    await userEvent.click(await editor.findByRole('button', { name: 'Remove folder' }))
+    const question = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Remove this root folder?' })
+    await waitFor(() => expect(question).toBeVisible())
+    const dialog = within(question)
     await expect(await dialog.findByRole('button', { name: 'Copy /library/manga' })).toBeInTheDocument()
     await expect(await dialog.findByRole('button', { name: 'Remove folder' })).toBeVisible()
   },
@@ -283,7 +287,7 @@ export const Naming: Story = {
     await expect(await canvas.findByText('Example: Lanterns Over Kasumi (2021)')).toBeVisible()
     const titleInput = await canvas.findByRole('textbox', { name: /Chapter title format/ })
     await userEvent.type(titleInput, 'Chapter {{Chapter Number}')
-    await expect(await canvas.findByText('Titled: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('Example: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
     await expect(await canvas.findByText('Untitled: Chapter 24')).toBeVisible()
     await expect(await canvas.findByText('One-shot: The One-Shot')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Chapter title format tokens' }))

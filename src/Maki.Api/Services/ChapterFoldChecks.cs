@@ -147,7 +147,11 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
     private async Task FoldAsync(int seriesId, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var folded = await scope.ServiceProvider.GetRequiredService<ChapterFoldService>().ApplyAsync(seriesId, ct);
+        var newlyWanted = new List<(int SeriesId, int ChapterId)>();
+        var folded = await scope.ServiceProvider.GetRequiredService<ChapterFoldService>()
+            .ApplyAsync(seriesId, ct, newlyWanted: newlyWanted);
+        await RefreshMonitoredSeriesJob.QueueJoinedAsync(
+            scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<MakiDbContext>(), newlyWanted, logger, ct);
         if (folded > 0)
         {
             UpdateSnapshot(seriesId, s => s with { Folded = s.Folded + folded });

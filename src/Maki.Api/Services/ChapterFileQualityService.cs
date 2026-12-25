@@ -16,6 +16,10 @@ public class ChapterFileQualityService(
 {
     public SourceKind? KindOf(string sourceName) => sources.Find(sourceName)?.Kind;
 
+    /// <summary>The tier of a source's copy of one chapter; null when no such source is registered.</summary>
+    public QualityTier? TierOf(string sourceName, string? sourceChapterId) =>
+        sources.Find(sourceName)?.TierOf(sourceChapterId);
+
     /// <summary>The whole site is the group when a scanlator source's chapter doesn't name one itself.</summary>
     public static string? SiteGroup(ISource? source) =>
         source?.Kind == SourceKind.Scanlator ? source.DisplayName : null;
@@ -28,7 +32,7 @@ public class ChapterFileQualityService(
     /// read: its brackets hold a chapter title or a format token, not a group.
     /// Expects <paramref name="chapter"/>'s <c>SourceLinks</c> and their <c>SourceMapping</c> loaded.
     /// </summary>
-    public (SourceKind? Kind, string? Group) ResolveProvenance(ChapterFile file, Chapter? chapter)
+    public (QualityTier? Tier, string? Group) ResolveProvenance(ChapterFile file, Chapter? chapter)
     {
         var source = sources.Find(file.SourceName);
         var link = chapter?.SourceLinks.FirstOrDefault(l =>
@@ -36,7 +40,7 @@ public class ChapterFileQualityService(
             string.Equals(mapping.SourceName, file.SourceName, StringComparison.OrdinalIgnoreCase));
         if (link?.Group is { } linkGroup)
         {
-            return (source?.Kind, linkGroup);
+            return (source?.TierOf(file.SourceChapterId), linkGroup);
         }
 
         if (source is null)
@@ -45,7 +49,7 @@ public class ChapterFileQualityService(
                           ?? (file.NamedByMaki ? null : TagGroup(Path.GetFileName(file.RelativePath))));
         }
 
-        return (source.Kind, SiteGroup(source));
+        return (source.TierOf(file.SourceChapterId), SiteGroup(source));
     }
 
     private static string? TagGroup(string? name) =>
@@ -55,11 +59,12 @@ public class ChapterFileQualityService(
     /// Never downgrades: an Unknown tier or a null group leaves whatever the row already had, so a
     /// re-stamp that learns less than an earlier one keeps the earlier answer.
     /// </summary>
-    public static void StampTierOnly(ChapterFile file, SourceKind? sourceKind, string? group)
+    /// <param name="sourceTier">The source copy's tier; null for a file no source served, which its name decides.</param>
+    public static void StampTierOnly(ChapterFile file, QualityTier? sourceTier, string? group)
     {
         var fileName = Path.GetFileName(file.RelativePath);
-        var isVolume = ReleaseNameParser.ParseFileName(fileName).IsVolume;
-        var tier = QualityTierResolver.Resolve(sourceKind, file.ReleaseName, fileName, isVolume);
+        var tier = sourceTier ?? QualityTierResolver.OfName(
+            file.ReleaseName ?? fileName, ReleaseNameParser.ParseFileName(fileName).IsVolume);
         if (tier != QualityTier.Unknown)
         {
             file.Tier = tier;
@@ -76,10 +81,10 @@ public class ChapterFileQualityService(
     /// </summary>
     /// <param name="sampleSize">Pages to decode; 0 reads every page.</param>
     /// <param name="headerBuffer">A buffer a caller stamping many files reuses (see <see cref="ChapterFileMeasurer.MeasureArchive"/>).</param>
-    public void Stamp(ChapterFile file, string absolutePath, SourceKind? sourceKind, string? group,
+    public void Stamp(ChapterFile file, string absolutePath, QualityTier? sourceTier, string? group,
         int sampleSize, CancellationToken ct, byte[]? headerBuffer = null)
     {
-        StampTierOnly(file, sourceKind, group);
+        StampTierOnly(file, sourceTier, group);
 
         if (!File.Exists(absolutePath))
         {
@@ -114,9 +119,9 @@ public class ChapterFileQualityService(
     /// <see cref="Stamp"/> with a measurement the caller already took, for a download that measured its
     /// pages before packaging them rather than reading the placed archive back.
     /// </summary>
-    public void Stamp(ChapterFile file, ChapterFileMeasurement measurement, SourceKind? sourceKind, string? group)
+    public void Stamp(ChapterFile file, ChapterFileMeasurement measurement, QualityTier? sourceTier, string? group)
     {
-        StampTierOnly(file, sourceKind, group);
+        StampTierOnly(file, sourceTier, group);
         ApplyMeasurement(file, measurement);
     }
 

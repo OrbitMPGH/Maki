@@ -103,13 +103,10 @@ public class UpgradeScanService(
     DownloadBatchNotifier batches,
     IAppSettings settings,
     TimeProvider time,
+    UpgradeScanGate gate,
     ILogger<UpgradeScanService> logger)
 {
     public const int SampleCount = 6;
-
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-
-    public static bool IsRunning => Gate.CurrentCount == 0;
 
     /// <summary>
     /// The pass over every series. Does nothing while <c>upgrades.enabled</c> is off unless
@@ -142,7 +139,7 @@ public class UpgradeScanService(
     private async Task<UpgradeScanResult> RunAsync(int? onlySeries, bool ignoreGlobalSwitch, CancellationToken ct,
         int? onlyChapter = null, int? userId = null)
     {
-        if (!await Gate.WaitAsync(0, ct))
+        if (!gate.TryEnter(ct))
         {
             throw new UpgradeScanBusyException();
         }
@@ -205,7 +202,7 @@ public class UpgradeScanService(
         }
         finally
         {
-            Gate.Release();
+            gate.Exit();
         }
     }
 
@@ -329,7 +326,7 @@ public class UpgradeScanService(
                 .ToListAsync(ct))
             .GroupBy(q => (q.ChapterId, q.MappingId, SourceChapterId: q.SourceChapterId!))
             .ToDictionary(g => g.Key, g => g.Count());
-        var estimates = await SourceQualitySamples.EstimatesAsync(db, seriesId, ct);
+        var estimates = await SourceQualitySamples.EstimatesByReleaseAsync(db, registry, seriesId, ct);
         var removing = chapters.Count == 0 ? [] : await ReadFileCleanupService.PendingAsync(db, settings, seriesId, ct);
         // "Upgrade now" on one chapter is someone asking for that chapter, read or not.
         var read = chapters.Count == 0 || run.OnlyChapter is not null || !options.UnreadOnly
@@ -463,8 +460,8 @@ public class UpgradeScanService(
                 }
 
                 var group = link.Group ?? ChapterFileQualityService.SiteGroup(source);
-                var listing = evaluator.CandidateFor(mapping.SourceName, group, fileName, null, null, null, null,
-                    chapter.Language);
+                var listing = evaluator.CandidateFor(mapping.SourceName, link.SourceChapterId, group, fileName, null, null,
+                    null, null, chapter.Language);
                 if (!QualityScorer.Allows(profile, listing.Tier))
                 {
                     Record(memo, chapter, mapping, link, profile, UpgradeReasons.TierNotAllowed, false, null, null, null, run);
@@ -479,7 +476,8 @@ public class UpgradeScanService(
 
                 // Only once the listing alone could still win, so a loser for good stays score_not_higher.
                 // The estimate is of the source's chapters, which says nothing about its volumes.
-                if (!Chapter.IsVolumeEntry(chapter) && estimates.GetValueOrDefault(mapping.Id) is { } estimate && estimate.IsReliable(now))
+                if (!Chapter.IsVolumeEntry(chapter) && estimates.GetValueOrDefault(
+                        (mapping.Id, source.IsWebRelease(link.SourceChapterId))) is { } estimate && estimate.IsReliable(now))
                 {
                     listing = estimate.Apply(listing);
                     if (!evaluator.CouldUpgrade(current.Score, file.PageCount, file.Trusted, listing))
@@ -540,9 +538,9 @@ public class UpgradeScanService(
             var size = probe.SizeBytes;
             await SourceQualitySamples.RecordAsync(db, s.Mapping, chapter.Id, SourceQualityOrigin.Probe, probe.PageCount,
                 probe.MedianWidth, probe.MedianHeight, size, probe.ImageFormat, now, ct, probe.UpscaleFactor);
-            var score = evaluator.Score(evaluator.CandidateFor(sourceName, s.Group, Path.GetFileName(s.File.RelativePath),
-                probe.PageCount, probe.MedianWidth, probe.ImageFormat, size, chapter.Language, probe.MedianHeight,
-                probe.UpscaleFactor));
+            var score = evaluator.Score(evaluator.CandidateFor(sourceName, s.Link.SourceChapterId, s.Group,
+                Path.GetFileName(s.File.RelativePath), probe.PageCount, probe.MedianWidth, probe.ImageFormat, size,
+                chapter.Language, probe.MedianHeight, probe.UpscaleFactor));
             if (!QualityScorer.IsUpgrade(profile, s.Current, s.File.PageCount, s.File.Trusted, score, probe.MedianWidth,
                     probe.PageCount))
             {

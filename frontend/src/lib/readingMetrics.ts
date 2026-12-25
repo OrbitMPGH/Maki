@@ -34,6 +34,12 @@ export function heatLevel(chapters: number, seconds: number): number {
   return 1
 }
 
+/**
+ * Drawn round an empty square, whose fill sits at about 1.05:1 on the card in several backgrounds.
+ * It follows the ink colour, which every ground and the light themes redefine.
+ */
+export const EMPTY_RING = 'inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent)'
+
 export const HEAT_SHADES = [
   'var(--surface-2, rgba(128,128,128,0.14))',
   'color-mix(in srgb, var(--brand) 25%, transparent)',

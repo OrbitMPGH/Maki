@@ -7,6 +7,7 @@ using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Quality;
 using Maki.Core.Security;
+using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,8 +16,8 @@ namespace Maki.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/release")]
-// Both actions: the search hits the instance's indexers, and the grab pushes a torrent to
-// the download client. Neither is something a read-only account should reach.
+// Every action: the search hits the instance's indexers, the grab downloads, and a block keeps the
+// volume search off a release. None is something a read-only account should reach.
 [Authorize(Policy = Policies.DownloadChapters)]
 public class ReleaseController(
     ReleaseService releaseService, ReleaseSearchCache searches, ILocalizer localizer, ILogger<ReleaseController> logger)
@@ -48,11 +49,12 @@ public class ReleaseController(
                 .GroupBy(v => v.Release.Guid)
                 .ToDictionary(g => g.Key, g => g.First());
             return Ok(new ReleaseSearchResponse(result.Query, result.Tried, [.. result.Releases.Select(r =>
-                ReleaseResultDto.From(r, byGuid.TryGetValue(r.Guid, out var v) ? Parsed(v) : null))], minSeeders));
+                ReleaseResultDto.From(r, byGuid.TryGetValue(r.Guid, out var v) ? Parsed(v) : null))], minSeeders,
+                result.IndexerFailed));
         }
         catch (ReleaseRefusedException ex)
         {
-            return Refused(ex);
+            return this.ReleaseRefused(localizer, ex);
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
         {
@@ -64,17 +66,29 @@ public class ReleaseController(
     [HttpPost("grab")]
     public async Task<IActionResult> Grab(
         [FromBody] GrabRequest request, [FromServices] ICurrentUser user, [FromServices] MakiDbContext db,
-        CancellationToken ct)
+        [FromServices] DirectReleaseService direct, CancellationToken ct)
     {
         if (await db.Series.AnyAsync(s => s.Id == request.SeriesId && s.ArchivedAt != null, ct))
         {
             return this.Conflict(localizer, ReleaseRefusedException.SeriesArchived);
         }
 
-        var backend = await releaseService.ActiveBackendAsync(ct);
-        if (searches.Find(request.SeriesId, backend, request.Release.Guid) is not { } release)
+        ReleaseDto? release;
+        if (DirectRelease.IsGuid(request.Release.Guid))
         {
-            return this.Fail(localizer, "error.release.searchExpired");
+            release = await direct.FindAsync(request.SeriesId, request.Release.Guid, ct);
+        }
+        else
+        {
+            var backend = await releaseService.ActiveBackendAsync(ct);
+            release = searches.Find(request.SeriesId, backend, request.Release.Guid);
+        }
+
+        if (release is null)
+        {
+            return this.Fail(localizer, DirectRelease.IsGuid(request.Release.Guid)
+                ? ReleaseRefusedException.DirectGone
+                : "error.release.searchExpired");
         }
 
         try
@@ -97,7 +111,7 @@ public class ReleaseController(
         }
         catch (ReleaseRefusedException ex)
         {
-            return Refused(ex);
+            return this.ReleaseRefused(localizer, ex);
         }
         catch (TorrentClientException ex)
         {
@@ -117,9 +131,30 @@ public class ReleaseController(
         }
     }
 
-    private IActionResult Refused(ReleaseRefusedException ex) => ex.Key == ReleaseRefusedException.SeriesArchived
-        ? this.Conflict(localizer, ex.Key)
-        : this.Fail(localizer, ex.Key);
+    /// <summary>The volume archives the series' linked sources list, for the Sources panel.</summary>
+    [HttpGet("direct")]
+    public async Task<IActionResult> Direct(
+        [FromQuery] int seriesId, [FromServices] DirectReleaseService direct, CancellationToken ct) =>
+        Ok(await direct.OverviewAsync(seriesId, ct));
+
+    public record BlockRequest(int SeriesId, string Guid);
+
+    /// <summary>Keeps the volume search off a source's release. It can still be grabbed by hand.</summary>
+    [HttpPost("direct/block")]
+    public Task<IActionResult> Block(
+        [FromBody] BlockRequest request, [FromServices] DirectReleaseService direct, [FromServices] ICurrentUser user,
+        CancellationToken ct) => SetBlockedAsync(request, blocked: true, direct, user, ct);
+
+    [HttpPost("direct/unblock")]
+    public Task<IActionResult> Unblock(
+        [FromBody] BlockRequest request, [FromServices] DirectReleaseService direct, [FromServices] ICurrentUser user,
+        CancellationToken ct) => SetBlockedAsync(request, blocked: false, direct, user, ct);
+
+    private async Task<IActionResult> SetBlockedAsync(
+        BlockRequest request, bool blocked, DirectReleaseService direct, ICurrentUser user, CancellationToken ct) =>
+        await direct.SetBlockedAsync(request.SeriesId, request.Guid, blocked, user.UserId, ct)
+            ? NoContent()
+            : this.NotFoundMessage(localizer, ReleaseRefusedException.DirectGone);
 
     private static ReleaseParsedDto Parsed(TorrentCandidateView v) => new(
         ReleaseSpanDto.From(v.Parsed.Span, v.WholeSeries),

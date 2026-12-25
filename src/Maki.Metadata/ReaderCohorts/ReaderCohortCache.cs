@@ -51,8 +51,19 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     /// <summary>Durable, independently versioned memory-mapped cohorts decoded from the compact wire artifact.</summary>
     internal string DurablePath => Path.ChangeExtension(options.DatabasePath, ".mkcohorts");
 
-    /// <summary>True when either the durable binary file or legacy SQLite database is on disk.</summary>
-    public bool HasArtifact => File.Exists(DurablePath) || File.Exists(options.DatabasePath);
+    /// <summary>
+    /// True when a durable file this build can read, or the legacy SQLite database, is on disk. A durable
+    /// file in another layout or cut short counts as missing, and so does either when the last load
+    /// failed, so the installer fetches a readable one instead of calling it current.
+    /// </summary>
+    public bool HasArtifact =>
+        (DurableLayoutIsKnown(whole: true) || File.Exists(options.DatabasePath)) && !_failed.LastLoadFailed(SourcePath);
+
+    private string SourcePath =>
+        SnapshotFile.PreferDurable(DurablePath, options.DatabasePath) ? DurablePath : options.DatabasePath;
+
+    private bool DurableLayoutIsKnown(bool whole) =>
+        SnapshotFile.HasHeader(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, whole);
 
     internal const ulong SnapshotMagic = 0x325452484F434B4D; // "MKCOHRT2"
 
@@ -201,9 +212,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                     return raced;
                 }
 
-                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
-                    ? DurablePath
-                    : options.DatabasePath;
+                var sourcePath = SourcePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -269,24 +278,20 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         var started = DateTime.UtcNow;
         if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
-            try
+            var durable = SnapshotFile.LoadDurable(
+                DurablePath,
+                "reader cohorts",
+                logger,
+                () => SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, ReaderCohortIndex.ReadFrom),
+                () => DurableLayoutIsKnown(whole: false));
+            if (durable is not null)
             {
-                if (SnapshotFile.Load(DurablePath, SnapshotMagic, CompactGraphWire.DurableSnapshotKey, ReaderCohortIndex.ReadFrom) is { } durable)
-                {
-                    logger.LogInformation(
-                        "Loaded durable reader cohorts: {Cohorts} cohorts, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
-                        durable.CohortCount, durable.Count, durable.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
-                    return durable;
-                }
-
-                logger.LogWarning("Durable reader cohorts at {Path} are unreadable or incompatible; deleting so next install repairs it", DurablePath);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not read durable reader cohorts at {Path}; deleting so next install repairs it", DurablePath);
+                logger.LogInformation(
+                    "Loaded durable reader cohorts: {Cohorts} cohorts, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
+                    durable.CohortCount, durable.Count, durable.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                return durable;
             }
 
-            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

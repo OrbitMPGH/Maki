@@ -81,6 +81,16 @@ function measureEdge(image: HTMLImageElement): Rgb | null {
   return [median(reds), median(greens), median(blues)]
 }
 
+/** Reads a page's edge once and keeps it, so a turn to a page measured ahead finds it here. */
+export function edgeOf(src: string, image: HTMLImageElement): Rgb | null {
+  const known = edges.get(src)
+  if (known !== undefined) return known
+  const edge = measureEdge(image)
+  if (edges.size >= CACHE_LIMIT) edges.delete(edges.keys().next().value as string)
+  edges.set(src, edge)
+  return edge
+}
+
 /** Perceived brightness from 0 to 1. */
 function lightness([r, g, b]: Rgb) {
   return (r * 299 + g * 587 + b * 114) / 255000
@@ -116,18 +126,19 @@ export function useReaderGround(
   const auto = background === BACKGROUNDS.auto
   const [version, setVersion] = useState(0)
   const [held, setHeld] = useState<Rgb | null>(remembered)
-  const seen = useRef(new Map<number, HTMLImageElement>())
+  // By page URL: the next chapter's page 1 is not this one's.
+  const seen = useRef(new Map<string, HTMLImageElement>())
 
   const note = useCallback(
     (index: number, image: HTMLImageElement) => {
       const src = urls[index]
+      if (!src) return
       // Kept even when Auto is off, so switching to it measures the page already on screen.
-      seen.current.delete(index)
-      seen.current.set(index, image)
-      if (seen.current.size > SEEN_LIMIT) seen.current.delete(seen.current.keys().next().value as number)
-      if (!auto || !src || edges.has(src)) return
-      if (edges.size >= CACHE_LIMIT) edges.delete(edges.keys().next().value as string)
-      edges.set(src, measureEdge(image))
+      seen.current.delete(src)
+      seen.current.set(src, image)
+      if (seen.current.size > SEEN_LIMIT) seen.current.delete(seen.current.keys().next().value as string)
+      if (!auto || edges.has(src)) return
+      edgeOf(src, image)
       setVersion((v) => v + 1)
     },
     [auto, urls],
@@ -136,10 +147,10 @@ export function useReaderGround(
   useEffect(() => {
     if (!auto) return
     for (let i = page; i <= shownTo; i++) {
-      const image = seen.current.get(i)
+      const image = seen.current.get(urls[i])
       if (image) note(i, image)
     }
-  }, [auto, page, shownTo, note])
+  }, [auto, page, shownTo, urls, note])
 
   // The strip draws its own images, tagged with their page; the paged view reports through `note`.
   useEffect(() => {

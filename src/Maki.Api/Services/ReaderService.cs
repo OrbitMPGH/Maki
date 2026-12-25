@@ -146,6 +146,9 @@ public class ReaderService(
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
 
+    /// <inheritdoc cref="ReaderArchiveCache.EnhancedPageServed"/>
+    public void EnhancedPageServed(PageSlice slice) => archives.EnhancedPageServed(slice.ArchivePath);
+
     /// <summary>
     /// <see cref="SliceAsync"/> for the page, thumbnail and OPDS page endpoints, which run hundreds
     /// of times per chapter and read nothing off the chapter or series. Projects the few columns
@@ -504,7 +507,8 @@ public class ReaderService(
     /// <summary>
     /// The previous/next downloaded chapter of the same series and language, skipping chapters with
     /// Wanted off (a special that came inside a volume file) the way Continue reading does; on a None
-    /// series every switch is off, so there they all count. The open chapter always keeps its place.
+    /// series every switch is off, so there they all count. The open chapter always keeps its place,
+    /// with or without a file.
     /// </summary>
     public async Task<(int? Previous, int? Next)> NeighboursAsync(Chapter chapter, CancellationToken ct)
     {
@@ -515,8 +519,8 @@ public class ReaderService(
             .FirstOrDefaultAsync(ct);
         var siblings = await db.Chapters
             .AsNoTracking()
-            .Where(c => c.SeriesId == chapter.SeriesId && c.Language == chapter.Language && c.ChapterFileId != null
-                && (unmonitored || c.Wanted || c.Id == chapter.Id))
+            .Where(c => c.SeriesId == chapter.SeriesId && c.Language == chapter.Language
+                && (c.Id == chapter.Id || (c.ChapterFileId != null && (unmonitored || c.Wanted))))
             .Select(c => new { c.Id, c.Number, c.Volume })
             .ToListAsync(ct);
         var ordered = ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.Id).Select(c => c.Id).ToList();

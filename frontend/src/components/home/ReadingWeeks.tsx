@@ -70,6 +70,11 @@ export function rollingWeeks(days: HeatmapDay[], today = new Date()) {
   }
 }
 
+/** Time read for the narrow figure column: whole hours from ten up, where "32h 57m" ran past the card's edge. */
+export function glanceTime(seconds: number): string {
+  return formatTimeSpent(seconds < 10 * 3600 ? seconds : Math.round(seconds / 3600) * 3600)
+}
+
 const STATS_RHYTHM = '/stats?section=rhythm'
 
 /** A goal that fits a five-week window: this week's, else today's. Month and year goals live on Stats. */
@@ -113,8 +118,8 @@ export function ReadingWeeks({
       ? t`Read a chapter to start a streak`
       : weeks.readToday
         ? plural(longestStreak, {
-            one: 'You read today. Longest streak: # day',
-            other: 'You read today. Longest streak: # days',
+            one: 'Longest streak: # day',
+            other: 'Longest streak: # days',
           })
         : t`Read today to keep it going`
   const currentStreakLabel = plural(currentStreak, { one: 'Current streak: # day', other: 'Current streak: # days' })
@@ -224,7 +229,7 @@ export function ReadingWeeks({
             </span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">{formatTimeSpent(weeks.seconds)}</span>
+            <span className="reading-weeks-n figure tnum">{glanceTime(weeks.seconds)}</span>
             <span className="reading-weeks-l">
               <Trans>Time read</Trans>
             </span>

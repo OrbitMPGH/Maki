@@ -275,8 +275,18 @@ internal sealed class TestDb : IDisposable
     /// A database file instead of memory, for a test that needs a second connection of its own
     /// (<see cref="OpenOtherConnection"/>) to contend with the contexts here. Deleted on dispose.
     /// </param>
-    public TestDb(string? file = null)
+    /// <param name="connectionPerContext">
+    /// Each context opens its own connection to <paramref name="file"/>, as the app's do. Needed when a test
+    /// uses contexts on several threads at once: a SqliteConnection is not thread-safe, and sharing one fails
+    /// now and then with "unable to delete/modify user-function due to active statements".
+    /// </param>
+    public TestDb(string? file = null, bool connectionPerContext = false)
     {
+        if (connectionPerContext && file is null)
+        {
+            throw new ArgumentException("An in-memory TestDb has one connection", nameof(connectionPerContext));
+        }
+
         _file = file;
         if (file is not null)
         {
@@ -293,10 +303,10 @@ internal sealed class TestDb : IDisposable
             using var pragma = _connection.CreateCommand();
             pragma.CommandText = "PRAGMA synchronous = OFF;";
             pragma.ExecuteNonQuery();
-            _options = new DbContextOptionsBuilder<MakiDbContext>()
-                .UseSqlite(_connection)
-                .UseMemoryCache(TestQueryCache)
-                .Options;
+            var options = new DbContextOptionsBuilder<MakiDbContext>().UseMemoryCache(TestQueryCache);
+            _options = (connectionPerContext
+                ? options.UseSqlite(_connection.ConnectionString)
+                : options.UseSqlite(_connection)).Options;
         }
         else
         {

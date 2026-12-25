@@ -409,7 +409,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
 
     private static UpscaleProbeOutput Run(UpscaleProbeRequest request)
     {
-        var info = new UpscaleModelCatalog().Get(UpscaleModelId.Parse(request.Model));
+        var info = new UpscaleModelCatalog().ResolveRuntimeKey(request.Model);
         if (!File.Exists(request.Path))
         {
             throw new FileNotFoundException($"The model file {request.Path} is not there.", request.Path);
@@ -449,7 +449,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         using (var ov = Upscaler(info, request.Path, choice, runtime, pass))
         {
             var max = MaxDifference(expected.Pixels, pass.Run(ov, source, info, request.Threads, luma).Pixels);
-            var effective = ((OpenVinoTileModel)ov.LoadedModelOf(info.Id, kind)!).EffectiveProperties;
+            var effective = ((OpenVinoTileModel)ov.LoadedModelOf(info.RuntimeKey, kind)!).EffectiveProperties;
             var version = OpenVinoNative.Version();
             if (max > (gpu ? GpuLevels : CpuLevels))
             {
@@ -596,7 +596,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     /// </summary>
     private static UpscaleProbeOutput Verify(UpscaleProbeRequest request)
     {
-        var info = new UpscaleModelCatalog().Get(UpscaleModelId.Parse(request.Model));
+        var info = new UpscaleModelCatalog().ResolveRuntimeKey(request.Model);
         if (!File.Exists(request.Path))
         {
             throw new FileNotFoundException($"The model file {request.Path} is not there.", request.Path);
@@ -618,7 +618,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         string version;
         IReadOnlyDictionary<string, string> effective;
         var choice = EngineChoice.Gpu(request.Device, request.Device) with { InFlight = 1, Streams = 1 };
-        using (var ort = OnnxTileModel.Load(request.Path, info.InputName))
+        using (var ort = OnnxTileModel.Load(request.Path, info.InputName, maxPad: info.ContextPad))
         using (var ov = OpenVinoTileModel.Load(runtime, request.Path, info, choice, NullLogger.Instance))
         {
             foreach (var (width, height) in shapes)
@@ -795,7 +795,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             ModelPathOf = _ => path,
             LoadEngine = runtime is null
                 ? null
-                : (model, c, file) => OpenVinoTileModel.Load(runtime, file, model, c, NullLogger.Instance),
+                : (model, c, file) => OpenVinoTileModel.Load(runtime, file, model, c, NullLogger.Instance, yieldToRequests: false),
         };
         upscaler.TileCompleted = _ => pass.Completed++;
         upscaler.TileSkipped = _ => pass.Skipped++;

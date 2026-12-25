@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Jobs;
@@ -31,7 +32,8 @@ public class QueueController(
     ISchedulerFactory schedulerFactory,
     ILogger<QueueController> logger,
     DownloadDiskHold? diskHold = null,
-    RemovedQueueRows? removedRows = null)
+    RemovedQueueRows? removedRows = null,
+    AppPaths? paths = null)
     : ControllerBase
 {
     /// <summary>
@@ -220,13 +222,22 @@ public class QueueController(
     [HttpGet("series/{seriesId:int}/chapters")]
     public async Task<IActionResult> SeriesChapters(int seriesId, CancellationToken ct)
     {
+        // Volumes first: a fallback queues a volume's chapters before it lets go of them, so none is missed in between.
+        var volumes = await DirectReleaseService.StandingIn(db.DownloadQueue.AsNoTracking())
+            .Where(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Id)
+            .Select(q => new { q.Id, q.ReleaseInfoJson, q.Status })
+            .ToListAsync(ct);
         var rows = await db.DownloadQueue.AsNoTracking()
             .Where(q => q.SeriesId == seriesId && q.ChapterId != null &&
                         q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
             .OrderBy(q => q.Id)
             .Select(q => new { q.Id, ChapterId = q.ChapterId!.Value, q.Status })
             .ToListAsync(ct);
-        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString())).ToList());
+        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString()))
+            .Concat(volumes.SelectMany(v => DirectReleaseService.RequestedIn(v.ReleaseInfoJson)
+                .Select(chapterId => new QueueChapterStateDto(v.Id, chapterId, v.Status.ToString()))))
+            .ToList());
     }
 
     /// <summary>What is paused right now. Torrents already handed to the download client are not part of it.</summary>
@@ -361,7 +372,9 @@ public class QueueController(
                 },
             q.SourceMapping != null
                 ? q.SourceMapping.SourceName
-                : q.Protocol == AcquisitionProtocol.Torrent ? "torrent" : "?"));
+                : q.Protocol == AcquisitionProtocol.Torrent
+                    ? DownloadQueueService.TorrentSourceName
+                    : DownloadQueueService.UnknownSourceName));
 
     /// <summary>
     /// Sets the manual dispatch order for the active queue. <c>OrderedIds</c> is the full list of active
@@ -469,14 +482,22 @@ public class QueueController(
             return null;
         }
 
+        if (item.Protocol == AcquisitionProtocol.Direct &&
+            await DirectReleaseService.OnQueue(db, item.SeriesId, item.SourceMappingId, item.SourceChapterId)
+                .AnyAsync(q => q.Id != item.Id, ct))
+        {
+            return this.Conflict(localizer, ReleaseRefusedException.AlreadyQueued);
+        }
+
         return item.ChapterId is { } chapterId &&
-               await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct)
+               (await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct) ||
+                (await DirectReleaseService.CoveredChaptersAsync(db, [item.SeriesId], ct)).Contains(chapterId))
             ? this.Conflict(localizer, "error.chapter.alreadyQueued")
             : this.Conflict(localizer, "error.queue.onlyFailedCanRetry");
     }
 
     /// <summary>
-    /// What importing a finished torrent would do to the library: per downloaded file, the chapters
+    /// What importing a finished release would do to the library: per downloaded file, the chapters
     /// it covers, which of those are missing today, and which existing files it would leave backing
     /// nothing. Read by the activity list's import review.
     /// </summary>
@@ -492,7 +513,7 @@ public class QueueController(
             return NotFound();
         }
 
-        if (item.Protocol != AcquisitionProtocol.Torrent)
+        if (item.Protocol == AcquisitionProtocol.Scraper)
         {
             return this.Conflict(localizer, "error.queue.onlyTorrentImportable");
         }
@@ -526,10 +547,12 @@ public class QueueController(
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPost("{id:int}/import")]
-    public async Task<IActionResult> Import(int id, [FromBody] ImportDecisionDto request, CancellationToken ct)
+    public async Task<IActionResult> Import(
+        int id, [FromBody] ImportDecisionDto request, CancellationToken ct, [FromServices] ICurrentUser? user = null)
     {
         var item = await db.DownloadQueue
             .Include(q => q.Series)!.ThenInclude(s => s!.RootFolder)
+            .Include(q => q.SourceMapping)
             .FirstOrDefaultAsync(q => q.Id == id, ct);
         if (item?.Series is null)
         {
@@ -563,7 +586,7 @@ public class QueueController(
             // as no change and never be written.
             db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.Importing;
             item.Status = QueueStatus.Importing;
-            return await SettleImportAsync(item, request, ct);
+            return await SettleImportAsync(item, request, user, ct);
         }
         finally
         {
@@ -572,7 +595,7 @@ public class QueueController(
     }
 
     private async Task<IActionResult> SettleImportAsync(
-        DownloadQueueItem item, ImportDecisionDto request, CancellationToken ct)
+        DownloadQueueItem item, ImportDecisionDto request, ICurrentUser? user, CancellationToken ct)
     {
         if (request.Mode == ImportDecision.Reject)
         {
@@ -585,7 +608,9 @@ public class QueueController(
                 item.UpgradeInfoJson = rejected.Serialize();
             }
 
-            await db.SaveChangesAsync(ct);
+            // Saves the row with it.
+            await BlockReleasesAsync([(item.SeriesId, item.ReleaseInfoJson)], user, ct);
+            DeleteStaging(item.Id, item.Protocol);
             await batches.DiscardAsync(item.SeriesId, item.Id);
             await Broadcast(item);
             return NoContent();
@@ -663,6 +688,8 @@ public class QueueController(
         // Saved before the rename: its active-download check re-queries this row, and an item still
         // reading as in-flight makes it refuse to name the files it just imported.
         await db.SaveChangesAsync(CancellationToken.None);
+        DeleteStaging(item.Id, item.Protocol);
+        await batches.CompletedAsync(item.SeriesId, item.Id);
         await Broadcast(item);
         try
         {
@@ -685,10 +712,19 @@ public class QueueController(
     }
 
     private Task Broadcast(DownloadQueueItem item) =>
-        events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, "torrent"));
+        events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, QueueItemDto.SourceNameOf(item)));
+
+    /// <summary>Drops the archive a direct release waited with. A row still downloading leaves its own to housekeeping.</summary>
+    private void DeleteStaging(int queueItemId, AcquisitionProtocol protocol)
+    {
+        if (protocol == AcquisitionProtocol.Direct && paths is not null)
+        {
+            DirectStaging.Delete(paths, queueItemId);
+        }
+    }
 
     /// <param name="blockRelease">
-    /// For a torrent row: also record the release as turned down, so the volume search does not grab it
+    /// For a torrent or direct row: also record the release as turned down, so the volume search does not grab it
     /// again. Removing the row otherwise leaves no trace of it.
     /// </param>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
@@ -705,13 +741,13 @@ public class QueueController(
 
         // A running import writes its own outcome over whatever this would leave; it has to finish first. A row
         // left reading Importing by a restart has no import behind it and is removed like any other.
-        var torrent = row.Protocol == AcquisitionProtocol.Torrent;
-        if (torrent && TorrentImportService.IsImportRunning(id))
+        var release = row.Protocol != AcquisitionProtocol.Scraper;
+        if (release && TorrentImportService.IsImportRunning(id))
         {
             return this.Conflict(localizer, "error.queue.importInProgress");
         }
 
-        var (removal, removedFrom) = await QueueItemCancellation.RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting: torrent);
+        var (removal, removedFrom) = await QueueItemCancellation.RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting: release);
         if (removal == RowCancellation.Importing)
         {
             return this.Conflict(localizer, "error.queue.importInProgress");
@@ -719,17 +755,20 @@ public class QueueController(
 
         if (removal is not RowCancellation.Settled)
         {
-            if (blockRelease && row.Protocol == AcquisitionProtocol.Torrent)
+            if (blockRelease && release)
             {
                 await BlockReleasesAsync([(row.SeriesId, row.ReleaseInfoJson)], user, ct);
             }
+
+            DeleteStaging(id, row.Protocol);
 
             // The item will never report an outcome now, so let go of it, otherwise it holds its
             // series' download batch open and the batch's summary never fires.
             await batches.DiscardAsync(row.SeriesId, id);
 
-            // A torrent row also comes out of the client, which an Undo could not take back.
-            if (!torrent && removedFrom is { } from)
+            // A torrent row also comes out of the client, and a direct one loses its download, which an Undo
+            // could not take back.
+            if (!release && removedFrom is { } from)
             {
                 removedRows?.Remember(row, from, deleted: removal == RowCancellation.Removed);
             }
@@ -768,10 +807,15 @@ public class QueueController(
 
         var item = removed.Row;
         item.Id = 0;
-        db.DownloadQueue.Add(item);
-
+        await DirectReleaseService.QueueGate.WaitAsync(ct);
         try
         {
+            if (item.Status != QueueStatus.Failed && await DirectReleaseService.CoversAsync(db, item, ct))
+            {
+                return this.Conflict(localizer, "error.chapter.alreadyQueued");
+            }
+
+            db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException) when (item.ChapterId is { } chapterId)
@@ -781,6 +825,10 @@ public class QueueController(
             return await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId, ct)
                 ? this.Conflict(localizer, "error.chapter.alreadyQueued")
                 : NotFound();
+        }
+        finally
+        {
+            DirectReleaseService.QueueGate.Release();
         }
 
         if (!removed.Deleted && !queue.IsOwned(id))
@@ -823,13 +871,14 @@ public class QueueController(
                     ? q.SourceMapping.SourceName
                     : q.Protocol == AcquisitionProtocol.Torrent ? DownloadQueueService.TorrentSourceName : DownloadQueueService.UnknownSourceName
             })
-            .Select(g => new QueueFailureGroupDto(g.Key.ErrorKey, g.Key.Source, g.Count()))
+            .Select(g => new QueueFailureGroupDto(
+                g.Key.ErrorKey, g.Key.Source, g.Count(), g.Count(q => q.Protocol != AcquisitionProtocol.Scraper)))
             .ToListAsync(ct);
         return Ok(groups.OrderByDescending(g => g.Count).ThenBy(g => g.SourceName, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
-    /// Retries every Failed scraper item, or the ones matching a failure key and/or a source. Like the
+    /// Retries every Failed scraper or direct item, or the ones matching a failure key and/or a source. Like the
     /// single retry it ignores the automatic attempt cap and the backoff.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
@@ -869,12 +918,13 @@ public class QueueController(
         if (request?.BlockReleases ?? true)
         {
             await BlockReleasesAsync(
-                removed.Where(r => r.Protocol == AcquisitionProtocol.Torrent).Select(r => (r.SeriesId, r.ReleaseInfoJson)),
+                removed.Where(r => r.Protocol != AcquisitionProtocol.Scraper).Select(r => (r.SeriesId, r.ReleaseInfoJson)),
                 user, ct);
         }
 
         foreach (var row in removed)
         {
+            DeleteStaging(row.Id, row.Protocol);
             await batches.DiscardAsync(row.SeriesId, row.Id);
         }
 
@@ -883,7 +933,7 @@ public class QueueController(
 
     /// <summary>
     /// Removes every item from the active queue and stops any local work already in progress.
-    /// In-flight items remain in history as cancelled. A torrent whose import is running is left to finish.
+    /// In-flight items remain in history as cancelled. A release whose import is running is left to finish.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpDelete]
@@ -914,7 +964,7 @@ public class QueueController(
                 changed += await rows.Where(q => pending.Contains(q.Status)).ExecuteDeleteAsync(ct);
                 changed += await rows
                     .Where(q => !pending.Contains(q.Status) && !terminal.Contains(q.Status) &&
-                                !(q.Protocol == AcquisitionProtocol.Torrent && q.Status == QueueStatus.Importing))
+                                !(q.Protocol != AcquisitionProtocol.Scraper && q.Status == QueueStatus.Importing))
                     .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
             }
 
@@ -924,12 +974,12 @@ public class QueueController(
             }
         }
 
-        // A torrent row reading Importing with no import behind it lost that import to a restart. Read before
+        // A release row reading Importing with no import behind it lost that import to a restart. Read before
         // asking, since an import registers before it claims the row.
         foreach (var chunk in ids.Chunk(500))
         {
             foreach (var orphan in await db.DownloadQueue.AsNoTracking()
-                         .Where(q => chunk.Contains(q.Id) && q.Protocol == AcquisitionProtocol.Torrent &&
+                         .Where(q => chunk.Contains(q.Id) && q.Protocol != AcquisitionProtocol.Scraper &&
                                      q.Status == QueueStatus.Importing)
                          .Select(q => q.Id)
                          .ToListAsync(ct))

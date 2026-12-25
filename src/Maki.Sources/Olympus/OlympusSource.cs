@@ -146,11 +146,10 @@ public class OlympusSource : ISource
         var (data, slug) = await FetchSeriesAsync(sourceSeriesId, ct);
 
         var title = data.TryGetProperty("name", out var n) ? n.GetString() ?? sourceSeriesId : sourceSeriesId;
-        var summary = data.TryGetProperty("summary", out var sm) ? sm.GetString() : null;
-        var cover = data.TryGetProperty("cover", out var c) ? c.GetString() : null;
-        var status = data.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Object &&
-                     st.TryGetProperty("name", out var sn)
-            ? sn.GetString()
+        var summary = data.GetString("summary");
+        var cover = data.GetString("cover");
+        var status = data.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Object
+            ? st.GetString("name")
             : null;
 
         return new SourceSeriesDetail(sourceSeriesId, title, SeriesUrl(slug), cover, summary, status);
@@ -174,11 +173,7 @@ public class OlympusSource : ISource
         var chapters = new List<SourceChapter>();
         AddChapters(chapters, sourceSeriesId, slug, first);
 
-        var lastPage = first.TryGetProperty("meta", out var meta) &&
-                       meta.TryGetProperty("last_page", out var lp) &&
-                       lp.ValueKind == JsonValueKind.Number
-            ? lp.GetInt32()
-            : 1;
+        var lastPage = first.TryGetProperty("meta", out var meta) ? meta.Int32OrNull("last_page") ?? 1 : 1;
 
         // The slug was just confirmed live by the page-1 fetch above; no retry needed for the rest.
         for (var page = 2; page <= lastPage; page++)
@@ -212,8 +207,7 @@ public class OlympusSource : ISource
         }
 
         if (!json.TryGetProperty("chapter", out var chapterEl) ||
-            !chapterEl.TryGetProperty("pages", out var pagesEl) ||
-            pagesEl.ValueKind != JsonValueKind.Array)
+            !chapterEl.TryGetArray("pages", out var pagesEl))
         {
             throw new InvalidOperationException($"Olympus chapter {chapter.SourceChapterId} response has no pages array");
         }
@@ -226,9 +220,7 @@ public class OlympusSource : ISource
 
         var pages = pagesEl.EnumerateArray()
             .Select(p => p.GetString())
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Select(url => new PageRequest(url!, new Dictionary<string, string> { ["Referer"] = $"{BaseUrl}/" }))
-            .ToList();
+            .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {
@@ -240,30 +232,22 @@ public class OlympusSource : ISource
 
     private void AddChapters(List<SourceChapter> chapters, string sourceSeriesId, string slug, JsonElement json)
     {
-        if (!json.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (!json.TryGetArray("data", out var rows))
         {
             throw new InvalidOperationException($"Olympus series {sourceSeriesId} chapter list has no data array");
         }
 
         foreach (var row in rows.EnumerateArray())
         {
-            var name = row.TryGetProperty("name", out var n) ? n.GetString() : null;
-            var id = row.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number
-                ? idEl.GetInt64()
-                : (long?)null;
+            var name = row.GetString("name");
+            var id = row.Int64OrNull("id");
             if (string.IsNullOrEmpty(name) || id is null)
             {
                 continue;
             }
 
             var parsed = ChapterNumberParser.Parse(name);
-            var releaseDate = row.TryGetProperty("published_at", out var pub) &&
-                               pub.ValueKind == JsonValueKind.String &&
-                               DateTime.TryParse(
-                                   pub.GetString(), CultureInfo.InvariantCulture,
-                                   DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
-                ? d
-                : (DateTime?)null;
+            var releaseDate = row.UtcDateOrNull("published_at");
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -329,7 +313,7 @@ public class OlympusSource : ISource
     private async Task<List<SourceSeriesResult>> FetchCatalogAsync(CancellationToken ct)
     {
         var json = await GetJsonAsync($"{BaseUrl}/api/series/list", ct);
-        if (IsError(json) || !json.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        if (IsError(json) || !json.TryGetArray("data", out var rows))
         {
             // Thrown before _slugById is touched, so a failed forced refresh keeps the last good map.
             throw new InvalidOperationException("Olympus catalog response has no data array");
@@ -342,24 +326,21 @@ public class OlympusSource : ISource
         {
             // Keiyoushi filters this same list client-side; 9 of 879 rows today are prose
             // novels (novel_id shape), not comics.
-            var type = row.TryGetProperty("type", out var t) ? t.GetString() : null;
-            if (type != "comic")
+            if (row.GetString("type") != "comic")
             {
                 continue;
             }
 
-            var id = row.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number
-                ? idEl.GetInt64()
-                : (long?)null;
-            var slug = row.TryGetProperty("slug", out var s) ? s.GetString() : null;
-            var name = row.TryGetProperty("name", out var nm) ? nm.GetString() : null;
+            var id = row.Int64OrNull("id");
+            var slug = row.GetString("slug");
+            var name = row.GetString("name");
             if (id is null || string.IsNullOrEmpty(slug) || string.IsNullOrEmpty(name))
             {
                 continue;
             }
 
             var idString = id.Value.ToString(CultureInfo.InvariantCulture);
-            var cover = row.TryGetProperty("cover", out var c) ? c.GetString() : null;
+            var cover = row.GetString("cover");
             slugById[idString] = slug;
             results.Add(new SourceSeriesResult(idString, name, SeriesUrl(slug), cover));
         }
@@ -371,8 +352,7 @@ public class OlympusSource : ISource
 
     private static readonly JsonDocument ErrorBody = JsonDocument.Parse("""{"error": true}""");
 
-    private static bool IsError(JsonElement json) =>
-        json.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.True;
+    private static bool IsError(JsonElement json) => json.IsTrue("error");
 
     private async Task<JsonElement> GetJsonAsync(string url, CancellationToken ct)
     {
@@ -387,9 +367,6 @@ public class OlympusSource : ISource
             return ErrorBody.RootElement;
         }
 
-        body = await PreUnwrap.UnwrapAsync(body, url, ct);
-
-        using var json = JsonDocument.Parse(body);
-        return json.RootElement.Clone();
+        return JsonRead.Parse(await PreUnwrap.UnwrapAsync(body, url, ct));
     }
 }

@@ -72,12 +72,7 @@ public class HealthMatchService(MakiDbContext db)
             return new UnlinkedMatch(parsed.IsRecognized, labelKind, number, volumeEnd, null, null, [], []);
 
         var chapters = await db.Chapters.Where(c => c.SeriesId == owner.Id).ToListAsync(ct);
-        var matched = parsed.IsChapter
-            ? chapters.Where(c => c.Number == parsed.Number).ToList()
-            : parsed.IsVolume
-                ? chapters.Where(c => c.Volume != null && c.Volume >= parsed.Volume &&
-                                      c.Volume <= (parsed.VolumeEnd ?? parsed.Volume)).ToList()
-                : [];
+        var matched = chapters.Where(c => parsed.Names(c.Number, c.Volume)).ToList();
 
         var counterparts = new List<MatchCounterpart>();
         foreach (var chapterFileId in matched.Where(c => c.ChapterFileId != null)
@@ -141,8 +136,8 @@ public class HealthMatchService(MakiDbContext db)
         var chapters = (await db.Chapters.AsNoTracking().Where(c => ownerIds.Contains(c.SeriesId))
                 .Select(c => new { c.SeriesId, c.Number, c.Volume, c.ChapterFileId }).ToListAsync(ct))
             .ToLookup(c => c.SeriesId);
-        var hashes = files.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct().ToList();
-        var twinned = (await db.HealthFiles.AsNoTracking().Where(f => !f.Removed && f.ContentHash != null && hashes.Contains(f.ContentHash))
+        var hashes = files.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct().ToArray();
+        var twinned = (await db.HealthFiles.AsNoTracking().Where(f => !f.Removed && f.ContentHash != null && EF.Parameter(hashes).Contains(f.ContentHash))
                 .GroupBy(f => f.ContentHash!).Where(g => g.Count() > 1).Select(g => g.Key).ToListAsync(ct))
             .ToHashSet();
         var missingIds = await db.HealthFiles.AsNoTracking()
@@ -161,9 +156,7 @@ public class HealthMatchService(MakiDbContext db)
             else if (!parsed.IsRecognized) kind = Cases.Unrecognized;
             else
             {
-                var matched = chapters[owner.Value].Where(c => parsed.IsChapter
-                    ? c.Number == parsed.Number
-                    : parsed.IsVolume && c.Volume != null && c.Volume >= parsed.Volume && c.Volume <= (parsed.VolumeEnd ?? parsed.Volume)).ToList();
+                var matched = chapters[owner.Value].Where(c => parsed.Names(c.Number, c.Volume)).ToList();
                 kind = matched.Count == 0 ? Cases.NoChapter : matched.Any(c => c.ChapterFileId != null) ? Cases.Rival : Cases.Import;
             }
             return new Classified(f.Id, f.Version, f.RelativePath, kind, kind == Cases.Outside ? LibraryPaths.TopFolder(f.RelativePath) : null);

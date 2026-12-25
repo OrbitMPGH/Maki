@@ -49,7 +49,7 @@ public sealed class UpscaleEngines
         OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store, UpscaleGpu gpu,
         ILogger<UpscaleEngines> logger)
         : this(runtime, logger, Environment.GetEnvironmentVariable(EngineVariable), null, state, calibration,
-            info => store.PathOf(info.Id), gpu: gpu)
+            store.PathOf, gpu: gpu)
     {
     }
 
@@ -453,8 +453,12 @@ public sealed class UpscaleEngines
     /// <summary>Frees OpenVINO's core once no model holds it.</summary>
     internal void ReleaseCoreIfUnused() => _runtime.ReleaseCoreIfUnused();
 
-    /// <summary>The upscaling settings were saved: Intel's GPU runtime is installed when a GPU would now be used.</summary>
-    public void SettingsSaved(UpscaleOptions after) => _gpu?.SettingsSaved(after);
+    /// <summary>The upscaling settings were saved: Intel's GPU runtime is installed when a GPU would now be used, and enabled models queue GPU probes, now or once their file is in.</summary>
+    public void SettingsSaved(UpscaleOptions after, IEnumerable<UpscaleModelInfo>? models = null) =>
+        _gpu?.SettingsSaved(after, models);
+
+    /// <summary>A model file arrived: the GPU is tested with it when the last save asked for it.</summary>
+    public void ModelReady() => _gpu?.TestSaved();
 
     /// <summary>The GPU workers and their own memory, for <c>GET system/memory</c>.</summary>
     internal IReadOnlyList<object> GpuWorkers() => _gpu?.Diagnostics() ?? [];
@@ -483,7 +487,10 @@ public sealed class UpscaleEngines
         var fallback = false;
         foreach (var info in models)
         {
-            var choice = Choose(info, options.Threads, options.CpuEngine, page, schedule: false);
+            var variantChoices = info.Variants()
+                .Select(variant => Choose(variant, options.Threads, options.CpuEngine, page, schedule: false))
+                .ToList();
+            var choice = variantChoices.FirstOrDefault(c => c.Kind != UpscaleEngineKind.OpenVinoGpu) ?? variantChoices[0];
             var file = SuitsOpenVino(info.Id) && _state is not null ? Fingerprint(info) : null;
             var measured = file is not null && view?.Calibration.GetValueOrDefault(info.Id.Value) is { } entry
                 && IsValid(entry, options.Threads, file, now) && entry.RetryAfter is null
@@ -533,10 +540,13 @@ public sealed class UpscaleEngines
     /// <summary><c>onnxruntime</c> or <c>openvino</c> when <see cref="EngineVariable"/> sets the CPU engine, else null.</summary>
     internal string? Forced => _variable;
 
-    /// <summary>Whether <paramref name="info"/> runs on a GPU now for the sample page under <paramref name="options"/>. Schedules nothing.</summary>
-    internal bool RunsOnGpu(UpscaleModelInfo info, UpscaleOptions options) =>
-        Choose(info, options.Threads, options.CpuEngine, new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height),
-            schedule: false).Kind == UpscaleEngineKind.OpenVinoGpu;
+    /// <summary>Whether every variant of <paramref name="info"/> runs on a GPU now for the sample page under <paramref name="options"/>. Schedules nothing.</summary>
+    internal bool RunsOnGpu(UpscaleModelInfo info, UpscaleOptions options)
+    {
+        var page = new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        return info.Variants().All(variant =>
+            Choose(variant, options.Threads, options.CpuEngine, page, schedule: false).Kind == UpscaleEngineKind.OpenVinoGpu);
+    }
 
     /// <summary>The GPU step, when there is one.</summary>
     internal UpscaleGpu? Gpu => _gpu;

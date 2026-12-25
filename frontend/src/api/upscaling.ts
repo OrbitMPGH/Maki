@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiDelete, apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { api } from './client'
 
 export type UpscaleModelStatus = 'missing' | 'downloading' | 'ready' | 'failed'
@@ -199,9 +200,7 @@ const key = ['upscaling']
  * server's run alive: one nobody polls is stopped.
  */
 export function useUpscaling(wizardOpen = false) {
-  return useQuery({
-    queryKey: key,
-    queryFn: () => api<UpscalingState>('/upscaling'),
+  return useApiQuery<UpscalingState>(key, '/upscaling', {
     refetchInterval: (query) => {
       const data = query.state.data
       const busy =
@@ -228,24 +227,24 @@ function useStateMutation<T>(fn: (input: T) => Promise<UpscalingState>) {
 
 export function useSaveUpscaling() {
   return useStateMutation((settings: UpscalingSettings) =>
-    api<UpscalingState>('/upscaling/settings', { method: 'PUT', body: JSON.stringify(settings) }),
+    apiPut<UpscalingState>('/upscaling/settings', settings),
   )
 }
 
 export function useDownloadUpscaleModel() {
   return useStateMutation((id: string) =>
-    api<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+    apiPost<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}/download`),
   )
 }
 
 export function useDeleteUpscaleModel() {
   return useStateMutation((id: string) =>
-    api<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    apiDelete<UpscalingState>(`/upscaling/models/${encodeURIComponent(id)}`),
   )
 }
 
 export function useClearUpscaleCache() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/cache/clear', { method: 'POST' }))
+  return useStateMutation(() => apiPost<UpscalingState>('/upscaling/cache/clear'))
 }
 
 export interface UpscaleBenchmark {
@@ -258,42 +257,41 @@ export interface UpscaleBenchmark {
 
 export function useUpscaleBenchmark() {
   return useMutation({
-    mutationFn: (model: string) =>
-      api<UpscaleBenchmark>('/upscaling/benchmark', { method: 'POST', body: JSON.stringify({ model }) }),
+    mutationFn: (model: string) => apiPost<UpscaleBenchmark>('/upscaling/benchmark', { model }),
   })
 }
 
 /** Measures the CPU engines again in the background. */
 export function useRecalibrateUpscaling() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/calibrate', { method: 'POST' }))
+  return useStateMutation(() => apiPost<UpscalingState>('/upscaling/calibrate'))
 }
 
 /** Downloads Intel's GPU runtime now, skipping the wait after a failure. */
 export function useInstallGpuRuntime() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/gpu-runtime/install', { method: 'POST' }))
+  return useStateMutation(() => apiPost<UpscalingState>('/upscaling/gpu-runtime/install'))
 }
 
 /** Deletes the downloaded GPU runtime. Only while Runs on is CPU. */
 export function useRemoveGpuRuntime() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/gpu-runtime', { method: 'DELETE' }))
+  return useStateMutation(() => apiDelete<UpscalingState>('/upscaling/gpu-runtime'))
 }
 
 /** Reads the Intel GPUs and their runtime again, for setup's Check again. */
 export function useRescanGpus() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/rescan', { method: 'POST' }))
+  return useStateMutation(() => apiPost<UpscalingState>('/upscaling/setup/rescan'))
 }
 
 /** Starts setup's measure run `runId` on a device; `GET upscaling` reports it while it runs. */
 export function useStartSetupMeasure() {
   return useStateMutation((input: { device: UpscaleSetupDevice; runId: string }) =>
-    api<UpscalingState>('/upscaling/setup/measure', { method: 'POST', body: JSON.stringify(input) }),
+    apiPost<UpscalingState>('/upscaling/setup/measure', input),
   )
 }
 
 /** Continues without waiting for run `runId`'s measurement, which finishes in the background. */
 export function useSkipSetupMeasure() {
   return useStateMutation((runId: string) =>
-    api<UpscalingState>(`/upscaling/setup/measure/skip?runId=${encodeURIComponent(runId)}`, { method: 'POST' }),
+    apiPost<UpscalingState>(`/upscaling/setup/measure/skip?runId=${encodeURIComponent(runId)}`),
   )
 }
 
@@ -309,7 +307,7 @@ export function cancelSetupMeasure(runId: string) {
 export function useApplySetup() {
   return useStateMutation(
     (input: { device: UpscaleSetupDevice; models: string[]; offered: string[]; runId: string | null }) =>
-      api<UpscalingState>('/upscaling/setup/apply', { method: 'POST', body: JSON.stringify(input) }),
+      apiPost<UpscalingState>('/upscaling/setup/apply', input),
   )
 }
 

@@ -260,7 +260,7 @@ public class UpgradeRevertServiceTests : IDisposable
         using var db = _world.Db.NewContext();
         var controller = new Maki.Api.Controllers.UpgradesController(
             new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db, new TestLocalizer(),
-            NullLogger<Maki.Api.Controllers.UpgradesController>.Instance);
+            NullLogger<Maki.Api.Controllers.UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         var reverts = new UpgradeRevertService(db, _world.Archives, NullLogger<UpgradeRevertService>.Instance);
         var user = new TestCurrentUser(1);
 

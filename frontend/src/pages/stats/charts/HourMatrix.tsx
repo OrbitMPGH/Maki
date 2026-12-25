@@ -2,6 +2,7 @@ import '../../../styles/stats.css'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatHour, weekdayName } from '../../../format'
+import { EMPTY_RING } from '../../../lib/readingMetrics'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const WEEKDAYS = Array.from({ length: 7 }, (_, d) => d)
@@ -82,7 +83,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
       </div>
       <div className="stats-matrix-scale">
         <Trans>Less</Trans>
-        <span style={{ background: 'var(--surface-2)' }} />
+        <span style={{ background: 'var(--surface-2)', boxShadow: EMPTY_RING }} />
         <span style={{ background: 'color-mix(in srgb, var(--brand) 60%, var(--surface-2))' }} />
         <span style={{ background: 'var(--brand)' }} />
         <Trans>More</Trans>

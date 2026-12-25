@@ -18,7 +18,9 @@ Verifies every required operating characteristic before any candidate is graded:
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -319,6 +321,30 @@ def test_loader_rejects_mixed_runs_cutoffs_and_reordered_picks():
             raise AssertionError("expected cutoff limit=40 error")
 
 
+def test_trained_readers_are_dropped():
+    sl = _make_synthetic_slices(n=300, seed=7)[0]
+    try:
+        dec.drop_readers(sl, {1})
+    except ValueError as ex:
+        assert "names no readers" in str(ex)
+    else:
+        raise AssertionError("a slice without reader ids must not be cut silently")
+
+    sl.reader_ids = list(range(300))
+    cut = dec.drop_readers(sl, {0, 5, 999})
+    kept = [i for i in range(300) if i not in (0, 5)]
+    assert cut.reader_ids == kept and len(cut.keys) == 298
+    assert cut.base_pages == [sl.base_pages[i] for i in kept]
+    assert np.array_equal(cut.cand_metrics["readn"], sl.cand_metrics["readn"][kept])
+    assert np.array_equal(cut.base_lost_next, sl.base_lost_next[kept])
+
+    # Only the readers a ranker may be trained on: a cohort file holds the confirm side too.
+    with tempfile.TemporaryDirectory() as tmp:
+        cohort = Path(tmp) / "cohort.json"
+        cohort.write_text(json.dumps({"readers": [{"user_id": u} for u in range(1, 13)]}), encoding="utf-8")
+        assert dec.load_reader_ids([cohort]) == {4, 8, 12}
+
+
 def main():
     test_identity()
     test_planted_regressions_must_fail()
@@ -327,6 +353,7 @@ def main():
     test_cluster_bootstrap_widens_correlated_se()
     test_incomplete_guards_refused_unless_diagnostic()
     test_loader_rejects_mixed_runs_cutoffs_and_reordered_picks()
+    test_trained_readers_are_dropped()
     print("OK: all Wave 0 ruler tests passed (identity, 5 planted regressions, planted gain, false-promotion <=2.5%, cluster bootstrap, fail-closed completeness, run/cutoff binding)")
 
 

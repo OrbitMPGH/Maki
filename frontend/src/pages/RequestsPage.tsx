@@ -4,7 +4,7 @@ import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconCheck,
@@ -35,6 +35,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { OverflowButton } from '../components/ui/OverflowButton'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, StaleNote, listState } from '../components/ui/ListState'
@@ -282,6 +283,8 @@ export default function RequestsPage() {
                   ? t`No resolved requests`
                   : t`No requests yet`
             }
+            actionLabel={can('AddSeries') ? undefined : t`Request series`}
+            actionTo="/add"
           />
         ) : (
           <Stack gap="xs">
@@ -327,9 +330,12 @@ export default function RequestsPage() {
                             {r.year}
                           </Text>
                         )}
-                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
-                          {renderLabel(STATUS_LABEL[r.status])}
-                        </Badge>
+                        {/* The Pending tab and a resolved request's own line already say it. */}
+                        {(filter === 'all' || r.status === 'Processing') && (
+                          <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
+                            {renderLabel(STATUS_LABEL[r.status])}
+                          </Badge>
+                        )}
                         <Badge size="sm" variant="light" color="var(--neutral)">
                           {r.kind === 'NewSeries' ? t`New series` : t`Chapters`}
                         </Badge>
@@ -381,7 +387,34 @@ export default function RequestsPage() {
                       )}
                     </div>
 
-                    <div className="requests-row-actions">
+                    {isAdmin && r.status === 'Pending' && (
+                      <div className="requests-row-actions">
+                        <Button
+                          size="xs"
+                          variant="light"
+                          color="var(--ok)"
+                          leftSection={<IconCheck size={16} />}
+                          onClick={() => openApprove(r)}
+                          aria-label={t`Approve ${title}`}
+                        >
+                          <Trans>Approve</Trans>
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="light"
+                          color="var(--danger)"
+                          leftSection={<IconX size={16} />}
+                          onClick={() => {
+                            setRejecting(r)
+                            setRejectNote('')
+                          }}
+                          aria-label={t`Reject ${title}`}
+                        >
+                          <Trans>Reject</Trans>
+                        </Button>
+                      </div>
+                    )}
+                    <div className="requests-row-more">
                       {r.seriesId != null && (
                         <Tooltip label={t`Open series`}>
                           <ActionIcon
@@ -395,55 +428,29 @@ export default function RequestsPage() {
                           </ActionIcon>
                         </Tooltip>
                       )}
-                      {isAdmin && r.status === 'Pending' && (
-                        <>
-                          <Tooltip label={t`Change the chapter range`}>
-                            <ActionIcon
-                              variant="subtle"
-                              color="var(--neutral)"
-                              aria-label={t`Edit request for ${title}`}
-                              onClick={() => openEdit(r)}
-                            >
-                              <IconPencil size={17} />
-                            </ActionIcon>
-                          </Tooltip>
-                          <Button
-                            size="xs"
-                            variant="light"
-                            color="var(--ok)"
-                            leftSection={<IconCheck size={16} />}
-                            onClick={() => openApprove(r)}
-                            aria-label={t`Approve ${title}`}
-                          >
-                            <Trans>Approve</Trans>
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="subtle"
-                            color="var(--danger)"
-                            leftSection={<IconX size={16} />}
-                            onClick={() => {
-                              setRejecting(r)
-                              setRejectNote('')
-                            }}
-                            aria-label={t`Reject ${title}`}
-                          >
-                            <Trans>Reject</Trans>
-                          </Button>
-                        </>
-                      )}
                       {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
-                        <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`}>
-                          <ActionIcon
-                            variant="subtle"
-                            color="var(--danger)"
-                            aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
-                            onClick={() => setRemoving(r)}
-                            loading={remove.isPending && remove.variables === r.id}
-                          >
-                            <IconTrash size={17} />
-                          </ActionIcon>
-                        </Tooltip>
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <OverflowButton
+                              aria-label={t`More actions for ${title}`}
+                              loading={remove.isPending && remove.variables === r.id}
+                            />
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            {isAdmin && r.status === 'Pending' && (
+                              <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => openEdit(r)}>
+                                <Trans>Change the chapter range</Trans>
+                              </Menu.Item>
+                            )}
+                            <Menu.Item
+                              color="var(--danger)"
+                              leftSection={<IconTrash size={16} />}
+                              onClick={() => setRemoving(r)}
+                            >
+                              {isAdmin ? <Trans>Delete request</Trans> : <Trans>Cancel request</Trans>}
+                            </Menu.Item>
+                          </Menu.Dropdown>
+                        </Menu>
                       )}
                     </div>
                   </div>

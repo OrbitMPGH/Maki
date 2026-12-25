@@ -1021,7 +1021,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
 }
 
 /**
- * The catalogue feeds whose Show more is the Add page: each is a sort, plus the rail's own type or
+ * The catalogue feeds whose Show all is the Add page: each is a sort, plus the rail's own type or
  * genre. Null keeps the modal: Trending has no sort to match, and the personalised, cohort,
  * following and custom rails page endpoints of their own.
  */
@@ -1045,7 +1045,7 @@ function catalogueSeedFor(rail: DiscoverRail): CatalogueSeed | null {
   }
 }
 
-/** A rail's Show more view: the rail, and on the cohort rail the group of readers it opened on. */
+/** A rail's Show all view: the rail, and on the cohort rail the group of readers it opened on. */
 type ExpandedRail = { rail: DiscoverRail; cohort: number | null }
 
 /** Catalogue browse: Popular / New / Trending / … rails, independent of the library. */
@@ -1069,7 +1069,7 @@ function DiscoverBrowseTab({
   /** Layout edit mode: the sections stay on the page, framed and inert, in the draft's order. */
   editing: boolean
   onExitEditing: () => void
-  /** The rail whose Show more view is open, and on the cohort rail the group it opened on. */
+  /** The rail whose Show all view is open, and on the cohort rail the group it opened on. */
   expanded: ExpandedRail | null
   onExpand: (rail: DiscoverRail, cohort: number | null) => void
   onCloseExpanded: () => void
@@ -1260,7 +1260,7 @@ function DiscoverBrowseTab({
               size="xs"
               onClick={() => setExpandedRail(recentSeed != null ? { ...recentRail, seedIds: [recentSeed] } : recentRail)}
             >
-              <Trans>Show more</Trans>
+              <Trans>Show all</Trans>
             </Button>
           }
           chevron
@@ -1325,7 +1325,7 @@ function DiscoverBrowseTab({
               size="xs"
               onClick={() => onExpand(cohortRail, null)}
             >
-              <Trans>Show more</Trans>
+              <Trans>Show all</Trans>
             </Button>
           }
           chevron
@@ -1359,7 +1359,7 @@ function DiscoverBrowseTab({
                     size="xs"
                     onClick={() => setExpandedRail(trendingRail)}
                   >
-                    <Trans>Show more</Trans>
+                    <Trans>Show all</Trans>
                   </Button>
                 </Group>
               }
@@ -1426,7 +1426,7 @@ function DiscoverBrowseTab({
 
   // The sections are drawn in the same frames in and out of edit mode, so entering it never
   // rebuilds them; edit mode only adds the frames' own chrome and shrinks the sections.
-  // Show more draws its view in place of the sections, which stay mounted underneath, hidden, so
+  // Show all draws its view in place of the sections, which stay mounted underneath, hidden, so
   // they come back as they were.
   const body = (
     <>
@@ -1538,7 +1538,7 @@ export default function DiscoverPage() {
   const viewPrefs = useViewPrefs('discover')
   const showTools = (active === 'browse' && !editing) || active === 'recommended'
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
-  // A rail's Show more replaces the header, the tabs and the sections, on the tabs' own fade. The
+  // A rail's Show all replaces the header, the tabs and the sections, on the tabs' own fade. The
   // sections stay mounted, so closing it brings them back scrolled where they were.
   const [expanded, setExpanded] = useState<ExpandedRail | null>(null)
   // Read at the click: once the sections are hidden the button has lost focus.

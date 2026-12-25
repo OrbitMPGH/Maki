@@ -59,15 +59,25 @@ Every tracker block has these switches:
 
 - **Scrobble reading** sends your progress. See
   [What counts as read](/Maki/guides/trackers/what-counts-as-read/) for when a chapter is sent.
+- **Import reading progress** goes the other way: each sync marks every chapter up to the number on
+  that tracker as read. It is off by default. See
+  [Progress read elsewhere](/Maki/guides/trackers/what-counts-as-read/#progress-read-elsewhere).
 - **Sync ratings** sends your final Maki ratings. See
   [Ratings and "so far" scores](/Maki/guides/trackers/ratings/) for how they are set.
 - **Also sync "so far" ratings** sends the scores you set partway through a series. It needs
   **Sync ratings** on. The [ratings guide](/Maki/guides/trackers/ratings/#sending-ratings-to-trackers)
   covers the one-time question Maki asks about it.
+- **Use manga list for recommendations** lets Discover use the titles you read on that tracker, with
+  the scores and read dates it has. They shape your recommendations and stop being recommended, and
+  nothing is added to your library. It is off by default. Maki reads the list once a day and keeps the
+  title ids, status, score, chapter count and last read day in its database, so backups contain them too.
+  Turning the switch off or unlinking the tracker deletes them.
 - On AniList and MyAnimeList, **Use anime for recommendation taste** controls whether Discover reads
   your anime list.
 
-Series in incognito, at either level, are never sent to a tracker.
+![AniList opened in the Trackers card, with Import reading progress and Use manga list for recommendations switched on](../../../../assets/ui/settings/tracker-switches.webp)
+
+Series in incognito, at either level, are never sent to a tracker or read back from one.
 
 Progress only moves forward. Maki never lowers a tracker's progress and never demotes a completed
 entry.

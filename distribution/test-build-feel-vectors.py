@@ -14,6 +14,8 @@ build-feel-vectors.py end-to-end, and verifies:
   content-only      --content-weight 1.0 builds cleanly when coverage is 100%, omits distiller
                     meta keys, and fails cleanly when any row lacks an active content vector.
   fold-inheritance  inherits non-'all' trainingFold from coread-edges.db.
+  released-before   --pairs-released-before trains exactly as if every pair with a title that may be newer
+                    had been deleted, and counts unknown dates as newer.
   pack-clean        graph-artifact.cs feel accepts the multimodal output and packs only
                     item_vectors and meta.
   validation        rejects invalid --cone-shift, --content-weight, non-finite weights, non-positive
@@ -21,6 +23,8 @@ build-feel-vectors.py end-to-end, and verifies:
 
 Uses no real data and sends nothing anywhere. Exit code 0 means every check passed.
 """
+import datetime
+import importlib.util
 import json
 import math
 import os
@@ -69,7 +73,9 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
             year INTEGER,
             genres TEXT,
             tags_v2 TEXT,
-            publishers TEXT
+            publishers TEXT,
+            published_start_date TEXT,
+            published_start_date_is_estimated INTEGER
         )
         """
     )
@@ -87,7 +93,7 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
         pubs = [{"name": pubs_pool[i % len(pubs_pool)]}]
         srows.append((int(sid), "active", "manga" if i % 3 else "manhwa", 2005 + (i % 20),
                       json.dumps(gs), json.dumps(tags), json.dumps(pubs)))
-    con.executemany("INSERT INTO series VALUES (?, ?, ?, ?, ?, ?, ?)", srows)
+    con.executemany("INSERT INTO series VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)", srows)
     con.commit()
     con.close()
 
@@ -345,6 +351,58 @@ def main() -> int:
             if meta.get("trainingFold") != "1,2,3":
                 failures.append(f"fold-inheritance: expected trainingFold='1,2,3', got {meta.get('trainingFold')!r}")
 
+        # 6a. released-before
+        fx_dated = write_synthetic_fixtures(scratch / "fx-dated", n_series=220, training_fold="1,2,3")
+        con = sqlite3.connect(fx_dated["dump"])
+        con.executemany(
+            "UPDATE series SET year = ?, published_start_date = ?, published_start_date_is_estimated = ? WHERE id = ?",
+            [
+                (2023, "2024-01-01", 0, 1001), (None, "2023-12-31", 0, 1002), (None, "2023-01-01", 1, 1003),
+                (None, "2024-01-01", 1, 1004), (None, None, 0, 1005), (None, "2023-05", 0, 1006), (2024, "2023-12-30", 0, 1007),
+                (2023, "2023-02-01", 0, 1008),
+            ],
+        )
+        con.commit()
+        con.close()
+        spec = importlib.util.spec_from_file_location("build_feel_vectors", BUILDER)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        all_ids = np.arange(1001, 1221)
+        newer = builder.titles_maybe_released_from(fx_dated["dump"], all_ids, datetime.date(2024, 1, 1))
+        by_year = {int(i) for i in all_ids if (i - 1001) % 20 == 19}
+        if newer != by_year | {1001, 1004, 1005, 1007}:
+            failures.append(f"released-before: unexpected newer titles {sorted(newer ^ by_year)}")
+        mid_year = builder.titles_maybe_released_from(fx_dated["dump"], all_ids, datetime.date(2023, 6, 1))
+        if not {1002, 1003, 1006} <= mid_year or 1008 in mid_year:
+            failures.append("released-before: only an exact 2023 date can count as older than 2023-06-01")
+        dated_args = [
+            "--dump", str(fx_dated["dump"]), "--embeddings", str(fx_dated["embeddings"]),
+            "--qwen-text", str(fx_dated["qwen_text"]), "--content-weight", "0.0", "--cone-shift", "0.15",
+            "--epochs", "2", "--batch-size", "32", "--seed", "42", "--max-deg", "3",
+        ]
+        pair_args = ["--coread", str(fx_dated["coread"]), "--reco", str(fx_dated["reco"])]
+        out_dated, out_deleted = scratch / "feel-dated.db", scratch / "feel-deleted.db"
+        res = run_builder(dated_args + pair_args + ["--pairs-released-before", "2024-01-01", "--out", str(out_dated)])
+        for key in ("coread", "reco"):
+            con = sqlite3.connect(fx_dated[key])
+            con.executemany("DELETE FROM pair WHERE a_id = ? OR b_id = ?", [(i, i) for i in newer])
+            con.commit()
+            con.close()
+        res_deleted = run_builder(dated_args + pair_args + ["--out", str(out_deleted)])
+        if res.returncode != 0 or res_deleted.returncode != 0:
+            failures.append(f"released-before: exit {res.returncode}/{res_deleted.returncode}\n{res.stderr}\n{res_deleted.stderr}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_dated)
+            _, meta_deleted, _, vecs_deleted = read_feel_db(out_deleted)
+            if len(ids) != 220 or not np.array_equal(vecs, vecs_deleted) or meta.get("pairs") != meta_deleted.get("pairs"):
+                failures.append("released-before: differs from a build on files without those pairs")
+            if (
+                meta.get("pairsReleasedBefore") != "2024-01-01"
+                or meta.get("titlesWithoutPairs") != str(len(newer))
+                or "pairsReleasedBefore" in meta_deleted
+            ):
+                failures.append(f"released-before: unexpected meta {meta}")
+
         # 6b. Wave 2 training flags (--mask-inbatch-neighbors + --weight-by-support) + mixed coreadStatuses refusal
         fx_mixed = write_synthetic_fixtures(
             scratch / "fx-mixed", n_series=220, training_fold="all", coread_statuses="COMPLETED,CURRENT"
@@ -438,7 +496,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: arctic-default, multimodal-full, partial-no-qwen, content-only, fold-inheritance, pack-clean, validation")
+        print("ok: arctic-default, multimodal-full, partial-no-qwen, content-only, fold-inheritance, released-before, pack-clean, validation")
     return 1 if failures else 0
 
 

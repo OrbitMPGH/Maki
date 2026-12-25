@@ -42,6 +42,10 @@
   gap: 8px;
 }
 
+.weekly-heading-wait {
+  min-height: var(--control-height-xs);
+}
+
 .weekly-step {
   display: inline-flex;
 }
@@ -133,8 +137,8 @@
   background: color-mix(in oklab, var(--weekly-tint, var(--surface)) 13%, var(--surface));
   transition: background-color var(--dur-slow) var(--ease);
 }
-.weekly-stage-skeleton {
-  height: 376px;
+.weekly-stage-skeleton .weekly-stage > * {
+  visibility: hidden;
 }
 
 .weekly-stage-grid {

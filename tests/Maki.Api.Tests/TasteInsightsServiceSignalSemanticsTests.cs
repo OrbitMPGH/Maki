@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
 using Maki.Data.Identity;
@@ -207,6 +208,16 @@ public class TasteInsightsServiceSignalSemanticsTests : IDisposable
         Assert.NotNull(actionFantasyGroup);
         Assert.Equal(4, actionFantasyGroup!.SeedIds.Count);
         Assert.Contains(actionFantasyGroup.Picks, p => p.ProviderId == "401");
+
+        // 4. A title read on a linked tracker is no news either.
+        using (var db = _db.NewContext())
+        {
+            db.MangaListSignals.Add(new MangaListSignal { UserId = 1, Service = "mal", RemoteId = "9", MangaBakaId = 401, Status = MangaListStatus.Dropped });
+            await UserSettingsStore.SetAsync(db, 1, SettingKeys.RecommendationsMangaListsSourceKey("mal"), "true");
+        }
+
+        var linked = await Service().GetAsync(new TestCurrentUser(1), TasteView.Read, refresh: true);
+        Assert.DoesNotContain(linked.Groups.SelectMany(g => g.Picks), p => p.ProviderId == "401");
     }
 
     [Fact]

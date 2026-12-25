@@ -88,6 +88,17 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
             new UpscaleProbeEntry(ok, DateTimeOffset.UtcNow, ok ? null : UpscaleProbe.WrongOutput, Model: Model));
     }
 
+    /// <summary>
+    /// Keeps the first background probe waiting. An instant one can be done, or have the device, before the test's own
+    /// <c>Choose</c> gets to it, and that changes its answer.
+    /// </summary>
+    private TaskCompletionSource HoldFirstProbe()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNextRegardless = (new TaskCompletionSource(), release);
+        return release;
+    }
+
     private void Ready()
     {
         Listed();
@@ -172,6 +183,51 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Empty(_probe.Requests);
     }
 
+    [Theory]
+    [InlineData("devices")]
+    [InlineData("runtime")]
+    [InlineData("model")]
+    [InlineData("switched off")]
+    public async Task A_save_tests_the_models_once_what_was_missing_is_there(string missing)
+    {
+        var runtime = _gpuRuntime.Current;
+        var moved = _modelFile + ".part";
+        if (missing is "runtime" or "switched off")
+        {
+            _gpuRuntime.Current = null;
+        }
+        else if (missing == "model")
+        {
+            File.Move(_modelFile, moved);
+        }
+
+        var (engines, gpu) = New();
+        engines.SettingsSaved(Options(), [Maki]);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        if (missing != "devices")
+        {
+            Assert.DoesNotContain(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
+        }
+
+        if (missing == "switched off")
+        {
+            engines.SettingsSaved(Options("cpu"), [Maki]);
+        }
+
+        if (missing == "model")
+        {
+            File.Move(moved, _modelFile);
+            engines.ModelReady();
+        }
+        else if (missing != "devices")
+        {
+            _gpuRuntime.Install(runtime);
+        }
+
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(missing == "switched off" ? 0 : 1, _probe.Requests.Count(r => r.Kind == UpscaleProbeRequest.RunKind));
+    }
+
     [Fact]
     public void An_integrated_gpu_picked_by_hand_asks_for_the_install()
     {
@@ -218,10 +274,12 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     public async Task An_unknown_engine_probe_runs_on_the_cpu_and_schedules_one_gpu_probe_with_the_runtime()
     {
         Listed();
+        var release = HoldFirstProbe();
         var (engines, gpu) = New();
 
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        release.SetResult();
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
 
         var run = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
@@ -601,9 +659,11 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
             FakeProbe.KeyOf(request) == key && environment?["OCL_ICD_VENDORS"].Contains("next", StringComparison.Ordinal) == true
                 ? UpscaleProbe.Crashed
                 : null;
+        var release = HoldFirstProbe();
         var (engines, gpu) = New();
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
 
+        release.SetResult();
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(["27.1.1-igc2.44.1"], _gpuRuntime.Rejected);
@@ -821,5 +881,40 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
         Assert.Equal(0, _scans);
         Assert.Empty(_gpuRuntime.InstallRequests);
+    }
+
+    [Fact]
+    public async Task Dual_variant_pro_requires_both_bw_and_colour_on_gpu_and_settings_save_probes_both()
+    {
+        Listed();
+        var pro = _catalog.Get(UpscaleModelId.Maki2xPro);
+        var bw = pro.ForPage(grey: true);
+        var colour = pro.ForPage(grey: false);
+        var options = Options("gpu:discrete") with { Models = [UpscaleModelId.Maki2x, UpscaleModelId.Maki2xPro] };
+        var (engines, gpu) = New();
+
+        // Only B&W passing is not enough for RunsOnGpu or Status to report GPU.
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(Key, bw.RuntimeKey), new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: Model));
+        var (bwW, bwH) = UpscaleGpu.Shape(bw, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        _state.SetGpuShape(Identity, UpscaleGpu.ShapeKey(Key, bw.RuntimeKey, bwW, bwH), new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: Model));
+
+        Assert.False(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
+
+        // Saving settings on a GPU with Maki 2x Pro enabled probes and verifies the missing colour variant (296x296) too.
+        engines.SettingsSaved(options, [pro]);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Contains(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind && r.Model == colour.RuntimeKey);
+        Assert.Contains(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind && r.Model == colour.RuntimeKey
+            && (r.Shapes?.Any(s => s[0] == 296 && s[1] == 296) == true || (r.ContextWidth == 296 && r.ContextHeight == 296)));
+        Assert.True(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
+
+        // If the colour variant later fails, both RunsOnGpu and Status drop back off the GPU.
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(Key, colour.RuntimeKey),
+            new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.WrongOutput, Model: Model));
+        Assert.False(engines.RunsOnGpu(pro, options));
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, engines.Status(options, [pro]).Models.Single().Choice.Kind);
     }
 }

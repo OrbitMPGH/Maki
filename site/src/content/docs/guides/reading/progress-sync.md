@@ -39,9 +39,9 @@ Reads made offline are sent when it reconnects. Setup and the file matching rule
 Reads in Kavita reach Maki in two ways:
 
 - The scrobble check, which runs with your trackers and reads Kavita's progress for each matched series.
-- **Mark chapters read here as soon as they're read in Kavita**, which is optional and works live.
+- **Take read marks from Kavita as they happen**, which is optional and works live.
 
-Maki's reads reach Kavita only with **Mark chapters read in Kavita too** on. Both switches are under
+Maki's reads reach Kavita only with **Send read marks to Kavita** on. Both switches are under
 **Settings → Reading → Kavita read sync**. See [Kavita alongside Maki](/Maki/guides/reading/kavita/).
 
 ## Komga-compatible apps
@@ -72,7 +72,8 @@ them again, then they move back to Reading.
 
 Each series has an incognito setting:
 
-- **Full** keeps the reading position and nothing else. The series does not appear in Stats.
+- **Full** saves your progress and reading time but keeps them out of Stats, Rewind and tracker sync
+  until you switch it off.
 - **No scrobble** keeps the series out of tracker sync.
 
 ## When two apps disagree

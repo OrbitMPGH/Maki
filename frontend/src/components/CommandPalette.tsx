@@ -1,7 +1,7 @@
 import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
 import { reduceMotion } from '../lib/a11yPrefs'
@@ -98,8 +98,73 @@ export default function CommandPalette({ navItems }: Props) {
   )
 }
 
+const optionId = (listId: string, i: number) => `${listId}-option-${i}`
+
+/** Memoised, so that a typed letter does not wait for the rows of the previous one to render again. */
+const PaletteRows = memo(function PaletteRows({ results, selected, highlightTerms, canAdd, listId, onHover, onPick }: {
+  results: Result[]
+  selected: number
+  highlightTerms: string[]
+  canAdd: boolean
+  listId: string
+  onHover: (index: number) => void
+  onPick: (result: Result) => void
+}) {
+  return results.map((r, i) => (
+    <Group
+      key={r.key}
+      id={optionId(listId, i)}
+      role="option"
+      aria-selected={i === selected}
+      gap="sm"
+      wrap="nowrap"
+      px="sm"
+      py={8}
+      className="command-palette-item"
+      data-active={i === selected}
+      onMouseEnter={() => onHover(i)}
+      onClick={() => onPick(r)}
+      style={{ cursor: 'pointer', borderRadius: 'var(--radius-thumb)' }}
+    >
+      {r.kind === 'nav' ? (
+        <r.icon size={18} />
+      ) : r.kind === 'setting' ? (
+        <IconAdjustments size={18} />
+      ) : r.kind === 'search' ? (
+        canAdd ? (
+          <IconPlus size={18} />
+        ) : (
+          <IconSend size={18} />
+        )
+      ) : r.coverUrl ? (
+        <Thumb src={r.coverUrl} size="sm" aria-hidden />
+      ) : (
+        <IconBooks size={18} />
+      )}
+      <Stack gap={0} style={{ minWidth: 0 }}>
+        <Text
+          {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}
+        >
+          {/* The fallback's label is the query itself, so marking it would mark all of it. */}
+          {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
+        </Text>
+        {r.kind === 'series' && r.alt && (
+          <Text size="xs" c="var(--ink-3)" truncate>
+            {markMatches(r.alt, highlightTerms)}
+          </Text>
+        )}
+        <Text size="xs" c="var(--ink-3)" truncate>
+          {r.sub}
+        </Text>
+      </Stack>
+    </Group>
+  ))
+})
+
 export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalProps) {
   const [query, setQuery] = useState('')
+  // The letter shows first, the results for it right after.
+  const searched = useDeferredValue(query)
   const [selected, setSelected] = useState(0)
   const navigate = useNavigate()
   // The full library list is only needed once the palette is open; the cache still serves it
@@ -112,18 +177,29 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
   const canAdd = can('AddSeries')
+  const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const keyboardMoved = useRef(false)
   const listId = useId()
-  const optionId = (i: number) => `${listId}-option-${i}`
   const visibleSettings = useVisibleSettingsEntries()
 
+  // Keys pressed before the results for the typed text were there.
+  const earlyKeys = useRef<string[]>([])
+
+  // The text stays while the window fades out and goes once it is gone. Opened again before that, it
+  // starts empty too.
+  const clear = () => {
+    setQuery('')
+    setSelected(0)
+  }
+  const [wasOpened, setWasOpened] = useState(opened)
+  if (wasOpened !== opened) {
+    setWasOpened(opened)
+    if (opened) clear()
+  }
   useEffect(() => {
-    if (!opened) {
-      setQuery('')
-      setSelected(0)
-    }
+    if (!opened) earlyKeys.current = []
   }, [opened])
 
   // Typing the displayed name has to find the series even when a language preference has moved it
@@ -139,13 +215,13 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   // The whole query first, then its words, since a fuzzy or multi-word match rarely contains the
   // query as typed. A typo match highlights nothing, which is honest about what matched.
   const highlightTerms = useMemo(() => {
-    const typed = query.trim()
+    const typed = searched.trim()
     if (!typed) return []
     return [typed, ...typed.split(/\s+/).filter((w) => w.length > 1)]
-  }, [query])
+  }, [searched])
 
   const results = useMemo<Result[]>(() => {
-    const q = query.trim().toLowerCase()
+    const q = searched.trim().toLowerCase()
 
     // The tab name is itself a descriptor, so the breadcrumb is built from two renders rather than
     // from a plain string. Kept as one message so the separator can move where a language needs it.
@@ -240,7 +316,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
     // Last, always: the palette only searches the local library, so a title that isn't in it yet
     // has no result at all. This hands the same typed text to /add, which searches MangaBaka:
     // "add" or "request" depending on what the caller may do, matching the page's own verb.
-    const typed = query.trim()
+    const typed = searched.trim()
     const searchFallback: Result[] = q
       ? [
           {
@@ -248,13 +324,13 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             key: 'search-metadata',
             label: _(msg`Search for “${typed}”`),
             sub: canAdd ? _(msg`Add series`) : _(msg`Request series`),
-            path: `/add?q=${encodeURIComponent(query.trim())}`,
+            path: `/add?q=${encodeURIComponent(typed)}`,
           },
         ]
       : []
 
     return [...navMatches, ...notificationsNav, ...archivedNav, ...settingMatches, ...seriesMatches, ...searchFallback]
-  }, [query, navItems, series, seriesTitles, visibleSettings, canAdd, renderLabel, highlightTerms, _, i18n.locale])
+  }, [searched, navItems, series, seriesTitles, visibleSettings, canAdd, renderLabel, highlightTerms, _, i18n.locale])
 
   const resultIdentity = useMemo(() => results.map((r) => r.key).join('\0'), [results])
   const [prevResultIdentity, setPrevResultIdentity] = useState(resultIdentity)
@@ -387,29 +463,76 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
     if (highlightedPath) preloadRoute(pathOf(highlightedPath))
   }, [highlightedPath])
 
-  function go(result: Result) {
-    preloadRoute(pathOf(result.path))
-    navigate(result.path)
-    close()
+  const go = useCallback(
+    (result: Result) => {
+      preloadRoute(pathOf(result.path))
+      navigate(result.path)
+      close()
+    },
+    [navigate, close],
+  )
+
+  const press = (keys: string[]) => {
+    let at = selected
+    for (const key of keys) {
+      if (key === 'Enter') {
+        if (results[at]) go(results[at])
+        return
+      }
+      if (results.length) at = (at + (key === 'ArrowDown' ? 1 : -1) + results.length) % results.length
+    }
+    keyboardMoved.current = true
+    setSelected(at)
   }
+  // Early keys act on the results they were meant for, not on the previous ones. A layout effect, or a key
+  // pressed right after those results came would go first.
+  useLayoutEffect(() => {
+    if (searched === query && earlyKeys.current.length > 0) press(earlyKeys.current.splice(0))
+  })
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // The rows of a closing window are still there to be picked a second time.
+    if (!opened) return
     // An IME uses Enter and the arrows to pick and commit a candidate (Safari reports keyCode 229).
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      keyboardMoved.current = true
-      setSelected((i) => (results.length ? (i + 1) % results.length : 0))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      keyboardMoved.current = true
-      setSelected((i) => (results.length ? (i - 1 + results.length) % results.length : 0))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      const pick = results[selected]
-      if (pick) go(pick)
-    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
+    e.preventDefault()
+    if (searched === query) press([e.key])
+    else earlyKeys.current.push(e.key)
   }
+
+  // Kept between renders, so that the render for a typed letter leaves the list alone.
+  const showEmpty = results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty')
+  const list = useMemo(
+    () => (
+      <ScrollArea.Autosize
+        mah={listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
+        type="auto"
+        scrollbars="y"
+        viewportRef={listRef}
+        className="command-palette-list"
+      >
+        <div ref={rowsWrapRef} className="command-palette-rows-wrap">
+          <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
+          <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
+            {showEmpty && (
+              <EmptyState compact mood="asking" title={t`No matches`} />
+            )}
+            <PaletteRows
+              results={results}
+              selected={selected}
+              highlightTerms={highlightTerms}
+              canAdd={canAdd}
+              listId={listId}
+              onHover={setSelected}
+              onPick={go}
+            />
+          </Stack>
+        </div>
+      </ScrollArea.Autosize>
+    ),
+    [results, selected, highlightTerms, canAdd, listId, go, listMax, rowsRefCallback, showEmpty, t],
+  )
 
   return (
     <>
@@ -419,6 +542,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
       <Modal
         opened={opened}
         onClose={close}
+        onExitTransitionEnd={clear}
         centered={false}
         yOffset="min(14dvh, 112px)"
         withCloseButton={false}
@@ -438,89 +562,29 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             aria-label={t`Jump to a series, page or setting…`}
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
+            onChange={(e) => {
+              earlyKeys.current = []
+              setQuery(e.currentTarget.value)
+            }}
             onClear={() => {
+              earlyKeys.current = []
               setQuery('')
               inputRef.current?.focus()
             }}
             onKeyDown={onKeyDown}
-            placeholder={t`Jump to a series, page or setting…`}
+            placeholder={phone ? t`Search or jump to…` : t`Jump to a series, page or setting…`}
             role="combobox"
             aria-expanded
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
+            aria-activedescendant={results.length > 0 ? optionId(listId, selected) : undefined}
             variant="unstyled"
             size="lg"
             px="md"
             py={4}
             style={{ borderBottom: '1px solid var(--border)' }}
           />
-          <ScrollArea.Autosize
-            mah={listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
-            type="auto"
-            scrollbars="y"
-            viewportRef={listRef}
-            className="command-palette-list"
-          >
-            <div ref={rowsWrapRef} className="command-palette-rows-wrap">
-              <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
-              <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-                {results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty') && (
-                  <EmptyState compact mood="asking" title={t`No matches`} />
-                )}
-                {results.map((r, i) => (
-                  <Group
-                    key={r.key}
-                    id={optionId(i)}
-                    role="option"
-                    aria-selected={i === selected}
-                    gap="sm"
-                    wrap="nowrap"
-                    px="sm"
-                    py={8}
-                    className="command-palette-item"
-                    data-active={i === selected}
-                    onMouseEnter={() => setSelected(i)}
-                    onClick={() => go(r)}
-                    style={{ cursor: 'pointer', borderRadius: 'var(--radius-thumb)' }}
-                  >
-                    {r.kind === 'nav' ? (
-                      <r.icon size={18} />
-                    ) : r.kind === 'setting' ? (
-                      <IconAdjustments size={18} />
-                    ) : r.kind === 'search' ? (
-                      canAdd ? (
-                        <IconPlus size={18} />
-                      ) : (
-                        <IconSend size={18} />
-                      )
-                    ) : r.coverUrl ? (
-                      <Thumb src={r.coverUrl} size="sm" aria-hidden />
-                    ) : (
-                      <IconBooks size={18} />
-                    )}
-                    <Stack gap={0} style={{ minWidth: 0 }}>
-                      <Text
-                        {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}
-                      >
-                        {/* The fallback's label is the query itself, so marking it would mark all of it. */}
-                        {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
-                      </Text>
-                      {r.kind === 'series' && r.alt && (
-                        <Text size="xs" c="var(--ink-3)" truncate>
-                          {markMatches(r.alt, highlightTerms)}
-                        </Text>
-                      )}
-                      <Text size="xs" c="var(--ink-3)" truncate>
-                        {r.sub}
-                      </Text>
-                    </Stack>
-                  </Group>
-                ))}
-              </Stack>
-            </div>
-          </ScrollArea.Autosize>
+          {list}
           {/* Series are the one part of the list that waits on the server; pages and settings are local. */}
           {query.trim() && seriesPhase === 'pending' && (
             <Box px="md" pb="xs" aria-busy className="delayed-fallback">

@@ -260,9 +260,6 @@ const estimateFor = (request: PageConversionPlanRequest): PageConversionEstimate
   },
 })
 
-/** Starting an estimate answers as the server does: running, with nothing sampled yet. */
-export const startedEstimate = { ...estimateRunning, done: 0 } satisfies PageConversionEstimate
-
 export const ORIGINAL_BYTES = 1_240_000
 
 /** Median page's share of the original per stop, from the design doc's calibration. */

@@ -29,7 +29,9 @@ const BUNDLES = [
     match: /^\/api\/v1\/series\/(\d+)\/page$/,
     parts: ([, id]) => ({
       series: `/api/v1/series/${id}`,
+      lastPages: `/api/v1/reader/series/${id}/last-pages`,
       queue: `/api/v1/queue?page=1&pageSize=200&seriesId=${id}`,
+      sources: '/api/v1/search/sources',
       sourceMappings: `/api/v1/sourcemapping?seriesId=${id}`,
       sourceQuality: `/api/v1/sourcemapping/quality?seriesId=${id}`,
       nearMisses: `/api/v1/sourcemapping/nearmisses?seriesId=${id}`,
@@ -37,7 +39,8 @@ const BUNDLES = [
       shortlistIds: '/api/v1/shortlist/ids',
     }),
   },
-  { match: /^\/api\/v1\/(home\/bundle|recommendations\/discover\/browse)$/, parts: () => ({ shortlistIds: '/api/v1/shortlist/ids' }) },
+  { match: /^\/api\/v1\/home\/bundle$/, parts: () => ({ reading: '/api/v1/home/reading', shortlistIds: '/api/v1/shortlist/ids' }) },
+  { match: /^\/api\/v1\/recommendations\/discover\/browse$/, parts: () => ({ shortlistIds: '/api/v1/shortlist/ids' }) },
 ]
 
 const HIDE_NOISE = `
@@ -53,6 +56,8 @@ const HIDE_NOISE = `
  */
 export async function openPage(browser, ctx, shot) {
   const page = await browser.newPage()
+  // What a shot's fakes remember between requests, apart from the other pages open at the time.
+  const data = { ...ctx.data, state: {} }
   const signedIn = !shot.signedOut
   // Account endpoints refuse any request that carries an API key, even next to a session cookie,
   // so the page signs in with the cookie alone and the key is only a fallback.
@@ -105,7 +110,7 @@ export async function openPage(browser, ctx, shot) {
       const part = new URL(path, url)
       const rewrite = rewrites.find((r) => (r.method ?? 'GET') === 'GET' && r.match.test(part.pathname + part.search))
       if (!rewrite) continue
-      body[key] = rewrite.respond ? await rewrite.respond({ url: part, method: 'GET', ...ctx.data }) : await rewrite.apply(body[key], { url: part, ...ctx.data })
+      body[key] = rewrite.respond ? await rewrite.respond({ url: part, method: 'GET', ...data }) : await rewrite.apply(body[key], { url: part, ...data })
     }
     return body
   }
@@ -125,7 +130,7 @@ export async function openPage(browser, ctx, shot) {
         } catch {
           sent = req.postData()
         }
-        const body = await rewrite.respond({ url, method, body: sent, ...ctx.data })
+        const body = await rewrite.respond({ url, method, body: sent, ...data })
         return req.respond({ status: rewrite.status ?? 200, contentType: 'application/json', body: JSON.stringify(body ?? null) })
       } catch (err) {
         console.warn(`  faked ${method} ${url.pathname} failed: ${err.message}`)
@@ -145,11 +150,11 @@ export async function openPage(browser, ctx, shot) {
       }
       let text = await res.text()
       // The showcase lives under the repo, so its paths would show the machine's user folder.
-      for (const [from, to] of ctx.scrub) text = text.split(from).join(to)
+      for (const [from, to] of ctx.scrub) text = from instanceof RegExp ? text.replace(from, to) : text.split(from).join(to)
       const bundle = !rewrite && res.ok ? BUNDLES.map((b) => [b, url.pathname.match(b.match)]).find(([, m]) => m) : null
       if (bundle) return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(await rewriteBundle(JSON.parse(text), bundle, url)) })
       if (!rewrite || !res.ok) return req.respond({ status: res.status, contentType: 'application/json', body: text })
-      const body = await rewrite.apply(JSON.parse(text), { url, ...ctx.data })
+      const body = await rewrite.apply(JSON.parse(text), { url, ...data })
       await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     } catch (err) {
       console.warn(`  rewrite of ${url.pathname} failed: ${err.message}`)
@@ -312,7 +317,7 @@ async function runStep(page, step) {
   else if (step.waitFor) await page.waitForSelector(step.waitFor, { visible: true, timeout: step.timeout ?? 15000 })
   else if (step.wait) await sleep(step.wait)
   else if (step.scroll) await page.evaluate((y) => window.scrollTo(0, y), step.scroll)
-  else if (step.eval) await page.evaluate(step.eval)
+  else if (step.eval) await page.evaluate(step.eval, step.arg)
   await settle(page, step.settle ?? 500)
 }
 
@@ -339,6 +344,9 @@ export async function capture(page, ctx, shot, file) {
   await settle(page, 600)
   for (const step of shot.steps ?? []) await runStep(page, step)
   await settle(page, shot.settleMs ?? 900)
+  // A path the scrub missed must not reach a published image.
+  const leak = await page.evaluate(() => document.body.innerText.match(/[A-Z]:[\\/]+Users[\\/]\S*/)?.[0])
+  if (leak) throw new Error(`the page shows a local path: ${leak}`)
 
   const what = shot.capture ?? 'viewport'
   if (what === 'viewport') return page.screenshot({ path: file })

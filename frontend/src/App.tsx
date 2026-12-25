@@ -93,6 +93,7 @@ const MetadataGatePage = retryableLazy(() =>
 )
 const LanguageAnnouncementModal = retryableLazy(() => import('./components/LanguageAnnouncementModal'))
 const AppearanceAnnouncementModal = retryableLazy(() => import('./components/AppearanceAnnouncementModal'))
+const SourceDiscoveryAnnouncementModal = retryableLazy(() => import('./components/SourceDiscoveryAnnouncementModal'))
 
 const SeriesDetailPage = lazyRoute(
   () =>
@@ -542,6 +543,8 @@ function AppShellRoutes() {
   const [appearanceAnnounced, setAppearanceAnnounced] = useState(false)
   if (announcements?.language && !langAnnounced) setLangAnnounced(true)
   if (announcements?.appearance && !appearanceAnnounced) setAppearanceAnnounced(true)
+  const [discoveryAnnounced, setDiscoveryAnnounced] = useState(false)
+  if (announcements?.sourceDiscovery && !discoveryAnnounced) setDiscoveryAnnounced(true)
   const { data: metadata, isError: metadataFailed } = useMetadataSettings()
   const { data: ui } = useUiSettings()
   const { can, singleUser } = useAuth()
@@ -762,9 +765,12 @@ function AppShellRoutes() {
         onPointerLeave={peeking ? peekLeave : undefined}
       >
         <Group gap={10} mt={4} mb={14} px={4} mih={44} wrap="nowrap" className="nav-brand-row">
-          <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
-            <IconBrandMark />
-          </span>
+          {/* A drawer opens under the header, which carries the mark already. */}
+          {!navCollapsed && !phone && (
+            <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
+              <IconBrandMark />
+            </span>
+          )}
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
             Maki
           </Text>
@@ -882,6 +888,7 @@ function AppShellRoutes() {
         </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
+      <div className="scroll-shield" aria-hidden />
 
       <LazyOverlay
         open={paletteOpened}
@@ -913,6 +920,11 @@ function AppShellRoutes() {
       {setup?.completed && appearanceAnnounced && (
         <Suspense fallback={null}>
           <AppearanceAnnouncementModal />
+        </Suspense>
+      )}
+      {isAdmin && setup?.completed && discoveryAnnounced && (
+        <Suspense fallback={null}>
+          <SourceDiscoveryAnnouncementModal />
         </Suspense>
       )}
       {/* Owns a toast, not a piece of the page, so it sits outside Main and renders nothing. */}

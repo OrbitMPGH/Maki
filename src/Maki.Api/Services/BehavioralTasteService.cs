@@ -162,7 +162,7 @@ public class BehavioralTasteService(TasteTuning tuning)
 
     /// <summary>
     /// Collapses per-copy signals to one signal per MangaBaka id across <paramref name="rows"/>,
-    /// keeping the strongest evidence regardless of row order.
+    /// keeping the strongest evidence and the latest read regardless of row order.
     /// </summary>
     public static Dictionary<long, SeriesReadSignal> CollapseByMangaBakaId(
         IEnumerable<(int SeriesId, long MangaBakaId)> rows,
@@ -176,10 +176,19 @@ public class BehavioralTasteService(TasteTuning tuning)
                 continue;
             }
 
-            if (!signals.TryGetValue(mangaBakaId, out var existing) || Stronger(signal, existing))
+            if (!signals.TryGetValue(mangaBakaId, out var existing))
             {
                 signals[mangaBakaId] = signal;
+                continue;
             }
+
+            // The deeper copy says how much was read, but a later read of any copy is a read of the title.
+            signals[mangaBakaId] = (Stronger(signal, existing) ? signal : existing) with
+            {
+                LastReadAt = Nullable.Compare(signal.LastReadAt, existing.LastReadAt) > 0
+                    ? signal.LastReadAt
+                    : existing.LastReadAt,
+            };
         }
 
         return signals;

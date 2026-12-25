@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { affectedKeys } from './recommendationFeedback'
 
 /**
@@ -11,7 +11,7 @@ import { affectedKeys } from './recommendationFeedback'
 export type AnimeSignalRole = 'positive' | 'avoided' | 'neutral' | 'superseded' | 'unmatched'
 
 /** Which of the reader's own actions replaced a signal. Null unless the role is `superseded`. */
-export type AnimeSupersededBy = 'library' | 'feedback' | 'ignored'
+export type AnimeSupersededBy = 'library' | 'feedback' | 'ignored' | 'mangaList'
 export type AnimeSignalStatus = 'Watching' | 'Completed' | 'OnHold' | 'Dropped' | 'Planning'
 
 /** How much authority watched anime carry over recommendations. */
@@ -96,9 +96,7 @@ export interface AnimeGenrePull {
  * since the section is hidden while it loads.
  */
 export function useAnimeSignals() {
-  return useQuery({
-    queryKey: ['anime-signals'],
-    queryFn: () => api<AnimeSignalsData>('/recommendations/anime-signals'),
+  return useApiQuery<AnimeSignalsData>(['anime-signals'], '/recommendations/anime-signals', {
     refetchInterval: (query) => (query.state.data?.syncing ? 2000 : false),
   })
 }
@@ -114,11 +112,10 @@ function useRefreshAnimeSignals() {
 export function useSetAnimeSignalsEnabled() {
   const refresh = useRefreshAnimeSignals()
   return useMutation({
-    mutationFn: (enabled: boolean) =>
-      api<{ enabled: boolean; strength: AnimeSignalStrength }>(
-        '/recommendations/anime-signals/settings',
-        { method: 'PUT', body: JSON.stringify({ enabled }) },
-      ),
+    mutationFn: (enabled: boolean) => apiPut<{ enabled: boolean; strength: AnimeSignalStrength }>(
+      '/recommendations/anime-signals/settings',
+      { enabled },
+    ),
     onSuccess: refresh,
     meta: { silent: true },
   })
@@ -132,9 +129,9 @@ export function useSetAnimeSignalsStrength() {
   const refresh = useRefreshAnimeSignals()
   return useMutation({
     mutationFn: ({ enabled, strength }: { enabled: boolean; strength: AnimeSignalStrength }) =>
-      api<{ enabled: boolean; strength: AnimeSignalStrength }>(
+      apiPut<{ enabled: boolean; strength: AnimeSignalStrength }>(
         '/recommendations/anime-signals/settings',
-        { method: 'PUT', body: JSON.stringify({ enabled, strength }) },
+        { enabled, strength },
       ),
     onSuccess: refresh,
     meta: { silent: true },
@@ -149,7 +146,7 @@ export function useSetAnimeSignalsStrength() {
 export function useSyncAnimeSignals() {
   const refresh = useRefreshAnimeSignals()
   return useMutation({
-    mutationFn: () => api<void>('/recommendations/anime-signals/sync', { method: 'POST' }),
+    mutationFn: () => apiPost<void>('/recommendations/anime-signals/sync'),
     onSuccess: refresh,
     meta: { silent: true },
   })

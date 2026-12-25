@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import type { RecommendationItem } from './hooks'
 
@@ -82,23 +83,21 @@ export interface ApplyAnimeResumeResult {
  * reading rails all depend on it, and the callout itself needs to disappear or re-render.
  */
 export function useApplyAnimeResume(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { markWatched: boolean; coveredTo?: number }) =>
-      api<ApplyAnimeResumeResult>(`/series/${seriesId}/anime-resume/apply`, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
+  return useApiMutation(
+    (body: { markWatched: boolean; coveredTo?: number }) =>
+      apiPost<ApplyAnimeResumeResult>(`/series/${seriesId}/anime-resume/apply`, body),
+    {
+      invalidates: [
+        ['reader-progress', seriesId],
+        ['reader-continue', seriesId],
+        ['chapters', seriesId, 'summary'],
+        ['series', seriesId],
+        'series',
+        'home',
+        'anime-resume',
+      ],
     },
-  })
+  )
 }
 
 /**
@@ -107,18 +106,14 @@ export function useApplyAnimeResume(seriesId: number) {
  * so only Home and the callouts need refreshing.
  */
 export function useApplyAnimeResumeAfterAdd() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ seriesId, coveredTo }: { seriesId: number; coveredTo?: number }) =>
-      api<ApplyAnimeResumeResult>(`/series/${seriesId}/anime-resume/apply`, {
-        method: 'POST',
-        body: JSON.stringify({ markWatched: true, coveredTo }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['home'] })
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
-    },
-  })
+  return useApiMutation(
+    ({ seriesId, coveredTo }: { seriesId: number; coveredTo?: number }) =>
+      apiPost<ApplyAnimeResumeResult>(
+        `/series/${seriesId}/anime-resume/apply`,
+        { markWatched: true, coveredTo },
+      ),
+    { invalidates: ['home', 'anime-resume'] },
+  )
 }
 
 /**
@@ -126,16 +121,11 @@ export function useApplyAnimeResumeAfterAdd() {
  * server keeps it dismissed until the covered range changes, same idea as `useHideHomeReading`.
  */
 export function useDismissAnimeResume(seriesId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ undo = false }: { undo?: boolean } = {}) =>
+  return useApiMutation(
+    ({ undo = false }: { undo?: boolean }) =>
       api<void>(`/series/${seriesId}/anime-resume/dismiss`, { method: undo ? 'DELETE' : 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'from-anime'] })
-    },
-    meta: { silent: true },
-  })
+    { invalidates: ['anime-resume', ['home', 'from-anime']], meta: { silent: true } },
+  )
 }
 
 /**
@@ -151,9 +141,7 @@ export interface HomeAnimeResumePage {
 export const HOME_FROM_ANIME_KEY = ['home', 'from-anime']
 
 export function useHomeFromAnime(enabled = true) {
-  return useQuery({
-    queryKey: HOME_FROM_ANIME_KEY,
-    queryFn: () => api<HomeAnimeResumePage>('/home/from-anime'),
+  return useApiQuery<HomeAnimeResumePage>(HOME_FROM_ANIME_KEY, '/home/from-anime', {
     enabled,
     staleTime: 60_000,
   })
@@ -188,9 +176,7 @@ export function useDismissFromAnimeRail() {
 
 /** The whole list behind the rail's "Show more", up to the server's own ceiling of 500. */
 export function useHomeFromAnimeAll(enabled: boolean) {
-  return useQuery({
-    queryKey: ['home', 'from-anime', 'all'],
-    queryFn: () => api<HomeAnimeResumePage>('/home/from-anime?limit=500'),
+  return useApiQuery<HomeAnimeResumePage>(['home', 'from-anime', 'all'], '/home/from-anime?limit=500', {
     enabled,
     staleTime: 60_000,
   })

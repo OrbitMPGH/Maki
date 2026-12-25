@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { apiDelete, apiPost, useApiQuery } from './apiHelpers'
 import { api } from './client'
 
 /** Why a file stayed out of the series (`Maki.Api.Services.ImportSkipReason`). */
@@ -73,10 +74,10 @@ export function useImportPlan(rootFolderId: number, items: ImportRequestItem[]) 
       const plans: ImportPlan[] = []
       for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
         plans.push(
-          ...(await api<ImportPlan[]>('/libraryimport/plan', {
-            method: 'POST',
-            body: JSON.stringify({ rootFolderId, items: items.slice(i, i + IMPORT_BATCH_SIZE) }),
-          })),
+          ...(await apiPost<ImportPlan[]>(
+            '/libraryimport/plan',
+            { rootFolderId, items: items.slice(i, i + IMPORT_BATCH_SIZE) },
+          )),
         )
       }
       return plans
@@ -96,9 +97,7 @@ export interface IgnoredImportFolder {
 const ignoredKey = (rootFolderId: number | null) => ['libraryimport', 'ignored', rootFolderId] as const
 
 export function useIgnoredImportFolders(rootFolderId: number | null) {
-  return useQuery({
-    queryKey: ignoredKey(rootFolderId),
-    queryFn: () => api<IgnoredImportFolder[]>(`/libraryimport/ignored?rootFolderId=${rootFolderId}`),
+  return useApiQuery<IgnoredImportFolder[]>(ignoredKey(rootFolderId), `/libraryimport/ignored?rootFolderId=${rootFolderId}`, {
     enabled: rootFolderId !== null,
   })
 }
@@ -107,7 +106,7 @@ export function useIgnoreImportFolder() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: { rootFolderId: number; folderName: string }) =>
-      api<void>('/libraryimport/ignored', { method: 'POST', body: JSON.stringify(body) }),
+      apiPost<void>('/libraryimport/ignored', body),
     onSuccess: (_data, body) => queryClient.invalidateQueries({ queryKey: ignoredKey(body.rootFolderId) }),
   })
 }
@@ -115,7 +114,7 @@ export function useIgnoreImportFolder() {
 export function useUnignoreImportFolder(rootFolderId: number | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/libraryimport/ignored/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => apiDelete<void>(`/libraryimport/ignored/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ignoredKey(rootFolderId) }),
   })
 }
@@ -169,10 +168,8 @@ export function useUndoImport() {
   return useMutation({
     mutationFn: async (target: { batchId: string } | { folderId: number }) =>
       'batchId' in target
-        ? api<ImportUndoOutcome[]>(`/libraryimport/batches/${encodeURIComponent(target.batchId)}/undo`, {
-            method: 'POST',
-          })
-        : [await api<ImportUndoOutcome>(`/libraryimport/batches/folders/${target.folderId}/undo`, { method: 'POST' })],
+        ? apiPost<ImportUndoOutcome[]>(`/libraryimport/batches/${encodeURIComponent(target.batchId)}/undo`)
+        : [await apiPost<ImportUndoOutcome>(`/libraryimport/batches/folders/${target.folderId}/undo`)],
     // An undo can take a series and its files out of the library, not only the batch off this list.
     onSettled: () =>
       Promise.all(

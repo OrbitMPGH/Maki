@@ -24,6 +24,7 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '../../lib/icons'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { ScoreInlineMark } from '../../components/ui/ScoreInline'
+import { invalidateKeys } from '../../api/apiHelpers'
 import { Tooltip } from '../../components/ui/Tooltip'
 
 export type RoleFilter = AnimeSignalRole | 'all'
@@ -109,9 +110,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   useEffect(() => {
     const syncing = data?.syncing ?? false
     if (wasSyncing.current && !syncing) {
-      void queryClient.invalidateQueries({ queryKey: ['anime-resume'] })
-      void queryClient.invalidateQueries({ queryKey: ['recommendation-detail'] })
-      void queryClient.invalidateQueries({ queryKey: ['home', 'from-anime'] })
+      invalidateKeys(queryClient, ['anime-resume', 'recommendation-detail', ['home', 'from-anime']])
     }
     wasSyncing.current = syncing
   }, [data?.syncing, queryClient])
@@ -219,11 +218,11 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         {data.enabled && !noTracker && data.pull && data.pull.length > 0 && <AnimePull pull={data.pull} />}
 
         {data.enabled && !noTracker && preview.length > 0 && (
-          <Stack gap={0}>
+          <div className="signals-list">
             {preview.map((entry) => (
               <AnimeSignalRow key={entry.key} entry={entry} />
             ))}
-          </Stack>
+          </div>
         )}
       </Stack>
     </Panel>
@@ -394,6 +393,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
       case 'library': return t`Already on your shelf, so your own reading counts instead`
       case 'feedback': return t`You rated this one yourself, so the anime is not counted again`
       case 'ignored': return t`You excluded this title from recommendations`
+      case 'mangaList': return t`On your tracker's manga list, so your reading there counts instead`
       default: return null
     }
   })()

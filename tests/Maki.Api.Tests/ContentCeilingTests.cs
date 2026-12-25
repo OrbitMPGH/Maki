@@ -95,6 +95,46 @@ public sealed class ContentCeilingTests : IDisposable
     }
 
     [Fact]
+    public async Task ACreatorsFiguresCountEveryWorkInsideTheCeiling()
+    {
+        _dump.AddSeries(200, "First", year: 1994, rating: 70, contentRating: "safe", authorsJson: """["Circle D"]""")
+            .AddSeries(201, "Second", year: 2001, rating: 80, contentRating: "safe", authorsJson: """["Circle D"]""")
+            .AddSeries(202, "Undated", contentRating: "safe", authorsJson: """["Circle D"]""")
+            .AddSeries(203, "Adult", year: 1980, rating: 90, contentRating: "pornographic", authorsJson: """["Circle D"]""");
+        var owned = new HashSet<long> { 201, 203, 999 };
+
+        // A page of one work, so the figures cannot come from the page.
+        var request = new CreatorRequest("Circle D", Limit: 1);
+        var safe = await Discover().GetCreatorAsync(request, default, ContentRating.Safe, owned);
+        var all = await Discover().GetCreatorAsync(request, default, ContentRating.Pornographic, owned);
+
+        Assert.Equal((3, 1, 1994, 75d), (safe!.WorkCount, safe.InLibrary, safe.ActiveSince, safe.AverageScore));
+        Assert.Equal((4, 2, 1980, 80d), (all!.WorkCount, all.InLibrary, all.ActiveSince, all.AverageScore));
+    }
+
+    [Theory]
+    [InlineData(CreditRole.Publisher, "newest", "author", "studio")]
+    [InlineData(CreditRole.Any, "newest", "studio")]
+    [InlineData(CreditRole.Any, "popular", "author", "studio")]
+    [InlineData(CreditRole.Author, "popular", "author")]
+    public void APublisherOpensNewestFirst(CreditRole asked, string expected, params string[] held) =>
+        Assert.Equal(expected, DiscoverService.DefaultCreatorSort(asked, held));
+
+    [Fact]
+    public async Task ACreatorsFiguresUseTheIndexWhereItHoldsTheirWorks()
+    {
+        _dump.AddSeries(103, "Only In The Dump", year: 1950, rating: 10, contentRating: "safe");
+        var index = Build();
+        var owned = new HashSet<long> { 100, 101, 103 };
+
+        var safe = await Discover().CreatorFiguresAsync(
+            index, [100L, 101L, 103L], ContentRating.Allowed(ContentRating.Safe), owned, default);
+
+        // 101 is over the ceiling; 103 counts as owned, but its year and score are left out.
+        Assert.Equal(new CreatorFigures(2, null, 75), safe);
+    }
+
+    [Fact]
     public void ARestrictedCeilingRemovesOverCeilingTitlesFromTheDraw()
     {
         var index = Build();

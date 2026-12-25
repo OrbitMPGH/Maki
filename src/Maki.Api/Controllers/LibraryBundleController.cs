@@ -43,11 +43,17 @@ public class LibraryBundleController(
                         sp.GetRequiredService<CustomRepositoryStore>(),
                         ct));
                 var upgradeProfiles = await ScopedBundleRunner.RunInlineAsync<UpgradeProfilesController>(ctx, (c, _) => c.List(ct));
-                return (filters, tags, ratings, sources, upgradeProfiles);
+                // Nothing in the list depends on these, and this lane is done with the rest in a moment.
+                var newChapters = await LibraryListRows.NewChapterCountsAsync(s.GetRequiredService<MakiDbContext>(), null, ct);
+                return (filters, tags, ratings, sources, upgradeProfiles, newChapters);
             });
 
-        var series = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.List(ct));
-        var (filters, tags, ratings, sources, upgradeProfiles) = await lookupsTask;
+        var newChaptersTask = NewChaptersAsync();
+        // A list that fails first leaves these two unawaited.
+        ScopedBundleRunner.ObserveFaults(lookupsTask);
+        ScopedBundleRunner.ObserveFaults(newChaptersTask);
+        var series = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.ListAsync(newChaptersTask, ct));
+        var (filters, tags, ratings, sources, upgradeProfiles, _) = await lookupsTask;
 
         return Ok(new
         {
@@ -58,5 +64,7 @@ public class LibraryBundleController(
             sources,
             upgradeProfiles,
         });
+
+        async Task<Dictionary<int, int>> NewChaptersAsync() => (await lookupsTask).newChapters;
     }
 }

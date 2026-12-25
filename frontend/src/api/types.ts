@@ -202,6 +202,8 @@ export interface SeriesDto {
   communityRating?: number | null
   /** Bytes of every chapter file on disk, or null with none. Library list endpoint only. */
   sizeOnDisk?: number | null
+  /** Wanted chapters you read past. Library list endpoint only, and only for archived series. */
+  skippedChapterCount?: number
   /**
    * When the monitored refresh next syncs this series; a time already past means it is due. Null
    * when it will not be synced at all. Library list endpoint only.
@@ -439,7 +441,7 @@ export interface ChapterDto {
   filePath: string | null
   /**
    * Where the file came from: a registered source's name, the literal "import" for a file brought
-   * in from disk, or "torrent:{indexer}" for a grabbed release. Null when there is no file. Only
+   * in from disk, or "torrent:{indexer}" or "direct:{source}" for a grabbed release. Null when there is no file. Only
    * the first kind is ever replaced by a source-switch re-download.
    */
   fileSourceName: string | null
@@ -521,11 +523,11 @@ export type QueueOrigin =
  */
 export interface QueueItemDto {
   id: number
-  /** Null for a series-level torrent grab. */
+  /** Null for a series-level release grab. */
   chapterId: number | null
   seriesId: number
   seriesTitle: string
-  /** The release title, for a series-level torrent grab. Null for a per-chapter scraper item. */
+  /** The release title, for a series-level release grab. Null for a per-chapter scraper item. */
   releaseTitle: string | null
   /** The chapter's own title, for a one-shot or an unnumbered chapter. */
   chapterTitle: string | null
@@ -553,6 +555,10 @@ export interface QueueItemDto {
   priority?: QueuePriority
   /** The series' root folder, which a low disk space hold is keyed by. */
   rootFolderId?: number
+  /** scraper for a chapter; torrent or direct (a linked source's own archive) for a release. */
+  protocol?: string
+  /** The chapters a volume was taken in place of, which count as queued. Null for every other row. */
+  coveredChapterIds?: number[] | null
 }
 
 export type QueuePriority = 'high' | 'normal' | 'low'
@@ -596,6 +602,8 @@ export interface QueueFailureGroupDto {
   reasonKey: string | null
   sourceName: string
   count: number
+  /** How many are whole releases, which a remove can block. */
+  releases?: number
 }
 
 /** `until` is when the pause lifts by itself (UTC), or null for "until somebody resumes". */
@@ -637,7 +645,7 @@ export interface QueuePauseRequest {
 export interface QueueFailedAction {
   reason?: string
   source?: string
-  /** Remove only: also stop the volume search grabbing the removed torrent releases again. */
+  /** Remove only: also stop the volume search grabbing the removed releases again. */
   blockReleases?: boolean
 }
 

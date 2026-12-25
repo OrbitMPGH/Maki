@@ -7,6 +7,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Parsing;
 using Maki.Core.Quality;
+using Maki.Core.Sources;
 using Maki.Core.Paths;
 using Maki.Core.Security;
 using Maki.Data;
@@ -25,7 +26,8 @@ namespace Maki.Api.Controllers;
 [ApiController]
 [Route("api/v1/upgrades")]
 public class UpgradesController(
-    UpgradeEvaluationService upgrades, MakiDbContext db, ILocalizer localizer, ILogger<UpgradesController> logger)
+    UpgradeEvaluationService upgrades, MakiDbContext db, ILocalizer localizer, ILogger<UpgradesController> logger,
+    UpgradeScanGate scanGate, VolumeSearchGate volumeSearchGate)
     : ControllerBase
 {
     /// <summary>The latest scan of one series asked for since startup; 204 when there is none.</summary>
@@ -58,7 +60,7 @@ public class UpgradesController(
             TrashBytes = bytes,
             TrashFiles = files,
             LastScanDate = await settings.GetAsync(SettingKeys.UpgradesLastScanDate, ct),
-            ScanRunning = UpgradeScanService.IsRunning,
+            ScanRunning = scanGate.IsRunning,
             PendingProposals = await db.TorrentProposals.CountAsync(p => p.Status == TorrentProposalStatus.Pending, ct),
             LastVolumeSearchDate = await settings.GetAsync(SettingKeys.UpgradesLastVolumeSearchDate, ct)
         });
@@ -113,6 +115,10 @@ public class UpgradesController(
                 ProposalActionError.Resolved => this.Conflict(localizer, "error.upgrades.proposalResolved"),
                 _ => Ok(new { queueItemId })
             };
+        }
+        catch (ReleaseRefusedException ex)
+        {
+            return this.ReleaseRefused(localizer, ex);
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
         {
@@ -173,7 +179,7 @@ public class UpgradesController(
                 return Forbid();
             }
 
-            if (UpgradeVolumeSearchJob.IsRunning)
+            if (volumeSearchGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }
@@ -193,7 +199,7 @@ public class UpgradesController(
             return this.Conflict(localizer, "error.series.archived");
         }
 
-        if (UpgradeVolumeSearchJob.IsRunning)
+        if (volumeSearchGate.IsRunning)
         {
             return this.Conflict(localizer, "error.upgrades.scanRunning");
         }
@@ -212,7 +218,8 @@ public class UpgradesController(
             ReleaseSpanDto.From(stored.ToSpan(), stored.WholeSeries),
             Deserialize<List<string>>(p.ReasonsJson) ?? [], p.UpgradeCount, p.AlreadyMetCount, p.SkippedCount,
             p.MissingCount, p.UnknownCount, p.Score, QualityNames.Tier(tier), p.Status.ToString().ToLowerInvariant(),
-            p.CreatedAtUtc, p.ResolvedAtUtc, p.QueueItemId, coverUrl);
+            p.CreatedAtUtc, p.ResolvedAtUtc, p.QueueItemId, coverUrl,
+            DirectRelease.IsGuid(p.ReleaseGuid) ? DirectRelease.Protocol : "torrent");
     }
 
     private static T? Deserialize<T>(string json)
@@ -251,7 +258,7 @@ public class UpgradesController(
                 return Forbid();
             }
 
-            if (UpgradeScanService.IsRunning)
+            if (scanGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }
@@ -285,7 +292,7 @@ public class UpgradesController(
                 return this.Conflict(localizer, "error.series.archived");
             }
 
-            if (UpgradeScanService.IsRunning)
+            if (scanGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }

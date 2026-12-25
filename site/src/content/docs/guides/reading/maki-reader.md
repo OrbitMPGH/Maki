@@ -41,6 +41,8 @@ Other settings:
 
 - **Direction**: right to left for manga or left to right (`D`).
 - **Page fit**: **Fit height**, **Fit width**, **Fit screen** or **Original size (1:1)**.
+- **Max page width** (Continuous with **Fit width** or **Fit screen**) limits how wide pages get, so a
+  wide screen can read in a column.
 - **Crop borders** (`C`, paged layouts only) trims plain white or black margins.
 - **Wide pages** (single page layout only): shown whole, split into two pages, or rotated to fit.
 - **Tap zones**: in the paged layouts, tap or click the screen to turn the page. There are four
@@ -78,6 +80,9 @@ again after you scroll by hand, and carries on into the next chapter when auto-a
 While it scrolls, reading time keeps counting and the screen stays awake. The five idle minutes
 after which Maki stops counting and lets the screen sleep start when it stops.
 
+Pinch, a trackpad pinch, or Ctrl and the scroll wheel zoom the strip. A zoomed strip scrolls sideways
+too, and the toolbar shows **Reset zoom** until you are back at normal size.
+
 **Progress rail**, under While reading, shows the chapter's progress as a thin line down the right
 edge. With the bars up you can drag it to move through the chapter. Reopening a chapter brings you
 back to where you stopped inside a tall slice, not to the top of that slice, on any device.
@@ -106,8 +111,13 @@ the chapter and fills a ring as you pull. With auto-advance off, the end screen 
   weeks", with how sure the estimate is. Never a date.
 - If the next chapter finishes downloading while the screen is open, **Read** appears. Queued
   chapters show their download progress.
+- If the next chapter you have skips one, for example from 13 to 15 because 14 isn't downloaded, the
+  screen says so before you go on. This also happens with auto-advance on, and with the next chapter
+  button in the toolbar.
 
 ![End of chapter screen for the last chapter on disk of Frieren, showing the read progress, the time left in the series, a line about wanted chapters, and Back to series, Stay here and Add a note](../../../../assets/ui/reader/chapter-end.webp)
+
+![End of chapter screen for Frieren Ch. 63 warning that chapter 64 isn't downloaded, so reading on skips it, with Read Ch. 65, Back to series and Stay here](../../../../assets/ui/reader/missing-chapter.webp)
 
 ## Page bar
 

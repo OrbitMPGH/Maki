@@ -8,6 +8,7 @@ import { formatDateTime } from '../../format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
+import { TimeAgo } from '../ui/TimeAgo'
 import {
   useImportBatches,
   useUndoImport,
@@ -147,7 +148,7 @@ function FolderRow({
             </>
           )}
           {!folder.createdSeries && (
-            <Badge size="sm" variant="light" color="var(--brand)">
+            <Badge size="sm" variant="light" color="var(--neutral)">
               <Trans>Existing series</Trans>
             </Badge>
           )}
@@ -212,14 +213,13 @@ function FolderRow({
 }
 
 function BatchCard({ batch, onUndo, busy }: { batch: ImportBatch; onUndo: (t: UndoTarget) => void; busy: boolean }) {
-  const when = formatDateTime(batch.createdAt)
   const open = batch.folders.filter((f) => f.diskPending || (!f.undoneAt && !f.seriesGone))
   return (
     <Panel p="sm">
       <Group justify="space-between" mb="xs">
         <Text size="sm" fw={600}>
           <Trans>
-            Imported {when}, <Plural value={batch.folders.length} one="# folder" other="# folders" />
+            <Plural value={batch.folders.length} one="# folder" other="# folders" />, <TimeAgo value={batch.createdAt} />
           </Trans>
         </Text>
         {open.length > 1 && (

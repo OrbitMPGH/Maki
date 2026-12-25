@@ -19,6 +19,7 @@ import { UserMenu } from '../UserMenu'
 import { Tooltip } from '../ui/Tooltip'
 
 const REPO_URL = 'https://github.com/OrbitMPGH/Maki'
+const DOCS_URL = 'https://orbitmpgh.github.io/Maki/docs/'
 const STAR_DISMISSED_KEY = 'star-nudge-dismissed'
 
 function readStarDismissed(): boolean {
@@ -183,7 +184,7 @@ function HelpMenu({
           <Trans>Ask or suggest</Trans>,
           <Trans>GitHub Discussions.</Trans>,
         )}
-        {menuItem(`${REPO_URL}#readme`, <IconBook size={16} />, <Trans>Documentation</Trans>)}
+        {menuItem(DOCS_URL, <IconBook size={16} />, <Trans>Documentation</Trans>)}
         <Menu.Divider />
         {menuItem(
           REPO_URL,

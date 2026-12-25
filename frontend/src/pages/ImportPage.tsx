@@ -17,6 +17,7 @@ import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
+import { apiPost } from '../api/apiHelpers'
 import { api } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
@@ -230,7 +231,9 @@ function FolderImport() {
   const label = useLabel()
   const { data: rootFolders } = useRootFolders()
   const { data: librarySettings } = useLibrarySettings()
-  const [rootFolderId, setRootFolderId] = useState<string | null>(null)
+  const [pickedRootId, setRootFolderId] = useState<string | null>(null)
+  // The only root folder needs no picking.
+  const rootFolderId = pickedRootId ?? (rootFolders?.length === 1 ? String(rootFolders[0].id) : null)
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null)
   // The root folder `candidates` was scanned from, so switching the Select above can't send the
   // new root paired with folder names that were only ever scanned from the old one.
@@ -351,10 +354,10 @@ function FolderImport() {
       // drop, server error) never discards the successes already reported.
       const results: ImportResultDto[] = []
       for (let i = 0; i < payload.items.length; i += IMPORT_BATCH_SIZE) {
-        const batch = await api<ImportResultDto[]>('/libraryimport/import', {
-          method: 'POST',
-          body: JSON.stringify({ ...payload, items: payload.items.slice(i, i + IMPORT_BATCH_SIZE) }),
-        })
+        const batch = await apiPost<ImportResultDto[]>(
+          '/libraryimport/import',
+          { ...payload, items: payload.items.slice(i, i + IMPORT_BATCH_SIZE) },
+        )
         results.push(...batch)
         setResults([...results])
       }
@@ -447,11 +450,11 @@ function FolderImport() {
     selectedItems.every((i) => candidates?.find((c) => c.folderName === i.folderName)?.kind === 'restore')
 
   const importing = Object.keys(progress).length > 0 || doImport.isPending
-  const scannedPath = rootFolders?.find((f) => String(f.id) === scannedRootFolderId)?.path
+  const rootPath = rootFolders?.find((f) => String(f.id) === rootFolderId)?.path
   const steps: Step[] = [
     {
       label: t`Scan`,
-      hint: scannedPath ?? t`Pick a root folder and scan it`,
+      hint: rootPath ?? t`Pick a root folder and scan it`,
       state: candidates === null ? 'current' : 'done',
     },
     {
@@ -716,7 +719,7 @@ function FolderImport() {
             compact
             framed
             mood="asking"
-            title={t`Choose a root folder`}
+            title={rootFolderId ? t`Scan the root folder` : t`Choose a root folder`}
           />
         )
       )}
@@ -940,7 +943,7 @@ function FolderImport() {
                                       ? rowProgress.success
                                         ? 'var(--ok)'
                                         : 'var(--danger)'
-                                      : undefined
+                                      : 'var(--info)'
                                   }
                                   aria-label={t`Import progress`}
                                 />
@@ -994,7 +997,7 @@ function FolderImport() {
                                 <Select
                                   aria-label={t`Metadata match for ${folderName}`}
                                   data={[
-                                    { value: '', label: t`- skip -` },
+                                    { value: '', label: t`Leave out` },
                                     ...matches.map((m) => ({
                                       value: m.providerId,
                                       label: `${m.title}${m.year ? ` (${m.year})` : ''}`,

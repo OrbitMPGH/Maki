@@ -115,12 +115,12 @@ export const DetailModal: Story = {
   },
 }
 
-/** Opens the first rail's Show more and returns its view. */
+/** Opens the first rail's Show all and returns its view. */
 async function openShowMore(canvas: ReturnType<typeof within>, canvasElement: HTMLElement, click: (el: Element) => Promise<void>) {
-  await click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
+  await click((await canvas.findAllByRole('button', { name: 'Show all' }))[0])
   return waitFor(() => {
     const view = canvasElement.querySelector<HTMLElement>('section.rail-expand')
-    if (!view) throw new Error('Show more view not open')
+    if (!view) throw new Error('Show all view not open')
     return view
   })
 }
@@ -161,10 +161,10 @@ export const EmptyFilteredCohort: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const heading = await canvas.findByRole('heading', { name: 'Readers like you also finished' })
     const section = heading.closest('section')!
-    await userEvent.click(await within(section).findByRole('button', { name: 'Show more' }))
+    await userEvent.click(await within(section).findByRole('button', { name: 'Show all' }))
     const view = await waitFor(() => {
       const el = canvasElement.querySelector<HTMLElement>('section.rail-expand')
-      if (!el) throw new Error('Show more view not open')
+      if (!el) throw new Error('Show all view not open')
       return el
     })
     const body = within(canvasElement.ownerDocument.body)
@@ -175,8 +175,8 @@ export const EmptyFilteredCohort: Story = {
 }
 
 /**
- * A card opened from "Show more" opens the detail modal over the view. Browser Back steps the
- * card's trail, then closes the card, then the "Show more" view, each in turn.
+ * A card opened from "Show all" opens the detail modal over the view. Browser Back steps the
+ * card's trail, then closes the card, then the "Show all" view, each in turn.
  */
 export const DetailOverExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -224,9 +224,9 @@ export const Recommended: Story = {
     const similarTab = await canvas.findByRole('tab', { name: /Because of what you collect/ })
     await expect(similarTab).toHaveAttribute('aria-selected', 'true')
     await expect(await canvas.findByRole('tab', { name: /Related to your library/ })).toBeVisible()
-    // Page 2 auto-loads as the sentinel enters the viewport, with no Show more button.
+    // Page 2 auto-loads as the sentinel enters the viewport, with no Show all button.
     await expect(await canvas.findByText('All 9 picks shown')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Show all' })).toBeNull()
   },
 }
 

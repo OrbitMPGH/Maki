@@ -40,10 +40,11 @@ public class ChapterSourceResolver(
     ChapterListingSchedule? listingSchedule = null,
     IAppSettings? appSettings = null)
 {
-    /// <summary>Best first under the series' <see cref="SourceOrderMode"/>. See <see cref="SourceOrderService"/>.</summary>
+    /// <summary>Best first for one chapter, <paramref name="held"/> sources last. See <see cref="SourceOrderService"/>.</summary>
     public async Task<IReadOnlyList<SourceMapping>> OrderAsync(
-        MakiDbContext db, int seriesId, IReadOnlyCollection<SourceMapping> mappings, CancellationToken ct) =>
-        (await sourceOrder.OrderAsync(db, seriesId, mappings, ct)).Ordered;
+        MakiDbContext db, Chapter chapter, IReadOnlyCollection<SourceMapping> mappings, IReadOnlySet<string>? held,
+        CancellationToken ct) =>
+        (await sourceOrder.OrderForChaptersAsync(db, chapter.SeriesId, mappings, [chapter.Id], held, ct)).For(chapter.Id);
 
     /// <summary>
     /// Cheap, DB-only precheck: does this series have any enabled mapping at all? Lets a caller reject
@@ -87,7 +88,7 @@ public class ChapterSourceResolver(
         bool onlyPreferred = false, IReadOnlySet<string>? lastResortSources = null)
     {
         var mappings = await CandidatesAsync(
-            db, chapter.SeriesId, preferMappingId, excludeMappingIds, onlyPreferred, lastResortSources, ct);
+            db, chapter, preferMappingId, excludeMappingIds, onlyPreferred, lastResortSources, ct);
 
         if (mappings.Count == 0)
         {
@@ -154,36 +155,37 @@ public class ChapterSourceResolver(
     }
 
     /// <summary>
-    /// The mappings a fresh <see cref="ResolveAsync"/> of this series would try, in order, without asking
-    /// any source.
+    /// The mappings a fresh <see cref="ResolveAsync"/> of each of these chapters of one series would try, in
+    /// order, without asking any source.
     /// </summary>
-    public async Task<List<SourceMapping>> CandidateOrderAsync(
-        MakiDbContext db, int seriesId, IReadOnlySet<string>? lastResortSources, CancellationToken ct) =>
-        [.. (await CandidatesAsync(db, seriesId, null, null, false, lastResortSources, ct))
-            .Where(m => sourceRegistry.Find(m.SourceName) is not null)];
+    public async Task<ChapterSourceOrder> CandidateOrderAsync(
+        MakiDbContext db, int seriesId, IReadOnlyCollection<int> chapterIds, IReadOnlySet<string>? lastResortSources,
+        CancellationToken ct)
+    {
+        var mappings = (await EnabledAsync(db, seriesId, null, ct)).Where(m => sourceRegistry.Find(m.SourceName) is not null);
+        return await sourceOrder.OrderForChaptersAsync(db, seriesId, [.. mappings], chapterIds, lastResortSources, ct);
+    }
 
     private async Task<List<SourceMapping>> CandidatesAsync(
-        MakiDbContext db, int seriesId, int? preferMappingId, IReadOnlyCollection<int>? excludeMappingIds,
+        MakiDbContext db, Chapter chapter, int? preferMappingId, IReadOnlyCollection<int>? excludeMappingIds,
         bool onlyPreferred, IReadOnlySet<string>? lastResortSources, CancellationToken ct)
     {
-        var disabledSources = await sourceAvailability.DisabledAsync(ct);
-        var query = db.SourceMappings
-            .Where(m => m.SeriesId == seriesId && m.Enabled && !disabledSources.Contains(m.SourceName));
-
-        if (onlyPreferred && preferMappingId is { } only)
-        {
-            query = query.Where(m => m.Id == only);
-        }
-
+        var mappings = await EnabledAsync(db, chapter.SeriesId, onlyPreferred ? preferMappingId : null, ct);
         if (excludeMappingIds is { Count: > 0 })
         {
-            query = query.Where(m => !excludeMappingIds.Contains(m.Id));
+            mappings.RemoveAll(m => excludeMappingIds.Contains(m.Id));
         }
 
-        return (await OrderAsync(db, seriesId, await query.ToListAsync(ct), ct))
-            .OrderBy(m => m.Id == preferMappingId ? 0 : 1)
-            .ThenBy(m => lastResortSources?.Contains(m.SourceName) == true ? 1 : 0)
-            .ToList();
+        return [.. (await OrderAsync(db, chapter, mappings, lastResortSources, ct)).OrderBy(m => m.Id == preferMappingId ? 0 : 1)];
+    }
+
+    private async Task<List<SourceMapping>> EnabledAsync(MakiDbContext db, int seriesId, int? onlyMappingId, CancellationToken ct)
+    {
+        var disabledSources = await sourceAvailability.DisabledAsync(ct);
+        return await db.SourceMappings
+            .Where(m => m.SeriesId == seriesId && m.Enabled && !disabledSources.Contains(m.SourceName) &&
+                        (onlyMappingId == null || m.Id == onlyMappingId))
+            .ToListAsync(ct);
     }
 
     /// <summary>
@@ -350,12 +352,10 @@ public class ChapterSourceResolver(
 
     internal static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)
     {
-        // A volume entry is told apart by its volume; every one of them has no number and no title.
+        // A volume entry stands for a whole volume, which no source lists as a chapter.
         if (Chapter.IsVolumeEntry(chapter))
         {
-            var volumes = chapters.Where(c => c.IsVolumeEntry && c.Volume == chapter.Volume &&
-                                              SourceLanguages.Same(c.Language, chapter.Language)).ToList();
-            return requireExactMatch && volumes.Count != 1 ? null : volumes.FirstOrDefault();
+            return null;
         }
 
         if (requireExactMatch)

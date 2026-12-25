@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
-import { api } from './client'
+import { apiPut, useApiQuery } from './apiHelpers'
 import { optimistic, optimisticMerge } from './optimistic'
 import type { SeriesDto } from './types'
 import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/rating'
@@ -40,9 +40,7 @@ const DEFAULT_SETTINGS: RatingSettings = {
 export const RATING_SETTINGS_KEY = ['settings', 'ratings']
 
 export function useRatingSettings(enabled = true) {
-  const query = useQuery({
-    queryKey: RATING_SETTINGS_KEY,
-    queryFn: () => api<RatingSettings>('/settings/ratings'),
+  const query = useApiQuery<RatingSettings>(RATING_SETTINGS_KEY, '/settings/ratings', {
     staleTime: Infinity,
     enabled,
   })
@@ -52,8 +50,7 @@ export function useRatingSettings(enabled = true) {
 export function useSaveRatingSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (settings: RatingSettings) =>
-      api<RatingSettings>('/settings/ratings', { method: 'PUT', body: JSON.stringify(settings) }),
+    mutationFn: (settings: RatingSettings) => apiPut<RatingSettings>('/settings/ratings', settings),
     ...optimisticMerge(queryClient, RATING_SETTINGS_KEY, (settings: RatingSettings) => settings, { seededBySave: true }),
     onSuccess: (saved) => {
       queryClient.setQueryData(RATING_SETTINGS_KEY, saved)
@@ -105,10 +102,10 @@ export function useSetRatingBreakdown() {
     // newer one would put the older scores back.
     scope: { id: 'rating-breakdown' },
     mutationFn: ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) =>
-      api<{ ratingBreakdown: Record<string, number> | null }>(`/series/${seriesId}/rating/breakdown`, {
-        method: 'PUT',
-        body: JSON.stringify({ scores }),
-      }),
+      apiPut<{ ratingBreakdown: Record<string, number> | null }>(
+        `/series/${seriesId}/rating/breakdown`,
+        { scores },
+      ),
     // Written ahead of the request, since each save replaces the whole map: a panel reopened before
     // the answer must start from these scores, not the ones the series loaded with.
     ...optimistic(queryClient, ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) => [

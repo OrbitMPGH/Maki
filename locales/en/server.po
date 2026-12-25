@@ -1228,7 +1228,7 @@ msgstr "Only failed items can be retried"
 
 #: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.onlyTorrentImportable"
-msgstr "Only torrent downloads are imported as files"
+msgstr "Only whole releases are imported as files"
 
 #: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.pauseResumeInPast"
@@ -1488,6 +1488,26 @@ msgstr "Series not found"
 #: src/Maki.Api/Controllers/ReleaseController.cs
 msgid "error.release.searchExpired"
 msgstr "This search result has expired. Search again, then grab the release."
+
+#. A grab of a volume archive a linked source (Madokami) hosts, while the same archive is already in the queue.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.alreadyQueued"
+msgstr "This release is already in the download queue."
+
+#. A grab or download of a volume archive from a linked source that was unlinked, disabled or signed out since.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directUnavailable"
+msgstr "The source of this release is disabled, unlinked or not signed in."
+
+#. The source no longer lists the volume archive.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directGone"
+msgstr "The source no longer has this release."
+
+#. The source replaced the volume archive since it was approved or queued.
+#: src/Maki.Api/Services/ReleaseService.cs
+msgid "error.release.directChanged"
+msgstr "The source replaced this file since you chose it. Search again to grab the new one."
 
 #. Auto-resolution note when an admin approves a request but somebody else already added the
 #. series first: stored on SeriesRequest.ResolutionNote and shown verbatim next to the admin's own
@@ -2473,6 +2493,10 @@ msgstr "Download timeout must be 0 (no limit) or between {min} and {max} minutes
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.settings.bulkHoldRange"
 msgstr "Bulk hold must be between 0 (off) and {max} chapters"
+
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.strayChapterRange"
+msgstr "Stray chapter limit must be between 0 (off) and {max}"
 
 #. The stall limit for torrents, in hours. 0 turns stall handling off.
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -3835,6 +3859,21 @@ msgstr "Chapters downloaded"
 msgid "error.download.noPages"
 msgstr "The source returned no pages"
 
+#. A downloaded volume archive holds other chapters than the ones read from its page names before the download.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsDiffer"
+msgstr "The file holds different chapters than the source showed. Check it before importing."
+
+#. The page names in a downloaded volume archive do not follow the series' own numbering.
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "error.download.directContentsAmbiguous"
+msgstr "The chapter numbers inside this file don't match this series. Check it before importing."
+
+#. Maki took the volume in place of single chapters on its own, so nobody is asked what to do with the file.
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.volumeContentsDiffer"
+msgstr "The volume holds different chapters than the source showed, so they are downloaded one by one."
+
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "error.download.approvedSourceNoPages"
 msgstr "The approved source no longer has these pages"
@@ -4279,6 +4318,16 @@ msgid "scrobble.log.readerPass"
 msgstr ""
 "Reader: {updated} updated{skipped, plural, =0 {} other {, # already up to date}}"
 "{errors, plural, =0 {} other {, # failed}}"
+
+#. {chapter} is the furthest chapter the import marked, which can have a decimal.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.imported"
+msgstr "{count, plural, one {Marked # chapter} other {Marked # chapters}} read, up to chapter {chapter}"
+
+#. {detail} is the tracker's own error text and is not translated.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.log.importFailed"
+msgstr "Could not import progress: {detail}"
 
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.log.kavitaPass"
@@ -4859,6 +4908,10 @@ msgid "health.job.chapterPageCounts"
 msgstr "Count chapter pages"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.releaseContents"
+msgstr "Read volume contents on sources"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.checkForUpdates"
 msgstr "Check for updates"
 
@@ -4952,6 +5005,10 @@ msgstr "Update the MangaBaka database"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.mangaBakaTableBackfill"
 msgstr "Prepare MangaBaka database tables"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.mangaListSignals"
+msgstr "Manga list sync for recommendations"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.metadataRefresh"
@@ -5113,7 +5170,28 @@ msgstr "Deleted duplicate {path}; its chapters now read from the identical copy 
 
 #: src/Maki.Api/Services/HealthScanService.cs
 msgid "health.history.scan"
-msgstr "Scan {scan}: {completed} of {total} files, {status}"
+msgstr "Scan {scan}: {completed} of {total} files, {status, select, partial {partial} other {completed}}"
+
+#. What the last scan could not look at. {path} is a library folder on the server.
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootOffline"
+msgstr "The last scan skipped {path}: it was offline."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootDenied"
+msgstr "The last scan could not finish {path}: Maki is not allowed to read all of it."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootLink"
+msgstr "The last scan could not finish {path}: it has a symbolic link, or a path that leads outside the folder."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.rootUnreadable"
+msgstr "The last scan could not finish {path}: the folder could not be read."
+
+#: src/Maki.Api/Controllers/HealthController.cs
+msgid "health.scan.filesUnreadable"
+msgstr "The last scan could not read {count, plural, one {# file} other {# files}}."
 
 #: src/Maki.Api/Controllers/HealthController.cs
 msgid "health.history.review"

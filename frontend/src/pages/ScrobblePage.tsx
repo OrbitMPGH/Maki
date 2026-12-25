@@ -1,8 +1,8 @@
 import { errorText } from '../api/errorText'
 import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Button, Collapse, Group, Popover, ScrollArea, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
-import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
+import { IconAlertOctagon, IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -20,6 +20,7 @@ import { StatusDot } from '../components/ui/StatusDot'
 import { useLabel } from '../i18n-context'
 import { TagChip } from '../components/ui/TagChip'
 import { relativeTime } from '../components/ui/time'
+import { readStored, writeStored } from '../components/ui/viewPrefs'
 import {
   useScrobbleAuthStart,
   useScrobbleDisconnect,
@@ -53,6 +54,14 @@ function NextSync({ at }: { at: string }) {
       {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>}
     </span>
   )
+}
+
+/** A yes or no the page's shape depends on, as it was last time until the server has answered. */
+function useRemembered(key: string, value: boolean | undefined): boolean {
+  useEffect(() => {
+    if (value !== undefined) writeStored(key, value ? 'yes' : 'no')
+  }, [key, value])
+  return value ?? readStored(key, ['yes', 'no'], 'no') === 'yes'
 }
 
 /** Appends a counter only to keys that collide, so a unique key never carries a positional suffix. */
@@ -354,11 +363,13 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   const { can } = useAuth()
   const isAdmin = can('Admin')
   const isKavita = connection.service === 'kavita'
-  const ownDetails = connection.savedDetails != null
+  const ownDetails = connection.savedDetails != null && !connection.oAuth
   const noDetails = connection.savedDetails === false
 
   const renderLabel = useLabel()
-  const dot = trackerConnectionVisual(connection.connected, connection.configured)
+  // A tracker each reader signs in to counts as configured before they have, but red is for one that
+  // stopped working.
+  const dot = trackerConnectionVisual(connection.connected, connection.configured && !noDetails)
   // Every state that is not connected says what to do next: connect, check the saved details, or
   // set the tracker up. Setting one up is an admin job, so a reader is told who can.
   const backOff = connection.connected ? null : backOffText(connection.backOffUntil)
@@ -410,10 +421,7 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           {connection.connected ? (
             <VisuallyHidden>: {renderLabel(dot.label)}</VisuallyHidden>
           ) : (
-            <span className="scrobble-connection-state">
-              <dot.Icon size={13} color={`var(--${statusToken(dot.color)})`} aria-hidden />
-              {renderLabel(dot.label)}
-            </span>
+            <span className="scrobble-connection-state">{renderLabel(dot.label)}</span>
           )}
         </button>
       </Popover.Target>
@@ -499,6 +507,11 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
                   {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
                 </span>
                 <span className="scrobble-log-text">
+                  {l.level === 'error' ? (
+                    <IconAlertOctagon size={13} color="var(--danger)" className="scrobble-log-level" aria-label={t`Error`} />
+                  ) : l.level === 'warning' ? (
+                    <IconAlertTriangle size={13} color="var(--warn)" className="scrobble-log-level" aria-label={t`Warning`} />
+                  ) : null}
                   {l.title && <span className="scrobble-log-title">{l.title}</span>}
                   {l.message}
                 </span>
@@ -626,9 +639,12 @@ export default function ScrobblePage() {
     }
   }, [searchParams, setSearchParams, i18n])
 
-  const anyTrackerConnected = data?.connections.some((c) => c.service !== 'kavita' && c.connected)
-  const noTrackerHintId = useId()
-  const showNoTrackerHint = !!data && !anyTrackerConnected
+  const canSync = useRemembered(
+    'scrobble-connected',
+    data?.connections.some((c) => c.service !== 'kavita' && c.connected),
+  )
+  // Only Kavita's series can go unmatched, so without it the list never fills.
+  const reviews = useRemembered('scrobble-kavita', data?.connections.some((c) => c.service === 'kavita' && c.configured))
   const intervalMinutes = data?.intervalMinutes ?? 30
 
   const header = (
@@ -636,20 +652,10 @@ export default function ScrobblePage() {
       compact
       title={t`Scrobble`}
       description={
-        <>
-          <Trans>
-            Syncs every <Plural value={intervalMinutes} one="# minute" other="# minutes" />. Progress on a tracker is
-            never lowered.
-          </Trans>
-          {showNoTrackerHint && (
-            <>
-              {' '}
-              <span id={noTrackerHintId}>
-                <Trans>Connect a tracker to use Sync now.</Trans>
-              </span>
-            </>
-          )}
-        </>
+        <Trans>
+          Syncs every <Plural value={intervalMinutes} one="# minute" other="# minutes" />. Progress on a tracker is
+          never lowered.
+        </Trans>
       }
       actions={
         <>
@@ -660,29 +666,20 @@ export default function ScrobblePage() {
               <Trans>Set up trackers</Trans>
             </Button>
           )}
-          {/* data-disabled rather than disabled: a disabled button gets no hover or focus, so the
-              tooltip saying why could never show. */}
-          <Tooltip
-            label={t`Connect a tracker first`}
-            disabled={anyTrackerConnected}
-            events={{ hover: true, focus: true, touch: true }}
-          >
+          {canSync && (
             <Button
               leftSection={<IconRefresh size={16} />}
               loading={syncNow.isPending || data?.running}
-              data-disabled={!anyTrackerConnected || undefined}
-              aria-disabled={!anyTrackerConnected}
-              aria-describedby={showNoTrackerHint ? noTrackerHintId : undefined}
-              onClick={() => {
-                if (!anyTrackerConnected) return
+              disabled={!data}
+              onClick={() =>
                 syncNow.mutate(undefined, {
                   onSuccess: (r) => notifications.show({ message: r.message }),
                 })
-              }}
+              }
             >
               <Trans>Sync now</Trans>
             </Button>
-          </Tooltip>
+          )}
         </>
       }
     />
@@ -741,24 +738,26 @@ export default function ScrobblePage() {
 
       <Stack gap="xl" mt="xl">
 
-        <Stack gap="sm">
-          <SectionHeader
-            icon={IconUserQuestion}
-            title={t`Needs review`}
-            count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined}
-          />
-          {!data ? (
-            <Skeleton h={90} aria-hidden />
-          ) : data.unmatched.length > 0 ? (
-            <Stack gap="sm">
-              {data.unmatched.map((u) => (
-                <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />
-              ))}
-            </Stack>
-          ) : (
-            <EmptyState compact framed mood="pleased" title={t`Nothing needs review.`} />
-          )}
-        </Stack>
+        {reviews && (
+          <Stack gap="sm">
+            <SectionHeader
+              icon={IconUserQuestion}
+              title={t`Needs review`}
+              count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined}
+            />
+            {!data ? (
+              <Skeleton h={90} aria-hidden />
+            ) : data.unmatched.length > 0 ? (
+              <Stack gap="sm">
+                {data.unmatched.map((u) => (
+                  <UnmatchedCard key={`${u.kavitaSeriesId}-${u.service}`} item={u} />
+                ))}
+              </Stack>
+            ) : (
+              <EmptyState compact framed mood="pleased" title={t`Nothing needs review`} />
+            )}
+          </Stack>
+        )}
 
         <Stack gap="sm">
           <SectionHeader icon={IconHistory} title={t`Recent syncs`} action={data ? syncTimes : undefined} />
@@ -774,7 +773,17 @@ export default function ScrobblePage() {
                         <Trans>Series</Trans>
                       </Table.Th>
                       <Table.Th>
-                        <Trans>Result</Trans>
+                        {/* The rows' own two columns, so Trackers stands over the trackers. */}
+                        <div className="scrobble-result-cell">
+                          <div className="scrobble-result">
+                            <span>
+                              <Trans>Result</Trans>
+                            </span>
+                            <span className="scrobble-result-head-who">
+                              <Trans>Trackers</Trans>
+                            </span>
+                          </div>
+                        </div>
                       </Table.Th>
                       <Table.Th data-priority="low">
                         <Trans>When</Trans>
