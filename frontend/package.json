@@ -25,7 +25,7 @@
     "ds:build": "node ../scripts/design-system/build.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test-storybook": "node ../scripts/frontend/run-storybook-tests.mjs",
+    "test-storybook": "node .storybook/runner/run.ts",
     "test-unit": "vitest --project unit run"
   },
   "dependencies": {

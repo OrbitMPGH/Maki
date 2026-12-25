@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
@@ -66,6 +66,14 @@ export function StoryProviders({
   router?: { path?: string; initialEntries?: MemoryRouterProps['initialEntries'] }
   realMotion?: boolean
 }) {
+  // The report waits a moment for a component to claim the error; by then the next story may be the one on screen.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [client] = useState(
     () =>
       new QueryClient({
@@ -73,10 +81,10 @@ export function StoryProviders({
         // The same failure toasts main.tsx raises, minus its dedupe, so error stories look like the app.
         queryCache: new QueryCache({
           onError: (error, query) => {
-            if (query.state.data === undefined) reportUnlessShownInline(error, () => reportError(error, query.meta))
+            if (query.state.data === undefined) reportUnlessShownInline(error, () => mounted.current && reportError(error, query.meta))
           },
         }),
-        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => reportError(error, mutation.meta) }),
+        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => mounted.current && reportError(error, mutation.meta) }),
       }),
   )
   const content = router?.path ? (
