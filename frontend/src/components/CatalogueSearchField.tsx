@@ -1,16 +1,14 @@
-import { ActionIcon, Button, Loader, Textarea, TextInput } from '@mantine/core'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { ActionIcon, Textarea } from '@mantine/core'
+import { useLingui } from '@lingui/react/macro'
 import type { KeyboardEvent } from 'react'
 import { IconSearch, IconX } from '../lib/icons'
 import { Tooltip } from './ui/Tooltip'
 
-export type SearchMode = 'smart' | 'describe' | 'title'
+export type SearchMode = 'smart' | 'title'
 
 /**
- * The catalogue's search box: one field with the Smart / Describe / Title selector set into its
- * trailing end. The selector keeps its place and height in every mode; Describe grows the field
- * downward into a text area with Find series inside the same border, since it runs on submit
- * rather than as you type.
+ * The catalogue's search box: one field with the Smart / Title selector set into its trailing end.
+ * It starts one line tall and grows with the text, so a title and a paragraph go in the same place.
  */
 export function CatalogueSearchField({
   mode,
@@ -18,9 +16,7 @@ export function CatalogueSearchField({
   value,
   onChange,
   onClear,
-  showClear,
   onSubmit,
-  canSubmit,
   pending,
   placeholder,
 }: {
@@ -29,73 +25,54 @@ export function CatalogueSearchField({
   value: string
   onChange: (value: string) => void
   onClear: () => void
-  /** Describe keeps a clear button while a submitted search is showing, even with the box emptied. */
-  showClear: boolean
+  /** Enter, which skips the wait for typing to stop. */
   onSubmit: () => void
-  canSubmit: boolean
-  /** A Describe search is in flight. */
+  /** The matches on screen are still being put in their final order. */
   pending: boolean
   placeholder?: string
 }) {
   const { t } = useLingui()
-  const describe = mode === 'describe'
 
   const modes: { value: SearchMode; label: string; tip: string }[] = [
     {
       value: 'smart',
       label: t`Smart`,
-      tip: t`Matches by synopsis and themes. Falls back to title search without a recommendation index.`,
+      tip: t`Finds a title, a creator, or a story you describe. Write "no magic" to rank magic lower.`,
     },
-    { value: 'describe', label: t`Describe`, tip: t`Long-form search for multi-part plots, vibes, and "no X" exclusions.` },
     { value: 'title', label: t`Title`, tip: t`Plain title search. Matches from just two characters.` },
   ]
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
     e.preventDefault()
-    if (canSubmit) onSubmit()
+    onSubmit()
   }
 
-  const inputClassNames = { root: 'catalogue-search-text', input: 'catalogue-search-input' }
-
   return (
-    <div className="catalogue-search" data-mode={mode}>
+    <div className="catalogue-search">
       <div className="catalogue-search-main">
         <IconSearch size={18} className="catalogue-search-icon" aria-hidden />
-        {describe ? (
-          <Textarea
-            variant="unstyled"
-            classNames={inputClassNames}
-            aria-label={t`Describe the series you are looking for`}
-            value={value}
-            onChange={(e) => onChange(e.currentTarget.value)}
-            onKeyDown={onKeyDown}
-            enterKeyHint="search"
-            placeholder={t`Describe the premise, the character arc, the tone, and what to leave out`}
-            autosize
-            minRows={2}
-            maxRows={6}
-          />
-        ) : (
-          <TextInput
-            variant="unstyled"
-            classNames={inputClassNames}
-            type="text"
-            autoComplete="off"
-            enterKeyHint="search"
-            aria-label={t`Search the catalogue`}
-            value={value}
-            onChange={(e) => onChange(e.currentTarget.value)}
-            placeholder={placeholder ?? t`Search by title, description, or author:"Junji Ito"`}
-          />
-        )}
-        {showClear && (
+        <Textarea
+          variant="unstyled"
+          classNames={{ root: 'catalogue-search-text', input: 'catalogue-search-input' }}
+          autoComplete="off"
+          enterKeyHint="search"
+          aria-label={t`Search the catalogue`}
+          value={value}
+          onChange={(e) => onChange(e.currentTarget.value)}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder ?? t`Search by title or creator, or describe a story`}
+          autosize
+          minRows={1}
+          maxRows={6}
+        />
+        {value.length > 0 && (
           <ActionIcon
             className="catalogue-search-clear"
             variant="subtle"
             color="var(--neutral)"
             size={30}
-            aria-label={describe ? t`Clear description` : t`Clear search`}
+            aria-label={t`Clear search`}
             onClick={onClear}
           >
             <IconX size={16} />
@@ -117,26 +94,6 @@ export function CatalogueSearchField({
           ))}
         </div>
       </div>
-      {describe && (
-        <div className="catalogue-search-foot">
-          <span className="catalogue-search-hint">
-            <Trans>
-              <kbd>Enter</kbd> to search, <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line
-            </Trans>
-          </span>
-          <Button
-            size="xs"
-            variant={pending ? 'light' : 'filled'}
-            leftSection={pending ? <Loader size={12} color="currentColor" /> : <IconSearch size={16} />}
-            disabled={!pending && !canSubmit}
-            onClick={() => {
-              if (!pending) onSubmit()
-            }}
-          >
-            {pending ? <Trans>Searching</Trans> : <Trans>Find series</Trans>}
-          </Button>
-        </div>
-      )}
       {pending && <span className="catalogue-search-progress" aria-hidden />}
     </div>
   )

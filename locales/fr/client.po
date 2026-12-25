@@ -4826,10 +4826,6 @@ msgstr "<0>{seriesCount, plural, one {# série} many {# séries} other {# série
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> de lecture<1>, aucun chapitre terminé pour l'instant.</1>"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "<0>Enter</0> to search, <1>Shift</1> + <2>Enter</2> for a new line"
-msgstr ""
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -7100,10 +7096,6 @@ msgstr "Un GPU Intel est présent sur ce serveur, mais Maki ne peut pas l'ouvrir
 #, fuzzy
 msgid "An old household object that has come to life as a spirit."
 msgstr "Vieil objet du quotidien qui a pris vie sous forme d'esprit."
-
-#: src/components/CatalogueBrowser.tsx
-msgid "An ordinary guy works on himself and surprises everyone when he comes back fit"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -9706,10 +9698,6 @@ msgstr "Vider le cache"
 msgid "Clear default"
 msgstr "Effacer la valeur par défaut"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Clear description"
-msgstr ""
-
 #: src/pages/NotificationsPage.tsx
 msgid "Clear everything"
 msgstr ""
@@ -11521,10 +11509,6 @@ msgstr "Image endommagée"
 msgid "Dark"
 msgstr "Sombre"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games"
-msgstr ""
-
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Dash (-)"
@@ -12019,27 +12003,11 @@ msgstr "Démographie"
 msgid "Density"
 msgstr "Densité"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers"
-msgstr ""
-
 #: src/components/ListControls.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Descending"
 msgstr "Décroissant"
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe"
-msgstr ""
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the premise, the character arc, the tone, and what to leave out"
-msgstr ""
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the series you are looking for"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -14241,10 +14209,6 @@ msgstr "Trouver d'autres"
 msgid "Find search"
 msgstr "Rechercher"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Find series"
-msgstr ""
-
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Finding a source…"
@@ -14275,6 +14239,10 @@ msgstr "Recherche de filigranes"
 #, fuzzy
 msgid "Findings"
 msgstr "Résultats"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -17937,10 +17905,6 @@ msgstr "Les longues suites de lecture occupent plusieurs jours dans chaque bloc.
 msgid "Long strip"
 msgstr "Bande continue"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Long-form search for multi-part plots, vibes, and \"no X\" exclusions."
-msgstr ""
-
 #: src/pages/settings/AccessibilitySection.tsx
 #, fuzzy
 msgid "Longer"
@@ -18742,11 +18706,6 @@ msgstr "Les BD correspondantes sont déplacées dans le dossier de la série. Le
 #, fuzzy
 msgid "Matches a series with any of these tags."
 msgstr "Correspond à une série ayant l'un de ces tags."
-
-#: src/components/CatalogueSearchField.tsx
-#, fuzzy
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "Correspond au synopsis et aux thèmes. Sans index de recommandation, revient à une recherche par titre."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -28155,9 +28114,8 @@ msgid "Search by title"
 msgstr "Rechercher par titre"
 
 #: src/components/CatalogueSearchField.tsx
-#, fuzzy
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "Rechercher par titre, description ou auteur : « Junji Ito »"
+msgid "Search by title or creator, or describe a story"
+msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
 #, fuzzy
@@ -28351,7 +28309,6 @@ msgstr "recherché comme « {hint} » depuis series.json"
 msgid "Searched for {triedList}."
 msgstr "Recherche effectuée pour {triedList}."
 
-#: src/components/CatalogueSearchField.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -30103,6 +30060,10 @@ msgstr "Trier par version la plus ancienne en premier"
 #, fuzzy
 msgid "Sort title"
 msgstr "Titre de tri"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -33310,10 +33271,6 @@ msgstr "Faire confiance à cet appareil pendant 30 jours"
 #, fuzzy
 msgid "Trusted proxies"
 msgstr "Proxys approuvés"
-
-#: src/components/CatalogueBrowser.tsx
-msgid "Try"
-msgstr ""
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx

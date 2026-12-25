@@ -13,18 +13,24 @@ namespace Maki.Metadata.SearchProfiles;
 /// findable in the synopsis itself.
 ///
 /// <para>
-/// A ~26 MB contentless FTS5 file beside the dump (or in this instance's own folder when the dump is
-/// shared), stamped with the dump's write time and length. It is built in the background by the first
-/// descriptive search, about 9 s on a desktop. That search runs without it, and after a dump refresh
-/// searches use the old file until the new one is in place.
+/// A ~20 MB file of <see cref="KeywordPostings"/> beside the dump (or in this instance's own folder when
+/// the dump is shared), stamped with the dump's write time and length. It is built in the background by the
+/// first descriptive search, about 12 s on a desktop, by way of a temporary FTS5 index that brings the
+/// tokenizer and stemmer. That search runs without it, and after a dump refresh searches use the old file
+/// until the new one is in place.
 /// </para>
 /// </summary>
 public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisIndex> logger)
 {
     /// <summary>Bump when the table layout or the tokenizer changes.</summary>
-    private const int Layout = 1;
+    private const int Layout = 2;
+
+    private const string Tokenizer = "porter unicode61 remove_diacritics 2";
 
     private const long ChunkRows = 20_000;
+
+    /// <summary>Words more synopses than this have in common are ordinary ones, and reading them all takes too long.</summary>
+    private const int MaxPhraseChecks = 1000;
 
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(30);
 
@@ -65,26 +71,90 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
 
         try
         {
-            await using var conn = new SqliteConnection($"Data Source={IndexPath};Mode=ReadOnly;Pooling=False");
-            await conn.OpenAsync(ct);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT rowid, rank FROM synopsis WHERE synopsis MATCH $q ORDER BY rank LIMIT $limit";
-            cmd.Parameters.AddWithValue("$q", string.Join(" OR ", terms.Select(t => $"\"{t.Replace("\"", string.Empty)}\"")));
-            cmd.Parameters.AddWithValue("$limit", limit);
-            var hits = new List<(long, double)>(limit);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                hits.Add((reader.GetInt64(0), -reader.GetDouble(1)));
-            }
-
-            return hits;
+            return await Task.Run(() => KeywordPostings.Search(IndexPath, terms, limit), ct);
         }
         catch (SqliteException ex)
         {
             logger.LogDebug(ex, "Synopsis search skipped");
             return [];
         }
+    }
+
+    /// <summary>
+    /// Series whose synopsis holds every one of <paramref name="terms"/>, where several words in one term
+    /// stand next to each other. Empty when more than <paramref name="most"/> do.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<long>> HoldingAsync(
+        IReadOnlyList<string> terms, int most, Func<long, bool> include, CancellationToken ct = default)
+    {
+        EnsureCurrent(include);
+        if (terms.Count == 0 || !File.Exists(IndexPath))
+        {
+            return [];
+        }
+
+        try
+        {
+            return await Task.Run(
+                () =>
+                {
+                    var ids = KeywordPostings.HoldingAll(IndexPath, terms);
+                    var phrases = terms.Where(t => t.Contains(' ')).ToList();
+                    if (phrases.Count > 0 && ids.Count is > 0 and <= MaxPhraseChecks)
+                    {
+                        ids = HoldingPhrases(ids, phrases);
+                    }
+
+                    return ids.Count <= most ? ids : [];
+                },
+                ct);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogDebug(ex, "Synopsis search skipped");
+            return [];
+        }
+    }
+
+    /// <summary>The index keeps no word positions, so a phrase is looked for in the texts that hold all its words.</summary>
+    private List<long> HoldingPhrases(List<long> ids, List<string> phrases)
+    {
+        using var conn = new SqliteConnection("Data Source=:memory:");
+        conn.Open();
+        Execute(conn, $"CREATE VIRTUAL TABLE held USING fts5(body, content='', tokenize='{Tokenizer}')");
+        using (var source = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False"))
+        {
+            source.Open();
+            using var tx = conn.BeginTransaction();
+            using var insert = conn.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText = "INSERT INTO held (rowid, body) VALUES ($id, $body)";
+            var id = insert.Parameters.Add("$id", SqliteType.Integer);
+            var body = insert.Parameters.Add("$body", SqliteType.Text);
+            using var read = source.CreateCommand();
+            read.CommandText = $"SELECT id, description FROM series WHERE id IN ({string.Join(',', ids)}) AND description IS NOT NULL";
+            using var reader = read.ExecuteReader();
+            while (reader.Read())
+            {
+                id.Value = reader.GetInt64(0);
+                body.Value = reader.GetString(1);
+                insert.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        using var match = conn.CreateCommand();
+        match.CommandText = "SELECT rowid FROM held WHERE held MATCH $q";
+        match.Parameters.AddWithValue("$q", string.Join(" AND ", phrases.Select(p => $"\"{p.Replace("\"", string.Empty)}\"")));
+        using var found = match.ExecuteReader();
+        var holding = new List<long>();
+        while (found.Read())
+        {
+            holding.Add(found.GetInt64(0));
+        }
+
+        return holding;
     }
 
     /// <summary>Starts a background build when the file is missing or was made from another dump.</summary>
@@ -104,7 +174,7 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
             }
 
             var stamp = Stamp(dump);
-            if (ReadStamp() == stamp)
+            if (KeywordPostings.ReadStamp(IndexPath) == stamp)
             {
                 return;
             }
@@ -131,31 +201,10 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
     private static string Stamp(FileInfo dump) =>
         string.Create(CultureInfo.InvariantCulture, $"{Layout}:{dump.LastWriteTimeUtc.Ticks}:{dump.Length}");
 
-    private string? ReadStamp()
-    {
-        if (!File.Exists(IndexPath))
-        {
-            return null;
-        }
-
-        try
-        {
-            using var conn = new SqliteConnection($"Data Source={IndexPath};Mode=ReadOnly;Pooling=False");
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT value FROM meta WHERE key = 'stamp'";
-            return cmd.ExecuteScalar() as string;
-        }
-        catch (SqliteException)
-        {
-            return null;
-        }
-    }
-
     private void Build(string stamp, Func<long, bool> include)
     {
         var clock = Stopwatch.StartNew();
-        var temp = IndexPath + ".tmp";
+        var temp = IndexPath + ".words.tmp";
         File.Delete(temp);
         var rows = 0;
         try
@@ -166,8 +215,7 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
                 source.Open();
                 target.Open();
                 Execute(target, "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;");
-                Execute(target, "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-                Execute(target, "CREATE VIRTUAL TABLE synopsis USING fts5(body, content='', tokenize='porter unicode61 remove_diacritics 2')");
+                Execute(target, $"CREATE VIRTUAL TABLE synopsis USING fts5(body, content='', tokenize='{Tokenizer}')");
 
                 long last;
                 using (var max = source.CreateCommand())
@@ -212,20 +260,12 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
                     }
                 }
 
-                using (var meta = target.CreateCommand())
-                {
-                    meta.Transaction = tx;
-                    meta.CommandText = "INSERT INTO meta VALUES ('stamp', $s)";
-                    meta.Parameters.AddWithValue("$s", stamp);
-                    meta.ExecuteNonQuery();
-                }
-
                 tx.Commit();
                 PageCache.DropAfterScan(dumpOptions.DatabasePath);
-                Execute(target, "INSERT INTO synopsis (synopsis) VALUES ('optimize')");
-            }
 
-            File.Move(temp, IndexPath, overwrite: true);
+                KeywordPostings.Build(
+                    target, "synopsis", "SELECT id, id FROM synopsis_docsize ORDER BY id", new Dictionary<string, double>(), IndexPath, stamp);
+            }
         }
         finally
         {

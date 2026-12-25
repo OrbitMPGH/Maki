@@ -57,10 +57,23 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
         }
     }
 
+    private sealed class StubDescriber(DescriptiveSearchOutcome outcome) : DescriptiveSearcher(
+        null!, null!, null!, null!, null!, null!, NullLogger<DescriptiveSearcher>.Instance)
+    {
+        public bool? Refined { get; private set; }
+
+        public override Task<DescriptiveSearchOutcome> SearchAnyAsync(
+            string query, RecommendationFilters? filters = null, int limit = 60, bool refine = false, CancellationToken ct = default)
+        {
+            Refined = refine;
+            return Task.FromResult(outcome);
+        }
+    }
+
     private EmbeddingOptions? _embedding;
     private MangaBakaDumpOptions? _dumpOptions;
 
-    private DiscoverService Service(SemanticSearcher searcher, bool vectorIndex = false)
+    private DiscoverService Service(SemanticSearcher searcher, bool vectorIndex = false, DescriptiveSearcher? describer = null)
     {
         _dump.AddSeries(1, "Berserk", year: 1989, rating: 80, genresJson: """["Action"]""")
             .AddSeries(2, "Berserk Horror Edition", year: 2016, rating: 70, genresJson: """["Horror"]""")
@@ -87,7 +100,27 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
             searcher,
             new VectorIndexCache(embedding, options, NullLogger<VectorIndexCache>.Instance),
             new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance),
-            NullLogger<DiscoverService>.Instance);
+            NullLogger<DiscoverService>.Instance,
+            describer);
+    }
+
+    [Theory]
+    [InlineData(false, "describe", true)]
+    [InlineData(true, "semantic", false)]
+    public async Task The_answer_says_whether_the_query_was_read_as_a_description(bool named, string mode, bool canRefine)
+    {
+        var item = new MangaBakaRecommendation(
+            "1", "Berserk", null, null, null, Maki.Core.Entities.SeriesStatus.Completed, 80, null, [], [], false, null, null);
+        var describer = new StubDescriber(new DescriptiveSearchOutcome([item], [], ["magic"], true) { Named = named, CanRefine = canRefine });
+        var searcher = new StubSearcher(canEmbed: true, SemanticSearchOutcome.Empty, readyWithin: true);
+
+        var response = await Service(searcher, describer: describer)
+            .SearchAsync(new DiscoverSearchRequest("a lonely knight, no magic", null, Refine: true));
+
+        Assert.True(describer.Refined);
+        Assert.Equal(mode, response.Mode);
+        Assert.Equal(canRefine, response.CanRefine);
+        Assert.Equal("1", Assert.Single(response.Items).ProviderId);
     }
 
     private static DiscoverSearchRequest Narrowed(RecommendationFilters filters) => new("berserk", filters);

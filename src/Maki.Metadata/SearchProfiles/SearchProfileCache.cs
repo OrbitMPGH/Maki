@@ -140,6 +140,8 @@ public class SearchProfileCache(
 
     public async Task SwapDatabaseAsync(string stagedPath, CancellationToken ct = default)
     {
+        // It holds the file open, which on Windows blocks the replacement.
+        await BuildingPostings.WaitAsync(ct);
         await _lock.WaitAsync(ct);
         try
         {
@@ -167,6 +169,80 @@ public class SearchProfileCache(
         }
     }
 
+    private const int MaxFtsTerms = 14;
+
+    /// <summary>Bump when <see cref="KeywordPostings"/> or the column weights change.</summary>
+    private const int PostingsLayout = 1;
+
+    private static readonly Dictionary<string, double> ColumnWeights =
+        new() { ["premise"] = 2.0, ["tone"] = 1.5, ["dynamics"] = 1.5, ["appeal"] = 1.5 };
+
+    private readonly object _postingsGate = new();
+    private Task _postingsBuild = Task.CompletedTask;
+    private string? _postingsFailed;
+
+    private string PostingsPath => Path.ChangeExtension(options.DatabasePath, ".keywords");
+
+    /// <summary>The postings build in progress, or a completed task.</summary>
+    internal Task BuildingPostings
+    {
+        get
+        {
+            lock (_postingsGate)
+            {
+                return _postingsBuild;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The same ranking from <see cref="KeywordPostings"/>, a 15 MB file made from <c>profile_fts</c> in the
+    /// background by the first search. Null while there is none for the installed profiles.
+    /// </summary>
+    private async Task<IReadOnlyList<long>?> SearchPostingsAsync(IReadOnlyList<string> terms, int limit, CancellationToken ct)
+    {
+        var database = new FileInfo(options.DatabasePath);
+        var stamp = string.Create(CultureInfo.InvariantCulture, $"{PostingsLayout}:{database.LastWriteTimeUtc.Ticks}:{database.Length}");
+        try
+        {
+            if (KeywordPostings.ReadStamp(PostingsPath) == stamp)
+            {
+                return await Task.Run(() => KeywordPostings.Search(PostingsPath, terms, limit).ConvertAll(hit => hit.Id), ct);
+            }
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogDebug(ex, "Profile postings skipped");
+            return null;
+        }
+
+        lock (_postingsGate)
+        {
+            if (_postingsBuild.IsCompleted && _postingsFailed != stamp)
+            {
+                _postingsBuild = Task.Run(() => BuildPostings(stamp), CancellationToken.None);
+            }
+        }
+
+        return null;
+    }
+
+    private void BuildPostings(string stamp)
+    {
+        try
+        {
+            using var source = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
+            source.Open();
+            KeywordPostings.Build(
+                source, "profile_fts", "SELECT id, c0 FROM profile_fts_content ORDER BY id", ColumnWeights, PostingsPath, stamp);
+        }
+        catch (Exception ex)
+        {
+            _postingsFailed = stamp;
+            logger.LogWarning(ex, "Building the profile keyword index failed; searches read the profiles' own index");
+        }
+    }
+
     /// <summary>
     /// Fielded FTS5 BM25 recall over <c>profile_fts</c> (premise weighted 2.0, tone/dynamics/appeal 1.5).
     /// Returns ordered MangaBaka ids, or empty when the file is absent or the query matches nothing.
@@ -179,7 +255,13 @@ public class SearchProfileCache(
             return [];
         }
 
-        var matchExpr = string.Join(" OR ", terms.Take(14).Select(t => $"\"{t.Replace("\"", string.Empty)}\""));
+        if (await SearchPostingsAsync([.. terms.Take(MaxFtsTerms)], Math.Clamp(limit, 1, 400), ct) is { } found)
+        {
+            _idle.Touch();
+            return found;
+        }
+
+        var matchExpr = string.Join(" OR ", terms.Take(MaxFtsTerms).Select(t => $"\"{t.Replace("\"", string.Empty)}\""));
         if (matchExpr.Length == 0)
         {
             return [];
@@ -233,19 +315,39 @@ public class SearchProfileCache(
         {
             await using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             await conn.OpenAsync(ct);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT id, premise, tone, dynamics
-                FROM profile_fts
-                WHERE id IN ({string.Join(",", ids)})
-                """;
-
             var result = new Dictionary<long, ProfileText>(ids.Count);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
+            var wanted = ids.ToHashSet();
+            async Task ReadAsync(string column, IEnumerable<long> keys)
             {
-                string Field(int column) => reader.IsDBNull(column) ? string.Empty : reader.GetString(column).Trim();
-                result[reader.GetInt64(0)] = new ProfileText(Field(1), Field(2), Field(3));
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"""
+                    SELECT id, premise, tone, dynamics
+                    FROM profile_fts
+                    WHERE {column} IN ({string.Join(",", keys)})
+                    """;
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    string Field(int field) => reader.IsDBNull(field) ? string.Empty : reader.GetString(field).Trim();
+                    if (wanted.Contains(reader.GetInt64(0)))
+                    {
+                        result[reader.GetInt64(0)] = new ProfileText(Field(1), Field(2), Field(3));
+                    }
+                }
+            }
+
+            // FTS5 can only find an id by reading every row. The artifact builder writes both tables in id
+            // order, so the vector's slot gives the rowid; the id read back says whether that held.
+            if (GetIfReady() is { } index)
+            {
+                wanted.RemoveWhere(id => !index.TryGetSlot(id, out _));
+                await ReadAsync("rowid", wanted.Select(id => index.TryGetSlot(id, out var slot) ? slot + 1L : 0));
+                wanted.ExceptWith(result.Keys);
+            }
+
+            if (wanted.Count > 0)
+            {
+                await ReadAsync("id", wanted);
             }
 
             _idle.Touch();

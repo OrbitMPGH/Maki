@@ -54,9 +54,6 @@ public record RerankerOptions(string ModelsRootDirectory)
     /// </summary>
     public int MaxQueryTokens { get; init; } = 128;
 
-    /// <summary>How many query-document pairs run per ONNX forward pass.</summary>
-    public int BatchSize { get; init; } = 16;
-
     /// <summary>How many top Stage-1 candidates are rescored by the cross-encoder.</summary>
     public int RerankDepth { get; init; } = 40;
 

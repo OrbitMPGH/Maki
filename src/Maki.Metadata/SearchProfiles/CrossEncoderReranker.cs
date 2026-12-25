@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using Maki.Core.Io;
 using Maki.Metadata.Embedding;
@@ -12,7 +11,7 @@ namespace Maki.Metadata.SearchProfiles;
 /// <summary>
 /// Optional local ONNX cross-encoder reranker (<c>jina-reranker-v1-turbo-en</c> int8, ~38 MB)
 /// used strictly as Stage 2 of descriptive search. Downloads lazily on first Describe search,
-/// scores up to <see cref="RerankerOptions.RerankDepth"/> query-document pairs in batches, and
+/// scores up to <see cref="RerankerOptions.RerankDepth"/> query-document pairs, and
 /// unloads when idle alongside <see cref="TextEmbedder"/>. Any load, download, or inference
 /// failure returns null so callers fall back silently to Stage-1 ranking.
 /// </summary>
@@ -25,16 +24,14 @@ public class CrossEncoderReranker(
     public const string HttpClientName = "reranker-model";
 
     private const long StartToken = 0;  // <s>
-    private const long PadToken = 1;    // <pad>
     private const long EndToken = 2;    // </s>
     private const string UnknownToken = "<unk>";
     private const long MinModelBytes = 10_000_000; // ~38 MB
     private const long MinVocabBytes = 100_000;    // ~854 KB
     private const long MinMergesBytes = 100_000;   // ~336 KB
-    private const int MaxPooledLongs = 8192;       // 64 KB < 85 KB LOH threshold
 
+    private static readonly int Workers = Math.Min(4, Environment.ProcessorCount);
     private static readonly string[] InputNames = ["input_ids", "attention_mask"];
-    private static readonly RunOptions DefaultRunOptions = new();
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
 
     private static readonly ConcurrentDictionary<string, byte> DeletedCorruptModels =
@@ -47,6 +44,7 @@ public class CrossEncoderReranker(
     private long _failedUntilTicks;
     private volatile InferenceSession? _session;
     private BpeTokenizer? _tokenizer;
+    private OrtCpuArena? _arena;
     private string[] _outputNames = ["logits"];
 
     public int RerankDepth => options.RerankDepth;
@@ -59,6 +57,15 @@ public class CrossEncoderReranker(
         FileAtLeast(options.ModelPath, MinModelBytes) &&
         FileAtLeast(options.VocabPath, MinVocabBytes) &&
         FileAtLeast(options.MergesPath, MinMergesBytes);
+
+    /// <summary>Loads the model in the background, for a rerank about to be asked for.</summary>
+    public void Warm()
+    {
+        if (_session is null && IsPresent() && !InFailureBackoff())
+        {
+            _ = Task.Run(() => EnsureReadyAsync());
+        }
+    }
 
     /// <summary>Downloads the reranker files if needed and loads the ONNX session. Idempotent.</summary>
     public virtual async Task<bool> EnsureReadyAsync(CancellationToken ct = default)
@@ -81,6 +88,7 @@ public class CrossEncoderReranker(
 
         await _initLock.WaitAsync(ct);
         InferenceSession? loading = null;
+        OrtCpuArena? arena = null;
         try
         {
             if (_session is not null)
@@ -97,8 +105,17 @@ public class CrossEncoderReranker(
             await EnsureFilesAsync(ct);
 
             var tokenizer = CreateTokenizer(options.VocabPath, options.MergesPath);
-            using var sessionOptions = OnnxMemoryOptions.Create(
-                Math.Min(4, Environment.ProcessorCount), fixedShapes: false);
+            using var sessionOptions = OnnxMemoryOptions.Create(1, fixedShapes: false);
+
+            // Without an arena half the time went to the kernel mapping and unmapping attention tensors
+            // of up to 100 MB each. Shrinking after every card keeps nothing resident between them.
+            sessionOptions.EnableCpuMemArena = true;
+            arena = OrtCpuArena.TryAcquire();
+            if (arena is not null)
+            {
+                sessionOptions.AddSessionConfigEntry("session.use_env_allocators", "1");
+            }
+
             try
             {
                 loading = new InferenceSession(options.ModelPath, sessionOptions);
@@ -120,6 +137,7 @@ public class CrossEncoderReranker(
                 ? ["logits"]
                 : [loading.OutputMetadata.Keys.First()];
             _tokenizer = tokenizer;
+            _arena = arena;
             _session = loading;
             Interlocked.Exchange(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
             logger.LogInformation("Cross-encoder reranker ready ({Model})", options.FolderName);
@@ -127,9 +145,10 @@ public class CrossEncoderReranker(
         }
         catch (Exception ex)
         {
-            if (loading is not null && !ReferenceEquals(_session, loading))
+            if (loading is null || !ReferenceEquals(_session, loading))
             {
-                loading.Dispose();
+                loading?.Dispose();
+                arena?.Dispose();
             }
 
             if (ct.IsCancellationRequested)
@@ -191,39 +210,35 @@ public class CrossEncoderReranker(
             }
 
             var queryIds = Encode(tokenizer, query);
-            var n = documents.Count;
-            var allPairs = new (int OrigIdx, long[] InputIds)[n];
-            for (var i = 0; i < n; i++)
+            var pairs = documents
+                .Select((document, at) => (At: at, Ids: BuildPair(
+                    queryIds, Encode(tokenizer, document), options.MaxTokens, options.MaxQueryTokens)))
+                .OrderByDescending(p => p.Ids.Length)
+                .ToArray();
+            var scores = new float[pairs.Length];
+
+            // The next keystroke cancels a rerank, which is seconds of CPU on a small machine.
+            using var runOptions = OrtCpuArena.CreateShrinkRunOptions();
+            using var stop = ct.Register(static o => ((RunOptions)o!).Terminate = true, runOptions);
+
+            // One card at a time on one thread each. The quantised model scales by everything in a batch, so cards
+            // batched together changed each other's scores, and padding them to one length cost time and memory.
+            var next = -1;
+            Parallel.For(0, Workers, _ =>
             {
-                allPairs[i] = (i, BuildPair(
-                    queryIds, Encode(tokenizer, documents[i]), options.MaxTokens, options.MaxQueryTokens));
-            }
-
-            // Group similar sequence lengths into the same batch so one long card does not force
-            // short cards to pad out to MaxTokens.
-            Array.Sort(allPairs, (a, b) => a.InputIds.Length.CompareTo(b.InputIds.Length));
-
-            var batchSize = Math.Max(1, options.BatchSize);
-            var scores = new float[n];
-            var batchLogits = new float[Math.Min(batchSize, n)];
-
-            for (var start = 0; start < n; start += batchSize)
-            {
-                ct.ThrowIfCancellationRequested();
-                var count = Math.Min(batchSize, n - start);
-                var batchPairs = new long[count][];
-                for (var i = 0; i < count; i++)
+                for (int i; !ct.IsCancellationRequested && (i = Interlocked.Increment(ref next)) < pairs.Length;)
                 {
-                    batchPairs[i] = allPairs[start + i].InputIds;
+                    try
+                    {
+                        scores[pairs[i].At] = Score(session, runOptions, pairs[i].Ids);
+                    }
+                    catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
                 }
-
-                var maxLen = allPairs[start + count - 1].InputIds.Length;
-                RunBatch(session, batchPairs, maxLen, batchLogits.AsSpan(0, count));
-                for (var i = 0; i < count; i++)
-                {
-                    scores[allPairs[start + i].OrigIdx] = batchLogits[i];
-                }
-            }
+            });
+            ct.ThrowIfCancellationRequested();
 
             Interlocked.Exchange(ref _lastUsedTicks, DateTime.UtcNow.Ticks);
             return scores;
@@ -234,55 +249,15 @@ public class CrossEncoderReranker(
         }
     }
 
-    private void RunBatch(
-        InferenceSession session,
-        long[][] pairs,
-        int maxLen,
-        Span<float> dest)
+    private float Score(InferenceSession session, RunOptions runOptions, long[] ids)
     {
-        var batch = pairs.Length;
-        var total = batch * maxLen;
-        var poolable = total <= MaxPooledLongs;
-        var inputIdsBuf = poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total];
-        var maskBuf = poolable ? ArrayPool<long>.Shared.Rent(total) : new long[total];
-
-        try
-        {
-            Array.Fill(inputIdsBuf, PadToken, 0, total);
-            Array.Clear(maskBuf, 0, total);
-
-            for (var b = 0; b < batch; b++)
-            {
-                var ids = pairs[b];
-                var rowOffset = b * maxLen;
-                ids.CopyTo(inputIdsBuf.AsSpan(rowOffset));
-                maskBuf.AsSpan(rowOffset, ids.Length).Fill(1L);
-            }
-
-            long[] shape = [batch, maxLen];
-            using var inputIdsVal = OrtValue.CreateTensorValueFromMemory(
-                OrtMemoryInfo.DefaultInstance, inputIdsBuf.AsMemory(0, total), shape);
-            using var maskVal = OrtValue.CreateTensorValueFromMemory(
-                OrtMemoryInfo.DefaultInstance, maskBuf.AsMemory(0, total), shape);
-
-            using var results = session.Run(DefaultRunOptions, InputNames, [inputIdsVal, maskVal], _outputNames);
-            var output = results[0];
-            var dims = output.GetTensorTypeAndShape().Shape;
-            var stride = dims.Length >= 2 ? (int)dims[^1] : 1;
-            var data = output.GetTensorDataAsSpan<float>();
-            for (var b = 0; b < batch; b++)
-            {
-                dest[b] = data[b * stride];
-            }
-        }
-        finally
-        {
-            if (poolable)
-            {
-                ArrayPool<long>.Shared.Return(inputIdsBuf);
-                ArrayPool<long>.Shared.Return(maskBuf);
-            }
-        }
+        var mask = new long[ids.Length];
+        Array.Fill(mask, 1L);
+        long[] shape = [1, ids.Length];
+        using var inputIds = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, ids.AsMemory(), shape);
+        using var attention = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, mask.AsMemory(), shape);
+        using var results = session.Run(runOptions, InputNames, [inputIds, attention], _outputNames);
+        return results[0].GetTensorDataAsSpan<float>()[0];
     }
 
     /// <summary>
@@ -383,6 +358,8 @@ public class CrossEncoderReranker(
                 _session.Dispose();
                 _session = null;
                 _tokenizer = null;
+                _arena?.Dispose();
+                _arena = null;
                 logger.LogInformation(
                     "Unloaded the cross-encoder reranker after {Minutes:F0} idle minute(s); it reloads on next use",
                     idle.TotalMinutes);
@@ -491,5 +468,9 @@ public class CrossEncoderReranker(
         }
     }
 
-    public void Dispose() => _session?.Dispose();
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _arena?.Dispose();
+    }
 }

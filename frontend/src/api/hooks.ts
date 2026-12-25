@@ -1020,9 +1020,9 @@ export function useDiscoverFeed(request: DiscoverFeedRequest | null, keepPreviou
  * fallback); `title` is the plain FTS5 title search the "Title" toggle selects. Deliberately not
  * called `mode`, because the *response* has a `mode` saying which engine actually answered.
  */
-export type SearchEngine = 'auto' | 'semantic' | 'title' | 'describe'
+export type SearchEngine = 'auto' | 'semantic' | 'title'
 
-/** A specific trope or theme tag inferred from a clause in a descriptive search. */
+/** A specific trope or theme tag inferred from a clause of a description. */
 export interface InferredTrope {
   tagId: number
   name: string
@@ -1043,6 +1043,8 @@ export interface DiscoverSearchRequest {
   filters?: RecommendationFilters
   limit?: number
   engine?: SearchEngine
+  /** Re-read the best matches of a description, which takes seconds. Ask once a quick answer says `canRefine`. */
+  refine?: boolean
 }
 
 /**
@@ -1053,7 +1055,7 @@ export interface DiscoverSearchRequest {
 export type SearchFallback = 'warming' | 'preparing' | 'off' | 'unavailable'
 
 export interface DiscoverSearchResponse {
-  /** `semantic` = matched on meaning; `describe` = long-form multi-clause search; `title` = title index. */
+  /** `semantic` = the query named a title or creator; `describe` = it was read as a description; `title` = title index. */
   mode: 'semantic' | 'title' | 'describe'
   items: RecommendationItem[]
   /** The spelling that actually found something, when what was typed found next to nothing. */
@@ -1062,8 +1064,7 @@ export interface DiscoverSearchResponse {
   fallback?: SearchFallback | null
   tropes?: InferredTrope[] | null
   excludedTerms?: string[] | null
-  usedProfiles?: boolean | null
-  usedReranker?: boolean | null
+  canRefine?: boolean
 }
 
 /**
@@ -1109,15 +1110,15 @@ export function useDiscoverSearch(
       }),
     enabled,
     // Paging raises `limit`; keep the shorter page on screen while the wider one loads, but never
-    // carry results over to a different query. Describe also keeps them across a filter change,
-    // dimmed, since its rerank takes a second or two and a blank grid reads as no matches.
+    // carry results over to a different query. A refined search keeps the quick answer up, and the last
+    // one across a filter change, since it takes a second or two and a blank grid reads as no matches.
     placeholderData: (previous, previousQuery) => {
       const before = previousQuery?.queryKey[1] as DiscoverSearchRequest | null | undefined
       return before &&
         request &&
         before.query === request.query &&
         before.engine === request.engine &&
-        (request.engine === 'describe' || JSON.stringify(before.filters) === JSON.stringify(request.filters))
+        (request.refine || JSON.stringify(before.filters) === JSON.stringify(request.filters))
         ? previous
         : undefined
     },

@@ -12461,9 +12461,8 @@ button.import-plan-folder-head:hover {
     min-width: 8rem;
   }
 }
-/* The catalogue search field: one bordered box holding the input, clear and the Smart / Describe /
-   Title selector. The selector keeps its place and 30px height in every mode; Describe grows the
-   box downward with a foot row for the key hint and Find series. */
+/* The catalogue search field: one bordered box holding the input, clear and the Smart / Title
+   selector. The box grows downward with the text; the selector keeps its place and 30px height. */
 .catalogue-search {
   position: relative;
   display: flex;
@@ -12503,13 +12502,10 @@ button.import-plan-folder-head:hover {
   color: var(--ink);
   font-size: var(--mantine-font-size-md);
   line-height: 22px;
+  resize: none;
 }
 .catalogue-search-text .catalogue-search-input::placeholder {
   color: var(--ink-4);
-}
-.catalogue-search[data-mode='describe'] .catalogue-search-input {
-  min-height: 52px;
-  resize: none;
 }
 .catalogue-search-clear {
   flex: none;
@@ -12549,38 +12545,7 @@ button.import-plan-folder-head:hover {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }
-.catalogue-search-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-sm);
-  padding: 0 5px 5px 12px;
-}
-.catalogue-search-foot .mantine-Button-root {
-  margin-inline-start: auto;
-}
-/* The key hint is wrong on a touch keyboard, where Enter adds a line and the button searches. */
-.catalogue-search-hint {
-  color: var(--ink-4);
-  font-size: var(--type-micro);
-}
-@media not ((hover: hover) and (pointer: fine)) {
-  .catalogue-search-hint {
-    display: none;
-  }
-}
-.catalogue-search-hint kbd {
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-bottom-width: 2px;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--ink-3);
-  font-family: inherit;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-}
-/* Blue is happening now: a bar along the lower edge while a Describe search runs. */
+/* Blue is happening now: a bar along the lower edge while the closest matches are sorted. */
 .catalogue-search-progress {
   position: absolute;
   inset: auto 0 0 0;
@@ -12621,44 +12586,9 @@ button.import-plan-folder-head:hover {
     height: 34px;
   }
 }
-/* Describe's example prompts: plain buttons that wrap, so a sentence never runs off a phone. */
-.describe-examples {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin: calc(var(--mantine-spacing-md) * -1 + 8px) 0 var(--mantine-spacing-md);
-}
-.describe-examples-label,
 .describe-tropes-label {
   color: var(--ink-3);
   font-size: var(--type-micro);
-}
-.describe-example {
-  appearance: none;
-  max-width: 100%;
-  padding: 5px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-chip);
-  background: var(--surface);
-  color: var(--ink-2);
-  font: inherit;
-  font-size: var(--type-micro);
-  line-height: 1.35;
-  text-align: start;
-  white-space: normal;
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-.describe-example:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-@media (max-width: 47.9375em) {
-  .describe-examples {
-    flex-direction: column;
-    align-items: stretch;
-  }
 }
 .describe-tropes {
   align-items: center;

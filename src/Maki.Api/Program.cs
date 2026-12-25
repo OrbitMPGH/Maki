@@ -485,6 +485,7 @@ try
     });
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.CrossEncoderReranker>();
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SynopsisIndex>();
+    builder.Services.AddSingleton<ISimilarSeries>(sp => sp.GetRequiredService<SimilarSeriesService>());
     builder.Services.AddSingleton<DescriptiveSearcher>();
 
     // The published index is ~70 MB compressed; give it room to arrive on a slow line.

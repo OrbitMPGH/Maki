@@ -61,13 +61,16 @@ import { pageScroller } from '../lib/pageScroll'
 import { formatNumber } from '../format'
 
 /**
- * Smart matches on meaning and falls back to the title index; Title is the plain FTS5 title search.
+ * Smart takes a title, a creator or a description and works out which; Title is the plain FTS5 title search.
  * The stored value is the user's choice, not the engine that answered: the response says which one
  * did, and on an instance with no embedding index Smart quietly resolves to the same title search.
  */
 export type { SearchMode }
 
-const SEARCH_MODES: readonly SearchMode[] = ['smart', 'describe', 'title']
+const SEARCH_MODES: readonly SearchMode[] = ['smart', 'title']
+
+/** How long the text must rest before a description's best matches are re-read, which costs seconds of CPU. */
+const REFINE_AFTER = 700
 
 /** One page of browse results. Scrolling near the end asks for this many again. */
 const PAGE_SIZE = 60
@@ -132,8 +135,11 @@ export function CatalogueBrowser({
   const sortOptions = useBrowseSortOptions()
 
   const [query, setQuery] = usePageState(memory('query'), seededQuery ?? '')
-  const [submittedDescribe, setSubmittedDescribe] = usePageState(memory('describe-submitted'), '')
   const [debounced] = useDebouncedValue(query, 400)
+  // Enter searches what is typed without waiting for the pause.
+  const [entered, setEntered] = useState<string | null>(null)
+  const [refined, setRefined] = usePageState(memory('refined'), '')
+  const [refineFailed, setRefineFailed] = useState('')
   const [mode, setMode] = useState<SearchMode>(() =>
     readStored(`${scope}-search-mode`, SEARCH_MODES, 'smart'),
   )
@@ -143,29 +149,19 @@ export function CatalogueBrowser({
   // fight the URL. Synced on change too, since arriving from the palette while already here
   // re-renders instead of remounting.
   useEffect(() => {
-    if (seededQuery != null) {
-      setQuery(seededQuery)
-      setSubmittedDescribe(seededQuery)
-    }
-  }, [seededQuery, setQuery, setSubmittedDescribe])
+    if (seededQuery != null) setQuery(seededQuery)
+  }, [seededQuery, setQuery])
 
-  // Title matching is useful from two characters; Smart matches as you type from three characters;
-  // Describe waits for explicit submission so long prompts do not fire partial requests mid-sentence.
+  // Title matching is useful from two characters, Smart from three.
   const minChars = mode === 'title' ? 2 : 3
-  const trimmed = mode === 'describe' ? submittedDescribe.trim() : debounced.trim()
+  const trimmed = (entered === query ? query : debounced).trim()
+  const [rested] = useDebouncedValue(trimmed, REFINE_AFTER)
+  const settled = rested === trimmed || entered?.trim() === trimmed
   const searching = trimmed.length >= minChars
 
-  const submitDescribe = (next?: string) => {
-    const value = (next ?? query).trim()
-    if (next !== undefined) setQuery(next)
-    setSubmittedDescribe(value)
-  }
-
-  // Switching into Describe runs what is in the box, so the results always match the text shown.
   const changeMode = (next: SearchMode) => {
     setMode(next)
     writeStored(`${scope}-search-mode`, next)
-    if (next === 'describe') setSubmittedDescribe(query.trim().length >= 3 ? query.trim() : '')
   }
 
   useEffect(() => {
@@ -213,13 +209,12 @@ export function CatalogueBrowser({
   useEffect(() => {
     if (!seededBrowse) return
     setQuery('')
-    setSubmittedDescribe('')
     hydrateFilters(seededBrowse.filters)
     setApplied(normalizeFilters(seededBrowse.filters))
     setSort(seededBrowse.sort)
     setPages(1)
     setHydrated(true)
-  }, [seededBrowse, setQuery, setSubmittedDescribe, hydrateFilters, setApplied, setSort, setPages, setHydrated])
+  }, [seededBrowse, setQuery, hydrateFilters, setApplied, setSort, setPages, setHydrated])
 
   const appliedCount = Object.keys(applied).length
   const summarizeFilters = useFilterSummary()
@@ -235,6 +230,7 @@ export function CatalogueBrowser({
     setPages(1)
   }, [filtersAsMounted, applied, sort, trimmed, setPages])
 
+  const refining = mode === 'smart' && refined === trimmed
   const searchRequest = useMemo(
     () =>
       searching
@@ -242,15 +238,11 @@ export function CatalogueBrowser({
             query: trimmed,
             filters,
             limit: Math.min(MAX_SEARCH, PAGE_SIZE * pages),
-            engine:
-              mode === 'title'
-                ? ('title' as const)
-                : mode === 'describe'
-                  ? ('describe' as const)
-                  : ('auto' as const),
+            engine: mode === 'title' ? ('title' as const) : ('auto' as const),
+            refine: refining || undefined,
           }
         : null,
-    [searching, trimmed, filters, mode, pages],
+    [searching, trimmed, filters, mode, pages, refining],
   )
 
   const browseRequest = useMemo(
@@ -267,6 +259,17 @@ export function CatalogueBrowser({
   )
 
   const search = useDiscoverSearch(searchRequest, hydrated, minChars)
+  // A description is answered at once and shown, then asked for again with its best matches re-read.
+  const canRefine = search.data?.canRefine === true && settled && refineFailed !== trimmed
+  useEffect(() => {
+    if (canRefine) setRefined(trimmed)
+  }, [canRefine, trimmed, setRefined])
+  // The quick answer is still a good one, so a failed second pass goes back to it.
+  useEffect(() => {
+    if (!refining || !search.error) return
+    setRefineFailed(trimmed)
+    setRefined('')
+  }, [refining, search.error, trimmed, setRefined])
   const stillWarming = useSearchStillWarming(searchRequest)
   // Paged by raising `limit`, so the previous page stays on screen while the wider one loads.
   // Dropping back to skeletons would shorten the document and bounce the reader to the top.
@@ -287,8 +290,9 @@ export function CatalogueBrowser({
   const error = searching ? search.error : browse.error
   const credits = search.data?.credits ?? []
   const corrected = search.data?.correctedQuery ?? null
-  const inferredTropes = mode === 'describe' ? (search.data?.tropes ?? []) : []
-  const excludedTerms = mode === 'describe' ? (search.data?.excludedTerms ?? []) : []
+  const describing = searching && search.data?.mode === 'describe'
+  const inferredTropes = describing ? (search.data?.tropes ?? []) : []
+  const excludedTerms = describing ? (search.data?.excludedTerms ?? []) : []
 
   const tropeStateOf = (name: string): 'include' | 'exclude' | 'none' =>
     tropeState(catalogue.controls.terms.state, name)
@@ -315,15 +319,6 @@ export function CatalogueBrowser({
     })
   }
 
-  const describeExamples = useMemo(
-    () => [
-      t`An ordinary guy works on himself and surprises everyone when he comes back fit`,
-      t`Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers`,
-      t`Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games`,
-    ],
-    [t],
-  )
-
   /**
    * Stores the panel as this user's default, so the next visit opens already constrained. Saves the
    * live controls rather than `applied`, which can trail them by a beat.
@@ -348,8 +343,11 @@ export function CatalogueBrowser({
   const fetching = searching ? search.isFetching : browse.isFetching
   const requested = searching ? searchRequest != null : browseRequest != null
   const loadingMore = requested && fetching && items.length > 0 && items.length < PAGE_SIZE * pages
+  // The quick answer is on screen and only its order may still change, so it is not dimmed as out of date.
+  const reordering = searching && refining && search.isPlaceholderData && search.data?.canRefine === true && !loadingMore
   const stale =
     !loading &&
+    !reordering &&
     !loadingMore &&
     items.length > 0 &&
     (searching ? search.isPlaceholderData : browse.isPlaceholderData)
@@ -378,29 +376,11 @@ export function CatalogueBrowser({
             onModeChange={changeMode}
             value={query}
             onChange={setQuery}
-            onClear={() => {
-              setQuery('')
-              setSubmittedDescribe('')
-            }}
-            showClear={query.length > 0 || (mode === 'describe' && submittedDescribe.length > 0)}
-            onSubmit={() => submitDescribe()}
-            canSubmit={query.trim().length >= 3}
-            pending={mode === 'describe' && searching && search.isFetching && !loadingMore}
+            onClear={() => setQuery('')}
+            onSubmit={() => setEntered(query)}
+            pending={reordering}
             placeholder={placeholder}
           />
-
-          {mode === 'describe' && !searching && (
-            <div className="describe-examples">
-              <span className="describe-examples-label">
-                <Trans>Try</Trans>
-              </span>
-              {describeExamples.map((example) => (
-                <button key={example} type="button" className="describe-example" onClick={() => submitDescribe(example)}>
-                  {example}
-                </button>
-              ))}
-            </div>
-          )}
 
           <CatalogueFilterBar
             pending={!hydrated}
@@ -435,7 +415,12 @@ export function CatalogueBrowser({
             <Group gap="xs">
               {searching && !loading && (
                 <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
-                  {stale ? (
+                  {reordering ? (
+                    <>
+                      <Loader size={12} color="currentColor" />
+                      <Trans>Sorting the closest matches</Trans>
+                    </>
+                  ) : stale ? (
                     <>
                       <Loader size={12} color="currentColor" />
                       <Trans>Updating</Trans>
@@ -472,7 +457,7 @@ export function CatalogueBrowser({
               {credits.map((credit) => (
                 <CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />
               ))}
-              {search.data?.mode === 'title' && (mode === 'smart' || mode === 'describe') && (
+              {search.data?.mode === 'title' && mode === 'smart' && (
                 <SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />
               )}
             </Group>
@@ -482,7 +467,7 @@ export function CatalogueBrowser({
             </Group>
           </Group>
 
-          {mode === 'describe' && searching && inferredTropes.length > 0 && (
+          {inferredTropes.length > 0 && (
             <TagChips className="describe-tropes">
               <span className="describe-tropes-label">
                 <Trans>Require or exclude a trope:</Trans>

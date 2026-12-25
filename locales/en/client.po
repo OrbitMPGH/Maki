@@ -4007,10 +4007,6 @@ msgstr "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{di
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "<0>Enter</0> to search, <1>Shift</1> + <2>Enter</2> for a new line"
-msgstr "<0>Enter</0> to search, <1>Shift</1> + <2>Enter</2> for a new line"
-
 #: src/pages/discover/FeedbackLab.tsx
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
 msgstr "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -5882,10 +5878,6 @@ msgstr "An Intel GPU is in this server but Maki cannot open it. Pass /dev/dri in
 #: src/lib/glossary/terms.ts
 msgid "An old household object that has come to life as a spirit."
 msgstr "An old household object that has come to life as a spirit."
-
-#: src/components/CatalogueBrowser.tsx
-msgid "An ordinary guy works on himself and surprises everyone when he comes back fit"
-msgstr "An ordinary guy works on himself and surprises everyone when he comes back fit"
 
 #: src/pages/HealthPage.tsx
 msgid "Analysis"
@@ -8026,10 +8018,6 @@ msgstr "Clear cache"
 msgid "Clear default"
 msgstr "Clear default"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Clear description"
-msgstr "Clear description"
-
 #: src/pages/NotificationsPage.tsx
 msgid "Clear everything"
 msgstr "Clear everything"
@@ -9571,10 +9559,6 @@ msgstr "Damaged image"
 msgid "Dark"
 msgstr "Dark"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games"
-msgstr "Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games"
-
 #: src/components/NamingTokenModal.tsx
 msgid "Dash (-)"
 msgstr "Dash (-)"
@@ -9985,26 +9969,10 @@ msgstr "Demographic"
 msgid "Density"
 msgstr "Density"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers"
-msgstr "Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers"
-
 #: src/components/ListControls.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Descending"
 msgstr "Descending"
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe"
-msgstr "Describe"
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the premise, the character arc, the tone, and what to leave out"
-msgstr "Describe the premise, the character arc, the tone, and what to leave out"
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the series you are looking for"
-msgstr "Describe the series you are looking for"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Description"
@@ -11813,10 +11781,6 @@ msgstr "Find more"
 msgid "Find search"
 msgstr "Find search"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Find series"
-msgstr "Find series"
-
 #: src/components/discover/PreviewChapterButton.tsx
 msgid "Finding a source…"
 msgstr "Finding a source…"
@@ -11841,6 +11805,10 @@ msgstr "Finding watermarks"
 #: src/pages/HealthPage.tsx
 msgid "Findings"
 msgstr "Findings"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -14837,10 +14805,6 @@ msgstr "Long runs put a few days in each block."
 msgid "Long strip"
 msgstr "Long strip"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Long-form search for multi-part plots, vibes, and \"no X\" exclusions."
-msgstr "Long-form search for multi-part plots, vibes, and \"no X\" exclusions."
-
 #: src/pages/settings/AccessibilitySection.tsx
 msgid "Longer"
 msgstr "Longer"
@@ -15502,10 +15466,6 @@ msgstr "Matched comics move into the series folder. Archives that have to be con
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "Matches a series with any of these tags."
 msgstr "Matches a series with any of these tags."
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "Matches by synopsis and themes. Falls back to title search without a recommendation index."
 
 #: src/components/RenameSeriesModal.tsx
 msgid "Matches your naming formats. Only the highlighted parts change."
@@ -23264,8 +23224,8 @@ msgid "Search by title"
 msgstr "Search by title"
 
 #: src/components/CatalogueSearchField.tsx
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "Search by title, description, or author:\"Junji Ito\""
+msgid "Search by title or creator, or describe a story"
+msgstr "Search by title or creator, or describe a story"
 
 #: src/pages/AddSeriesPage.tsx
 msgid "Search by title, description, or by feel"
@@ -23422,7 +23382,6 @@ msgstr "searched as “{hint}” from series.json"
 msgid "Searched for {triedList}."
 msgstr "Searched for {triedList}."
 
-#: src/components/CatalogueSearchField.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Searching"
@@ -24860,6 +24819,10 @@ msgstr "Sort oldest release first"
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Sort title"
 msgstr "Sort title"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr "Sorting the closest matches"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -27484,10 +27447,6 @@ msgstr "Trust this device for 30 days"
 #: src/components/settings/SecuritySection.tsx
 msgid "Trusted proxies"
 msgstr "Trusted proxies"
-
-#: src/components/CatalogueBrowser.tsx
-msgid "Try"
-msgstr "Try"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx

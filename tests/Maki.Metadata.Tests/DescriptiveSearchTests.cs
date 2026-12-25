@@ -34,6 +34,21 @@ public class DescriptiveSearchTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Theory]
+    [InlineData("monster naoki urasawa", "Naoki Urasawa", true)]
+    [InlineData("vagabond by takehiko inoue", "Takehiko Inoue", true)]
+    [InlineData("tokyo rev", null, true)]
+    [InlineData("boxing underdog story", null, false)]
+    [InlineData("a timid bullied boy slowly learns street fighting", "Boy Street", false)]
+    public void IsName_ReadsShortQueriesAndMostlyCreatorQueriesAsNames(string query, string? creator, bool expected)
+    {
+        var smart = new SemanticSearchOutcome(
+            [], null, creator is null ? [] : [new Maki.Metadata.Catalogue.ResolvedCredit(creator, [], 5)]);
+
+        Assert.Equal(expected, DescriptiveSearcher.IsName(query, smart));
+        Assert.True(DescriptiveSearcher.IsName(query, smart with { Named = true }));
+    }
+
     [Fact]
     public void ParseQuery_PreservesShortContentWordsLikeFitAndExtractsClauses()
     {
@@ -184,6 +199,13 @@ public class DescriptiveSearchTests : IDisposable
         Assert.Equal([1L, 2L], hits.Select(h => h.Id));
         Assert.True(hits[0].Score > hits[1].Score);
 
+        Assert.Equal([1L, 2L], await index.HoldingAsync(["jazz"], 5, _ => true));
+        Assert.Empty(await index.HoldingAsync(["jazz"], 1, _ => true));
+        Assert.Equal([1L], await index.HoldingAsync(["jazz", "unlabeled"], 5, _ => true));
+        Assert.Equal([2L], await index.HoldingAsync(["jazz bars"], 5, _ => true));
+        Assert.Empty(await index.HoldingAsync(["jazz cd"], 5, _ => true));
+        Assert.Empty(await index.HoldingAsync(["jazz", "missing"], 5, _ => true));
+
         WriteDump("A chauffeur leaves his body");
         File.SetLastWriteTimeUtc(dump, DateTime.UtcNow.AddMinutes(5));
         Assert.Equal([1L, 2L], (await index.SearchAsync(["unlabeled", "jazz"], 10, _ => true)).Select(h => h.Id));
@@ -198,6 +220,14 @@ public class DescriptiveSearchTests : IDisposable
 
         Assert.StartsWith("the guy", parsed.PositiveText, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData("Help me find a manhwa where the empress is executed", "the empress is executed")]
+    [InlineData("Looking for a manga about a chef who cooks for ghosts", "a chef who cooks for ghosts")]
+    [InlineData("What is the name of the isekai manga where he opens a bakery", "isekai he opens a bakery")]
+    [InlineData("a boy finds a manga that predicts the future", "a boy finds a manga that predicts the future")]
+    public void ParseQuery_StripsTheQuestionButKeepsTheGenreAndTheStory(string query, string expected) =>
+        Assert.Equal(expected, DescriptiveSearcher.ParseQuery(query).PositiveText, ignoreCase: true);
 
     [Fact]
     public void ParseQuery_DoesNotSplitShortNounPairsOnAnd()
@@ -265,6 +295,10 @@ public class DescriptiveSearchTests : IDisposable
 
         var ftsHits = await cache.SearchFtsAsync(["boxing", "underdog"], limit: 10);
         Assert.Contains(1L, ftsHits);
+        await cache.BuildingPostings;
+        Assert.True(File.Exists(Path.ChangeExtension(path, ".keywords")));
+        Assert.Equal(ftsHits, await cache.SearchFtsAsync(["boxing", "underdog"], limit: 10));
+        Assert.Equal(await cache.SearchFtsAsync(["series"], limit: 5), [2L, 3L, 4L, 5L, 6L]);
 
         var texts = await cache.GetProfileTextsAsync([1L, 2L, 999L]);
         Assert.Equal(2, texts.Count);
@@ -277,6 +311,23 @@ public class DescriptiveSearchTests : IDisposable
 
         Assert.True(cache.ReleaseIfIdle(TimeSpan.Zero));
         Assert.False(cache.IsLoaded);
+    }
+
+    [Fact]
+    public async Task ProfileTexts_AreFoundWhenTheTextRowsAreNotInVectorOrder()
+    {
+        var path = CreateSearchProfilesDb(rows: 10, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version,
+            extraSql: "INSERT INTO profile_fts VALUES (3, 'moved', '', '', ''); DELETE FROM profile_fts WHERE rowid = 1; INSERT INTO profile_fts (rowid, id) VALUES (7, 500)");
+        var embOptions = new EmbeddingOptions(_dir, Path.Combine(_dir, "embeddings.db"), _dir, EmbeddingModelProfile.Base);
+        var cache = new SearchProfileCache(new SearchProfileOptions(path, _dir), embOptions, NullLogger<SearchProfileCache>.Instance);
+
+        var unloaded = await cache.GetProfileTextsAsync([2L, 5L]);
+        await cache.GetAsync();
+        var texts = await cache.GetProfileTextsAsync([2L, 5L]);
+
+        Assert.Equal("Series premise 2", texts[2L].Premise);
+        Assert.Equal("Series premise 5", texts[5L].Premise);
+        Assert.Equal(unloaded, texts);
     }
 
     [Fact]
@@ -434,11 +485,7 @@ public class DescriptiveSearchTests : IDisposable
         }
 
         var profileIndex = new SearchProfileIndex(pIds, pPacked, pScales, pThin, dim, EmbeddingModelProfile.Base.Version);
-        var packedQuery = EmbeddingMath.QuantizeQuery(query, out var qScale);
-        var wideQuery = new short[dim];
-        EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
-
-        var aligned = profileIndex.ComputeAlignedDenseScores(index, FilterPlan.None, wideQuery, qScale, thinPenalty: 0.05f);
+        var aligned = profileIndex.ComputeAlignedDenseScores(index, FilterPlan.None, [query], thinPenalty: 0.05f)[0];
 
         // Unprofiled row 0 (true strong synopsis hit) still beats average profiled rows after alignment
         Assert.True(aligned[0] > aligned[10], $"Expected unprofiled hit ({aligned[0]:F3}) > average profiled ({aligned[10]:F3})");

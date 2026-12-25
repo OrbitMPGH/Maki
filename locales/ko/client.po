@@ -4826,10 +4826,6 @@ msgstr "디스크에 <0>{seriesCount, plural, other {시리즈 #개}}</0>, <1>{d
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> 읽음<1>, 아직 끝낸 챕터가 없습니다.</1>"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "<0>Enter</0> to search, <1>Shift</1> + <2>Enter</2> for a new line"
-msgstr ""
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -6982,10 +6978,6 @@ msgstr "이 서버에 Intel GPU가 있지만 Maki가 열 수 없습니다. /dev/
 #. Glossary: what the manga term "Tsukumogami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "An old household object that has come to life as a spirit."
-msgstr ""
-
-#: src/components/CatalogueBrowser.tsx
-msgid "An ordinary guy works on himself and surprises everyone when he comes back fit"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -9576,10 +9568,6 @@ msgstr "캐시 비우기"
 msgid "Clear default"
 msgstr "기본값 지우기"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Clear description"
-msgstr ""
-
 #: src/pages/NotificationsPage.tsx
 msgid "Clear everything"
 msgstr ""
@@ -11388,10 +11376,6 @@ msgstr "손상된 이미지"
 msgid "Dark"
 msgstr "어두운"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Dark psychological thriller with a morally grey mastermind and cat-and-mouse mind games"
-msgstr ""
-
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Dash (-)"
@@ -11886,27 +11870,11 @@ msgstr "인구통계"
 msgid "Density"
 msgstr "밀도"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Depressed underdog rebuilds his life through boxing and discipline, no fantasy or superpowers"
-msgstr ""
-
 #: src/components/ListControls.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Descending"
 msgstr "내림차순"
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe"
-msgstr ""
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the premise, the character arc, the tone, and what to leave out"
-msgstr ""
-
-#: src/components/CatalogueSearchField.tsx
-msgid "Describe the series you are looking for"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -14106,10 +14074,6 @@ msgstr "더 찾기"
 msgid "Find search"
 msgstr "찾기 검색"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Find series"
-msgstr ""
-
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Finding a source…"
@@ -14140,6 +14104,10 @@ msgstr "워터마크 찾는 중"
 #, fuzzy
 msgid "Findings"
 msgstr "발견 항목"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -17787,10 +17755,6 @@ msgstr "긴 읽기 기간은 칸 하나에 며칠씩 담깁니다."
 msgid "Long strip"
 msgstr "긴 스트립"
 
-#: src/components/CatalogueSearchField.tsx
-msgid "Long-form search for multi-part plots, vibes, and \"no X\" exclusions."
-msgstr ""
-
 #: src/pages/settings/AccessibilitySection.tsx
 #, fuzzy
 msgid "Longer"
@@ -18585,11 +18549,6 @@ msgstr "일치한 만화는 시리즈 폴더로 옮깁니다. 변환이 필요�
 #, fuzzy
 msgid "Matches a series with any of these tags."
 msgstr "이 태그 중 하나라도 있는 시리즈와 일치합니다."
-
-#: src/components/CatalogueSearchField.tsx
-#, fuzzy
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "줄거리와 주제로 찾습니다. 추천 색인이 없으면 제목 검색으로 대신합니다."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -27989,9 +27948,8 @@ msgid "Search by title"
 msgstr "제목으로 검색"
 
 #: src/components/CatalogueSearchField.tsx
-#, fuzzy
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "제목, 설명 또는 작가로 검색:\"Junji Ito\""
+msgid "Search by title or creator, or describe a story"
+msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
 #, fuzzy
@@ -28185,7 +28143,6 @@ msgstr "series.json의 “{hint}”(으)로 검색함"
 msgid "Searched for {triedList}."
 msgstr "{triedList}을(를) 검색했습니다."
 
-#: src/components/CatalogueSearchField.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -29923,6 +29880,10 @@ msgstr "오래된 릴리스 먼저 정렬"
 #, fuzzy
 msgid "Sort title"
 msgstr "제목 정렬"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -33096,10 +33057,6 @@ msgstr "이 기기를 30일 동안 신뢰"
 #, fuzzy
 msgid "Trusted proxies"
 msgstr "신뢰할 수 있는 프록시"
-
-#: src/components/CatalogueBrowser.tsx
-msgid "Try"
-msgstr ""
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx

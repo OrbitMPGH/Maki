@@ -148,28 +148,32 @@ public record CreatorProfile(
 /// <c>Mode</c>: <see cref="DiscoverSearchResponse.Mode"/> reports which engine <em>answered</em>,
 /// while this says which one was <em>asked for</em>, and conflating the two hides the fallback.
 /// </param>
+/// <param name="Refine">
+/// Spend a second or more re-reading the best matches of a description. Ask after a quick answer that
+/// said <see cref="DiscoverSearchResponse.CanRefine"/>; a title or creator search ignores it.
+/// </param>
 public record DiscoverSearchRequest(
     string Query,
     RecommendationFilters? Filters = null,
     int Limit = 60,
-    string Engine = DiscoverSearchRequest.AutoEngine)
+    string Engine = DiscoverSearchRequest.AutoEngine,
+    bool Refine = false)
 {
     public const string AutoEngine = "auto";
     public const string SemanticEngine = "semantic";
     public const string TitleEngine = "title";
-    public const string DescribeEngine = "describe";
+
+    /// <summary>Only ever a response mode: the query was answered as a description.</summary>
+    public const string DescribeMode = "describe";
 
     /// <summary>True when the caller explicitly asked for plain title matching.</summary>
     public bool WantsTitleOnly =>
         string.Equals(Engine, TitleEngine, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>True when the caller explicitly asked for long-form descriptive search.</summary>
-    public bool WantsDescribe =>
-        string.Equals(Engine, DescribeEngine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
 /// Search results plus which engine answered: <c>semantic</c> when the embedding index served it,
+/// <c>describe</c> when it read the query as a description rather than a name, and
 /// <c>title</c> when it fell back to the FTS5 title index (index not built yet). The UI says so,
 /// because the two behave very differently on a descriptive query.
 /// </summary>
@@ -190,8 +194,7 @@ public record DiscoverSearchResponse(
     string? Fallback = null,
     IReadOnlyList<InferredTrope>? Tropes = null,
     IReadOnlyList<string>? ExcludedTerms = null,
-    bool? UsedProfiles = null,
-    bool? UsedReranker = null);
+    bool CanRefine = false);
 
 /// <summary>
 /// Builds the Discover page's catalogue-browse rails from the local MangaBaka dump: the main
@@ -1012,28 +1015,6 @@ public class DiscoverService(
         // SQL, so one request could pull the whole catalogue through memory and JSON.
         var limit = Math.Clamp(request.Limit, 1, MaxSearchLimit);
 
-        if (request.WantsDescribe && descriptiveSearcher is not null)
-        {
-            if (searcher.IsAvailable() && searcher.CanEmbed())
-            {
-                var outcome = await descriptiveSearcher.SearchAsync(query, request.Filters, limit, ct);
-                if (!outcome.Unavailable)
-                {
-                    return new DiscoverSearchResponse(
-                        DiscoverSearchRequest.DescribeEngine,
-                        outcome.Items,
-                        Tropes: outcome.Tropes,
-                        ExcludedTerms: outcome.ExcludedTerms,
-                        UsedProfiles: outcome.UsedProfiles,
-                        UsedReranker: outcome.UsedReranker);
-                }
-            }
-
-            // Never fall back to plain title search for a long descriptive paragraph: return empty
-            // under title mode so the controller attaches the semantic fallback reason for the UI.
-            return new DiscoverSearchResponse(DiscoverSearchRequest.TitleEngine, []);
-        }
-
         // The title index honours only the content-rating ceiling, so a query that narrows further
         // waits for the semantic engine to warm rather than answering with titles the filters
         // exclude. Only while the model can load, though: waiting on one that can't answers nothing.
@@ -1042,7 +1023,27 @@ public class DiscoverService(
             ((narrowed && searcher.IsAvailable() && searcher.CanEmbed())
                 || await searcher.IsReadyWithinAsync(QuickReloadWait, ct)))
         {
-            var outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            SemanticSearchOutcome outcome;
+            if (descriptiveSearcher is not null)
+            {
+                var found = await descriptiveSearcher.SearchAnyAsync(query, request.Filters, limit, request.Refine, ct);
+                if (found is { Named: false, Items.Count: > 0 })
+                {
+                    return new DiscoverSearchResponse(
+                        DiscoverSearchRequest.DescribeMode,
+                        found.Items,
+                        Tropes: found.Tropes,
+                        ExcludedTerms: found.ExcludedTerms,
+                        CanRefine: found.CanRefine);
+                }
+
+                outcome = new SemanticSearchOutcome(found.Items, found.CorrectedQuery, found.Credits) { Unavailable = found.Unavailable };
+            }
+            else
+            {
+                outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            }
+
             if (outcome.Items.Count > 0)
             {
                 return new DiscoverSearchResponse(

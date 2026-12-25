@@ -78,68 +78,87 @@ public sealed class SearchProfileIndex
         });
 
     /// <summary>
-    /// Scores all rows allowed by <paramref name="plan"/> in <paramref name="index"/> using
-    /// per-query mean/std alignment of profile cosines onto the synopsis cosine scale:
+    /// Scores all rows allowed by <paramref name="plan"/> in <paramref name="index"/> for each query, reading
+    /// every row once, with per-query mean/std alignment of profile cosines onto the synopsis cosine scale:
     /// <c>max(synopsisCos, mu_s + (profileCos - mu_p) * (sd_s / sd_p) - thinPenalty)</c>.
     /// Unprofiled rows keep their raw synopsis cosine on the identical scale.
     /// </summary>
-    public float[] ComputeAlignedDenseScores(
+    public float[][] ComputeAlignedDenseScores(
         VectorIndex index,
         FilterPlan plan,
-        short[] wideQuery,
-        float queryScale,
+        IReadOnlyList<float[]> queries,
         float thinPenalty = 0.025f,
         CancellationToken ct = default)
     {
         var count = index.Count;
         var dim = index.Dimensions;
-        var scores = new float[count];
-        var profileScores = new float[count];
+        var dots = new PackedDots(queries, dim);
+        var scores = NewRows(dots.Count, count);
+        var profileScores = NewRows(dots.Count, count);
         var rowToSlot = GetRowToSlotMap(index);
         var hasMatch = Dimensions == dim && Count > 0;
-
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
-        var blockCount = (count + 63) >> 6;
 
-        Parallel.For(0, blockCount, parallelOpts, b =>
+        Parallel.For(0, (count + BlockRows - 1) / BlockRows, parallelOpts, b =>
         {
-            var start = b << 6;
-            var len = Math.Min(64, count - start);
-            Span<sbyte> unpacked = dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim];
-            var wideSpan = wideQuery.AsSpan();
-
-            for (var i = 0; i < len; i++)
+            Span<sbyte> scratch = dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim];
+            Span<int> sums = stackalloc int[dots.Count];
+            for (var row = b * BlockRows; row < Math.Min(count, (b + 1) * BlockRows); row++)
             {
-                var row = start + i;
                 if (!index.Matches(row, plan))
                 {
-                    scores[row] = float.NegativeInfinity;
-                    profileScores[row] = float.NegativeInfinity;
+                    for (var q = 0; q < dots.Count; q++)
+                    {
+                        scores[q][row] = float.NegativeInfinity;
+                        profileScores[q][row] = float.NegativeInfinity;
+                    }
+
                     continue;
                 }
 
-                index.UnpackRow(row, unpacked);
-                scores[row] = EmbeddingMath.QuantizedDotShortSbyte(
-                    wideSpan, queryScale, unpacked, index.ScaleAt(row));
+                dots.Dot(index.PackedRow(row), scratch, sums);
+                for (var q = 0; q < dots.Count; q++)
+                {
+                    scores[q][row] = sums[q] * dots.Scales[q] * index.ScaleAt(row);
+                }
 
                 var slot = hasMatch ? rowToSlot[row] : -1;
                 if (slot >= 0)
                 {
-                    UnpackSlot(slot, unpacked);
-                    profileScores[row] = EmbeddingMath.QuantizedDotShortSbyte(
-                        wideSpan, queryScale, unpacked, ScaleAt(slot));
+                    dots.Dot(_packed.AsSpan(slot * _stride, _stride), scratch, sums);
                 }
-                else
+
+                for (var q = 0; q < dots.Count; q++)
                 {
-                    profileScores[row] = float.NegativeInfinity;
+                    profileScores[q][row] = slot >= 0 ? sums[q] * dots.Scales[q] * _scales[slot] : float.NegativeInfinity;
                 }
             }
         });
 
-        if (!hasMatch)
+        if (hasMatch)
         {
-            return scores;
+            Parallel.For(0, dots.Count, parallelOpts, q => Align(scores[q], profileScores[q], rowToSlot, thinPenalty));
         }
+
+        return scores;
+    }
+
+    private const int BlockRows = 512;
+
+    private static float[][] NewRows(int queries, int rows)
+    {
+        var result = new float[queries][];
+        for (var q = 0; q < queries; q++)
+        {
+            result[q] = new float[rows];
+        }
+
+        return result;
+    }
+
+    private void Align(float[] scores, float[] profileScores, int[] rowToSlot, float thinPenalty)
+    {
+        var count = scores.Length;
 
         // Fit mean and std on allowed, non-thin profiled rows so unprofiled (e.g. adult) rows stay
         // directly comparable to profiled rows without a cosine-baseline bias.
@@ -206,7 +225,5 @@ public sealed class SearchProfileIndex
                 scores[row] = aligned;
             }
         }
-
-        return scores;
     }
 }
