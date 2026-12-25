@@ -4426,6 +4426,10 @@ msgstr "A female ninja."
 msgid "A feudal lord who ruled a domain in old Japan."
 msgstr "A feudal lord who ruled a domain in old Japan."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "A few matches may be wrong"
+msgstr "A few matches may be wrong"
+
 #: src/components/series/EditMetadataModal.tsx
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
 msgstr "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -7724,6 +7728,10 @@ msgstr "Chapters given the group"
 msgid "Chapters last checked {checked}"
 msgstr "Chapters last checked {checked}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Chapters Maki didn't know about yet can download on their own."
+msgstr "Chapters Maki didn't know about yet can download on their own."
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Chapters never checked"
 msgstr "Chapters never checked"
@@ -7938,6 +7946,10 @@ msgstr "Checking for a new metadata snapshot"
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Checking the rules…"
 msgstr "Checking the rules…"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Checks a few series on each site every half hour."
+msgstr "Checks a few series on each site every half hour."
 
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -9120,6 +9132,10 @@ msgstr "Couldn't load the release outlook"
 #: src/components/SeriesFilesSection.tsx
 msgid "Couldn't load the series folder"
 msgstr "Couldn't load the series folder"
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Couldn't load the setting"
+msgstr "Couldn't load the setting"
 
 #: src/components/settings/SecuritySection.tsx
 msgid "Couldn't load the sign-in page settings"
@@ -11424,6 +11440,10 @@ msgstr "Expand {spanLabel}"
 msgid "Expand all"
 msgstr "Expand all"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Expect extra downloads at first"
+msgstr "Expect extra downloads at first"
+
 #: src/components/import/ImportPlanModal.tsx
 msgid "expected to link as <0/>"
 msgstr "expected to link as <0/>"
@@ -12170,6 +12190,7 @@ msgstr "Found by the background search for new sources on {0}"
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Found later"
 msgstr "Found later"
@@ -12492,6 +12513,7 @@ msgstr "Good"
 msgid "Good quality"
 msgstr "Good quality"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Got it"
 msgstr "Got it"
@@ -14906,6 +14928,11 @@ msgstr "Longer"
 msgid "longest {longestSitting}"
 msgstr "longest {longestSitting}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+msgstr "Look for <0>{foundLater}</0> on a series. Remove a wrong one and Maki won't link it again."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Look for new sources"
@@ -15246,6 +15273,10 @@ msgstr "Maki is using {used} of {quota} here. Remove some saved chapters and try
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki loaded the first page ({0})."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Maki now finds new sources for your library"
+msgstr "Maki now finds new sources for your library"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
@@ -18492,6 +18523,10 @@ msgstr "Off for this series"
 #: src/pages/settings/LibraryCards.tsx
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 msgstr "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Off. You can turn it back on in Settings, Downloads."
+msgstr "Off. You can turn it back on in Settings, Downloads."
 
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx

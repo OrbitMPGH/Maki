@@ -1474,6 +1474,8 @@ export interface Announcements {
   language: boolean
   /** Same, for the notice about separate background and accent choices. */
   appearance: boolean
+  /** Same, for the notice that library series are matched to sources automatically. Admins only. */
+  sourceDiscovery: boolean
 }
 
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
@@ -1491,8 +1493,9 @@ function useSeenAnnouncement(key: keyof Announcements) {
   return useMutation({
     mutationFn: () => apiPost<void>(`/settings/announcements/${key}/seen`),
     // Written straight into the cache rather than invalidated: the modal closes on the click, and
-    // a refetch that lost the race would put it back.
-    onSuccess: () =>
+    // a refetch that lost the race would put it back. Written before the request answers, so a failed
+    // one does not hold back the next notice; the server offers this one again on the next load.
+    onMutate: () =>
       queryClient.setQueryData(['settings', 'announcements'], (old?: Announcements) =>
         old ? { ...old, [key]: false } : old,
       ),
@@ -1501,6 +1504,7 @@ function useSeenAnnouncement(key: keyof Announcements) {
 
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
+export const useSeenSourceDiscoveryAnnouncement = () => useSeenAnnouncement('sourceDiscovery')
 
 /** One tag in the Discover tag filter, with where it sits in MangaBaka's tag tree. */
 export interface TagOption {

@@ -1,0 +1,161 @@
+/* --- the one-off "Maki now finds new sources" notice --- */
+
+.sdn-scene {
+  --sdn-start: 0.45s;
+  --sdn-sweep: 2.2s;
+  padding: 22px 20px 26px;
+  border-radius: var(--radius-surface);
+  background:
+    radial-gradient(90% 120% at 50% 0%, var(--brand-soft), transparent 70%),
+    var(--surface-sunken);
+  overflow: hidden;
+}
+.sdn-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--sdn-slots), minmax(0, 1fr));
+  gap: 14px;
+}
+.sdn-slot {
+  position: relative;
+}
+.sdn-scene .sdn-cover {
+  --thumb-w: 100%;
+  display: block;
+  box-shadow: var(--shadow-cover);
+}
+.sdn-finds {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -14px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+/* A source lands as the lens reaches the middle of its cover. */
+.sdn-find {
+  position: relative;
+  display: inline-flex;
+  border-radius: var(--radius-thumb);
+  box-shadow: 0 0 0 2px var(--surface-sunken), var(--shadow-chip);
+  transition:
+    opacity var(--dur-slide) var(--ease),
+    scale var(--dur-slide) var(--ease);
+  animation: sdn-land 0.42s var(--ease) both;
+  animation-delay: calc(
+    var(--sdn-start) + var(--sdn-sweep) * (var(--sdn-slot) + 0.5) / var(--sdn-slots) + var(--sdn-n) * 0.12s
+  );
+}
+.sdn-doubt {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--warn-on);
+}
+/* The path is as wide as the row, so moving it by its own width carries the lens across. */
+.sdn-lens-path {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: sdn-sweep var(--sdn-sweep) linear var(--sdn-start) both;
+}
+.sdn-lens {
+  position: absolute;
+  top: 36%;
+  left: -23px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--brand-on);
+  box-shadow: var(--shadow-cover-hover);
+}
+.sdn-scene[data-off] .sdn-find {
+  opacity: 0;
+  scale: 0.6;
+  animation: none;
+}
+.sdn-scene[data-off] .sdn-lens-path {
+  display: none;
+}
+
+.sdn-points {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sdn-point {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+}
+.sdn-point-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-thumb);
+}
+.sdn-point-icon[data-tone='info'] {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.sdn-point-icon[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.sdn-point-title {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.sdn-point-text {
+  color: var(--ink-2);
+  font-size: var(--mantine-font-size-sm);
+}
+.sdn-point-text .sdn-badge {
+  display: inline-grid;
+  vertical-align: middle;
+}
+.sdn-switch {
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-surface);
+}
+
+@keyframes sdn-land {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.5);
+  }
+}
+@keyframes sdn-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+:root[data-reduce-motion] .sdn-find {
+  animation: none;
+}
+:root[data-reduce-motion] .sdn-lens-path {
+  display: none;
+}
