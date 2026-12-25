@@ -344,6 +344,8 @@ export interface CatalogueRule {
 export interface RecommendationRequest {
   /** MangaBaka ids to base picks on. Omit/empty = the whole library. */
   seedIds?: number[]
+  /** The rail the seeds came with, so its expanded view ranks as the rail did. Omit for seeds the reader picked. */
+  row?: 'Recent' | 'SideInterest'
   filters?: RecommendationFilters
   /** -1 (mainstream) … 0 (neutral) … +1 (hidden gems). */
   obscurity?: number
@@ -1472,6 +1474,8 @@ export interface Announcements {
   language: boolean
   /** Same, for the notice about separate background and accent choices. */
   appearance: boolean
+  /** Same, for the notice that library series are matched to sources automatically. Admins only. */
+  sourceDiscovery: boolean
 }
 
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
@@ -1489,8 +1493,9 @@ function useSeenAnnouncement(key: keyof Announcements) {
   return useMutation({
     mutationFn: () => apiPost<void>(`/settings/announcements/${key}/seen`),
     // Written straight into the cache rather than invalidated: the modal closes on the click, and
-    // a refetch that lost the race would put it back.
-    onSuccess: () =>
+    // a refetch that lost the race would put it back. Written before the request answers, so a failed
+    // one does not hold back the next notice; the server offers this one again on the next load.
+    onMutate: () =>
       queryClient.setQueryData(['settings', 'announcements'], (old?: Announcements) =>
         old ? { ...old, [key]: false } : old,
       ),
@@ -1499,6 +1504,7 @@ function useSeenAnnouncement(key: keyof Announcements) {
 
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
+export const useSeenSourceDiscoveryAnnouncement = () => useSeenAnnouncement('sourceDiscovery')
 
 /** One tag in the Discover tag filter, with where it sits in MangaBaka's tag tree. */
 export interface TagOption {
@@ -2136,6 +2142,7 @@ export function useRefreshSeries() {
       invalidates: (_data, seriesId) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
         ['source-order', seriesId],
         'series',
       ],
@@ -2152,6 +2159,7 @@ export function useRefreshSourceSnapshots() {
       invalidates: (_data, { seriesId }) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
+        ['direct-releases', seriesId],
         ['source-order', seriesId],
         'series',
       ],
@@ -2556,6 +2564,12 @@ function useQueuePushed() {
   return { pushed, connected, live: pushed && connected }
 }
 
+function isQueueIdle(summary: QueueSummaryDto): boolean {
+  return (
+    summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0 && (summary.waiting ?? 0) === 0
+  )
+}
+
 /**
  * How often a queue list or the history polls. Idle means nothing active, failed, awaiting import or
  * waiting, since the summary leaves the last three out of `active`. With pushes live an idle queue does not
@@ -2564,13 +2578,9 @@ function useQueuePushed() {
  */
 function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
-  const { data: summary } = useQueueSummary(enabled)
-  const idle =
-    summary !== undefined &&
-    summary.active === 0 &&
-    summary.awaitingImport === 0 &&
-    summary.failed === 0 &&
-    (summary.waiting ?? 0) === 0
+  // Only the answer, not the counts: those change with every download anywhere, and each change would
+  // render the whole page that asks.
+  const { data: idle = false } = useQuery({ ...useQueueSummaryOptions(enabled), select: isQueueIdle })
   if (live) return idle ? false : 120_000
   return idle ? 60_000 : 10_000
 }
@@ -2624,11 +2634,17 @@ export const QUEUE_SUMMARY_KEY = ['queue-summary']
  * failed, a single remove) send no event, so the slow poll still catches those.
  */
 export function useQueueSummary(enabled = true) {
+  return useQuery(useQueueSummaryOptions(enabled))
+}
+
+function useQueueSummaryOptions(enabled: boolean) {
   const { pushed, connected } = useQueuePushed()
-  return useApiQuery<QueueSummaryDto>(QUEUE_SUMMARY_KEY, '/queue/summary', {
+  return {
+    queryKey: QUEUE_SUMMARY_KEY,
+    queryFn: () => api<QueueSummaryDto>('/queue/summary'),
     refetchInterval: !pushed ? 30_000 : connected ? 300_000 : 60_000,
     enabled,
-  })
+  }
 }
 
 function queueHistoryParams(page: number, pageSize: number, status: QueueHistoryStatusFilter, search: string) {
@@ -3902,6 +3918,7 @@ export function useCreateMapping() {
       // The server lists the new source's chapters before it answers.
       invalidates: (_d, v) => [
         ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
         ['sourcenearmisses', v.seriesId],
         ['source-order', v.seriesId],
         ['chapters', v.seriesId],
@@ -3946,7 +3963,7 @@ export function useUpdateMapping() {
     onSettled: (_d, _e, v) => {
       // Refetching while a later save is still queued would put the server's older copy back.
       if (queryClient.isMutating({ mutationKey }) !== 1) return
-      invalidateKeys(queryClient, [['sourcemappings', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]])
+      invalidateKeys(queryClient, [['sourcemappings', v.seriesId], ['direct-releases', v.seriesId], ['source-order', v.seriesId], ['series', v.seriesId]])
     },
   })
 }
@@ -4009,6 +4026,7 @@ export function useDeleteMapping() {
     {
       invalidates: (_d, v) => [
         ['sourcemappings', v.seriesId],
+        ['direct-releases', v.seriesId],
         ['source-order', v.seriesId],
         ['series', v.seriesId],
       ],
@@ -4033,6 +4051,7 @@ export function useRemoveMapping() {
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
+        ['direct-releases', value.seriesId],
         ['source-order', value.seriesId],
         ['chapters', value.seriesId],
         ['series-files', value.seriesId],
@@ -4990,6 +5009,8 @@ export interface ScrobbleConnection {
   animeSignals: boolean
   /** Per-tracker: titles read on this service's manga list count in recommendations. Absent on older responses. */
   mangaList?: boolean
+  /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
+  importProgress?: boolean
   /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
@@ -5125,6 +5146,7 @@ export function useScrobblePreferences() {
       anime,
       soFar,
       mangaList,
+      importProgress,
     }: {
       service: string
       reading: boolean
@@ -5135,6 +5157,8 @@ export function useScrobblePreferences() {
       soFar?: boolean
       /** Omitted unless this switch changed. Off deletes what the server stored of the list. */
       mangaList?: boolean
+      /** Omitted unless this switch changed. */
+      importProgress?: boolean
     }) =>
       apiPut<{
         service: string
@@ -5143,9 +5167,10 @@ export function useScrobblePreferences() {
         anime: boolean | null
         soFar: boolean | null
         mangaList: boolean | null
+        importProgress: boolean | null
       }>(
         `/scrobble/preferences/${service}`,
-        { reading, ratings, anime, soFar, mangaList },
+        { reading, ratings, anime, soFar, mangaList, importProgress },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scrobble', 'status'] }),
   })

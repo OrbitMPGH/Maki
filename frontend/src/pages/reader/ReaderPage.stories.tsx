@@ -382,8 +382,9 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
         chapterId: 7790,
         prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false },
       }),
-      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
-        offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        // A story before this one can still be flushing its own chapter as it unmounts.
+        if (params.id === '7790') offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
         return new HttpResponse(null, { status: 204 })
       }),
     ],
@@ -500,6 +501,112 @@ export const DoublePressStopsAtTheEnd: Story = {
   },
 }
 
+const gapManifest = (chapterId: number) =>
+  withManifest({ ...chapters[6019], chapterId, prefs: { ...chapters[6019].prefs, autoNextChapter: true } })
+
+/** Auto-advance is on, but chapters 20 and 21 are missing, so it stops instead of opening Chapter 22. */
+export const AutoAdvanceStopsAtMissingChapters: Story = {
+  parameters: { ...open(7710), msw: [gapManifest(7710)] },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 19 - page 14' })
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByRole('heading', { name: 'Chapter 19' })).toBeVisible()
+    await expect(await canvas.findByText("Chapters 20 to 21 aren't downloaded, so this skips them.")).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /Read Chapter 22/ })).toBeVisible()
+  },
+}
+
+/** Continuous goes past its end by its own path: the bottom tap band scrolls down, then stops the same way. */
+export const ContinuousStopsAtMissingChapters: Story = {
+  parameters: {
+    ...open(7712),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        chapterId: 7712,
+        pageCount: 2,
+        resumePage: 1,
+        nextChapterId: 3042,
+        nextChapterLabel: 'Chapter 42',
+        nextChapterNumber: 42,
+        prefs: { ...chapters[3040].prefs, autoNextChapter: true },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 40 - page 2' })
+    await waitFor(
+      async () => {
+        if (!canvasElement.querySelector('.reader-end')) await userEvent.keyboard(' ')
+        await expect(canvasElement.querySelector('.reader-end')).not.toBeNull()
+      },
+      { timeout: 8000, interval: 300 },
+    )
+    await expect(await canvas.findByText("Chapter 41 isn't downloaded, so this skips it.")).toBeVisible()
+  },
+}
+
+const skipWrites: { completed?: boolean }[] = []
+
+/** The toolbar's next chapter button stops at the same screen, and leaving from mid-chapter doesn't mark it read. */
+export const ToolbarNextStopsAtMissingChapters: Story = {
+  parameters: {
+    ...open(7711),
+    msw: [
+      withManifest({
+        ...chapters[6019],
+        chapterId: 7711,
+        resumePage: 4,
+        prefs: { ...chapters[6019].prefs, autoNextChapter: true },
+      }),
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        if (params.id === '7711') skipWrites.push((await request.json()) as { completed?: boolean })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  beforeEach: () => {
+    skipWrites.length = 0
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 19 - page 5' })
+    await summonChrome({ canvasElement, userEvent })
+    await userEvent.click(await canvas.findByRole('button', { name: /^Next chapter/ }))
+    // A second press right away doesn't carry on past the warning.
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByText("Chapters 20 to 21 aren't downloaded, so this skips them.")).toBeVisible()
+    // "Stay here" goes back to the page the button was pressed on.
+    await userEvent.click(await canvas.findByRole('button', { name: 'Stay here' }))
+    await expect(await canvas.findByRole('img', { name: 'Chapter 19 - page 5' })).toBeVisible()
+    await summonChrome({ canvasElement, userEvent })
+    await userEvent.click(await canvas.findByRole('button', { name: /^Next chapter/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: /Read Chapter 22/ }))
+    await waitFor(() => expect(skipWrites.length).toBeGreaterThan(0))
+    await expect(skipWrites.some((write) => write.completed)).toBe(false)
+  },
+}
+
+/** Mid-strip, "Stay here" comes back to the same place, not the top of the page. */
+export const ContinuousToolbarNextKeepsThePlace: Story = {
+  parameters: {
+    ...open(7713),
+    msw: [withManifest({ ...chapters[3040], chapterId: 7713, nextChapterId: 3042, nextChapterLabel: 'Chapter 42', nextChapterNumber: 42 })],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
+    const surface = () => canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    await waitFor(() => expect(surface().scrollHeight).toBeGreaterThan(surface().clientHeight * 3))
+    await userEvent.keyboard('  ')
+    await waitFor(() => expect(surface().scrollTop).toBeGreaterThan(surface().clientHeight * 0.8))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const place = surface().scrollTop
+    await summonChrome({ canvasElement, userEvent })
+    await userEvent.click(await canvas.findByRole('button', { name: /^Next chapter/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Stay here' }))
+    await waitFor(() => expect(Math.abs(surface().scrollTop - place)).toBeLessThan(8))
+  },
+}
+
 export const StayHereAfterTheEnd: Story = {
   parameters: open(6019),
   play: async ({ canvas, userEvent }) => {
@@ -522,7 +629,11 @@ export const EndOfFinishedSeries: Story = {
 }
 
 export const EndWithMoreChaptersWanted: Story = {
-  parameters: open(1142),
+  parameters: {
+    ...open(1142),
+    // The shared queue has downloads for this series, which the screen lists instead.
+    msw: [http.get(api('/queue'), () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 200 }))],
+  },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('img', { name: 'Chapter 142 - page 12' })
     await userEvent.keyboard('{ArrowLeft}')

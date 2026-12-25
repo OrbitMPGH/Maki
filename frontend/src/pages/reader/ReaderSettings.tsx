@@ -326,7 +326,7 @@ export default function ReaderSettings({
   // Chapters: what happens as a chapter opens and ends. While reading: what is on screen meanwhile.
   const chapterToggles: ToggleRow[] = [
     { key: 'chapterBanner', label: t`Show the chapter name` },
-    { key: 'autoNextChapter', label: t`Auto-advance to next chapter` },
+    { key: 'autoNextChapter', label: t`Auto-advance to next chapter`, hint: t`Still stops when chapters in between aren't downloaded.` },
     { key: 'autoSkipRecap', label: t`Skip recaps`, hint: t`In Continuous, jumps past the part of the previous chapter that this one repeats.` },
     { key: 'hideCredits', label: t`Hide credit pages`, hint: t`Skips scanlator credit and recruitment pages at the start and end.` },
     { key: 'autoWebtoon', label: t`Scroll webtoon chapters` },

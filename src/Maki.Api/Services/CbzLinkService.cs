@@ -440,6 +440,9 @@ public class CbzLinkService(
             await TryBackfillChapterVolumesAsync(series, chapters, ct);
         }
 
+        // One whose file was removed on purpose is not missing, though a volume that was here all along holds it.
+        var kept = chapters.Where(c => !Chapter.IsRemoved(c)).ToList();
+        var keptByNumber = ByNumber(kept);
         var relinked = 0;
         foreach (var (dbFile, parsed) in unlinkedFiles)
         {
@@ -452,13 +455,13 @@ public class CbzLinkService(
             // A spare single-chapter file only fills a chapter nothing backs. Taking one off another
             // single file would hand it back on the next rescan, the two swapping ownership forever;
             // deliberate replacement is relink and import's job.
-            var matched = LinkChapters(chapters, byNumber, parsed, dbFile.Id, absolutePath, volumeFileIds,
-                replaceExisting: !parsed.IsChapter);
+            var matched = LinkChapters(parsed.IsVolume ? kept : chapters, parsed.IsVolume ? keptByNumber : byNumber,
+                parsed, dbFile.Id, absolutePath, volumeFileIds, replaceExisting: !parsed.IsChapter);
             if (matched.Count == 0 && parsed.IsVolume)
             {
                 if (absolutePath is not null)
                 {
-                    matched = LinkVolumeByContents(chapters, byNumber, parsed, absolutePath, dbFile.Id, volumeFileIds);
+                    matched = LinkVolumeByContents(kept, keptByNumber, parsed, absolutePath, dbFile.Id, volumeFileIds);
                 }
             }
 
@@ -481,9 +484,7 @@ public class CbzLinkService(
             .Where(f => f.AbsolutePath is not null)
             .Select(f => (f.Id, f.AbsolutePath!, f.Parsed))
             .ToList();
-        // One whose file was removed on purpose is not missing, though a volume that was here all along holds it.
-        var kept = chapters.Where(c => !Chapter.IsRemoved(c)).ToList();
-        relinked += FillVolumeContents(kept, ByNumber(kept), volumeFilesOnDisk, volumeFileIds, replaceExisting: true);
+        relinked += FillVolumeContents(kept, keptByNumber, volumeFilesOnDisk, volumeFileIds, replaceExisting: true);
 
         if (fromFiles is not null)
         {
@@ -721,7 +722,8 @@ public class CbzLinkService(
 
         var volumeFiles = (await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct))
             .Select(f => (File: f, Parsed: ReleaseNameParser.ParseFileName(f.RelativePath)))
-            .Where(x => x.Parsed.IsVolume)
+            // A name that gives its chapters ("c001-003 (v01)") may hold only part of the volume.
+            .Where(x => x.Parsed.IsVolume && x.Parsed.Chapters is null)
             .Select(x => (x.File, Start: x.Parsed.Volume!.Value, End: x.Parsed.VolumeEnd ?? x.Parsed.Volume!.Value))
             .ToList();
 
@@ -745,7 +747,7 @@ public class CbzLinkService(
         }
 
         var chaptersPerVolume = (decimal)series.TotalChapters.Value / series.TotalVolumes.Value;
-        foreach (var chapter in chapters.Where(c => c.ChapterFileId == null && c.Number is > 0))
+        foreach (var chapter in chapters.Where(c => c.ChapterFileId == null && c.Number is > 0 && !Chapter.IsRemoved(c)))
         {
             var volume = chapter.Volume
                 ?? Math.Clamp((int)Math.Ceiling(chapter.Number!.Value / chaptersPerVolume), 1, series.TotalVolumes.Value);

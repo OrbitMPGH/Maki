@@ -301,7 +301,8 @@ public class SettingsController(
     /// Whether this user still has the one-off "Maki speaks your language now" notice waiting.
     /// </param>
     /// <param name="Appearance">Same, for the notice about the new background and accent choices.</param>
-    public record AnnouncementsResponse(bool Language, bool Appearance);
+    /// <param name="SourceDiscovery">Same, for the notice that library series are matched to sources automatically. Admins only.</param>
+    public record AnnouncementsResponse(bool Language, bool Appearance, bool SourceDiscovery);
 
     /// <param name="Password">
     /// The account password, required only when this request mints the first token (enabling with
@@ -777,10 +778,14 @@ public class SettingsController(
     public async Task<IActionResult> GetAnnouncements(CancellationToken ct)
     {
         var rows = await userSettings.GetManyAsync(
-            [SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement], ct);
+            [
+                SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement,
+                SettingKeys.UiSourceDiscoveryAnnouncement
+            ], ct);
         return Ok(new AnnouncementsResponse(
             rows.GetValueOrDefault(SettingKeys.UiLanguageAnnouncement) == "pending",
-            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending"));
+            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending",
+            rows.GetValueOrDefault(SettingKeys.UiSourceDiscoveryAnnouncement) == "pending"));
     }
 
     /// <summary>Marks the language notice as shown. Idempotent, and only ever for the caller.</summary>
@@ -912,6 +917,14 @@ public class SettingsController(
     public async Task<IActionResult> SeenAppearanceAnnouncement(CancellationToken ct)
     {
         await userSettings.SetAsync(SettingKeys.UiAppearanceAnnouncement, "seen", ct);
+        return NoContent();
+    }
+
+    /// <summary>Marks the source discovery notice as shown. Idempotent, and only ever for the caller.</summary>
+    [HttpPost("announcements/sourceDiscovery/seen")]
+    public async Task<IActionResult> SeenSourceDiscoveryAnnouncement(CancellationToken ct)
+    {
+        await userSettings.SetAsync(SettingKeys.UiSourceDiscoveryAnnouncement, "seen", ct);
         return NoContent();
     }
 
@@ -2374,6 +2387,10 @@ public class SettingsController(
             {
                 values.Add(new(SettingKeys.SourcesDisabled, string.Join(',', disabled)));
             }
+
+            // What it was searched for without a login says nothing about what it has.
+            await db.SourceSearchStates.IgnoreQueryFilters()
+                .Where(s => s.SourceName == Maki.Sources.Madokami.MadokamiSource.SourceName).ExecuteDeleteAsync(ct);
         }
 
         await settings.SetManyAsync(values, ct);
@@ -3183,6 +3200,12 @@ public class SettingsController(
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
             if ((mangaBakaToken ?? "") != (before ?? ""))
             {
+                // Another token is usually the same account's.
+                if (string.IsNullOrWhiteSpace(mangaBakaToken))
+                {
+                    await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
+                }
+
                 await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
             }
         }
@@ -3238,6 +3261,10 @@ public class SettingsController(
         {
             changed = request.KitsuEmail.Trim() != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim();
             await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "kitsu", ct);
+            }
         }
 
         if (SecretWrite(request, "kitsuPassword", request.KitsuPassword) is (true, var password))
@@ -3279,9 +3306,13 @@ public class SettingsController(
 
         if (request.MangaUpdatesUsername is not null)
         {
-            changed |= request.MangaUpdatesUsername !=
+            changed = request.MangaUpdatesUsername !=
                 stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesUsername, "");
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, request.MangaUpdatesUsername, ct);
+            if (changed)
+            {
+                await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangaupdates", ct);
+            }
         }
 
         if (passwordWrite is (true, var password))

@@ -60,6 +60,30 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
         return marked.Count > 0 ? marked : [.. known.OfType<decimal>().Where(Inside).Distinct().Order()];
     }
 
+    /// <summary>Whether the name covers a chapter with this number and volume: its range when it gives one.</summary>
+    public bool Names(decimal? number, int? volume) =>
+        Chapters is var (first, last) ? number >= first && number <= last
+        : IsChapter ? number == Number
+        : IsVolume && volume >= Volume && volume <= (VolumeEnd ?? Volume);
+
+    /// <summary>"Ch.12", "Ch.1-5", "Vol.2", "Vol.1-2" or "Vol.2 Ch.6-10"; null for an unrecognized name.</summary>
+    public string? Label
+    {
+        get
+        {
+            static string Text(decimal n) => n.ToString("0.###", CultureInfo.InvariantCulture);
+            var chapters = Chapters is var (first, last) ? $"Ch.{Text(first)}-{Text(last)}"
+                : Number is { } number ? $"Ch.{Text(number)}" : null;
+            if (!IsVolume)
+            {
+                return chapters;
+            }
+
+            var volume = VolumeEnd is { } end && end != Volume ? $"Vol.{Volume}-{end}" : $"Vol.{Volume}";
+            return chapters is null ? volume : $"{volume} {chapters}";
+        }
+    }
+
     /// <summary>
     /// Trimmed contents of every parenthesised or bracketed group in the file name, in order of
     /// appearance: "(2024) (Digital) (1r0n)" becomes ["2024", "Digital", "1r0n"]. Read by

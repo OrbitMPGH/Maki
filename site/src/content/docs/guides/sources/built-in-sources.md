@@ -50,3 +50,29 @@ extensions. A site that isn't built in can be added as a
 | Team-X | Arabic, requires FlareSolverr; the domain rotates, override it with `MAKI_SOURCE_TEAMX_BASEURL` |
 | Sen Manga | Japanese raws |
 | Rawkuma | Japanese raws, requires FlareSolverr, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
+| Madokami | Single chapters and whole volumes, needs a [Madokami login](#madokami) |
+
+## Madokami
+
+Enter your Madokami username and password under **Settings → Downloads → Madokami**. The source
+switches on once they are saved.
+
+![The Madokami card in Downloads settings with a username, a hidden password and a Connected status](../../../../assets/ui/settings/madokami.webp)
+
+Single chapters download like those of any other source. Its digital ones go ahead of your
+source order unless another source measures better, except on a series set to manual priority.
+
+Whole volumes are listed under Madokami in the Sources section of a series. **Grab** downloads one,
+and the block button keeps Maki from taking it on its own. The volume search and **Search releases**
+pick from them too, with or without an indexer. A volume is imported like a torrent, so it replaces
+your files only when your upgrade settings or you allow it.
+
+![The Sources section with Madokami opened to its volumes, each with its chapters, size, date and a Grab button](../../../../assets/ui/series/madokami-volumes.webp)
+
+### Volumes instead of chapters
+
+**Download a volume instead of its chapters**, under **Settings → Downloads → Sources**, is off by
+default. With it on, downloading the next chapters, everything wanted or a Smart Download top-up takes
+a whole volume when it is a better copy than the chapters' own source has. It fills only chapters you
+are missing and replaces no files. If the volume fails, its chapters download one by one. A series set
+to manual priority never uses it.

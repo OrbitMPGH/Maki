@@ -202,6 +202,9 @@ export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   }, [event])
 }
 
+/** Where a chapter lands once its source is found, or not. */
+const SETTLED_AFTER_RESOLVE = new Set(['Queued', 'RateLimited', 'Waiting', 'Failed'])
+
 /** Subscribes the query cache to live queue/import events for the app's lifetime. */
 export function useLiveEvents() {
   const queryClient = useQueryClient()
@@ -319,6 +322,7 @@ export function useLiveEvents() {
         ['reader-progress'],
         ['progress'],
         ['sourcemappings'],
+        ['direct-releases'],
         ['sourcenearmisses'],
         ['source-order'],
         ['sourcematch-progress'],
@@ -353,6 +357,11 @@ export function useLiveEvents() {
         // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix. A row
         // past the end of a truncated page is refetched, once per burst, rather than prepended.
         const patch = (old: QueueHistoryDto | undefined) => patchQueuePage(old, item, scheduleQueueRefetch)
+        // A list on its way was read before this change and will replace it, and a row waiting for its
+        // turn may send nothing more for hours. Progress of a running download follows by itself.
+        if (SETTLED_AFTER_RESOLVE.has(item.status) && queryClient.isFetching({ queryKey: ['queue'] }) > 0) {
+          scheduleQueueRefetch()
+        }
         queryClient.setQueriesData<QueueHistoryDto>({
           queryKey: ['queue'],
           predicate: (q) => typeof q.queryKey[1] === 'number',
@@ -429,6 +438,7 @@ export function useLiveEvents() {
         // to empty while the refetches are in flight.
         void Promise.allSettled([
           queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
+          queryClient.invalidateQueries({ queryKey: ['direct-releases', seriesId] }),
           queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
           // The scout-on-match run is registered before this push goes out; the refetch sees it
           // running and starts the source order's progress polling.
@@ -448,6 +458,7 @@ export function useLiveEvents() {
       listen(conn, 'sourcesDiscovered', ({ seriesId }: { seriesId: number }) => {
         for (const queryKey of [
           ['sourcemappings', seriesId],
+          ['direct-releases', seriesId],
           ['sourcenearmisses', seriesId],
           ['source-order', seriesId],
           ['chapters', seriesId],

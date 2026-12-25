@@ -10,6 +10,7 @@ import { linguiTransformerBabelPreset } from '@lingui/vite-plugin'
 import { serviceWorker } from './vite/sw-plugin.ts'
 import { splitCatalogs } from './vite/catalog-split.ts'
 import { splitIcons } from './vite/icon-split.ts'
+import { stableInlineStyles } from './vite/stable-inline-styles.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -232,6 +233,7 @@ export default defineConfig(({ mode }) => {
       // to cold boot.
       splitCatalogs(),
       splitIcons(),
+      stableInlineStyles(),
       // The `t` / `Trans` / `plural` macros are a build-time transform, and `@vitejs/plugin-react` is
       // oxc-based from v6 with no Babel hook of its own, so the transform runs as its own pass. The
       // preset filters on the macro import, so files that never mention Lingui skip Babel entirely.

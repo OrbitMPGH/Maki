@@ -1,5 +1,5 @@
 import { Button, Group } from '@mantine/core'
-import { IconArrowLeft, IconArrowRight, IconCircleCheck, IconNote } from '../../lib/icons'
+import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCircleCheck, IconNote } from '../../lib/icons'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plural, Trans } from '@lingui/react/macro'
@@ -14,18 +14,7 @@ import { useCoverColour } from '../../lib/coverTint'
 import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
-import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
-
-/**
- * Chapter numbers the jump to the next chapter passes over. Only whole chapters count: 19.5 to 20
- * and 1.2 to 2.1 are straight continuations, 19 to 22 skips 20 and 21.
- */
-function skipped(current: number | null, next: number | null): [number, number] | null {
-  if (current == null || next == null) return null
-  const from = Math.floor(current) + 1
-  const to = Math.floor(next) - 1
-  return to >= from ? [from, to] : null
-}
+import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft, skippedChapters } from './endScreen'
 
 /**
  * Every chapter the reader kept is read and the series has ended, and only chapters the reader switched
@@ -151,8 +140,9 @@ function ChapterEndNotes({
 }
 
 /**
- * Shown when a page turn runs off the last page and auto-advance is off, or there is nothing to
- * advance to. Names what comes next, so the second press is a choice made knowing where it goes.
+ * Shown when a page turn runs off the last page and auto-advance is off, the next chapter on disk
+ * skips some, or there is nothing to advance to. Names what comes next, so the second press is a
+ * choice made knowing where it goes.
  */
 export default function ChapterEnd({
   manifest,
@@ -191,7 +181,7 @@ export default function ChapterEnd({
   const percent = seriesChapterCount > 0 ? (readCount / seriesChapterCount) * 100 : 0
   const unread = Math.max(0, seriesChapterCount - readCount)
   const pending = Math.max(0, live.seriesWantedCount - seriesChapterCount)
-  const gap = skipped(manifest.number, nextChapterNumber)
+  const gap = skippedChapters(manifest.number, nextChapterNumber, live.passedOverOnDisk)
   const [gapFrom, gapTo] = gap ?? [0, 0]
   const hasNext = nextChapterId != null
   const finished = seriesFinishedHere(manifest, ending, readingCounted)
@@ -284,20 +274,34 @@ export default function ChapterEnd({
           <div className="reader-end-next">
             <span className="reader-end-next-label">{nextChapterLabel}</span>
             {gap && (
-              <span className="reader-end-note">
-                {gapFrom === gapTo ? (
-                  <Trans>Chapter {gapFrom} isn't downloaded, so this skips it.</Trans>
-                ) : (
-                  <Trans>
-                    Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them.
-                  </Trans>
-                )}
+              <span className="reader-end-gap">
+                <IconAlertTriangle size={18} aria-hidden />
+                <span>
+                  {gapFrom === gapTo ? (
+                    <Trans>Chapter {gapFrom} isn't downloaded, so this skips it.</Trans>
+                  ) : (
+                    <Trans>
+                      Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them.
+                    </Trans>
+                  )}
+                </span>
               </span>
             )}
             <Group gap="xs" mt="md">
               <Button onClick={() => onNext(nextChapterId)} rightSection={<IconArrowRight size={16} />}>
                 {nextChapterLabel ? <Trans>Read {nextChapterLabel}</Trans> : <Trans>Next chapter</Trans>}
               </Button>
+              {gap && (
+                <Button
+                  component={Link}
+                  to={`/series/${manifest.seriesId}`}
+                  variant="subtle"
+                  color="gray"
+                  className="reader-end-quiet"
+                >
+                  <Trans>Back to series</Trans>
+                </Button>
+              )}
               <Button variant="subtle" color="gray" className="reader-end-quiet" onClick={onStay}>
                 <Trans>Stay here</Trans>
               </Button>

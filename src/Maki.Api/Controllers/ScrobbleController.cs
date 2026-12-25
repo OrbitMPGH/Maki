@@ -59,7 +59,8 @@ public class ScrobbleController(
     public record ConnectionDto(
         string Service, string Label, bool Configured, bool Connected, string? Username, bool OAuth,
         bool SyncReading, bool SyncRatings, bool AnimeList, bool AnimeSignals, bool? SavedDetails = null,
-        DateTimeOffset? BackOffUntil = null, bool SyncSoFar = false, bool MangaList = false);
+        DateTimeOffset? BackOffUntil = null, bool SyncSoFar = false, bool MangaList = false,
+        bool ImportProgress = false);
 
     public record MatchRequest(int KavitaSeriesId, string Service, string RemoteId);
     public record IgnoreRequest(int KavitaSeriesId, string Service);
@@ -72,8 +73,13 @@ public class ScrobbleController(
     /// Whether titles on this tracker's manga list count as reading in recommendations. Nullable and
     /// written only when present, like <paramref name="Anime"/>. Off deletes the stored list.
     /// </param>
+    /// <param name="ImportProgress">
+    /// Whether each sync marks chapters read up to this tracker's number. Nullable and written only when
+    /// present, like <paramref name="Anime"/>.
+    /// </param>
     public record PreferencesRequest(
-        bool Reading, bool Ratings, bool? Anime = null, bool? SoFar = null, bool? MangaList = null);
+        bool Reading, bool Ratings, bool? Anime = null, bool? SoFar = null, bool? MangaList = null,
+        bool? ImportProgress = null);
 
     /// <summary>
     /// The answer to "send so-far scores to these trackers too?". <paramref name="SeriesId"/> is the
@@ -112,7 +118,8 @@ public class ScrobbleController(
                 BackOffUntil: tracker.BackOffUntil,
                 SyncSoFar: await scrobbler.SyncSoFarEnabledAsync(UserId, tracker.Name, ct),
                 MangaList: await userSettings.GetAsync(
-                    SettingKeys.RecommendationsMangaListsSourceKey(tracker.Name), ct) == "true"));
+                    SettingKeys.RecommendationsMangaListsSourceKey(tracker.Name), ct) == "true",
+                ImportProgress: await scrobbler.ImportProgressEnabledAsync(UserId, tracker.Name, ct)));
         }
 
         var lastSync = await scrobbler.LastSyncAtAsync(ct);
@@ -408,6 +415,12 @@ public class ScrobbleController(
             await userSettings.SetAsync(SettingKeys.ScrobbleSoFarKey(service), soFar ? "true" : "false", ct);
         }
 
+        if (request.ImportProgress is { } importProgress)
+        {
+            await userSettings.SetAsync(
+                SettingKeys.ScrobbleImportProgressKey(service), importProgress ? "true" : "false", ct);
+        }
+
         if (request.Anime is { } anime)
         {
             await userSettings.SetAsync(
@@ -447,6 +460,7 @@ public class ScrobbleController(
             anime = request.Anime,
             soFar = request.SoFar,
             mangaList = request.MangaList,
+            importProgress = request.ImportProgress,
         });
     }
 
@@ -609,6 +623,7 @@ public class ScrobbleController(
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.UserMismatch));
         }
 
+        var before = await tokens.GetAsync(session.UserId, service, ct);
         try
         {
             switch (service)
@@ -630,13 +645,20 @@ public class ScrobbleController(
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.ExchangeFailed));
         }
 
-        await RereadMangaListAsync(service, ct);
+        await AccountConnectedAsync(service, before?.Username, ct);
         return Redirect(ScrobbleOAuthCodes.ConnectedUrl(service));
     }
 
-    /// <summary>This may be another account than the one the stored manga list came from.</summary>
-    internal async Task RereadMangaListAsync(string service, CancellationToken ct)
+    /// <summary>This may be another account than the one what is stored came from.</summary>
+    /// <param name="previous">The account that was connected until now, if any.</param>
+    internal async Task AccountConnectedAsync(string service, string? previous, CancellationToken ct)
     {
+        if (previous is not null && (await tokens.GetAsync(UserId, service, ct))?.Username is { } name &&
+            !string.Equals(name, previous, StringComparison.OrdinalIgnoreCase))
+        {
+            await TrackerProgressImportService.ForgetPushesAsync(db, UserId, service, ct);
+        }
+
         if (await userSettings.GetAsync(SettingKeys.RecommendationsMangaListsSourceKey(service), ct) == "true")
         {
             await MangaListSignalService.ForgetAsync(db, UserId, service, optOut: false, ct);
@@ -653,6 +675,7 @@ public class ScrobbleController(
         }
 
         await tokens.DeleteAsync(UserId, service, ct);
+        await TrackerProgressImportService.ForgetPushesAsync(db, UserId, service, ct);
         await MangaListSignalService.ForgetAsync(db, UserId, service, optOut: true, ct);
         return Ok(new { message = localizer.Get("scrobble.action.disconnected") });
     }

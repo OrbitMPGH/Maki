@@ -1080,8 +1080,13 @@ body {
   background-clip: content-box;
 }
 
-::selection {
-  background: var(--brand-glow);
+/* Chrome lets everything inside <body> inherit its ::selection, so one rule there is enough. A rule that also
+   matches <html> makes it restyle every element on each page transition, and one that leaves <html> out makes
+   every new element slower to style. Other browsers get the plain rule. `scroll-marker-group` stands in for
+   "inherits ::selection", which nothing can ask for: only Chrome has it, from the version after. */
+body::selection { background: var(--brand-glow); }
+@supports not (scroll-marker-group: after) {
+  ::selection { background: var(--brand-glow); }
 }
 
 /* --- App shell ----------------------------------------------------------- */
@@ -1092,6 +1097,47 @@ body {
    is the offset Mantine would have used. */
 .mantine-AppShell-root {
   --app-shell-header-offset: calc(var(--app-shell-header-height, 0rem) + var(--safe-top));
+}
+/* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
+   by everything, each change would restyle every element on the page; only the shell's parts read it. */
+@property --app-shell-transition-duration {
+  syntax: '*';
+  inherits: false;
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar,
+.mantine-AppShell-main {
+  --app-shell-transition-duration: inherit;
+}
+/* The same for the phone menu's position, which Mantine changes on :root each time the menu opens or
+   closes. It is handed down to the navbar, its only reader. */
+@property --app-shell-navbar-transform {
+  syntax: '*';
+  inherits: false;
+}
+@property --app-shell-navbar-transform-rtl {
+  syntax: '*';
+  inherits: false;
+}
+body,
+#root,
+.mantine-AppShell-root,
+.mantine-AppShell-navbar {
+  --app-shell-navbar-transform: inherit;
+  --app-shell-navbar-transform-rtl: inherit;
+}
+/* Mantine's modals and drawers write this on <body> while they lock the scroll. Nothing here reads it,
+   and inherited, each opening and closing restyled every element on the page. */
+@property --removed-body-scroll-bar-size {
+  syntax: '*';
+  inherits: false;
+}
+/* The trail panel's (styles/where-next.css). Every @property stands in this file: one in a stylesheet that
+   loads later makes the browser restyle the whole page when it arrives. */
+@property --trail-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
 }
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
@@ -1208,8 +1254,21 @@ html[data-scroll='inner'] .mantine-AppShell-main::before {
 html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: var(--app-shell-header-offset, 0rem);
 }
-/* Set for a moment while the page scrolls under a mouse (lib/pageScrolling.ts). On the children, not
-   <main> itself, which is the scroller in the inner mode and must keep taking the wheel. */
+/* Up for a moment while the page scrolls under a mouse (lib/pageScrolling.ts): it takes the pointer in
+   place of the page. Beneath the top bar, the sidebar and what floats like them (`--z-float`), above the
+   rest of the page. In a layer of its own: sharing the top bar's, it would leave that bar's text with softer edges. */
+.scroll-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  pointer-events: none;
+  will-change: transform;
+}
+.scroll-shield[data-up] {
+  pointer-events: auto;
+}
+/* The same where a shield would be in the way. On the children, not <main> itself, which is the
+   scroller in the inner mode and must keep taking the wheel. */
 #main[data-scrolling] > * {
   pointer-events: none;
 }
@@ -2866,9 +2925,10 @@ img[data-fade] {
   }
 }
 /* A phone's three-column card (about 87px of footer) cannot fit both even then ("1.." beside "106
-   new"), so the pill keeps the row and the bar above stands in for the downloaded count. */
+   new"), so the pill keeps the row and the bar above stands in for the downloaded count. Named, not
+   `:first-child`: behind a `:has()` that makes Chrome restyle whole cards (agent-notes/design-system.md). */
 @container (max-width: 6.5rem) {
-  .cover-row:has(> .cover-new) > :first-child:not(.cover-new) {
+  .cover-row:has(> .cover-new) > .cover-row-count {
     display: none;
   }
   .cover-row:has(> .cover-new) {
@@ -3145,6 +3205,31 @@ img[data-fade] {
    edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
    Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
    first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
+/* Used by the rail alone. Inherited, each write would restyle every card in it. */
+@property --rail-left {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-right {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-fade-end {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-start {
+  syntax: '*';
+  inherits: false;
+}
+@property --rail-edge-end {
+  syntax: '*';
+  inherits: false;
+}
 .discover-rail[data-fade-start] {
   --rail-fade-start: min(48px, var(--rail-left, 48px));
   --rail-edge-start: min(6px, var(--rail-left, 6px));
@@ -10145,6 +10230,22 @@ button.upscale-device:focus-visible {
   max-width: 46ch;
   font-size: 0.875rem;
   color: var(--reader-ink-3);
+}
+.reader-end-gap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 46ch;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--reader-ink);
+}
+/* The dark theme's amber: this screen stays dark in every theme, where a light theme's --warn is too dim. */
+.reader-end-gap svg {
+  flex: none;
+  margin-top: 1px;
+  color: #d6a327;
 }
 .reader-end-complete {
   display: flex;

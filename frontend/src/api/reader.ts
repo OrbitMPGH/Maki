@@ -45,6 +45,8 @@ export interface ReaderManifest {
   /** The next chapter's label and number, for the end-of-chapter screen. Null with no next chapter. */
   nextChapterLabel: string | null
   nextChapterNumber: number | null
+  /** Whole chapters before the next one that are on disk but switched off. Absent on a manifest saved offline before it existed. */
+  passedOverOnDisk?: number[]
   seriesCoverUrl: string | null
   /** Whatever won: the series override, a reading profile, or the global defaults. */
   prefs: ReaderPrefs
@@ -88,6 +90,7 @@ export interface ReaderEnding {
   nextChapterId: number | null
   nextChapterLabel: string | null
   nextChapterNumber: number | null
+  passedOverOnDisk?: number[]
   seriesChapterCount: number
   /** Counts this chapter once its completing write has landed, which `completed` tells. */
   seriesReadCount: number

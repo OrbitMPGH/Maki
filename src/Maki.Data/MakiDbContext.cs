@@ -3,6 +3,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -76,6 +77,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<ScrobbleMapping> ScrobbleMappings => Set<ScrobbleMapping>();
     public DbSet<ScrobbleSyncState> ScrobbleSyncStates => Set<ScrobbleSyncState>();
     public DbSet<SeriesScrobbleState> SeriesScrobbleStates => Set<SeriesScrobbleState>();
+    public DbSet<TrackerPush> TrackerPushes => Set<TrackerPush>();
     public DbSet<ScrobbleUnmatched> ScrobbleUnmatched => Set<ScrobbleUnmatched>();
     public DbSet<ScrobbleLogEntry> ScrobbleLog => Set<ScrobbleLogEntry>();
     public DbSet<StatsEvent> StatsEvents => Set<StatsEvent>();
@@ -139,10 +141,16 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
     public override int SaveChanges()
     {
-        StampOwner();
-        StampFileAndCompletion();
-        var reads = ReadsToPromote();
-        var saved = base.SaveChanges();
+        int saved;
+        List<(int UserId, int SeriesId)> reads;
+        using (DetectOnce())
+        {
+            StampOwner();
+            StampFileAndCompletion();
+            reads = ReadsToPromote();
+            saved = base.SaveChanges();
+        }
+
         HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
@@ -165,10 +173,16 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
     {
-        StampOwner();
-        StampFileAndCompletion();
-        var reads = ReadsToPromote();
-        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        int saved;
+        List<(int UserId, int SeriesId)> reads;
+        using (DetectOnce())
+        {
+            StampOwner();
+            StampFileAndCompletion();
+            reads = ReadsToPromote();
+            saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        }
+
         HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
@@ -187,6 +201,29 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         }
 
         return saved;
+    }
+
+    /// <summary>
+    /// Compares every tracked row with what was loaded, once for the whole save. EF otherwise does it again
+    /// for each <c>ChangeTracker.Entries</c> call and once more in the save itself, and with a series'
+    /// chapters tracked those repeats were half the work of a refresh. Until the scope ends a change made on
+    /// an entity goes unseen, so the stamps below set their values through the entry.
+    /// </summary>
+    private DetectScope DetectOnce()
+    {
+        var auto = ChangeTracker.AutoDetectChangesEnabled;
+        if (auto)
+        {
+            ChangeTracker.DetectChanges();
+            ChangeTracker.AutoDetectChangesEnabled = false;
+        }
+
+        return new DetectScope(ChangeTracker, auto);
+    }
+
+    private readonly struct DetectScope(ChangeTracker tracker, bool auto) : IDisposable
+    {
+        public void Dispose() => tracker.AutoDetectChangesEnabled = auto;
     }
 
     /// <summary>
@@ -308,7 +345,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 entry.Entity.FileRemovedAt != null &&
                 (entry.Entity.ChapterFileId != null || entry.Entity.ChapterFile != null))
             {
-                entry.Entity.FileRemovedAt = null;
+                entry.Property(c => c.FileRemovedAt).CurrentValue = null;
             }
         }
 
@@ -322,11 +359,14 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             var row = entry.Entity;
             if (!row.Completed)
             {
-                row.CompletedAt = null;
+                if (row.CompletedAt != null)
+                {
+                    entry.Property(p => p.CompletedAt).CurrentValue = null;
+                }
             }
             else if (row.CompletedAt == null)
             {
-                row.CompletedAt = DateTime.UtcNow;
+                entry.Property(p => p.CompletedAt).CurrentValue = DateTime.UtcNow;
             }
         }
     }
@@ -349,7 +389,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         {
             if (entry.State == EntityState.Added && entry.Entity.UserId == 0)
             {
-                entry.Entity.UserId = _scope.UserId;
+                entry.Property(nameof(IUserOwned.UserId)).CurrentValue = _scope.UserId;
             }
         }
     }
@@ -370,6 +410,23 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
     }
 
+    /// <summary>
+    /// Builds EF's model into the shared cache without opening the database. Startup calls it on another
+    /// thread as early as it can: the migration check needs the model and then waits only for the rest.
+    /// </summary>
+    public static void BuildSharedModel()
+    {
+        using var db = ForModel();
+        _ = db.Model;
+    }
+
+    /// <summary>
+    /// EF keeps one set of services per set of options and compares them in order. AddDbContext puts the
+    /// core options before the provider, so this does too, or the app would build a second model.
+    /// </summary>
+    internal static MakiDbContext ForModel() => new(
+        new DbContextOptionsBuilder<MakiDbContext>().EnableSensitiveDataLogging(false).UseSqlite("Data Source=:memory:").Options);
+
     // Here rather than at the AddDbContext call so the design-time factory and every test that
     // builds its own SQLite options get the same connection pragmas and query cache as the app.
     // Non-SQLite providers or contexts with a custom InternalServiceProvider keep their own cache
@@ -385,9 +442,13 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
             }
 
-            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
+            if (HasSqliteProvider(optionsBuilder.Options))
             {
-                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                optionsBuilder.ReplaceService<IConcurrencyDetector, ThreadConcurrencyDetector>();
+                if (core?.MemoryCache is null)
+                {
+                    optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+                }
             }
         }
     }
@@ -1186,6 +1247,13 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
+        });
+
+        modelBuilder.Entity<TrackerPush>(e =>
+        {
+            e.HasIndex(p => new { p.UserId, p.Service, p.RemoteId }).IsUnique();
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
         modelBuilder.Entity<ReadingState>(e =>

@@ -14,7 +14,7 @@ npm run shots
 The images land in `out/`, one folder per area (`pages/`, `phone/`, `home/`, `series/`,
 `chapters/`, `reader/`, `discover/`, `activity/`, `health/`, `library/`, `stats/`, `import/`,
 `first-run/`, `settings/`). `out/index.html` is a contact sheet of all of them. `out/` is not
-committed. A full run takes about half an hour.
+committed. A full run takes about 20 minutes.
 
 ## Updating the docs site
 
@@ -39,6 +39,7 @@ sidebar layout.
 npm run shots -- series/ reader/settings-panel   # only these shots (names or prefixes)
 npm run shots -- --list                          # every shot name
 npm run shots -- --no-build                      # skip dotnet build
+npm run shots -- --jobs 2                        # pages captured at once (default 4)
 npm run shots -- --running                       # use a backend that is already up, as is
 npm run shots -- --no-prepare                    # leave the database alone
 ```
@@ -78,6 +79,8 @@ Runs with the backend stopped, before each capture, so the library never looks s
   errors. The last sync is stamped as now, which keeps the hourly tick from firing during a run,
   and error rows from earlier syncs are cleared. Notifications a run added (level-ups, health
   alerts) are deleted, so the bell count stays the same between runs.
+- **Switches source discovery off,** so a run never searches real manga sites. The settings shots
+  still show the switch on.
 
 ## Faked in the browser
 
@@ -94,9 +97,12 @@ ones each shot uses. Shots that rely on one say so in their note on the contact 
   it?", Compare sources, undo conversion, release search, reader notes, shortlist, hidden
   content, API keys, update states, OPDS, Kavita, a running page conversion, the recycle bin,
   two-factor setup, the setup guide, the metadata gate, first-run account creation, the folder
-  import scan and preview, and a Mihon backup review.
+  import scan and preview, a Mihon backup review, sources found later, Madokami's account and
+  volumes, the tracker switches, a missing chapter at the end of a chapter, and Home with nothing
+  to continue.
 - **Everywhere:** the version reads as the latest release with no "new since upgrade" marks,
-  local folder paths read as `/config` and `/manga`, and the Link a source search answers from
+  local folder paths read as `/config` and `/manga` (a shot that still shows a `C:\Users` path
+  fails), source discovery reads as on, and the Link a source search answers from
   here so no shot calls a manga site.
 
 Every other write to `/api/` gets an empty 204, so opening the reader never records progress.

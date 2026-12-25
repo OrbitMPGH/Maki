@@ -81,7 +81,7 @@ export const CoverCard = memo(function CoverCard({
   // The "Series cards" setting moves reading from the ring round the disc onto the bar. With nothing
   // tracking reading the bar has nothing to add, so it stays a download bar.
   const readsOnBar = progressMode === 'reading' && total > 0 && read !== null
-  const { readChapterCount, newChapterCount = 0 } = series
+  const { newChapterCount = 0 } = series
   // No total at all means no source has listed a chapter yet; "0 of ?" left that to be guessed.
   // With the "N new" pill beside it the long form ran out of room ("30 of ..."), so it goes compact.
   const showsNew = offline !== 'unavailable' && newChapterCount > 0
@@ -119,7 +119,7 @@ export const CoverCard = memo(function CoverCard({
   // Downloaded chapters switched off and not read (specials inside a volume) are not left to read.
   const readTotal = total - (have - readable)
   const readOfTotal = readsOnBar && readTotal > 0 ? Math.min(100, (read / readTotal) * 100) : 0
-  const readTip = readThrough ? t`All downloaded chapters read` : t`${readChapterCount} of ${have} downloaded read`
+  const readTip = readThrough ? t`All downloaded chapters read` : t`${{ readChapterCount: read }} of ${{ have: readable }} downloaded read`
   const notMonitoredTip = t`Not monitored`
   const mutedTip = t`Notifications muted`
   const statusOnly = series.monitored ? statusLabel : t`${statusLabel}, not monitored`
@@ -204,9 +204,9 @@ export const CoverCard = memo(function CoverCard({
           </span>
           <div className="cover-row">
             {offline === 'unavailable' ? (
-              <span>{t`Not available offline`}</span>
+              <span className="cover-row-count">{t`Not available offline`}</span>
             ) : (
-              <span data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}>
+              <span className="cover-row-count" data-nothing-wanted={nothingWanted || undefined} data-tip={countTip}>
                 {countLabel}
               </span>
             )}

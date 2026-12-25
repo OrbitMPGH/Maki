@@ -113,6 +113,7 @@ public class ScoreStandingsTests : IDisposable
         await onDemand.WarmAsync();
         Assert.Empty(dropped);
 
+        File.Delete(onDemand.SnapshotPath);
         var warmed = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
         {
             DropCache = dropped.Add,
@@ -138,6 +139,78 @@ public class ScoreStandingsTests : IDisposable
 
         File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
         Assert.Equal(6, (await standings.GetAsync("manga", 75))!.GroupSize);
+    }
+
+    [Fact]
+    public async Task A_restart_reads_the_saved_standings_without_scanning_the_dump()
+    {
+        SeedManga(15);
+        _db.AddSeries(100, "Lone OEL", type: "oel", rating: 90, popularityType: 1);
+        var built = Standings();
+        var before = await built.GetAsync("manga", 75);
+        var beforeAll = await built.GetAsync("oel", 90);
+        var sharesBefore = await built.GetSharesAsync();
+
+        var restarted = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
+        {
+            OnBuildLockAcquiredForTest = () => throw new InvalidOperationException("scanned the dump"),
+        };
+        var after = await restarted.GetAsync("manga", 75);
+        var afterAll = await restarted.GetAsync("oel", 90);
+        var sharesAfter = await restarted.GetSharesAsync();
+
+        Assert.Equivalent(before, after, strict: true);
+        Assert.Equivalent(beforeAll, afterAll, strict: true);
+        Assert.Equivalent(sharesBefore, sharesAfter, strict: true);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(40)]
+    [InlineData(-9)]
+    public async Task A_damaged_saved_file_is_rebuilt(int keep)
+    {
+        SeedManga(15);
+        var built = Standings();
+        var before = await built.GetAsync("manga", 75);
+        var bytes = File.ReadAllBytes(built.SnapshotPath);
+        File.WriteAllBytes(built.SnapshotPath, bytes[..(keep < 0 ? bytes.Length + keep : keep)]);
+
+        Assert.Equivalent(before, await Standings().GetAsync("manga", 75), strict: true);
+        Assert.Equal(bytes, File.ReadAllBytes(built.SnapshotPath));
+    }
+
+    /// <summary>A string whose length cannot be read fails with another exception than a file cut short.</summary>
+    [Fact]
+    public async Task A_saved_file_with_an_unreadable_name_is_rebuilt()
+    {
+        SeedManga(15);
+        var built = Standings();
+        var before = await built.GetAsync("manga", 75);
+        var bytes = File.ReadAllBytes(built.SnapshotPath);
+        var damaged = bytes.ToArray();
+        var name = bytes.AsSpan().IndexOf("\u0005manga"u8);
+        Assert.True(name > 0);
+        damaged.AsSpan(name, 6).Fill(0xFF);
+        File.WriteAllBytes(built.SnapshotPath, damaged);
+
+        Assert.Equivalent(before, await Standings().GetAsync("manga", 75), strict: true);
+        Assert.Equal(bytes, File.ReadAllBytes(built.SnapshotPath));
+    }
+
+    [Fact]
+    public async Task A_saved_file_of_another_dump_is_not_used()
+    {
+        SeedManga(15);
+        Assert.Equal(3, (await Standings().GetAsync("manga", 75))!.GroupSize);
+        for (var i = 16; i <= 30; i++)
+        {
+            _db.AddSeries(i, $"Manga {i}", type: "manga", rating: 50, popularityType: i);
+        }
+
+        File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.Equal(6, (await Standings().GetAsync("manga", 75))!.GroupSize);
     }
 
     [Fact]

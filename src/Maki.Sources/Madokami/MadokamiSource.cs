@@ -124,7 +124,7 @@ public partial class MadokamiSource(
         foreach (var link in doc.QuerySelectorAll("div.container table tbody tr td a[href]"))
         {
             var path = Uri.UnescapeDataString(link.GetAttribute("href")!).Trim('/');
-            if (!IsSeriesPath(path) || IsArchive(path))
+            if (!IsSeriesPath(path) || IsArchive(path) || IsShelf(path))
             {
                 continue;
             }
@@ -705,6 +705,17 @@ public partial class MadokamiSource(
         // Series under the letter index sit at Manga/A/AB/ABSO/Title; "Manga/Oneshots/..." and
         // "Manga/_Autouploads/..." are not indexed that way.
         return segments[0] != "Manga" || segments[1].Length != 1 || segments.Length >= 5;
+    }
+
+    /// <summary>
+    /// A folder a search must not offer as a series: Manga/_Doujinshi/Title holds fan works under the exact title
+    /// of the series they are about, and Manga/Oneshots is a shelf itself. A pasted link may still name one.
+    /// </summary>
+    private static bool IsShelf(string path)
+    {
+        var segments = path.Split('/');
+        return segments[0] == "Manga" &&
+               (segments.Length < 3 || segments[1].Equals("_Doujinshi", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsArchive(string path) =>

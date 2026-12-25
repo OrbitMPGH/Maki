@@ -48,7 +48,7 @@ public class ReleaseContentsReader(
             }
 
             // Signed out, every read fails, and each would push its release's next try back by up to a week.
-            if (source.Capabilities.HasFlag(SourceCapabilities.NeedsLogin) && !await SourceAvailability.HasLoginAsync(source, ct))
+            if (await SourceAvailability.LacksLoginAsync(source, ct))
             {
                 continue;
             }

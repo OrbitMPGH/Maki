@@ -37,7 +37,8 @@ public class ScrobbleService(
     KitsuTracker kitsu,
     MangaUpdatesTracker mangaUpdates,
     ILogger<ScrobbleService> logger,
-    KavitaLiveCoverage? liveCoverage = null)
+    KavitaLiveCoverage? liveCoverage = null,
+    TrackerProgressImportService? progressImport = null)
 {
     public const int DefaultIntervalMinutes = 30;
 
@@ -172,6 +173,10 @@ public class ScrobbleService(
     /// <summary>Per-user, per-tracker toggle: also push "so far" scores? Unset = off.</summary>
     public async Task<bool> SyncSoFarEnabledAsync(int userId, string service, CancellationToken ct = default) =>
         await userSettings.GetAsync(userId, SettingKeys.ScrobbleSoFarKey(service), ct) == "true";
+
+    /// <summary>Per-user, per-tracker toggle: mark chapters read up to this service's number? Unset = off.</summary>
+    public async Task<bool> ImportProgressEnabledAsync(int userId, string service, CancellationToken ct = default) =>
+        await userSettings.GetAsync(userId, SettingKeys.ScrobbleImportProgressKey(service), ct) == "true";
 
     /// <summary>
     /// The trackers to ask "send so-far scores here too?": this reader holds sign-in details for them,
@@ -438,15 +443,105 @@ public class ScrobbleService(
             parts.Add($"reader: {native}");
         }
 
+        var kavitaUnread = new HashSet<int>();
         if (ownsKavita)
         {
             var kavitaCounts = await KavitaPassAsync(
-                userId, kavitaUrl!, kavitaKey!, trackers, pushEnabled, oneShots, blocked, ct);
+                userId, kavitaUrl!, kavitaKey!, trackers, pushEnabled, oneShots, blocked, ct, kavitaUnread);
             await LogPassAsync(userId, "scrobble.log.kavitaPass", kavitaCounts, ct);
             parts.Add($"kavita: {kavitaCounts}");
         }
 
+        if (progressImport is not null)
+        {
+            // Last, so reading Kavita reports has already been counted: the import raises the same mark
+            // silently, and would leave the Kavita pass nothing to record.
+            var imported = await ImportPassAsync(
+                userId, trackers, ownsKavita, progressImport, blocked, ct, kavitaUnread);
+            if (imported > 0)
+            {
+                parts.Add($"imported: {imported} chapters");
+            }
+        }
+
         return $"user {userId}: {string.Join("; ", parts)}";
+    }
+
+    /// <summary>Imports progress from every tracker the user switched it on for. Returns the chapters marked read.</summary>
+    internal async Task<int> ImportPassAsync(
+        int userId, IReadOnlyList<IScrobbleTracker> trackers, bool ownsKavita, TrackerProgressImportService importer,
+        HashSet<string> blocked, CancellationToken ct, IReadOnlySet<int>? skip = null)
+    {
+        var chapters = 0;
+        Dictionary<bool, PassStates> states = [];
+        foreach (var tracker in trackers)
+        {
+            if (blocked.Contains(tracker.Name) || !await ImportProgressEnabledAsync(userId, tracker.Name, ct))
+            {
+                continue;
+            }
+
+            try
+            {
+                var imported = await importer.ImportAsync(
+                    userId, await AllRootFoldersAsync(userId, ct), ownsKavita, tracker,
+                    () => ImportProgressEnabledAsync(userId, tracker.Name, ct), ct, skip);
+                foreach (var series in imported)
+                {
+                    chapters += series.Marked;
+                    await RecordImportedAsync(userId, tracker, series, states, ct);
+                    await AddKeyedLogAsync(userId, "info", tracker.Name, series.Title, "scrobble.log.imported",
+                        new { count = series.Marked, chapter = series.Chapter.ToString("0.###", CultureInfo.InvariantCulture) },
+                        ct);
+                }
+            }
+            catch (TrackerBackOffException)
+            {
+                logger.LogWarning("{Service} is backing off, progress not imported", tracker.Name);
+                await AddKeyedLogAsync(
+                    userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("Could not import {Service} progress for user {UserId}: {Error}",
+                    tracker.Name, userId, e.Message);
+                await AddKeyedLogAsync(userId, "error", tracker.Name, "", "scrobble.log.importFailed",
+                    new { detail = e.Message }, ct);
+            }
+        }
+
+        return chapters;
+    }
+
+    /// <summary>
+    /// Records the entry an import just read as this series' sync state. Without it the next push pass finds
+    /// the mark ahead of that state and asks the tracker about every imported series, one paced call each.
+    /// </summary>
+    private async Task RecordImportedAsync(
+        int userId, IScrobbleTracker tracker, TrackerProgressImportService.ImportedSeries series,
+        Dictionary<bool, PassStates> states, CancellationToken ct)
+    {
+        var entry = series.Entry;
+        if (entry.Status != ScrobbleStatus.Completed && entry.TotalChapters is { } total && entry.Chapters >= total)
+        {
+            // Read to the end but not completed there: the push still has that to say.
+            return;
+        }
+
+        var kavitaSeriesId = series.KavitaSeriesId;
+        var byKavita = kavitaSeriesId is not null;
+        if (!states.TryGetValue(byKavita, out var known))
+        {
+            states[byKavita] = known = await LoadStatesAsync(userId, byKavita, ct);
+        }
+
+        // The list carries no volumes, so what was recorded stays.
+        var volume = kavitaSeriesId is { } id
+            ? known.Kavita.GetValueOrDefault((id, tracker.Name))?.Volume
+            : known.Native.GetValueOrDefault((series.SeriesId, tracker.Name))?.Volume;
+        await SaveStateAsync(
+            userId, new PushTarget(kavitaSeriesId, series.SeriesId, series.Title, known, entry.RemoteId), tracker.Name,
+            entry.Chapters ?? 0, volume ?? 0, StatusName(entry.Status), null, ct);
     }
 
     private Task LogPassAsync(int userId, string key, PassCounts counts, CancellationToken ct) =>
@@ -459,9 +554,13 @@ public class ScrobbleService(
         }, ct);
 
     /// <summary>The Kavita-driven pass: read progress from Kavita, merge it, push the result.</summary>
+    /// <param name="unread">
+    /// Filled with the library series whose Kavita progress was not recorded this time. The progress import
+    /// leaves them alone, or it would raise their mark first and Rewind would never see that reading.
+    /// </param>
     private async Task<PassCounts> KavitaPassAsync(
         int userId, string kavitaUrl, string kavitaKey, List<IScrobbleTracker> trackers, bool pushEnabled,
-        Dictionary<int, bool> oneShots, HashSet<string> blocked, CancellationToken ct)
+        Dictionary<int, bool> oneShots, HashSet<string> blocked, CancellationToken ct, HashSet<int> unread)
     {
         List<KavitaClient.KavitaSeriesSummary> seriesList;
         try
@@ -473,6 +572,12 @@ public class ScrobbleService(
             // Kavita's own words, so the row above passes them through untranslated. The pass
             // itself just counts as one failure.
             await AddLogAsync(userId, "error", "kavita", "", e.Message, ct);
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            unread.UnionWith(await db.ReadingStates
+                .Where(r => r.UserId == userId && r.KavitaSeriesId != null && r.SeriesId != null)
+                .Select(r => r.SeriesId!.Value)
+                .ToListAsync(ct));
             return new PassCounts(0, 0, 1);
         }
 
@@ -530,6 +635,11 @@ public class ScrobbleService(
             catch (Exception e)
             {
                 coverage?.Failed(series.Id);
+                if (MatchLocal(libraryIndex, series) is { } unreadSeries)
+                {
+                    unread.Add(unreadSeries.Id);
+                }
+
                 logger.LogWarning("Failed to read progress for '{Title}': {Error}", title, e.Message);
                 await AddKeyedLogAsync(userId, "error", "kavita", title,
                     "scrobble.log.progressReadFailed", new { detail = e.Message }, ct);
@@ -587,6 +697,10 @@ public class ScrobbleService(
             catch (Exception e)
             {
                 logger.LogWarning("Reading-stats tracking failed for '{Title}': {Error}", title, e.Message);
+                if (localSeries is not null)
+                {
+                    unread.Add(localSeries.Id);
+                }
             }
 
             var chapter = (int)Math.Floor(merged.MaxChapter);
@@ -1141,7 +1255,7 @@ public class ScrobbleService(
                     {
                         try
                         {
-                            await CompletePushAsync(userId, tracker, target, plan, ct);
+                            await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, ct);
                         }
                         catch (Exception e)
                         {
@@ -1155,16 +1269,18 @@ public class ScrobbleService(
         }
 
         await tracker.UpdateAsync(userId, remoteId, plan.Chapter, plan.Volume, plan.PushStatus, ct, keepStatus);
-        await CompletePushAsync(userId, tracker, target, plan, ct);
+        await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, ct);
         return true;
     }
 
     private async Task CompletePushAsync(
-        int userId, IScrobbleTracker tracker, PushTarget target, ScrobblePlan plan, CancellationToken ct)
+        int userId, IScrobbleTracker tracker, string remoteId, PushTarget target, RemoteEntry entry,
+        ScrobblePlan plan, CancellationToken ct)
     {
         var title = target.Title;
+        await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan, ct);
         await SaveStateAsync(userId, target, tracker.Name, plan.Chapter, plan.Volume,
-            StatusName(plan.RecordStatus), null, ct);
+            StatusName(plan.RecordStatus), null, ct, pushed: true);
 
         // Three shapes rather than one string glued together, because where the status goes and
         // whether a volume is named at all differ per language.
@@ -1182,6 +1298,30 @@ public class ScrobbleService(
         }
         logger.LogInformation("Updated '{Title}' on {Service}: ch {Chapter} vol {Volume} ({Status})",
             title, tracker.Name, plan.Chapter, plan.Volume, StatusName(plan.PushStatus));
+    }
+
+    /// <summary>
+    /// Remembers a number Maki raised a tracker entry to, and the last one there that was not Maki's, for the
+    /// progress import. A write that kept the tracker's own number is not one.
+    /// </summary>
+    private async Task RecordPushAsync(
+        int userId, string service, string remoteId, RemoteEntry entry, ScrobblePlan plan, CancellationToken ct)
+    {
+        if (plan.Chapter <= entry.ProgressChapter)
+        {
+            return;
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "TrackerPushes" ("UserId", "Service", "RemoteId", "Chapter", "Before")
+            VALUES ({userId}, {service}, {remoteId}, {plan.Chapter}, {entry.ProgressChapter})
+            ON CONFLICT ("UserId", "Service", "RemoteId") DO UPDATE SET
+                "Before" = CASE WHEN "Chapter" = excluded."Before" THEN "Before" ELSE excluded."Before" END,
+                "Chapter" = excluded."Chapter"
+            """, ct);
     }
 
     /// <summary>
@@ -1488,6 +1628,7 @@ public class ScrobbleService(
 
                 var plan = ScrobblePlanner.Decide(entry, 0, 0, held: next);
                 await tracker.UpdateAsync(userId, remoteId, plan.Chapter, plan.Volume, next, ct);
+                await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan, ct);
                 await RecordStatusAsync(userId, series.Id, tracker.Name, StatusName(next), ct);
                 synced.Add(tracker.Label);
                 await AddKeyedLogAsync(userId, "info", tracker.Name, series.Title,
@@ -1517,7 +1658,7 @@ public class ScrobbleService(
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         await db.SeriesScrobbleStates.IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.SeriesId == seriesId && s.Service == service)
-            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status), ct);
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status).SetProperty(s => s.Pushed, true), ct);
         var kavitaIds = await db.ReadingStates.IgnoreQueryFilters()
             .Where(r => r.UserId == userId && r.SeriesId == seriesId && r.KavitaSeriesId != null)
             .Select(r => r.KavitaSeriesId!.Value)
@@ -1526,7 +1667,7 @@ public class ScrobbleService(
         {
             await db.ScrobbleSyncStates.IgnoreQueryFilters()
                 .Where(s => s.UserId == userId && kavitaIds.Contains(s.KavitaSeriesId) && s.Service == service)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status), ct);
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, status).SetProperty(s => s.Pushed, true), ct);
         }
     }
 
@@ -2288,9 +2429,10 @@ public class ScrobbleService(
     }
 
     /// <summary>Records a push result in whichever state table the target names.</summary>
+    /// <param name="pushed">Maki wrote to the entry, and did not only read it. Once true it stays true.</param>
     private async Task SaveStateAsync(
         int userId, PushTarget target, string service, int chapter, int volume, string status,
-        string? error, CancellationToken ct)
+        string? error, CancellationToken ct, bool pushed = false)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -2316,6 +2458,7 @@ public class ScrobbleService(
             existing.Title = target.Title;
             existing.SyncedAt = DateTime.UtcNow;
             existing.Error = error;
+            existing.Pushed |= pushed;
             await db.SaveChangesAsync(ct);
             target.States?.Kavita[(kavitaSeriesId, service)] = existing;
         }
@@ -2338,6 +2481,9 @@ public class ScrobbleService(
             existing.Status = status;
             existing.SyncedAt = DateTime.UtcNow;
             existing.Error = error;
+            // A write to the entry the series was matched to before says nothing about this one.
+            existing.Pushed = pushed ||
+                              (existing.Pushed && (target.RemoteId is null || existing.RemoteId is null || target.RemoteId == existing.RemoteId));
             existing.RemoteId = target.RemoteId ?? existing.RemoteId;
             await db.SaveChangesAsync(ct);
             target.States?.Native[(seriesId, service)] = existing;

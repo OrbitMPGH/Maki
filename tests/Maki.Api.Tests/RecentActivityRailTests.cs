@@ -38,6 +38,7 @@ public class RecentActivityRailTests : IDisposable
         NullLogger<SemanticRecommender>.Instance)
     {
         public readonly List<IReadOnlyCollection<long>> Seen = [];
+        public readonly List<EmbeddingMath.Weights?> SeenWeights = [];
 
         /// <summary>What <see cref="FranchisesAsync"/> answers; empty means nothing is in a franchise.</summary>
         public Dictionary<long, int> Franchises { get; } = [];
@@ -67,6 +68,7 @@ public class RecentActivityRailTests : IDisposable
             bool useRanker = false, bool rankerOnLanes = false)
         {
             Seen.Add(seedIds);
+            SeenWeights.Add(weights);
             IReadOnlyList<MangaBakaRecommendation> result =
             [
                 .. Enumerable.Range(5001, 50).Select(i => Pick(i))
@@ -195,6 +197,7 @@ public class RecentActivityRailTests : IDisposable
         // RecommendationService sorts the seed list for its cache key, so the ordering that matters
         // is the subtitle's — that is the only place recency is user-visible.
         Assert.Equal([101, 202, 303], recommender.Seen.Single().Order());
+        Assert.Equal(EmbeddingMath.Weights.RecentRow, recommender.SeenWeights.Single());
         // Subtitle is a catalogue key, rendered by the controller, not the service; see the
         // DiscoverRail doc. The client joins SubtitleTitles into the {list} marker.
         Assert.Equal("discover.rail.becauseYouRead", result.Subtitle);

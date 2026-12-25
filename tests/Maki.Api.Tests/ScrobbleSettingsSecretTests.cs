@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
@@ -70,6 +71,34 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         string? aniListSecret, string? malSecret, params string[] clear) =>
         new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null,
             ClearSecrets: clear);
+
+    [Fact]
+    public async Task Another_account_forgets_what_was_sent_to_the_one_before_and_a_new_password_does_not()
+    {
+        async Task<string[]> LeftAfterAsync(SettingsController.ScrobbleSettings request)
+        {
+            using (var seed = _db.NewContext())
+            {
+                seed.TrackerPushes.ExecuteDelete();
+                seed.TrackerPushes.AddRange(new[] { "kitsu", "mangabaka", "mangaupdates" }.Select(s =>
+                    new TrackerPush { UserId = 1, Service = s, RemoteId = "1", Chapter = 5 }));
+                seed.SaveChanges();
+            }
+
+            await Controller(1).SetScrobble(request, CancellationToken.None);
+            using var db = _db.NewContext();
+            return [.. db.TrackerPushes.Select(p => p.Service).Order()];
+        }
+
+        await Controller(1).SetScrobble(Request("old", token: "first"), CancellationToken.None);
+        await Controller(1).SetScrobble(MuRequest("reader", "old"), CancellationToken.None);
+
+        Assert.Equal(["kitsu", "mangabaka", "mangaupdates"], await LeftAfterAsync(Request("new", token: "second")));
+        Assert.Equal(["kitsu", "mangabaka", "mangaupdates"], await LeftAfterAsync(MuRequest("reader", "new")));
+        Assert.Equal(["mangabaka", "mangaupdates"], await LeftAfterAsync(Request("new") with { KitsuEmail = "other@example.com" }));
+        Assert.Equal(["kitsu", "mangabaka"], await LeftAfterAsync(MuRequest("other", "new")));
+        Assert.Equal(["kitsu", "mangaupdates"], await LeftAfterAsync(MuRequest(null, null, "mangaBakaToken")));
+    }
 
     private async Task<(int Rows, bool On)> MangaListAsync(int userId, string service)
     {

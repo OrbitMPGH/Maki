@@ -346,10 +346,15 @@ export function TipLayer() {
       const t = findTarget(e.target, 'focus')
       const cur = current.current
       cancelShow()
-      if (cur?.by === 'touch' && t?.el === cur.el) return
+      // Lifting the finger moves focus as well; that belongs to the tap that opened the tip.
+      if (cur?.by === 'touch' && (t?.el === cur.el || !focusVisible(e.target))) return
       // A screen reader reads a description only off the focused element, not a wrapper round it.
       const focused = e.target instanceof Element && t?.el.contains(e.target) ? e.target : undefined
       if (t && !pressingControl && !justActed(t.el) && focusVisible(e.target)) show(t, 'focus', focused)
+      else dismiss()
+    }
+    const onFocusOut = () => {
+      if (current.current?.by === 'touch') cancelShow()
       else dismiss()
     }
     // Enter or Space on a focused control fires a click with no pointerdown. The control has acted,
@@ -396,7 +401,7 @@ export function TipLayer() {
     document.addEventListener('click', onClick, { capture: true })
     document.addEventListener('keydown', onKey, { capture: true })
     document.addEventListener('focusin', onFocus)
-    document.addEventListener('focusout', dismiss)
+    document.addEventListener('focusout', onFocusOut)
     // Capture, so a scroll inside any nested scroller counts too. Passive: this fires on every
     // frame of every scroll in the app, including each Discover rail's own.
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
@@ -419,7 +424,7 @@ export function TipLayer() {
       document.removeEventListener('click', onClick, { capture: true })
       document.removeEventListener('keydown', onKey, { capture: true })
       document.removeEventListener('focusin', onFocus)
-      document.removeEventListener('focusout', dismiss)
+      document.removeEventListener('focusout', onFocusOut)
       window.removeEventListener('scroll', onScroll, true)
       cancelAnimationFrame(followFrame)
       closeTip.current = null

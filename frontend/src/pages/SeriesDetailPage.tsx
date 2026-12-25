@@ -1,7 +1,7 @@
 import { LazyOverlay } from '../components/LazyOverlay'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pruneSelection } from '../lib/pruneSelection'
 import { queueByChapter, queueChapterIds } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
@@ -648,7 +648,7 @@ function SeriesDetailBody() {
   useEffect(() => {
     const matching = series?.sourceMatchPending ?? false
     if (wasMatching.current && !matching) {
-      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
+      invalidateKeys(queryClient, [['sourcemappings', seriesId], ['direct-releases', seriesId], ['chapters', seriesId], ['source-order', seriesId]])
     }
     wasMatching.current = matching
   }, [series?.sourceMatchPending, seriesId, queryClient])
@@ -1336,51 +1336,31 @@ function SeriesDetailBody() {
    */
   const [chapterTable, setChapterTable] = useState<HTMLDivElement | null>(null)
   const [chapterTbody, setChapterTbody] = useState<HTMLTableSectionElement | null>(null)
-  const chapterPaperRef = useRef<HTMLDivElement | null>(null)
+  // Values only a few of the table's elements read are written as rules in small <style> elements. As custom
+  // properties on the panel they would restyle every element in the table. Scoped to this page, because
+  // other series pages stay mounted.
+  const chapterScope = `chapters-${useId()}`
+  const stickyStyleRef = useRef<HTMLStyleElement | null>(null)
   // The volume headings stick under the toolbar, which sticks too and changes height as it wraps
-  // or opens the selection bar. Written straight to the CSS variable on the panel rather than
-  // React state so ResizeObserver ticks during the selection bar transition never re-render the page.
+  // or opens the selection bar. Not React state, so ResizeObserver ticks during the selection bar
+  // transition never re-render the page.
   const [chapterHead, setChapterHead] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (!chapterHead) return
+    if (!chapterHead || !chapterTable) return
     let lastHeight = -1
-    let settleTimer = 0
-    const writePaper = (value: string) => {
-      chapterPaperRef.current?.style.setProperty('--chapter-sticky-top', value)
-      if (chapterTable) {
-        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
-          row.style.removeProperty('--chapter-sticky-top')
-        }
-      }
-    }
-    const sync = (immediatePaper = false) => {
+    const sync = () => {
       // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
       const height = chapterHead.getBoundingClientRect().height
-      if (Math.abs(height - lastHeight) < 0.25) return
+      if (Math.abs(height - lastHeight) < 0.25 || !stickyStyleRef.current) return
       lastHeight = height
-      const value = `calc(var(--app-shell-header-offset, 0px) + ${height}px)`
-      if (immediatePaper) {
-        writePaper(value)
-        return
-      }
-      // During the selection bar transition, only update the few mounted volume heading rows so
-      // mutating an inherited custom property on <Paper> does not recalculate every table cell per frame.
-      if (chapterTable) {
-        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
-          row.style.setProperty('--chapter-sticky-top', value)
-        }
-      }
-      window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(() => writePaper(value), 120)
+      stickyStyleRef.current.textContent =
+          `.${chapterScope} .chapter-volume-row{--chapter-sticky-top:calc(var(--app-shell-header-offset, 0px) + ${height}px)}`
     }
-    sync(true)
-    const observer = new ResizeObserver(() => sync(false))
+    sync()
+    const observer = new ResizeObserver(sync)
     observer.observe(chapterHead)
-    return () => {
-      window.clearTimeout(settleTimer)
-      observer.disconnect()
-    }
-  }, [chapterHead, chapterTable])
+    return () => observer.disconnect()
+  }, [chapterHead, chapterTable, chapterScope])
   // Only the layout is state, so a window resize re-renders the page when it crosses a threshold
   // rather than on every pixel. The width itself goes to the column specs' drag limits.
   const [chapterLayoutByWidth, setChapterLayoutByWidth] = useState<ChapterLayout>('full')
@@ -4533,9 +4513,9 @@ function SeriesDetailBody() {
             ) : (
                 <Stack gap="sm">
                   <Paper
-                      ref={chapterPaperRef}
                       className={[
                         'series-detail-chapter-table',
+                        chapterScope,
                         `chapter-rows-${chapterLayout}`,
                         ...[...hiddenChapterColumns].map((column) => `chapter-hide-${column}`),
                       ].join(' ')}
@@ -4548,8 +4528,9 @@ function SeriesDetailBody() {
                     <Box
                         pos="relative"
                         ref={setChapterTable}
-                        style={{ '--chapter-marker-slot': `${markerSlot}px` } as React.CSSProperties}
                     >
+                      <style ref={stickyStyleRef} />
+                      <style>{`.${chapterScope} .chapter-cell{--chapter-marker-slot:${markerSlot}px}`}</style>
                       {/* The layout is picked so the table fits the panel. Grouped, the container must not
                           scroll, or the volume headings couldn't stick to the page; flat, it keeps
                           sideways scrolling as the fallback for a table that still comes out wider. */}

@@ -338,6 +338,61 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal(1L, Assert.Single(await Catalogued().GetNearTitleIdsAsync(query)).Key);
     }
 
+    /// <summary>More titles than one connection reads by itself, so the rest is shared between several.</summary>
+    [Theory]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(900)]
+    public async Task Near_title_lookup_finds_every_title_of_a_common_word_once_and_in_order(int count)
+    {
+        using (_db.BeginBatch())
+        {
+            for (var i = 1; i <= count; i++)
+            {
+                _db.AddSeries(i, i % 3 == 0 ? "Moon Rabbit Tales" : "Moon Rabbits");
+            }
+        }
+
+        _db.BuildSearchIndex();
+
+        var found = await Catalogued().GetNearTitleIdsAsync("moon rabbit");
+
+        Assert.Equal(Enumerable.Range(1, count).Where(i => i % 3 != 0).Select(i => (long)i), found.Keys);
+        Assert.All(found.Values, distance => Assert.Equal(1, distance));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(1001)]
+    public async Task A_shared_read_gives_every_part_its_own_stretch(int count)
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+
+        var parts = await Store.ReadInPartsAsync(first, count, (_, from, to) => new { from, to }, CancellationToken.None);
+
+        Assert.Equal(Math.Min(count, Math.Clamp(Environment.ProcessorCount, 1, 4)), parts.Count);
+        Assert.Equal(count, parts.Sum(p => p.to - p.from));
+        Assert.All(parts, p => Assert.True(p.to > p.from));
+        Assert.All(parts.Zip(parts.Skip(1)), pair => Assert.Equal(pair.First.to, pair.Second.from));
+    }
+
+    [Fact]
+    public async Task A_shared_read_stays_on_the_dump_it_began_on_when_another_is_installed()
+    {
+        _db.AddSeries(1, "Berserk");
+        using var first = MangaBakaLocalStore.OpenStamped(_db.Path);
+        File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
+
+        var part = Assert.Single(await Store.ReadInPartsAsync(
+            first, 1000, (conn, from, to) => new { conn, from, to }, CancellationToken.None));
+
+        Assert.Same(first, part.conn);
+        Assert.Equal((0L, 1000L), (part.from, part.to));
+    }
+
     [Theory]
     [InlineData("what was I meant to call this mess")]
     [InlineData("mess this call to meant I was what that wouldn't go away")]
@@ -1370,8 +1425,10 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Empty(await Store.GetIdsByMangaUpdatesIdsAsync(["", "  "]));
     }
 
-    [Fact]
-    public async Task GetOwnedEditionIdsAsync_drops_a_pilot_of_an_owned_series_and_keeps_other_versions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_drops_a_pilot_of_an_owned_series_and_keeps_other_versions(bool withTable)
     {
         const string native = "となりの席の先輩";
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
@@ -1384,28 +1441,93 @@ public class MangaBakaLocalStoreTests : IDisposable
         _db.AddSeries(22, "The novel", nativeTitle: "同じ題", type: "novel", totalChapters: "3", relationshipsV2: Alt(20));
         _db.AddSeries(23, "Same title, no relation", nativeTitle: "同じ題", totalChapters: "2");
         _db.AddSeries(24, "Edition pointing back", nativeTitle: "同じ 題", totalChapters: "40", relationshipsV2: Alt(20));
+        _db.AddSeries(25, "Owned edition pointing back", nativeTitle: "同じ題", totalChapters: "40", relationshipsV2: Alt(20));
+        WriteAlternatives(withTable);
 
-        var found = await Store.GetOwnedEditionIdsAsync([1, 10, 20], [2, 11, 21, 22, 23, 24]);
+        var found = await Store.GetOwnedEditionIdsAsync([1, 10, 20, 25], [2, 11, 21, 22, 23, 24, 25]);
 
         Assert.Equal([2L, 24L], found.Order());
+        Assert.Empty(await Store.GetOwnedEditionIdsAsync([1, 10], [21, 22, 23, 24]));
+    }
+
+    /// <summary>What a dump install adds, so the narrow read and the read of every row are held to the same answers.</summary>
+    private void WriteAlternatives(bool withTable)
+    {
+        if (!withTable)
+        {
+            return;
+        }
+
+        using var conn = _db.Open();
+        MangaBakaDumpService.BuildSearchIndex(conn, withFranchiseTable: true);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(60_000)]
+    public async Task GetOwnedEditionIdsAsync_finds_the_same_however_soon_the_read_is_shared(int slowMs)
+    {
+        for (var id = 1; id <= 40; id++)
+        {
+            _db.AddSeries(id, $"Owned {id}", nativeTitle: $"題 {id}", totalChapters: "40");
+            _db.AddSeries(100 + id, $"Pilot {id}", nativeTitle: $"題 {id}", totalChapters: "1",
+                relationshipsV2: $$"""[{"to_series_id": {{id}}, "relation_type": "alternative"}]""");
+        }
+
+        var store = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), NullLogger<MangaBakaLocalStore>.Instance)
+        {
+            SlowEditionRead = TimeSpan.FromMilliseconds(slowMs),
+        };
+
+        // 500 and up are not in the dump.
+        var found = await store.GetOwnedEditionIdsAsync(
+            [.. Enumerable.Range(1, 40).Select(i => (long)i)], [.. Enumerable.Range(101, 40).Select(i => (long)i), 500, 501]);
+
+        Assert.Equal(Enumerable.Range(101, 40).Select(i => (long)i), found.Order());
     }
 
     [Fact]
-    public async Task GetOwnedEditionIdsAsync_with_an_unknown_owned_count_drops_only_a_short_pilot()
+    public async Task GetOwnedEditionIdsAsync_reads_only_related_rows_when_the_dump_has_the_table()
+    {
+        const string native = "となりの席の先輩";
+        _db.AddSeries(1, "The serial", nativeTitle: native, totalChapters: "92",
+            relationshipsV2: """[{"to_series_id": 2, "relation_type": "alternative"}]""");
+        _db.AddSeries(2, "Its promotional one-shot", nativeTitle: native, totalChapters: "1");
+        WriteAlternatives(true);
+        using (var conn = _db.Open())
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DELETE FROM {FranchiseGraph.AlternativeTableName}";
+            cmd.ExecuteNonQuery();
+        }
+
+        // The relation is still on the row, which nobody has read.
+        Assert.Empty(await Store.GetOwnedEditionIdsAsync([1], [2]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_with_an_unknown_owned_count_drops_only_a_short_pilot(bool withTable)
     {
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
         _db.AddSeries(1, "Owned pilot, no count", nativeTitle: "パイロット", relationshipsV2: Alt(2));
         _db.AddSeries(2, "Its full serial", nativeTitle: "パイロット", totalChapters: "80");
         _db.AddSeries(10, "Owned ongoing, no count", nativeTitle: "連載中", relationshipsV2: Alt(11));
         _db.AddSeries(11, "Its one-shot", nativeTitle: "連載中", totalChapters: "1");
+        WriteAlternatives(withTable);
 
         var found = await Store.GetOwnedEditionIdsAsync([1, 10], [2, 11]);
 
         Assert.Equal([11L], found.Order());
     }
 
-    [Fact]
-    public async Task GetOwnedEditionIdsAsync_reads_fractional_counts_and_skips_malformed_edges()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetOwnedEditionIdsAsync_reads_fractional_counts_and_skips_malformed_edges(bool withTable)
     {
         static string Alt(long to) => $$"""[{"to_series_id": {{to}}, "relation_type": "alternative"}]""";
         _db.AddSeries(1, "Owned pilot", nativeTitle: "分数", totalChapters: "1.5", relationshipsV2: Alt(2));
@@ -1415,6 +1537,7 @@ public class MangaBakaLocalStoreTests : IDisposable
         _db.AddSeries(11, "String edge", nativeTitle: "連載", totalChapters: "1");
         _db.AddSeries(12, "Numeric type edge", nativeTitle: "連載", totalChapters: "1");
         _db.AddSeries(13, "Its half-chapter extra", nativeTitle: "連載", totalChapters: "0.5");
+        WriteAlternatives(withTable);
 
         var found = await Store.GetOwnedEditionIdsAsync([1, 10], [2, 11, 12, 13]);
 

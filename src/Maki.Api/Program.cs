@@ -104,6 +104,17 @@ if (args.Contains("--selftest"))
     return;
 }
 
+// Two slow parts of the start that need nothing from the rest of it, each on its own thread. The model comes
+// before logging and config because it opens no file. Whoever needs the result waits for it, and meets the
+// error again if there was one.
+static void StartEarly(Action work) => _ = Task.Run(() =>
+{
+    try { work(); }
+    catch (Exception ex) { Log.Debug(ex, "Work started ahead of time failed"); }
+});
+
+StartEarly(MakiDbContext.BuildSharedModel);
+
 AppPaths paths;
 ConfigFileProvider configFile;
 LoggingOptions loggingOptions;
@@ -230,6 +241,7 @@ try
     builder.Services.AddSingleton<MangaBakaDumpService>();
     builder.Services.AddSingleton<Maki.Api.Jobs.MangaBakaDumpRetry>();
     builder.Services.AddSingleton<MangaBakaLocalStore>();
+    builder.Services.AddSingleton<BrowseRailFile>();
     builder.Services.AddSingleton(sp => new ScoreStandings(sp.GetRequiredService<MangaBakaDumpOptions>()));
     // Credits and the title-index term dictionary, both RAM-resident and both built lazily from the
     // dump. They are what answer "junji ito" and what let a misspelled title still find its series;
@@ -1212,6 +1224,7 @@ try
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaBakaTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.KitsuTracker>();
     builder.Services.AddSingleton<Maki.Core.Scrobbling.MangaUpdatesTracker>();
+    builder.Services.AddSingleton<TrackerProgressImportService>();
     builder.Services.AddSingleton<ScrobbleService>();
     // The same five instances, in ScrobbleService's order, for consumers that only need the interface.
     builder.Services.AddSingleton<Maki.Core.Scrobbling.IScrobbleTracker>(sp => sp.GetRequiredService<Maki.Core.Scrobbling.AniListTracker>());
@@ -1770,6 +1783,8 @@ try
 
     builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
+    StartEarly(() => _ = app.Services
+        .GetRequiredService<Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider>().ActionDescriptors);
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
 

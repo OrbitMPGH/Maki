@@ -8,6 +8,12 @@ namespace Maki.Core.Images;
 /// </summary>
 public static class CoverAccent
 {
+    /// <summary>
+    /// Raise it when the same picture gives another colour: Maki.Api keeps finished colours on disk
+    /// under this number. <c>CoverAccentTests</c> fails when the arithmetic moves without it.
+    /// </summary>
+    public const int Version = 1;
+
     private const int SampleWidth = 48;
     private const int HueBins = 24;
 

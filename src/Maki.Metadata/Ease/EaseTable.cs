@@ -36,10 +36,14 @@ public sealed class EaseTable
     private readonly Column<float> _weights;
     private readonly DateTime? _generatedAt;
     private readonly bool _completionOnly;
+    private readonly EaseFactors? _factors;
+    private readonly ulong[]? _targeted;
+    private readonly ulong[]? _weighted;
 
     private EaseTable(
         Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
-        Column<int> wide, Column<float> weights, DateTime? generatedAt, bool completionOnly = true)
+        Column<int> wide, Column<float> weights, DateTime? generatedAt, bool completionOnly = true,
+        EaseFactors? factors = null)
     {
         _seeds = seeds;
         _offsets = offsets;
@@ -50,12 +54,43 @@ public sealed class EaseTable
         _weights = weights;
         _generatedAt = generatedAt;
         _completionOnly = completionOnly;
+        _factors = factors;
+        if (factors is not null)
+        {
+            _targeted = new ulong[(items.Length + 63) >> 6];
+            if (isNarrow)
+            {
+                foreach (var item in narrow.Span)
+                {
+                    _targeted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+            else
+            {
+                foreach (var item in wide.Span)
+                {
+                    _targeted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+
+            _weighted = (ulong[])_targeted.Clone();
+            foreach (var seed in seeds.Span)
+            {
+                if (TryGetItem(seed, out var item))
+                {
+                    _weighted[item >> 6] |= 1UL << (item & 63);
+                }
+            }
+        }
     }
 
     /// <summary>Seeds that carry at least one weight.</summary>
     public int Count => _seeds.Length;
 
-    /// <summary>Distinct targets referenced by the table.</summary>
+    /// <summary>The factor model that came with the table, or null for a file without one.</summary>
+    internal EaseFactors? Factors => _factors;
+
+    /// <summary>Distinct titles the table can score: every target, and every title with a factor.</summary>
     internal int ItemCount => _items.Length;
 
     /// <summary>Stored weights across every seed.</summary>
@@ -86,6 +121,16 @@ public sealed class EaseTable
         item = _items.Span.BinarySearch(id);
         return item >= 0;
     }
+
+    /// <summary>True when some seed weighs the item. Without factors every item is one; with them the file may hold more titles.</summary>
+    internal bool IsTarget(int item) => _targeted is null || (_targeted[item >> 6] & (1UL << (item & 63))) != 0;
+
+    /// <summary>True when the item is in the weights at all, as a seed or as a target.</summary>
+    internal bool IsWeighted(int item) => _weighted is null || (_weighted[item >> 6] & (1UL << (item & 63))) != 0;
+
+    /// <summary>Whether the channel can say anything about a title: the weights reach it, or the factors do and are in use.</summary>
+    internal bool Covers(long id, EaseTuning tuning) =>
+        TryGetItem(id, out var item) && (IsTarget(item) || tuning.FactorShare > 0);
 
     public bool TryGetSeed(long id, out int seed)
     {
@@ -157,9 +202,17 @@ public sealed class EaseTable
         IEnumerable<(long Seed, long Target, float Weight)> rows,
         DateTime? generatedAt = null,
         int expectedRows = 0,
-        bool completionOnly = true)
+        bool completionOnly = true) => Build(rows, generatedAt, expectedRows, completionOnly, null);
+
+    /// <summary>The same, with the factor model's rows beside the weights.</summary>
+    internal static EaseTable Build(
+        IEnumerable<(long Seed, long Target, float Weight)> rows,
+        DateTime? generatedAt,
+        int expectedRows,
+        bool completionOnly,
+        EaseFactorRows? factors)
     {
-        var builder = new Builder(expectedRows);
+        var builder = new Builder(expectedRows, factors);
         using var rest = rows.GetEnumerator();
         while (rest.MoveNext())
         {
@@ -171,7 +224,7 @@ public sealed class EaseTable
 
             if (!builder.TryAdd(seed, target, weight))
             {
-                return Build(Sorted(builder.Rows().Append((seed, target, weight)), rest), generatedAt, 0, completionOnly);
+                return Build(Sorted(builder.Rows().Append((seed, target, weight)), rest), generatedAt, 0, completionOnly, factors);
             }
         }
 
@@ -234,16 +287,37 @@ public sealed class EaseTable
     /// first sight, renumbered by id once every row is in, so each row costs its index and weight
     /// rather than a <see cref="long"/> id.
     /// </summary>
-    private sealed class Builder(int expectedRows)
+    private sealed class Builder
     {
         private readonly Dictionary<long, int> _slots = [];
         private readonly List<long> _items = [];
         private readonly List<long> _seeds = [];
         private readonly List<int> _offsets = [0];
-        private ushort[]? _narrow = new ushort[Math.Max(16, expectedRows)];
+        private readonly EaseFactorRows? _factors;
+        private ushort[]? _narrow;
         private int[]? _wide;
-        private float[] _weights = new float[Math.Max(16, expectedRows)];
+        private float[] _weights;
         private int _count;
+
+        public Builder(int expectedRows, EaseFactorRows? factors)
+        {
+            _factors = factors;
+            _weights = new float[Math.Max(16, expectedRows)];
+            foreach (var id in factors is null ? [] : factors.Ids)
+            {
+                _slots[id] = _items.Count;
+                _items.Add(id);
+            }
+
+            if (_items.Count > NarrowLimit)
+            {
+                _wide = new int[_weights.Length];
+            }
+            else
+            {
+                _narrow = new ushort[_weights.Length];
+            }
+        }
 
         public bool TryAdd(long seed, long target, float weight)
         {
@@ -359,7 +433,9 @@ public sealed class EaseTable
                     _narrow[i] = (ushort)rank[_narrow[i]];
                 }
 
-                return new EaseTable([.. _seeds], [.. _offsets], items, true, _narrow, default, _weights, generatedAt, completionOnly);
+                return new EaseTable(
+                    [.. _seeds], [.. _offsets], items, true, _narrow, default, _weights, generatedAt, completionOnly,
+                    _factors?.ToFactors(items));
             }
 
             if (_wide!.Length != _count)
@@ -372,7 +448,9 @@ public sealed class EaseTable
                 _wide[i] = rank[_wide[i]];
             }
 
-            return new EaseTable([.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt, completionOnly);
+            return new EaseTable(
+                [.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt, completionOnly,
+                _factors?.ToFactors(items));
         }
     }
 
@@ -396,7 +474,8 @@ public sealed class EaseTable
         int expectedRows,
         int expectedItems,
         long fileLength = 0,
-        bool completionOnly = true)
+        bool completionOnly = true,
+        EaseFactorRows? factors = null)
     {
         var initialCapacity = NativeLongIntMap.ClampInitialHint(expectedRows, 16_384, 1 << 23, fileLength);
         var itemCapacity = NativeLongIntMap.ClampInitialHint(expectedItems, 1024, 1 << 21, fileLength);
@@ -410,7 +489,21 @@ public sealed class EaseTable
         using var weights = new NativeList<float>(initialCapacity);
         try
         {
-            narrow = new NativeList<ushort>(initialCapacity);
+            foreach (var id in factors is null ? [] : factors.Ids)
+            {
+                slots.GetOrAddDense(id, out _);
+                items.Add(id);
+            }
+
+            if (items.Count > NarrowLimit)
+            {
+                wide = new NativeList<int>(initialCapacity);
+            }
+            else
+            {
+                narrow = new NativeList<ushort>(initialCapacity);
+            }
+
             long lastSeed = 0;
             long lastTarget = 0;
             var count = 0;
@@ -499,7 +592,7 @@ public sealed class EaseTable
 
             offsets.Add(count);
             slots.Dispose();
-            WriteStreamedBuffers(writer, seeds, offsets, items, narrow, wide, weights, generatedAt, completionOnly);
+            WriteStreamedBuffers(writer, seeds, offsets, items, narrow, wide, weights, generatedAt, completionOnly, factors);
             return StreamSnapshotResult.Written;
         }
         finally
@@ -518,7 +611,8 @@ public sealed class EaseTable
         NativeList<int>? wide,
         NativeList<float> weights,
         DateTime? generatedAt,
-        bool completionOnly)
+        bool completionOnly,
+        EaseFactorRows? factors)
     {
         var itemCount = items.Count;
         using var bySlotBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
@@ -567,6 +661,8 @@ public sealed class EaseTable
         writer.Write(generatedAt?.ToBinary() ?? 0L);
         writer.Write(generatedAt.HasValue);
         writer.Write(completionOnly);
+        writer.Write(factors is not null);
+        factors?.WriteTo(writer, itemsSpan);
     }
 
     internal void WriteTo(BinaryWriter writer)
@@ -588,9 +684,16 @@ public sealed class EaseTable
         writer.Write(_generatedAt?.ToBinary() ?? 0L);
         writer.Write(_generatedAt.HasValue);
         writer.Write(_completionOnly);
+        writer.Write(_factors is not null);
+        _factors?.WriteTo(writer);
     }
 
-    internal static EaseTable? ReadFrom(BinaryReader reader)
+    internal static EaseTable? ReadFrom(BinaryReader reader) => ReadFrom(reader, factorLayout: true);
+
+    /// <summary>The layout before the factors: the same bytes, ending before the flag that says whether factors follow.</summary>
+    internal static EaseTable? ReadWeightsOnlyFrom(BinaryReader reader) => ReadFrom(reader, factorLayout: false);
+
+    private static EaseTable? ReadFrom(BinaryReader reader, bool factorLayout)
     {
         var seeds = SnapshotFile.ReadArray<long>(reader);
         var offsets = SnapshotFile.ReadArray<int>(reader);
@@ -602,8 +705,11 @@ public sealed class EaseTable
         var generatedAt = reader.ReadInt64();
         var hasGeneratedAt = reader.ReadBoolean();
         var completionOnly = reader.ReadBoolean();
+        var hasFactors = factorLayout && reader.ReadBoolean();
+        var factors = hasFactors ? EaseFactors.ReadFrom(reader, items.Length) : null;
         var targets = isNarrow ? narrow.Length : wide.Length;
         var consistent = targets == weights.Length
+            && (!hasFactors || factors is not null)
             && (!isNarrow || items.Length <= NarrowLimit)
             && (seeds.Length == 0
                 ? offsets.Length <= 1 && weights.Length == 0
@@ -616,7 +722,7 @@ public sealed class EaseTable
             ? new EaseTable(
                 seeds, offsets, items, isNarrow, narrow, wide, weights,
                 hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null,
-                completionOnly)
+                completionOnly, factors)
             : null;
     }
 

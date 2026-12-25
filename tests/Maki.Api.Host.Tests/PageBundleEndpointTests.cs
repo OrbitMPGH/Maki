@@ -274,6 +274,14 @@ public sealed class PageBundleEndpointTests : IDisposable
             Assert.Equal(seriesAId, series[0].GetProperty("id").GetInt32());
         }
 
+        // The bundle reads the new-chapter counts on its second lane; the list has to stay what GET /series answers.
+        foreach (var client in new[] { adminClient, restrictedClient })
+        {
+            using var bundle = JsonDocument.Parse(await client.GetStringAsync("/api/v1/library/bundle"));
+            Assert.Equal(await client.GetStringAsync("/api/v1/series"), bundle.RootElement.GetProperty("series").GetRawText());
+            Assert.Contains(bundle.RootElement.GetProperty("series").EnumerateArray(), s => s.GetProperty("newChapterCount").GetInt32() > 0);
+        }
+
         // Discover browse bundle rejects cleanly when no local MangaBaka dump is installed.
         var discoverRes = await adminClient.GetAsync("/api/v1/recommendations/discover/browse");
         Assert.Equal(HttpStatusCode.BadRequest, discoverRes.StatusCode);

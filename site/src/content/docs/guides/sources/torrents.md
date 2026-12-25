@@ -57,7 +57,7 @@ The **Finished torrents** switches control what happens after an import:
 
 - On a series page, select **Search releases**, pick a result and select **Grab**.
 - In the series actions menu, **Upgrades → Search volume releases** looks for a whole-volume release.
-- To search automatically, turn on **Search torrents for volume releases** under **Settings →
+- To search automatically, turn on **Search for volume releases** under **Settings →
   Downloads → Volume releases**. It also needs the daily upgrade scan on. **Auto-grab size limit**
   sets which releases Maki grabs on its own. Larger ones become proposals you approve by hand.
 - **Search releases** keeps the series title in the search box when nothing turns up, says which
@@ -68,7 +68,7 @@ The **Finished torrents** switches control what happens after an import:
 
 The Volume releases card has more controls:
 
-- **Search torrents for chapters no source has**, on by default, searches your indexers for wanted
+- **Search releases for chapters no source has**, on by default, searches your indexers for wanted
   chapters of monitored series that no source lists, such as a licensed title a site took down or a
   series with no source at all. Each series is searched at most once a week, a few at a time, and it
   works with the daily scan off. Releases Maki is unsure about wait for your approval.
@@ -81,7 +81,7 @@ The Volume releases card has more controls:
   unsure about, including a release whose language is in doubt, still waits for you. An approved
   release only replaces files it is at least as good as, and those go to the trash.
 
-![The Volume releases card with Search torrents for volume releases and Search torrents for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve automatically](../../../../assets/ui/settings/volume-releases.webp)
+![The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve automatically](../../../../assets/ui/settings/volume-releases.webp)
 
 ### Volume releases first
 

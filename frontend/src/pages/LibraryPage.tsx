@@ -1,7 +1,7 @@
 import { pruneSelection } from '../lib/pruneSelection'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
 import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
 import { useKeptValue } from '../lib/useKeptValue'
@@ -69,7 +69,7 @@ import {
 } from '../components/ui/seriesNotifications'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, UNSAFE_NavigationContext, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiDelete, apiPost, invalidateKeys } from '../api/apiHelpers'
 import { runSeriesBulk, type SeriesBulkRequest } from '../api/seriesBulk'
 import {
@@ -195,6 +195,7 @@ import {
   DensityMenuItems,
   POSTER_COLS_BY_DENSITY,
   readStored,
+  usePostersInView,
   ToolbarMenuButton,
   ViewModeToggle,
   writeStored,
@@ -620,6 +621,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { t } = useLinguiMacro()
   const notificationOptions = useSeriesNotificationOptions()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const router = useContext(UNSAFE_NavigationContext).navigator as unknown as { location: { pathname: string } }
   // A link's view wins over the one this browser remembers, without replacing what it remembers.
   const [viewMode, setViewMode] = useState<ViewMode>(
     () => viewFromParams(searchParams, VIEW_MODES) ?? readStored(LS_VIEW, VIEW_MODES, 'grid'),
@@ -1383,9 +1386,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   })()
   useEffect(() => {
     if (!urlHydrated || query !== debouncedQuery) return
+    // A card clicked right after typing has already changed the address while this page is still up
+    // (pageTransition.ts holds the switch back), and writing now would undo that click.
+    if (router.location.pathname !== pathname) return
     if (viewParams === searchParams.toString()) return
     setSearchParams(new URLSearchParams(viewParams), { replace: true })
-  }, [viewParams, urlHydrated, query, debouncedQuery, setSearchParams])
+  }, [viewParams, urlHydrated, query, debouncedQuery, setSearchParams, router, pathname])
 
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)
@@ -2052,6 +2058,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const selectedCount = selected.size
 
   const windowOn = visible.length >= WINDOW_MIN_ITEMS
+  const postersInView = usePostersInView(density)
+  const inView = shownView === 'grid' ? postersInView : 0
 
   // Hoisted so the "X of Y series" messages below get named placeholders instead of `{0}`/`{1}`.
   const visibleCount = formatNumber(visible.length)
@@ -2396,7 +2404,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const itemsBody =
     groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn}>
+      <WindowedItems items={visible} enabled={windowOn} inView={inView}>
         {(slice, innerRef) => renderItems(slice, innerRef, true)}
       </WindowedItems>
     ) : (
@@ -2412,7 +2420,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 asRow={shownView === 'table'}
               />
               {!folded && (
-                <WindowedItems items={group.items} enabled={windowOn}>
+                <WindowedItems items={group.items} enabled={windowOn} inView={inView}>
                   {(slice, innerRef) => renderItems(slice, innerRef, i === groups.length - 1)}
                 </WindowedItems>
               )}

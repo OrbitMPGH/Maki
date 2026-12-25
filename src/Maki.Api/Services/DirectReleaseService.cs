@@ -112,7 +112,7 @@ public class DirectReleaseService(MakiDbContext db, SourceRegistry sources, Sour
         foreach (var source in sources.All.Where(s => s is IArchiveReleaseSource))
         {
             if (!off.Contains(source.Name, StringComparer.OrdinalIgnoreCase) &&
-                (!source.Capabilities.HasFlag(SourceCapabilities.NeedsLogin) || await SourceAvailability.HasLoginAsync(source, ct)))
+                !await SourceAvailability.LacksLoginAsync(source, ct))
             {
                 usable.Add(source.Name);
             }

@@ -214,7 +214,7 @@ public class FeelVectorInstaller(
 
     private async Task<bool> IsNewerThanLocalAsync(FeelVectorManifest manifest, CancellationToken ct)
     {
-        if (!options.HasArtifact)
+        if (!options.HasArtifact || index.LayerLoadFailed(options.ActivePath))
         {
             return true;
         }

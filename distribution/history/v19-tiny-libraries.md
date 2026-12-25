@@ -4,7 +4,9 @@ The rule as written, the scripts and the grades are in `research/recommender/202
 
 ## Result
 
-Nothing changes. The shipped page is the best one Maki has for small libraries too.
+**Measured on `dev` before the factor model.** "Shipped" in this file is the tree ranker on the reader table without factors. Since `v25-factor-model.md` a library with two or more titles the table knows is ranked by the blend with factors. Against that ranker, on other rows and a newer reader table, it gained +0.0092 [+0.0039, +0.0147] startN@40 on shelves cut to 3 reads (live cutoff). Shelves of 10 reads were only scored in v25's stand-in, where the factors gained too. The arms below were not run again on the new engine. What still holds there is the result for 1 title, where neither the ranker nor the factors run, and the ranker's lead over the old blends where the factors have no part.
+
+Nothing changed because of this test. The page shipped at the time was the best of the five for small libraries too.
 
 - **From 3 titles up the learned ranker beats every other scorer.** At 3 titles the Wave 2 blend is behind by 0.0035 [0.0017, 0.0053] on startN@40, at 10 by 0.0053 [0.0032, 0.0076].
 - **With 1 title nothing beats the page either.** The ranker does not run there: it needs the EASE table, which needs two titles (`EaseTuning.MinSeeds`), so the app falls back to the Wave 2 blend. The "More like this" settings are neither better nor worse on startN@40 (+0.0001 [-0.0008, +0.0009]) and pass over more famous titles. The older default blend is slightly worse (-0.0007 [-0.0012, -0.0003]).
