@@ -269,12 +269,12 @@
   overflow: hidden;
   max-width: calc(100% - 8px);
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   background: rgba(13, 13, 13, 0.88);
   /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
   color: #e9ecef;
-  font-size: 0.6875rem;
-  font-weight: var(--fw-semibold);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-strong);
   line-height: 1.35;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -322,7 +322,7 @@
 }
 .pg-gate b {
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--surface-hover);
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
@@ -409,8 +409,8 @@
 .lp-here b {
   position: absolute;
   padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 0.6875rem;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-badge);
   font-style: normal;
   font-weight: var(--fw-semibold);
   line-height: 1.35;
@@ -660,7 +660,6 @@
   bottom: 8px;
   left: 8px;
   padding: 2px 7px;
-  font-size: 0.75rem;
 }
 .lpe-page[data-here] .pg-n {
   background: var(--brand);
@@ -677,7 +676,7 @@
   width: 28px;
   height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: rgba(13, 13, 13, 0.88);
   color: #e9ecef;
   text-decoration: none;
@@ -709,7 +708,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(13, 14, 18, 0.86);
   color: #f1f3f5;
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.75);
@@ -815,7 +814,7 @@
 .hero-bars[data-bars-click] {
   position: relative;
   /* The hover wash's padding comes out of the margin, so the bars sit where they always did. */
-  margin: 10px -8px 0;
+  margin: 0 -8px;
   padding: 8px 8px 6px;
   border-radius: var(--radius-surface);
   cursor: pointer;
@@ -847,7 +846,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .cmap-top:empty {
   display: none;
@@ -1002,11 +1001,11 @@
 }
 .cmap-rl {
   flex: none;
-  width: 32px;
+  width: 36px;
   overflow: hidden;
   margin-right: calc(6px - var(--gg));
   color: var(--ink-4);
-  font-size: 0.6875rem;
+  font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   line-height: 1;
   text-align: right;
@@ -1026,7 +1025,7 @@
   place-items: center;
   width: var(--cell, 12px);
   height: var(--cell, 12px);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: color-mix(in srgb, var(--ink-3) 34%, transparent);
   color: var(--ink-2);
   font-family: inherit;
@@ -1039,11 +1038,11 @@ button.run-c {
   cursor: pointer;
 }
 .cmap[data-mode='big'] .run-c {
-  border-radius: 7px;
+  border-radius: var(--radius-chip);
 }
 .cmap:is([data-mode='picked'], [data-mode='mid']) .run-c {
-  border-radius: 4px;
-  font-size: 0.6875rem;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-badge);
 }
 .run-c[data-k='read'] {
   background: var(--brand);
@@ -1206,7 +1205,7 @@ button.run-c {
   width: 24px;
   height: 24px;
   margin: -4px -4px -4px 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   color: var(--ink-3);
   cursor: pointer;
 }
@@ -1414,7 +1413,7 @@ button.run-c {
 }
 .hmap-end {
   color: var(--ink-4);
-  font-size: 0.75rem;
+  font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   line-height: 1;
 }

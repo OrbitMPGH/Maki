@@ -168,7 +168,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         <Group justify="space-between" align="center" wrap="wrap">
           <div>
             <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
-            <Text size="sm" c="var(--ink-3)" maw={560} mt={4}>
+            <Text size="sm" c="var(--ink-3)" maw={560}>
               <Trans>
                 A show you scored well nudges recommendations toward similar manga. A low score or
                 a dropped show pushes them away. Finishing one can also suggest where to start

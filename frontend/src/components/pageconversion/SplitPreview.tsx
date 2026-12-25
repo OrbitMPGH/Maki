@@ -137,7 +137,7 @@ export function SplitPreview({ height }: { height: number }) {
                   size="xs"
                   fw={600}
                   px={4}
-                  style={{ position: 'absolute', right: 2, top: 2, background: 'var(--surface)', color: 'var(--brand-fg)', borderRadius: 4 }}
+                  style={{ position: 'absolute', right: 2, top: 2, background: 'var(--surface)', color: 'var(--brand-fg)', borderRadius: 'var(--mantine-radius-xs)' }}
                 >
                   {i + 2}
                 </Text>

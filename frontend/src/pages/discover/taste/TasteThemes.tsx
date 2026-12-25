@@ -170,7 +170,7 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
   const nameOf = useLaneName()
   return (
     <Panel p="md" className="taste-lanes">
-      <PanelTitle icon={IconStack} className="taste-lanes-head">
+      <PanelTitle icon={IconStack}>
         <Trans>Outside your core</Trans>
       </PanelTitle>
       <div className="taste-lanes-row">
@@ -297,7 +297,7 @@ export function TasteThemes({
           <div className="taste-stage-foot">
             {oddOneOut && (
               <Panel p="md" className="taste-odd">
-                <PanelTitle icon={IconArrowsShuffle} className="taste-lanes-head">
+                <PanelTitle icon={IconArrowsShuffle}>
                   <Trans>The odd one out</Trans>
                 </PanelTitle>
                 <Group gap="sm" wrap="nowrap" align="center">

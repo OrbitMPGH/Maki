@@ -624,7 +624,7 @@
 }
 .stats-matrix-cell {
   aspect-ratio: 1;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: var(--surface-2);
   transition:
     background-color var(--dur-base) var(--ease-move),
@@ -781,7 +781,7 @@
 .stats-matrix-scale > span {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
 }
 
 /* Column histogram: value above each bar, bucket label under it. Bar height is inline. */
@@ -803,7 +803,7 @@
 }
 .stats-hist-bar {
   min-height: 2px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
   background: var(--brand);
   transition: height var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
@@ -930,8 +930,8 @@
   position: absolute;
   top: 1px;
   height: 10px;
-  border-radius: 3px;
-  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+  border-radius: var(--radius-2xs);
+  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .stats-lean-bar.pos {
   left: 50%;
@@ -1162,7 +1162,7 @@
   margin-top: 4px;
 }
 .rewind-list-line {
-  font-size: 1rem;
+  font-size: var(--type-subhead);
   opacity: 0.9;
 }
 .rewind-rank {

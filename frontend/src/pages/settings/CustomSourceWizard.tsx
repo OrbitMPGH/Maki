@@ -449,7 +449,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                   alt=""
                   referrerPolicy="no-referrer"
                   loading="lazy"
-                  style={{ width: 72, height: 104, objectFit: 'cover', borderRadius: 4, background: 'var(--surface-2)' }}
+                  style={{ width: 72, height: 104, objectFit: 'cover', borderRadius: 'var(--radius-control)', background: 'var(--surface-2)' }}
                   onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
                 />
               ))}

@@ -428,7 +428,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
 
   return (
     <>
-      <Group justify="space-between">
+      <Group justify="space-between" className="panel-title-row">
         <PanelTitle icon={IconPlugConnected}>
           <Trans>Sources</Trans>
         </PanelTitle>

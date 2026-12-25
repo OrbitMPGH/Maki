@@ -320,7 +320,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
 
       {achievements && achievements.length > 0 && (
         <Panel p="md">
-          <Group justify="space-between" align="baseline" mb="xs">
+          <Group justify="space-between" align="baseline" className="panel-title-row">
             <PanelTitle icon={IconTrophy}>
               <Trans>Badges</Trans>
             </PanelTitle>

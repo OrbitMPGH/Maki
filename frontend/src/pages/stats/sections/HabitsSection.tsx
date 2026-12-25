@@ -174,7 +174,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
       <Stack gap="lg">
         {total > 0 && (
           <Panel p="md">
-            <Group justify="space-between" align="baseline" gap="xs" mb="sm">
+            <Group justify="space-between" align="baseline" gap="xs" className="panel-title-row">
               <PanelTitle icon={IconBookmark}>
                 <Plural value={total} one="Where your # series stands" other="Where your # series stand" />
               </PanelTitle>

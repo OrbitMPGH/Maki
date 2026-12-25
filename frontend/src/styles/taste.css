@@ -83,7 +83,7 @@ a:focus-visible > .taste-cover {
   flex-direction: column;
   margin: 6px 0 0;
   font-family: var(--font-display);
-  font-size: clamp(2rem, 4.2vw, 3.4rem);
+  font-size: var(--type-route);
   font-weight: var(--fw-heavy);
   line-height: 1.04;
   letter-spacing: -0.02em;
@@ -394,7 +394,7 @@ a:focus-visible > .taste-cover {
 }
 .taste-big {
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 3.2vw, 2.6rem);
+  font-size: var(--type-page-title);
   font-weight: var(--fw-heavy);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -425,7 +425,7 @@ a:focus-visible > .taste-cover {
 .taste-stops-bar {
   position: relative;
   display: block;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
   background: color-mix(in srgb, var(--brand) 32%, var(--surface-2));
 }
 /* The median is a line at its own value (`--at`, 0 to 1), not a mark on a bar: the bar it falls in
@@ -894,14 +894,10 @@ a:focus-visible > .taste-cover {
 }
 
 /* Outside your core: side lanes under the odd one out */
-.taste-lanes .taste-lanes-head,
-.taste-odd .taste-lanes-head {
-  margin-bottom: 12px;
-}
 .taste-stage .taste-stage-sub {
   flex-wrap: wrap;
   align-items: baseline;
-  margin: var(--mantine-spacing-lg) 0 6px;
+  margin: var(--mantine-spacing-lg) 0 var(--mantine-spacing-sm);
 }
 .taste-lanes-row {
   display: grid;
@@ -1006,7 +1002,7 @@ a:focus-visible > .taste-cover {
 .taste-length-track b {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   /* Volume-like blocks: a gap every 12px reads as chapters stacked into books. */
   background: repeating-linear-gradient(90deg, currentColor 0 10px, transparent 10px 12px);
 }
@@ -1127,7 +1123,7 @@ a:focus-visible > .taste-cover {
 }
 .taste-binge-days {
   display: block;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: var(--surface-2);
 }
 .taste-binge-days > span {
@@ -1140,7 +1136,7 @@ a:focus-visible > .taste-cover {
   flex-basis: 0;
   min-width: 3px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: var(--brand);
 }
 .taste-binge-summary {
@@ -1194,6 +1190,10 @@ a:focus-visible > .taste-cover {
   justify-content: space-between;
   gap: 4px 12px;
 }
+/* On top of the panel's own 10px gap. */
+.taste-deep > .taste-deep-head {
+  margin-bottom: 2px;
+}
 .taste-deep-row {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr);
@@ -1210,7 +1210,7 @@ a:focus-visible > .taste-cover {
   gap: 2px;
   height: 20px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
 }
 .taste-deep-bar i {
   display: flex;
@@ -1252,7 +1252,7 @@ a:focus-visible > .taste-cover {
 .taste-deep-key i {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
 }
 .taste-deep-cuts {
   display: flex;
@@ -1297,7 +1297,6 @@ a:focus-visible > .taste-cover {
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 16px;
-  margin-bottom: 14px;
 }
 .taste-under-row {
   display: grid;
@@ -1344,7 +1343,7 @@ a:focus-visible > .taste-cover {
   bottom: -4px;
   width: 3px;
   margin-left: -1px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
   background: var(--brand);
 }
 .taste-under-covers {
@@ -1403,7 +1402,6 @@ a:focus-visible > .taste-cover {
   grid-template-rows: auto auto auto;
   justify-content: start;
   gap: 4px 12px;
-  margin-top: 16px;
   padding-bottom: 4px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -1473,14 +1471,13 @@ a:focus-visible > .taste-cover {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px 10px;
-  margin-top: 14px;
 }
 .taste-tookup-step {
   display: contents;
 }
 .taste-tookup-bar {
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   background: var(--surface-2);
 }
 .taste-tookup-step[data-step='started'] .taste-tookup-bar {

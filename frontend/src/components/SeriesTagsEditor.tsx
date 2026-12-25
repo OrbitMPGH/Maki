@@ -1,7 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { TagsInput, Title } from '@mantine/core'
+import { TagsInput } from '@mantine/core'
 import { errorText } from '../api/errorText'
 import { Note } from './ui/Note'
+import { PanelTitle } from './ui/PanelTitle'
 import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
@@ -47,9 +48,9 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
     // labels are what tells them apart. The dot keeps carrying the colour the user picked.
     return (
       <div>
-        <Title order={4} fz="var(--type-body)" mb={10}>
+        <PanelTitle>
           <Trans>Your tags</Trans>
-        </Title>
+        </PanelTitle>
         <div className="tag-chips">
           {assigned.map((tag) => (
             <span

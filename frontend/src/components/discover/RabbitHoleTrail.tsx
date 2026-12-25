@@ -207,7 +207,7 @@ function TrailPanelBody({
   const { t } = useLingui()
   return (
     <div className="trail-panel">
-      <div className="trail-panel-head">
+      <div className="panel-title-row trail-panel-head">
         <PanelTitle className="trail-panel-heading">{t`This trail`}</PanelTitle>
         <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={onDone} />
       </div>

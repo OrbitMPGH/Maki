@@ -99,7 +99,7 @@ export default function ReadingTimelineChart({
                 y={y + 4}
                 textAnchor="end"
                 fill="var(--ink-3)"
-                fontSize={11}
+                style={{ fontSize: 'var(--type-micro)' }}
                 className="tnum"
               >
                 {unit ? `${text}${unit}` : text}
@@ -149,7 +149,7 @@ export default function ReadingTimelineChart({
                   y={height - 6}
                   textAnchor="middle"
                   fill="var(--ink-3)"
-                  fontSize={11}
+                  style={{ fontSize: 'var(--type-micro)' }}
                 >
                   {d.bucket}
                 </text>

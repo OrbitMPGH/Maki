@@ -78,7 +78,7 @@ export function mapGeometry(width: number, count: number, surface: MapSurface, p
   } else {
     p = { mode: 'dense', target: 12, min: 8, maxGroups: phone ? 2 : 5, labels: true, gi: 2.5, gg: 8, numbered: false }
   }
-  const lab = p.labels ? 38 : 0
+  const lab = p.labels ? 42 : 0
   let groups = p.maxGroups
   let cell = 0
   for (; groups >= 1; groups--) {

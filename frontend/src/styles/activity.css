@@ -179,8 +179,8 @@
   width: 14px;
   height: 14px;
   transform: rotate(45deg);
-  border-radius: 3px;
-  background: var(--mantine-color-white);
+  border-radius: var(--radius-2xs);
+  background: var(--info);
   box-shadow: 0 0 0 2px var(--surface);
   z-index: 1;
 }

@@ -215,7 +215,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             data-stale={growthStale || undefined}
             aria-busy={growthStale || undefined}
           >
-            <Group justify="space-between" align="flex-start" mb="xs">
+            <Group justify="space-between" align="flex-start" className="panel-title-row">
               <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
               <SegmentedControl
                 aria-label={t`Growth`}
@@ -276,7 +276,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             {composition.length === 0 ? (
               <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
             ) : (
-              <Stack gap="md" mt="xs">
+              <Stack gap="md">
                 {composition.map((part) => (
                   <div key={part.key}>
                     <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>

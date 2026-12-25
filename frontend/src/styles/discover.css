@@ -99,7 +99,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
 }
 /* A PanelTitle, block so a long theme name can end in an ellipsis. */
 .discover-theme .discover-theme-title {
@@ -403,7 +402,7 @@ button.page-back-link {
 .discover-chart-rank {
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 2.75rem;
+  font-size: var(--type-page-title);
   font-weight: var(--fw-heavy);
   line-height: 0.9;
   text-align: right;
@@ -558,7 +557,7 @@ button.page-back-link {
 .discover-chart-row-rank {
   color: var(--ink-4);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--type-figure);
   font-weight: var(--fw-heavy);
   line-height: 1;
   text-align: right;

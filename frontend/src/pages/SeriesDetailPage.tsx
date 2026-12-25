@@ -3661,7 +3661,7 @@ function SeriesDetailBody() {
                     <SeriesReadingPanel stats={readingStats} estimate={readTimeEstimate} />
                 )}
                 <Panel className="series-detail-metadata-panel series-machine">
-                  <Group justify="space-between" align="baseline" mb="sm" wrap="nowrap">
+                  <Group justify="space-between" align="baseline" wrap="nowrap" className="panel-title-row">
                     <PanelTitle order={2} icon={IconDatabase}>
                       <Trans>Metadata</Trans>
                     </PanelTitle>

@@ -310,7 +310,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
             {showDemographics && (
               <>
                 {showTypes ? (
-                  <div style={{ marginTop: 16, marginBottom: 4 }}>
+                  <div style={{ marginTop: 16 }}>
                     <PanelTitle order={4}>
                       <Trans>Demographic</Trans>
                     </PanelTitle>

@@ -272,8 +272,8 @@
   border-radius: var(--radius-pill);
   background: rgba(6, 7, 11, 0.84);
   color: #fff;
-  font-size: 0.75rem;
-  font-weight: var(--fw-semibold);
+  font-size: var(--type-badge);
+  font-weight: 650;
 }
 .weekly-spine[aria-pressed='true']:is(:hover, :focus-visible) .weekly-spine-open {
   display: inline-flex;
@@ -343,7 +343,7 @@
   gap: 5px;
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--type-figure);
   font-weight: 700;
 }
 .weekly-blurb {
@@ -416,8 +416,8 @@
   height: 22px;
   border-radius: 50%;
   color: var(--ink-4);
-  font-size: 0.6875rem;
-  font-weight: var(--fw-semibold);
+  font-size: var(--type-badge);
+  font-weight: 650;
 }
 .weekly-ticks [data-past] {
   background: var(--surface-hover);
@@ -441,7 +441,7 @@
     width: 100%;
   }
   .weekly-title {
-    font-size: 1.75rem;
+    font-size: var(--type-section-title);
   }
   .weekly-foot {
     flex-wrap: wrap;

@@ -419,7 +419,7 @@ export function SeriesHero({
                     {/* Your state on the series, beside its identity the way the Discover modal puts the
                         add card: what you have read, what is on disk, and anything wrong with either. */}
                     <Panel className="series-hero-aside series-progress" data-map={mapShown || undefined} data-map-entering={(mapShown && entering) || undefined}>
-                        <div className="series-progress-head">
+                        <div className="panel-title-row series-progress-head">
                             <PanelTitle order={2} icon={IconChartHistogram}>
                                 <Trans>Progress</Trans>
                             </PanelTitle>

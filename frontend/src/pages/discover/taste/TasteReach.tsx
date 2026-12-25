@@ -113,7 +113,7 @@ function ReachList({
       <PanelTitle>
         <Trans>More than you'd expect</Trans>
       </PanelTitle>
-      <Text size="sm" c="var(--ink-3)" mt={4}>
+      <Text size="sm" c="var(--ink-3)">
         <Trans>How many times more of what you read carries each one than your shelf or the catalogue would predict.</Trans>
       </Text>
       <div className="taste-reach-key">
@@ -215,7 +215,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
 
   return (
     <Panel className="taste-deep">
-      <div className="taste-deep-head">
+      <div className="panel-title-row taste-deep-head">
         <PanelTitle>
           <Trans>How deep you go</Trans>
         </PanelTitle>
@@ -299,7 +299,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
   const renderLabel = useLabel()
   return (
     <Panel className="taste-under">
-      <div className="taste-under-head">
+      <div className="panel-title-row taste-under-head">
         <PanelTitle>
           <Trans>You collect these, but rarely open them</Trans>
         </PanelTitle>

@@ -11,6 +11,8 @@
  * - No raw color="gray" outside pages/reader/ (use color="var(--neutral)" in app chrome).
  * - No off-grid Phosphor icon sizes 14 or 15 (use 16 for standard UI icons, 13 bold in chips/badges).
  * - Every MODAL_SIZE.xwide <Modal> / <Modal.Root> must pass fullScreen (not literally false).
+ * - No raw font size or corner: both come from the scales at the top of theme.css (--type-*,
+ *   --radius-*) or Mantine's (theme.ts). SCALE_EXCEPTIONS lists the few that stay, each with its reason.
  * - No document.getAnimations({ subtree: true }) (scans the whole document and stalls transitions).
  *
  * Usage: node scripts/frontend/check-design-drift.mjs [src-dir]
@@ -202,6 +204,113 @@ function isLiterallyFalse(attr) {
   return false
 }
 
+/**
+ * Sizes and corners that may stay raw: [file, selector (.css) or property (.ts, .tsx), reason].
+ * An entry nothing uses any more fails the check, so the list can only shrink by itself.
+ */
+const FITS_TITLE = 'a hero title is fitted to its own column, not to the page'
+const IOS_ZOOM = 'iOS zooms into a field set below 16px, whatever the scale says'
+const SCALE_EXCEPTIONS = [
+  ['theme.css', 'html', 'the root size every rem in the scale is counted from'],
+  ['theme.css', ":root :where(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select)", IOS_ZOOM],
+  ['theme.css', ':root .mantine-Input-input', IOS_ZOOM],
+  ['theme.css', '.page-size-select', IOS_ZOOM],
+  ['theme.css', '.series-hero[data-compact] .series-hero-title', FITS_TITLE],
+  ['theme.css', ".discover-modal-root .series-hero[data-compact] .series-hero-title[data-length='medium']", FITS_TITLE],
+  ['theme.css', ".discover-modal-root .series-hero[data-compact] .series-hero-title[data-length='long']", FITS_TITLE],
+  ['theme.css', ".auth-frame[data-art='shapes'] .auth-brand-mark", 'the app icon keeps its shape at any size'],
+  ['styles/home.css', '.continue-hero-title', FITS_TITLE],
+  ['styles/home.css', '.continue-hero[data-empty] .continue-hero-title', FITS_TITLE],
+  ['styles/reader.css', '.reader-card-title', 'the card grows with the screen, counted in --rc'],
+  ['components/MetadataSiteIcon.tsx', 'fontSize', 'letters of a drawn icon, in viewBox units'],
+  ['sourceIcons.ts', 'fontSize', 'initials that stand in for a favicon, a share of the tile'],
+]
+const usedExceptions = new Set()
+
+function scaleException(rel, where) {
+  const index = SCALE_EXCEPTIONS.findIndex(([file, key]) => file === rel && key === where)
+  if (index >= 0) usedExceptions.add(index)
+  return index >= 0
+}
+
+const SCALE_VAR = /var\(\s*--(?:type|rewind-type|radius|mantine-(?:font-size|radius|h[1-6]-font-size))-/
+
+/** Splits on spaces outside brackets: `calc(a + b) 0` is two parts. */
+function valueParts(value) {
+  const parts = []
+  let depth = 0
+  let part = ''
+  for (const ch of value) {
+    if (ch === '(') depth++
+    if (ch === ')') depth--
+    if (depth === 0 && /[\s/]/.test(ch)) {
+      if (part) parts.push(part)
+      part = ''
+    } else part += ch
+  }
+  if (part) parts.push(part)
+  return parts
+}
+
+/** A length typed by hand. Zero, 50% and 100%, keywords, var() and maths on a scale value are fine. */
+function isRawLength(value) {
+  return valueParts(value.replace(/!important/, '')).some((part) => {
+    if (/^(?:calc|min|max|clamp)\(/.test(part)) return !SCALE_VAR.test(part)
+    if (/^var\(/.test(part)) return false
+    return /^[\d.]/.test(part) && !/^(?:0(?:[a-z]+|%)?|50%|100%)$/.test(part)
+  })
+}
+
+const SIZE_HINT =
+  'Pick a step of the type scale by what the text is, var(--type-*), listed at the top of theme.css. Nothing readable goes under --type-badge.'
+const CORNER_HINT =
+  'Pick a step of the radius scale by what the box is, var(--radius-*), listed at the top of theme.css (--mantine-radius-xs for small plates).'
+
+function checkCssScales(rel, clean) {
+  const rules = /([^{};]*)\{|(?<![\w-])(font-size|font|(?:border-(?:[a-z]+-)*radius)|--[\w-]*(?:radius|font-size)[\w-]*|--(?:type|rewind-type)-[\w-]+)\s*:\s*([^;{}]+)/g
+  let selector = ''
+  for (const m of clean.matchAll(rules)) {
+    if (m[1] !== undefined) {
+      selector = m[1].trim().replace(/\s+/g, ' ')
+      continue
+    }
+    const [prop, value] = [m[2], m[3].trim()]
+    // The scales themselves, and Rewind's own tier for its full-screen slides.
+    if (rel === 'theme.css' && selector === ':root' && /^--(?:type|radius)-/.test(prop)) continue
+    if (prop.startsWith('--rewind-type-')) continue
+    if (prop === 'font' ? !/(?<![\w.-])[\d.]+(?:px|rem|em)\b/.test(value.replace(/var\([^)]*\)/g, '')) : !isRawLength(value)) continue
+    if (scaleException(rel, selector)) continue
+    const corner = prop.includes('radius')
+    failures.push(
+      `frontend/src/${rel}:${lineOfOffset(clean, m.index)}: raw ${corner ? 'corner' : 'font size'} "${prop}: ${value}". ${corner ? CORNER_HINT : SIZE_HINT}`,
+    )
+  }
+}
+
+const TS_SCALE_PROP = /^(?:fz|fontSize|radius|border(?:Top|Bottom|Start|End)?(?:Left|Right|Start|End)?Radius)$/
+
+/** The raw length an expression can end up as, or null. `a ? 4 : x` answers 4; a plain variable passes. */
+function rawLengthIn(expr) {
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) return rawLengthIn(expr.expression)
+  if (ts.isJsxExpression(expr)) return expr.expression ? rawLengthIn(expr.expression) : null
+  if (ts.isConditionalExpression(expr)) return rawLengthIn(expr.whenTrue) ?? rawLengthIn(expr.whenFalse)
+  if (ts.isNumericLiteral(expr)) return Number(expr.text) === 0 ? null : expr.text
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return isRawLength(expr.text) ? expr.text : null
+  if (ts.isTemplateExpression(expr)) {
+    const text = expr.head.text + expr.templateSpans.map((s) => `1${s.literal.text}`).join('')
+    return isRawLength(text) ? expr.getText() : null
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken) return rawLengthIn(expr.left) ?? rawLengthIn(expr.right)
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) return rawLengthIn(expr.right)
+    return expr.getText()
+  }
+  // Math.round(size * 0.38) and the like: a size worked out by hand.
+  if (ts.isCallExpression(expr) && /^Math\./.test(expr.expression.getText())) return expr.getText()
+  return null
+}
+
 const phosphorIcons = loadPhosphorIconNames()
 
 const files = []
@@ -231,6 +340,7 @@ for (const { full, rel } of files) {
         `frontend/src/${rel}:${lineOfOffset(clean, m.index)}: frosted-glass backdrop blur is banned by the design system. Use an opaque surface token instead.`,
       )
     }
+    checkCssScales(rel, clean)
     continue
   }
 
@@ -253,7 +363,28 @@ for (const { full, rel } of files) {
 
   const inReader = rel.startsWith('pages/reader/')
 
+  const checkScale = (node, name, value) => {
+    // theme.ts is where Mantine's own scale is written down.
+    if (rel === 'theme.ts' || !name || !value || !TS_SCALE_PROP.test(name)) return
+    const rawLength = rawLengthIn(value)
+    if (rawLength === null || scaleException(rel, name)) return
+    const corner = /radius$/i.test(name)
+    failures.push(
+      `frontend/src/${rel}:${lineOfNode(sf, node)}: raw ${corner ? 'corner' : 'font size'} ${name} ${rawLength}. ${corner ? CORNER_HINT : SIZE_HINT}`,
+    )
+  }
+
   const visit = (node) => {
+    if (ts.isPropertyAssignment(node)) checkScale(node, propNameText(node.name), node.initializer)
+    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) checkScale(node, node.name.text, node.initializer)
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left)
+    ) {
+      checkScale(node, node.left.name.text, node.right)
+    }
+
     if (ts.isPropertyAssignment(node)) {
       const name = propNameText(node.name)
       if ((name === 'backdropFilter' || name === 'WebkitBackdropFilter') && exprHasString(node.initializer, (s) => /\bblur\s*\(/i.test(s))) {
@@ -333,6 +464,13 @@ for (const { full, rel } of files) {
   }
 
   visit(sf)
+}
+
+// Only the app's own tree has them all; another folder passed in is a test of the rules.
+if (!process.argv[2]) {
+  SCALE_EXCEPTIONS.forEach(([file, key], i) => {
+    if (!usedExceptions.has(i)) failures.push(`check-design-drift.mjs: the exception for ${file} "${key}" is no longer needed. Remove it.`)
+  })
 }
 
 if (failures.length > 0) {

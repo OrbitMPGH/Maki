@@ -2354,11 +2354,9 @@ function FileReview({
               <Collapse expanded={showActions} keepMounted={false}>
               <Stack gap="md">
               <Panel p="md">
-                <Box mb="sm">
-                  <PanelTitle icon={IconCloudDownload}>
-                    <Trans>Request replacement</Trans>
-                  </PanelTitle>
-                </Box>
+                <PanelTitle icon={IconCloudDownload}>
+                  <Trans>Request replacement</Trans>
+                </PanelTitle>
                 <Select
                   aria-label={t`Request replacement`}
                   allowDeselect={false}
@@ -2413,11 +2411,9 @@ function FileReview({
               </Panel>
 
               <Panel p="md">
-                <Box mb="sm">
-                  <PanelTitle icon={gone ? IconRowRemove : IconTrash}>
-                    {gone ? <Trans>Clear the record</Trans> : <Trans>Remove archive</Trans>}
-                  </PanelTitle>
-                </Box>
+                <PanelTitle icon={gone ? IconRowRemove : IconTrash}>
+                  {gone ? <Trans>Clear the record</Trans> : <Trans>Remove archive</Trans>}
+                </PanelTitle>
                 <Text size="xs" c="var(--ink-4)" mb="sm">
                   {gone ? (
                     <Trans>
@@ -2545,7 +2541,7 @@ function MissingPanel({
         <PanelTitle icon={IconClock}>
           <Trans>File is on hold</Trans>
         </PanelTitle>
-        <Group justify="space-between" gap="sm" mt="sm">
+        <Group justify="space-between" gap="sm">
           <Text size="sm" c="var(--ink-3)">
             <Trans>Its library folder is offline, so Maki can't tell if the file is really gone.</Trans>
           </Text>
@@ -2569,7 +2565,7 @@ function MissingPanel({
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconFileOff}>
           <Trans>File is gone from disk</Trans>
         </PanelTitle>
@@ -2704,7 +2700,7 @@ function DamagedPanel({ detail, openOperation }: { detail: FileDetail; openOpera
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconFileZip}>
           <Trans>Archive is damaged</Trans>
         </PanelTitle>
@@ -2796,11 +2792,9 @@ function SizePanel({ detail }: { detail: FileDetail }) {
 
   return (
     <Panel p="md">
-      <Box mb="sm">
-        <PanelTitle icon={IconPencil}>
-          <Trans>File changed outside Maki</Trans>
-        </PanelTitle>
-      </Box>
+      <PanelTitle icon={IconPencil}>
+        <Trans>File changed outside Maki</Trans>
+      </PanelTitle>
       <Text size="sm" c="var(--ink-3)" mb="md">
         <Trans>
           Maki's record says {recorded}, the file on disk is {onDisk}. Usually a tagger or another library tool
@@ -2837,11 +2831,9 @@ function UnreadablePanel({ detail }: { detail: FileDetail }) {
 
   return (
     <Panel p="md">
-      <Box mb="sm">
-        <PanelTitle icon={IconLock}>
-          <Trans>Maki cannot open this file</Trans>
-        </PanelTitle>
-      </Box>
+      <PanelTitle icon={IconLock}>
+        <Trans>Maki cannot open this file</Trans>
+      </PanelTitle>
       {message && (
         <Text size="sm" mb="xs">
           {message}
@@ -2939,7 +2931,7 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconCopy}>
           <Trans>Identical copies</Trans>
         </PanelTitle>
@@ -3138,7 +3130,7 @@ function UnlinkedPanel({
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconLinkOff}>
           <Trans>Not linked to any chapter</Trans>
         </PanelTitle>
@@ -3601,7 +3593,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                     const pageCount = candidate.analysis.pages.length
                     return (
                       <Panel key={candidate.chapterId} p="md">
-                        <Group justify="space-between" wrap="nowrap" mb="sm">
+                        <Group justify="space-between" wrap="nowrap" className="panel-title-row">
                           <PanelTitle>
                             <Trans>
                               {chapterName}: <Plural value={pageCount} one="# page" other="# pages" />

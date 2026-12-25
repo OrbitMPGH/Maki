@@ -61,7 +61,7 @@
   width: 18px;
   height: 36px;
   border: 2px solid var(--brand);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
 }
 .pc-compare-tag {
@@ -114,9 +114,9 @@
 .pc-compare-kbd {
   padding: 0 4px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   font-family: inherit;
-  font-size: 10px;
+  font-size: var(--type-badge);
   color: var(--ink-3);
 }
 .pc-compare-busy {

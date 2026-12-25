@@ -1794,7 +1794,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--ink-4);
 }
 .nav-footer .nav-footer-dismiss:hover {
@@ -1850,7 +1850,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   padding: 2px 4px;
   font-size: var(--type-micro);
   font-weight: 600;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   transition:
     background-color var(--dur-base) var(--ease-move),
     color var(--dur-base) var(--ease-move);
@@ -2236,7 +2236,7 @@ button.series-title:hover {
   inset-block: 20%;
   inset-inline-start: 4px;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background: var(--border);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
@@ -3657,7 +3657,7 @@ img[data-fade] {
     width: 10px;
     height: 10px;
     aspect-ratio: auto;
-    border-radius: 3px;
+    border-radius: var(--radius-2xs);
     font-size: 0;
   }
   /* Read or not is the whole question at this size, so a read day takes the brand over its heat shade. */
@@ -4413,7 +4413,7 @@ img[data-fade] {
   padding-inline-start: 8px;
   border-inline-start: 1px solid var(--border-strong);
   color: var(--anime);
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
 }
 /* The score and its word in gold, then where it stands in quiet ink: one line, read left to right. */
 .score-figure {
@@ -4430,7 +4430,7 @@ img[data-fade] {
   align-self: center;
   color: var(--rating);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--type-figure);
   font-weight: var(--fw-bold);
   line-height: 1;
 }
@@ -4524,7 +4524,7 @@ img[data-fade] {
   flex: 1;
   min-width: 6px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
   background: var(--border-strong);
   overflow: hidden;
 }
@@ -4663,7 +4663,7 @@ img[data-fade] {
   width: 26px;
   height: 28px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background:
     linear-gradient(to right, color-mix(in srgb, var(--rating) 26%, transparent) var(--fill), transparent var(--fill)),
     var(--surface-hover);
@@ -4841,7 +4841,7 @@ img[data-fade] {
 }
 .rating-verdict-word {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: var(--type-section-title);
   font-weight: 800;
   line-height: 1.05;
   color: var(--brand-fg);
@@ -4854,7 +4854,7 @@ img[data-fade] {
 }
 .rating-verdict-score {
   font-family: var(--font-display);
-  font-size: 1.375rem;
+  font-size: var(--type-figure);
   font-weight: 700;
   color: var(--rating);
   white-space: nowrap;
@@ -4954,7 +4954,7 @@ img[data-fade] {
 }
 .rating-mini > span {
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-2xs);
   background: var(--border-strong);
 }
 .rating-mini > span[data-filled] {
@@ -5352,7 +5352,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: calc(3 * 1.25em * 2 / 3);
   height: calc(3 * 1.25em);
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--hairline);
 }
@@ -5434,7 +5434,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: 20px;
   height: 30px;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--hairline);
 }
@@ -6368,7 +6368,7 @@ button.tag-chip.site-chip:hover {
 .hero-length-figure b {
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1.125rem;
+  font-size: var(--type-section);
   font-weight: var(--fw-bold);
 }
 .hero-length-figure b[data-volume] {
@@ -6429,10 +6429,14 @@ button.tag-chip.site-chip:hover {
   justify-content: space-between;
   gap: var(--mantine-spacing-xs);
 }
+/* The bars and the map carry the other 8px themselves: it holds the bars' hover wash. */
+.series-progress > .series-progress-head {
+  margin-bottom: 4px;
+}
 .hero-bars {
   display: grid;
   gap: 16px;
-  margin-top: 18px;
+  margin-top: 8px;
 }
 .hero-bar-row {
   display: grid;
@@ -6612,7 +6616,7 @@ button.tag-chip.site-chip:hover {
   flex: none;
   width: 32px;
   height: 48px;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--border-strong);
 }
@@ -6626,7 +6630,7 @@ button.tag-chip.site-chip:hover {
   overflow: hidden;
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1.0625rem;
+  font-size: var(--type-subhead);
   font-weight: var(--fw-bold);
   line-height: 1.2;
   white-space: nowrap;
@@ -6734,7 +6738,7 @@ button.tag-chip.site-chip:hover {
   grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 10px 14px;
   align-items: baseline;
-  margin: var(--mantine-spacing-md) 0 0;
+  margin: 0;
 }
 .detail-record {
   display: contents;
@@ -7071,7 +7075,7 @@ button.tag-chip.site-chip:hover {
   cursor: help;
 }
 .gloss-anchor {
-  border-radius: 4px;
+  border-radius: var(--radius-2xs);
 }
 .tag-chips > .gloss-anchor {
   display: inline-flex;
@@ -7298,7 +7302,7 @@ button.tag-chip.site-chip:hover {
 .term-row-badge {
   flex-shrink: 0;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--ink-3);
   font-size: var(--type-micro);
@@ -7734,7 +7738,7 @@ button.tag-chip.site-chip:hover {
 .tag-browser-self {
   flex-shrink: 0;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--ink-3);
   font-size: var(--type-micro);
@@ -7743,7 +7747,7 @@ button.tag-chip.site-chip:hover {
 .tag-browser-inside {
   flex-shrink: 0;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ok-soft);
   color: var(--ok);
   font-size: var(--type-micro);
@@ -7854,7 +7858,7 @@ button.tag-chip.site-chip:hover {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
   color: var(--ink-2);
 }
 .tag-browser-pick-remove:hover {
@@ -8495,6 +8499,19 @@ button.tag-chip.site-chip:hover {
   flex: none;
   color: var(--brand-fg);
 }
+/* The one gap under a panel's title. Whatever follows adds no space of its own. A title that shares
+   its line with a button or a figure hands the gap to that line (`panel-title-row`), and inside a
+   Stack the margin only makes up what the Stack's own gap leaves. */
+.panel-title,
+.panel-title-row {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.panel-title-row > .panel-title {
+  margin-bottom: 0;
+}
+.mantine-Stack-root > :is(.panel-title, .panel-title-row) {
+  margin-bottom: calc(var(--mantine-spacing-sm) - var(--stack-gap));
+}
 
 /* --- Empty states ---------------------------------------------------------- */
 .empty-state-title {
@@ -8796,7 +8813,6 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   align-items: start;
 }
 .series-reading-figures {
-  margin-top: var(--mantine-spacing-sm);
   border-bottom: 1px solid var(--hairline);
 }
 .series-reading-figures > .figure-strip-item {
@@ -8833,7 +8849,7 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
 }
 .series-reading-bar {
   width: 100%;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   background: color-mix(in srgb, var(--brand) 55%, transparent);
 }
 .series-reading-bar[data-current] {
@@ -9119,9 +9135,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 .signals-feed {
   padding-bottom: 6px;
 }
-.signals-feed-head {
-  margin-bottom: 4px;
-}
 .signals-feed-group + .signals-feed-group,
 .signals-feed-row + .signals-feed-row {
   border-top: 1px solid var(--hairline);
@@ -9131,6 +9144,9 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
+}
+.signals-feed-group:first-child > .signals-feed-day {
+  padding-top: 0;
 }
 .signals-feed-row {
   display: flex;
@@ -9816,7 +9832,7 @@ button.upscale-device:focus-visible {
   display: grid;
   place-items: center;
   border: 1px solid var(--border-control);
-  border-radius: 4px;
+  border-radius: var(--mantine-radius-xs);
 }
 .drill-choice[data-checked] .drill-box {
   border-color: var(--brand);
@@ -10215,7 +10231,7 @@ button.upscale-device:focus-visible {
 .reader-end-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  font-size: var(--type-display);
   font-weight: var(--fw-bold);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -10225,7 +10241,7 @@ button.upscale-device:focus-visible {
 .reader-end-series {
   overflow: hidden;
   color: var(--reader-ink-3);
-  font-size: 0.95rem;
+  font-size: var(--type-body);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -10255,14 +10271,14 @@ button.upscale-device:focus-visible {
 }
 .reader-end-next-label {
   font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: var(--fw-semibold);
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
   color: var(--reader-ink);
 }
 .reader-end-note {
   max-width: 46ch;
-  font-size: 0.875rem;
+  font-size: var(--type-body);
   color: var(--reader-ink-3);
 }
 .reader-end-gap {
@@ -10271,7 +10287,7 @@ button.upscale-device:focus-visible {
   gap: 8px;
   max-width: 46ch;
   margin-top: 4px;
-  font-size: 0.9375rem;
+  font-size: var(--type-body);
   line-height: 1.4;
   color: var(--reader-ink);
 }
@@ -10392,7 +10408,7 @@ button.upscale-device:focus-visible {
 .reader-shortcuts-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--type-section);
   font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
 }
@@ -10419,7 +10435,7 @@ button.upscale-device:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 5px 0;
-  font-size: 0.875rem;
+  font-size: var(--type-meta);
 }
 .reader-shortcuts-row dt {
   color: var(--reader-ink-2);
@@ -12613,7 +12629,7 @@ button.import-plan-folder-head:hover {
 .library-toolbar-row > .tnum {
   flex: none;
   margin-inline: 0.25rem 0;
-  font-size: 0.8125rem;
+  font-size: var(--type-meta);
   color: var(--ink-4);
   white-space: nowrap;
 }
@@ -12982,9 +12998,8 @@ button.import-plan-folder-head:hover {
 .series-detail-files > div > .section-header:first-child {
   margin-top: 0;
 }
-/* Sub-labels inside the synopsis panel (Genres, Tags, Open on). */
+/* Sub-labels inside the synopsis panel (Genres, Tags, Your tags, Open on). */
 .series-detail-synopsis h3.panel-title {
-  margin-bottom: 10px;
   font-size: var(--type-body);
 }
 /* Sized to its longest option in the active language ("100 / page", "100 / Seite"). The wrapper takes
@@ -13090,7 +13105,7 @@ button.import-plan-folder-head:hover {
 }
 .relink-cell {
   height: 18px;
-  border-radius: 3px;
+  border-radius: var(--mantine-radius-xs);
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-size: var(--type-badge);
@@ -13136,7 +13151,7 @@ button.import-plan-folder-head:hover {
 .relink-swatch {
   width: 11px;
   height: 11px;
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border);
   background: var(--surface-2);
   flex-shrink: 0;
@@ -13426,7 +13441,7 @@ button.import-plan-folder-head:hover {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-thumb);
   background-color: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
 }
@@ -14481,7 +14496,7 @@ button.import-plan-folder-head:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   font-family: var(--mantine-font-family-monospace);
-  font-size: 12px;
+  font-size: var(--type-meta);
   line-height: 1.5;
   padding-block: 4px;
 }
@@ -15676,10 +15691,10 @@ button.import-plan-folder-head:hover {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 :root[data-cvd] .status-dot[data-tone='danger']::before {
-  border-radius: 1px;
+  border-radius: 0;
 }
 :root[data-cvd] .status-dot[data-tone='info']::before {
-  border-radius: 1px;
+  border-radius: 0;
   transform: rotate(45deg) scale(0.85);
 }
 
@@ -16104,8 +16119,8 @@ button.import-plan-folder-head:hover {
   overflow: hidden;
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: var(--fw-semibold);
+  font-size: var(--type-subhead);
+  font-weight: 650;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
