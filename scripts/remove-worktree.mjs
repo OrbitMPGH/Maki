@@ -49,7 +49,8 @@ if (tree.locked) stop(`${tree.dir} is locked. Unlock it first with: git worktree
 attempt(main, 'fetch', '-q', 'origin')
 const head = run(tree.dir, 'rev-parse', 'HEAD')
 if (!force) {
-  const dirty = run(tree.dir, 'status', '--porcelain')
+  // Deleted files alone are what an earlier run left when something held the folder; HEAD still has them.
+  const dirty = run(tree.dir, 'status', '--porcelain').split(/\r?\n/).filter((l) => l && !/^ ?D /.test(l)).join('\n')
   if (dirty) stop(`${tree.dir} has uncommitted files, nothing was removed:\n${dirty.split('\n').slice(0, 20).join('\n')}`)
   const bases = ['origin/dev', 'dev', 'origin/main'].filter((r) => attempt(main, 'rev-parse', '-q', '--verify', r).ok)
   const merged = (commit) => bases.some((b) => attempt(main, 'merge-base', '--is-ancestor', commit, b).ok)

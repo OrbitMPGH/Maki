@@ -60,6 +60,14 @@ test('keeps uncommitted files, unmerged commits and the main checkout', (t) => {
   assert.ok(fs.existsSync(path.join(tree, 'wip.txt')))
 })
 
+test('finishes what an earlier run left half deleted', (t) => {
+  const { main, tree } = setup(t)
+  fs.rmSync(path.join(tree, '.gitignore'))
+  const r = remove(main, 'feature/x')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(git(main, 'branch', '--list', 'feature/x'), '')
+})
+
 test('keeps a branch with unmerged commits only on origin, and never deletes dev or main', (t) => {
   const { main, tree } = setup(t)
   git(tree, 'commit', '-q', '--allow-empty', '-m', 'two')
