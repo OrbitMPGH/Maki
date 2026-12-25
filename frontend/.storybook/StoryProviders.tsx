@@ -96,7 +96,7 @@ export function StoryProviders({
   )
   // Mantine's Transition waits two animation frames plus its duration before a modal, drawer or menu
   // counts as entered, and under a loaded test run `toBeVisible` lands in between. With reduced motion
-  // respected it goes straight to entered. Only under the runner (vitest.config emulates
+  // respected it goes straight to entered. Only under the test runner (which emulates
   // `reducedMotion: 'reduce'`); the interactive Storybook animates like the app.
   const respectReducedMotion = !realMotion && navigator.webdriver
   // Same order as main.tsx and App.tsx, so hooks find every context they would in the app.

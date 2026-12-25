@@ -9,6 +9,7 @@ import { splitCatalogs } from '../../vite/catalog-split.ts'
 import { splitIcons } from '../../vite/icon-split.ts'
 import { stableInlineStyles } from '../../vite/stable-inline-styles.ts'
 import { withLinguiBabelCache } from '../../vite/lingui-babel-cache.ts'
+import { storyFiles } from './storyFiles.ts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const outDir = process.argv[2]
@@ -19,8 +20,7 @@ const stories: Plugin = {
   resolveId: (id) => (id === 'virtual:maki-stories' || id.startsWith(STORY) ? `\0${id}` : undefined),
   load(id) {
     if (id === '\0virtual:maki-stories') {
-      const files = fs.globSync('src/**/*.stories.tsx', { cwd: root }).map((f) => f.replaceAll('\\', '/'))
-      return `export const files = {${files.map((f) => `${JSON.stringify(f)}: () => import(${JSON.stringify(STORY + f)})`).join(',')}}`
+      return `export const files = {${storyFiles(root).map((f) => `${JSON.stringify(f)}: () => import(${JSON.stringify(STORY + f)})`).join(',')}}`
     }
     if (id.startsWith(`\0${STORY}`)) {
       const file = path.posix.join(root.replaceAll('\\', '/'), id.slice(STORY.length + 1))
@@ -53,7 +53,6 @@ await build({
   resolve: { alias: { '@locales': path.resolve(root, '../locales') } },
   build: {
     outDir,
-    emptyOutDir: true,
     target: 'esnext',
     minify: false,
     cssMinify: false,
@@ -72,7 +71,7 @@ await build({
           groups: [
             { name: 'preview-styles', test: new RegExp(`(?:${previewStyles.join('|')})$`), priority: 50 },
             { name: 'vendor', test: /[\\/]node_modules[\\/].*\.[cm]?js$/, priority: 20 },
-            { name: 'app', test: /[\\/](?:src|\.storybook)[\\/](?!.*\.stories\.tsx$).*\.tsx?$/, priority: 10, minShareCount: 2 },
+            { name: 'app', test: /[\\/](?:src|\.storybook)[\\/](?!.*\.stories\.\w+$).*\.tsx?$/, priority: 10, minShareCount: 2 },
           ],
         },
       },

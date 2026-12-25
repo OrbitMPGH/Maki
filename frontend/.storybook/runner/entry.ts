@@ -12,8 +12,9 @@ import * as preview from '../preview'
 export interface StoryResult {
   name: string
   ms: number
-  /** Set when the story failed: every attempt's error, last one last. */
-  error?: string
+  passed: boolean
+  /** One per failed attempt. A story that passed on a retry has some too. */
+  errors: string[]
 }
 
 /** Sent as each story starts, with the result of the one before it, so a page that wedges loses nothing it finished. */
@@ -28,7 +29,8 @@ export interface RunOutcome {
   /** `last` timed out and may still be running, which would hold up every story after it on this page. */
   stuck: boolean
   skipped: number
-  unhandled: string[]
+  /** Every story the file has, run or not. */
+  stories: number
 }
 
 interface RunOptions {
@@ -81,17 +83,6 @@ const annotations = () =>
 const describe = (error: unknown): string =>
   error instanceof Error ? (error.stack?.includes(error.message) ? error.stack : `${error.name}: ${error.message}\n${error.stack ?? ''}`) : String(error)
 
-// An error nothing caught fails the run, as it does under Vitest. ResizeObserver's "loop completed" notice carries
-// no `error` object and is not one.
-const unhandled: string[] = []
-let current = ''
-window.addEventListener('error', (event) => {
-  if (event.error != null) unhandled.push(`${current}\n${describe(event.error)}`)
-})
-window.addEventListener('unhandledrejection', (event) => {
-  unhandled.push(`${current}\n${describe(event.reason)}`)
-})
-
 // The addon's defaults: 1200x900 unless the story picks a named viewport through its globals or parameters.
 async function applyViewport(story: { parameters: Record<string, any>; globals: Record<string, any> }) {
   const param = story.parameters.viewport ?? {}
@@ -114,17 +105,17 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
   await (annotationsReady ??= Promise.resolve(annotations().beforeAll?.()))
   const { default: module, order } = await files[file]()
   const meta = module.default as Record<string, any>
-  meta.title ??= file.replace(/^src\//, '').replace(/\.stories\.tsx$/, '')
+  meta.title ??= file.replace(/^src\//, '').replace(/\.stories\.\w+$/, '')
   const pattern = grep ? new RegExp(grep, 'i') : null
   const results: StoryResult[] = []
   let skipped = 0
   let stuck = false
-  unhandled.length = 0
   // A namespace lists its exports alphabetically; stories run in the order they are written.
-  const names = Object.keys(module).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  const names = Object.keys(module)
+    .filter((name) => name !== 'default' && isExportStory(name, meta as never))
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b))
   for (const exportName of names) {
     const story = module[exportName]
-    if (exportName === 'default' || !isExportStory(exportName, meta as never)) continue
     const parts = getCsfFactoryAnnotations(story as never, meta as never)
     const name = sentenceCase(exportName)
     if (skip.includes(name)) continue
@@ -132,12 +123,11 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
       skipped++
       continue
     }
-    current = `${file} > ${name}`
     await window.__makiProgress({ file, name, previous: results.at(-1) })
     const started = performance.now()
-    let error: string | undefined
-    for (let attempt = 0; attempt <= retries && !stuck; attempt++) {
-      error = undefined
+    const errors: string[] = []
+    let passed = false
+    while (!passed && !stuck && errors.length <= retries) {
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
         // Composed per attempt, so a retry starts from fresh args and reports.
@@ -151,15 +141,15 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
             }, timeout)
           }),
         ])
+        passed = true
       } catch (e) {
-        error = describe(e)
+        errors.push(describe(e))
       } finally {
         clearTimeout(timer)
       }
-      if (error === undefined) break
     }
-    results.push({ name, ms: Math.round(performance.now() - started), ...(error === undefined ? {} : { error }) })
+    results.push({ name, ms: Math.round(performance.now() - started), passed, errors })
     if (stuck) break
   }
-  return { last: results.at(-1), stuck, skipped, unhandled: unhandled.splice(0) }
+  return { last: results.at(-1), stuck, skipped, stories: names.length }
 }

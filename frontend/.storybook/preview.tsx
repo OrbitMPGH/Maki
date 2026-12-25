@@ -135,8 +135,8 @@ const preview: Preview = {
       // cannot be started again. Images never go through fetch; main.ts serves those.
       const swDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'serviceWorker')
       if (navigator.webdriver) {
-        // Under Vitest browser mode, intercept fetch/XHR in-page instead of funneling 20 workers
-        // through Service Worker IPC, then restore navigator.serviceWorker for PWA feature checks.
+        // Under the test runner, intercept fetch/XHR in-page instead of funneling every page through
+        // Service Worker IPC, then restore navigator.serviceWorker for PWA feature checks.
         delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker
       } else if ('serviceWorker' in navigator) {
         const sw = navigator.serviceWorker
@@ -236,8 +236,8 @@ const preview: Preview = {
       // 'todo' - show a11y violations in the test UI only
       // 'error' - fail CI on a11y violations
       // 'off' - skip a11y checks entirely
-      // Standalone `vitest run` (`VITEST_STORYBOOK === 'false'`) discards 'todo' reports after
-      // running axe-core on every story, so skip it there while keeping 'todo' in the Storybook UI.
+      // `test-storybook` and a standalone `vitest run` (`VITEST_STORYBOOK === 'false'`) discard 'todo'
+      // reports after running axe-core on every story, so skip it there and keep 'todo' in the Storybook UI.
       test: import.meta.env.VITEST_STORYBOOK === 'false' ? 'off' : 'todo',
     },
   },
