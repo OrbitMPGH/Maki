@@ -787,7 +787,7 @@ function FolderImport() {
                   <Table.Th>
                     <Trans>Folder</Trans>
                   </Table.Th>
-                  <Table.Th>
+                  <Table.Th w={150}>
                     <Trans>Files</Trans>
                   </Table.Th>
                   <Table.Th w={420}>

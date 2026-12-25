@@ -461,6 +461,16 @@ button.page-back-link {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+}
+/* A long translation takes a second line instead of widening the page past a phone. */
+.discover-chart-actions > .mantine-Button-root {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+}
+.discover-chart-actions .mantine-Button-label {
+  white-space: normal;
 }
 .discover-chart-facts {
   color: var(--ink-3);
@@ -987,6 +997,8 @@ button.page-back-link {
   }
 }
 .discover-taste-chip {
+  /* Holds its hidden label, which otherwise stood past the scrolling row and widened a phone's page. */
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;

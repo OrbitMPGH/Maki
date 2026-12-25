@@ -140,7 +140,9 @@
 .continue-hero-title {
   display: -webkit-box;
   overflow: hidden;
-  margin: 0;
+  /* Room for stacked accents, which stand above the tight first line and were cut by the clamp. */
+  margin: -0.2em 0 0;
+  padding-top: 0.2em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--ink-hi);

@@ -81,7 +81,7 @@
 
 /* The page column every standard page sits in. */
 .mk-page {
-  max-width: var(--content-wide, 72rem);
+  max-width: var(--content-wide, 100rem);
   margin: 0 auto;
   padding: var(--spacing-xl) var(--spacing-lg);
   display: flex;

@@ -101,7 +101,7 @@
   --q-aggregator-soft: color-mix(in srgb, var(--q-aggregator) 15%, transparent);
   --neutral-soft: color-mix(in srgb, var(--neutral) 15%, transparent);
 
-  --content-wide: 72rem;
+  --content-wide: 100rem;
   --content-prose: 42rem;
   --section-space: 44px;
   --control-height-xs: 1.875rem;
@@ -1170,6 +1170,13 @@ body,
 .mantine-AppShell-main {
   --page-gutter-start: var(--app-shell-padding);
   --page-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem));
+  /* The gutters of one --content-wide column, centred in what the sidebar leaves: the series page
+     and .surface-frame--wide both read them, so the two share their edges at every width. Narrower
+     windows keep the gutters above. The start is what the column leaves after the end, so it only
+     grows once the cap binds. */
+  --column-room: calc(100vw - var(--app-shell-navbar-offset, 0rem) - var(--content-wide));
+  --column-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem), var(--column-room) / 2);
+  --column-gutter-start: max(var(--app-shell-padding), var(--column-room) - var(--column-gutter-end));
   padding-inline-start: max(
     calc(var(--app-shell-navbar-offset, 0rem) + var(--page-gutter-start)),
     calc(env(safe-area-inset-left, 0px) + var(--page-gutter-start))
@@ -1180,17 +1187,12 @@ body,
 /* With the sidebar folded into the top bar nothing sits on the left, so the gutter goes both sides. */
 .nav-collapsed .mantine-AppShell-main {
   --page-gutter-start: var(--page-gutter-end);
+  --column-gutter-start: var(--column-gutter-end);
 }
-/* The series page sits on one 100rem column, centred in what the sidebar leaves, so its hero, tabs
-   and tables share both edges. Narrower windows keep the gutters above; the band still bleeds. The
-   start gutter is what the column leaves after the end one, so it only grows once the cap binds. */
+/* The series page takes the column as its page gutters, since its band bleeds past them. */
 .mantine-AppShell-main.app-main-hero {
-  --series-room: calc(100vw - var(--app-shell-navbar-offset, 0rem) - 100rem);
-  --page-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem), var(--series-room) / 2);
-  --page-gutter-start: max(var(--app-shell-padding), var(--series-room) - var(--page-gutter-end));
-}
-.nav-collapsed .mantine-AppShell-main.app-main-hero {
-  --page-gutter-start: var(--page-gutter-end);
+  --page-gutter-end: var(--column-gutter-end);
+  --page-gutter-start: var(--column-gutter-start);
 }
 .mantine-AppShell-main.app-main-hero[data-series-full-width] {
   --page-gutter-start: var(--app-shell-padding);
@@ -1254,6 +1256,10 @@ html[data-page-settling] :is(.discover-rail, .series-row) {
 }
 .mantine-AppShell-root[data-nav-moving] .mantine-AppShell-main {
   transition-property: padding;
+}
+/* The rest of the centred column's gutters are the frame's own margins, so they move along. */
+.mantine-AppShell-root[data-nav-moving] .surface-frame--wide {
+  transition: margin-inline var(--dur-medium) var(--ease);
 }
 /* The installed iOS app scrolls <main> rather than the document (lib/pageScroll.ts), so nothing
    ever scrolls up behind the status bar. Sticky bars inside stick to <main>'s top edge, which is
@@ -5762,6 +5768,11 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-overlay);
   background: var(--surface);
   color: var(--ink-hi);
+}
+/* Above a page on the centred column, the banner keeps to that column too. */
+.offline-banner:has(~ .surface-frame--wide) {
+  margin-inline: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px))
+    calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
 }
 .auth-retry-line {
   display: flex;
@@ -11275,15 +11286,19 @@ button.upscale-device:focus-visible {
   animation: source-row-leaving-reduced 1ms linear forwards 1;
 }
 
-/* Left-aligned, so a capped operational page starts at the same x as every other page and only
-   ends earlier on a wide window. */
+/* Two widths. `full` fills the page gutters, for the pages people browse. `wide` sits on the series
+   page's centred column (--column-gutter-*), so its edges stay put from one page to the next. The
+   margins are what that column needs beyond the gutters the page already has. */
 .surface-frame {
   box-sizing: border-box;
   width: 100%;
   margin-inline: 0 auto;
 }
 .surface-frame--wide {
+  width: auto;
   max-width: var(--content-wide);
+  margin-inline: calc(var(--column-gutter-start, 0px) - var(--page-gutter-start, 0px))
+    calc(var(--column-gutter-end, 0px) - var(--page-gutter-end, 0px));
 }
 .surface-frame--editorial {
   --section-space: 48px;
@@ -12102,6 +12117,23 @@ button.import-plan-folder-head:hover {
 
 .settings-content {
   width: 100%;
+  /* The panels grew with the page; fields and help text keep the measure they had. Rows with
+     something at their end still run to the panel's edge. */
+  --settings-measure: 53.875rem;
+}
+.settings-content
+  :is(
+    .settings-row-body > *,
+    .settings-rows-block > *,
+    .settings-field-grid,
+    .settings-field-row,
+    .ground-tiles,
+    .mantine-SimpleGrid-root,
+    .mantine-InputWrapper-root,
+    .mantine-Switch-labelWrapper,
+    p
+  ) {
+  max-width: min(100%, var(--settings-measure));
 }
 .settings-section-head {
   display: flex;
@@ -14256,6 +14288,13 @@ button.import-plan-folder-head:hover {
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
 }
+/* The result needs no more than about 50rem. Past that the room goes to the titles, so When stays
+   close to the trackers it dates. */
+@container scrobble-recent (width >= 80rem) {
+  .scrobble-recent-table thead th:nth-child(1) {
+    width: 42%;
+  }
+}
 @container scrobble-recent (width < 40rem) {
   .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) {
     min-width: 0;
@@ -14709,6 +14748,7 @@ button.import-plan-folder-head:hover {
   min-width: 0;
 }
 .health-history-message {
+  max-width: 53.875rem;
   overflow-wrap: anywhere;
 }
 .health-history-meta {

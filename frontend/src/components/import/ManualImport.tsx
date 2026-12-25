@@ -317,10 +317,10 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                       <Table.Th>
                         <Trans>File</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Chapters</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Effect</Trans>
                       </Table.Th>
                     </Table.Tr>

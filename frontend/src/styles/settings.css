@@ -130,6 +130,17 @@ button.settings-row-head:hover,
 .users-load-error {
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
 }
+/* The name takes the panel's spare width; the pills, dates and buttons keep their own. */
+@media (min-width: 48em) {
+  .users-table :is(th, td):nth-child(n + 2) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  /* A badge may shrink to nothing, so its column has to be told how wide the words are. */
+  .users-table :is(th, td):nth-child(n + 2) .mantine-Badge-root {
+    min-width: max-content;
+  }
+}
 .users-table thead th:first-child,
 .users-table tbody td:first-child {
   padding-left: var(--mantine-spacing-lg);

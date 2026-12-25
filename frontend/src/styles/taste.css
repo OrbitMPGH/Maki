@@ -1409,6 +1409,8 @@ a:focus-visible > .taste-cover {
 /* Cover, weight and source are the row's three grid rows, so a two-line source under one cover
    pushes nothing up and every cover keeps the same baseline. */
 .taste-steer-seed {
+  /* Holds its hidden title, which otherwise stood past the scrolling row and widened a phone's page. */
+  position: relative;
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;

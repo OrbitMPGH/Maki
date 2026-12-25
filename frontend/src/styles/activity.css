@@ -17,6 +17,26 @@
 .activity-history-table thead th:nth-child(5) {
   width: 190px;
 }
+/* Pills, scores, dates and buttons keep their own width; the titles, changes and file names share
+   the rest. */
+.activity-upgrade-history-table :is(th, td):nth-child(n + 3),
+.activity-upgrades-table :is(th, td):nth-child(3) {
+  width: 1%;
+  white-space: nowrap;
+}
+@media (min-width: 48em) {
+  .activity-upgrades-table :is(th, td):nth-child(2) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  /* A badge may shrink to nothing, so its column has to be told how wide the words are. */
+  .activity-upgrades-table .mantine-Badge-root {
+    min-width: max-content;
+  }
+  .activity-upgrades-table thead th:nth-child(4) {
+    width: 250px;
+  }
+}
 
 /* A series' burst of downloads folds into one row; opened, its chapters sit under it as chips, one
    cluster per volume. A dashed chip came from a source other than the run's main one. */
@@ -79,7 +99,7 @@
   scroll-padding-inline-start: 240px;
 }
 .upcoming-timeline {
-  --upcoming-name: minmax(180px, 240px);
+  --upcoming-name: minmax(180px, max(240px, 22%));
   min-width: 760px;
 }
 .upcoming-head,

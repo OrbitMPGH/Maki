@@ -82,7 +82,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 - Kinds and scales: `--anime`, `--volume`, `--rating`, `--cr-safe` to `--cr-explicit`, `--q-official` to `--q-aggregator`.
 - Type sizes: `--type-display`, `--type-route`, `--type-page-title`, `--type-feature`, `--type-section-title`, `--type-section`, `--type-subhead`, `--type-body`, `--type-meta`, `--type-micro`, `--type-figure`. Weights `--fw-regular` to `--fw-heavy`.
 - Radii: `--radius-control` (6), `--radius-chip`/`--radius-cover` (7), `--radius-thumb` (8), `--radius-surface` (9), `--radius-hero` (12), `--radius-overlay` (13), `--radius-pill`.
-- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (72rem), `--content-prose` (42rem).
+- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (100rem), `--content-prose` (42rem).
 - Shadows: `--shadow-card`, `--shadow-cover`, `--shadow-raised`, `--shadow-object`, `--shadow-stuck`.
 - Motion: `--ease`, `--dur-fast` to `--dur-slow`.
 
