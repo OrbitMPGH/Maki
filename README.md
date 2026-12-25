@@ -8,7 +8,7 @@
 
 <p align="center">
   Add a series once and Maki keeps it complete.<br>
-  A self-hosted manga manager in the spirit of <a href="https://sonarr.tv">Sonarr</a> and <a href="https://radarr.video">Radarr</a>, with a reader built in.
+  A self-hosted manga manager and downloader in the spirit of the <a href="https://wiki.servarr.com">*arr stack</a>, with a reader and recommendations built in.
 </p>
 
 <p align="center">

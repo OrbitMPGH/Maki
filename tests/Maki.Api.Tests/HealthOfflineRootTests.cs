@@ -18,7 +18,6 @@ namespace Maki.Api.Tests;
 /// A library folder that is offline: what the scan writes down, what the page is told, and that every
 /// fix is refused while nobody can see the files.
 /// </summary>
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class HealthOfflineRootTests : IDisposable
 {
     private static readonly JsonSerializerOptions Camel = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -44,7 +43,7 @@ public sealed class HealthOfflineRootTests : IDisposable
         using var db = world.Db.NewContext();
         var services = new ServiceCollection().AddSingleton(world.Queue).BuildServiceProvider();
         await new HealthMonitor(db, null!, world.Settings, world.Paths, world.Registry, world.Availability,
-            services, new RecordingNotifications(), world.Inbox, new TestLocalizer(), new TestUserLocaleResolver(), null!)
+            services, new RecordingNotifications(), world.Inbox, new TestLocalizer(), new TestUserLocaleResolver(), null!, new HealthRefreshGate())
             .RefreshAsync(CancellationToken.None, asked);
     }
 
