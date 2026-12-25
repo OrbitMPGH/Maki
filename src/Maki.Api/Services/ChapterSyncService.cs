@@ -248,6 +248,13 @@ public class ChapterSyncService(
                     : StrayChapters.Find(
                         sourceChapters.Select(sc => sc.Number).Concat(existing.Select(c => c.Number)),
                         series.TotalChapters, strayLimit);
+                // Nor is one in a listing that holds nothing else: a site showing only its latest chapters, or its
+                // own numbering. A made-up number sits beside the real ones.
+                if (sourceChapters.All(sc => sc.Number is not { } n || strayNumbers.Contains(n)))
+                {
+                    strayNumbers.Clear();
+                }
+
                 // A chapter the user numbered by hand is where they want it.
                 strayNumbers.ExceptWith(existing.Where(c => c.EditedAt is not null).Select(c => c.Number).OfType<decimal>());
                 if (strayNumbers.Count > 0)
