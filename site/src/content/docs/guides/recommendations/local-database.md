@@ -14,7 +14,8 @@ sent to MangaBaka unless you connect it as a tracker. For how recommendations us
 The snapshot is about 350 MB to download and 3.5 GB on disk. Maki downloads it in the background on
 first start, then checks every six hours and installs each new snapshot once MangaBaka publishes
 one. Your setup finishes once it is installed. While it installs, the progress bar follows the index
-build with a time estimate. The install stays under about 400 MB of memory.
+build with a time estimate. The install stays under about 400 MB of memory. It needs 6 GB
+of free space on the config drive, which Maki checks before it downloads.
 
 **Settings → Library → Metadata database** shows its size and last refresh. **Refresh now** downloads
 a newer snapshot if one exists. A failed download is retried after 15 minutes, then 30, 60 and so on, while no usable snapshot is

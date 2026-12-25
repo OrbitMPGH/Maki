@@ -38,7 +38,8 @@ device sleeps, and pulls the latest position when a book opens.
 What Maki does with a pushed page:
 
 - It uses the same progress path as Maki's own reader, so it counts toward Rewind and achievements
-  and reaches your trackers. Fully incognito series record the position and nothing else.
+  and reaches your trackers. Fully incognito series
+  save it but stay out of Stats, Rewind and trackers.
 - In a volume archive with several chapters, a page marks the chapters before it read and saves your
   place in the chapter it falls in. If Maki can't tell where chapters start (no chapter markers in
   the archive's page names), the chapters are only marked read once you reach the last page.

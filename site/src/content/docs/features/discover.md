@@ -21,17 +21,21 @@ to obscure.
 
 Discover has four tabs:
 
-- **Browse** opens with **Discover Weekly**, then has catalogue and genre rails, recent-reading
+- **Browse** opens with **Discover Weekly**, up to five new series every Monday, then has catalogue and genre rails, recent-reading
   picks, side interests and **Readers like you**.
-- **Recommended** holds the seeded picks described above.
+- **Recommended** holds the seeded picks described above. Its second tab, **Related to your
+  library**, lists direct sequels, spin-offs and other related works, with a filter by relation.
 - **Your taste** shows reading behaviour, grouped interests, the tags steering your picks and how
   your taste has moved. Each group has **More like this**, which opens Recommended seeded from it.
 - **Shortlist** holds titles you saved for later.
 
+![Discover Weekly at the top of the Browse tab, with this week's picks and the reason each one was chosen](../../../assets/ui/discover/weekly.webp)
+
 ![Another side of your library, with an Iyashikei row drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&! next to a Martial Artist row](../../../assets/ui/discover/side-interests.webp)
 
 Every card shows its rating top left, and titles already in your library carry a check mark top
-right. Every rail has a fullscreen **Show more** view.
+right. **Show more** on a rail opens the full list as a page inside Discover. Its filters stay in view,
+more titles load as you scroll, and Back returns you to the same spot.
 
 ![Show more page of Based on your recent activity with Genres, Creators, Type, Status, Content, Chapters, Year and Rating filters above a grid of titles, each with its reason](../../../assets/ui/discover/show-more.webp)
 

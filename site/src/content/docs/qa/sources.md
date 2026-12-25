@@ -7,6 +7,10 @@ description: FlareSolverr for challenged sites, mirror domains, Suwayomi and cus
 
 Cloudflare is serving a challenge page. Sources marked "requires FlareSolverr" in the [source list](/Maki/guides/sources/built-in-sources/#source-list) need it, and some others use it only when challenged. Run FlareSolverr, set its URL under **Settings → Downloads → FlareSolverr** and press **Test**. The [Docker Compose guide](/Maki/installation/docker-compose/#optional-companions) has a compose file for it.
 
+### A site blocks my VPN or server's address. What can I do?
+
+Send that source through an HTTP proxy under **Settings → Downloads → Source proxy**. Other sources keep connecting directly. See [Using a proxy for blocked sources](/Maki/guides/sources/choosing-sources/#using-a-proxy-for-blocked-sources).
+
 ### A site changed its domain. How do I point Maki at the new one?
 
 Some sources read their address from an environment variable, such as `MAKI_SOURCE_TCBSCANS_BASEURL`. Set it and restart Maki. The full list is in [Environment variables](/Maki/reference/environment-variables/#source-domains) and the steps in [Mirror overrides](/Maki/guides/sources/mirror-overrides/).

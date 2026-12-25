@@ -31,7 +31,7 @@ are then no longer recommended.
 ## Rails
 
 The Browse tab is a stack of rails. Reorder or switch off any of them per user in the layout editor,
-and open any rail fullscreen with **Show more**. See
+and open the full list of any rail with **Show more**. See
 [Discover rails](/Maki/guides/recommendations/rails/) for each one.
 
 - **Genre and catalogue rails** browse the MangaBaka catalogue.

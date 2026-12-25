@@ -5,20 +5,22 @@ description: Where logs are, how to raise the log level, the Health page, memory
 
 ### Where are the logs?
 
-In `/config/logs` (`./maki-config/logs` on the host in the compose example), or `%LOCALAPPDATA%\Maki\logs` for the Windows app. Maki writes `maki-<date>.log` per day and starts a new file when one reaches its size limit. The same lines go to the console, so `docker logs maki` works too.
+In `/config/logs` (`./maki-config/logs` on the host in the compose example), or `%LOCALAPPDATA%\Maki\logs` for the Windows app. Maki writes `maki-<date>.log` per day and starts a new file when one reaches its size limit. The same lines go to the console, so `docker logs maki` works too. Admins can also read and download them in Maki, under **Settings → System → Logs → Open log viewer**. See [Logs](/Maki/features/administration/#logs).
 
 ### How do I get more detail in the logs?
 
-Edit `config.json` in the config folder and restart Maki, since logging settings are read at startup. They have no page in the interface.
+Go to **Settings → System → Logs** and set **Log level** to **Debug**. Changes on that card apply right away, except **Access log**, which needs a restart.
 
-| Key | Default | Values |
+If Maki does not start, set the same values in `config.json` in the config folder instead. They are read at startup.
+
+| Setting | Key in `config.json` | Default |
 |---|---|---|
-| `LogLevel` | `Information` | Lower it, for example `Debug` |
-| `HttpRequestLogging` | `Minimal` | `Off`, `Minimal`, `Full` |
-| `SlowRequestMs` | `1000` | |
-| `LogFileSizeMb` | `20` | |
-| `RetainedLogFiles` | `7` | |
-| `AccessLog` | `false` | `true` writes one line per request to `logs/access-*.log`, for CrowdSec. See [Access log and CrowdSec](/Maki/installation/access-log-crowdsec/) |
+| **Log level** | `LogLevel` | `Information` |
+| **Request logging** | `HttpRequestLogging` | `Minimal` (failures and slow requests) |
+| **Slow request (ms)** | `SlowRequestMs` | `1000` |
+| **Size per file (MB)** | `LogFileSizeMb` | `20` |
+| **Files to keep** | `RetainedLogFiles` | `7` |
+| **Access log** | `AccessLog` | `false`. See [Access log and CrowdSec](/Maki/installation/access-log-crowdsec/) |
 
 ### What is the Health page?
 

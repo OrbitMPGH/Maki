@@ -26,12 +26,14 @@ Use this page to find where a control lives. Each row is one card.
 | Card | Who sees it | What it holds |
 |---|---|---|
 | Appearance | Everyone | Theme (light, dark or match the system), accent colour, and motion (page transitions, moving covers and faster animations, which stay off when the device asks for reduced motion). |
+| Accessibility | Everyone | Text size, high contrast, colour-blind palettes, larger controls, underlined links, a more readable font, text spacing, reduced transparency and how long popups stay. Saved on this device. |
 | Language | Everyone | Interface language. |
 | Title language | Everyone | Which form of series titles to show, such as romaji, native or original. |
 | Content rating | Everyone with the `ChangeContentRating` permission | Which content ratings you see. |
 | Start page & Home | Everyone | The start page, the Home sections, their order and layout. |
-| Series page | Everyone | Related-series rails on a series page. |
-| Notifications | Everyone | In-app notifications, including new chapters, achievements, and new sequels and spin-offs of series you read. |
+| Series cards | Everyone | Whether a cover shows reading progress on its ring or its bar. |
+| Series page | Everyone | Related-series rails on a series page, and using the full window width. |
+| Notifications | Everyone | In-app notifications, including new chapters, achievements, new sequels and spin-offs of series you read, and Discover Weekly. |
 | Push notifications | Everyone | Browser push notifications, and whether this device receives them. |
 
 ## Reading
@@ -39,6 +41,8 @@ Use this page to find where a control lives. Each row is one card.
 | Card | Who sees it | What it holds |
 |---|---|---|
 | Reader profiles | Everyone | Reading direction, page fit, tap zone layout, page background, auto next chapter, skip recaps, hide credit pages, progress rail, Enhance, and profiles by series type. |
+| Keyboard shortcuts | Everyone | The reader's keys and the search shortcut. |
+| Ratings | Everyone | Whole numbers or one decimal, and the categories used by Break it down. |
 | Progress & achievements | Everyone | Achievements, levels, streak and reading goal, leaderboard, time zone. |
 | Reading status | Everyone | Optional rules that put a series on hold, or drop it, after a number of days without reading. |
 | Rating prompts | Everyone | Whether Maki asks how a series is going while you read, and at the end of each volume. |
@@ -60,8 +64,9 @@ Use this page to find where a control lives. Each row is one card.
 | Page conversion | Admin | Converting pages to WebP, AVIF or JPEG XL to save disk space, splitting tall pages, how many pages convert at once, and the pass over the existing library. The setup has its own page at `/settings/page-conversion`. |
 | Server upscaling | Admin | Whether upscaling is on, the models to download, CPU threads, JPEG XL for colour pages, the disk cache size, and Prepare chapters ahead. |
 | Credit pages | Admin | Finding credit pages across the library in the background, and the release groups behind them. |
+| Watermarks | Admin | Removing the logos aggregator sites stamp on pages. |
 | Recycle bin | Permission `DeleteSeries` | How long deleted files are kept (14 days by default) and restoring them. |
-| New series defaults | Admin | Defaults for new series: monitoring, skip specials, incognito. |
+| New series defaults | Admin | Defaults for new series: monitoring, skip specials, skip chapter 0, incognito. |
 | Auto-tag rules | Permission `ManageTags` | Tagging a new series as it is added, by genre, type, content rating, root folder or how it came in. |
 | Metadata database | Admin | The local MangaBaka database: its status and a refresh. |
 | Semantic search & recommendations | Admin | The embedding model behind semantic search and recommendations. |
@@ -79,11 +84,12 @@ Every card on this tab is admin only.
 | Sources | Source order and priority, which sources are on, adult sources, looking for new sources, looking for volume releases first, downloading volumes instead of chapters, and [custom sources](/Maki/guides/sources/custom-sources/) and their repositories. |
 | Madokami | The login for the [Madokami](/Maki/guides/sources/built-in-sources/#madokami) source. |
 | FlareSolverr | The FlareSolverr address, used for Cloudflare-protected sources. |
+| Source proxy | One HTTP proxy and the sources that use it. |
 | Indexer | The indexer connection (Prowlarr or Jackett) and its categories. |
 | Download client | The torrent client (qBittorrent, Transmission or Deluge), its categories and path mapping, whether finished torrents are hardlinked, whether they are removed right after import or after seeding, the stalled torrent limit, and the declined releases list. |
 | Quality profiles | Upgrade profiles: the cutoff score, the minimum gain and maximum loss limits, and the resolution and compression weights. |
 | Quality formats | Format scores and the conditions that match them, such as regex, minimum width and image format. |
-| Upgrade scan | The default profile and automatic upgrades. |
+| Upgrade scan | The default profile, automatic upgrades, their schedule and limits, and whether chapters you have read are skipped. |
 | Volume releases | Searching for volume packs and grabbing them, searching for chapters no source has, minimum seeders, and approving volume releases automatically. |
 
 ## Integrations
@@ -92,7 +98,7 @@ Every card on this tab is admin only.
 |---|---|---|
 | Kavita | Admin | The Kavita connection, its libraries, path mapping, and which account owns progress. |
 | Suwayomi | Admin | The Suwayomi connection and its extension sources. See [Built-in sources](/Maki/guides/sources/built-in-sources/). |
-| Trackers | Permission `UseTrackers` | AniList, MyAnimeList, Kitsu, MangaUpdates and MangaBaka connections, rating sync for each one (including "so far" ratings), and the sync interval. |
+| Trackers | Permission `UseTrackers` | AniList, MyAnimeList, Kitsu, MangaUpdates and MangaBaka connections, rating sync for each one (including "so far" ratings), importing reading progress, using a tracker's manga list for recommendations, and the sync interval. |
 | Import lists | Permission `UseTrackers` | Importing series from tracker lists, with optional automatic adding. |
 | Notification connections | Admin | Outgoing notifications to Discord, webhooks, Telegram, ntfy and other services, and the events each one receives. |
 
@@ -117,4 +123,5 @@ Every card on this tab is admin only.
 | Backup & restore | Creating and restoring backups, scheduled backups, and how many to keep. |
 | Image cache | Rebuilding the image cache and clearing cached covers. |
 | Library health | Automatic scanning and the daily reconciliation, when it runs, and the disk and backup freshness thresholds. |
-| Updates | Checking for a new Maki version. |
+| Logs | The log viewer, downloads, log level, request logging, file size and how many to keep, and the access log. |
+| Updates | Checking for a new Maki version, and its release notes. |
