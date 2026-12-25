@@ -25,6 +25,9 @@
     "brand-on": "The foreground for brand-filled controls, including the Discover corner cues and the selected cover check. The Mantine button variant resolver also uses it for filled primary buttons.",
     "brand-fg": "Brand-tinted text and icons on the surfaces: section-header icons and counts, engine reasons, links in prose, and every Mantine Anchor. Blush reads 10.3:1 on dark surface, Light uses a deeper blush (5.7:1, 4.9:1 on its own 10% tint). On cover art use brand-fg-on-art.",
     "focus-ring": "Keyboard focus outline on every control, Mantine's included. brand on dark grounds, brand-fg on Light and Paper, where Emerald and Amber fills drop to 2.4:1 against the page. Keeps 3:1 or better on every ground and accent.",
+    "brand-on-art": "The accent as a progress bar on cover art. Light keeps the dark-theme value for blush and teal, whose Light accents are too dark on the scrim.",
+    "ok-bar": "Green of a progress bar: what is on disk. Same as ok in the dark themes; Light needs a brighter one, since its ok is made for text.",
+    "warn-bar": "Amber of a progress bar: chapters you want that are not here yet, or a low success rate. Light's warn is made for text and turns brown as a bar.",
     "brand-fg-on-art": "Brand-tinted text over cover art under the dark scrim (Discover reason lines, the Resume label on Home cards). The scrim stays dark in Light, so Light keeps the pale blush here.",
     "brand-glow": "Text selection, the unread inbox tint and the ring on the active import step. Never a text colour, and not a halo: selected cards take a 2px brand ring only.",
     "primary": "The Mantine primary fill for filled buttons, switches and indicators. It uses the accent palette and the primary shade for the active scheme.",
@@ -232,6 +235,7 @@
     "on-art-button-hover": "The same button ground on hover.",
     "shadow-object": "Objects that sit above the page without a border: the Continue hero and its Next up tray (with a 1px line-soft ring, since the hero's ground is the page's), the series Progress panel, Discover's Also for you, modals and drawers. A lit top edge plus a deep soft drop, so the edge reads on near-black too.",
     "content-wide": "Max width of a standard page (SurfaceFrame wide).",
+    "content-narrow": "Max width of a page of settings (SurfaceFrame narrow).",
     "content-prose": "Max width of reading text.",
     "section-space": "Gap above a section header: 44px by default, 48px on editorial pages, 32px on operational ones. A header inside a Stack takes only what the Stack gap leaves over.",
     "control-height-xs": "Extra-small controls.",
@@ -310,9 +314,9 @@
       },
       {
         "family": "Bricolage Grotesque Variable",
-        "file": "fonts/BricolageGrotesqueVariable-opsz-latin.woff2",
-        "source": "frontend/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2",
-        "weight": "200 800",
+        "file": "fonts/BricolageGrotesqueVariable-title-latin.woff2",
+        "source": "frontend/src/fonts/bricolage-grotesque-latin-title-normal.woff2",
+        "weight": "600 800",
         "style": "normal"
       }
     ],
@@ -511,8 +515,8 @@
         "frontend/src/theme-context.tsx"
       ],
       "fonts": [
-        "frontend/node_modules/@fontsource-variable/inter",
-        "frontend/node_modules/@fontsource-variable/bricolage-grotesque"
+        "frontend/node_modules/@fontsource-variable/onest",
+        "frontend/src/fonts"
       ],
       "assets": [
         "frontend/public/favicon.svg",

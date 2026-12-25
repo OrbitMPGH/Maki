@@ -2,7 +2,7 @@
 
 The outer wrapper of every route: sets the page's width and its page style, and through the style its density and vertical rhythm.
 
-**Width:** `wide` (default) caps at `content-wide` (100rem) and centres; `full` spans the main column.
+**Width:** `wide` (default) caps at `content-wide` (100rem) and centres; `narrow` caps at `content-narrow` (72rem), for pages of settings; `full` spans the main column.
 
 **Page style** retunes `section-space` and the density of what sits inside:
 - `standard`: `clamp(1.75rem, 3vw, 3.5rem)` between sections.

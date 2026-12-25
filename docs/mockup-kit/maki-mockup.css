@@ -8,7 +8,7 @@
    class names of the surface you are changing. */
 
 @import url('../../frontend/node_modules/@fontsource-variable/onest/index.css');
-@import url('../../frontend/node_modules/@fontsource-variable/bricolage-grotesque/index.css');
+@import url('../../frontend/src/fonts/bricolage-grotesque.css');
 @import url('../../design-system/preview.css');
 @import url('../../frontend/src/theme.css');
 

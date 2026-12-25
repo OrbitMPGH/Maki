@@ -67,7 +67,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 | Earlier mockups and the owner's verdicts | `research/mockups/<date>-<topic>/` and `research/design-feedback/<date>-<topic>/` (git-ignored, main checkout only) |
 
 **Fonts.** The kit loads them; nothing to set up.
-- **Bricolage Grotesque** (`--font-display`, package `@fontsource-variable/bricolage-grotesque`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700, tracking -0.025em (-0.02em on section titles and figures).
+- **Bricolage Grotesque** (`--font-display`, the trimmed files in `frontend/src/fonts/`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700, or 800 (`--fw-heavy`) for the largest titles, tracking -0.025em (-0.02em on section titles and figures).
 - **Onest** (`--font-sans`, package `@fontsource-variable/onest`): everything read or operated. Body 0.9375rem at 400, labels and meta 0.8125rem, buttons 600.
 - **Monospace** (`--font-mono`, the system's `ui-monospace`): paths, naming tokens, logs only.
 - Fixed-width digits (`.tnum`) only in right-aligned columns and for numbers that change while you look. Headline numbers take `.figure`.
@@ -82,7 +82,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 - Kinds and scales: `--anime`, `--volume`, `--rating`, `--cr-safe` to `--cr-explicit`, `--q-official` to `--q-aggregator`.
 - Type sizes: `--type-display`, `--type-route`, `--type-page-title`, `--type-feature`, `--type-section-title`, `--type-section`, `--type-subhead`, `--type-body`, `--type-meta`, `--type-micro`, `--type-figure`. Weights `--fw-regular` to `--fw-heavy`.
 - Radii: `--radius-control` (6), `--radius-chip`/`--radius-cover` (7), `--radius-thumb` (8), `--radius-surface` (9), `--radius-hero` (12), `--radius-overlay` (13), `--radius-pill`.
-- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (100rem), `--content-prose` (42rem).
+- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (100rem), `--content-narrow` (72rem, pages of settings), `--content-prose` (42rem).
 - Shadows: `--shadow-card`, `--shadow-cover`, `--shadow-raised`, `--shadow-object`, `--shadow-stuck`.
 - Motion: `--ease`, `--dur-fast` to `--dur-slow`.
 
@@ -142,9 +142,9 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - No alt titles in heroes; the year goes in the type pill.
 - The series page and the Discover modal are the model for the rest of the app: cover hero, big Bricolage title, poster, progress.
 - Normal left sidebar or top bar. No vertical spine tabs, no vertical side text.
-- Work pages (Activity, Health, Import, Notifications, Page conversion, Requests, Scrobble, Settings) and Stats are 100rem wide and centred. Home, Library, Discover and the creator page use the full window (decided).
+- Work pages (Activity, Health, Import, Notifications, Requests, Scrobble) and Stats are 100rem wide and centred. Settings and Page conversion are 72rem, centred: wider put a setting too far from its button. Home, Library, Discover and the creator page use the full window.
 - Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
-- Titles use a large-size cut of Bricolage, one width for hero, page and section titles (decided).
+- Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
 - One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "..." (decided).
 - On a phone a bottom bar holds the main places with a strip for the last chapter, and dialogs and menus open as one kind of sheet (decided).
 
@@ -159,8 +159,8 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 **Colour and life**
 - Refine, don't strip. Removing colour, icons and section icons "lost a lot of life". The accent stays on section icons and should reach plenty of places, not only primary buttons.
 - Figure deltas: up green, down red. Thumbs up and down keep green and red even at zero.
-- A bar's colour says what it measures: read is the accent, on disk green, waiting amber, working blue, a share neutral. Its length is the number, never relative to the best row (decided).
-- Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue (decided).
+- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral. Its length is the number, never relative to the best row.
+- Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue.
 - Table pills stay pills; values-as-plain-text was reverted.
 
 **Covers**

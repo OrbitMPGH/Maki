@@ -458,7 +458,7 @@ export const SHOTS = [
   { name: 'discover/trending', path: '/discover', capture: { rail: 'Trending now' } },
   { name: 'discover/following', path: '/discover', capture: { rail: 'New from creators you follow' } },
   { name: 'discover/genre-wall', path: '/discover', capture: { css: '.discover-genre-wall' } },
-  { name: 'discover/show-more', path: '/discover', steps: [{ click: { text: 'Show more', tag: 'button, a' } }, { wait: 1200 }] },
+  { name: 'discover/show-more', path: '/discover', steps: [{ click: { text: 'Show all', tag: 'button, a' } }, { wait: 1200 }] },
   {
     name: 'discover/feedback-menu',
     path: '/discover',
@@ -476,7 +476,7 @@ export const SHOTS = [
     name: 'discover/hidden-everywhere',
     path: '/discover',
     rewrites: FAKE.HIDDEN_EVERYWHERE,
-    steps: [{ click: { text: 'Show more', tag: 'button, a' } }, { wait: 1200 }, { click: { label: 'More filter actions' } }, { waitFor: '[role=menu]' }, { click: 'Hidden everywhere' }, { wait: 1000 }],
+    steps: [{ click: { text: 'Show all', tag: 'button, a' } }, { wait: 1200 }, { click: { label: 'More filter actions' } }, { waitFor: '[role=menu]' }, { click: 'Hidden everywhere' }, { wait: 1000 }],
     capture: { css: '.mantine-Modal-content', last: true },
     pad: 0,
     note: 'Faked: two hidden genres and a tag',

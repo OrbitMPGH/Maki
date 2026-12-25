@@ -80,17 +80,14 @@ function makiCoverCard(s) {
   const [tone, glyph] = MAKI_STATUS[s.status] || MAKI_STATUS.Unknown
   const total = Math.max(s.totalKnown || 0, s.chapters)
   const disk = total ? Math.round((s.onDisk / total) * 100) : 0
-  const read = total ? Math.round((s.read / total) * 100) : 0
   const ring = s.onDisk ? Math.round((s.read / s.onDisk) * 100) : 0
   return '<a class="cover-card" href="#"><div class="cover-poster">'
     + '<img src="' + makiCover(s.coverSm) + '" alt="">'
     + '<div class="cover-scrim"></div><div class="cover-meta">'
     + '<span class="cover-title">' + makiEsc(s.title) + '</span>'
     + '<div class="cover-row"><span>' + s.onDisk + (total ? '<span class="cover-count-total">/' + total + '</span>' : '') + '</span></div>'
-    + '<div class="cover-bar-hit"><div class="cover-bar"' + (s.read ? ' data-reading' : '') + '>'
-    + '<div class="cover-bar-fill"' + (disk >= 100 ? ' data-complete' : '') + ' style="width:' + Math.min(disk, 100) + '%"></div>'
-    + (s.read ? '<div class="cover-bar-read" style="width:' + Math.min(read, 100) + '%"></div>' : '')
-    + '</div></div></div>'
+    + '<div class="cover-bar-hit"><span class="progress-bar cover-bar" data-kind="disk">'
+    + '<span class="progress-bar-fill" style="width:' + Math.min(disk, 100) + '%"></span></span></div></div>'
     + '<div class="cover-corners"><div class="cover-corner cover-corner-right">'
     + '<span class="cover-state" data-tone="status"' + (ring ? ' data-read="' + (ring >= 100 ? 'all' : 'part') + '"' : '')
     + ' style="--tone:var(--' + tone + ');--tone-on:var(--' + tone + '-on);--ring-pct:' + ring + '%" role="img" aria-label="' + s.status + '">'

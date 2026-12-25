@@ -65,7 +65,7 @@ Two families. **Bricolage Grotesque** (`display`) is for names and figures: page
 - `CoverCard` puts the publication status disc at the top right and the title, count and progress bar in the scrimmed footer. The Series cards preference picks a reading ring or places reading progress beside downloads in the bar.
 - Discover and Library share the filter button and chip treatments. `CatalogueFilterBar` groups set filters at the front and folds extra unset filters into Add filter.
 - Settings titles sit above the panel in the display face. `SettingsDrill` opens an editor inside the panel. `SettingsSummaryRow` shows the current configuration and a button to open its modal.
-- Standard pages cap at `content-wide` (100rem), centred; reading text at `content-prose` (42rem). Editorial sections breathe by `section-space`.
+- Standard pages cap at `content-wide` (100rem), pages of settings at `content-narrow` (72rem), both centred; reading text at `content-prose` (42rem). Editorial sections breathe by `section-space`.
 - Three page styles: standard, editorial (more air), operational (denser: tables at 40px rows, panels at `spacing-md`).
 - The hero band (cover art bleeding behind the page title) is reserved for the series page, the Discover modal and Rewind. Panels over it are opaque `surface-2` with a `border` hairline, never glass. Never hang a panel or a band beside a `PageHeader`.
 

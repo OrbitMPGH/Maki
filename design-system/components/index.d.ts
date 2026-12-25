@@ -238,7 +238,7 @@ export { Note as ModalNote }
 /** The app-wide delegated tooltip. Mount once; any element with data-tip gets one. */
 export declare function TipLayer(): JSX.Element
 
-export type SurfaceWidth = 'full' | 'wide'
+export type SurfaceWidth = 'full' | 'wide' | 'narrow'
 export type SurfacePageStyle = 'standard' | 'editorial' | 'operational'
 
 /** Outer wrapper of every route: width and page style. */

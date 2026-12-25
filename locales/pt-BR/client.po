@@ -2593,6 +2593,7 @@ msgstr "{inside, plural, one {# escolhido} many {# escolhidos} other {# escolhid
 msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
 msgstr "{installed, plural, =0 {Nenhuma fonte do Suwayomi ainda.} one {# fonte do Suwayomi, {inUse} ativada.} many {# fontes do Suwayomi, {inUse} ativadas.} other {# fontes do Suwayomi, {inUse} ativadas.}}"
 
+#: src/components/UserMenu.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "{intoLevel} / {levelSpan} XP to level {nextLevel}"
@@ -9621,11 +9622,6 @@ msgstr "Capítulos por série"
 msgid "Chapters read from it: {reads}"
 msgstr "Capítulos lidos a partir dele: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "Capítulos lidos nesta série"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -12914,15 +12910,6 @@ msgstr "O caminho de download não está acessível para o Maki"
 #, fuzzy
 msgid "Download path not accessible from Maki: {path}"
 msgstr "O caminho de download não está acessível para o Maki: {path}"
-
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "Progresso do download"
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -19462,11 +19449,6 @@ msgstr "A medição falhou"
 msgid "Measuring pending"
 msgstr "Medição pendente"
 
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "Medindo o progresso"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -23833,6 +23815,7 @@ msgid "Page {pageNumber}"
 msgstr "Página {pageNumber}"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -25758,9 +25741,7 @@ msgstr "Perfil de leitura"
 msgid "Reading profile: {profileName}"
 msgstr "Perfil de leitura: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -31415,11 +31396,6 @@ msgstr "Armazenamento"
 msgid "Storage on this device"
 msgstr "Armazenamento neste dispositivo"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "Armazenamento usado"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31483,11 +31459,6 @@ msgstr "Sutil"
 #, fuzzy
 msgid "Success"
 msgstr "Sucesso"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
-msgstr "Taxa de sucesso"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -35800,11 +35771,6 @@ msgstr "Assistido no anime"
 #, fuzzy
 msgid "Watching"
 msgstr "Assistindo"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "Progresso da busca de marcas d'água"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
