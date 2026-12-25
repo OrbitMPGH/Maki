@@ -35,6 +35,7 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 
 ## Gotchas
 
+- Search with `git grep -n` (several terms at once: `git grep -nE 'a|b'`) or a ripgrep-based search tool, never `grep -r` or `find` from the repo root or `frontend/`: those walk `node_modules`, build output and every worktree, and can take minutes. `git grep` skips untracked files (add `--untracked`) and ignored folders such as `research/` and `.artifacts/`; search those by naming the narrowest folder.
 - State lives in `MAKI_CONFIG_DIR` (`/config` in Docker, `%APPDATA%\Maki` on Windows). In dev set it to `.devconfig`; the `backend` launch preset uses the real APPDATA, so use `backend-dev` for anything destructive.
 - Migrations: `node scripts/add-migration.mjs <Name>`, never plain `dotnet ef migrations add` (each would add a 5,000-line copy of the schema). Run it without a name after editing the newest migration by hand. To undo one, delete its two files and put `MakiDbContextModelSnapshot.cs` back to its state before that migration; `dotnet ef migrations remove` empties the snapshot. They apply on startup.
 - `/` is a redirect (`StartPageRedirect`), not a page. `/discover` and `/home` bounce to `/` when unavailable, so a `/` redirect to either loops.
