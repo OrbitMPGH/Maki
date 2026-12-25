@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Okumayı genellikle serinin başlarında, %{st
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {# bölümü atlar} other {# bölümü atlar}}"
+msgstr "{strayLimit, plural, one {# bölümden büyük atlamalar} other {# bölümden büyük atlamalar}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -31322,13 +31322,13 @@ msgstr "Gerçeklikle bağı kopmuş görünen karakterler hakkında tuhaf ve rah
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Dağınık bölüm sınırı"
+msgstr "Hatalı bölüm sınırı"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "dağınık bölüm, yanlış bölüm numarası, sahte bölüm, bölüm 9000, toplam bölüm, bölüm boşluğu"
+msgstr "hatalı bölüm, yanlış bölüm numarası, sahte bölüm, bölüm 9000, toplam bölüm, bölüm boşluğu"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

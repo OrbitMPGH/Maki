@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Обычно ты бросаешь читат�
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Пропускает # главу} few {Пропускает # главы} many {Пропускает # глав} other {Пропускает # главы}}"
+msgstr "{strayLimit, plural, one {Скачки более чем на # главу} few {Скачки более чем на # главы} many {Скачки более чем на # глав} other {Скачки более чем на # главы}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -17831,7 +17831,7 @@ msgstr "Выйти из читалки"
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter."
-msgstr "Пропускает главу, номер которой превышает общее число глав серии больше, чем на это значение, например главу 9000 у серии из 52 глав. Установите 0, чтобы оставить все главы."
+msgstr "Пропускает главу, номер которой более чем на это значение превышает и общее число глав серии, и номер предыдущей главы, например главу 9000 у серии из 52 глав. Установите 0, чтобы оставить все главы."
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -31322,13 +31322,13 @@ msgstr "Странные, тревожные истории о персонаж�
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Лимит случайных глав"
+msgstr "Лимит ошибочных глав"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "случайная глава, неверный номер главы, фейковая глава, глава 9000, всего глав, пропуск глав"
+msgstr "ошибочная глава, неверный номер главы, фейковая глава, глава 9000, всего глав, пропуск глав"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

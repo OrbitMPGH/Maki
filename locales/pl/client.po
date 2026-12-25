@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Zwykle przerywasz serię na wczesnym etapie, m
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Przeskakuje # rozdział} few {Przeskakuje # rozdziały} many {Przeskakuje # rozdziałów} other {Przeskakuje # rozdziału}}"
+msgstr "{strayLimit, plural, one {Skoki o ponad # rozdział} few {Skoki o ponad # rozdziały} many {Skoki o ponad # rozdziałów} other {Skoki o ponad # rozdziału}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -31322,13 +31322,13 @@ msgstr "Dziwne, niepokojące historie o postaciach, które zdają się odcięte 
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Limit przypadkowych rozdziałów"
+msgstr "Limit błędnych rozdziałów"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "przypadkowy rozdział, zły numer rozdziału, fałszywy rozdział, rozdział 9000, łączna liczba rozdziałów, luka w rozdziałach"
+msgstr "błędny rozdział, zły numer rozdziału, fałszywy rozdział, rozdział 9000, łączna liczba rozdziałów, luka w rozdziałach"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

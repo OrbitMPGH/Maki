@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Wenn du abbrichst, bist du meistens noch früh
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Springt über # Kapitel} other {Springt über # Kapitel}}"
+msgstr "{strayLimit, plural, one {Sprünge von mehr als # Kapitel} other {Sprünge von mehr als # Kapiteln}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

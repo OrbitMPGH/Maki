@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {읽기를 그만둘 때는 보통 초반이며
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, other {챕터 #개를 건너뜀}}"
+msgstr "{strayLimit, plural, other {챕터 #개를 넘는 건너뜀}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -31322,13 +31322,13 @@ msgstr "현실과 어긋난 듯한 인물들이 나오는 기이하고 불안한
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "빗나간 챕터 한계"
+msgstr "동떨어진 챕터 한도"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "빗나간 챕터, 잘못된 챕터 번호, 가짜 챕터, 9000화, 전체 챕터 수, 챕터 공백"
+msgstr "동떨어진 챕터, 잘못된 챕터 번호, 가짜 챕터, 9000화, 전체 챕터 수, 챕터 공백"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy

@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Cuando dejas de leer, suele ser al principio, 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Salta # capítulo} many {Salta # capítulos} other {Salta # capítulos}}"
+msgstr "{strayLimit, plural, one {Saltos de más de # capítulo} many {Saltos de más de # capítulos} other {Saltos de más de # capítulos}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -31322,13 +31322,13 @@ msgstr "Historias extrañas e inquietantes sobre personajes que parecen desconec
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Stray chapter limit"
-msgstr "Límite de capítulos sueltos"
+msgstr "Límite de capítulos fuera de lugar"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "stray chapter, wrong chapter number, fake chapter, chapter 9000, total chapters, chapter gap"
-msgstr "capítulo suelto, número de capítulo incorrecto, capítulo falso, capítulo 9000, total de capítulos, hueco de capítulos"
+msgstr "capítulo fuera de lugar, capítulo suelto, número de capítulo incorrecto, capítulo falso, capítulo 9000, total de capítulos, hueco de capítulos"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
