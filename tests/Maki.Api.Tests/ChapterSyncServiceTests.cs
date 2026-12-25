@@ -712,6 +712,37 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_free_window_source_keeps_its_newest_chapters_past_an_outdated_total()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 30, mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", Capabilities = SourceCapabilities.FreeWindowListing,
+            OnListChapters = _ => [fake.Chapter(1), fake.Chapter(2), fake.Chapter(60), fake.Chapter(61)]
+        };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal([1m, 2m, 60m, 61m], ChaptersOf(seriesId).Select(c => c.Number).Order());
+    }
+
+    [Fact]
+    public async Task A_listing_of_only_the_latest_chapters_keeps_them_past_an_outdated_total()
+    {
+        var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 50, mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake", OnListChapters = _ => [fake.Chapter(201), fake.Chapter(202), fake.Chapter(203), fake.Chapter(204)]
+        };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(4, ChaptersOf(seriesId).Count);
+    }
+
+    [Fact]
     public async Task The_stray_limit_set_to_0_keeps_every_chapter()
     {
         var seriesId = _db.SeedSeries(configure: s => s.TotalChapters = 52, mappings: Mapping("fake"));

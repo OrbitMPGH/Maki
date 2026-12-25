@@ -59,3 +59,24 @@ test('keeps uncommitted files, unmerged commits and the main checkout', (t) => {
   assert.match(remove(main, 'nope').stderr, /No worktree matches/)
   assert.ok(fs.existsSync(path.join(tree, 'wip.txt')))
 })
+
+test('finishes what an earlier run left half deleted', (t) => {
+  const { main, tree } = setup(t)
+  fs.rmSync(path.join(tree, '.gitignore'))
+  const r = remove(main, 'feature/x')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(git(main, 'branch', '--list', 'feature/x'), '')
+})
+
+test('keeps a branch with unmerged commits only on origin, and never deletes dev or main', (t) => {
+  const { main, tree } = setup(t)
+  git(tree, 'commit', '-q', '--allow-empty', '-m', 'two')
+  git(tree, 'push', '-q', 'origin', 'feature/x')
+  git(tree, 'reset', '-q', '--hard', 'HEAD~1')
+  assert.match(remove(main, 'feature/x').stderr, /origin\/feature\/x has commits that are not on/)
+  assert.ok(fs.existsSync(path.join(tree, '.git')))
+  git(main, 'checkout', '-q', '--detach')
+  git(tree, 'checkout', '-q', 'dev')
+  assert.match(remove(main, 'dev').stderr, /never deletes/)
+  assert.equal(git(main, 'branch', '--list', '--format=%(refname:short)', 'dev'), 'dev')
+})

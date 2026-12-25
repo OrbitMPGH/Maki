@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {読むのをやめるのは通常早い段階�
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, other {#章を飛び越えます}}"
+msgstr "{strayLimit, plural, other {#章を超える飛び}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

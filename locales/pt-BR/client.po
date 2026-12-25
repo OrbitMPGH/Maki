@@ -4205,7 +4205,7 @@ msgstr "{stopKind, select, early {Quando você para, geralmente ainda está no c
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{strayLimit, plural, one {Jumps over # chapter} other {Jumps over # chapters}}"
-msgstr "{strayLimit, plural, one {Pula # capítulo} many {Pula # capítulos} other {Pula # capítulos}}"
+msgstr "{strayLimit, plural, one {Saltos de mais de # capítulo} many {Saltos de mais de # capítulos} other {Saltos de mais de # capítulos}}"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
