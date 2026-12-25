@@ -65,8 +65,8 @@ import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
-import { usePairShift } from './pairShift'
-import { groupSpreads, pairRuns, spreadIndexOf, usePageAspects } from './useSpreads'
+import { usePairStarts } from './pairShift'
+import { groupSpreads, pairRuns, shiftedStart, spreadIndexOf, usePageAspects } from './useSpreads'
 import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
@@ -406,17 +406,22 @@ export default function ReaderPage() {
     setHalf(0)
   }, [])
 
-  const { shifted, toggle: toggleShift } = usePairShift(chapterId, manifest?.pageVersion, !incognito)
+  const { starts, setStart } = usePairStarts(chapterId, pageCount, !incognito)
   const pageSizes = manifest?.pageSizes
   const runs = useMemo(
-    () => (mode === 'double' ? pairRuns(pageCount, wide, pageSizes, shifted) : null),
-    [mode, pageCount, wide, pageSizes, shifted],
+    () => (mode === 'double' ? pairRuns(pageCount, wide, pageSizes, starts) : null),
+    [mode, pageCount, wide, pageSizes, starts],
   )
   const spreads = useMemo(() => groupSpreads(pageCount, runs, first, last), [pageCount, runs, first, last])
   // The pages the shift would re-pair. A wide page, or a single one between two of them, has none.
-  const pairRun = runs?.find((run) => page >= run.start && page < run.end && run.end - run.start > 1) ?? null
+  // Hidden credit pages do not count: a shift against one would change nothing on screen.
+  const pairRun =
+    runs?.find(
+      (run) =>
+        page >= run.start && page < run.end && Math.min(run.end, last + 1) - Math.max(run.start, first) > 1,
+    ) ?? null
   const shiftPairs = () => {
-    if (pairRun && !atEnd) toggleShift(pairRun.start)
+    if (pairRun && !atEnd) setStart(pairRun, pairRun.shifted ? null : shiftedStart(pairRun, page))
   }
   const spreadIndex = useMemo(() => spreadIndexOf(spreads, page), [spreads, page])
   // `page` can be either page of a spread: a seek or a shifted pairing lands on the second one too.
@@ -1499,7 +1504,7 @@ export default function ReaderPage() {
       case 'reader.previousBookmark':
       case 'reader.nextBookmark': {
         const toward = action === 'reader.previousBookmark' ? -1 : 1
-        const target = adjacentBookmark(bookmarkedPages, page, shownTo, toward)
+        const target = adjacentBookmark(bookmarkedPages, shownFrom, shownTo, toward)
         if (target !== null) {
           event.preventDefault()
           setAtEnd(false)
@@ -1762,7 +1767,7 @@ export default function ReaderPage() {
       {tapZonesShown && <TapZoneOverlay prefs={prefs} vertical={mode === 'vertical'} />}
       <ReaderToolbar
         manifest={manifest}
-        page={page}
+        page={shownFrom}
         pageLabel={pageNumber}
         onSeek={seekToPage}
         onPrevChapter={() => void goToChapter(manifest.previousChapterId, false)}
@@ -1809,7 +1814,7 @@ export default function ReaderPage() {
         thumbs={thumbs}
         shownTo={shownTo}
         pageWindow={{ first, count: shownCount }}
-        pairShift={mode === 'double' ? { on: pairRun !== null && shifted.has(pairRun.start), onToggle: pairRun ? shiftPairs : null } : null}
+        pairShift={mode === 'double' && !atEnd ? { on: pairRun?.shifted ?? false, onToggle: pairRun ? shiftPairs : null } : null}
         hiddenCredits={hiddenCount > 0 || lastCut > 0 ? { count: hiddenCount, cut: lastCut > 0, onShow: showCredits } : null}
         autoScroll={{
           on: autoScroll,
@@ -2002,7 +2007,7 @@ export default function ReaderPage() {
           pageCount={manifest.pageCount}
           finished={manifest.completed || finished}
           zoomed={zoom !== 1}
-          layoutKey={`${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${page}:${zoom}`}
+          layoutKey={`${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${shownFrom}-${shownTo}:${zoom}`}
           lift={!chrome ? 'none' : stripOpen ? 'strip' : 'bar'}
           onGoToPage={seekToPage}
         />

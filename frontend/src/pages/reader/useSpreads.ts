@@ -50,6 +50,8 @@ export interface PairRun {
   end: number
   /** The run's first page stands alone and pairing starts at the second. */
   offset: boolean
+  /** The reader moved the pairs off what `pairRuns` works out by itself. */
+  shifted: boolean
 }
 
 type PageSizes = readonly (readonly [number, number] | null)[] | null | undefined
@@ -84,33 +86,47 @@ function printedSpreads(sizes: PageSizes): ReadonlySet<number> {
  * Splits a chapter at its wide pages and decides where pairing starts in each run between them.
  *
  * A printed spread starts on a fresh pair, so the pages before it have to pair up to its edge. That
- * settles the first run of a chapter, where nothing else says whether page 1 stands alone. Only
- * sizes from the manifest count as evidence: a page found to be wide as its image loads would re-pair
- * the pages on screen. Without a spread the first page stands alone, as a cover does.
+ * settles the first run of a chapter, where nothing else says whether page 1 stands alone. Without a
+ * spread the first page stands alone, as a cover does.
+ *
+ * Only sizes from the manifest count as evidence, and a run looks past a page found to be wide as its
+ * image loads to the next one the manifest knows, so such a page never re-pairs the pages before it.
+ *
+ * `starts` are the pages the reader chose to start a pair at, which decide for the run they are in.
  */
 export function pairRuns(
   pageCount: number,
   wide: Record<number, boolean>,
   sizes: PageSizes,
-  shifted: ReadonlySet<number> = NO_SHIFTS,
+  starts: readonly number[] = [],
 ): PairRun[] {
   const printed = printedSpreads(sizes)
+  const known = wideFromSizes(sizes)
   const runs: PairRun[] = []
   let start = 0
   for (let i = 0; i <= pageCount; i++) {
     if (i < pageCount && !wide[i]) continue
     if (i > start) {
+      let edge = i
+      while (edge < pageCount && !known[edge]) edge++
       // A wide first page is as often a wraparound cover, with a lone title page behind it.
       const afterSpread = start > 1 && printed.has(start - 1)
-      const offset = !afterSpread && i < pageCount && printed.has(i) ? (i - start) % 2 === 1 : start === 0
-      runs.push({ start, end: i, offset: offset !== shifted.has(start) })
+      const auto = !afterSpread && printed.has(edge) ? (edge - start) % 2 === 1 : start === 0
+      const chosen = starts.findLast((page) => page >= start && page < i)
+      const offset = chosen === undefined ? auto : (chosen - start) % 2 === 1
+      runs.push({ start, end: i, offset, shifted: offset !== auto })
     }
     start = i + 1
   }
   return runs
 }
 
-const NO_SHIFTS: ReadonlySet<number> = new Set()
+/** The page nearest `page` that starts a pair once its run is shifted by one. */
+export function shiftedStart(run: PairRun, page: number): number {
+  const startsPair = (page - run.start) % 2 === (run.offset ? 0 : 1)
+  if (startsPair) return page
+  return page + 1 < run.end ? page + 1 : page - 1
+}
 
 /**
  * Groups pages into what is shown at once in double-page mode: wide pages alone, the rest paired

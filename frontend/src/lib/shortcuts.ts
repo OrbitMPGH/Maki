@@ -204,13 +204,23 @@ export function assignKeys(
   return { next, moved }
 }
 
-/** The bindings with the saved overrides applied. Unknown ids in the saved set are ignored. */
+/**
+ * The bindings with the saved overrides applied. Unknown ids in the saved set are ignored. A key the
+ * user put on one action is taken off another's defaults, so an action added in a later version never
+ * takes over a key already in use.
+ */
 export function resolveBindings(overrides: ShortcutOverrides | undefined): ShortcutBindings {
   const resolved = { ...DEFAULTS }
   if (!overrides) return resolved
   for (const action of SHORTCUT_ACTIONS) {
     const keys = overrides[action.id]
     if (Array.isArray(keys)) resolved[action.id] = keys
+  }
+  const chosen = new Set(SHORTCUT_ACTIONS.flatMap((action) => overrides[action.id] ?? []).flatMap(clashesWith))
+  for (const action of SHORTCUT_ACTIONS) {
+    if (!Array.isArray(overrides[action.id]) && resolved[action.id].some((key) => chosen.has(key))) {
+      resolved[action.id] = resolved[action.id].filter((key) => !chosen.has(key))
+    }
   }
   return resolved
 }

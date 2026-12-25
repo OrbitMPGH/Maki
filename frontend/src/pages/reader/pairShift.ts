@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
+import type { PairRun } from './useSpreads'
 
 const STORAGE_KEY = 'maki-reader-pair-shift'
 // Chapters remembered on this device; the oldest drop off.
 const KEPT = 200
 
-type Entry = [chapter: string, runs: number[]]
+type Entry = [chapter: string, starts: number[]]
 
 function readAll(): Entry[] {
   try {
@@ -18,9 +19,9 @@ function readAll(): Entry[] {
   }
 }
 
-function save(chapter: string, runs: ReadonlySet<number>) {
+function save(chapter: string, starts: number[]) {
   const entries = readAll().filter(([key]) => key !== chapter)
-  if (runs.size > 0) entries.push([chapter, [...runs]])
+  if (starts.length > 0) entries.push([chapter, starts])
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-KEPT)))
   } catch {
@@ -28,32 +29,41 @@ function save(chapter: string, runs: ReadonlySet<number>) {
   }
 }
 
-const load = (chapter: string): ReadonlySet<number> =>
-  new Set(readAll().find(([key]) => key === chapter)?.[1].filter(Number.isInteger))
+const load = (chapter: string): number[] =>
+  readAll().find(([key]) => key === chapter)?.[1].filter(Number.isInteger) ?? []
+
+const replaced = (starts: number[], run: PairRun, start: number | null): number[] => {
+  const others = starts.filter((page) => page < run.start || page >= run.end)
+  return start === null ? others : [...others, start]
+}
 
 /**
- * The runs of pages, by first page index, whose double-page pairing the reader shifted by one. Kept
- * per chapter file on this device, so a volume read over several days stays put; a re-download can
- * have other pages and starts over. With `remember` off (Incognito) nothing is stored.
+ * The pages this reader chose to start a double-page pair at, one per run they shifted. A page rather
+ * than "shifted by one", because what a run does by itself can differ between visits: the manifest
+ * may not have every page's size yet, and a PDF has none.
+ *
+ * Kept on this device, so a volume read over several days stays put. The page count is part of the
+ * key, since a re-download with other pages needs its own; the file's version is not, since page
+ * conversion and watermark cleanup change it and keep the pages. With `remember` off (Incognito)
+ * nothing is stored, then or by a later shift.
  */
-export function usePairShift(chapterId: number, pageVersion: string | undefined, remember: boolean) {
-  const chapter = `${chapterId}:${pageVersion ?? ''}`
-  const [state, setState] = useState(() => ({ chapter, runs: load(chapter) }))
-  let runs = state.runs
+export function usePairStarts(chapterId: number, pageCount: number, remember: boolean) {
+  const chapter = `${chapterId}:${pageCount}`
+  const [state, setState] = useState(() => ({ chapter, starts: load(chapter) }))
+  let starts = state.starts
   if (state.chapter !== chapter) {
-    runs = load(chapter)
-    setState({ chapter, runs })
+    starts = load(chapter)
+    setState({ chapter, starts })
   }
 
-  const toggle = useCallback(
-    (start: number) => {
-      const next = new Set(runs)
-      if (!next.delete(start)) next.add(start)
-      setState({ chapter, runs: next })
-      if (remember) save(chapter, next)
+  /** Starts a pair at `start` within `run`, or with null lets the run pair by itself again. */
+  const setStart = useCallback(
+    (run: PairRun, start: number | null) => {
+      setState({ chapter, starts: replaced(starts, run, start) })
+      if (remember) save(chapter, replaced(load(chapter), run, start))
     },
-    [chapter, runs, remember],
+    [chapter, starts, remember],
   )
 
-  return { shifted: runs, toggle }
+  return { starts, setStart }
 }
