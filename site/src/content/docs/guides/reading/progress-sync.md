@@ -72,8 +72,10 @@ them again, then they move back to Reading.
 
 Each series has an incognito setting:
 
-- **Full** keeps the reading position and nothing else. The series does not appear in Stats.
-- **No scrobble** keeps the series out of tracker sync.
+- **No scrobble** keeps the series out of tracker sync. It still counts in Stats.
+- **Full** keeps it out of tracker sync, Stats and Rewind. Your progress and reading time are still
+  saved. Switching to **No scrobble** or **Off** shows them in Stats and Rewind, and only **Off** starts
+  tracker sync again.
 
 ## When two apps disagree
 

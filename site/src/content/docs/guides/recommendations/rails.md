@@ -8,7 +8,8 @@ The rails on the Discover Browse tab, in the order they ship. For how the engine
 [Discover](/Maki/features/discover/).
 
 Reorder or switch off rails with **Edit layout**. Most rails have a **Show more** button that opens
-the full list. When every card in a rail shares one reason, the rail states it once above the cards.
+the full list as a page inside Discover, with filters. On catalogue and genre rails it opens the Add
+series page instead, with the matching sort and filters. When every card in a rail shares one reason, the rail states it once above the cards.
 Elsewhere a card names its reason, and no title is named as the reason more than twice in any run of
 20 cards.
 
@@ -18,6 +19,11 @@ Up to five new series every Monday, chosen once for the week and kept in the sam
 says why it was chosen. A title is never offered twice, and nothing from your library, your
 shortlist, your usual first page of recommendations or titles you hid turns up. **Previous weeks**
 lists every earlier week with its picks.
+
+![Discover Weekly with five covers and the selected pick, Hellsing, open with the reason it was chosen](../../../../assets/ui/discover/weekly.webp)
+
+To be told when a new week arrives, turn on **Discover Weekly is ready** in the Discover group under
+**Settings → Preferences → Notifications**. It is off by default and never names the titles.
 
 ## Based on your recent activity
 

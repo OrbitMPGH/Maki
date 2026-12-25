@@ -17,12 +17,11 @@ every reader.
 
 ## Turn on the access log
 
-The access log has no switch in the interface. It is set in `config.json` in the config folder
-(`/config` in Docker, `./maki-config/config.json` in the compose example).
-
-1. Open `config.json` and set `AccessLog` to `true`. Maki adds the key with `false` the first time
-   it starts after an upgrade, so it is already in the file.
+1. Turn on **Access log** under **Settings → System → Logs**.
 2. Restart Maki. The setting is read at startup.
+
+You can also set it in `config.json` in the config folder (`/config` in Docker,
+`./maki-config/config.json` in the compose example), then restart:
 
 ```json
 {
@@ -32,7 +31,9 @@ The access log has no switch in the interface. It is set in `config.json` in the
 
 Lines go to `logs/access-YYYYMMDD.log` in the same `logs` folder as the normal log. In Docker that
 is `/config/logs`. A new file starts each day and when a file reaches `LogFileSizeMb` (20 by
-default). `RetainedLogFiles` (7 by default) sets how many files are kept.
+default). `RetainedLogFiles` (7 by default) sets how many files are kept. Both are on the same card,
+as **Size per file (MB)** and **Files to keep**. The access log picks up a change to them after a
+restart.
 
 Every request is written, including the app's own JavaScript and images, so one page load writes
 several lines. The access log ignores `HttpRequestLogging`, and it does not add lines to the normal

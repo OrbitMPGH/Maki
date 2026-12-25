@@ -30,6 +30,10 @@ tag only moves on stable releases.
 
 ![Updates card in a Docker install with Check for updates on, the available version, a Check now button and a What's new button, noting that updating is manual](../../../assets/ui/settings/updates-docker.webp)
 
+**What's new in** followed by the version opens the release notes in Maki.
+
+![Release notes dialog opened from the Updates card](../../../assets/ui/settings/release-notes.webp)
+
 ## Unraid
 
 Update the container from the Docker tab. Unraid keeps the settings from your template. See

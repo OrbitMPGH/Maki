@@ -10,7 +10,7 @@
   sync brings back chapters read offline on the device.
 - **Recommendations.** Local ONNX embeddings over the MangaBaka catalog find titles similar to
   what is already in your library, using more than shared genre tags. The Browse tab adds genre
-  rails, blind spots, **Readers like you**, and a **Your Taste** view of how your reading has
+  rails, side interests, **Readers like you**, and a **Your Taste** view of how your reading has
   shifted.
 - **Local metadata.** A local copy of the [MangaBaka](https://mangabaka.org) database gives
   instant search with no API rate limits, and links each series to its MyAnimeList, AniList,
@@ -157,8 +157,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
   library. Seed them from your whole library or from specific titles, and filter by year, rating,
   type, status, genre, chapter count, content rating, and popularity.
 - **Browse.** The Browse tab has catalog and genre rails, recent-reading picks, side interests,
-  blind spots, and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
-  and how your taste has moved. Every rail has a fullscreen **Show more** view. Detail cards show
+  and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
+  and how your taste has moved. **Show more** opens the full list of a rail. Detail cards show
   categorized tags, alternate titles, creators, per-source ratings, and reviews from MyAnimeList and AniList, plus Kitsu reactions.
 - **Metadata.** One MangaBaka search identifies a series and brings along its MyAnimeList,
   AniList, MangaUpdates, and Kitsu IDs. The local
@@ -172,7 +172,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **History.** Overview and Library tabs built from an append-only history of reading and
   downloads: per-series read counts, activity over time, and so on.
 - **Progress.** Levels, streaks, achievements, and reading time, with a Reader track (yours) and a
-  Library track (the whole instance). Series marked incognito never generate events.
+  Library track (the whole instance). Series marked Full incognito stay out of it until you
+  switch them to Off or No scrobble.
 
 ## Library and downloads
 
@@ -230,7 +231,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
   title-language preferences pick the display title without renaming anything on disk.
 - **Library view.** Grid or list view with density options. Shows download state, read badges,
   and monitor status. Filter by source, chapter count, or user tag, save filters, and set Wanted
-  in bulk. Per-series incognito mode keeps a title out of stats and progress without hiding it.
+  in bulk. Per-series incognito keeps a title out of trackers, and at the Full level out of
+  stats too, without hiding it.
 - **Activity queue.** Updates live over SignalR with per-page progress. You can retry or remove
   items and review downloads that need a decision, for example an import that would replace
   existing chapter files.

@@ -70,7 +70,8 @@ Runs with the backend stopped, before each capture, so the library never looks s
 - **Moves the dates forward.** Every timestamp from 400 days before the last aligned time to 21
   days after it moves by the gap to now, so the last reading session is always a few hours ago,
   the streak holds and the Upcoming spans sit ahead of today. The aligned time is kept in
-  `AppConfig` as `docshots.alignedAt`. Anime air dates and config values are left alone.
+  `AppConfig` as `docshots.alignedAt`. Anime air dates, config values and Discover Weekly issues (they
+  must start on a Monday) are left alone.
 - **Stages states** from `STATES` in the manifest: read-then-auto-removed chapters, delisted
   chapters (one still has its file, which raises the series alert), files a health scan found
   missing (with open findings for the Health page), wanted chapters with no file, and an
@@ -98,8 +99,8 @@ ones each shot uses. Shots that rely on one say so in their note on the contact 
   content, API keys, update states, OPDS, Kavita, a running page conversion, the recycle bin,
   two-factor setup, the setup guide, the metadata gate, first-run account creation, the folder
   import scan and preview, a Mihon backup review, sources found later, Madokami's account and
-  volumes, the tracker switches, a missing chapter at the end of a chapter, and Home with nothing
-  to continue.
+  volumes, the tracker switches, a missing chapter at the end of a chapter, the source proxy,
+  Last pages (the showcase stops in a chapter with no real file), and Home with nothing to continue.
 - **Everywhere:** the version reads as the latest release with no "new since upgrade" marks,
   local folder paths read as `/config` and `/manga` (a shot that still shows a `C:\Users` path
   fails), source discovery reads as on, and the Link a source search answers from

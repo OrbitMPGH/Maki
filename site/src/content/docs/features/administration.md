@@ -18,6 +18,18 @@ OpenID Connect single sign-on. See
 An opt-in access log can feed CrowdSec or fail2ban. See
 [Access log and CrowdSec](/Maki/installation/access-log-crowdsec/).
 
+## Logs
+
+Admins can read Maki's logs under **Settings → System → Logs**. **Open log viewer** shows new lines live,
+or the files from earlier days. Filter by level or component, search, open the details under an error,
+and download one file or all of them as a zip.
+
+![Log viewer with level, component and search controls above the log lines, one error open to show its details](../../../assets/ui/settings/log-viewer.webp)
+
+The same card sets the log level, which requests are logged, what counts as a slow request, and how
+large and how many log files to keep. These apply without a restart, except to the
+access log: turning it on or off, and its file limits, need one.
+
 ## Backup & restore
 
 One-click zip of database and settings, plus an automatic safety backup before every schema
@@ -48,6 +60,19 @@ picks which events show in the bell and which push to their devices.
   Settings, Users & security, Sign-in page.
 
 ![Appearance settings with six dark backgrounds including Cover tint and OLED black, Light, Paper and Match system, eight accent colours with Blush selected, and Motion switches for page transitions, moving covers and faster animations](../../../assets/ui/settings/appearance.webp)
+
+## Accessibility
+
+**Settings → Preferences → Accessibility** is saved for each device:
+
+- Text size from 100% to 200%, wider text spacing and a more readable font (Atkinson Hyperlegible).
+- High contrast and reduced transparency, which can follow the system.
+- Colour-blind palettes for red-green and blue-yellow. They change statuses, content ratings, source
+  quality and charts, and status dots get different shapes.
+- Larger controls and underlined links.
+- How long popups stay: standard, longer, or until you dismiss them.
+
+![Accessibility card with Text size, High contrast, Colour-blind palette, Reduce transparency and Notification timing choices above switches for Larger controls, Underline links, Readable font and Wider text spacing](../../../assets/ui/settings/accessibility.webp)
 
 ## REST API
 
