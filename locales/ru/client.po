@@ -5326,6 +5326,10 @@ msgstr "Женщина-ниндзя."
 msgid "A feudal lord who ruled a domain in old Japan."
 msgstr "Феодальный владетель, который правил своим доменом в старой Японии."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "A few matches may be wrong"
+msgstr ""
+
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -9586,6 +9590,10 @@ msgstr "Проверка нового снимка метаданных"
 msgid "Checking the rules…"
 msgstr "Проверяем правила…"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Checks a few series every half hour."
+msgstr ""
+
 #. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -13750,6 +13758,10 @@ msgstr "Развернуть {spanLabel}"
 msgid "Expand all"
 msgstr "Развернуть все"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Expect extra downloads at first"
+msgstr ""
+
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "expected to link as <0/>"
@@ -14664,6 +14676,7 @@ msgstr ""
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr "Пока найдено в {fileCount} {files, plural, one {файле главы} few {файлах глав} many {файлах глав} other {файлах глав}} из {seriesCount} {series, plural, one {серии} few {серий} many {серий} other {серии}}."
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Found later"
 msgstr ""
@@ -15057,6 +15070,7 @@ msgstr "Хорошо"
 msgid "Good quality"
 msgstr "Хорошее качество"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Got it"
@@ -18001,6 +18015,11 @@ msgstr "Дольше"
 msgid "longest {longestSitting}"
 msgstr "самый долгий сеанс {longestSitting}"
 
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Look for <0>{foundLater}</0> on a series. Remove a wrong source and it stays gone."
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Look for new sources"
@@ -18411,6 +18430,10 @@ msgstr "Maki использует здесь {used} из {quota}. Удалите
 #, fuzzy
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki загрузил первую страницу ({0})."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Maki now finds new sources for your library"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -20168,6 +20191,10 @@ msgstr "Новые серии от создателей, на которых в�
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "New series need a root folder to go in."
+msgstr ""
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "New sources can bring chapters you were missing."
 msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
@@ -22335,6 +22362,10 @@ msgstr "Выключено для этой серии"
 #, fuzzy
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
 msgstr "Выключено: страницы с титрами всё равно находятся при открытии главы, на это может уйти несколько секунд."
+
+#: src/components/SourceDiscoveryAnnouncementModal.tsx
+msgid "Off. You can turn it back on in Settings, Downloads."
+msgstr ""
 
 #: src/api/upgrades.ts
 #: src/pages/settings/ManageSourcesModal.tsx

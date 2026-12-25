@@ -1474,6 +1474,8 @@ export interface Announcements {
   language: boolean
   /** Same, for the notice about separate background and accent choices. */
   appearance: boolean
+  /** Same, for the notice that library series are matched to sources automatically. Admins only. */
+  sourceDiscovery: boolean
 }
 
 export const ANNOUNCEMENTS_KEY = ['settings', 'announcements']
@@ -1501,6 +1503,7 @@ function useSeenAnnouncement(key: keyof Announcements) {
 
 export const useSeenLanguageAnnouncement = () => useSeenAnnouncement('language')
 export const useSeenAppearanceAnnouncement = () => useSeenAnnouncement('appearance')
+export const useSeenSourceDiscoveryAnnouncement = () => useSeenAnnouncement('sourceDiscovery')
 
 /** One tag in the Discover tag filter, with where it sits in MangaBaka's tag tree. */
 export interface TagOption {

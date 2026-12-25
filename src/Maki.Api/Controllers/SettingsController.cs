@@ -301,7 +301,8 @@ public class SettingsController(
     /// Whether this user still has the one-off "Maki speaks your language now" notice waiting.
     /// </param>
     /// <param name="Appearance">Same, for the notice about the new background and accent choices.</param>
-    public record AnnouncementsResponse(bool Language, bool Appearance);
+    /// <param name="SourceDiscovery">Same, for the notice that library series are matched to sources automatically. Admins only.</param>
+    public record AnnouncementsResponse(bool Language, bool Appearance, bool SourceDiscovery);
 
     /// <param name="Password">
     /// The account password, required only when this request mints the first token (enabling with
@@ -777,10 +778,14 @@ public class SettingsController(
     public async Task<IActionResult> GetAnnouncements(CancellationToken ct)
     {
         var rows = await userSettings.GetManyAsync(
-            [SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement], ct);
+            [
+                SettingKeys.UiLanguageAnnouncement, SettingKeys.UiAppearanceAnnouncement,
+                SettingKeys.UiSourceDiscoveryAnnouncement
+            ], ct);
         return Ok(new AnnouncementsResponse(
             rows.GetValueOrDefault(SettingKeys.UiLanguageAnnouncement) == "pending",
-            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending"));
+            rows.GetValueOrDefault(SettingKeys.UiAppearanceAnnouncement) == "pending",
+            rows.GetValueOrDefault(SettingKeys.UiSourceDiscoveryAnnouncement) == "pending"));
     }
 
     /// <summary>Marks the language notice as shown. Idempotent, and only ever for the caller.</summary>
@@ -912,6 +917,14 @@ public class SettingsController(
     public async Task<IActionResult> SeenAppearanceAnnouncement(CancellationToken ct)
     {
         await userSettings.SetAsync(SettingKeys.UiAppearanceAnnouncement, "seen", ct);
+        return NoContent();
+    }
+
+    /// <summary>Marks the source discovery notice as shown. Idempotent, and only ever for the caller.</summary>
+    [HttpPost("announcements/sourceDiscovery/seen")]
+    public async Task<IActionResult> SeenSourceDiscoveryAnnouncement(CancellationToken ct)
+    {
+        await userSettings.SetAsync(SettingKeys.UiSourceDiscoveryAnnouncement, "seen", ct);
         return NoContent();
     }
 

@@ -6,7 +6,7 @@ import { api, daysAgo } from './api'
 import { inboxHandlers } from './shell/inbox'
 import { idleDump } from './shell/wizard'
 
-export const noAnnouncements: Announcements = { language: false, appearance: false }
+export const noAnnouncements: Announcements = { language: false, appearance: false, sourceDiscovery: false }
 
 export const upToDate: UpdateStatusDto = {
   currentVersion: '0.32.0',
