@@ -42,7 +42,7 @@ export function SeriesCell({
           </Text>
         )}
         {detail != null && (
-          <Text component="div" size="xs" c="var(--ink-3)" className="tnum" lineClamp={2}>
+          <Text component="div" size="xs" c="var(--ink-3)" lineClamp={2}>
             {detail}
           </Text>
         )}

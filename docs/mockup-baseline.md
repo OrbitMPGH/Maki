@@ -70,7 +70,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 - **Bricolage Grotesque** (`--font-display`, package `@fontsource-variable/bricolage-grotesque`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700, tracking -0.025em (-0.02em on section titles and figures).
 - **Onest** (`--font-sans`, package `@fontsource-variable/onest`): everything read or operated. Body 0.9375rem at 400, labels and meta 0.8125rem, buttons 600.
 - **Monospace** (`--font-mono`, the system's `ui-monospace`): paths, naming tokens, logs only.
-- Counts next to counts use tabular figures (`.tnum`, or `.figure` for headline numbers).
+- Fixed-width digits (`.tnum`) only in right-aligned columns and for numbers that change while you look. Headline numbers take `.figure`.
 - No other faces, and no Google Fonts links.
 
 **Tokens you will use most.** Names only; values differ per theme, so always read them through `var()`.
@@ -112,7 +112,7 @@ These are the questions asked, in order, before any HTML is written.
 - every status also carries an icon or a word.
 If the new thing fits none of these, raise it with the owner rather than borrowing a nearby hue.
 
-**What weight and size does each piece of text get?** Pick the type tier by what the text is (`section-title`, `body`, `meta`, `micro`, `figure`), never by the size wanted. Names and figures in Bricolage Grotesque, everything read or operated in Onest. Counts next to counts are tabular.
+**What weight and size does each piece of text get?** Pick the type tier by what the text is (`section-title`, `body`, `meta`, `micro`, `figure`), never by the size wanted. Names and figures in Bricolage Grotesque, everything read or operated in Onest. Fixed-width digits only in right-aligned columns and running counters.
 
 **What does it look like in its other states?** Empty (`EmptyState` with a mood, framed if it replaces a table), pending (a skeleton in the content's shape), failed (danger `Callout` with Retry), full on real data, long titles, a phone width when the surface is used on phones (tables stack, segmented controls wrap).
 

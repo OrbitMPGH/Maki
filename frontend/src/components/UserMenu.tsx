@@ -43,7 +43,7 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
           <span className="nav-user-body">
             <span className="nav-user-name">{name}</span>
             {level && (
-              <span className="nav-user-level tnum">
+              <span className="nav-user-level">
                 <Trans>Level {levelNumber}</Trans>
                 <ProgressBar
                   kind="read"

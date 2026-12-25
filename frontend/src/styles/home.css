@@ -135,7 +135,7 @@
   margin: 8px 0 2px;
   color: var(--ink-3);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .continue-hero-title {
   display: -webkit-box;
@@ -167,12 +167,12 @@
   margin-top: 14px;
   color: var(--ink-hi);
   font-size: var(--type-subhead);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
 }
 .continue-hero-pages {
   color: var(--ink-3);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .continue-hero-bar {
   width: min(440px, 100%);

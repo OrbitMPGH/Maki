@@ -153,7 +153,7 @@ export function SplitPreview({ height }: { height: number }) {
         )}
       </Stack>
       <Stack gap={4}>
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           {seriesTitle}
         </Text>
         <Text size="sm" c="var(--ink-3)">

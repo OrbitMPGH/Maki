@@ -87,7 +87,7 @@ function ChoiceLabel({ option }: { option: ChoiceOption }) {
   return (
     <>
       {option.label}
-      {option.count != null && <span className="tag-chip-count tnum">{formatNumber(option.count)}</span>}
+      {option.count != null && <span className="tag-chip-count">{formatNumber(option.count)}</span>}
     </>
   )
 }

@@ -49,16 +49,16 @@ Two families. **Bricolage Grotesque** (`display`) is for names and figures: page
 - Titles: `display` (series hero, Rewind, up to 4rem), `route` (up to 2.8rem), `page-title` (1.7rem, every `PageHeader`), `feature` (up to 1.625rem), `section-title` (1.375rem, every `SectionHeader`). All at 700 with -0.025em tracking (-0.02em for section titles). The brand wordmark in the navbar and on sign-in is its own class, not a tier.
 - Headings: `h1` to `h4`, Mantine's Title scale (1.9rem 800, 1.5rem 800, 1.2rem 700, 1rem 700).
 - Roles: pick the tier by what the text is, not how big you want it. `body` (0.9375rem, Mantine `sm`) is the default. `subhead` (1rem) and `section` (1.125rem) sit between body and the titles. `meta` (0.8125rem, Mantine `xs`) for labels, chips and status words, `micro` (0.8125rem, the same size as `meta`) is the floor for anything read (counts, table headers), `label` (0.8125rem) for sentence-case labels over figures, `badge` (0.78125rem) for badges only. `figure` (1.3125rem) for numbers.
-- Figures (strips, stat tiles, the hero figures and the level) set in the display face through the `.figure` class: 700, -0.02em, tabular. Sizes stay per call site. Their labels are sentence case at `meta` size in `ink-3`.
+- Figures (strips, stat tiles, the hero figures and the level) set in the display face through the `.figure` class: 700, -0.02em. Sizes stay per call site. Their labels are sentence case at `meta` size in `ink-3`.
 - The same scale is exposed as CSS variables (`type-display` through `type-badge`); `display`, `route` and `feature` are fluid `clamp()` values, the rest fixed rem. If no tier fits, the scale gains a tier; call sites never get an off-scale size.
-- Weights come from six steps: `fw-regular` 400, `fw-medium` 500, `fw-semibold` 600, `fw-strong` 650, `fw-bold` 700, `fw-heavy` 800. A weight between two steps belongs on one of them.
-- Any count, ratio or date shown next to another uses tabular figures (the `.tnum` class).
+- Weights come from four steps: `fw-regular` 400 for text, `fw-semibold` 600 for names, labels and buttons, `fw-bold` 700 for titles and figures, and `fw-heavy` 800 for large titles in the display face only. A weight between two steps belongs on one of them.
+- Fixed-width digits (the `.tnum` class) only where numbers stand under each other in a right-aligned column, or change while you look: progress, timers, selection counts. Sentences, badges, chips, dates and single figures use the normal digits.
 - `mono` for naming-format tokens, paths and logs.
 
 ## Space and layout
 
 - Spacing is Mantine's default scale: `spacing-xs` 10px, `spacing-sm` 12px, `spacing-md` 16px, `spacing-lg` 20px, `spacing-xl` 32px. Panels and modals pad at `spacing-lg`; operational pages at `spacing-md`; a `SectionHeader` sits `spacing-xl` below the previous section and `spacing-sm` above its content.
-- `SectionHeader`: the count is plain tabular text in `ink-4` (no pill), the rule is a flat 1px `border`, and the action is a `subtle` button in `ink-3` that can end in a chevron.
+- `SectionHeader`: the count is plain text in `ink-4` (no pill), the rule is a flat 1px `border`, and the action is a `subtle` button in `ink-3` that can end in a chevron.
 - Every row of figures is a `FigureStrip`: equal cells in one bordered strip, number over label, an optional delta chip beside the number and a hint line under the label. Library, Health, Activity, the import plan, Stats and Discover's Taste tab all use it; there are no separate stat tiles.
 - `EmptyState` takes a `mood` for the inline form: the mascot at 56px beside the text (asleep for an empty queue or list, pleased when nothing is left to deal with, asking when it needs something from you). Page-level `art` states are unchanged.
 - One rule for a section with nothing to list: `EmptyState compact` with a mood. When it stands in for a table or list that has no card of its own (Activity, Scrobble, Import, Health, Requests, Notifications), add `framed` so the dashed outline holds the table's place. Inside a card that stays (Stats panels, a settings section), leave the frame off; the card is the frame.

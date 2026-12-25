@@ -721,7 +721,6 @@ body.reader-open {
 }
 .reader-card-meta {
   font-size: max(var(--type-micro), calc(var(--rc) * 12));
-  font-variant-numeric: tabular-nums;
   color: var(--reader-ink-3);
 }
 

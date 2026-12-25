@@ -102,7 +102,7 @@ function PillText({ value, soFar, preview }: { value: number | null; soFar: bool
       {v != null ? (
         <>
           <span>{word(v)}</span>
-          <span className="rating-pill-score tnum">{format(v)}</span>
+          <span className="rating-pill-score">{format(v)}</span>
           {soFar && preview == null && (
             <span className="rating-pill-so-far">
               <Trans>so far</Trans>
@@ -452,7 +452,7 @@ function QuickRatingPill({
                     buttons.current[n - 1] = el
                   }}
                   type="button"
-                  className="rating-quick-score tnum"
+                  className="rating-quick-score"
                   style={{ '--fill': `${filled * 100}%` } as CSSProperties}
                   data-on={at || chosen || undefined}
                   data-full={(filled === 1 && !at && !chosen) || undefined}

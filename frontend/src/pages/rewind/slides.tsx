@@ -362,7 +362,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <Stack gap={6} mt="md" align="flex-start" className="rewind-list">
                 {stats.topRead.slice(1, 5).map((s, i) => (
                   <Text key={s.seriesId ?? s.title} className="rewind-list-line">
-                    <span className="rewind-rank tnum">{i + 2}</span>
+                    <span className="rewind-rank">{i + 2}</span>
                     <Thumb url={s.coverUrl} />
                     <span className="rewind-list-title">{s.title}</span>
                   </Text>
@@ -588,7 +588,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
             <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
               {summary.map((entry) => (
                 <div key={entry.id}>
-                  <Text className="rewind-summary-number tnum">
+                  <Text className="rewind-summary-number">
                     {'shown' in entry ? entry.shown : formatNumber(entry.value)}
                   </Text>
                   <Text className="rewind-summary-label">

@@ -771,7 +771,7 @@ export default function HealthPage() {
 
             {selectedCount > 0 && (
               <Panel p="xs" className="health-bulk-bar">
-                <Text size="sm" fw={600} className="tnum">
+                <Text size="sm" fw={600}>
                   <Trans>{selectedCount} selected</Trans>
                 </Text>
                 <Group gap="xs" wrap="wrap">
@@ -1400,7 +1400,7 @@ function CasesBar({
           <div key={c} className="health-summary-row" data-active={active === c || undefined}>
             <div>
               <Text size="sm" fw={600}>
-                <span className="tnum">{formatNumber(n)}</span> {label}
+                {formatNumber(n)} {label}
               </Text>
               <Text size="xs" c="var(--ink-3)">
                 {renderLabel(CASE_HINT[c])}
@@ -1412,7 +1412,7 @@ function CasesBar({
                     return (
                       <li key={folder}>
                         <MonoValue value={folder} fz="var(--type-meta)" />
-                        <Text size="xs" c="var(--ink-4)" className="tnum">
+                        <Text size="xs" c="var(--ink-4)">
                           {formatNumber(inFolder)}
                         </Text>
                       </li>
@@ -1777,7 +1777,7 @@ function ChecksPanel({
                   <Group gap={7} className="health-group-label" wrap="nowrap">
                     <CategoryIcon size={16} />
                     <span>{CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}</span>
-                    <Text span size="xs" c="var(--ink-4)" fw={500} className="tnum">
+                    <Text span size="xs" c="var(--ink-4)" fw={400}>
                       {rows.length}
                     </Text>
                   </Group>
@@ -3441,7 +3441,7 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
       <div className="health-op-head">
         <Group justify="space-between" wrap="nowrap">
           <Group gap="sm">
-            <Text fw={650}>
+            <Text fw={600}>
               {group.kind === 'delete' ? (
                 count === 1 ? (
                   <Trans>Deletion</Trans>
@@ -4057,7 +4057,7 @@ function RunningPanel() {
                 {label}
               </Text>
               {fact ? (
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                <Text size="sm" c="var(--ink-2)" fw={600} className={hint ? 'tnum' : undefined} mt={2}>
                   {fact}
                   {hint && (
                     <Text span size="xs" c="var(--ink-4)" fw={400} ml={6}>
@@ -4360,7 +4360,7 @@ function CachePanel() {
                 <Text size="xs" c="var(--ink-4)">
                   {label}
                 </Text>
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                <Text size="sm" c="var(--ink-2)" fw={600} mt={2}>
                   {cache.data ? (
                     fact
                   ) : (

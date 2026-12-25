@@ -99,7 +99,7 @@ export function ReadingFootLine({
     const started = formatRecentDate(firstReadAt)
     const finished = formatRecentDate(finishedAt)
     return (
-      <div className="series-progress-foot tnum">
+      <div className="series-progress-foot">
         <span>{t`Started ${started}`}</span>
         <span>{t`Finished ${finished}`}</span>
       </div>
@@ -109,7 +109,7 @@ export function ReadingFootLine({
   const toFinish = estimate ? formatReadingTime(estimate.seconds) : null
 
   return (
-    <div className="series-progress-foot tnum">
+    <div className="series-progress-foot">
       {since && <span>{t`Reading since ${since}`}</span>}
       {toFinish && <span>{t`About ${toFinish} to finish`}</span>}
     </div>
@@ -128,7 +128,7 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
     <div className="series-reading-timeline">
       <div className="series-reading-timeline-head">
         <span>{title}</span>
-        <span className="tnum">{weekly ? t`This week: ${currentTime}` : t`This month: ${currentTime}`}</span>
+        <span>{weekly ? t`This week: ${currentTime}` : t`This month: ${currentTime}`}</span>
       </div>
       <div className="series-reading-bars" role="list" aria-label={title}>
         {timeline.map((b, i) => {
@@ -150,7 +150,7 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
           )
         })}
       </div>
-      <div className="series-reading-timeline-axis tnum">
+      <div className="series-reading-timeline-axis">
         <span>{formatStatsBucket(timeline[0].bucket)}</span>
         <span>{formatStatsBucket(current.bucket)}</span>
       </div>

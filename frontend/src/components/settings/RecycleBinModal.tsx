@@ -227,7 +227,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
                 {REASON_ORDER.filter((r) => reasonCounts.has(r)).map((r) => (
                   <Tabs.Tab key={r} value={r}>
                     {renderLabel(REASON_LABELS[r])}{' '}
-                    <span className="recycle-bin-tab-count tnum">{reasonCounts.get(r)}</span>
+                    <span className="recycle-bin-tab-count">{reasonCounts.get(r)}</span>
                   </Tabs.Tab>
                 ))}
               </Tabs.List>

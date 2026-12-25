@@ -33,7 +33,7 @@
 }
 .recommended-tab-count {
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .series-tab[data-active] .recommended-tab-count {
   color: var(--ink-3);
@@ -49,7 +49,7 @@
 .recommended-related-count {
   margin-inline-start: 4px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .filter-chip[data-on] .recommended-related-count {
   color: var(--ink-2);
@@ -229,7 +229,7 @@
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-section);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.15;
 }
 .discover-cohort-sub {
@@ -304,7 +304,7 @@
 .discover-cohort-percent {
   color: var(--ink-hi);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1;
 }
 .discover-cohort-more {
@@ -864,7 +864,6 @@ button.page-back-link {
   font-size: var(--type-micro);
   line-height: 1.1;
   color: var(--ink-4);
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -936,7 +935,7 @@ button.page-back-link {
 }
 .discover-genre-name {
   font-size: var(--type-subhead);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.2;
   color: var(--ink-hi);
 }

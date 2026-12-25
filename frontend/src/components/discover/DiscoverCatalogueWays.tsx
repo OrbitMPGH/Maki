@@ -253,7 +253,7 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
         <span className="discover-way-title">{renderLabel(way.title)}</span>
         <span className="discover-way-detail">{renderLabel(way.detail)}</span>
         {count?.count != null && (
-          <span className="discover-way-count tnum">
+          <span className="discover-way-count">
             <Plural value={count.count} one="# title" other="# titles" />
           </span>
         )}

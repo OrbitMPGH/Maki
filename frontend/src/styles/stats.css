@@ -396,7 +396,7 @@
   display: block;
   color: var(--ink-3);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 
 /* A second part inside a panel, under its own small heading and a hairline. */
@@ -563,7 +563,7 @@
   display: block;
   color: var(--ink-3);
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   font-variant-numeric: normal;
 }
 .stats-row-meter {
@@ -812,7 +812,6 @@
   font-size: var(--type-micro);
   font-weight: var(--fw-bold);
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 .stats-hist-note {
   display: flex;
@@ -1146,7 +1145,7 @@
 .rewind-caption {
   margin-top: 4px;
   font-size: var(--rewind-type-caption);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   opacity: 0.85;
   text-wrap: balance;
 }
@@ -1169,7 +1168,7 @@
 .rewind-rank {
   display: inline-block;
   min-width: 1.4em;
-  font-weight: var(--fw-heavy);
+  font-weight: var(--fw-bold);
   opacity: 0.55;
 }
 .rewind-dim {

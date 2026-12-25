@@ -176,7 +176,7 @@ export const SeriesRow = memo(function SeriesRow({
           <ProgressBar kind="disk" value={have} max={total} rest={waiting} size={4} className="row-bar" />
           {complete && <IconCircleCheckFilled size={13} style={{ color: 'var(--ok)', flexShrink: 0 }} />}
           <span
-            className="cover-count tnum"
+            className="cover-count"
             data-nothing-wanted={nothingWanted || undefined}
             data-tip={
               nothingWanted

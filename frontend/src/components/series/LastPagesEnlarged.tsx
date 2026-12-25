@@ -532,7 +532,7 @@ function LastPagesEnlargedDialog({
         <div ref={barRef} className="lpe-bar">
           <span className="lpe-title">
             <IconPhotoScan size={16} aria-hidden />
-            <span className="lpe-where tnum">
+            <span className="lpe-where">
               <LastPagesWhere data={data} next={next} />
             </span>
           </span>
@@ -611,7 +611,7 @@ function LastPagesEnlargedDialog({
                           }}
                         />
                       )}
-                      <span className="pg-n tnum">{badge}</span>
+                      <span className="pg-n">{badge}</span>
                       <Link
                         to={readerPageHref(p.chapterId, p.page)}
                         className="lpe-page-open"

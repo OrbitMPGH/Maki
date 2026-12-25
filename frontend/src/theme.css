@@ -138,11 +138,10 @@
   --type-label: 0.8125rem;
   --type-badge: 0.78125rem;
 
-  /* Weight scale. Same rule as the type scale: a weight between two steps belongs on one of them. */
+  /* Weight scale: text, then names, labels and buttons, then titles. Heavy is for large titles in the
+     display face only. Same rule as the type scale: a weight between two steps belongs on one of them. */
   --fw-regular: 400;
-  --fw-medium: 500;
   --fw-semibold: 600;
-  --fw-strong: 650;
   --fw-bold: 700;
   --fw-heavy: 800;
 
@@ -223,11 +222,6 @@
     'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   /* For titles of 28px and up. 'Title Fallback' holds their line breaks while the font loads. */
   --font-title: 'Bricolage Grotesque Variable', 'Title Fallback', var(--font-display);
-}
-/* Japanese and Korean faces draw lighter than Onest at the same weight; a title tagged with its
-   language steps up one so it matches the Latin titles beside it. */
-span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
-  font-weight: var(--fw-medium);
 }
 
 /* The display face carries names and headline numbers: page, section, modal and series titles, card
@@ -713,6 +707,11 @@ body {
      safe-area insets wherever a device reports them. */
   --safe-top: env(safe-area-inset-top, 0px);
 }
+/* The browser's `bolder` turns bold inside 600 text into 900, a weight the scale does not have. */
+b,
+strong {
+  font-weight: var(--fw-bold);
+}
 .mantine-Modal-content[data-full-screen],
 .mantine-Drawer-content {
   border-top: var(--safe-top) solid transparent;
@@ -859,7 +858,8 @@ body {
   background-color: color-mix(in srgb, white 2%, transparent);
 }
 
-/* Tabular figures anywhere counts/ratios/dates are shown side by side. */
+/* Fixed-width digits. Only for right-aligned columns and for numbers that change while you look
+   (progress, timers, selection counts): everywhere else each 1 leaves a hole. */
 .tnum {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
@@ -870,8 +870,6 @@ body {
   font-family: var(--font-display);
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum';
 }
 
 /* --- Meta lists ------------------------------------------------------------ */
@@ -1840,7 +1838,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-meta);
   font-weight: 600;
   color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
 .nav-footer-version-text {
@@ -2364,7 +2361,6 @@ body.column-resizing * {
   font-size: var(--type-badge);
   font-weight: var(--fw-bold);
   line-height: 1;
-  font-variant-numeric: tabular-nums;
   /* Mantine draws the count as the button's sibling, so without this a press on it hits nothing. */
   pointer-events: none;
 }
@@ -2685,7 +2681,6 @@ img[data-fade] {
   min-width: 20px;
   justify-content: center;
   padding: 0 6px;
-  font-variant-numeric: tabular-nums;
   background: var(--mantine-primary-color-filled);
   color: var(--mantine-primary-color-contrast);
 }
@@ -2930,7 +2925,7 @@ img[data-fade] {
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: var(--type-meta);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.25;
   text-wrap: pretty;
   color: var(--on-art-ink);
@@ -2962,7 +2957,7 @@ img[data-fade] {
   gap: 6px;
   min-height: 16px;
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   line-height: 1;
   white-space: nowrap;
   color: var(--on-art-ink-2);
@@ -4403,8 +4398,7 @@ img[data-fade] {
   padding-inline-start: 8px;
   border-inline-start: 1px solid var(--border-strong);
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-regular);
 }
 .hero-type-year[data-alone] {
   margin-inline-start: 0;
@@ -4443,7 +4437,7 @@ img[data-fade] {
 .score-figure-word {
   color: var(--rating);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
 }
 .score-figure-standing {
   color: var(--ink-3);
@@ -4455,8 +4449,7 @@ img[data-fade] {
   align-items: center;
   gap: 4px;
   color: var(--ink-hi);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
   line-height: 1;
 }
 .score-inline svg {
@@ -4512,7 +4505,7 @@ img[data-fade] {
   color: var(--ink-2);
 }
 .rating-pill-so-far {
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   color: var(--ink-4);
 }
 .rating-mini {
@@ -4656,7 +4649,7 @@ img[data-fade] {
 .rating-quick-now {
   margin-inline-start: auto;
   font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   color: var(--ink-4);
 }
 .rating-quick-scores {
@@ -4924,7 +4917,7 @@ img[data-fade] {
   cursor: default;
 }
 .rating-cat[data-open] .rating-cat-name {
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
 .rating-cat[data-locked] .rating-cat-name {
@@ -5171,7 +5164,6 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-chip);
   letter-spacing: 0;
   text-transform: none;
-  font-variant-numeric: tabular-nums;
   background: rgba(6, 7, 11, 0.62);
 }
 .discover-meta {
@@ -5193,9 +5185,8 @@ button.tag-chip.site-chip:hover {
   margin-top: 5px;
   white-space: nowrap;
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
   color: var(--on-art-ink-2);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
@@ -5400,7 +5391,7 @@ button.tag-chip.site-chip:hover {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   color: var(--ink-2);
 }
 /* One row of whole chips: a chip that does not fit wraps to a second row the height cuts off. */
@@ -6359,7 +6350,7 @@ button.tag-chip.site-chip:hover {
   margin-top: 14px;
   color: var(--ink);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.3;
 }
 .hero-length .meta-list {
@@ -6379,7 +6370,6 @@ button.tag-chip.site-chip:hover {
   font-family: var(--font-display);
   font-size: 1.125rem;
   font-weight: var(--fw-bold);
-  font-variant-numeric: tabular-nums;
 }
 .hero-length-figure b[data-volume] {
   color: var(--volume);
@@ -6395,7 +6385,7 @@ button.tag-chip.site-chip:hover {
   align-items: center;
   gap: 6px;
   color: var(--ink-2);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .hero-length-time svg {
   flex: none;
@@ -6874,7 +6864,7 @@ button.tag-chip.site-chip:hover {
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .tag-dot {
@@ -7001,7 +6991,7 @@ button.tag-chip.site-chip:hover {
   background: var(--surface);
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   transition:
     border-color var(--dur-fast) var(--ease-move),
@@ -7272,7 +7262,7 @@ button.tag-chip.site-chip:hover {
 .term-section-count {
   margin-inline-start: 6px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .term-rows {
   container-type: inline-size;
@@ -7459,7 +7449,7 @@ button.tag-chip.site-chip:hover {
 .term-result-name {
   color: var(--ink-hi);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 .term-result-path {
   color: var(--ink-3);
@@ -7597,7 +7587,6 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-4);
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .tag-browser-frame {
   container-type: inline-size;
@@ -7658,7 +7647,6 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-4);
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .tag-browser-tile-chevron {
   flex-shrink: 0;
@@ -7740,7 +7728,7 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   color: var(--ink-3);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
 .tag-browser-self {
@@ -7851,7 +7839,7 @@ button.tag-chip.site-chip:hover {
   background: var(--ok-soft);
   color: var(--ink-hi);
   font-size: var(--type-micro);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .tag-browser-pick[data-state='exclude'] {
@@ -8049,7 +8037,7 @@ button.tag-chip.site-chip:hover {
 .series-tab-count {
   margin-left: 9px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 
 .series-body {
@@ -8192,7 +8180,6 @@ button.tag-chip.site-chip:hover {
   font-size: var(--type-subhead);
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
 }
 .section-header-rule {
   flex: 1;
@@ -8513,7 +8500,7 @@ button.tag-chip.site-chip:hover {
 .empty-state-title {
   color: var(--ink-hi);
   font-size: var(--type-section);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.3;
 }
 .empty-state[data-compact] .empty-state-title {
@@ -9224,7 +9211,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   align-items: center;
   gap: 10px;
   font-size: var(--type-body);
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   text-align: start;
 }
 .drill-back-icon {
@@ -10015,7 +10002,7 @@ button.upscale-device:focus-visible {
   border-radius: calc(var(--mantine-radius-default) - 4px);
   color: var(--mantine-color-dark-1);
   font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
   /* Short names, but a translation can still run long: wrap rather than spill out. */
   line-height: 1.2;
   text-align: center;
@@ -10269,7 +10256,7 @@ button.upscale-device:focus-visible {
 .reader-end-next-label {
   font-family: var(--font-display);
   font-size: 1.5rem;
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
   color: var(--reader-ink);
 }
@@ -11748,7 +11735,7 @@ tr:hover .mono-value-copy {
   gap: 7px;
   color: var(--ink-2);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 .status-dot::before {
@@ -11855,8 +11842,7 @@ button.step-strip-item:disabled {
   border-radius: 50%;
   background: var(--surface);
   font-size: var(--type-micro);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
 }
 .step-strip-item[data-state='done'] .step-strip-index {
   border-color: transparent;
@@ -12129,7 +12115,7 @@ button.import-plan-folder-head:hover {
   gap: 4px;
   color: var(--ok);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
   animation: settings-saved-in var(--dur-base) var(--ease-move) both;
 }
@@ -12310,7 +12296,7 @@ button.import-plan-folder-head:hover {
 }
 .settings-jump-current[data-none] {
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .settings-jump-chevron {
   flex-shrink: 0;
@@ -12729,7 +12715,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-2);
   font-family: inherit;
   font-size: var(--mantine-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
@@ -13693,7 +13679,7 @@ button.import-plan-folder-head:hover {
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--hairline);
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   text-align: left;
 }
 .hair-table td {
@@ -13756,7 +13742,7 @@ button.import-plan-folder-head:hover {
 }
 .report-row-name {
   color: var(--ink-hi);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 .report-row-summary {
   margin-left: 8px;
@@ -13981,7 +13967,6 @@ button.import-plan-folder-head:hover {
 .metadata-timeline-when {
   color: var(--ink-4);
   font-size: var(--type-meta);
-  font-variant-numeric: tabular-nums;
 }
 /* Field name in its own column; the old value, arrow and new value are one run of text beside it,
    so a long value wraps inside its column instead of dropping under the field name. */
@@ -14963,7 +14948,7 @@ button.import-plan-folder-head:hover {
   padding: 0 7px;
   border-radius: var(--radius-chip);
   font-size: var(--type-label);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
   background: var(--neutral-soft);
   border: 1px solid var(--border-strong);
@@ -15101,7 +15086,7 @@ button.import-plan-folder-head:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
 .source-rail-moves {
@@ -15188,7 +15173,6 @@ button.import-plan-folder-head:hover {
   align-items: center;
   gap: 3px;
   font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
 }
 .chapter-notes-button {
   display: inline-flex;
@@ -16121,7 +16105,7 @@ button.import-plan-folder-head:hover {
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: 1rem;
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -16385,7 +16369,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-body);
-  font-weight: 650;
+  font-weight: var(--fw-semibold);
 }
 .layout-settings-about {
   padding: 4px 10px 6px;

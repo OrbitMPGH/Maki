@@ -382,7 +382,7 @@ export function RelinkFilesModal({
               <Group justify="space-between" align="baseline" gap="sm" wrap="wrap">
                 <Text size="sm" fw={700} c="var(--ink-hi)">
                   <Trans>Every chapter after</Trans>{' '}
-                  <Text span size="sm" fw={500} c="var(--ink-3)">
+                  <Text span size="sm" fw={400} c="var(--ink-3)">
                     <Trans>click one to keep it where it is</Trans>
                   </Text>
                 </Text>
@@ -469,7 +469,7 @@ export function RelinkFilesModal({
                   <>
                     <Plural value={emptied} one="# single file ends up holding nothing" other="# single files end up holding nothing" />
                     {', '}
-                    <Text span size="sm" className="tnum">
+                    <Text span size="sm">
                       {emptiedSize}
                     </Text>
                     {'.'}
@@ -594,7 +594,7 @@ function PlanRow({
         {name}
       </Text>
       <Text size="sm">
-        <Text span size="sm" fw={600} c="var(--ink-hi)" className="tnum">
+        <Text span size="sm" fw={600} c="var(--ink-hi)">
           {range}
         </Text>{' '}
         <Text span size="sm" c="var(--ink-3)">

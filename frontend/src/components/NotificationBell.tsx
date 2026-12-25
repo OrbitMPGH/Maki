@@ -120,7 +120,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
 
       <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Notifications`}>
         <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-          <Text fw={650} size="sm">
+          <Text fw={600} size="sm">
             <Trans>Notifications</Trans>
           </Text>
           {count > 0 && (
@@ -198,7 +198,7 @@ function NotificationRow({
         </Box>
         <Stack gap={2} style={{ minWidth: 0 }}>
           <Group gap={6} wrap="nowrap">
-            <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1} style={{ minWidth: 0 }}>
+            <Text size="xs" fw={item.read ? 400 : 600} lineClamp={1} style={{ minWidth: 0 }}>
               <UnreadMark read={item.read} />
               {item.title}
             </Text>

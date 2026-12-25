@@ -241,7 +241,7 @@ export function EditChaptersModal({
               />
             )}
             {preview && (
-              <Text size="sm" c="var(--ink-2)" className="tnum">
+              <Text size="sm" c="var(--ink-2)">
                 {preview}
               </Text>
             )}

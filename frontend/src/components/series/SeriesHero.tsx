@@ -484,7 +484,7 @@ export function SeriesHero({
                                         <Trans>Read</Trans>
                                     </span>
                                     <span className="hero-bar-figures">
-                                        <span className="hero-bar-value tnum">
+                                        <span className="hero-bar-value">
                                             <Trans>
                                                 {readCount} /{' '}
                                                 <Plural value={haveCount} one="# chapter" other="# chapters" />
@@ -507,7 +507,7 @@ export function SeriesHero({
                                             </span>
                                         </Tooltip>
                                     )}
-                                    <span className="hero-bar-value tnum">
+                                    <span className="hero-bar-value">
                                         <DownloadsCount
                                             haveCount={downloads.have}
                                             totalCount={totalCount}
@@ -528,13 +528,13 @@ export function SeriesHero({
                                 />
                                 {missingWanted > 0 && (
                                     <span className="hero-bar-subline">
-                                        <span className="hero-wanted tnum">
+                                        <span className="hero-wanted">
                                             <Plural value={missingWanted} one="# wanted" other="# wanted" />
                                         </span>
                                     </span>
                                 )}
                                 {removed > 0 && (
-                                    <span className="hero-bar-subline tnum">
+                                    <span className="hero-bar-subline">
                                         <Plural
                                             value={removed}
                                             one="# file deleted, not downloaded again"
@@ -543,7 +543,7 @@ export function SeriesHero({
                                     </span>
                                 )}
                                 {notWanted > 0 && (
-                                    <span className="hero-bar-subline tnum">
+                                    <span className="hero-bar-subline">
                                         <Plural
                                             value={notWanted}
                                             one="# more listed, not wanted"
@@ -588,7 +588,7 @@ export function SeriesHero({
                         {/* One line for everything wrong with the files, not a card: a one-chapter gap
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
                         {(noFileCount > 0 || sourceGap) && (
-                            <Text component="div" size="xs" className="series-source-gap tnum">
+                            <Text component="div" size="xs" className="series-source-gap">
                                 <IconAlertTriangle size={16} aria-hidden />
                                 <span>
                                     {noFileCount > 0 && (

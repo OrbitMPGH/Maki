@@ -1319,7 +1319,7 @@ a:focus-visible > .taste-cover {
 .taste-under-name {
   font-family: var(--font-display);
   font-size: var(--type-figure);
-  font-weight: var(--fw-heavy);
+  font-weight: var(--fw-bold);
   color: var(--ink-hi);
 }
 .taste-under-ratio {

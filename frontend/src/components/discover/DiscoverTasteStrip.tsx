@@ -39,7 +39,7 @@ export function DiscoverTasteStrip({ view }: { view: TasteView }) {
             <span key={facet.name} className="discover-taste-chip" data-tip={share}>
               <b aria-hidden>{facet.name}</b>
               <ProgressBar kind="read" value={percent} size={3} className="discover-taste-bar" />
-              <em className="tnum" aria-hidden>
+              <em aria-hidden>
                 {percent}%
               </em>
               <VisuallyHidden>{share}</VisuallyHidden>

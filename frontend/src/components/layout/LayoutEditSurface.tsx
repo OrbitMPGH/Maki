@@ -1261,7 +1261,7 @@ export function LayoutEditSurface({
           </Group>
           <Group gap="xs" wrap="nowrap">
             {dirty && (
-              <Text size="xs" c="var(--ink-3)" className="tnum" visibleFrom="sm">
+              <Text size="xs" c="var(--ink-3)" visibleFrom="sm">
                 <Plural value={draft.changes} one="# change" other="# changes" />
               </Text>
             )}

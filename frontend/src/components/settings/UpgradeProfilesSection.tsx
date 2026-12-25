@@ -413,7 +413,7 @@ function ProfileEditor({
           </Group>
         </td>
         <td data-hi>{tierLabel}</td>
-        <td className="tnum">{rank}</td>
+        <td>{rank}</td>
         <td>
           {index > 0 && (
             <Tooltip label={row.grouped ? t`Split from the tier above` : t`Group with the tier above`}>

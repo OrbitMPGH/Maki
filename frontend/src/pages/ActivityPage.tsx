@@ -778,7 +778,7 @@ export default function ActivityPage() {
       <Table.Tr key={q.id}>
         {nested ? (
           <Table.Td className="series-cell-indent">
-            <Text size="xs" c="var(--ink-3)" className="tnum">
+            <Text size="xs" c="var(--ink-3)">
               {queueItemLabel(q)}
             </Text>
           </Table.Td>
@@ -812,7 +812,7 @@ export default function ActivityPage() {
           </StatusDot>
         </Table.Td>
         <Table.Td data-priority="low">
-          <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+          <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
             {q.completedAt ? <TimeAgo value={q.completedAt} /> : '-'}
           </Text>
         </Table.Td>
@@ -1496,7 +1496,7 @@ export default function ActivityPage() {
                                 detail={
                                   <Group component="span" gap={8} wrap="nowrap">
                                     <span>{historyRunRange(entry.items)}</span>
-                                    <Badge size="sm" variant="light" color="var(--neutral)" className="tnum">
+                                    <Badge size="sm" variant="light" color="var(--neutral)">
                                       {plural(count, { one: '# chapter', other: '# chapters' })}
                                     </Badge>
                                   </Group>
@@ -1526,7 +1526,7 @@ export default function ActivityPage() {
                               <StatusDot tone={status.tone}>{status.text}</StatusDot>
                             </Table.Td>
                             <Table.Td data-priority="low">
-                              <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                              <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                 {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
                               </Text>
                             </Table.Td>
@@ -1718,7 +1718,7 @@ export default function ActivityPage() {
                                       </Text>
                                     </Table.Td>
                                     <Table.Td data-priority="low">
-                                      <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                                      <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                         <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
@@ -1788,7 +1788,7 @@ export default function ActivityPage() {
                                       </Text>
                                     </Table.Td>
                                     <Table.Td data-priority="low">
-                                      <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                                      <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                                         <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
@@ -1821,7 +1821,7 @@ export default function ActivityPage() {
                                     entry.rows.map((row) => (
                                       <Table.Tr key={row.id}>
                                         <Table.Td colSpan={2} className="series-cell-indent">
-                                          <Text size="xs" c="var(--ink-3)" className="tnum">
+                                          <Text size="xs" c="var(--ink-3)">
                                             <MetaList
                                               inline
                                               items={[chapterRowLabel(row), snapshotLabel(renderLabel, sourceLabel, row.before)]}
@@ -1922,7 +1922,7 @@ export default function ActivityPage() {
                                   <FileQualityBadge quality={row.quality} />
                                 </Table.Td>
                                 <Table.Td data-priority="low">
-                                  <Text size="sm" c="var(--ink-3)" className="tnum">
+                                  <Text size="sm" c="var(--ink-3)">
                                     {row.quality.score ?? '-'}
                                   </Text>
                                 </Table.Td>

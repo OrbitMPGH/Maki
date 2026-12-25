@@ -221,7 +221,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         return (
           <span className="library-table-progress">
             <ProgressBar kind="disk" value={have} max={total} rest={waiting} size={4} className="row-bar" />
-            <span className="tnum">{total > 0 ? `${have}/${total}` : have}</span>
+            <span>{total > 0 ? `${have}/${total}` : have}</span>
           </span>
         )
       }
@@ -247,10 +247,10 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       }
       case 'added':
-        return <span className="tnum">{formatRecentDate(series.added)}</span>
+        return formatRecentDate(series.added)
       case 'lastRead':
         return series.lastReadAt ? (
-          <span className="tnum" title={formatCalendarDate(series.lastReadAt)}>
+          <span title={formatCalendarDate(series.lastReadAt)}>
             {relativeTime(series.lastReadAt, 'narrow')}
           </span>
         ) : (
@@ -258,14 +258,14 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       case 'released':
         return series.latestChapterAt ? (
-          <span className="tnum" title={formatCalendarDate(series.latestChapterAt)}>
+          <span title={formatCalendarDate(series.latestChapterAt)}>
             {relativeTime(series.latestChapterAt, 'narrow')}
           </span>
         ) : (
           <Empty />
         )
       case 'size':
-        return series.sizeOnDisk != null ? <span className="tnum">{formatBytes(series.sizeOnDisk)}</span> : <Empty />
+        return series.sizeOnDisk != null ? formatBytes(series.sizeOnDisk) : <Empty />
       case 'sources': {
         const linked = series.sources ?? []
         if (linked.length === 0) return <Empty />
@@ -318,13 +318,13 @@ export const LibraryTableRow = memo(function LibraryTableRow({
             <Trans>Due</Trans>
           </LightBadge>
         ) : (
-          <span className="tnum" title={formatCalendarDate(at)}>
+          <span title={formatCalendarDate(at)}>
             {relativeTime(at, 'narrow')}
           </span>
         )
       }
       case 'year':
-        return series.year != null ? <span className="tnum">{series.year}</span> : <Empty />
+        return series.year != null ? series.year : <Empty />
       case 'author': {
         const name = (series.authorStory || series.authorArt || '').trim()
         return name ? <span className="library-table-text" title={name}>{name}</span> : <Empty />

@@ -179,7 +179,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
                 <Plural value={total} one="Where your # series stands" other="Where your # series stand" />
               </PanelTitle>
               <Text size="sm" c="var(--ink-3)">
-                {t`Fully read owned`} <b className="tnum">{fullyRead}</b>
+                {t`Fully read owned`} <b>{fullyRead}</b>
               </Text>
             </Group>
             <StandBar

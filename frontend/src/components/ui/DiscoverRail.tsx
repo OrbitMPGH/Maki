@@ -349,7 +349,7 @@ export const RecommendationRow = memo(function RecommendationRow({
             <ScoreInline score={item.rating} />
           )}
           {totalChapters != null && (
-            <span className="cover-count tnum">
+            <span className="cover-count">
               <Trans>{totalChapters} ch.</Trans>
             </span>
           )}

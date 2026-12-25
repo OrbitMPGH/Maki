@@ -114,7 +114,7 @@ function ChapterTable({ rows, count }: { rows: { number: number | null; text: st
           <tbody>
             {shown.map((row, i) => (
               <tr key={`${row.link ?? ''}-${i}`}>
-                <td className="tnum" style={row.number === null ? { color: 'var(--danger)' } : undefined}>
+                <td style={row.number === null ? { color: 'var(--danger)' } : undefined}>
                   {row.number === null ? <Trans>none</Trans> : i18n.number(row.number)}
                 </td>
                 <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.link ?? undefined}>

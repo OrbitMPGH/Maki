@@ -302,7 +302,7 @@ button.settings-row-head:hover,
   gap: 6px;
   color: var(--warn);
   font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .save-control-hint::before {
   flex-shrink: 0;

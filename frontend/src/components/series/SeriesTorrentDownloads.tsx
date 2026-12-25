@@ -64,7 +64,7 @@ export function SeriesTorrentDownloads({
                       {renderLabel(visual.label)}
                     </StatusDot>
                     {covers && (
-                      <Text size="xs" c="var(--ink-3)" className="tnum">
+                      <Text size="xs" c="var(--ink-3)">
                         {covers}
                       </Text>
                     )}

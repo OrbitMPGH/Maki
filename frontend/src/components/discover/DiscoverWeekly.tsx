@@ -143,7 +143,7 @@ function WeeklyHeading({
           <Trans>Discover Weekly</Trans>
         </h2>
         {issue && (
-          <span className="section-header-count tnum" title={formatWeekRange(issue.week, true)}>
+          <span className="section-header-count" title={formatWeekRange(issue.week, true)}>
             {formatWeekRange(issue.week)}
           </span>
         )}
@@ -233,7 +233,7 @@ function WeekMenu({
               onClick={() => onWeek(current ? null : w.week)}
             >
               <span className="weekly-menu-text">
-                <b className="tnum">{formatWeekRange(w.week, true)}</b>
+                <b>{formatWeekRange(w.week, true)}</b>
                 <span>
                   {current ? <Trans>This week</Trans> : <Plural value={w.count} one="# pick" other="# picks" />}
                   {saved > 0 && (
@@ -409,7 +409,7 @@ function PickInfo({
             </span>
           )}
           {chapters ? (
-            <span className="tnum">
+            <span>
               <Plural value={chapters} one="# chapter" other="# chapters" />
             </span>
           ) : null}
@@ -584,7 +584,7 @@ function WeeklyStage({
             <Trans>Picked for you on {formatDay(issue.week)}</Trans>
           </span>
         )}
-        <span className="weekly-foot-count tnum">
+        <span className="weekly-foot-count">
           {savedCount > 0 ? t`${picksText}, ${savedCount} shortlisted` : picksText}
         </span>
       </div>

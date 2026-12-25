@@ -227,7 +227,7 @@ function GateReadingList() {
           <Thumb src={coverUrl} size="sm" />
           <span className="next-up-copy">
             <span className="next-up-name series-title" data-lines="1">{seriesTitle}</span>
-            <span className="next-up-meta tnum">{chapterLabel}</span>
+            <span className="next-up-meta">{chapterLabel}</span>
           </span>
         </Link>
       ))}

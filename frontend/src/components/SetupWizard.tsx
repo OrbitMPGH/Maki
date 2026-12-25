@@ -203,7 +203,7 @@ function LibraryStep() {
                 <div className="setup-folder-text">
                   <Text className="setup-folder-path">{f.path}</Text>
                   {f.accessible && free && (
-                    <Text className="setup-folder-meta tnum">
+                    <Text className="setup-folder-meta">
                       <Trans>{free} free</Trans>
                     </Text>
                   )}

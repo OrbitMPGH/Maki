@@ -38,10 +38,10 @@ export function RatingHistoryButton({ seriesId }: { seriesId: number }) {
           </Text>
           {history.map((entry, i) => (
             <Group key={i} gap="md" justify="space-between" wrap="nowrap">
-              <Text size="sm" className="tnum">
+              <Text size="sm">
                 <EntryLabel entry={entry} />
               </Text>
-              <Text size="xs" c="var(--ink-4)" className="tnum">
+              <Text size="xs" c="var(--ink-4)">
                 {formatDate(entry.createdAt)}
               </Text>
             </Group>

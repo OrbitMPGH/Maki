@@ -223,19 +223,19 @@ export function ReadingWeeks({
 
         <div className="reading-weeks-figures">
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">{formatNumber(weeks.chapters)}</span>
+            <span className="reading-weeks-n figure">{formatNumber(weeks.chapters)}</span>
             <span className="reading-weeks-l">
               <Trans>Chapters</Trans>
             </span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">{glanceTime(weeks.seconds)}</span>
+            <span className="reading-weeks-n figure">{glanceTime(weeks.seconds)}</span>
             <span className="reading-weeks-l">
               <Trans>Time read</Trans>
             </span>
           </div>
           <div className="reading-weeks-fig">
-            <span className="reading-weeks-n figure tnum">
+            <span className="reading-weeks-n figure">
               {formatNumber(daysRead)}
               <small>/{formatNumber(daysSoFar)}</small>
             </span>

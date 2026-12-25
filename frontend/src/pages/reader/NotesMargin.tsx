@@ -439,7 +439,7 @@ function PageTab({
           onClick={() => setOpened((o) => !o)}
         >
           <IconMessages size={16} aria-hidden />
-          <span className="tnum">{count}</span>
+          <span>{count}</span>
         </button>
       </Popover.Target>
       <Popover.Dropdown ref={dropdown} className="notes-dropdown notes-surface" p={0}>

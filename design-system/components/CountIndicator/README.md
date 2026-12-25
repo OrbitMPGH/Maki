@@ -2,7 +2,7 @@
 
 The number on an icon button: unread notifications, downloads in progress. Mantine `Indicator` with Maki defaults, the one count shape for every icon that carries a number.
 
-A 16px circle in the `badge` type size (0.6875rem, 700, tabular), centred on a line of 1, so a single digit is a true circle and two digits grow into a pill. Over 99 reads `99+`. It sits 5px in from the button's corner, on the glyph's corner rather than the button's, with a 2px ring in `app-bg` that cuts it off the glyph. Zero draws nothing.
+A 16px circle in the `badge` type size (0.6875rem, 700), centred on a line of 1, so a single digit is a true circle and two digits grow into a pill. Over 99 reads `99+`. It sits 5px in from the button's corner, on the glyph's corner rather than the button's, with a 2px ring in `app-bg` that cuts it off the glyph. Zero draws nothing.
 
 | Tone | Fill | Used for |
 | --- | --- | --- |

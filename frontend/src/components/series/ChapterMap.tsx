@@ -335,7 +335,7 @@ export function CellPopover({
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
       <div className="cpop-t">
-        <span className="tnum">{cell.title}</span>
+        <span>{cell.title}</span>
         <button type="button" className="cpop-x" aria-label={t`Close`} onClick={() => onClose(true)}>
           <IconX size={13} aria-hidden />
         </button>

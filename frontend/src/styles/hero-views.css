@@ -165,7 +165,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .dstrip-sub::before,
 .hhead-sub::before {
@@ -274,7 +274,7 @@
   /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
   color: #e9ecef;
   font-size: 0.6875rem;
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -412,7 +412,7 @@
   border-radius: 5px;
   font-size: 0.6875rem;
   font-style: normal;
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -877,7 +877,7 @@
 }
 .you-sub {
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .you-line {
   display: inline-flex;
@@ -913,7 +913,6 @@
   font-family: inherit;
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
   transition:

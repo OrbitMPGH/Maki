@@ -71,17 +71,17 @@ export function DiscoverGlance({
         )}
         {year != null && (
           <DetailRecord label={t`Published`}>
-            <span className="tnum">{ongoing ? <Trans>{year} – present</Trans> : year}</span>
+            <span>{ongoing ? <Trans>{year} – present</Trans> : year}</span>
           </DetailRecord>
         )}
         {detail.totalChapters != null && (
           <DetailRecord label={t`Chapters`}>
-            <span className="tnum">{detail.totalChapters}</span>
+            <span>{detail.totalChapters}</span>
           </DetailRecord>
         )}
         {detail.finalVolume != null && (
           <DetailRecord label={t`Volumes`}>
-            <span className="tnum">{detail.finalVolume}</span>
+            <span>{detail.finalVolume}</span>
           </DetailRecord>
         )}
         {detail.nativeTitle && (

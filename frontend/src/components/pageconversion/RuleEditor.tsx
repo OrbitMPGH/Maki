@@ -364,7 +364,7 @@ export function RuleEditor({
       </Group>
 
       <Group gap="sm" align="center">
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           <Trans>Matching files are</Trans>
         </Text>
         <SegmentedControl

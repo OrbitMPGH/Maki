@@ -78,7 +78,7 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
   return (
     <Stack gap={6}>
       <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           {phaseLabel}
         </Text>
         {percent !== null && (

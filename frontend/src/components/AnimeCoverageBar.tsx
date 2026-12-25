@@ -161,12 +161,12 @@ export function AnimeCoverageBar({
   const raw = (
       <>
         {start && (
-            <Text size="xs" c="var(--ink-4)" className="tnum" style={{ lineHeight: 1.5 }}>
+            <Text size="xs" c="var(--ink-4)" style={{ lineHeight: 1.5 }}>
               <Trans>From: {start}</Trans>
             </Text>
         )}
         {end && (
-            <Text size="xs" c="var(--ink-4)" className="tnum" style={{ lineHeight: 1.5 }}>
+            <Text size="xs" c="var(--ink-4)" style={{ lineHeight: 1.5 }}>
               <Trans>Until: {end}</Trans>
             </Text>
         )}
@@ -197,7 +197,7 @@ export function AnimeCoverageBar({
           <Text size="xs" c="var(--ink-4)">
             <Plural value={spans.length} one="# adaptation" other="# adaptations" />
           </Text>
-          <Text size="xs" c="var(--ink-4)" className="tnum">
+          <Text size="xs" c="var(--ink-4)">
             {hasOpen || covered === null ? (
               <Trans>ch. {firstFrom}+</Trans>
             ) : totalChapters != null ? (
@@ -279,7 +279,7 @@ export function AnimeCoverageBar({
           )}
         </div>
 
-        <div className="anime-coverage-axis tnum">
+        <div className="anime-coverage-axis">
           <span>{domainMin}</span>
           {readPct !== null && readPct > 8 && readPct < 92 && (
               <span className="anime-coverage-axis-you" aria-hidden style={{ left: `${readPct}%` }}>
@@ -294,7 +294,7 @@ export function AnimeCoverageBar({
           {readPct !== null && (
               <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you" aria-hidden>
                 <span className="anime-coverage-swatch-you" />
-                <Text size="xs" c="var(--ink-2)" className="tnum">
+                <Text size="xs" c="var(--ink-2)">
                   <Trans>You: ch. {readChapter}</Trans>
                 </Text>
               </Group>
@@ -308,14 +308,14 @@ export function AnimeCoverageBar({
               </Group>
           ))}
           {!hasOpen && covered !== null && domainMax > covered && (
-              <Text size="xs" c="var(--ink-4)" className="tnum">
+              <Text size="xs" c="var(--ink-4)">
                 <Trans>ch. {nextChapter} onward not adapted</Trans>
               </Text>
           )}
         </Group>
 
         {!hideResumeHint && startReadingAt !== null && (
-            <Text size="xs" c="var(--ink-3)" mt={8} className="tnum">
+            <Text size="xs" c="var(--ink-3)" mt={8}>
               <Trans>The anime covers through ch. {covered}.</Trans>{' '}
               <Trans>Start reading at ch. {startReadingAt}.</Trans>
             </Text>

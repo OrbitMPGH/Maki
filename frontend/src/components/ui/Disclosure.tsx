@@ -40,7 +40,7 @@ export function Disclosure({
             <span className="disclosure-title">{title}</span>
             {count != null && count > 0 && (
               <>
-                <span className="disclosure-count tnum" aria-hidden>
+                <span className="disclosure-count" aria-hidden>
                   {count}
                 </span>
                 {countLabel && <VisuallyHidden>{countLabel}</VisuallyHidden>}

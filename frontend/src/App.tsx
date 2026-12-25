@@ -277,7 +277,7 @@ function NavLinks({
                 <item.icon size={18} className="nav-icon" />
                 {_(item.label)}
                 {count > 0 && (
-                  <span className="nav-count tnum" data-tone={tone}>
+                  <span className="nav-count" data-tone={tone}>
                     {count > 99 ? '99+' : count}
                   </span>
                 )}

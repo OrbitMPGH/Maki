@@ -793,7 +793,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                           <HoverTooltip label={t`${sourceName} hosts whole volumes. Open to grab one.`} maw={260}>
                             <button
                               type="button"
-                              className="source-volumes-toggle tnum"
+                              className="source-volumes-toggle"
                               aria-expanded={open}
                               aria-controls={open ? detailsId : undefined}
                               onClick={toggleDetails}

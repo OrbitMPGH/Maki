@@ -150,7 +150,6 @@ export default function ReadingTimelineChart({
                   textAnchor="middle"
                   fill="var(--ink-3)"
                   fontSize={11}
-                  className="tnum"
                 >
                   {d.bucket}
                 </text>
@@ -180,7 +179,7 @@ export default function ReadingTimelineChart({
           }}
         >
           <div style={{ fontWeight: 600, color: 'var(--ink-hi)' }}>{active.bucket}</div>
-          <div style={{ color: 'var(--ink-2)' }} className="tnum">
+          <div style={{ color: 'var(--ink-2)' }}>
             {label}: {activeVal}
             {unit ?? ''}
           </div>

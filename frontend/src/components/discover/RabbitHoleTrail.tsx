@@ -66,7 +66,7 @@ function PanelStop({
         ) : (
           <span className="trail-stop-blank" />
         )}
-        {number != null && <span className="trail-panel-number tnum">{number}</span>}
+        {number != null && <span className="trail-panel-number">{number}</span>}
       </UnstyledButton>
       {!stop.origin && usable && (
         <ActionIcon
@@ -365,7 +365,7 @@ function GrowStop({
           ) : (
             <span className="trail-stop-blank" />
           )}
-          <span className="trail-grow-number tnum" aria-hidden>
+          <span className="trail-grow-number" aria-hidden>
             {stopNumber}
           </span>
         </UnstyledButton>
@@ -444,7 +444,7 @@ function TrailGrow({
       let hidden = 0
       while (i + hidden < trail.stops.length && !shown.has(i + hidden)) hidden++
       items.push(
-        <span key={`more-${i}`} className="trail-grow-more tnum" aria-hidden>
+        <span key={`more-${i}`} className="trail-grow-more" aria-hidden>
           {`+${hidden}`}
         </span>,
       )
@@ -480,7 +480,7 @@ function TrailGrow({
           aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
         >
           <IconRoute size={16} />
-          <span className="tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
+          <span>{plural(count, { one: '# seen', other: '# seen' })}</span>
           <IconChevronDown size={16} className="trail-grow-chevron" />
         </UnstyledButton>
       </div>
@@ -557,7 +557,7 @@ export function TrailBar({
               aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
             >
               <IconRoute size={16} />
-              <span className="tnum">{count}</span>
+              <span>{count}</span>
               <IconChevronDown size={16} />
             </UnstyledButton>
           </TrailPanel>

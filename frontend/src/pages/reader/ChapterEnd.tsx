@@ -252,7 +252,7 @@ export default function ChapterEnd({
               {seriesChapterCount > 0 && (
                 <div className="reader-end-meter">
                   <ProgressBar kind="read" value={readCount} max={seriesChapterCount} size={4} className="reader-end-meter-track" />
-                  <span className="tnum">
+                  <span>
                     <Trans>
                       {readCount} of {seriesChapterCount} read
                     </Trans>
@@ -260,7 +260,7 @@ export default function ChapterEnd({
                 </div>
               )}
               {timeLeft != null && (
-                <span className="reader-end-timeleft tnum">
+                <span className="reader-end-timeleft">
                   <Trans>About {timeLeftText} left in the series</Trans>
                 </span>
               )}

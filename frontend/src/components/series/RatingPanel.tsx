@@ -260,7 +260,7 @@ export function RatingPanel({
                 }}
               />
             ) : (
-              <UnstyledButton className="rating-panel-value tnum" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
+              <UnstyledButton className="rating-panel-value" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
                 {format(shown)}
               </UnstyledButton>
             )}
@@ -380,7 +380,7 @@ export function RatingPanel({
         ) : (
           <Text size="sm" c="var(--ink-3)">
             <Trans>
-              Suggests <span className="rating-panel-sum tnum">{suggested}</span>
+              Suggests <span className="rating-panel-sum">{suggested}</span>
             </Trans>
           </Text>
         )}

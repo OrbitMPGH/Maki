@@ -217,7 +217,7 @@ function CohortRowView({
       </span>
       {share > 0 && (
         <span className="discover-cohort-share">
-          <span className="discover-cohort-percent tnum">{percent}%</span>
+          <span className="discover-cohort-percent">{percent}%</span>
           <ProgressBar kind="share" value={percent} />
         </span>
       )}

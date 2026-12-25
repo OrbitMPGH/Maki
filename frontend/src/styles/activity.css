@@ -42,7 +42,6 @@
   margin-inline-end: 2px;
 }
 .tag-chip.history-chip {
-  font-variant-numeric: tabular-nums;
   min-width: 2.25rem;
   justify-content: center;
 }

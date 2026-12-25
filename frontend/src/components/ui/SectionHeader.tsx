@@ -40,7 +40,7 @@ export function SectionHeader({
         <Title order={2} className="section-header-title">
           {title}
         </Title>
-        {count != null && <span className="section-header-count tnum">{typeof count === 'number' ? formatNumber(count) : count}</span>}
+        {count != null && <span className="section-header-count">{typeof count === 'number' ? formatNumber(count) : count}</span>}
         {tag && <span className="section-header-tag">{tag}</span>}
       </span>
       <span className="section-header-rule" aria-hidden />

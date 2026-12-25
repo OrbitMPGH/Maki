@@ -76,7 +76,7 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
 
   return (
     <Callout tone="info" role="status" icon={IconArrowsMerge} mt="sm" mb="sm">
-      <Text size="sm" fw={500}>
+      <Text size="sm" fw={600}>
         <Trans>Merging split chapters…</Trans>
       </Text>
       {/* Indeterminate: the text above and below says what is happening, so the bar stays out of the tree. */}
@@ -97,7 +97,7 @@ export function MeasureProgress({ order }: { order: SourceOrderDto }) {
   const probes = scout.probes
   return (
     <Callout tone="info" role="alert" icon={IconRuler} mt="sm" mb="sm">
-      <Text size="sm" fw={500}>
+      <Text size="sm" fw={600}>
         {plural(sources, {
           one: `Measuring # source on chapters ${chapters}`,
           other: `Measuring # sources on chapters ${chapters}`,
@@ -157,7 +157,7 @@ export function MeasureResult({
       mt="sm"
       mb="sm"
     >
-      <Text size="sm" fw={500}>
+      <Text size="sm" fw={600}>
         {plural(total, { one: `Measured ${measured} of # source`, other: `Measured ${measured} of # sources` })}
       </Text>
       {measured === 0 ? (

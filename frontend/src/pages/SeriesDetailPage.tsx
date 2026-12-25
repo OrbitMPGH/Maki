@@ -2455,7 +2455,7 @@ function SeriesDetailBody() {
             role="radio"
             aria-checked={active}
             tabIndex={active ? 0 : -1}
-            className="tag-chip tnum"
+            className="tag-chip"
             data-interactive
             data-active={active || undefined}
             onClick={() => setChapterFilter(o.value)}
@@ -3316,11 +3316,11 @@ function SeriesDetailBody() {
                 <Tabs.Tab value="details"><Trans>Details</Trans></Tabs.Tab>
                 <Tabs.Tab value="chapters" onPointerEnter={prefetchChaptersTab} onFocus={prefetchChaptersTab}>
                   <Trans>Chapters</Trans>
-                  <span className="series-tab-count tnum">{series.knownChapterCount}</span>
+                  <span className="series-tab-count">{series.knownChapterCount}</span>
                 </Tabs.Tab>
                 <Tabs.Tab value="files" onPointerEnter={LazySeriesFilesSection.preload} onFocus={LazySeriesFilesSection.preload}>
                   <Trans>Files</Trans>
-                  <span className="series-tab-count tnum">{filesSummary ? filesSummary.count : "?"}</span>
+                  <span className="series-tab-count">{filesSummary ? filesSummary.count : "?"}</span>
                 </Tabs.Tab>
               </Tabs.List>
             }
@@ -4081,7 +4081,7 @@ function SeriesDetailBody() {
                     </>
                 )}
                 {chapters && (
-                    <Text component="div" size="sm" c="var(--ink-3)" className="tnum">
+                    <Text component="div" size="sm" c="var(--ink-3)">
                       <MetaList
                           items={[
                             <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
@@ -4194,20 +4194,17 @@ function SeriesDetailBody() {
                               {/* Every item works over the rows the filter is showing, same as a shift-range,
                             so "Specials" under the Missing filter means the specials you can see. */}
                               <Menu.Item
-                                  className="tnum"
                                   onClick={() => selectAll(() => true)}
                               >
                                 <Trans>All ({visibleAllCount})</Trans>
                               </Menu.Item>
                               <Menu.Item
-                                  className="tnum"
                                   disabled={visibleMain.length === 0}
                                   onClick={() => selectAll((c) => !isSpecial(c))}
                               >
                                 <Trans>Main ({visibleMainCount})</Trans>
                               </Menu.Item>
                               <Menu.Item
-                                  className="tnum"
                                   disabled={visibleSpecials.length === 0}
                                   onClick={() => selectAll(isSpecial)}
                               >
@@ -4351,7 +4348,7 @@ function SeriesDetailBody() {
                         </Button>
                     )}
                 >
-                  <Text size="sm" c="var(--ink-2)" className="tnum">
+                  <Text size="sm" c="var(--ink-2)">
                     <Plural
                         value={fileMissingFilterCount}
                         one="# chapter has no file on disk."
@@ -4723,7 +4720,7 @@ function SeriesDetailBody() {
                   </Paper>
                   {chapterPageCount > 1 && (
                       <Group justify="space-between" gap="xs" wrap="wrap">
-                        <Text size="xs" c="var(--ink-3)" className="tnum">
+                        <Text size="xs" c="var(--ink-3)">
                           <Trans>Chapters {currentPageLabel} of {visibleAllCount} matching</Trans>
                         </Text>
                         <Pagination
@@ -4975,7 +4972,7 @@ function ReadTimeEstimateText({ estimate }: { estimate: ReadTimeEstimate }) {
     : plural(sampleChapters, { one: 'based on # similar read', other: 'based on # similar reads' })
   return (
       <Stack gap={1}>
-        <Text size="sm" fw={650} className="tnum">
+        <Text size="sm" fw={600}>
           <Trans>About {readingTime}</Trans>
         </Text>
         <Text size="xs" c="var(--ink-3)">

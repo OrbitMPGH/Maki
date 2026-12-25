@@ -147,11 +147,11 @@ function ActivityDropdown({ downloading, failed, onClose }: { downloading: numbe
   return (
     <>
       <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-        <Text fw={650} size="sm">
+        <Text fw={600} size="sm">
           <Trans>Activity</Trans>
         </Text>
         {downloading > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Text size="xs" c="var(--ink-3)">
             <Plural value={downloading} one="# in progress" other="# in progress" />
           </Text>
         )}
