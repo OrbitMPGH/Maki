@@ -73,14 +73,14 @@ the page images and keeps one chapter.
 - **Parts on one source, whole on another.** When the pages match, the parts count as the whole
   chapter, and Maki can download it from either source.
 - **Parts on every source.** When there is only 2.1 and 2.2, Maki joins them into chapter 2, and joins
-  the files you have. The newest chapter stays in parts until the next one is out.
+  the files once you have all of them. The newest chapter stays in parts until the next one is out.
 - **Kept separate.** Parts whose pages do not match, such as extras, stay as they are. So do two
   groups' versions of the same chapter.
 
 Part files that were joined go to the recycle bin, and your progress, bookmarks and notes move to the
 whole chapter. While sources still number chapters differently, the Sources section of the series page
-warns about it, with the chapters behind **Show pairs**, and tags each source **Sub-chapters** or **Whole
-chapters**.
+warns about it and names the sources that disagree, behind **Show pairs** when there are several. It tags
+each source **Sub-chapters** or **Whole chapters**.
 
 ## Edit chapters by hand
 

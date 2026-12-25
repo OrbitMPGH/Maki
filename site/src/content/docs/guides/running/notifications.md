@@ -70,13 +70,15 @@ Each account picks its own events under **Settings → Preferences → Notificat
 The **Discover** group has **New sequels and spin-offs**, which tells you when the catalogue lists a
 new sequel, prequel, spin-off or side story of a series you read, and opens it in Discover. Series
 already in your library before v0.37.0 don't announce the related works they already had. **Discover
-Weekly is ready** tells you on Mondays when your new picks are in. It is off by default and never
+Weekly is ready** tells you when your picks for the week are in. It is off by default and never
 names the titles.
 
-Repeated notifications about one series stack into one. While you read, finished downloads add up to
+Repeated notifications of the same kind about one series stack into one, as long as each comes within
+12 hours of the last. While you read, finished downloads add up to
 a single unread entry, such as "20 chapters ready to read", marked ×3. A push notification or open
 popup for the same series is replaced instead of piling up. Once you read the entry, the next one
-starts fresh.
+starts fresh. Notifications that each name one thing, such as a note reply or a new sequel, stay
+separate.
 
 Series events go to people who have read or requested that series. If nobody has, admins receive the
 event, so a new series is never silent.

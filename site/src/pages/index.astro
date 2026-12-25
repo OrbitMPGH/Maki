@@ -88,8 +88,21 @@ const more = [
   },
 ];
 
-const title = 'Maki, self-hosted manga manager';
-const description = 'Add a series once and Maki keeps it complete. A self-hosted manga manager with a reader built in.';
+const title = 'Maki, self-hosted manga manager and downloader';
+const description = 'Add a series once and Maki keeps it complete. A self-hosted manga manager that downloads new chapters, recommends what to read next and has a reader built in.';
+const canonical = 'https://orbitmpgh.github.io/Maki/';
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Maki',
+  description,
+  url: canonical,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Docker, Linux, Windows',
+  license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  sameAs: ['https://github.com/OrbitMPGH/Maki'],
+};
 ---
 
 <!doctype html>
@@ -102,6 +115,10 @@ const description = 'Add a series once and Maki keeps it complete. A self-hosted
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href={docs('sitemap-index.xml')} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     <meta name="theme-color" content="#efe9dd" />
     <link rel="icon" href={docs('favicon.svg')} type="image/svg+xml" />
     <script is:inline>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__makiReady)document.documentElement.classList.remove('js')},3000);</script>
