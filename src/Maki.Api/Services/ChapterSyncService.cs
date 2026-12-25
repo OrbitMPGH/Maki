@@ -242,9 +242,12 @@ public class ChapterSyncService(
                 sourceChapters = [.. folded.Chapters];
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
 
-                var strayNumbers = StrayChapters.Find(
-                    sourceChapters.Select(sc => sc.Number).Concat(existing.Select(c => c.Number)),
-                    series.TotalChapters, strayLimit);
+                // A free window shows only the newest few of a long series, so its jump is not a made-up number.
+                var strayNumbers = source.Capabilities.HasFlag(SourceCapabilities.FreeWindowListing)
+                    ? []
+                    : StrayChapters.Find(
+                        sourceChapters.Select(sc => sc.Number).Concat(existing.Select(c => c.Number)),
+                        series.TotalChapters, strayLimit);
                 // A chapter the user numbered by hand is where they want it.
                 strayNumbers.ExceptWith(existing.Where(c => c.EditedAt is not null).Select(c => c.Number).OfType<decimal>());
                 if (strayNumbers.Count > 0)
