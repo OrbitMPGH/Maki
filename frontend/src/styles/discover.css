@@ -363,8 +363,8 @@ button.page-back-link {
   background: var(--app-bg);
   border-bottom: 1px solid transparent;
   transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
+    border-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move);
 }
 .rail-expand-bar > .filter-bar {
   margin-bottom: 0;
@@ -647,7 +647,7 @@ button.page-back-link {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-way:hover {
   border-color: var(--border-strong);
@@ -802,7 +802,7 @@ button.page-back-link {
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-seed:hover {
   border-color: var(--border-strong);
@@ -897,7 +897,7 @@ button.page-back-link {
   background: var(--surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), transform var(--dur-base) var(--ease-move);
 }
 .discover-genre-tile:hover {
   border-color: var(--brand);
@@ -921,7 +921,7 @@ button.page-back-link {
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid rgba(0, 0, 0, 0.4);
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .discover-genre-peek img {
   width: 100%;

@@ -8,7 +8,7 @@ import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useCoverTint } from '../../lib/coverTint'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -264,10 +264,11 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
       anims.push(
         el.animate(
           [
-            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(6px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration: pacedMs(DUR.slide), easing: EASE_CSS, fill: 'backwards' },
+          { duration: pacedMs(DUR.slide), fill: 'backwards' },
         ),
       )
     }

@@ -27,7 +27,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
 import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
 import {
@@ -1020,17 +1020,18 @@ export default function ActivityPage() {
           row.getAnimations().forEach((a) => a.cancel())
           row.animate(
             [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
-            { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+            { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS },
           )
         }
       } else {
         row.getAnimations().forEach((a) => a.cancel())
         row.animate(
           [
-            { opacity: 0, transform: 'translateY(-6px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(-6px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'translateY(0)' },
           ],
-          { duration: pacedMs(DUR.base), easing: EASE_CSS },
+          { duration: pacedMs(DUR.base) },
         )
       }
     }

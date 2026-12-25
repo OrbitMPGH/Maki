@@ -135,7 +135,7 @@
   border-radius: var(--radius-surface);
   /* A low dose of the chosen cover; without one, the standard surface. */
   background: color-mix(in oklab, var(--weekly-tint, var(--surface)) 13%, var(--surface));
-  transition: background-color var(--dur-slow) var(--ease);
+  transition: background-color var(--dur-slow) var(--ease-move);
 }
 .weekly-stage-skeleton .weekly-stage > * {
   visibility: hidden;
@@ -178,7 +178,7 @@
   background-size: cover;
   box-shadow: var(--shadow-cover);
   cursor: pointer;
-  transition: width var(--dur-medium) var(--ease), box-shadow var(--dur-base) var(--ease);
+  transition: width var(--dur-medium) var(--ease-move), box-shadow var(--dur-base) var(--ease-move);
 }
 .weekly-spine img {
   position: absolute;
@@ -206,7 +206,7 @@
   inset: 0;
   z-index: 1;
   background: rgba(12, 9, 10, 0.46);
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .weekly-spine::after {
   content: '';
@@ -362,7 +362,7 @@
 /* A newly chosen pick's details rise into place. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .weekly-info > * {
-    animation: weekly-rise var(--dur-medium) var(--ease) both;
+    animation: weekly-rise var(--dur-medium) var(--ease-move) both;
   }
   :root:not([data-reduce-motion]) .weekly-info > :nth-child(2) {
     animation-delay: 30ms;

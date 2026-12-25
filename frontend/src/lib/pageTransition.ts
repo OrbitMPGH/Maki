@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
 import { holdTint, tintSettled } from './coverTint'
-import { DUR, EASE_CSS, PAGE, pacedMs } from './motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
 import { reapplyPendingScroll } from './navHistory'
 import { pageScroller } from './pageScroll'
@@ -299,14 +299,18 @@ function unsettleLayout(token: number) {
 function rise(fade: boolean, drift = true) {
   const main = document.getElementById('main')
   if (!main) return
-  const from: Keyframe = drift ? { transform: 'translateY(6px)' } : {}
-  const to: Keyframe = drift ? { transform: 'none' } : {}
+  const from: Keyframe[] = []
+  const to: Keyframe = {}
+  if (drift) {
+    from.push({ transform: 'translateY(6px)', offset: 0, easing: EASE_CSS })
+    to.transform = 'none'
+  }
   if (fade) {
-    from.opacity = 0
+    from.push({ opacity: 0, offset: 0, easing: EASE_MOVE_CSS })
     to.opacity = 1
   }
   for (const el of main.children) {
-    if (!el.classList.contains('cover-ghost')) el.animate([from, to], { duration: pacedMs(PAGE.rise), easing: EASE_CSS })
+    if (!el.classList.contains('cover-ghost')) el.animate([...from, to], { duration: pacedMs(PAGE.rise) })
   }
 }
 
@@ -393,13 +397,13 @@ function flyCover(
       ghost.remove()
       unanchor()
     }
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(cleanup, cleanup)
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(cleanup, cleanup)
   }
   return {
     decoded: ghost.decode().catch(() => {}),
     start: () => {
       ghost.style.transform = 'none'
-      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_CSS }).finished.then(end, end)
+      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_MOVE_CSS }).finished.then(end, end)
     },
     cancel: () => {
       ghost.remove()
@@ -497,7 +501,7 @@ function holdCover(
     showLanding()
     if (!fade) return held.remove()
     const removeHeld = () => held.remove()
-    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(removeHeld, removeHeld)
+    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(removeHeld, removeHeld)
   }
 }
 

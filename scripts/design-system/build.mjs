@@ -475,7 +475,8 @@ for (const n of undefinedVars) warn(`bundle or previews read --${n}, which nothi
 const durNotes = motionVars.filter(([k]) => k.startsWith('dur-'))
 for (const [k] of motionVars) if (k !== 'ease' && !notes.motion[`--${k}`]) warn(`no motion note for --${k}`)
 const motion = [
-  `- One easing curve for everything that happens once, \`--ease\`: \`${rootVars.get('ease')}\` (${notes.motion['--ease']}).`,
+  `- One easing curve for what arrives, \`--ease\`: \`${rootVars.get('ease')}\` (${notes.motion['--ease']}).`,
+  `- One for fades and travel, \`--ease-move\`: \`${rootVars.get('ease-move')}\` (${notes.motion['--ease-move']}).`,
   `- One for everything that loops, \`--ease-loop\`: \`${rootVars.get('ease-loop')}\` (${notes.motion['--ease-loop']}).`,
   `- ${['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][durNotes.length] ?? durNotes.length} durations: ${durNotes.map(([k, v]) => `\`--${k}\` ${v} (${notes.motion[`--${k}`] ?? ''})`).join(', ')}. Entrance animations keep their own choreographed timings.`,
 ].join('\n')

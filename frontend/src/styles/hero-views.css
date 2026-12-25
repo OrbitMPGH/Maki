@@ -29,9 +29,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .m-chip:hover {
   background: var(--surface-hover);
@@ -101,18 +101,18 @@
   margin-top: 0;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity var(--dur-base) var(--ease);
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    margin-top var(--dur-medium) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move);
 }
 .dstrip-wrap[data-open] {
   grid-template-rows: 1fr;
   margin-top: 12px;
   opacity: 1;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    margin-top var(--dur-slide) var(--ease),
-    opacity var(--dur-fast) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    margin-top var(--dur-slide) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move);
 }
 /* Side room, so the ring on the page you stopped on is not clipped by the height animation. */
 .dstrip-clip {
@@ -228,8 +228,8 @@
   scroll-snap-align: start;
   text-decoration: none;
   transition:
-    translate var(--dur-medium) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    translate var(--dur-medium) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .pg:hover {
   translate: 0 -2px;
@@ -249,7 +249,7 @@
   background: var(--pg-veil, var(--surface));
   opacity: min(0.25, calc(var(--i) * 0.04));
   pointer-events: none;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .pg:hover::after,
 .pg:focus-visible::after {
@@ -448,10 +448,10 @@
 }
 .dstrip-wrap[data-open] .lp-win,
 .hstage[data-anim][data-open] .lp-win {
-  animation: pg-in 220ms var(--ease) both;
+  animation: pg-in 220ms var(--ease-move) both;
 }
 .dstrip-wrap[data-open] .pg {
-  animation: pg-in 220ms var(--ease) both;
+  animation: pg-in 220ms var(--ease-move) both;
   animation-delay: min(140ms, calc(var(--i) * 20ms));
 }
 @keyframes pg-in {
@@ -545,8 +545,8 @@
   cursor: pointer;
   text-decoration: none;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .lpe-btn:hover {
   background: rgba(255, 255, 255, 0.16);
@@ -683,9 +683,9 @@
   text-decoration: none;
   opacity: 0.72;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .lpe-page:hover .lpe-page-open,
 .lpe-page-open:focus-visible {
@@ -714,10 +714,10 @@
   color: #f1f3f5;
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.75);
   cursor: pointer;
-  animation: lpe-nav-in 180ms ease 140ms backwards;
+  animation: lpe-nav-in 180ms var(--ease-move) 140ms backwards;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 @keyframes lpe-nav-in {
   from {
@@ -787,28 +787,28 @@
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 100ms ease 70ms;
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    opacity 100ms var(--ease-move) 70ms;
 }
 .pv-map {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 110ms ease;
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    opacity 110ms var(--ease-move);
 }
 .series-progress[data-map] .pv-bars {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    grid-template-rows 280ms var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    grid-template-rows 280ms var(--ease-move);
 }
 .series-progress[data-map] .pv-map {
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 280ms var(--ease),
+    grid-template-rows 280ms var(--ease-move),
     opacity 0ms;
 }
 /* The bars are a mouse shortcut to the map; the Map chip is the keyboard's way in. */
@@ -819,7 +819,7 @@
   padding: 8px 8px 6px;
   border-radius: var(--radius-surface);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease-move);
 }
 .hero-bars[data-bars-click]:hover {
   background: color-mix(in srgb, var(--ink-3) 8%, transparent);
@@ -834,8 +834,8 @@
   font-weight: var(--fw-semibold);
   opacity: 0;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .hero-bars[data-bars-click]:hover .bars-cue {
   opacity: 1;
@@ -917,9 +917,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .range-pill:hover,
 .stepper button:hover {
@@ -974,7 +974,7 @@
 }
 .cmap-box[data-anim] {
   overflow: hidden;
-  transition: height 220ms var(--ease);
+  transition: height 220ms var(--ease-move);
 }
 .cmap-box[data-scroll] {
   max-height: 22rem;
@@ -1034,7 +1034,7 @@
   font-size: var(--type-meta);
   font-weight: 700;
   line-height: 1;
-  transition: scale var(--dur-fast) var(--ease);
+  transition: scale var(--dur-fast) var(--ease-move);
 }
 button.run-c {
   cursor: pointer;
@@ -1097,7 +1097,7 @@ button.run-c {
 }
 /* Opening the map: the bars fade out, then the rows fade in 12ms apart, capped at 160ms. */
 .series-progress[data-map-entering] .cmap-row {
-  animation: cell-in 200ms var(--ease) both;
+  animation: cell-in 200ms var(--ease-move) both;
   animation-delay: calc(120ms + min(160ms, var(--ri) * 12ms));
 }
 @keyframes cell-in {
@@ -1150,7 +1150,7 @@ button.run-c {
   box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
   font-size: var(--type-meta);
   /* The house popover's entrance (theme.ts popoverScaleFade). */
-  animation: cpop-in var(--dur-base) var(--ease) both;
+  animation: cpop-in var(--dur-base) var(--ease-move) both;
 }
 @keyframes cpop-in {
   from {
@@ -1229,7 +1229,7 @@ button.run-c {
   }
   .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
     grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
-    transition: grid-template-columns 300ms var(--ease);
+    transition: grid-template-columns 300ms var(--ease-move);
   }
   .series-page .series-hero:not([data-compact]) .series-progress .cmap-host {
     min-width: calc(var(--open-w) - 42px);
@@ -1288,7 +1288,7 @@ button.run-c {
 
 /* A row reached from the map's "Show in Chapters" lights up once, so the eye lands on it. */
 .chapter-table tr[data-found] > td {
-  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease) 1;
+  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease-move) 1;
 }
 @keyframes chapter-row-found {
   0%,
@@ -1328,9 +1328,9 @@ button.run-c {
   font-weight: var(--fw-semibold);
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .home-pill svg {
   color: var(--ink-3);
@@ -1358,15 +1358,15 @@ button.run-c {
   min-width: 0;
   margin-top: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    margin-top var(--dur-medium) var(--ease-move);
 }
 .hstage[data-open] {
   grid-template-rows: 1fr;
   margin-top: 24px;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    margin-top var(--dur-slide) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    margin-top var(--dur-slide) var(--ease-move);
 }
 .hstage-in {
   display: grid;
@@ -1386,11 +1386,11 @@ button.run-c {
   max-width: 100%;
   min-width: 0;
   opacity: 0;
-  transition: opacity var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 .hstage[data-open] .hpanel {
   opacity: 1;
-  transition: opacity 90ms ease;
+  transition: opacity 90ms var(--ease-move);
 }
 @starting-style {
   .hstage[data-open] .hpanel {
@@ -1428,11 +1428,11 @@ button.run-c {
 }
 /* Entrances: the current page and the current cell first, all within about 250ms. */
 .hstage[data-anim][data-open] .pg {
-  animation: pg-in 170ms var(--ease) both;
+  animation: pg-in 170ms var(--ease-move) both;
   animation-delay: min(80ms, calc(var(--i) * 14ms));
 }
 .hstage[data-anim][data-open] .cmap .run-c {
-  animation: cell-in 150ms var(--ease) both;
+  animation: cell-in 150ms var(--ease-move) both;
   animation-delay: calc(40ms + min(60ms, var(--ri, 0) * 20ms));
 }
 .hstage[data-anim][data-open] .cmap .run-c:is([data-k='current'], [data-k='next']) {

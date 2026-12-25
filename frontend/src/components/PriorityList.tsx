@@ -103,7 +103,7 @@ export function PriorityList({
             style={{
               position: 'relative',
               transform: shift ? `translateY(${shift * rowHeight}px)` : undefined,
-              transition: 'transform var(--dur-base) var(--ease)',
+              transition: 'transform var(--dur-base) var(--ease-move)',
               pointerEvents: dragFromIndex !== null && i !== dragFromIndex ? 'none' : undefined,
             }}
           >

@@ -2,14 +2,21 @@ import { motionPace } from './motionPrefs'
 
 /**
  * The house motion for script: Web Animations calls and Mantine's overlays (theme.ts).
- * Mirrors `--ease`, `--ease-loop` and `--dur-*` at the top of theme.css, and the two must
+ * Mirrors `--ease`, `--ease-move`, `--ease-loop` and `--dur-*` at the top of theme.css, and the two must
  * stay in step.
  */
 
-/** `--ease` as bezier points. */
+/** `--ease` as bezier points: the distance of something that arrives from nothing. */
 export const EASE = [0.16, 1, 0.3, 1] as const
 /** `--ease` as a CSS timing function, for element.animate() and Mantine's transitions. */
 export const EASE_CSS = 'cubic-bezier(0.16, 1, 0.3, 1)'
+
+/** `--ease-move`: every fade, and anything that travels or grows between two places you can see. */
+export const EASE_MOVE = [0.3, 0.2, 0.1, 1] as const
+/** `--ease-move` as a CSS timing function. */
+export const EASE_MOVE_CSS = 'cubic-bezier(0.3, 0.2, 0.1, 1)'
+/** Something that arrives: its fade on one curve, its distance on the other. For `opacity, transform`, in that order. */
+export const EASE_ARRIVE_CSS = `${EASE_MOVE_CSS}, ${EASE_CSS}`
 
 /** `--ease-loop`, the symmetric curve for anything that repeats (pulses, sweeps). Spinners stay linear. */
 export const EASE_LOOP = [0.45, 0, 0.55, 1] as const
@@ -26,7 +33,7 @@ export const NO_TRANSITION = { duration: 0 } as const
  * Page changes (lib/pageTransition.ts): the new page's rise, and a cover flying into the poster. The
  * rise runs alongside the view-transition cross-fade (`--dur-medium` in theme.css), so it matches it.
  */
-export const PAGE = { rise: DUR.medium, coverFlight: 0.44 } as const
+export const PAGE = { rise: DUR.medium, coverFlight: 0.32 } as const
 
 /**
  * Rewind and the Discover hero stage a slide or a backdrop rather than answer a click, so they run

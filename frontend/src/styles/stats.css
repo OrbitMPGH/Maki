@@ -92,14 +92,14 @@
 }
 .stats-section > :not(.section-header),
 .stats-windowed-panel {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .stats-section[data-stale] > :not(.section-header),
 .stats-windowed-panel[data-stale] {
   opacity: 0.6;
 }
 .stats-range-group {
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .stats-range-group[data-pending] .mantine-SegmentedControl-indicator {
   opacity: 0.78;
@@ -294,7 +294,7 @@
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
-  transition: color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move), border-color var(--dur-base) var(--ease-move);
 }
 /* Labels sit on the rule at the same height as every other page's tabs. Narrower, the strip pins
    on a line of its own, so it keeps the padding above to clear the app header. */
@@ -328,7 +328,7 @@
   pointer-events: none;
 }
 .stats-rail-indicator[data-ready] {
-  transition: transform var(--dur-medium) var(--ease), width var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), width var(--dur-medium) var(--ease-move);
 }
 .stats-rail-link:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -587,7 +587,7 @@
 .stats-split-seg {
   min-width: 3px;
   height: 100%;
-  transition: flex-grow var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: flex-grow var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
@@ -627,9 +627,9 @@
   border-radius: 3px;
   background: var(--surface-2);
   transition:
-    background-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
 }
 .stats-matrix-cell:hover,
 .stats-matrix-cell:focus-visible {
@@ -682,9 +682,9 @@
   aspect-ratio: 1;
   border-radius: var(--radius-2xs);
   transition:
-    background-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
 }
 .stats-heatmap-cell-future {
   opacity: 0.4;
@@ -805,7 +805,7 @@
   min-height: 2px;
   border-radius: 3px 3px 0 0;
   background: var(--brand);
-  transition: height var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: height var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-hist-value {
   color: var(--ink-2);
@@ -872,7 +872,7 @@
   height: 2px;
   transform: translateY(-50%);
   background: var(--border-strong);
-  transition: left var(--dur-slide) var(--ease), width var(--dur-slide) var(--ease);
+  transition: left var(--dur-slide) var(--ease-move), width var(--dur-slide) var(--ease-move);
 }
 .stats-dumbbell-dot {
   position: absolute;
@@ -882,7 +882,7 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: var(--neutral);
-  transition: left var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: left var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-dumbbell-dot.is-you {
   background: var(--brand);
@@ -932,7 +932,7 @@
   top: 1px;
   height: 10px;
   border-radius: 3px;
-  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-lean-bar.pos {
   left: 50%;
@@ -978,7 +978,7 @@
 }
 .stats-stack-seg {
   height: 100%;
-  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
 }
 .stats-stack-seg.is-read {
   background: var(--brand);

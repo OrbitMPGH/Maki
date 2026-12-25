@@ -333,7 +333,7 @@ export function AnimeCoverageBar({
                 </Text>
                 <IconChevronDown
                     size={13}
-                    style={{ transform: rawOpen ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-base) var(--ease)' }}
+                    style={{ transform: rawOpen ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-base) var(--ease-move)' }}
                 />
               </UnstyledButton>
               <Collapse expanded={rawOpen}>

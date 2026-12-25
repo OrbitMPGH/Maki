@@ -1,6 +1,6 @@
 import { Anchor, Badge, Button, Card, type CollapseProps, type ComboboxProps, type CSSVariablesResolver, type DrawerProps, type MantineColorScheme, type MantineColorsTuple, type MantineThemeOverride, type MantineTransition, type ModalProps, Notification, Pagination, Paper, PasswordInput, type PopoverProps, Rating, type SegmentedControlProps, type SpoilerProps, Table, type VariantColorsResolver, createTheme, defaultVariantColorsResolver } from '@mantine/core'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { DUR, EASE_CSS, pacedMs } from './lib/motion'
+import { DUR, EASE_ARRIVE_CSS, EASE_CSS, EASE_MOVE_CSS, pacedMs } from './lib/motion'
 import { reduceMotion } from './lib/a11yPrefs'
 import { MODAL_SIZE } from './components/ui/modalSizes'
 
@@ -338,7 +338,9 @@ export function createAppTheme(
         defaultProps: (): Partial<DrawerProps> => ({
           closeButtonProps,
           attributes: dialogHeaderAttributes,
-          transitionProps: overlayTransition(DUR.medium),
+          // Mantine's slides list transform before opacity, and the backdrop beside them only fades.
+          transitionProps: { ...overlayTransition(DUR.medium), timingFunction: `${EASE_CSS}, ${EASE_MOVE_CSS}` },
+          overlayProps: { transitionProps: { timingFunction: EASE_MOVE_CSS } },
         }),
       },
       Notification: Notification.extend({ defaultProps: { closeButtonProps } }),
@@ -379,22 +381,22 @@ export interface ThemeLabels {
 const dialogHeaderAttributes = { header: { role: 'presentation' } }
 
 /**
- * Overlays move on the house curve and the token scale (lib/motion.ts) instead of Mantine's stock
- * `ease`. These defaultProps are functions, which Mantine calls on every render, so a flip of
- * "Faster animations" reaches the next overlay to open without rebuilding the theme. A
+ * Overlays move on the house curves (the fade on one, the distance on the other) and the token scale
+ * (lib/motion.ts) instead of Mantine's stock `ease`. These defaultProps are functions, which Mantine
+ * calls on every render, so a flip of "Faster animations" reaches the next overlay to open without rebuilding the theme. A
  * `transitionProps` passed at the call site replaces the whole object, curve included. Combobox
  * dropdowns (Select, Autocomplete) default to Mantine's 0 ms, so they get the Popover's timing below.
  */
 const overlayTransition = (seconds: number, transition?: MantineTransition) => ({
   ...(transition && { transition }),
   duration: pacedMs(seconds),
-  timingFunction: EASE_CSS,
+  timingFunction: EASE_ARRIVE_CSS,
 })
 
 const popoverScaleFade: MantineTransition = {
   in: { opacity: 1, transform: 'scale(1)' },
   out: { opacity: 0, transform: 'scale(0.97)' },
-  transitionProperty: 'transform, opacity',
+  transitionProperty: 'opacity, transform',
 }
 
 const popoverTransition = () => overlayTransition(DUR.base, reduceMotion() ? 'fade' : popoverScaleFade)
@@ -504,13 +506,13 @@ const themeBase: MantineThemeOverride = {
     Collapse: {
       defaultProps: (): Partial<CollapseProps> => ({
         transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
-        transitionTimingFunction: EASE_CSS,
+        transitionTimingFunction: EASE_MOVE_CSS,
       }),
     },
     SegmentedControl: {
       defaultProps: (): Partial<SegmentedControlProps> => ({
         transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
-        transitionTimingFunction: EASE_CSS,
+        transitionTimingFunction: EASE_MOVE_CSS,
       }),
     },
     Spoiler: {

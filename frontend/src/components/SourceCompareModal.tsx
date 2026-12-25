@@ -609,7 +609,7 @@ export function SourceCompareModal({
                     style={{
                       flex: `0 0 ${COLUMN_WIDTH}px`,
                       transform: shift ? `translateX(${shift * COLUMN_WIDTH}px)` : undefined,
-                      transition: 'transform var(--dur-base) var(--ease)',
+                      transition: 'transform var(--dur-base) var(--ease-move)',
                       opacity: dragFromIndex === i ? 0 : 1,
                       pointerEvents:
                         dragFromIndex !== null && i !== dragFromIndex ? 'none' : undefined,

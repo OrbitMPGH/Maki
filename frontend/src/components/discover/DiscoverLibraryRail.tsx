@@ -7,7 +7,7 @@ import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@ma
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
 import {
   useAddSeries,
@@ -293,7 +293,7 @@ export function DiscoverLibraryRail({
       panel.style.overflow = 'hidden'
       const hAnim = panel.animate([{ height: `${fromHeight}px` }, { height: `${toHeight}px` }], {
         duration,
-        easing: EASE_CSS,
+        easing: EASE_MOVE_CSS,
       })
       const clearOverflow = () => panel.style.removeProperty('overflow')
       hAnim.finished.then(clearOverflow, clearOverflow)
@@ -304,10 +304,11 @@ export function DiscoverLibraryRail({
       anims.push(
         content.animate(
           [
-            { opacity: 0, transform: 'translateY(4px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(4px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+          { duration: pacedMs(DUR.medium) },
         ),
       )
     }

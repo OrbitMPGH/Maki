@@ -402,7 +402,7 @@ export function RelinkFilesModal({
                   borderRadius: 'var(--radius-surface)',
                   background: 'color-mix(in srgb, var(--surface-2) 46%, transparent)',
                   opacity: isFetching ? 0.7 : 1,
-                  transition: 'opacity var(--dur-medium) var(--ease)',
+                  transition: 'opacity var(--dur-medium) var(--ease-move)',
                 }}
               >
                 <ScrollArea.Autosize mah={220}>

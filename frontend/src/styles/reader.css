@@ -56,7 +56,7 @@ body.reader-open {
 }
 /* Auto follows each page's edge colour, so a turn eases between them rather than cutting. */
 .reader-root[data-auto-ground] {
-  transition: background-color var(--dur-slow) var(--ease);
+  transition: background-color var(--dur-slow) var(--ease-move);
 }
 /* The mouse is hidden once it has rested on the page; the reader drops the attribute while the
    pointer is on a bar or a menu is open, and any movement. */
@@ -102,7 +102,7 @@ body.reader-open {
   border-radius: var(--mantine-radius-xs);
   background: rgba(255, 255, 255, 0.05);
   animation: reader-page-pulse var(--dur-loop) var(--ease-loop) infinite;
-  transition: opacity var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 /* A page whose size the manifest sent is outlined in its own shape (PagedView sets --reader-page-ratio). */
 .reader-page-skeleton[data-sized] {
@@ -131,7 +131,7 @@ body.reader-open {
 .reader-region[data-reveal] {
   position: relative;
   z-index: 1;
-  animation: reader-page-reveal var(--dur-medium) var(--ease);
+  animation: reader-page-reveal var(--dur-medium) var(--ease-move);
 }
 /* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
 :root[data-reduce-motion] .reader-page-skeleton:not([data-leaving]) {
@@ -242,7 +242,7 @@ body.reader-open {
   opacity: 0.01;
 }
 .reader-continuous .reader-page[data-loaded] {
-  transition: opacity var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 /* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
    --page-width from the pages so far), so the strip is close to its real length before they load
@@ -352,7 +352,7 @@ body.reader-open {
    keeps painted underneath until the animation ends. */
 .reader-enhanced[data-fade],
 .reader-enhanced-server[data-fade] {
-  animation: reader-enhanced-in var(--dur-medium) var(--ease);
+  animation: reader-enhanced-in var(--dur-medium) var(--ease-move);
 }
 @keyframes reader-enhanced-in {
   from {
@@ -401,7 +401,7 @@ body.reader-open {
   height: 6px;
   background: rgba(255, 255, 255, 0.24);
   transition:
-    background-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease-move),
     height var(--dur-fast) var(--ease),
     flex-grow var(--dur-fast) var(--ease),
     border-radius var(--dur-fast) var(--ease);
@@ -509,9 +509,9 @@ body.reader-open {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transform-origin: bottom center;
-  animation: reader-scrub-preview-in var(--dur-fast) var(--ease);
+  animation: reader-scrub-preview-in var(--dur-fast) var(--ease-move);
   transition:
-    opacity var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-fast) var(--ease);
 }
 .reader-scrub-preview[data-leaving] {
@@ -550,7 +550,7 @@ body.reader-open {
 }
 .reader-scrub-preview-img {
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 .reader-scrub-preview-img[data-loaded] {
   opacity: 1;
@@ -573,7 +573,7 @@ body.reader-open {
   touch-action: none;
   outline: none;
   pointer-events: none;
-  transition: right var(--dur-base) var(--ease), bottom var(--dur-base) var(--ease);
+  transition: right var(--dur-base) var(--ease-move), bottom var(--dur-base) var(--ease-move);
 }
 /* The rail stands in for the strip's scrollbar, which would sit under it. */
 .reader-root:has(> .reader-rail) > .reader-surface {
@@ -606,7 +606,7 @@ body.reader-open {
   border-radius: var(--radius-pill);
   background: var(--reader-border);
   opacity: 0.7;
-  transition: width var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+  transition: width var(--dur-fast) var(--ease-move), opacity var(--dur-fast) var(--ease-move);
 }
 /* Grey rather than white, so the track still shows over a white page. */
 .reader-rail:is([data-active], [data-dragging], :hover) .reader-rail-track {
@@ -730,8 +730,8 @@ body.reader-open {
 .reader-next-chapter-hint {
   position: fixed;
   bottom: calc(32px + env(safe-area-inset-bottom, 0px));
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
-  transition: opacity var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 /* Clears the bottom bar while it is up. */
 .reader-root:has(.reader-bar-bottom[data-visible='true']) .reader-next-chapter-hint {
@@ -750,7 +750,7 @@ body.reader-open {
   height: calc(var(--rc) * 36);
   flex-shrink: 0;
   border-radius: 50%;
-  transition: background-color var(--dur-base) var(--ease);
+  transition: background-color var(--dur-base) var(--ease-move);
 }
 .reader-ring-svg {
   position: absolute;
@@ -802,10 +802,10 @@ body.reader-open {
   position: fixed;
   bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   font: inherit;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
   transition:
-    opacity var(--dur-medium) var(--ease),
-    border-color var(--dur-base) var(--ease);
+    opacity var(--dur-medium) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
 }
 .reader-recap-skip[data-state='offer'] {
   pointer-events: auto;
@@ -852,7 +852,7 @@ body.reader-open {
   color: var(--reader-ink);
   font-size: var(--type-meta);
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
 }
 .reader-enhance-status-bar {
   width: 160px;
@@ -907,7 +907,7 @@ body.reader-open {
   height: 2px;
   overflow: hidden;
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
 }
 .reader-enhance-line[data-rtl] {
   transform: scaleX(-1);
@@ -931,14 +931,14 @@ body.reader-open {
   width: 85%;
 }
 .reader-enhance-line[data-phase='done'] {
-  animation: reader-enhance-line-out var(--dur-linger) var(--ease) forwards;
+  animation: reader-enhance-line-out var(--dur-linger) var(--ease-move) forwards;
 }
 .reader-enhance-line[data-phase='failed'] .reader-enhance-line-fill {
   background: var(--danger);
   opacity: 0.7;
 }
 .reader-enhance-line[data-phase='failed'] {
-  animation: reader-enhance-line-out calc(var(--dur-linger) * 2) var(--ease) forwards;
+  animation: reader-enhance-line-out calc(var(--dur-linger) * 2) var(--ease-move) forwards;
 }
 @keyframes reader-enhance-line-sweep {
   from {
@@ -969,7 +969,7 @@ body.reader-open {
   border-radius: 50%;
   border: 2px solid transparent;
   pointer-events: none;
-  transition: border-color var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move);
 }
 .reader-compare-button[data-busy]::after {
   border-color: var(--reader-border);
@@ -1032,7 +1032,7 @@ body.reader-open {
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-move),
     transform var(--dur-base) var(--ease);
   background: var(--reader-surface);
   color: var(--reader-ink);
@@ -1219,8 +1219,8 @@ body.reader-open {
   color: var(--ink-2);
   cursor: pointer;
   transition:
-    background var(--dur-base) var(--ease),
-    border-color var(--dur-base) var(--ease);
+    background var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
 }
 .reader-settings-tile:hover {
   background: var(--surface-hover);
@@ -1272,7 +1272,7 @@ body.reader-open {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  animation: reader-tap-overlay-in var(--dur-fast) var(--ease);
+  animation: reader-tap-overlay-in var(--dur-fast) var(--ease-move);
 }
 .reader-tap-zone {
   position: absolute;
@@ -1283,10 +1283,10 @@ body.reader-open {
   gap: 6px;
   color: var(--reader-ink);
   transition:
-    left var(--dur-fast) var(--ease),
-    top var(--dur-fast) var(--ease),
-    width var(--dur-fast) var(--ease),
-    height var(--dur-fast) var(--ease);
+    left var(--dur-fast) var(--ease-move),
+    top var(--dur-fast) var(--ease-move),
+    width var(--dur-fast) var(--ease-move),
+    height var(--dur-fast) var(--ease-move);
 }
 .reader-tap-zone[data-action='next'] {
   background: color-mix(in srgb, var(--brand) 38%, transparent);
@@ -1382,7 +1382,7 @@ body.reader-open {
 .reader-settings-chip-caret {
   flex-shrink: 0;
   margin-inline-start: auto;
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .reader-settings-chip[data-expanded] .reader-settings-chip-caret {
   transform: rotate(180deg);

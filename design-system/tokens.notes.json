@@ -485,7 +485,8 @@
     ]
   },
   "motion": {
-    "--ease": "a quick start and a long settle; lib/motion.ts mirrors it and the durations for script, motion/react and Mantine overlays",
+    "--ease": "a quick start and a long settle, for the distance of something that arrives from nothing (a menu, a dialog, a toast, a rising page) and for press feedback; lib/motion.ts mirrors the curves and the durations for script, motion/react and Mantine overlays",
+    "--ease-move": "a soft start and a long settle, for every fade (opacity, colour, shadow) and for anything that travels or grows between two visible places: the cover flight, a tab underline, a segmented control's thumb, a list closing a gap. Something that arrives takes its distance on --ease and its opacity on this",
     "--ease-loop": "symmetric ease-in-out for anything that repeats: pending dots, live-status pulses, skeleton pulses and indeterminate sweeps. Spinners and bars that follow real time stay linear",
     "--dur-fast": "tooltips, small fades, filters",
     "--dur-base": "hover colour and background, menus, popovers and hover cards",
