@@ -3254,6 +3254,18 @@ msgstr "{name}: {reason}"
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded, press to clear"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: press to require"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{name}: stopped after {ok}/{total}"
@@ -10088,6 +10100,7 @@ msgstr "Borrar el progreso de lectura de {chapterLbl}"
 msgid "Clear records"
 msgstr "Borrar registros"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
@@ -14698,6 +14711,10 @@ msgstr "Buscando marcas de agua"
 msgid "Findings"
 msgstr "Hallazgos"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -19304,11 +19321,6 @@ msgstr "Los cómics coincidentes se mueven a la carpeta de la serie. Los archivo
 #, fuzzy
 msgid "Matches a series with any of these tags."
 msgstr "Coincide con una serie que tenga cualquiera de estas etiquetas."
-
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "Coincide por sinopsis y temas. Sin índice de recomendaciones, busca por título."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -24446,7 +24458,7 @@ msgstr "Fijar a la página {pageNumber}"
 msgid "Places climbed this month"
 msgstr "Puestos ganados este mes"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Plain title search. Matches from just two characters."
 msgstr "Búsqueda simple por título. Encuentra coincidencias desde solo dos caracteres."
@@ -25115,6 +25127,11 @@ msgstr "Se agotaron los sondeos de esta ejecución"
 #, fuzzy
 msgid "Rank"
 msgstr "Posición"
+
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr ""
 
 #: src/components/series/RatingPill.tsx
 #, fuzzy
@@ -27155,6 +27172,10 @@ msgstr "Exigir HTTPS"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "¿Exigir HTTPS desde una dirección HTTP sin cifrar?"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Require single sign-on"
@@ -27569,6 +27590,7 @@ msgstr "Reintentado {retryCount}x"
 msgid "Retries"
 msgstr "Reintentos"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -28851,10 +28873,9 @@ msgstr "Buscar por nombre"
 msgid "Search by title"
 msgstr "Buscar por título"
 
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "Buscar por título, descripción o autor: \"Junji Ito\""
+#: src/components/CatalogueSearchField.tsx
+msgid "Search by title or creator, or describe a story"
+msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
 #, fuzzy
@@ -28922,6 +28943,10 @@ msgstr "Buscar en MangaBaka"
 msgid "Search missing"
 msgstr "Buscar faltantes"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr ""
+
 #: src/components/CommandPalette.tsx
 msgid "Search or jump to…"
 msgstr ""
@@ -28988,7 +29013,7 @@ msgstr "Buscar etiquetas"
 msgid "Search tags or groups like Character Traits"
 msgstr "Buscar etiquetas o grupos como Rasgos de personajes"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Search the catalogue"
 msgstr "Buscar en el catálogo"
@@ -30662,7 +30687,7 @@ msgstr "Más pequeño"
 msgid "smart"
 msgstr "inteligente"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -30800,6 +30825,10 @@ msgstr "Ordenar primero por la publicación más antigua"
 #, fuzzy
 msgid "Sort title"
 msgstr "Título de orden"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -33682,7 +33711,7 @@ msgid "Tinted black"
 msgstr "Negro teñido"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -34795,6 +34824,10 @@ msgstr "Actualizado. Este título sigue fuera de las recomendaciones. También s
 #, fuzzy
 msgid "Updates"
 msgstr "Actualizaciones"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

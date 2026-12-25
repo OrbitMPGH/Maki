@@ -151,7 +151,8 @@ public class MangaBakaLocalStore(
         IReadOnlyList<(long Id, int Rank)> Ranks,
         string? CorrectedQuery,
         IReadOnlySet<long> ExactTitles,
-        IReadOnlyDictionary<long, int> NearTitles);
+        IReadOnlyDictionary<long, int> NearTitles,
+        bool PartOfTitle);
 
     internal async Task<LexicalContext> GetLexicalContextAsync(
         string query,
@@ -164,8 +165,36 @@ public class MangaBakaLocalStore(
         var (ranks, corrected) = await SearchLexicalIdsAsync(conn, query, maxContentRating, restrictToIds, limit, ct);
         var exactTitles = await GetExactTitleIdsAsync(conn, query, ct);
         var nearTitles = await GetNearTitleIdsAsync(conn, query, ct);
-        return new LexicalContext(ranks, corrected, exactTitles, nearTitles);
+        return new LexicalContext(ranks, corrected, exactTitles, nearTitles, await IsPartOfTitleAsync(conn, query, ct));
     }
+
+    /// <summary>
+    /// Whether some title holds the whole query as one unbroken phrase, its last word possibly unfinished:
+    /// "that time I got rein" is a title being typed, not a description.
+    /// </summary>
+    internal async Task<bool> IsPartOfTitleAsync(string query, CancellationToken ct = default)
+    {
+        using var conn = Open();
+        return await IsPartOfTitleAsync(conn, query, ct);
+    }
+
+    private static async Task<bool> IsPartOfTitleAsync(SqliteConnection conn, string query, CancellationToken ct)
+    {
+        if (CatalogueText.Tokenize(query).Length is 0 or > MaxTitlePhraseWords)
+        {
+            return false;
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT 1 FROM {MangaBakaDumpService.SearchTableName}
+            WHERE {MangaBakaDumpService.SearchTableName} MATCH $query LIMIT 1
+            """;
+        cmd.Parameters.AddWithValue("$query", $"\"{query.Replace("\"", "\"\"")}\" *");
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
+    private const int MaxTitlePhraseWords = 24;
 
     private async Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? CorrectedQuery)> SearchLexicalIdsAsync(
         SqliteConnection conn,
@@ -784,6 +813,57 @@ public class MangaBakaLocalStore(
         return ids;
     }
 
+    private const int MaxTitleStarts = 1000;
+
+    /// <summary>Series with a title that starts with this text as whole words.</summary>
+    internal async Task<IReadOnlyCollection<long>> GetTitleStartIdsAsync(string text, CancellationToken ct = default)
+    {
+        var ids = new HashSet<long>();
+        if (CatalogueText.Tokenize(text).Length == 0)
+        {
+            return ids;
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT DISTINCT series_id FROM {MangaBakaDumpService.SearchTableName}
+            WHERE {MangaBakaDumpService.SearchTableName} MATCH $query LIMIT {MaxTitleStarts}
+            """;
+        cmd.Parameters.AddWithValue("$query", $"^\"{text.Replace("\"", "\"\"")}\"");
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(reader.GetInt64(0));
+        }
+
+        return ids;
+    }
+
+    /// <summary>The main, romanised and English titles of these series.</summary>
+    internal async Task<IReadOnlyList<(long Id, string Title)>> GetTitlesAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var titles = new List<(long Id, string Title)>();
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, title, romanized_title FROM series WHERE id IN (SELECT value FROM json_each($ids))";
+        cmd.Parameters.AddWithValue("$ids", System.Text.Json.JsonSerializer.Serialize(ids));
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            for (var column = 1; column <= 2; column++)
+            {
+                if (!reader.IsDBNull(column))
+                {
+                    titles.Add((reader.GetInt64(0), reader.GetString(column)));
+                }
+            }
+        }
+
+        return titles;
+    }
+
     private static int Letters(string normalized) => normalized.Count(c => c != ' ');
 
     /// <summary>Typo candidates verified against a complete title, never just matching words.</summary>
@@ -820,6 +900,12 @@ public class MangaBakaLocalStore(
 
         var tokens = CatalogueText.Tokenize(query);
         if (tokens.Length > 32)
+        {
+            return matches;
+        }
+
+        // "boxing" is spelled correctly, so "Boring" and "Bowing!" are not what it meant.
+        if (tokens.Length == 1 && indexes.Terms.DocFrequency(tokens[0]) >= fuzzy.CommonWordTitles)
         {
             return matches;
         }

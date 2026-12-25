@@ -14,3 +14,6 @@
 # Sourced by sh in the Docker build, so it must stay LF too.
 distribution/openvino/pins.env text eol=lf
 distribution/7zip/pins.env text eol=lf
+
+# Half-precision matrix; a rewritten byte would change every search.
+*.f16 binary

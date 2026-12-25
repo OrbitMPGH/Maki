@@ -90,6 +90,9 @@ public class AppPaths
     /// </summary>
     public string FeelVectorsDbPath => Path.Combine(ConfigDir, "feel-vectors.db");
 
+    /// <summary>Published descriptive-search profiles (<c>search-profiles.db</c>).</summary>
+    public string SearchProfilesDbPath => Path.Combine(ConfigDir, "search-profiles.db");
+
     /// <summary>
     /// The EASE "readers who finished X also finished Y" weight table. Absent is the normal state:
     /// the channel then contributes nothing. Like the other reading-list artifacts it never holds a

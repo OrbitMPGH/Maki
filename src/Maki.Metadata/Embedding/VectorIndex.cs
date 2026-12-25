@@ -595,7 +595,7 @@ public sealed class VectorIndex(
         return EmbeddingMath.QuantizedDot(a, scales[rowA], b, scales[rowB]);
     }
 
-    private ReadOnlySpan<byte> PackedRow(int row) =>
+    internal ReadOnlySpan<byte> PackedRow(int row) =>
         data.AsSpan(row * EmbeddingMath.PackedStride(dimensions), EmbeddingMath.PackedStride(dimensions));
 
     /// <summary>

@@ -384,6 +384,22 @@ public class EmbeddingMathTests
         Assert.Equal(expected, actual);
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(39)]
+    [InlineData(256)]
+    public void DotFloatSbyte_IsBitIdenticalToConvertingOneByOne(int dimensions)
+    {
+        var random = new Random(3);
+        var query = Enumerable.Range(0, dimensions).Select(_ => random.NextSingle() - 0.5f).ToArray();
+        var quantized = Enumerable.Range(0, dimensions).Select(_ => (sbyte)random.Next(-128, 128)).ToArray();
+        const float scale = 0.00731f;
+
+        var expected = System.Numerics.Tensors.TensorPrimitives.Dot(query, quantized.Select(v => v * scale).ToArray());
+
+        Assert.Equal(expected, EmbeddingMath.DotFloatSbyte(query, quantized, scale));
+    }
+
     [Fact]
     public void DotFloatSbyte_MismatchedOrEmpty_ReturnsZero()
     {

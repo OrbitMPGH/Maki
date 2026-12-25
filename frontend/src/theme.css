@@ -12674,20 +12674,147 @@ button.import-plan-folder-head:hover {
     min-width: 8rem;
   }
 }
-/* The house filter switch (xs), stretched to the search field's height so the row keeps one line. */
-.catalogue-search-mode {
-  align-self: stretch;
-  padding: 3px;
+/* The catalogue search field: one bordered box holding the input, clear and the Smart / Title
+   selector. The box grows downward with the text; the selector keeps its place and 30px height. */
+.catalogue-search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--mantine-spacing-md);
   border: 1px solid var(--border-control);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.catalogue-search-mode .mantine-SegmentedControl-control {
-  display: flex;
+.catalogue-search:has(.catalogue-search-input:focus) {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
 }
-.catalogue-search-mode .mantine-SegmentedControl-label {
+.catalogue-search-main {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 5px 5px 12px;
+}
+.catalogue-search-icon {
+  flex: none;
+  height: 30px;
+  color: var(--ink-3);
+}
+.catalogue-search-text {
   flex: 1;
+  min-width: 0;
+}
+.catalogue-search-text .catalogue-search-input {
+  min-height: 30px;
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--mantine-font-size-md);
+  line-height: 22px;
+  resize: none;
+}
+.catalogue-search-text .catalogue-search-input::placeholder {
+  color: var(--ink-4);
+}
+.catalogue-search-clear {
+  flex: none;
+}
+.catalogue-search-modes {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+.catalogue-search-mode-option {
+  flex: 1 1 auto;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.catalogue-search-mode-option:hover {
+  color: var(--ink-hi);
+}
+.catalogue-search-mode-option[data-active] {
+  color: var(--brand-fg);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  font-weight: var(--fw-semibold);
+}
+.catalogue-search-mode-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+/* Blue is happening now: a bar along the lower edge while the closest matches are sorted. */
+.catalogue-search-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  overflow: hidden;
+}
+.catalogue-search-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  background: var(--info);
+  animation: catalogue-search-slide 1.4s var(--ease) infinite;
+}
+@keyframes catalogue-search-slide {
+  from { translate: -100% 0; }
+  to { translate: 265% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalogue-search-progress::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+/* Phone: the selector takes the field's first row and its segments share it. */
+@media (max-width: 47.9375em) {
+  .catalogue-search-main {
+    flex-wrap: wrap;
+  }
+  .catalogue-search-modes {
+    flex: 1 0 100%;
+    margin: 0 0 4px -7px;
+  }
+  .catalogue-search-mode-option {
+    flex: 1 1 0;
+    height: 34px;
+  }
+}
+.describe-tropes-label {
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+}
+.describe-tropes {
   align-items: center;
-  justify-content: center;
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.catalogue-results-count,
+.catalogue-ranked-lower {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.catalogue-ranked-lower strong {
+  color: var(--ink-2);
+  font-weight: var(--fw-semibold);
 }
 /* Grid / list, shared by every poster grid. */
 .view-mode-toggle {

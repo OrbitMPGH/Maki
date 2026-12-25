@@ -3254,6 +3254,18 @@ msgstr "{name}：{reason}"
 msgid "{name}: {value}"
 msgstr "{name}：{value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded, press to clear"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: press to require"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{name}: stopped after {ok}/{total}"
@@ -10088,6 +10100,7 @@ msgstr "清除 {chapterLbl} 的阅读进度"
 msgid "Clear records"
 msgstr "清除记录"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
@@ -14698,6 +14711,10 @@ msgstr "正在查找水印"
 msgid "Findings"
 msgstr "发现项"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -19304,11 +19321,6 @@ msgstr "匹配的漫画会移入系列文件夹。需要转换的压缩包会在
 #, fuzzy
 msgid "Matches a series with any of these tags."
 msgstr "匹配带有以下任一标签的系列。"
-
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "按简介和主题匹配。没有推荐索引时改为按标题搜索。"
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -24446,7 +24458,7 @@ msgstr "固定到第 {pageNumber} 页"
 msgid "Places climbed this month"
 msgstr "本月上升的名次"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Plain title search. Matches from just two characters."
 msgstr "普通标题搜索。输入两个字符即可匹配。"
@@ -25115,6 +25127,11 @@ msgstr "本次运行的探测次数已用完"
 #, fuzzy
 msgid "Rank"
 msgstr "排名"
+
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr ""
 
 #: src/components/series/RatingPill.tsx
 #, fuzzy
@@ -27155,6 +27172,10 @@ msgstr "要求 HTTPS"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "要从普通 HTTP 地址要求使用 HTTPS 吗？"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Require single sign-on"
@@ -27569,6 +27590,7 @@ msgstr "已重试 {retryCount} 次"
 msgid "Retries"
 msgstr "重试次数"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -28851,10 +28873,9 @@ msgstr "按名称搜索"
 msgid "Search by title"
 msgstr "按标题搜索"
 
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "按标题、描述或作者搜索：“Junji Ito”"
+#: src/components/CatalogueSearchField.tsx
+msgid "Search by title or creator, or describe a story"
+msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
 #, fuzzy
@@ -28922,6 +28943,10 @@ msgstr "搜索 MangaBaka"
 msgid "Search missing"
 msgstr "搜索缺失项"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr ""
+
 #: src/components/CommandPalette.tsx
 msgid "Search or jump to…"
 msgstr ""
@@ -28988,7 +29013,7 @@ msgstr "搜索标签"
 msgid "Search tags or groups like Character Traits"
 msgstr "搜索标签或分组，例如“性格特征”"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Search the catalogue"
 msgstr "搜索目录"
@@ -30662,7 +30687,7 @@ msgstr "最小"
 msgid "smart"
 msgstr "智能"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -30800,6 +30825,10 @@ msgstr "按最早发布排序"
 #, fuzzy
 msgid "Sort title"
 msgstr "按标题排序"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -33682,7 +33711,7 @@ msgid "Tinted black"
 msgstr "带色调的黑色"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -34795,6 +34824,10 @@ msgstr "已更新。此作品将继续不出现在推荐中。也已移出待读
 #, fuzzy
 msgid "Updates"
 msgstr "更新"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

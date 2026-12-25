@@ -114,6 +114,19 @@ export const SmartSearchOff: Story = {
   },
 }
 
+export const TropeChipCycles: Story = {
+  parameters: {
+    msw: searchWith({ mode: 'describe', items: [catalogueItem(0)], tropes: [{ tagId: 7, name: 'Time Loop', seriesCount: 120 }] }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), 'he lives the same day again')
+    await userEvent.click(await canvas.findByRole('button', { name: 'Time Loop: press to require' }, { timeout: 4000 }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Time Loop: required, press to exclude' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Time Loop: excluded, press to clear' }))
+    await expect(await canvas.findByRole('button', { name: 'Time Loop: press to require' })).toBeVisible()
+  },
+}
+
 export const FiltersPanel: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)

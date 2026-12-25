@@ -160,15 +160,23 @@ internal readonly record struct CreatorFigures(int InLibrary, int? ActiveSince, 
 /// <c>Mode</c>: <see cref="DiscoverSearchResponse.Mode"/> reports which engine <em>answered</em>,
 /// while this says which one was <em>asked for</em>, and conflating the two hides the fallback.
 /// </param>
+/// <param name="Refine">
+/// Spend a second or more re-reading the best matches of a description. Ask after a quick answer that
+/// said <see cref="DiscoverSearchResponse.CanRefine"/>; a title or creator search ignores it.
+/// </param>
 public record DiscoverSearchRequest(
     string Query,
     RecommendationFilters? Filters = null,
     int Limit = 60,
-    string Engine = DiscoverSearchRequest.AutoEngine)
+    string Engine = DiscoverSearchRequest.AutoEngine,
+    bool Refine = false)
 {
     public const string AutoEngine = "auto";
     public const string SemanticEngine = "semantic";
     public const string TitleEngine = "title";
+
+    /// <summary>Only ever a response mode: the query was answered as a description.</summary>
+    public const string DescribeMode = "describe";
 
     /// <summary>True when the caller explicitly asked for plain title matching.</summary>
     public bool WantsTitleOnly =>
@@ -177,6 +185,7 @@ public record DiscoverSearchRequest(
 
 /// <summary>
 /// Search results plus which engine answered: <c>semantic</c> when the embedding index served it,
+/// <c>describe</c> when it read the query as a description rather than a name, and
 /// <c>title</c> when it fell back to the FTS5 title index (index not built yet). The UI says so,
 /// because the two behave very differently on a descriptive query.
 /// </summary>
@@ -194,7 +203,10 @@ public record DiscoverSearchResponse(
     IReadOnlyList<MangaBakaRecommendation> Items,
     string? CorrectedQuery = null,
     IReadOnlyList<ResolvedCredit>? Credits = null,
-    string? Fallback = null);
+    string? Fallback = null,
+    IReadOnlyList<InferredTrope>? Tropes = null,
+    IReadOnlyList<string>? ExcludedTerms = null,
+    bool CanRefine = false);
 
 /// <summary>
 /// Builds the Discover page's catalogue-browse rails from the local MangaBaka dump: the main
@@ -213,7 +225,8 @@ public class DiscoverService(
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
     ILogger<DiscoverService> logger,
-    BrowseRailFile? savedRails = null)
+    BrowseRailFile? savedRails = null,
+    DescriptiveSearcher? descriptiveSearcher = null)
 {
     public const int RailSize = 40;
 
@@ -1219,7 +1232,27 @@ public class DiscoverService(
             ((narrowed && searcher.IsAvailable() && searcher.CanEmbed())
                 || await searcher.IsReadyWithinAsync(QuickReloadWait, ct)))
         {
-            var outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            SemanticSearchOutcome outcome;
+            if (descriptiveSearcher is not null)
+            {
+                var found = await descriptiveSearcher.SearchAnyAsync(query, request.Filters, limit, request.Refine, ct);
+                if (found is { Named: false, Items.Count: > 0 })
+                {
+                    return new DiscoverSearchResponse(
+                        DiscoverSearchRequest.DescribeMode,
+                        found.Items,
+                        Tropes: found.Tropes,
+                        ExcludedTerms: found.ExcludedTerms,
+                        CanRefine: found.CanRefine);
+                }
+
+                outcome = new SemanticSearchOutcome(found.Items, found.CorrectedQuery, found.Credits) { Unavailable = found.Unavailable };
+            }
+            else
+            {
+                outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            }
+
             if (outcome.Items.Count > 0)
             {
                 return new DiscoverSearchResponse(

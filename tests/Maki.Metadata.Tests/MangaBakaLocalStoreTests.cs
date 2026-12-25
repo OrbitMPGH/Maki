@@ -292,6 +292,36 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal(353915L, Assert.Single(await Store.GetExactTitleIdsAsync(query)));
     }
 
+    [Fact]
+    public async Task A_common_word_is_not_taken_for_a_misspelled_title()
+    {
+        _db.AddSeries(1, "Boring").AddSeries(2, "Berserk");
+        for (var i = 0; i < CatalogueOptions.Default.Fuzzy.CommonWordTitles; i++)
+        {
+            _db.AddSeries(100 + i, $"Boxing Club {i}");
+        }
+
+        _db.BuildSearchIndex();
+
+        Assert.Empty(await Catalogued().GetNearTitleIdsAsync("boxing"));
+        Assert.Equal(2L, Assert.Single(await Catalogued().GetNearTitleIdsAsync("bersek")).Key);
+    }
+
+    [Theory]
+    [InlineData("What Was I Meant to Call This Mes", true)]
+    [InlineData("mess that wouldn't go aw", true)]
+    [InlineData("What Was I Meant to Call This Mess That Wouldn't Go Away?", true)]
+    [InlineData("a mess that wouldn't go away", false)]
+    [InlineData("call this \"mess\" that would", true)]
+    [InlineData("?!", false)]
+    public async Task A_query_inside_a_title_counts_as_part_of_it(string query, bool expected)
+    {
+        _db.AddSeries(1, "What Was I Meant to Call This Mess That Wouldn't Go Away?")
+            .BuildSearchIndex();
+
+        Assert.Equal(expected, (await Store.GetLexicalContextAsync(query, "safe")).PartOfTitle);
+    }
+
     [Theory]
     [InlineData("mess that wouldn't go away")]
     [InlineData("wouldn't mess away go")]

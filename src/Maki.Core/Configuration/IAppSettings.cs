@@ -942,6 +942,18 @@ public static class SettingKeys
     public const string RecommendationsFeelVectorsGeneratedAt = "recommendations.feelvectorsgeneratedat";
 
     /// <summary>
+    /// Kill-switch for the descriptive search profiles (<c>search-profiles.db</c>). On by default;
+    /// setting it to <c>false</c> skips downloading the published artifact.
+    /// </summary>
+    public const string RecommendationsSearchProfiles = "recommendations.searchprofiles";
+
+    /// <summary>Manifest the search profiles are downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsSearchProfilesUrl = "recommendations.searchprofilesurl";
+
+    /// <summary>The installer's own record of when the installed search profiles were generated.</summary>
+    public const string RecommendationsSearchProfilesGeneratedAt = "recommendations.searchprofilesgeneratedat";
+
+    /// <summary>
     /// Kill switch for the reader-cohort artifact, the same shape as the three crowd switches: it
     /// turns a derivation off at deployment level rather than expressing a taste, so it has an
     /// endpoint and deliberately no UI. Gates the download as well as the reads, since there is no

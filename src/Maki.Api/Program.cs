@@ -299,6 +299,18 @@ try
     builder.Services.AddDownloadClient(Maki.Metadata.Feel.FeelVectorInstaller.HttpClientName);
     builder.Services.AddSingleton<Maki.Metadata.Feel.FeelVectorInstaller>();
 
+    // Descriptive search profiles (search-profiles.db). Own cache so swapping never invalidates
+    // VectorIndexCache; absent file degrades smoothly to synopsis + tag search.
+    builder.Services.AddSingleton(
+        new Maki.Metadata.SearchProfiles.SearchProfileOptions(paths.SearchProfilesDbPath, paths.CacheDir));
+    builder.Services.AddHttpClient(Maki.Metadata.SearchProfiles.SearchProfileInstaller.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(30);
+    });
+    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileCache>();
+    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileInstaller>();
+
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
     // here: the cost of a long one is a job that finishes late, the cost of a tight one is a
     // channel that never installs on a connection that would have managed it.
@@ -419,6 +431,16 @@ try
     // against the labelled query set; nothing changes them at runtime.
     builder.Services.AddSingleton(SearchTuning.Default);
     builder.Services.AddSingleton<SemanticSearcher>();
+    builder.Services.AddSingleton(new Maki.Metadata.SearchProfiles.RerankerOptions(paths.ModelsDir));
+    builder.Services.AddHttpClient(Maki.Metadata.SearchProfiles.CrossEncoderReranker.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(15);
+    });
+    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.CrossEncoderReranker>();
+    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SynopsisIndex>();
+    builder.Services.AddSingleton<ISimilarSeries>(sp => sp.GetRequiredService<SimilarSeriesService>());
+    builder.Services.AddSingleton<DescriptiveSearcher>();
 
     // The published index is ~70 MB compressed; give it room to arrive on a slow line.
     builder.Services.AddDownloadClient(PrebuiltIndexInstaller.HttpClientName);
@@ -1507,6 +1529,15 @@ try
             .ForJob(Maki.Api.Jobs.FeelVectorJob.Key)
             .WithIdentity("feel-vectors-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(6.5))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Descriptive search profiles: swapped in place without invalidating VectorIndexCache.
+        q.AddJob<Maki.Api.Jobs.SearchProfileJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.SearchProfileJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.SearchProfileJob.Key)
+            .WithIdentity("search-profiles-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(8))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // EASE table, a swapped file like co-read. After the taste vectors, so the index rebuild

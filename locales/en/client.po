@@ -2682,6 +2682,18 @@ msgstr "{name}: {reason}"
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded, press to clear"
+msgstr "{name}: excluded, press to clear"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: press to require"
+msgstr "{name}: press to require"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr "{name}: required, press to exclude"
+
 #: src/pages/LibraryPage.tsx
 msgid "{name}: stopped after {ok}/{total}"
 msgstr "{name}: stopped after {ok}/{total}"
@@ -8252,6 +8264,7 @@ msgstr "Clear reading progress of {chapterLbl}"
 msgid "Clear records"
 msgstr "Clear records"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
@@ -12016,6 +12029,10 @@ msgstr "Finding watermarks"
 msgid "Findings"
 msgstr "Findings"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
 msgstr "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -15772,10 +15789,6 @@ msgstr "Matched comics move into the series folder. Archives that have to be con
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "Matches a series with any of these tags."
 msgstr "Matches a series with any of these tags."
-
-#: src/components/CatalogueBrowser.tsx
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "Matches by synopsis and themes. Falls back to title search without a recommendation index."
 
 #: src/components/RenameSeriesModal.tsx
 msgid "Matches your naming formats. Only the highlighted parts change."
@@ -19968,7 +19981,7 @@ msgstr "Pin to page {pageNumber}"
 msgid "Places climbed this month"
 msgstr "Places climbed this month"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 msgid "Plain title search. Matches from just two characters."
 msgstr "Plain title search. Matches from just two characters."
 
@@ -20513,6 +20526,11 @@ msgstr "Ran out of probes for this run"
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Rank"
 msgstr "Rank"
+
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr "Ranked lower: <0>{0}</0>"
 
 #: src/components/series/RatingPill.tsx
 msgid "Rate"
@@ -22172,6 +22190,10 @@ msgstr "Require HTTPS"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "Require HTTPS from a plain HTTP address?"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr "Require or exclude a trope:"
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Require single sign-on"
 msgstr "Require single sign-on"
@@ -22510,6 +22532,7 @@ msgstr "Retried {retryCount}x"
 msgid "Retries"
 msgstr "Retries"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -23566,9 +23589,9 @@ msgstr "Search by name"
 msgid "Search by title"
 msgstr "Search by title"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "Search by title, description, or author:\"Junji Ito\""
+#: src/components/CatalogueSearchField.tsx
+msgid "Search by title or creator, or describe a story"
+msgstr "Search by title or creator, or describe a story"
 
 #: src/pages/AddSeriesPage.tsx
 msgid "Search by title, description, or by feel"
@@ -23622,6 +23645,10 @@ msgstr "Search MangaBaka"
 #: src/pages/LibraryPage.tsx
 msgid "Search missing"
 msgstr "Search missing"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr "Search mode"
 
 #: src/components/CommandPalette.tsx
 msgid "Search or jump to…"
@@ -23677,7 +23704,7 @@ msgstr "Search tags"
 msgid "Search tags or groups like Character Traits"
 msgstr "Search tags or groups like Character Traits"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 msgid "Search the catalogue"
 msgstr "Search the catalogue"
 
@@ -25040,7 +25067,7 @@ msgstr "Smallest"
 msgid "smart"
 msgstr "smart"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Smart"
@@ -25153,6 +25180,10 @@ msgstr "Sort oldest release first"
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Sort title"
 msgstr "Sort title"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr "Sorting the closest matches"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -27493,7 +27524,7 @@ msgid "Tinted black"
 msgstr "Tinted black"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -28403,6 +28434,10 @@ msgstr "Updated. This title stays out of recommendations. It also left your shor
 #: src/pages/settings/SystemCards.tsx
 msgid "Updates"
 msgstr "Updates"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr "Updating"
 
 #: src/pages/ImportPage.tsx
 msgid "Updating ComicInfo"

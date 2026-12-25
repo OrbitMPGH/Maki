@@ -8,6 +8,7 @@ using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.ReaderCohorts;
 using Maki.Metadata.RecoGraph;
+using Maki.Metadata.SearchProfiles;
 using Maki.Sources.Suwayomi;
 using Microsoft.Extensions.Caching.Memory;
 using Quartz;
@@ -73,6 +74,7 @@ public class ArtifactIdleUnloadJob(
     SeriesReviewService? reviews = null,
     SourceMatchSearchCache? sourceMatchCache = null,
     ReaderRecapCache? readerRecap = null,
+    SearchProfileCache? searchProfiles = null,
     SemanticRecommender? semantic = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
@@ -133,6 +135,7 @@ public class ArtifactIdleUnloadJob(
             released += ease.ReleaseIfIdle(idleFor) ? 1 : 0;
             released += recoGraph.ReleaseIfIdle(idleFor) ? 1 : 0;
             released += cohorts.ReleaseIfIdle(idleFor) ? 1 : 0;
+            released += searchProfiles?.ReleaseIfIdle(idleFor) == true ? 1 : 0;
             var poolIdle = TimeSpan.FromMinutes(Math.Max(minutes, PoolIdleWindow.TotalMinutes));
             var interactivePoolIdle = TimeSpan.FromMinutes(Math.Max(minutes, InteractivePoolIdleWindow.TotalMinutes));
             released += (recommendations?.ReleaseIdlePools(poolIdle, interactivePoolIdle) ?? 0) > 0 ? 1 : 0;
