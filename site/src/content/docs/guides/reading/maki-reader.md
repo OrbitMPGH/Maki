@@ -106,8 +106,13 @@ the chapter and fills a ring as you pull. With auto-advance off, the end screen 
   weeks", with how sure the estimate is. Never a date.
 - If the next chapter finishes downloading while the screen is open, **Read** appears. Queued
   chapters show their download progress.
+- If the next chapter you have skips one, for example from 13 to 15 because 14 isn't downloaded, the
+  screen says so before you go on. This also happens with auto-advance on, and with the next chapter
+  button in the toolbar.
 
 ![End of chapter screen for the last chapter on disk of Frieren, showing the read progress, the time left in the series, a line about wanted chapters, and Back to series, Stay here and Add a note](../../../../assets/ui/reader/chapter-end.webp)
+
+![End of chapter screen for Frieren Ch. 63 warning that chapter 64 isn't downloaded, so reading on skips it, with Read Ch. 65, Back to series and Stay here](../../../../assets/ui/reader/missing-chapter.webp)
 
 ## Page bar
 

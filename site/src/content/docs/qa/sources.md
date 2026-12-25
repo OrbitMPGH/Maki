@@ -17,7 +17,7 @@ No, sources are built in. If you run [Suwayomi](https://github.com/Suwayomi/Suwa
 
 ### Can Maki get chapters no source has?
 
-Yes, from torrents, if you set up an indexer (Prowlarr or Jackett) and a download client. **Search torrents for chapters no source has**, on by default under **Settings → Downloads → Volume releases**, searches your indexers for wanted chapters no source lists, such as a licensed series a site took down, at most once a week per series. Volume releases can come from there too. See [Torrents](/Maki/guides/sources/torrents/).
+Yes, from torrents, if you set up an indexer (Prowlarr or Jackett) and a download client. **Search releases for chapters no source has**, on by default under **Settings → Downloads → Volume releases**, searches your indexers for wanted chapters no source lists, such as a licensed series a site took down, at most once a week per series. Volume releases can come from there too. See [Torrents](/Maki/guides/sources/torrents/).
 
 ### Can I add a site that Maki does not support?
 

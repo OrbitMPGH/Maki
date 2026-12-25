@@ -46,7 +46,7 @@ The taste card on **Discover → Taste**, **What shapes your recommendations**, 
 ratings, thumbs and hidden titles. **How signals work** explains each signal, and **Manage signals**
 lists every title with one.
 
-![The What shapes your recommendations card with top tags, counts for shelf titles, ratings, thumbs and hidden titles, a Recent feedback list with Undo buttons and the Anime you've watched section](../../../../assets/ui/discover/taste-signals.webp)
+![The What shapes your recommendations section with the titles that steer your picks most, a Recent feedback list with Undo buttons and the Anime you've watched card](../../../../assets/ui/discover/taste-signals.webp)
 
 The list has **Titles** and **Anime** tabs. Filter by **All**, **Rated**, **Thumbs**, **Hidden**,
 **Seen elsewhere**, **Excluded** or **Added by you**, search by title, and sort by
