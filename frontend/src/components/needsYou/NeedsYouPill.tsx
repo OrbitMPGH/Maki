@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useNeedsYouSummary, type NeedsYouEntry } from '../../api/needsYou'
 import { IconAlertTriangle } from '../../lib/icons'
 import { useLastExit } from '../../lib/reflow'
-import { AREA_PAGES, describeNeedsYou } from './describe'
+import { areaPage, describeNeedsYou } from './describe'
 import { useNeedsYouWords } from './useNeedsYouWords'
 
 /** The top bar's word for the worst thing. Nothing when nothing is stuck. */
@@ -22,10 +22,11 @@ export function NeedsYouPill(): ReactNode {
 
 function Pill({ entry, leaving }: { entry: NeedsYouEntry; leaving: boolean }) {
   const { t } = useLingui()
-  const { short, title, tone } = describeNeedsYou(entry, useNeedsYouWords())
+  const words = useNeedsYouWords()
+  const { short, title, tone } = describeNeedsYou(entry, words)
   return (
     <Link
-      to={Object.hasOwn(AREA_PAGES, entry.area) ? AREA_PAGES[entry.area] : '/activity'}
+      to={areaPage(entry.area, words.admin) ?? '/notifications'}
       className={leaving ? 'needs-pill mv-fade-out' : 'needs-pill mv-fade'}
       data-tone={tone}
       data-tip={title}

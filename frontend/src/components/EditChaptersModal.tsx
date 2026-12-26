@@ -174,6 +174,7 @@ export function EditChaptersModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      dirty={changed.length > 0}
       size={MODAL_SIZE.narrow}
       title={
         <ModalHeading

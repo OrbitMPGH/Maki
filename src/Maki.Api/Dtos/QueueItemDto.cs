@@ -187,11 +187,17 @@ public record QueueClearDto(int Cleared);
 /// <summary>One bucket of Failed rows: how many share a failure key and a source.</summary>
 /// <param name="ReasonKey">Null for a row whose reason is another program's own text.</param>
 /// <param name="Releases">How many of them are whole releases, which a remove can block.</param>
-public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count, int Releases = 0);
+/// <param name="IdSum">Their ids added up, which with the count tells whether these are still the same rows.</param>
+public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count, int Releases = 0, long IdSum = 0);
 
 /// <summary>Which Failed rows a bulk retry or remove acts on; both filters null means all of them.</summary>
 /// <param name="BlockReleases">Remove only: also stop the volume search grabbing the removed releases again.</param>
-public record QueueFailedActionDto(string? Reason = null, string? Source = null, bool BlockReleases = true);
+/// <param name="Expected">Remove only: what was asked about. Nothing goes when other rows match by now.</param>
+public record QueueFailedActionDto(
+    string? Reason = null, string? Source = null, bool BlockReleases = true, QueueFailedRowsDto? Expected = null);
+
+/// <summary>Failed rows by their number and the sum of their ids, added up over the groups they came in.</summary>
+public record QueueFailedRowsDto(int Count, long IdSum);
 
 public record QueueBulkResultDto(int Affected);
 

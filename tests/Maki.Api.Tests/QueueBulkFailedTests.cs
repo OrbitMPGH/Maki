@@ -219,6 +219,27 @@ public class QueueBulkFailedTests : IDisposable
     }
 
     [Fact]
+    public async Task Remove_failed_removes_what_was_asked_about_or_nothing()
+    {
+        var first = SeedScraper("alpha", DownloadFailureReason.Network);
+        SeedScraper("beta", DownloadFailureReason.Network);
+        var groups = Assert.IsAssignableFrom<IReadOnlyList<QueueFailureGroupDto>>(
+            Assert.IsType<OkObjectResult>(await Controller().Failed(CancellationToken.None)).Value);
+        var asked = new QueueFailedActionDto(DownloadFailureReason.Network,
+            Expected: new(groups.Sum(g => g.Count), groups.Sum(g => g.IdSum)));
+
+        // One goes and another fails: the same number, but not what the question was about.
+        Assert.Equal(1, Affected(await Controller().RemoveFailed(new QueueFailedActionDto(Source: "alpha"), null, CancellationToken.None)));
+        var later = SeedScraper("alpha", DownloadFailureReason.Network);
+        Assert.IsType<ConflictObjectResult>(await Controller().RemoveFailed(asked, null, CancellationToken.None));
+        Assert.Equal(QueueStatus.Failed, StatusOf(later));
+        Assert.Null(StatusOf(first));
+
+        var again = asked with { Expected = new(2, groups.Sum(g => g.IdSum) - first + later) };
+        Assert.Equal(2, Affected(await Controller().RemoveFailed(again, null, CancellationToken.None)));
+    }
+
+    [Fact]
     public async Task A_chapter_waiting_out_early_access_is_not_a_failure()
     {
         var waiting = SeedScraper("alpha", ChapterDownloadProcessor.EarlyAccessKey, QueueStatus.Waiting,
@@ -328,17 +349,17 @@ public class QueueBulkFailedTests : IDisposable
     [Fact]
     public async Task The_failed_summary_groups_by_reason_and_source()
     {
-        SeedScraper("alpha", DownloadFailureReason.Network);
-        SeedScraper("alpha", DownloadFailureReason.Network);
+        long first = SeedScraper("alpha", DownloadFailureReason.Network);
+        long second = SeedScraper("alpha", DownloadFailureReason.Network);
         SeedScraper("beta", DownloadFailureReason.SourceError);
-        SeedTorrent("g1");
+        var torrent = SeedTorrent("g1");
         SeedScraper("alpha", null, QueueStatus.Queued);
 
         var groups = Assert.IsAssignableFrom<IReadOnlyList<QueueFailureGroupDto>>(
             Assert.IsType<OkObjectResult>(await Controller().Failed(CancellationToken.None)).Value);
 
         Assert.Equal(3, groups.Count);
-        Assert.Equal(new QueueFailureGroupDto(DownloadFailureReason.Network, "alpha", 2), groups[0]);
-        Assert.Contains(new QueueFailureGroupDto("error.download.torrentRemoved", "torrent", 1, Releases: 1), groups);
+        Assert.Equal(new QueueFailureGroupDto(DownloadFailureReason.Network, "alpha", 2, IdSum: first + second), groups[0]);
+        Assert.Contains(new QueueFailureGroupDto("error.download.torrentRemoved", "torrent", 1, Releases: 1, IdSum: torrent), groups);
     }
 }

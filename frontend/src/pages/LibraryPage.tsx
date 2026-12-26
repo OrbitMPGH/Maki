@@ -1446,15 +1446,17 @@ function LibraryBody({
   // has settled, so typing does not rewrite it on every keystroke.
   useEffect(() => {
     if (applied !== asked.current) return
-    // An entry about to be left keeps what it showed before the press.
-    const push = pushNext.current && viewParams !== searchParams.toString()
+    // An entry about to be left keeps what it showed before the press. Two saved filters can hold the same address.
+    const shown = entryStates.current.get(entryKey)
+    const push =
+      pushNext.current && (viewParams !== searchParams.toString() || (!!shown && shown.savedId !== activeFilterId))
     if (!push) entryStates.current.set(entryKey, { filters: shownFilters, view: viewMode, savedId: activeFilterId })
     if (query !== debouncedQuery) return
     // A card clicked right after typing has already changed the address while this page is still up
     // (pageTransition.ts holds the switch back), and writing now would undo that click.
     if (router.location.pathname !== pathname) return
     pushNext.current = false
-    if (viewParams === searchParams.toString()) return
+    if (!push && viewParams === searchParams.toString()) return
     if (!push) entryStates.current.delete(entryKey)
     setSearchParams(new URLSearchParams(viewParams), { replace: !push })
     ownEntry.current = router.location.key

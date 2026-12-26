@@ -29,8 +29,8 @@ export const SheetFrame = ({ children }: { children?: ReactNode }) => (
 
 /**
  * The app's one window. Import it from here, never from Mantine. On a phone it is a sheet from below that a
- * swipe down or Back closes. At every width, closing it asks before typed text is lost. Its own Cancel
- * and Save call the page directly and never ask.
+ * swipe down or Back closes. At every width, closing it asks before typed text is lost, and so does Back. Its
+ * own Cancel and Save call the page directly and never ask.
  */
 export function Modal({
   dirty,

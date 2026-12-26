@@ -436,8 +436,13 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           {state}
         </Text>
         {connection.oAuth && connection.configured && (
-          <Group mt="auto" pt="sm">
-            {connection.connected ? (
+          <Group mt="auto" pt="sm" gap="xs">
+            {!connection.connected && (
+              <Button size="compact-sm" loading={authStart.isPending} onClick={connect}>
+                <Trans>Connect</Trans>
+              </Button>
+            )}
+            {(connection.connected || signedOut) && (
               <Button
                 size="compact-sm"
                 variant="subtle"
@@ -449,10 +454,6 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
                 }
               >
                 <Trans>Disconnect</Trans>
-              </Button>
-            ) : (
-              <Button size="compact-sm" loading={authStart.isPending} onClick={connect}>
-                <Trans>Connect</Trans>
               </Button>
             )}
           </Group>

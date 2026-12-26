@@ -13,7 +13,11 @@ import { i18n } from '../../i18n'
 import { CAUSES, describeNeedsYou, KINDS, type NeedsYouWords } from './describe'
 import { linkLabel } from './links'
 
-const words: NeedsYouWords = { source: (name) => (name === 'comick' ? 'ComicK' : name), render: (message) => i18n._(message) }
+const words: NeedsYouWords = {
+  source: (name) => (name === 'comick' ? 'ComicK' : name),
+  render: (message) => i18n._(message),
+  admin: true,
+}
 const NOW = new Date('2026-12-26T12:00:00').getTime()
 const read = (entry: NeedsYouEntry) => describeNeedsYou(entry, words, NOW)
 const labels = (entry: NeedsYouEntry) => read(entry).buttons.map((b) => b.label)
@@ -50,6 +54,10 @@ describe('describeNeedsYou', () => {
     expect(kind.title).toBe('Something needs a look')
     expect(kind.reason).toBe('Full')
     expect(kind.buttons.map((b) => [b.label, b.action.args])).toEqual([['Go to Health', { path: '/health' }]])
+
+    // Health doesn't open for them, so there is nothing to lead to.
+    const odd = needsEntry({ id: 'x', kind: 'moon-phase' as NeedsYouKind, area: 'health', actions: [] })
+    expect(describeNeedsYou(odd, { ...words, admin: false }, NOW).buttons).toEqual([])
 
     const cause = read(failedCause('sunspots', 'error.download.sunspots', 'comick', [retryFailed('error.download.sunspots', 'comick')]))
     expect(cause.title).toBe('12 downloads failed')

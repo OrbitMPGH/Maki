@@ -150,7 +150,7 @@ public interface IScrobbleTracker
     Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default);
     /// <summary>
     /// The site refused this user's saved sign-in the last time it was used, so only the user can fix it.
-    /// Remembered since startup; never asks the site.
+    /// Remembered since startup; never asks the site. An OAuth tracker leaves an emptied token row instead.
     /// </summary>
     bool SignInRefused(int userId) => false;
     /// <summary>An expired sign-in is renewed without the user. False when they have to connect again.</summary>

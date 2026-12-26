@@ -119,6 +119,7 @@ export function NeedsYouGroup({
   const stuck = useMemo(() => entries.filter((entry) => !entry.retryAt), [entries])
   const waiting = useMemo(() => entries.filter((entry) => entry.retryAt), [entries])
 
+  // What waits by itself doesn't open the group: it needs nobody, and the queue says so on each row.
   const present = useLastExit(stuck.length, true)
   const { open, moves } = useOpening(present)
   const drawn = open ? entries : NONE

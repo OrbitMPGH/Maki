@@ -192,6 +192,28 @@ describe('closing a window with typed text', () => {
     expect(isOpen('New goal')).toBe(true)
   })
 
+  it('asks on Back in a wide window too, and leaves the history alone until there is something to lose', async () => {
+    await page.viewport(1280, 800)
+    const entry = () => (window.history.state as { modal?: string } | null)?.modal
+    const onClose = vi.fn()
+    await show(<Form onClose={onClose} />)
+    expect(entry()).toBeUndefined()
+    await type(field(), 'Read more in May')
+    await settle()
+    expect(entry()).toBeDefined()
+
+    await go('back')
+    expect(isOpen('Discard what you typed?')).toBe(true)
+    await press(button('Keep editing')!)
+    await settle()
+    expect(field().value).toBe('Read more in May')
+
+    await type(field(), '')
+    await settle(100)
+    expect(entry()).toBeUndefined()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('asks nothing when a saved form closes itself', async () => {
     const onClose = vi.fn()
     const form = (opened: boolean) => (

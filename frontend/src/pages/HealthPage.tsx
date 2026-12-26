@@ -122,6 +122,8 @@ import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type Delet
 import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { ProgressBar } from '../components/ui/ProgressBar'
 
+const NO_NEEDS: NeedsYouEntry[] = []
+
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
 
@@ -527,9 +529,10 @@ export default function HealthPage() {
       },
       { replace },
     )
-  // The same answer the group on top draws, so the checks under it are the ones it leaves out.
+  // What the group on top draws, so the checks under it are the ones it leaves out. It can hold back a new one.
   const needsYou = useNeedsYou('health', tab === 'overview')
-  const needs = needsYou.data ?? []
+  const [drawn, setDrawn] = useState<NeedsYouEntry[] | undefined>(needsYou.data)
+  const needs = drawn ?? NO_NEEDS
   const hide = useHide(overview.data?.checks ?? [])
   // A figure at the top leads to a place on this page, which may first have to open its tab.
   const checksRef = useRef<HTMLDivElement>(null)
@@ -696,7 +699,7 @@ export default function HealthPage() {
       <ChecksPanel
         checks={overview.data?.checks ?? []}
         needs={needs}
-        loading={overview.isPending || (needsYou.isPending && needsYou.failureCount === 0)}
+        loading={overview.isPending || (!drawn && needsYou.failureCount === 0)}
         run={run}
         hide={hide}
       />
@@ -1015,6 +1018,7 @@ export default function HealthPage() {
           <div ref={needs.length > 0 ? checksRef : undefined} className="health-figure-target">
             <NeedsYouGroup
               area="health"
+              onEntries={setDrawn}
               renderEnd={(entry) => {
                 const ids = checkIdsOf(entry)
                 return ids.length > 0 && <HideMenu onHide={(how) => hide(ids, how, `needs:${entry.id}`)} />

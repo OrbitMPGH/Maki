@@ -1739,6 +1739,11 @@ msgstr "Subskrypcja push tej przeglądarki jest nieprawidłowa"
 msgid "error.push.noSubscription"
 msgstr "Żadne urządzenie nie ma włączonych powiadomień push dla tego konta"
 
+#. English: Other downloads have failed or gone by now, so nothing was removed. Check the number and try again.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.failedChanged"
+msgstr ""
+
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

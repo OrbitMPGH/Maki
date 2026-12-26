@@ -38,6 +38,8 @@ import { linkLabel } from './links'
 export interface NeedsYouWords {
   source: (name: string) => string
   render: (message: MessageDescriptor) => string
+  /** Health opens for an admin only, though one of its entries is for whoever manages sources. */
+  admin: boolean
 }
 
 type Context = NeedsYouWords & { now: number }
@@ -73,12 +75,18 @@ interface Words {
   covers?: boolean
 }
 
-export const AREA_PAGES: Record<NeedsYouArea, string> = {
+const AREA_PAGES: Record<NeedsYouArea, string> = {
   activity: '/activity',
   import: '/import',
   requests: '/requests',
   health: '/health',
   scrobble: '/scrobble',
+}
+
+/** The page of an area, or null when this reader can't open it. */
+export function areaPage(area: string, admin: boolean): string | null {
+  if (area === 'health' && !admin) return null
+  return Object.hasOwn(AREA_PAGES, area) ? AREA_PAGES[area as NeedsYouArea] : '/activity'
 }
 
 const DAY_MS = 86_400_000
@@ -765,8 +773,8 @@ export function describeNeedsYou(entry: NeedsYouEntry, page: NeedsYouWords, now 
         return label === null ? [] : [{ label, action, asks: action.code === 'queue.removeFailed' }]
       })
     : []
-  if (buttons.length === 0 && !entry.retryAt) {
-    const path = Object.hasOwn(AREA_PAGES, entry.area) ? AREA_PAGES[entry.area] : '/activity'
+  const path = areaPage(entry.area, page.admin)
+  if (buttons.length === 0 && !entry.retryAt && path) {
     buttons.push({
       label: words.render(linkLabel(path)),
       action: { code: 'open', args: { path }, permission: entry.actions[0]?.permission ?? 'Admin' },

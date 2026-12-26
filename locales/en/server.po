@@ -1207,6 +1207,10 @@ msgid "error.push.noSubscription"
 msgstr "No device has push notifications turned on for this account"
 
 #: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.failedChanged"
+msgstr "Other downloads have failed or gone by now, so nothing was removed. Check the number and try again."
+
+#: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.importInProgress"
 msgstr "This download is being imported. Try again once the import finishes."
 

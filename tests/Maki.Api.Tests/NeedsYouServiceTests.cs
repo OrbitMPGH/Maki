@@ -390,15 +390,18 @@ public sealed class NeedsYouServiceTests : IDisposable
     public async Task ASeriesTheCallerCannotSeeIsInNoExampleAndNoCountForAnyAction(string reason)
     {
         var torrent = reason.Contains("torrent");
-        var hidden = SeedSeries("Secret", "pornographic", sources: "alpha");
+        var hidden = SeedSeries("Secret", sources: "alpha");
         var visible = SeedSeries("Visible", sources: "alpha");
+        var member = _db.SeedUser("member", MakiPermission.ManageDownloadQueue, allRootFolders: false);
+        Seed(new UserRootFolder { UserId = member, RootFolderId = RootOf(visible) });
         foreach (var series in new[] { hidden, hidden, visible })
         {
             SeedDownload(series, reason, q => q.Protocol = torrent ? AcquisitionProtocol.Torrent : AcquisitionProtocol.Scraper);
             SeedDownload(series, configure: q => { q.RetryCount = 1; q.NextAttempt = Now.AddHours(1); });
         }
 
-        var entries = await Service(QueueMember).ListAsync("activity");
+        var entries = await Service(new TestCurrentUser(member, permissions: MakiPermission.ManageDownloadQueue,
+            allRootFolders: false, rootFolderIds: new HashSet<int> { RootOf(visible) })).ListAsync("activity");
 
         Assert.Equal([1, 1], entries.Select(e => e.Count));
         Assert.All(entries, e => Assert.Equal(1, e.Facts["series"]));
@@ -695,6 +698,13 @@ public sealed class NeedsYouServiceTests : IDisposable
         _db.SetUserConfig(alice, (SettingKeys.ScrobbleReadingKey("anilist"), "false"), (SettingKeys.ScrobbleRatingsKey("anilist"), "false"));
         Assert.Empty(await IdsAsync(asAlice));
 
+        // What a refused refresh leaves: the row without its tokens. Disconnecting takes the row, and the entry with it.
+        var asBob = new TestCurrentUser(bob, permissions: MakiPermission.UseTrackers);
+        Change(db => db.ScrobbleTokens.Single(t => t.UserId == bob).AccessToken = "");
+        Assert.Equal(["tracker-signed-out:anilist"], await IdsAsync(asBob));
+        Change(db => db.ScrobbleTokens.Remove(db.ScrobbleTokens.Single(t => t.UserId == bob)));
+        Assert.Empty(await IdsAsync(asBob));
+
         _trackers[1].Refused.Add(bob);
         Assert.Equal(["tracker-signed-out:kitsu"], await IdsAsync(new TestCurrentUser(bob, permissions: MakiPermission.UseTrackers)));
     }
@@ -729,11 +739,11 @@ public sealed class NeedsYouServiceTests : IDisposable
     // ---- who sees what ----
 
     /// <summary>One stuck thing of every kind, all about <paramref name="title"/>.</summary>
-    private async Task<int> SeedEveryKindAsync(string title, int owner, string rating = "safe")
+    private async Task<int> SeedEveryKindAsync(string title, int owner)
     {
-        var series = SeedSeries(title, rating, "/data/manga", "alpha");
-        var bare = SeedSeries($"{title} bare", rating);
-        var offline = SeedSeries($"{title} offline", rating, "/gone");
+        var series = SeedSeries(title, path: "/data/manga", sources: "alpha");
+        var bare = SeedSeries($"{title} bare");
+        var offline = SeedSeries($"{title} offline", path: "/gone");
         SeedDownload(series);
         SeedDownload(series, null, q => q.Status = QueueStatus.AwaitingImport);
         SeedDownload(series, null, q => q.Status = QueueStatus.Queued);
@@ -782,13 +792,11 @@ public sealed class NeedsYouServiceTests : IDisposable
         Assert.Equal(new NeedsYouSummary(0, null), await Service(nobody).SummaryAsync());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AHiddenSeriesIsNeitherNamedNorCounted(bool hiddenByRating)
+    [Fact]
+    public async Task AHiddenSeriesIsNeitherNamedNorCounted()
     {
-        var member = _db.SeedUser("member", EveryOther, allRootFolders: hiddenByRating, maxContentRating: "suggestive");
-        var hidden = await SeedEveryKindAsync("Secret", member, hiddenByRating ? "pornographic" : "safe");
+        var member = _db.SeedUser("member", EveryOther, allRootFolders: false);
+        var hidden = await SeedEveryKindAsync("Secret", member);
         var visible = SeedSeries("Visible", sources: "alpha");
         SeedDownload(visible);
         SeedDownload(visible, null, q => q.Status = QueueStatus.Queued);
@@ -797,8 +805,8 @@ public sealed class NeedsYouServiceTests : IDisposable
         await _pause.PauseAsync("alpha", null);
         Seed(Check($"legacy:series:{visible}", "library"));
         Seed(new UserRootFolder { UserId = member, RootFolderId = RootOf(visible) });
-        var user = new TestCurrentUser(member, permissions: EveryOther, allRootFolders: hiddenByRating,
-            rootFolderIds: new HashSet<int> { RootOf(visible) }, maxContentRating: "suggestive");
+        var user = new TestCurrentUser(member, permissions: EveryOther, allRootFolders: false,
+            rootFolderIds: new HashSet<int> { RootOf(visible) });
 
         // The admin sees both, so there is something to hide.
         Assert.Equal(2, (await ListAsync()).Single(e => e.Kind == "download-failed").Count);
@@ -813,15 +821,17 @@ public sealed class NeedsYouServiceTests : IDisposable
         Assert.Equal(4, (await Service(user).SummaryAsync()).Count);
     }
 
+    /// <summary>The library and the queue list every series whatever the limit is, and the buttons act on all of them.</summary>
     [Fact]
-    public async Task AnUnratedSeriesIsHiddenBelowTheHighestCeiling()
+    public async Task AContentRatingLimitChangesNoCount()
     {
         SeedDownload(SeedSeries("Unrated", rating: null));
-        MakiPermission queue = MakiPermission.ManageDownloadQueue;
+        SeedDownload(SeedSeries("Rated", rating: "pornographic"));
 
-        Assert.Empty(await IdsAsync(new TestCurrentUser(_admin, permissions: queue, maxContentRating: "erotica")));
-        Assert.Single(await IdsAsync(new TestCurrentUser(_admin, permissions: queue, maxContentRating: "pornographic")));
-        Assert.Single(await IdsAsync(new TestCurrentUser(_admin, maxContentRating: "safe")));
+        var entry = Assert.Single(await ListAsync(
+            new TestCurrentUser(_admin, permissions: MakiPermission.ManageDownloadQueue, maxContentRating: "safe")));
+
+        Assert.Equal(2, entry.Count);
     }
 
     // ---- the list itself ----

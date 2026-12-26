@@ -65,10 +65,6 @@ public class MalTracker(
     private async Task<ScrobbleToken?> SignedInTokenAsync(int userId, CancellationToken ct) =>
         await tokens.GetAsync(userId, Name, ct) is { AccessToken.Length: > 0 } token ? token : null;
 
-    private readonly ConcurrentDictionary<int, bool> _signInRefused = new();
-
-    public bool SignInRefused(int userId) => _signInRefused.ContainsKey(userId);
-
     public async Task<string?> UsernameAsync(int userId, CancellationToken ct = default) =>
         (await tokens.GetAsync(userId, Name, ct))?.Username;
 
@@ -146,7 +142,6 @@ public class MalTracker(
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
             Username = existing?.Username,
         }, ct);
-        _signInRefused.TryRemove(userId, out _);
     }
 
     // MAL refresh tokens are single use, so two refreshes racing with the same one leave the loser
@@ -211,7 +206,6 @@ public class MalTracker(
                     // The row stays without its tokens, so a restart still knows this reader was signed in.
                     await tokens.SaveAsync(
                         new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = refused.Username }, ct);
-                    _signInRefused[userId] = true;
                 }
 
                 throw new TrackerException(

@@ -2,34 +2,36 @@ import { useState, type ReactNode } from 'react'
 import { Checkbox, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
+import { ApiError } from '../api/client'
 import { useFailedQueueGroups, useRemoveFailedQueue } from '../api/hooks'
 import { matchesFailure, TORRENT_SOURCE, type FailedFilter } from '../api/queue'
 import type { QueueFailureGroupDto } from '../api/types'
 import { notifications } from '../lib/toast'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
-const countOf = (groups: QueueFailureGroupDto[], filter: FailedFilter) =>
-  groups.filter((g) => matchesFailure(g, filter)).reduce((sum, g) => sum + g.count, 0)
+const sum = (groups: QueueFailureGroupDto[], of: (group: QueueFailureGroupDto) => number) =>
+  groups.reduce((total, group) => total + of(group), 0)
 
 /**
- * Removing failed rows by reason and source. The request names a filter, not rows, and the groups poll every few
- * seconds: failures that landed since would go too. So it counts again first, and with a count that moved it sends
- * nothing and leaves the new one for a fresh confirm.
+ * Removing failed rows by reason and source. The request names a filter, not rows, so it carries what the question
+ * counted: when other rows match by now the server removes nothing and says so, and the new number waits for a
+ * fresh confirm.
  */
 function useRemoveFailed(filter: FailedFilter, enabled: boolean) {
   const { data: groups, refetch } = useFailedQueueGroups(enabled)
   const remove = useRemoveFailedQueue()
-  const [checking, setChecking] = useState(false)
   const matching = (groups ?? []).filter((g) => matchesFailure(g, filter))
-  const count = groups ? countOf(groups, filter) : undefined
+  const count = groups ? sum(matching, (g) => g.count) : undefined
 
-  const run = async (blockReleases: boolean | undefined, onRemoved: () => void) => {
-    setChecking(true)
-    const fresh = (await refetch()).data
-    setChecking(false)
-    if (fresh === undefined || countOf(fresh, filter) !== count) return
+  const run = (blockReleases: boolean | undefined, onRemoved: () => void) => {
+    if (count === undefined) return
     remove.mutate(
-      { reason: filter.reason ?? undefined, source: filter.source ?? undefined, blockReleases },
+      {
+        reason: filter.reason ?? undefined,
+        source: filter.source ?? undefined,
+        blockReleases,
+        expected: { count, idSum: sum(matching, (g) => g.idSum ?? 0) },
+      },
       {
         onSuccess: ({ affected }) => {
           notifications.show({
@@ -37,7 +39,15 @@ function useRemoveFailed(filter: FailedFilter, enabled: boolean) {
           })
           onRemoved()
         },
-        onError: () => notifications.show({ message: now`Couldn't remove the failed downloads`, color: 'var(--danger)' }),
+        onError: (error) => {
+          const changed = error instanceof ApiError && error.status === 409
+          if (changed) void refetch()
+          notifications.show(
+            changed
+              ? { message: error.message, color: 'var(--warn)' }
+              : { message: now`Couldn't remove the failed downloads`, color: 'var(--danger)' },
+          )
+        },
       },
     )
   }
@@ -45,7 +55,7 @@ function useRemoveFailed(filter: FailedFilter, enabled: boolean) {
   return {
     count,
     includesReleases: matching.some((g) => g.sourceName === TORRENT_SOURCE || (g.releases ?? 0) > 0),
-    pending: remove.isPending || checking,
+    pending: remove.isPending,
     run,
   }
 }
@@ -100,7 +110,7 @@ export function RemoveFailedDialog({
       confirmDisabled={!matchingCount}
       loading={pending}
       onConfirm={() =>
-        void run(includesReleases ? blockReleases : undefined, () => {
+        run(includesReleases ? blockReleases : undefined, () => {
           onRemoved?.()
           close()
         })

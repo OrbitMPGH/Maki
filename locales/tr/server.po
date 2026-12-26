@@ -1736,6 +1736,11 @@ msgstr "Bu tarayıcının push aboneliği geçerli değil"
 msgid "error.push.noSubscription"
 msgstr "Bu hesap için push bildirimleri açık olan hiçbir cihaz yok"
 
+#. English: Other downloads have failed or gone by now, so nothing was removed. Check the number and try again.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.failedChanged"
+msgstr ""
+
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

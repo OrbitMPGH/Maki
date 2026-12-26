@@ -170,7 +170,6 @@ public class MalTrackerRefreshTests
         // The row outlives a refusal without anything to sign in with, so a restart still knows of it.
         Assert.Equal(("reader", kept ? "stale" : "", kept ? "refresh0" : null),
             (store.Current?.Username, store.Current?.AccessToken, store.Current?.RefreshToken));
-        Assert.Equal(!kept, tracker.SignInRefused(userId));
         Assert.Equal(kept, await Tracker().AuthenticatedAsync(userId));
         if (!kept) await Assert.ThrowsAnyAsync<TrackerException>(() => Tracker().GetEntryAsync(userId, "1"));
     }

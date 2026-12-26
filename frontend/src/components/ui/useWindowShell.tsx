@@ -43,13 +43,13 @@ export interface WindowShellOptions {
   onPhone: boolean
   /** A finger can pull it down. */
   drags: boolean
-  /** Back closes it. */
+  /** Back closes it: always on a phone, and on a wide window while it holds unsaved work. */
   remembers: boolean
 }
 
 /**
  * What every window and drawer shares: one way out for a swipe, a press outside, Escape, Back and the X,
- * which asks before typed text is lost, and on a phone the finger, the history entry and the keyboard.
+ * which asks before typed text is lost, and on a phone the finger and the keyboard.
  */
 export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone, drags, remembers, ...rest }: WindowShellOptions) {
   const latest = useRef({ opened, dirty, drags, onPhone, ...rest })
@@ -61,6 +61,15 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
   const asking = useRef(false)
   asking.current = question !== null
   const [typing, setTyping] = useState(false)
+  /**
+   * Whether closing would ask, kept for a wide window. There Back leaves the page and takes the window along, so
+   * only unsaved work is worth an entry: every entry costs the pages Forward still had.
+   */
+  const [work, setWork] = useState(false)
+  const lookForWork = useCallback(() => {
+    const now = latest.current
+    setWork(!now.onPhone && now.opened && wouldLose(root.current, now.dirty ?? (unsaved.current > 0 || undefined)))
+  }, [])
 
   /** Answers whether the page was told to close. */
   const request = useCallback((reason: CloseReason): boolean => {
@@ -87,6 +96,7 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
         if (latest.current.onPhone) setTyping(true)
       }
       node.addEventListener('focusin', onFocus)
+      node.addEventListener('input', lookForWork)
       const stopTracking = trackTyping(node)
       const stopDrag = attachSheetDrag(node, {
         parts: () => {
@@ -98,13 +108,15 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
       })
       return () => {
         node.removeEventListener('focusin', onFocus)
+        node.removeEventListener('input', lookForWork)
         stopTracking()
         stopDrag()
         root.current = null
       }
     },
-    [request],
+    [request, lookForWork],
   )
+  useEffect(lookForWork, [lookForWork, opened, dirty, onPhone])
 
   useEffect(() => {
     if (!opened) return
@@ -137,7 +149,7 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
   }, [opened, confirm, request])
 
   const renew = useRef(() => {})
-  renew.current = useModalHistory(opened && onPhone && remembers, () => {
+  renew.current = useModalHistory(opened && remembers && (onPhone || work), () => {
     if (!request('back')) return false
     // A page can decline after all; without its entry the next Back would leave the page.
     window.setTimeout(() => {
@@ -159,10 +171,12 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
 
   const report = useCallback(() => {
     unsaved.current++
+    lookForWork()
     return () => {
       unsaved.current--
+      lookForWork()
     }
-  }, [])
+  }, [lookForWork])
 
   const keep = () => {
     setQuestion(null)

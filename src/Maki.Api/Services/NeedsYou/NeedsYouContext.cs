@@ -10,17 +10,12 @@ namespace Maki.Api.Services.NeedsYou;
 
 /// <summary>
 /// The caller, what they may see, and the facts several collectors share, each read once per call.
-/// Root folder access comes from the context's own query filters; the rating ceiling is added here.
+/// Root folder access comes from the context's own query filters. A content rating limit hides nothing here, as it
+/// hides nothing in the library or the queue: a count would say less than its button acts on.
 /// </summary>
 internal sealed class NeedsYouContext(
     MakiDbContext db, ICurrentUser user, IUserSettings userSettings, IReadOnlyList<IScrobbleTracker> trackers, DateTime now)
 {
-    // An admin sets ceilings, their own included, so theirs hides nothing that is stuck.
-    private readonly IReadOnlyList<string>? _ratings =
-        user.Has(MakiPermission.Admin) || ContentRating.CoversAll(ContentRating.Allowed(user.MaxContentRating).ToList())
-            ? null
-            : ContentRating.Allowed(user.MaxContentRating);
-
     private List<HealthCheckRecord>? _checks;
     private Dictionary<int, RootFolder>? _roots;
     private Dictionary<string, string>? _userSettings;
@@ -34,21 +29,10 @@ internal sealed class NeedsYouContext(
     public bool WithWaiting { get; init; }
 
     /// <summary>The series the caller may know about. Everything that names or counts series goes through this.</summary>
-    public IQueryable<Series> Series => _ratings is null
-        ? db.Series.AsNoTracking()
-        : db.Series.AsNoTracking().Where(s => s.ContentRating != null && _ratings.Contains(s.ContentRating));
+    public IQueryable<Series> Series => db.Series.AsNoTracking();
 
     /// <summary>Queue rows of active series the caller may know about.</summary>
-    public IQueryable<DownloadQueueItem> Queue
-    {
-        get
-        {
-            var rows = db.DownloadQueue.AsNoTracking().Where(q => q.Series!.ArchivedAt == null);
-            return _ratings is null
-                ? rows
-                : rows.Where(q => q.Series!.ContentRating != null && _ratings.Contains(q.Series.ContentRating));
-        }
-    }
+    public IQueryable<DownloadQueueItem> Queue => db.DownloadQueue.AsNoTracking().Where(q => q.Series!.ArchivedAt == null);
 
     /// <summary>Health checks still wanting someone, as the header badge counts them, plus every drive's row.</summary>
     private async Task<List<HealthCheckRecord>> ChecksAsync(CancellationToken ct) =>
@@ -114,11 +98,14 @@ internal sealed class NeedsYouContext(
                 continue;
             }
 
-            // Kitsu and MangaUpdates sign in again with the saved password, so only a refusal counts there.
-            var expired = tracker.UsesOAuth && tokens.TryGetValue(tracker.Name, out var token) &&
-                          (token.AccessToken.Length == 0 ||
-                           (token.ExpiresAt <= now && (!tracker.RenewsSignIn || token.RefreshToken is null)));
-            synced.Add(new(tracker, expired || tracker.SignInRefused(user.UserId)));
+            // Without a row nobody signed in, or they disconnected. Kitsu and MangaUpdates sign in again with the
+            // saved password, so only a refusal counts there.
+            var signedOut = tracker.UsesOAuth
+                ? tokens.TryGetValue(tracker.Name, out var token) &&
+                  (token.AccessToken.Length == 0 ||
+                   (token.ExpiresAt <= now && (!tracker.RenewsSignIn || token.RefreshToken is null)))
+                : tracker.SignInRefused(user.UserId);
+            synced.Add(new(tracker, signedOut));
         }
 
         return _trackers = synced;

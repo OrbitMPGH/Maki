@@ -184,7 +184,7 @@ export const RemoveSendsBoth: Story = {
       ...needsYouWith([purchase]),
       http.get(api('/queue/failed'), () =>
         HttpResponse.json([
-          { reasonKey: 'error.download.sourceNeedsPurchase', sourceName: 'asura', count: 14 },
+          { reasonKey: 'error.download.sourceNeedsPurchase', sourceName: 'asura', count: 14, idSum: 91 },
           { reasonKey: 'error.download.sourceNeedsPurchase', sourceName: 'mangadex', count: 5 },
           { reasonKey: 'error.download.noPages', sourceName: 'asura', count: 9 },
         ]),
@@ -202,7 +202,11 @@ export const RemoveSendsBoth: Story = {
     await expect(removed).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove 14 downloads' }))
     await waitFor(() => expect(removed).toHaveBeenCalledTimes(1))
-    await expect(removed).toHaveBeenCalledWith({ reason: 'error.download.sourceNeedsPurchase', source: 'asura' })
+    await expect(removed).toHaveBeenCalledWith({
+      reason: 'error.download.sourceNeedsPurchase',
+      source: 'asura',
+      expected: { count: 14, idSum: 91 },
+    })
   },
 }
 
@@ -224,6 +228,20 @@ export const Pill: Story = {
     const pill = await canvas.findByRole('link', { name: 'Library folder offline: The folder /data/manga is offline' })
     await expect(pill).toHaveAttribute('href', '/health')
     await expect(canvas.getByText('Library folder offline')).toBeVisible()
+  },
+}
+
+/** Whoever manages sources can't open Health, where this one belongs. */
+export const PillForAPageTheyCannotOpen: Story = {
+  render: () => <NeedsYouPill />,
+  parameters: {
+    msw: [
+      signedInAs({ ...readerMe, permissionNames: ['ManageSources'] }),
+      ...needsYouWith(otherKinds.filter((entry) => entry.kind === 'series-no-source')),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: /source/ })).toHaveAttribute('href', '/notifications')
   },
 }
 

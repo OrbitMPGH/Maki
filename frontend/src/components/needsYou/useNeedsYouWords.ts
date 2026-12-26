@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import { useSourceLabel } from '../../sourceLabels'
 import type { NeedsYouWords } from './describe'
@@ -7,5 +8,6 @@ import type { NeedsYouWords } from './describe'
 export function useNeedsYouWords(): NeedsYouWords {
   const render = useLabel()
   const source = useSourceLabel()
-  return useMemo(() => ({ render, source }), [render, source])
+  const admin = useAuth().can('Admin')
+  return useMemo(() => ({ render, source, admin }), [render, source, admin])
 }

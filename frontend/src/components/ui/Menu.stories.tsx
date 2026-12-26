@@ -133,6 +133,28 @@ export const InAWindow: Story = {
   },
 }
 
+/** Escape and Back take the menu and leave what it was opened from. */
+export const ClosesAlone: Story = {
+  render: (args) => <InWindow onPick={args.onPick} />,
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = bodyOf(canvasElement)
+    await userEvent.click(await body.findByRole('button', { name: 'Actions for Lanterns Over Kasumi' }))
+    await standing(canvasElement)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull())
+    await expect(body.getByRole('dialog', { name: 'Manage sources' })).toBeVisible()
+
+    await userEvent.click(await body.findByRole('button', { name: 'Actions for Lanterns Over Kasumi' }))
+    await standing(canvasElement)
+    window.history.back()
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull())
+    await expect(body.getByRole('dialog', { name: 'Manage sources' })).toBeVisible()
+    await expect(args.onPick).not.toHaveBeenCalled()
+    window.history.back()
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+  },
+}
+
 function Pages({ onPick }: { onPick: (name: string) => void }) {
   const [page, setPage] = useState('root')
   return (

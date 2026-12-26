@@ -877,7 +877,8 @@ public class QueueController(
                     : q.Protocol == AcquisitionProtocol.Torrent ? DownloadQueueService.TorrentSourceName : DownloadQueueService.UnknownSourceName
             })
             .Select(g => new QueueFailureGroupDto(
-                g.Key.ErrorKey, g.Key.Source, g.Count(), g.Count(q => q.Protocol != AcquisitionProtocol.Scraper)))
+                g.Key.ErrorKey, g.Key.Source, g.Count(), g.Count(q => q.Protocol != AcquisitionProtocol.Scraper),
+                g.Sum(q => (long)q.Id)))
             .ToListAsync(ct);
         return Ok(groups.OrderByDescending(g => g.Count).ThenBy(g => g.SourceName, StringComparer.Ordinal).ToList());
     }
@@ -894,7 +895,10 @@ public class QueueController(
         return Ok(new QueueBulkResultDto(retried));
     }
 
-    /// <summary>Removes every Failed item, or the ones matching a failure key and/or a source.</summary>
+    /// <summary>
+    /// Removes every Failed item, or the ones matching a failure key and/or a source. With what the caller counted
+    /// it removes those rows or none.
+    /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPost("remove-failed")]
     public async Task<IActionResult> RemoveFailed(
@@ -903,6 +907,10 @@ public class QueueController(
         var rows = await DownloadQueueService.FailedWhere(db.DownloadQueue.AsNoTracking(), request?.Reason, request?.Source)
             .Select(q => new { q.Id, q.SeriesId, q.Protocol, q.ReleaseInfoJson })
             .ToListAsync(ct);
+        if (request?.Expected is { } expected && (expected.Count, expected.IdSum) != (rows.Count, rows.Sum(r => (long)r.Id)))
+        {
+            return this.Conflict(localizer, "error.queue.failedChanged");
+        }
 
         var removed = new List<(int Id, int SeriesId, string? ReleaseInfoJson, AcquisitionProtocol Protocol)>();
         foreach (var chunk in rows.Chunk(500))

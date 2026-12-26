@@ -1738,6 +1738,11 @@ msgstr "このブラウザーのプッシュ購読は無効です"
 msgid "error.push.noSubscription"
 msgstr "このアカウントでプッシュ通知がオンになっている端末はありません"
 
+#. English: Other downloads have failed or gone by now, so nothing was removed. Check the number and try again.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.failedChanged"
+msgstr ""
+
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

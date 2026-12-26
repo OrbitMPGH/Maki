@@ -109,9 +109,10 @@ public class MangaUpdatesTracker(
     private sealed record SeriesInfo(string Title, bool? Completed, int? LatestChapter);
 
     /// <summary>A non-success answer, kept apart so callers can tell a validation 400 from the rest.</summary>
-    private sealed class StatusException(int status, string message) : TrackerException(message)
+    private sealed class StatusException(int status, bool fromApi, string message) : TrackerException(message)
     {
         public int Status { get; } = status;
+        public bool FromApi { get; } = fromApi;
     }
 
     private enum Relogin
@@ -226,7 +227,8 @@ public class MangaUpdatesTracker(
             {
                 response = await RequestAsync(userId, HttpMethod.Put, "/account/login", body, auth: false, ct: ct);
             }
-            catch (StatusException e) when (e.Status is 400 or 401 or 403)
+            // A 403 without the site's own answer comes from something in between and says nothing about the password.
+            catch (StatusException e) when (e.Status is 400 or 401 || e is { Status: 403, FromApi: true })
             {
                 _signInRefused[userId] = true;
                 throw;
@@ -436,7 +438,7 @@ public class MangaUpdatesTracker(
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new StatusException(status,
+                    throw new StatusException(status, responseBody.TrimStart().StartsWith('{'),
                         $"MangaUpdates API {method} {path} failed ({status}): {Truncate(responseBody)}");
                 }
 

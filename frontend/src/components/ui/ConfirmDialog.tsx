@@ -131,6 +131,7 @@ export function ConfirmDialog({
   tone = 'danger',
   icon: TileIcon = IconTrash,
   zIndex,
+  dirty,
 }: {
   opened: boolean
   onClose: () => void
@@ -158,6 +159,8 @@ export function ConfirmDialog({
   icon?: Icon
   /** Only for a dialog opened from a layer above the usual modals, such as the reader's notes. */
   zIndex?: ModalProps['zIndex']
+  /** `false` when a field in it is only part of the question, so that leaving it asks nothing more. */
+  dirty?: boolean
 }) {
   const heading =
     context && description ? (
@@ -185,6 +188,7 @@ export function ConfirmDialog({
       opened={opened}
       onClose={onClose}
       confirm
+      dirty={dirty}
       centered
       zIndex={zIndex}
       title={

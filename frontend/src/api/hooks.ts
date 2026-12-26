@@ -5206,7 +5206,7 @@ export function useScrobbleAuthStart() {
 export function useScrobbleDisconnect() {
   return useApiMutation(
     (service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`),
-    { invalidates: ['scrobble'] },
+    { invalidates: ['scrobble', 'needs-you'] },
   )
 }
 
