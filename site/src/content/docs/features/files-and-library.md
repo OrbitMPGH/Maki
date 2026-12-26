@@ -34,11 +34,11 @@ Conversion can also split very tall webtoon pages into shorter ones in the blank
 panels, which e-readers and KOReader handle far better.
 
 New downloads, upgrades and torrent imports are converted in a background queue after they land, so
-downloads finish sooner. A file waits while someone is reading it, and the page conversion card
+downloads finish sooner. A file waits while someone is reading it, and Page conversion in Settings
 shows how many files are queued.
 
 A pausable library pass converts the files already on disk, one at a time, and shows what it saved.
-Several pages of a file are encoded at once; the card sets how many (by default half the cores,
+Several pages of a file are encoded at once; the setup sets how many (by default half the cores,
 between 2 and 4).
 
 **Skipped on purpose**
@@ -78,7 +78,8 @@ left in place.
 Grid, list or table view, with density options. Shows download state, read progress and monitor
 status. Each cover has a menu on hover or focus to open, continue, monitor or mute the series.
 Reading progress is a ring around the status disc, which turns into a check once you've read
-everything. It can sit on the progress bar instead, under **Settings → Preferences → Series cards**.
+everything. It can sit on the progress bar instead, under **Settings → Preferences →
+Reading progress on covers**.
 **Automatic** switches to the bar once you have read in Maki's reader on 3 days in the last 30. "N new" counts the unread chapters in the series' latest batch of added files. The
 title filter tolerates typos, and shows the closest titles when nothing matches exactly.
 
@@ -120,8 +121,8 @@ Every series also has your own **reading status**: Plan to read, Reading, Comple
 Dropped. A new series starts as Plan to read, and reading it anywhere Maki can see moves it to
 Reading. It becomes Completed when MangaBaka lists the series as completed and you have read every
 chapter its progress counts. On hold and Dropped series leave Continue reading until you read them
-again. Connected trackers get the status too. **Settings, Reading status** can put a series on hold,
-or drop it, after a number of days without reading, counting only days when something was waiting
+again. Connected trackers get the status too. **When I stop reading a series** (Settings, Reading) can put a
+series on hold, or drop it, after a number of days without reading, counting only days when something was waiting
 to be read.
 
 ![Reading status card with switches to put a series on hold or drop it when you stop reading it, both off](../../../assets/ui/settings/reading-status.webp)

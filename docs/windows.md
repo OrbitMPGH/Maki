@@ -56,8 +56,7 @@ or the computer restarts first, the update installs then. Maki is offline for ab
 it installs. Release candidates are never installed automatically.
 
 Before an update changes the database, Maki takes a backup of it. If an update goes wrong, install
-the previous version from Releases and restore that backup from **Settings > System > Backup &
-restore**.
+the previous version from Releases and restore that backup from **Settings > System > Backup**.
 
 ## Using Maki from your phone or another computer
 

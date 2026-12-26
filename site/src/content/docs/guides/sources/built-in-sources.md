@@ -71,7 +71,7 @@ your files only when your upgrade settings or you allow it.
 
 ### Volumes instead of chapters
 
-**Download a volume instead of its chapters**, under **Settings → Downloads → Sources**, is off by
+**Download a volume instead of its chapters**, under **Settings → Downloads → Whole volumes**, is off by
 default. With it on, downloading the next chapters, everything wanted or a Smart Download top-up takes
 a whole volume when it is a better copy than the chapters' own source has. It fills only chapters you
 are missing and replaces no files. If the volume fails, its chapters download one by one. A series set

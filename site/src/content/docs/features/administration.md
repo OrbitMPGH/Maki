@@ -26,7 +26,7 @@ and download one file or all of them as a zip.
 
 ![Log viewer with level, component and search controls above the log lines, one error open to show its details](../../../assets/ui/settings/log-viewer.webp)
 
-The same card sets the log level, which requests are logged, what counts as a slow request, and how
+**What is written** sets the log level, which requests are logged, what counts as a slow request, and how
 large and how many log files to keep. These apply without a restart, except to the
 access log: turning it on or off, and its file limits, need one.
 
@@ -55,7 +55,7 @@ picks which events show in the bell and which push to their devices.
 - Eight accent colours (Blush by default) and nine backgrounds, including Cover tint (takes the
   colour of the cover on screen), OLED black and the light Paper.
 - The sidebar can collapse into a slim header.
-- Page transitions can be turned off or sped up under Settings, Preferences, Appearance, Motion.
+- Page transitions can be turned off or sped up under Settings, Preferences, Motion.
 - The sign-in page can show a blurred mosaic of Safe-rated covers. Admins turn this on under
   Settings, Users & security, Sign-in page.
 

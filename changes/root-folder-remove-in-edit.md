@@ -2,4 +2,4 @@
 type: improvement
 section: Settings
 ---
-Removing a root folder moved from a red bin in the list into the folder's edit window.
+A root folder in Settings has a page of its own, with the free space to keep, Edit and Remove folder.

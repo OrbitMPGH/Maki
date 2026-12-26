@@ -23,7 +23,7 @@ lists every earlier week with its picks.
 ![Discover Weekly with five covers and the selected pick, Hellsing, open with the reason it was chosen](../../../../assets/ui/discover/weekly.webp)
 
 To be told when a new week arrives, turn on **Discover Weekly is ready** in the Discover group under
-**Settings → Preferences → Notifications**. It is off by default and never names the titles.
+**Settings → Preferences → Events**. It is off by default and never names the titles.
 
 ## Based on your recent activity
 

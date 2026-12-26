@@ -3,9 +3,9 @@ title: Chapter upgrades and quality
 description: How Maki replaces a chapter with a better copy, how quality profiles and quality formats decide what counts as better, and where the replaced file goes.
 ---
 
-An upgrade swaps a chapter you already have for a better copy of the same chapter. Edit profiles in
-**Settings, Downloads, Quality profiles**, formats in **Settings, Downloads, Quality formats**, and
-the daily scan in **Settings, Downloads, Upgrade scan**.
+An upgrade swaps a chapter you already have for a better copy of the same chapter. The daily
+scan, the quality profiles and the quality formats are all in the **Quality and upgrades** section of
+**Settings, Downloads**. A profile or a format opens in its own row.
 
 ## Source tiers
 
@@ -97,7 +97,8 @@ change can be reverted.
 
 The scan runs once a day at **Daily scan hour**, in server local time, and queues upgrades for
 series whose profile allows it. The scan is off by default. Turn on **Run the daily scan** and pick
-a **Default profile** under **Upgrade scan** on the Downloads tab.
+a **Default profile** in the same section. The hour and the limits below are under **Schedule and
+limits**.
 
 ![Upgrade scan card with Run the daily scan switched off, Default profile set to Best copy from any source, Schedule and limits, Replaced files kept, and a Scan now button](../../../../assets/ui/settings/upgrades.webp)
 
@@ -108,7 +109,7 @@ a **Default profile** under **Upgrade scan** on the Downloads tab.
   covers the daily scan and the volume release search.
 - **Incognito series**: **Skipped** leaves out series set to No scrobble or Full incognito.
 
-Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for **Trash retention (days)**
+Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for the days set under **Replaced files**
 (default 14), then housekeeping deletes them. See
 [Retention and deleting files](/Maki/guides/library/retention/).
 

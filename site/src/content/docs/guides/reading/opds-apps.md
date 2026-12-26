@@ -21,7 +21,7 @@ Streamed JPEG XL pages always go out as WebP, since most OPDS apps cannot decode
 app downloads whole keeps its JPEG XL pages, so if you download for offline reading, keep page
 conversion on WebP or AVIF. See [Page conversion](/Maki/guides/library/page-conversion/).
 
-1. Turn on the OPDS catalogue under **Settings → Reading → OPDS catalogue**.
+1. Turn on the OPDS catalogue under **Settings → Reading → Reading apps (OPDS)**.
 2. Copy the feed URL it shows. It is shown once, right after you turn the catalogue on or regenerate
    the token.
 3. Paste it into your app as a new catalogue.

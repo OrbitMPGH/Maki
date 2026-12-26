@@ -4,7 +4,7 @@ KOReader can talk to Maki two ways: as an **OPDS catalogue** to browse and downl
 and as a **progress sync server**, so chapters you read on the device, online or offline, show
 up as read in Maki and you can carry on in Maki's reader where you stopped.
 
-Both use your OPDS token. Turn on the catalogue under **Settings → Reading → OPDS catalogue**
+Both use your OPDS token. Turn on the catalogue under **Settings → Reading → Reading apps (OPDS)**
 first and keep the feed URL it shows you; the token is the part after `/api/v1/opds/`.
 
 ## Download chapters over OPDS
@@ -16,7 +16,7 @@ From outside your network, swap the host for the address you use there.
 
 1. Open a book in KOReader and go to **Tools → Progress sync → Custom sync server**. Enter your
    Maki address followed by `/api/v1/kosync`, for example `http://192.168.1.20:8990/api/v1/kosync`.
-   **Settings → Reading → KOReader progress sync** shows the address to copy.
+   **Settings → Reading → KOReader sync** shows the address to copy.
 2. Choose **Register / Login**. Enter your **OPDS token** as the username. Type anything as the
    password; Maki doesn't use it.
 3. Set **Document matching method** to **Binary**.

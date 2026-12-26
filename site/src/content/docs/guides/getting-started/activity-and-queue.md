@@ -55,7 +55,7 @@ Some rows wait instead of downloading:
   the next check and downloads on its own once the source releases it. It does not count as a
   failure, and **Retry failed** and **Remove failed** leave it alone.
 - **Waiting for disk space**: the root folder's drive is below the free space it keeps (5 GB by
-  default, under **Settings → Library → Root folders**). Other folders keep downloading.
+  default, under **Settings → Library → Folders**). Other folders keep downloading.
 
 Finished and cancelled downloads move to **History** below the queue. A batch of chapters from one
 series folds into one row, such as "Ch. 109–119, 11 chapters". Open the row to see each chapter as a
@@ -93,7 +93,7 @@ On a series page, filter the chapter list to **Wanted (N)** (or use the **Wanted
 select chapters to choose **Want** or **Don't want**. Unwanted chapters are skipped by every
 download that queues "all wanted" chapters, and by Smart.
 
-The **Clean up read chapters** card under **Settings → Downloads** can delete a file you have
+**Clean up read chapters** under **Settings → Downloads** can delete a file you have
 finished. Its chapter stays listed as removed and is not downloaded again unless you turn **Wanted**
 back on.
 

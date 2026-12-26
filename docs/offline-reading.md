@@ -8,7 +8,7 @@ reverse proxy with a certificate, as in [Exposing Maki to the internet](exposing
 
 - **Saving.** Use **Save for offline** in a chapter row's menu or **Save unread chapters for
   offline** on a series, or turn on **Keep upcoming chapters** under **Settings → Reading →
-  Offline reading** to keep your next unread chapters (up to 10) on the device. The same page
+  Offline on this device** to keep your next unread chapters (up to 10) on the device. The same page
   shows storage use and everything saved. Saved chapters are stored per device and per account,
   and signing out keeps them for when you sign back in. A saved copy is removed when its file is
   gone from the server or you lose access to it.
@@ -20,8 +20,8 @@ reverse proxy with a certificate, as in [Exposing Maki to the internet](exposing
 - **iPhone and iPad.** Safari clears site data after seven days without use unless Maki is added
   to the home screen, and only delivers push to the installed app. Install it before saving
   chapters.
-- **Push.** Turn it on per device under **Settings → Preferences → Push notifications**, where
-  **Send test** checks it works. The Notifications table has a Push column next to Bell for
-  picking events; new chapters and finished downloads push by default. Up to 20 devices per
+- **Push.** Turn it on per device under **Settings → Preferences → Push to this device**, where
+  **Send test** checks it works. **Events** above it opens a table with a Push column next to
+  Bell; new chapters and finished downloads push by default. Up to 20 devices per
   account.
 
