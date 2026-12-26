@@ -73,6 +73,7 @@ export function DrillPanes({
   depth,
   bleed = 0,
   easeHeight = true,
+  still = false,
   children,
 }: {
   page: string
@@ -80,6 +81,8 @@ export function DrillPanes({
   bleed?: number
   /** Off inside a box of fixed height (a drawer), where the pages scroll instead. */
   easeHeight?: boolean
+  /** The page that comes with this render is just there, without sliding in. */
+  still?: boolean
   children: ReactNode
 }) {
   const reduce = useReduceMotion()
@@ -99,14 +102,14 @@ export function DrillPanes({
   if (state.page !== page) {
     const dir = depth >= state.depth ? 1 : -1
     const nextId = state.seq + 1
-    const kept = reduce
+    const kept = reduce || still
       ? []
       : state.panes.map((p) => (p.exiting ? p : { ...p, exiting: true, dir }))
     current = {
       page,
       depth,
       seq: nextId,
-      panes: [...kept, { id: nextId, page, dir, node: children, exiting: false, animateIn: true }],
+      panes: [...kept, { id: nextId, page, dir, node: children, exiting: false, animateIn: !still }],
     }
     setState(current)
   }

@@ -136,6 +136,35 @@ it('opens the page of the setting an address names, on a cold start as well', as
   expect(window.location.search).toBe('?tab=downloads')
 })
 
+it('walks back from a page over its tab to the list on a phone', async () => {
+  await page.viewport(390, 800)
+  await open('/settings?tab=account')
+  await act(async () => history.push('/settings'))
+  await settle()
+  const back = async () => {
+    await act(async () => window.history.back())
+    await settle(400)
+  }
+  await press('.settings-phone-row', 'Downloads')
+  await vi.waitFor(() => expect(host.querySelector('.settings-group')).not.toBeNull())
+  await press('.setting-row-open', 'FlareSolverr')
+  expect([...host.querySelectorAll('.settings-group-page')].some(inSight)).toBe(true)
+  await back()
+  expect([...host.querySelectorAll('.settings-group-page')].some(inSight)).toBe(false)
+  expect(host.querySelector('h1')?.textContent).toBe('Downloads')
+  await back()
+  expect([...host.querySelectorAll('.settings-phone-row')].filter(inSight)).toHaveLength(8)
+})
+
+it('names the sections in the index, and closes the page that is open in one', async () => {
+  await open('/settings?tab=downloads')
+  const names = [...host.querySelectorAll('.settings-index-link')].map((el) => el.textContent)
+  expect(names).toEqual(['Sources', 'Connections', 'Queue', 'Quality and upgrades'])
+  await press('.setting-row-open', 'FlareSolverr')
+  await press('.settings-index-link', 'Connections')
+  expect([...host.querySelectorAll('.settings-group-page')].some(inSight)).toBe(false)
+})
+
 it('asks for every card with typed text before the tab is left', async () => {
   await open('/settings?tab=downloads')
   await press('.setting-row-open', 'FlareSolverr')

@@ -22,6 +22,7 @@ import {
   IconTrash,
   IconTrophy,
   IconUserCircle,
+  IconUsers,
   IconWorld,
   type Icon,
 } from '../../lib/icons'
@@ -64,6 +65,8 @@ export type SettingsTabKey =
 
 export interface SettingsTab {
   key: SettingsTabKey
+  /** Beside its name in the list a phone shows. */
+  icon: Icon
   label: MessageDescriptor
 }
 
@@ -103,34 +106,42 @@ export type SettingsSince = 'next' | `${number}.${number}.${number}`
 export const SETTINGS_TABS: SettingsTab[] = [
   {
     key: 'account',
+    icon: IconUserCircle,
     label: msg`Account`,
   },
   {
     key: 'preferences',
+    icon: IconPalette,
     label: msg`Preferences`,
   },
   {
     key: 'reading',
+    icon: IconBook,
     label: msg`Reading`,
   },
   {
     key: 'library',
+    icon: IconBooks,
     label: msg`Library`,
   },
   {
     key: 'downloads',
+    icon: IconDownload,
     label: msg`Downloads`,
   },
   {
     key: 'integrations',
+    icon: IconPlugConnected,
     label: msg`Integrations`,
   },
   {
     key: 'users',
+    icon: IconUsers,
     label: msg`Users & security`,
   },
   {
     key: 'system',
+    icon: IconServer,
     label: msg`System`,
   },
 ]
@@ -1446,11 +1457,6 @@ export function entryVisible(
   return true
 }
 
-/**
- * Substring match over the title, the tab's own label and the keyword list, so "rtl", "cloudflare"
- * and "reading" all land somewhere sensible. Deliberately not fuzzy: a settings list this small
- * gets noisier from fuzziness, not more useful.
- */
 /** The card's search vocabulary, as written for the active language. */
 export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescriptor) => string): string[] {
   return render(entry.keywords)
@@ -1460,6 +1466,10 @@ export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescripto
 }
 
 /**
+ * For the command palette (Settings itself uses `findSettings`). Substring match over the title, the
+ * tab's own label and the keyword list, so "rtl", "cloudflare" and "reading" all land somewhere
+ * sensible. Deliberately not fuzzy: a settings list this small gets noisier from fuzziness, not more useful.
+ *
  * Takes a renderer rather than reading the descriptors itself, because it is a plain function and
  * cannot call a hook. Pass `_` from `useLingui()`, and key the caller's memo on `i18n.locale`.
  */
@@ -1479,4 +1489,12 @@ export function matchesSettingsQuery(
 /** Deep link the command palette hands to the router. */
 export function settingsPath(entry: SettingsEntry): string {
   return `/settings?tab=${entry.tab}&s=${entry.id}`
+}
+
+/** What a tab is made of: its sections, or its cards where they stand on their own (Account, Users & security). */
+export function tabParts(visible: SettingsEntry[], tab: string): { sections: SettingsSectionDef[]; cards: SettingsEntry[] } {
+  return {
+    sections: SETTINGS_SECTIONS.filter((s) => s.tab === tab && visible.some((e) => e.section === s.id)),
+    cards: visible.filter((e) => e.tab === tab && !e.within),
+  }
 }

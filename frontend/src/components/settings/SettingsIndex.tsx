@@ -1,21 +1,43 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { UnstyledButton } from '@mantine/core'
-import { IconCheck, IconChevronDown, IconListDetails } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
-import { useLabel } from '../../i18n-context'
-import type { SettingsEntry } from '../../pages/settings/registry'
 import { pageTopEdge } from '../../lib/pageEdges'
 import { scrollBehavior } from '../../lib/scrollBehavior'
-import { Menu } from '../ui/Menu'
+import { showSettingsSection } from './settingsTarget'
+
+/** One place on a settings tab: a section (`section-{id}`), or a card where a tab has no sections. */
+export interface SettingsPlaceLink {
+  /** The id of its element. */
+  anchor: string
+  label: string
+  /** The section's id: pressing it closes the page that is open in it. */
+  section?: string
+}
+
+/** What a reader scrolls with. */
+const OWN_SCROLL = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const
 
 /**
- * Whichever card crosses a band of the viewport that starts `offset` px below the page's top edge and
- * ends `bottom` short of the end. With none crossing it (a gap between cards, or the page above the
- * first), the last card to start above the band's top, or else `beforeFirst`.
+ * Whichever place crosses a band of the viewport that starts `offset` px below the page's top edge and
+ * ends `bottom` short of the end. With none crossing it (a gap between two, or the page above the
+ * first), the last one to start above the band's top, or else the first. One that was pressed stays until
+ * the reader scrolls: near the end of a tab the page can't bring it up to the band.
  */
-function useActiveEntry(entries: SettingsEntry[], offset: number, bottom: (edge: number) => string, beforeFirst: string | undefined) {
-  const [active, setActive] = useState(beforeFirst)
+function useActivePlace(places: SettingsPlaceLink[], offset: number, bottom: (edge: number) => string) {
+  const first = places[0]?.anchor
+  const [active, setActive] = useState(first)
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
+  const pressed = useRef(false)
+
+  useEffect(() => {
+    const release = () => {
+      pressed.current = false
+    }
+    for (const type of OWN_SCROLL) window.addEventListener(type, release, { capture: true, passive: true })
+    return () => {
+      for (const type of OWN_SCROLL) window.removeEventListener(type, release, { capture: true })
+    }
+  }, [])
 
   useEffect(() => {
     const onResize = () => setViewportHeight(window.innerHeight)
@@ -24,8 +46,8 @@ function useActiveEntry(entries: SettingsEntry[], offset: number, bottom: (edge:
   }, [])
 
   useEffect(() => {
-    const elements = entries
-      .map((e) => document.getElementById(`setting-${e.id}`))
+    const elements = places
+      .map((p) => document.getElementById(p.anchor))
       .filter((el): el is HTMLElement => el !== null)
     const edge = elements[0] ? pageTopEdge(elements[0]) : 0
     const top = edge + offset
@@ -33,56 +55,66 @@ function useActiveEntry(entries: SettingsEntry[], offset: number, bottom: (edge:
     const observer = new IntersectionObserver(
       (records) => {
         for (const r of records) {
-          const id = r.target.id.slice('setting-'.length)
-          if (r.isIntersecting) visible.add(id)
-          else visible.delete(id)
+          if (r.isIntersecting) visible.add(r.target.id)
+          else visible.delete(r.target.id)
         }
-        const first = entries.find((e) => visible.has(e.id))
-        if (first) return setActive(first.id)
-        const above = elements.filter((el) => el.getBoundingClientRect().top < top).at(-1)
-        setActive(above ? above.id.slice('setting-'.length) : beforeFirst)
+        if (pressed.current) return
+        const crossing = places.find((p) => visible.has(p.anchor))
+        if (crossing) return setActive(crossing.anchor)
+        setActive(elements.filter((el) => el.getBoundingClientRect().top < top).at(-1)?.id ?? first)
       },
       { rootMargin: `-${top}px 0px ${bottom(edge)} 0px` },
     )
     elements.forEach((el) => observer.observe(el))
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, viewportHeight])
+  }, [places, viewportHeight])
 
-  return [active, setActive] as const
+  const press = (anchor: string) => {
+    pressed.current = true
+    setActive(anchor)
+  }
+  return [active, press] as const
 }
 
-function jumpTo(entry: SettingsEntry) {
-  document.getElementById(`setting-${entry.id}`)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
+function jumpTo({ anchor, section }: SettingsPlaceLink) {
+  if (section) showSettingsSection(section)
+  document.getElementById(anchor)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
+}
+
+/** Scrolls a strip that is wider than its box sideways, so this item stands in its middle. The page doesn't move. */
+export function centerInStrip(strip: HTMLElement | null, item: HTMLElement | null | undefined) {
+  if (!strip || !item || strip.scrollWidth <= strip.clientWidth) return
+  const offset = item.getBoundingClientRect().left - strip.getBoundingClientRect().left
+  strip.scrollTo({ left: strip.scrollLeft + offset - (strip.clientWidth - item.offsetWidth) / 2, behavior: scrollBehavior() })
 }
 
 /**
- * The cards on one settings tab, as a sticky list beside them. Highlights whichever card is in the
+ * The places on one settings tab, as a sticky list beside them. Highlights whichever one is in the
  * upper part of the viewport. Hidden below the width where it fits beside the content, where
- * `SettingsJump` takes over.
+ * `SettingsStrip` takes over.
  */
-export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
+export function SettingsIndex({ places }: { places: SettingsPlaceLink[] }) {
   const { t } = useLingui()
-  const renderLabel = useLabel()
-  // A band across the upper part of the screen: the card crossing it is the one being read.
-  const [active, setActive] = useActiveEntry(entries, 32, () => '-55%', entries[0]?.id)
+  // A band across the upper part of the screen: the place crossing it is the one being read.
+  const [active, press] = useActivePlace(places, 32, () => '-55%')
 
-  if (entries.length < 2) return null
+  if (places.length < 2) return null
 
   return (
     <nav className="settings-index" aria-label={t`Sections on this tab`}>
-      {entries.map((e) => (
+      {places.map((p) => (
         <UnstyledButton
-          key={e.id}
+          key={p.anchor}
           className="settings-index-link"
-          data-active={active === e.id || undefined}
-          aria-current={active === e.id ? 'location' : undefined}
+          data-active={active === p.anchor || undefined}
+          aria-current={active === p.anchor ? 'location' : undefined}
           onClick={() => {
-            jumpTo(e)
-            setActive(e.id)
+            jumpTo(p)
+            press(p.anchor)
           }}
         >
-          {renderLabel(e.title)}
+          {p.label}
         </UnstyledButton>
       ))}
     </nav>
@@ -90,51 +122,40 @@ export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
 }
 
 /**
- * The same index for a screen with no room beside the cards: a bar pinned under the header that
- * names the card being read and opens the list. Shown only where `SettingsIndex` is hidden.
+ * The same list for a screen with no room beside the content: a strip pinned under the header, with the
+ * place being read brought into view. Shown only where `SettingsIndex` is hidden.
  */
-export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
+export function SettingsStrip({ places }: { places: SettingsPlaceLink[] }) {
   const { t } = useLingui()
-  const renderLabel = useLabel()
-  // A thin line just under the header and this bar: a tall band named the card above the one being
+  // A thin line just under the header and this strip: a tall band named the place above the one being
   // read for as long as its last few lines were still on screen.
-  // Above the first card the bar names none: that card's own heading is on screen just below it.
-  const [active, setActive] = useActiveEntry(
-    entries,
-    72,
-    (edge) => `-${Math.max(0, window.innerHeight - edge - 92)}px`,
-    undefined,
-  )
+  const [active, press] = useActivePlace(places, 72, (edge) => `-${Math.max(0, window.innerHeight - edge - 92)}px`)
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    centerInStrip(strip.current, strip.current?.querySelector<HTMLElement>('[data-active]'))
+  }, [active])
 
-  if (entries.length < 2) return null
-  const current = entries.find((e) => e.id === active)
+  if (places.length < 2) return null
 
   return (
     <nav className="settings-jump" aria-label={t`Sections on this tab`}>
-      <Menu position="bottom-start" width="target" withinPortal sheetTitle={t`Jump to a section`}>
-        <Menu.Target>
-          <UnstyledButton className="settings-jump-button">
-            <IconListDetails size={16} className="settings-jump-icon" aria-hidden />
-            <span className="settings-jump-current" data-none={current ? undefined : true}>{current ? renderLabel(current.title) : t`Jump to a section`}</span>
-            <IconChevronDown size={16} className="settings-jump-chevron" aria-hidden />
-          </UnstyledButton>
-        </Menu.Target>
-        <Menu.Dropdown>
-          {entries.map((e) => (
-            <Menu.Item
-              key={e.id}
-              aria-current={e.id === current?.id ? 'location' : undefined}
-              rightSection={e.id === current?.id ? <IconCheck size={16} aria-hidden /> : undefined}
-              onClick={() => {
-                jumpTo(e)
-                setActive(e.id)
-              }}
-            >
-              {renderLabel(e.title)}
-            </Menu.Item>
-          ))}
-        </Menu.Dropdown>
-      </Menu>
+      <div ref={strip} className="series-tabs settings-strip">
+        {places.map((p) => (
+          <button
+            key={p.anchor}
+            type="button"
+            className="series-tab"
+            data-active={active === p.anchor || undefined}
+            aria-current={active === p.anchor ? 'location' : undefined}
+            onClick={() => {
+              jumpTo(p)
+              press(p.anchor)
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
     </nav>
   )
 }

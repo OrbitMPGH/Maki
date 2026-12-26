@@ -14,7 +14,8 @@ import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { IconChevronDown, IconChevronRight } from '../../lib/icons'
-import { useNewControlMark } from '../../pages/settings/newSettings'
+import { SettingsFocusContext, useFocusMark } from '../../pages/settings/newSettings'
+import { MarkedText } from './MarkedText'
 import { NewSettingPill } from './NewSettingPill'
 import { SaveCue, saveCueSays } from './SaveCue'
 import { SettingsAwayContext } from './settingsPlace'
@@ -79,13 +80,15 @@ const FOCUSABLE = 'input:not(:disabled), button:not(:disabled), [tabindex="0"]'
  * narrow row where the hint stands.
  */
 export function SettingRow(props: ControlRow | ValueRow) {
-  const { icon: Icon, label, hint, cue, changed, onReset, disabled, settingId } = props
+  const { icon: Icon, hint, cue, changed, onReset, disabled, settingId } = props
   const uid = useId()
   const labelId = `${uid}-label`
   const hintId = `${uid}-hint`
   const noteId = `${uid}-note`
   const controlId = `${uid}-control`
-  const mark = useNewControlMark(settingId ?? '')
+  const mark = useFocusMark(settingId ?? '')
+  const query = useContext(SettingsFocusContext)?.query
+  const label = query && typeof props.label === 'string' ? <MarkedText text={props.label} query={query} /> : props.label
   const away = useContext(SettingsAwayContext)
   const said = saveCueSays(cue)
   const reason = typeof disabled === 'boolean' ? undefined : disabled
@@ -136,7 +139,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
               {label}
             </label>
           ) : (
-            <OpenButton row={props} id={controlId} labelId={labelId} />
+            <OpenButton row={{ ...props, label }} id={controlId} labelId={labelId} />
           )}
           {settingId && <NewSettingPill id={settingId} />}
           {onReset && <Reset shown={Boolean(changed)} disabled={Boolean(disabled)} labelId={labelId} onReset={onReset} />}

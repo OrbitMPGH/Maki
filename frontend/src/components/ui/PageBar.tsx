@@ -15,6 +15,8 @@ export interface PageBarTab {
   value: string
   label: ReactNode
   count?: number
+  /** Nothing on it for what is being looked for. It still works. */
+  quiet?: boolean
 }
 
 /** The open one among the page's own tabs, or among chips that stand in for them. */
@@ -207,6 +209,7 @@ export function PageBar({
                   type="button"
                   className="series-tab"
                   data-active={tab.value === value || undefined}
+                  data-quiet={tab.quiet || undefined}
                   aria-current={tab.value === value ? 'page' : undefined}
                   onClick={() => choose(tab.value)}
                 >

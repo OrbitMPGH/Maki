@@ -3,13 +3,16 @@ import { Group, MantineThemeProvider } from '@mantine/core'
 import type { Icon } from '../../lib/icons'
 import { Panel, type PanelProps } from '../../components/ui/Panel'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
+import { MarkedText } from '../../components/settings/MarkedText'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { SaveCue, saveCueSays } from '../../components/settings/SaveCue'
 import { SettingsGroupContext, SettingsPlaceContext } from '../../components/settings/settingsPlace'
 import type { SaveCueState } from '../../components/settings/useInstantSave'
 import { onPageScroll } from '../../lib/pageScroll'
+import { useLabel } from '../../i18n-context'
 import { SettingsFocusContext } from './newSettings'
 import { PlacedSection } from './PlacedSection'
+import { SETTINGS_ENTRIES } from './registry'
 import { SETTINGS_FIELDS, focusInside, useSectionSave } from './sectionSave'
 
 export interface SettingsSectionProps {
@@ -64,10 +67,14 @@ export function SettingsSection(props: SettingsSectionProps) {
 
 function SectionCard(props: SettingsSectionProps) {
   const { id, title, description, actions, status, cue, panelProps, children } = props
-  // On the New tab a card shown for one new control keeps Save and Discard, not its own buttons.
+  // A card reduced to some of its controls keeps Save and Discard, not its own buttons.
   const focus = useContext(SettingsFocusContext)
-  const shownActions = focus ? null : actions
-  const shownDescription = focus ? focus.note : description
+  const reduced = focus?.ids != null
+  const shownActions = reduced ? null : actions
+  const shownDescription = reduced ? focus.note : description
+  const note = reduced ? undefined : focus?.note
+  const renderLabel = useLabel()
+  const entry = focus?.query ? SETTINGS_ENTRIES.find((e) => e.id === id) : undefined
   const { unsaved, savedMark, saveControls } = useSectionSave(props)
   const titleId = `setting-${id}-title`
   const sectionRef = useRef<HTMLElement>(null)
@@ -111,7 +118,7 @@ function SectionCard(props: SettingsSectionProps) {
     <section ref={sectionRef} className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
       <div ref={headRef} className="settings-section-head">
         <h2 id={titleId} className="settings-section-title">
-          {title}
+          {entry ? <MarkedText text={renderLabel(entry.title)} query={focus?.query} /> : title}
           <NewSettingPill id={id} />
         </h2>
         {(status || said || shownActions || unsaved || savedMark) && (
@@ -124,9 +131,10 @@ function SectionCard(props: SettingsSectionProps) {
           </Group>
         )}
       </div>
-      {shownDescription && (
+      {(shownDescription || note) && (
         <div className="settings-section-desc">
-          <SettingsHelp>{shownDescription}</SettingsHelp>
+          {note && <SettingsHelp>{note}</SettingsHelp>}
+          {shownDescription && <SettingsHelp>{shownDescription}</SettingsHelp>}
         </div>
       )}
       <Panel {...panelProps}>

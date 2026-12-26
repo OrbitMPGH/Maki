@@ -17,6 +17,13 @@ export function useReportUnsaved(dirty: boolean) {
   }, [report, id, dirty])
 }
 
+/** Around one card: what it reports then reads `{entry}/{id}`, so the page knows which cards hold something unsaved. */
+export function UnsavedOf({ entry, children }: { entry: string; children: ReactNode }) {
+  const report = useContext(UnsavedSettingsContext)
+  const relay = useCallback((id: string, dirty: boolean) => report?.(`${entry}/${id}`, dirty), [report, entry])
+  return <UnsavedSettingsContext value={relay}>{children}</UnsavedSettingsContext>
+}
+
 /** Passes on what the forms inside a card or row report, and knows itself whether any of them holds something unsaved. */
 export function useUnsavedInside() {
   const report = useContext(UnsavedSettingsContext)

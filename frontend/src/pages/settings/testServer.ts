@@ -4,6 +4,8 @@ import { vi } from 'vitest'
 export function settingsServer(records: Record<string, object>) {
   const stored = new Map(Object.entries(records))
   const sent: { path: string; body: unknown }[] = []
+  const refused = new Map<string, string>()
+  const posted = new Map<string, object>()
   /** Answers wait for this. */
   let gate: Promise<void> = Promise.resolve()
   let open = () => {}
@@ -16,6 +18,8 @@ export function settingsServer(records: Record<string, object>) {
     }
     await gate
     const path = url.replace(/^.*\/api\/v1/, '')
+    if (init.method === 'PUT' && refused.has(path)) return answer({ code: 'error.generic', error: refused.get(path) }, 400)
+    if (init.method === 'POST' && posted.has(path)) return answer(posted.get(path))
     if (init.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as object
       sent.push({ path, body })
@@ -30,6 +34,10 @@ export function settingsServer(records: Record<string, object>) {
       gate = new Promise((resolve) => (open = resolve))
     },
     release: () => open(),
+    /** Every PUT there fails with this. */
+    refuse: (path: string, why: string) => void refused.set(path, why),
+    /** What a POST there gets. */
+    answer: (path: string, body: object) => void posted.set(path, body),
   }
 }
 

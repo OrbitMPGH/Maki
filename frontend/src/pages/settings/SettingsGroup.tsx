@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom'
 import { Skeleton } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
+import { UnsavedOf } from '../../components/settings/SaveButton'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import {
   ROWS,
@@ -69,8 +70,8 @@ const TEXT_FIELDS =
   'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"]'
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown'
 
-/** Escape belongs to the field that has the focus, or to whatever is open over the page. */
-function escapeIsTaken(target: EventTarget | null) {
+/** Escape, or another key of the page's own, belongs to the field that has the focus or to whatever is open over the page. */
+export function escapeIsTaken(target: EventTarget | null) {
   if (target instanceof Element && target.closest(`${TEXT_FIELDS}, ${OVERLAYS}`)) return true
   return [...document.querySelectorAll(OVERLAYS)].some((el) => el.getClientRects().length > 0)
 }
@@ -284,7 +285,9 @@ export function SettingsPlace({
   if (shown && !shown.has(entry)) return null
   return (
     <div className="settings-place" data-as={as} id={away ? undefined : `setting-${entry}`}>
-      <SettingsPlaceContext value={place}>{children}</SettingsPlaceContext>
+      <SettingsPlaceContext value={place}>
+        <UnsavedOf entry={entry}>{children}</UnsavedOf>
+      </SettingsPlaceContext>
     </div>
   )
 }

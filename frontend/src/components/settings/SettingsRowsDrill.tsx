@@ -1,11 +1,11 @@
 import '../../styles/settings-rows-drill.css'
 import { useContext, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
-import { useNewControlMark } from '../../pages/settings/newSettings'
+import { useFocusMark } from '../../pages/settings/newSettings'
 import { SettingsPane } from '../../pages/settings/SettingsGroup'
 import { DrillBack } from '../ui/DrillPanel'
 import { DrillPanes } from '../ui/DrillPanes'
 import { SaveCue } from './SaveCue'
-import { SettingsDrill, type SettingsDrillProps } from './SettingsDrill'
+import { SettingsDrill, useDrillPageMark, type SettingsDrillProps } from './SettingsDrill'
 import {
   SettingsAwayContext,
   SettingsDrillHostContext,
@@ -134,12 +134,13 @@ export function SettingsRowsDrillPage({
 }) {
   const drill = useContext(SettingsDrillPageContext)
   const away = useContext(SettingsAwayContext)
-  const mark = useNewControlMark(settingId ?? '')
+  const mark = useFocusMark(settingId ?? '')
+  const shownWhole = useDrillPageMark()
   const registerBack = drill?.register
   useLayoutEffect(() => registerBack?.(onBack), [registerBack, onBack])
   const saveLine = drill?.saveLine
   return (
-    <div id={settingId && !away ? `setting-${settingId}` : undefined} {...mark} {...attrs}>
+    <div id={settingId && !away ? `setting-${settingId}` : undefined} {...mark} {...shownWhole} {...attrs}>
       <div className={drill?.hosted ? 'settings-rows-drill-head settings-page-head' : 'settings-rows-drill-head'} data-dirty={saveLine ? true : undefined}>
         <DrillBack ref={backRef} title={title} onBack={onBack} />
         {cue && <SaveCue cue={cue} />}

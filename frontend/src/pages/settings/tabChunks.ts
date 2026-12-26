@@ -40,7 +40,7 @@ function tabChunk(load: () => Promise<TabModule>) {
     waiting.add(tell)
     return () => void waiting.delete(tell)
   }
-  return { Section, subscribe, layout: () => resolved?.Layout, warm: () => (resolved ? Promise.resolve(true) : warmChunk(loadOnce)) }
+  return { Section, subscribe, ready: () => resolved !== null, layout: () => resolved?.Layout, warm: () => (resolved ? Promise.resolve(true) : warmChunk(loadOnce)) }
 }
 
 export const TAB_CHUNKS: Partial<Record<SettingsTabKey, ReturnType<typeof tabChunk>>> = {
@@ -55,11 +55,23 @@ export const TAB_CHUNKS: Partial<Record<SettingsTabKey, ReturnType<typeof tabChu
 
 const never = () => () => {}
 const none = () => undefined
+const yes = () => true
 
 /** The tab's `Layout`, once its chunk is in and when it has one. Until then its cards say what is coming. */
 export function useTabLayout(tab: string): TabLayout | undefined {
   const chunk = TAB_CHUNKS[tab as SettingsTabKey]
   return useSyncExternalStore(chunk?.subscribe ?? never, chunk?.layout ?? none)
+}
+
+/** Whether that is known yet. A tab without a chunk of its own always is. */
+export function useTabReady(tab: string): boolean {
+  const chunk = TAB_CHUNKS[tab as SettingsTabKey]
+  return useSyncExternalStore(chunk?.subscribe ?? never, chunk?.ready ?? yes)
+}
+
+/** Every tab's cards, for a search over all of them. */
+export function warmAllSettingsTabs(): Promise<unknown> {
+  return Promise.all(Object.values(TAB_CHUNKS).map((chunk) => chunk.warm()))
 }
 
 /**
@@ -69,6 +81,7 @@ export function useTabLayout(tab: string): TabLayout | undefined {
 export function settingsTabReady(): Promise<unknown> {
   if (!window.location.pathname.endsWith('/settings')) return Promise.resolve()
   const params = new URLSearchParams(window.location.search)
+  if (params.get('find')) return warmAllSettingsTabs()
   const s = params.get('s')
   const target = s ? SETTINGS_ENTRIES.find((e) => e.id === (SETTINGS_ENTRY_ALIASES[s] ?? s)) : undefined
   const tab = params.get('tab')

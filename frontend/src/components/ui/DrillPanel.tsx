@@ -11,7 +11,7 @@ import {
 import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { IconArrowLeft, IconCheck, IconChevronRight } from '../../lib/icons'
-import { focusIsLoose } from './drillMotion'
+import { focusIsLoose, isQuiet } from './drillMotion'
 
 /**
  * The pieces of a drill panel: the reader settings, the series page's "More actions" menu, the
@@ -226,11 +226,11 @@ export function useDrillPages<P extends string>(root: P, parents: Record<P, P>) 
     page,
     depth: depthOf(page),
     open: (to: P) => {
-      from.current = page
+      from.current = isQuiet() ? null : page
       setPage(to)
     },
     back: () => {
-      from.current = page
+      from.current = isQuiet() ? null : page
       setPage(parents[page])
     },
     /** Straight back to the first page without moving focus, for a panel that is reopening. */

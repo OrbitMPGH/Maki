@@ -3,6 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { AfterSignIn } from '../../.storybook/AfterSignIn'
 import { settingsMsw } from '../../.storybook/mocks/settings'
+import { onPhone } from '../../.storybook/phone'
 import { api, failWith } from '../../.storybook/mocks/api'
 import SettingsPage from './SettingsPage'
 
@@ -23,12 +24,13 @@ type Story = StoryObj<typeof meta>
 const tabNames = ['Account', 'Preferences', 'Reading', 'Library', 'Downloads', 'Integrations', 'Users & security', 'System']
 
 export const AdminAllTabs: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     for (const name of tabNames) {
       await expect(await canvas.findByRole('tab', { name })).toBeVisible()
     }
     await expect(await canvas.findByRole('heading', { name: 'Sign-in' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Setup guide' })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Setup guide' })).toBeVisible()
   },
 }
 
@@ -138,7 +140,7 @@ export const Reader: Story = {
     await expect(await canvas.findByRole('tab', { name: 'Preferences' })).toBeVisible()
     await expect(canvas.queryByRole('tab', { name: 'Downloads' })).toBeNull()
     await expect(canvas.queryByRole('tab', { name: 'System' })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Setup guide' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'More actions' })).toBeNull()
   },
 }
 
@@ -249,5 +251,17 @@ export const NestedSettingDeepLink: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('tab', { name: 'Reading', selected: true })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('heading', { name: 'Reader profiles' })).toBeVisible())
+  },
+}
+
+/** A link to a setting opens its tab on a phone too, and the arrow leads to the list. */
+export const PhoneDeepLink: Story = {
+  ...onPhone(),
+  parameters: { ...onPhone().parameters, router: { path: '/settings', initialEntries: ['/settings?tab=library&s=upscaling-device'] } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+    await expect(await canvas.findByRole('navigation', { name: 'Sections on this tab' })).toBeVisible()
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Back' })[0])
+    await expect(await canvas.findByRole('link', { name: /^Downloads/ })).toBeVisible()
   },
 }

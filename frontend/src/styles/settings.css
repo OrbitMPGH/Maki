@@ -531,8 +531,9 @@ label.setting-row-label {
     white-space: nowrap;
   }
 }
-/* The New tab shows a card's new rows alone, so the line above the first one goes. */
-.new-setting-focus .setting-row:not([data-new-control] ~ [data-new-control]) {
+/* A card reduced to some of its rows shows those alone, so the line above the first one goes. A row on a
+   page that shows whole keeps its own. */
+.new-setting-focus .setting-row[data-new-control]:not([data-new-control] ~ [data-new-control], [data-new-control] *) {
   border-top-color: transparent;
 }
 /* --- Users & security -------------------------------------------------------- */

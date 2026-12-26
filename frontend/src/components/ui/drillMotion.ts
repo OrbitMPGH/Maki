@@ -6,6 +6,18 @@ export function focusIsLoose() {
   return !at || at === document.body || at.closest('[inert], [hidden]') !== null
 }
 
+let quiet = false
+/** Runs a change of page that nobody asked for with a press: it leaves the focus where it is. */
+export function quietly(run: () => void) {
+  quiet = true
+  try {
+    run()
+  } finally {
+    quiet = false
+  }
+}
+export const isQuiet = () => quiet
+
 /** In percent of the pane, which is narrow and clipped, so a page seems to come from its edge. */
 const SHIFT = 24
 const shift = (dir: number) => (document.documentElement.dir === 'rtl' ? -dir : dir) * SHIFT
