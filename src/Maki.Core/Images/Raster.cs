@@ -235,6 +235,22 @@ public sealed class Raster
         }
     }
 
+    /// <summary>Part of an RGB image, scaled to exactly <paramref name="width"/> x <paramref name="height"/>.</summary>
+    public static NativeRaster CutScaledNative(
+        ReadOnlySpan<byte> rgb, int stride, int left, int top, int right, int bottom, int width, int height)
+    {
+        var cut = new byte[(right - left) * (bottom - top) * 3];
+        for (var y = top; y < bottom; y++)
+        {
+            rgb.Slice((y * stride + left) * 3, (right - left) * 3).CopyTo(cut.AsSpan((y - top) * (right - left) * 3));
+        }
+
+        using var raw = VipsImage.NewFromMemory(cut, right - left, bottom - top, 3, Enums.BandFormat.Uchar);
+        using var srgb = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        using var scaled = srgb.ThumbnailImage(width, height: height, size: Enums.Size.Force, noRotate: true);
+        return NativeRaster.FromVips(scaled);
+    }
+
     /// <summary>Encodes a 3- or 4-band native raster as JPEG (4:2:0, alpha ignored, metadata stripped) without a managed pixel copy.</summary>
     public static byte[] EncodeJpeg(NativeRaster raster, int quality)
     {

@@ -96,7 +96,8 @@ Maki finds site watermarks with a network trained for it, `WatermarkModels/marks
 layers started from the model below and were trained further, so the weights are changed. The licence
 text is in `WatermarkModels/LICENSE-Apache-2.0.txt`. The network that brings back art under a mark
 (`marks-remove.onnx`) was trained from nothing. The one that paints what a mark hides
-(`marks-fill.onnx`) is the second model below, unchanged.
+(`marks-fill.onnx`) is the second model below. It was not trained further; its weights are stored as
+16-bit floats instead of 32-bit.
 
 ### MobileNetV4 (conv small), ImageNet-1k weights
 

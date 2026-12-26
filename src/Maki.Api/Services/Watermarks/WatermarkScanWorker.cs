@@ -17,7 +17,8 @@ namespace Maki.Api.Services.Watermarks;
 /// <para>
 /// Every chapter file without a current answer is searched page by page (<see cref="IWatermarkNet"/>),
 /// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks, and
-/// <see cref="WatermarkCopies"/> finds the copies that were missed. It runs one page at a time and waits while anyone is served pages or heavier work runs.
+/// <see cref="WatermarkCopies"/> finds the copies that were missed. It runs one page at a time and waits
+/// while anyone is served pages or heavier work runs.
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(

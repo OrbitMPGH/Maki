@@ -28,7 +28,8 @@ public interface IWatermarkNet
 /// Three small networks (<c>WatermarkModels/</c>) on the CPU. The detector sees a page 768 px wide in tiles
 /// and gives a map of where marks are. The restorer gets a cut-out of the page with the mark's box, brings
 /// back the art that shows through, and says which pixels the mark hides wholly; the filler then paints
-/// those, and the flat ground under a mark, from what surrounds them. Each loads on first use and goes after a while without one
+/// those, and the flat ground under a mark, from what surrounds them. Where the detector still sees the
+/// mark after that, both go over it once more. Each loads on first use and goes after a while without one
 /// (<see cref="ReleaseIfIdle"/>).
 /// </summary>
 public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : IWatermarkNet, IDisposable
@@ -62,6 +63,15 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     /// <summary>Hidden pixels grow by this before they are painted: a mark's edge is mixed with the art beside it.</summary>
     private const int Grow = 3;
+
+    /// <summary>
+    /// A gap inside the hidden pixels is painted too while it is at most this share of them. The restorer
+    /// takes spots of a picture on a badge for art; a larger gap is art inside a frame.
+    /// </summary>
+    private const float MaxGap = 0.25f;
+
+    /// <summary>How often a mark is gone over while it can still be seen. A third time changed nothing on the benchmark.</summary>
+    private const int Turns = 2;
 
     /// <summary>Fewer hidden pixels than this are noise the restorer's own guess is good enough for.</summary>
     private const int MinHidden = 40;
@@ -185,18 +195,54 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
 
         var changed = false;
-        foreach (var region in Regions(boxes, width, height))
+        for (var turn = 1; turn <= Turns && boxes.Count > 0; turn++)
         {
-            var hidden = Restore(use.Session, rgb, width, region);
-            foreach (var box in region.Boxes)
+            var seen = new List<WatermarkBox>();
+            foreach (var region in Regions(boxes, width, height))
             {
-                Fill(rgb, width, height, region, box, hidden);
+                var hidden = Restore(use.Session, rgb, width, region);
+                foreach (var box in region.Boxes)
+                {
+                    Fill(rgb, width, height, region, box, hidden);
+                }
+
+                changed = true;
+                if (turn < Turns)
+                {
+                    seen.AddRange(StillSeen(rgb, width, height, region));
+                }
             }
 
-            changed = true;
+            boxes = seen;
         }
 
         return changed;
+    }
+
+    /// <summary>The marks of a cleaned region the detector still sees.</summary>
+    private IEnumerable<WatermarkBox> StillSeen(ReadOnlySpan<byte> rgb, int width, int height, Region region)
+    {
+        using var use = _detector.Use();
+        if (use is null)
+        {
+            return [];
+        }
+
+        var scale = WatermarkCopies.Scale(width, height);
+        var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
+        using var scaled = Raster.CutScaledNative(
+            rgb, width, region.Left, region.Top, region.Right, region.Bottom,
+            Math.Max(DetectorStep, (int)Math.Round(w * scale)), Math.Max(DetectorStep, (int)Math.Round(h * scale)));
+        var finds = Find(use.Session, scaled, scale, w, h, CancellationToken.None);
+        return region.Boxes.Where(b => finds.Exists(f => Inside(f.Box, b)));
+
+        // Half of the find on the mark: art beside it can look like one too.
+        bool Inside(WatermarkBox find, WatermarkBox mark)
+        {
+            var across = Math.Min(find.Right + region.Left, mark.Right) - Math.Max(find.X + region.Left, mark.X);
+            var down = Math.Min(find.Bottom + region.Top, mark.Bottom) - Math.Max(find.Y + region.Top, mark.Y);
+            return across > 0 && down > 0 && 2L * across * down >= (long)find.Width * find.Height;
+        }
     }
 
     internal sealed record Region(int Left, int Top, int Right, int Bottom, List<WatermarkBox> Boxes);
@@ -489,7 +535,51 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
         }
 
+        FillGaps(on, x1 - x0, y1 - y0);
         return new Holes(x0, y0, x1 - x0, y1 - y0, on);
+    }
+
+    /// <summary>Turns on each gap that lies wholly inside the pixels that are on, unless it is large beside them (<see cref="MaxGap"/>).</summary>
+    internal static void FillGaps(bool[] on, int width, int height)
+    {
+        var room = MaxGap * on.Count(p => p);
+        var seen = new bool[on.Length];
+        var gap = new List<int>();
+        for (var start = 0; start < on.Length; start++)
+        {
+            if (on[start] || seen[start])
+            {
+                continue;
+            }
+
+            gap.Clear();
+            gap.Add(start);
+            seen[start] = true;
+            var open = false;
+            for (var next = 0; next < gap.Count; next++)
+            {
+                var (y, x) = Math.DivRem(gap[next], width);
+                open |= x == 0 || y == 0 || x == width - 1 || y == height - 1;
+                Visit(x > 0, gap[next] - 1);
+                Visit(x < width - 1, gap[next] + 1);
+                Visit(y > 0, gap[next] - width);
+                Visit(y < height - 1, gap[next] + width);
+            }
+
+            if (!open && gap.Count <= room)
+            {
+                gap.ForEach(at => on[at] = true);
+            }
+        }
+
+        void Visit(bool inside, int at)
+        {
+            if (inside && !on[at] && !seen[at])
+            {
+                seen[at] = true;
+                gap.Add(at);
+            }
+        }
     }
 
     private static int RoundUp(int value, int step) => (value + step - 1) / step * step;
