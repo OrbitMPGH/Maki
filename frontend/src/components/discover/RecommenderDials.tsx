@@ -24,7 +24,7 @@ export function RecommenderDials({
   return (
     <>
       <div style={{ marginBottom: 'var(--mantine-spacing-xl)' }}>
-        <Text size="sm" fw={500} mb={4}>
+        <Text size="sm" fw={600} mb={4}>
           {obscurity === 0 ? (
             <Trans>Obscurity: balanced</Trans>
           ) : obscurity > 0 ? (
@@ -50,7 +50,7 @@ export function RecommenderDials({
         />
       </div>
       <div style={{ marginBottom: 'var(--mantine-spacing-xl)' }}>
-        <Text size="sm" fw={500} mb={4}>
+        <Text size="sm" fw={600} mb={4}>
           {diversity === 0 ? (
             <Trans>Variety: closest matches</Trans>
           ) : (

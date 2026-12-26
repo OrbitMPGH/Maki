@@ -30,6 +30,10 @@ export const WideStandard: Story = {
   },
 }
 
+export const Narrow: Story = {
+  args: { width: 'narrow', pageStyle: 'operational' },
+}
+
 export const FullWidth: Story = {
   args: { width: 'full' },
 }

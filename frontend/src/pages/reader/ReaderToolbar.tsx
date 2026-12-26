@@ -1,5 +1,5 @@
 import '../../styles/reader.css'
-import { ActionIcon, Divider, Group, Progress, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Divider, Group, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft,
   IconBookmark,
@@ -35,6 +35,7 @@ import { useEnhanceEngine } from './enhanceRuntime'
 import PageScrubber from './PageScrubber'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 const LazyReaderSettings = retryableLazy(() => import('./ReaderSettings'))
 import { isPendingPhase, useEnhancePhaseLabel, type EnhancePhase } from './ServerEnhanceStatus'
@@ -113,6 +114,7 @@ function ReaderToolbar({
   autoScroll,
   pageWindow,
   hiddenCredits,
+  pairShift,
 }: {
   manifest: ReaderManifest
   page: number
@@ -179,6 +181,8 @@ function ReaderToolbar({
   pageWindow?: { first: number; count: number }
   /** Credit pages left out of this chapter, and a way to show them, for the settings panel. */
   hiddenCredits?: { count: number; cut: boolean; onShow: () => void } | null
+  /** Double page only: whether the pairs on screen are shifted. No `onToggle` where the page has none to pair with. */
+  pairShift?: { on: boolean; onToggle: (() => void) | null } | null
 }) {
   const { t } = useLingui()
   const shortcutBindings = useShortcutBindings()
@@ -351,12 +355,12 @@ function ReaderToolbar({
                     <Text fz="xs" c="var(--ink-2)" fw={600} visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
                       <Trans>Series progress</Trans>
                     </Text>
-                    <Progress
-                      value={(chaptersRead / manifest.seriesChapterCount) * 100}
-                      color="var(--brand)"
-                      size="xs"
+                    <ProgressBar
+                      kind="read"
+                      value={chaptersRead}
+                      max={manifest.seriesChapterCount}
+                      size={3}
                       className="reader-series-meter"
-                      aria-label={t`Chapters read in this series`}
                     />
                     <Text fz="xs" c="var(--ink-3)" hiddenFrom="xs" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                       {chaptersRead < seriesChapterCount ? (
@@ -592,6 +596,7 @@ function ReaderToolbar({
                   previewSrc={thumbs[page]}
                   onTapZonesShown={onTapZonesShown}
                   hiddenCredits={hiddenCredits}
+                  pairShift={pairShift}
                 />
               </Suspense>
             </LazyBoundary>

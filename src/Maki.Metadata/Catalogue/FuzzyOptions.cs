@@ -80,6 +80,9 @@ public sealed record FuzzyOptions
     /// </summary>
     public int MaxTermDocFrequency { get; init; } = 20_000;
 
+    /// <summary>A one-word query found in this many titles is a real word, never a misspelled title.</summary>
+    public int CommonWordTitles { get; init; } = 20;
+
     /// <summary>
     /// Run the fuzzy pass only when the exact pass returned fewer rows than this. A query that
     /// already works never pays for the second FTS round trip, and a correction can never displace

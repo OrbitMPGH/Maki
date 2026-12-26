@@ -172,7 +172,7 @@ const MEM = 'discover-recommended'
 const LIVE_APPLY_MS = 600
 
 /**
- * Picks at which the Recommended grid starts windowing. Lower than the library's threshold: the
+ * Picks at which the Recommended grid starts windowing. Lower than `WINDOW_MIN_ITEMS` outside Safari: the
  * feed auto-loads up to 1,000 cards and stays mounted in KeptPages. Past it, find-in-page only
  * sees the rows near the viewport.
  */
@@ -842,7 +842,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               >
                 <span className="tag-chip-body">
                   <Trans>All</Trans>
-                  <span className="recommended-related-count tnum">{formatNumber(related.length)}</span>
+                  <span className="recommended-related-count">{formatNumber(related.length)}</span>
                 </span>
               </button>
               {relationKinds.map((kind) => {
@@ -860,7 +860,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
                   >
                     <span className="tag-chip-body">
                       {kindLabel}
-                      <span className="recommended-related-count tnum">{formatNumber(kind.count)}</span>
+                      <span className="recommended-related-count">{formatNumber(kind.count)}</span>
                     </span>
                   </button>
                 )

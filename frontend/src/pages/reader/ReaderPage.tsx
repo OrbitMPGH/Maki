@@ -65,7 +65,8 @@ import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
-import { spreadIndexOf, usePageAspects, useSpreads } from './useSpreads'
+import { usePairStarts } from './pairShift'
+import { groupSpreads, pairRuns, shiftedStart, spreadIndexOf, usePageAspects } from './useSpreads'
 import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
@@ -302,7 +303,10 @@ export default function ReaderPage() {
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
   const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true, stripOpen || chrome)
-  const { wide, measure, pageWidth: pagedWidth, pageWidthSamples: pagedSamples } = usePageAspects(urls)
+  const { wide, measure, pageWidth: pagedWidth, pageWidthSamples: pagedSamples } = usePageAspects(
+    urls,
+    manifest?.pageSizes,
+  )
   const offline = useConnectivity() === 'offline'
 
   // Credit pages are left out as a window over the chapter's own page indexes (see creditWindow.ts).
@@ -402,20 +406,38 @@ export default function ReaderPage() {
     setHalf(0)
   }, [])
 
-  const spreads = useSpreads(pageCount, wide, mode === 'double', first, last)
+  const { starts, setStart } = usePairStarts(chapterId, pageCount, !incognito)
+  const pageSizes = manifest?.pageSizes
+  const runs = useMemo(
+    () => (mode === 'double' ? pairRuns(pageCount, wide, pageSizes, starts) : null),
+    [mode, pageCount, wide, pageSizes, starts],
+  )
+  const spreads = useMemo(() => groupSpreads(pageCount, runs, first, last), [pageCount, runs, first, last])
+  // The pages the shift would re-pair. A wide page, or a single one between two of them, has none.
+  // Hidden credit pages do not count: a shift against one would change nothing on screen.
+  const pairRun =
+    runs?.find(
+      (run) =>
+        page >= run.start && page < run.end && Math.min(run.end, last + 1) - Math.max(run.start, first) > 1,
+    ) ?? null
+  const shiftPairs = () => {
+    if (pairRun && !atEnd) setStart(pairRun, pairRun.shifted ? null : shiftedStart(pairRun, page))
+  }
   const spreadIndex = useMemo(() => spreadIndexOf(spreads, page), [spreads, page])
-  // `page` is a spread's first index; the position on record is the furthest page on screen.
+  // `page` can be either page of a spread: a seek or a shifted pairing lands on the second one too.
+  const shownFrom = spreads[spreadIndex]?.[0] ?? page
+  // The position on record is the furthest page on screen.
   const shownTo = useMemo(() => Math.max(page, ...(spreads[spreadIndex] ?? [])), [spreads, spreadIndex, page])
   // "4-5" while a spread shows two pages, so the last spread can say it reached the final page.
   // Counted from the first page shown, like the total beside it.
-  const pageNumber = shownTo > page ? `${page - first + 1}-${shownTo - first + 1}` : `${page - first + 1}`
+  const pageNumber = shownTo > shownFrom ? `${shownFrom - first + 1}-${shownTo - first + 1}` : `${page - first + 1}`
   // The first half of a wide last page is not the end of the chapter: it completes once the second
   // half is up, so until then the position on record stops a page short.
   const heldBack = splitting && half === 0 && wide[shownTo] && shownTo >= last
   // The last page shown completes the chapter, as the real last page does: credit pages left out
   // after it are recorded as read past.
   const recordedTo = heldBack ? Math.max(0, shownTo - 1) : shownTo >= last ? Math.max(shownTo, pageCount - 1) : shownTo
-  const ground = useReaderGround(prefs.background, urls, page, shownTo, mode === 'vertical')
+  const ground = useReaderGround(prefs.background, urls, shownFrom, shownTo, mode === 'vertical')
   const cursorIdle = useIdleCursor(chromeHeld || shortcutsOpen || notesOpen)
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
@@ -448,7 +470,7 @@ export default function ReaderPage() {
   usePreload(urls, heldPages, measure, (index, image) => {
     if (prefs.cropBorders) cropRegion(image)
     // A page on screen reports itself: read here, the ground would not know to take its colour.
-    if (prefs.background === BACKGROUNDS.auto && (index < page || index > shownTo)) edgeOf(urls[index], image)
+    if (prefs.background === BACKGROUNDS.auto && (index < shownFrom || index > shownTo)) edgeOf(urls[index], image)
   })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
@@ -1482,7 +1504,7 @@ export default function ReaderPage() {
       case 'reader.previousBookmark':
       case 'reader.nextBookmark': {
         const toward = action === 'reader.previousBookmark' ? -1 : 1
-        const target = adjacentBookmark(bookmarkedPages, page, shownTo, toward)
+        const target = adjacentBookmark(bookmarkedPages, shownFrom, shownTo, toward)
         if (target !== null) {
           event.preventDefault()
           setAtEnd(false)
@@ -1495,6 +1517,11 @@ export default function ReaderPage() {
       case 'reader.continuous':
         event.preventDefault()
         edit({ mode: action === 'reader.single' ? 'paged' : action === 'reader.double' ? 'double' : 'vertical' })
+        break
+      case 'reader.shiftPairs':
+        if (mode !== 'double') break
+        event.preventDefault()
+        shiftPairs()
         break
       case 'reader.crop':
         event.preventDefault()
@@ -1740,7 +1767,7 @@ export default function ReaderPage() {
       {tapZonesShown && <TapZoneOverlay prefs={prefs} vertical={mode === 'vertical'} />}
       <ReaderToolbar
         manifest={manifest}
-        page={page}
+        page={shownFrom}
         pageLabel={pageNumber}
         onSeek={seekToPage}
         onPrevChapter={() => void goToChapter(manifest.previousChapterId, false)}
@@ -1787,6 +1814,7 @@ export default function ReaderPage() {
         thumbs={thumbs}
         shownTo={shownTo}
         pageWindow={{ first, count: shownCount }}
+        pairShift={mode === 'double' && !atEnd ? { on: pairRun?.shifted ?? false, onToggle: pairRun ? shiftPairs : null } : null}
         hiddenCredits={hiddenCount > 0 || lastCut > 0 ? { count: hiddenCount, cut: lastCut > 0, onShow: showCredits } : null}
         autoScroll={{
           on: autoScroll,
@@ -1979,7 +2007,7 @@ export default function ReaderPage() {
           pageCount={manifest.pageCount}
           finished={manifest.completed || finished}
           zoomed={zoom !== 1}
-          layoutKey={`${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${page}:${zoom}`}
+          layoutKey={`${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${shownFrom}-${shownTo}:${zoom}`}
           lift={!chrome ? 'none' : stripOpen ? 'strip' : 'bar'}
           onGoToPage={seekToPage}
         />

@@ -20,6 +20,7 @@ import {
   Text,
   VisuallyHidden,
 } from '@mantine/core'
+import { EASE_MOVE_CSS } from '../lib/motion'
 import { HoverTooltip } from './series/HoverTooltip'
 import {
   IconAlertTriangle,
@@ -351,7 +352,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         if (shouldFlip && prevTop !== undefined && Math.abs(prevTop - top) > 1 && typeof tr.animate === 'function') {
           tr.animate(
             [{ transform: `translateY(${prevTop - top}px)` }, { transform: 'translateY(0)' }],
-            { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+            { duration: 250, easing: EASE_MOVE_CSS },
           )
         }
 
@@ -362,7 +363,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             if (typeof el.animate === 'function') {
               el.animate([{ opacity: 0 }, { opacity: 1 }], {
                 duration: 220,
-                easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                easing: EASE_MOVE_CSS,
               })
             }
           })
@@ -427,7 +428,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
 
   return (
     <>
-      <Group justify="space-between">
+      <Group justify="space-between" className="panel-title-row">
         <PanelTitle icon={IconPlugConnected}>
           <Trans>Sources</Trans>
         </PanelTitle>
@@ -793,7 +794,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                           <HoverTooltip label={t`${sourceName} hosts whole volumes. Open to grab one.`} maw={260}>
                             <button
                               type="button"
-                              className="source-volumes-toggle tnum"
+                              className="source-volumes-toggle"
                               aria-expanded={open}
                               aria-controls={open ? detailsId : undefined}
                               onClick={toggleDetails}

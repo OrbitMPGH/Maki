@@ -60,7 +60,18 @@ public static class EmbeddingMath
             : (rented = ArrayPool<float>.Shared.Rent(query.Length)).AsSpan(0, query.Length);
         try
         {
-            for (var i = 0; i < quantized.Length; i++)
+            var i = 0;
+            if (Vector256.IsHardwareAccelerated)
+            {
+                for (; i <= quantized.Length - 16; i += 16)
+                {
+                    var wide = Vector256.WidenLower(Vector128.Create(quantized.Slice(i, 16)).ToVector256());
+                    (Vector256.ConvertToSingle(Vector256.WidenLower(wide)) * scale).CopyTo(scratch[i..]);
+                    (Vector256.ConvertToSingle(Vector256.WidenUpper(wide)) * scale).CopyTo(scratch[(i + 8)..]);
+                }
+            }
+
+            for (; i < quantized.Length; i++)
             {
                 scratch[i] = quantized[i] * scale;
             }

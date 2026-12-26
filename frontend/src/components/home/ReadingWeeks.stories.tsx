@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import type { HeatmapDay } from '../../api/hooks'
 import { continueReading, progressSummary } from '../../../.storybook/mocks/home'
 import { ContinueHero } from './ContinueHero'
@@ -36,7 +36,9 @@ export const InTheHero: Story = {
     const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
     await expect(within(glance).getByText('Read today to keep it going')).toBeVisible()
     await expect(within(glance).getByLabelText('Current streak: 6 days')).toBeVisible()
-    await waitFor(() => expect(within(glance).getByRole('progressbar', { name: 'This week' })).toHaveAttribute('aria-valuenow', '14'))
+    const { progress, target } = progressSummary.goals[0]
+    const fill = glance.querySelector<HTMLElement>('.reading-weeks-goal .progress-bar-fill')
+    await expect(parseFloat(fill?.style.width ?? '')).toBeCloseTo((progress / target) * 100, 3)
   },
 }
 
@@ -77,7 +79,7 @@ export const NewReader: Story = {
   play: async ({ canvas }) => {
     const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
     await expect(within(glance).getByText('Read a chapter to start a streak')).toBeVisible()
-    await expect(within(glance).queryByRole('progressbar')).toBeNull()
+    await expect(glance.querySelector('.progress-bar')).toBeNull()
   },
 }
 
@@ -95,6 +97,9 @@ export const GoalMet: Story = {
   play: async ({ canvas }) => {
     const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
     await expect(within(glance).getByText('120 minutes', { exact: false })).toBeVisible()
+    // Reached is a check beside the number; the bar stays your accent.
+    await expect(glance.querySelector('.reading-weeks-done')).toBeVisible()
+    await expect(glance.querySelector('.progress-bar')).toHaveAttribute('data-kind', 'read')
   },
 }
 
@@ -103,6 +108,6 @@ export const OnlyAMonthGoal: Story = {
   args: { summary: { ...progressSummary, goals: [{ id: 1, period: 'Month', metric: 'Chapters', target: 120, progress: 80 }] } },
   play: async ({ canvas }) => {
     const glance = await canvas.findByRole('region', { name: 'Last 5 weeks' })
-    await expect(within(glance).queryByRole('progressbar')).toBeNull()
+    await expect(glance.querySelector('.progress-bar')).toBeNull()
   },
 }

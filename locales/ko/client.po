@@ -3254,6 +3254,18 @@ msgstr "{name}: {reason}"
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded, press to clear"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: press to require"
+msgstr ""
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{name}: stopped after {ok}/{total}"
@@ -9621,11 +9633,6 @@ msgstr "시리즈당 챕터 수"
 msgid "Chapters read from it: {reads}"
 msgstr "이 파일에서 읽은 챕터: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "Chapters read in this series"
-msgstr "이 시리즈에서 읽은 챕터"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -10093,6 +10100,7 @@ msgstr "{chapterLbl}의 읽기 진행 상황 지우기"
 msgid "Clear records"
 msgstr "기록 지우기"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
@@ -12915,15 +12923,6 @@ msgstr "Maki에서 다운로드 경로에 접근할 수 없습니다"
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Maki에서 다운로드 경로에 접근할 수 없습니다: {path}"
 
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Download progress"
-msgstr "다운로드 진행 상황"
-
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -14711,6 +14710,10 @@ msgstr "워터마크 찾는 중"
 #, fuzzy
 msgid "Findings"
 msgstr "발견 항목"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -16701,6 +16704,10 @@ msgstr "대기열에 있음"
 #, fuzzy
 msgid "in the reader"
 msgstr "리더 안에서"
+
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In this chapter only, up to the next wide page."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #: src/pages/ScrobblePage.tsx
@@ -19308,11 +19315,6 @@ msgstr "일치한 만화는 시리즈 폴더로 옮깁니다. 변환이 필요�
 msgid "Matches a series with any of these tags."
 msgstr "이 태그 중 하나라도 있는 시리즈와 일치합니다."
 
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "줄거리와 주제로 찾습니다. 추천 색인이 없으면 제목 검색으로 대신합니다."
-
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
 msgid "Matches your naming formats. Only the highlighted parts change."
@@ -19449,11 +19451,6 @@ msgstr "측정 실패"
 #, fuzzy
 msgid "Measuring pending"
 msgstr "측정 대기 중"
-
-#: src/components/SourceMeasurePanel.tsx
-#, fuzzy
-msgid "Measuring progress"
-msgstr "진행 상황 측정 중"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -24454,7 +24451,7 @@ msgstr "{pageNumber}페이지에 고정"
 msgid "Places climbed this month"
 msgstr "이번 달 올라간 순위"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Plain title search. Matches from just two characters."
 msgstr "일반 제목 검색입니다. 두 글자만으로 일치 항목을 찾습니다."
@@ -25124,6 +25121,11 @@ msgstr "이번 실행의 측정 시도 횟수를 모두 사용했습니다"
 msgid "Rank"
 msgstr "순위"
 
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr ""
+
 #: src/components/series/RatingPill.tsx
 #, fuzzy
 msgid "Rate"
@@ -25745,9 +25747,7 @@ msgstr "읽기 프로필"
 msgid "Reading profile: {profileName}"
 msgstr "읽기 프로필: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Reading progress"
@@ -27165,6 +27165,10 @@ msgstr "HTTPS 필수"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "일반 HTTP 주소에서도 HTTPS를 요구할까요?"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Require single sign-on"
@@ -27579,6 +27583,7 @@ msgstr "{retryCount}회 재시도함"
 msgid "Retries"
 msgstr "재시도"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -28861,10 +28866,9 @@ msgstr "이름으로 검색"
 msgid "Search by title"
 msgstr "제목으로 검색"
 
-#: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "제목, 설명 또는 작가로 검색:\"Junji Ito\""
+#: src/components/CatalogueSearchField.tsx
+msgid "Search by title or creator, or describe a story"
+msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
 #, fuzzy
@@ -28932,6 +28936,10 @@ msgstr "MangaBaka 검색"
 msgid "Search missing"
 msgstr "누락 검색"
 
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr ""
+
 #: src/components/CommandPalette.tsx
 msgid "Search or jump to…"
 msgstr ""
@@ -28998,7 +29006,7 @@ msgstr "태그 검색"
 msgid "Search tags or groups like Character Traits"
 msgstr "태그 또는 Character Traits 같은 그룹 검색"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #, fuzzy
 msgid "Search the catalogue"
 msgstr "카탈로그 검색"
@@ -29930,6 +29938,11 @@ msgstr "면도했거나 원래 털이 없는 생식기."
 msgid "Shift"
 msgstr "Shift"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Shift page pairs by one"
+msgstr ""
+
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Shift-click for a range. Unticking a chapter unlinks it."
@@ -30672,7 +30685,7 @@ msgstr "가장 작음"
 msgid "smart"
 msgstr "스마트"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -30810,6 +30823,10 @@ msgstr "오래된 릴리스 먼저 정렬"
 #, fuzzy
 msgid "Sort title"
 msgstr "제목 정렬"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -31402,11 +31419,6 @@ msgstr "저장 공간"
 msgid "Storage on this device"
 msgstr "이 기기의 저장 공간"
 
-#: src/components/settings/OfflineReadingSection.tsx
-#, fuzzy
-msgid "Storage used"
-msgstr "사용 중인 저장 공간"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -31470,11 +31482,6 @@ msgstr "약하게"
 #, fuzzy
 msgid "Success"
 msgstr "성공"
-
-#: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success rate"
-msgstr "성공률"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -32609,6 +32616,10 @@ msgstr "설정의 페이지 변환 규칙에 따라 결정됩니다."
 msgid "the page for {detail}"
 msgstr "{detail} 페이지"
 
+#: src/pages/reader/ReaderSettings.tsx
+msgid "The page on screen has no page to pair with."
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -33702,7 +33713,7 @@ msgid "Tinted black"
 msgstr "틴티드 블랙"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -34816,6 +34827,10 @@ msgstr "변경했습니다. 이 작품은 계속 추천에서 제외됩니다. �
 msgid "Updates"
 msgstr "업데이트"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Updating ComicInfo"
@@ -35787,11 +35802,6 @@ msgstr "애니메이션에서 시청함"
 #, fuzzy
 msgid "Watching"
 msgstr "시청 중"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Watermark search progress"
-msgstr "워터마크 검색 진행률"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

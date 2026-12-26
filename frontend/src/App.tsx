@@ -49,7 +49,7 @@ import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { pageScroller } from './lib/pageScroll'
 import { reduceMotion } from './lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from './lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
 import { Tooltip } from './components/ui/Tooltip'
 
@@ -277,7 +277,7 @@ function NavLinks({
                 <item.icon size={18} className="nav-icon" />
                 {_(item.label)}
                 {count > 0 && (
-                  <span className="nav-count tnum" data-tone={tone}>
+                  <span className="nav-count" data-tone={tone}>
                     {count > 99 ? '99+' : count}
                   </span>
                 )}
@@ -644,7 +644,8 @@ function AppShellRoutes() {
       // Mantine in its mobile mode, where the navbar is an overlay and the page keeps its width.
       navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
       transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
-      transitionTimingFunction={EASE_CSS}
+      // Folding the sidebar moves the page beside it; the drawer slides in from the edge.
+      transitionTimingFunction={navMoving ? EASE_MOVE_CSS : EASE_CSS}
       padding="lg"
       className={navCollapsed ? 'nav-collapsed' : undefined}
       data-nav-moving={navMoving || undefined}

@@ -557,8 +557,44 @@ public sealed class TextEmbedder(
         return buffer;
     }
 
+    private const int RememberedBatches = 8;
+
+    private readonly Queue<(string Key, float[][] Vectors)> _recent = new();
+
     /// <summary>Embeds one text, typically a search query.</summary>
-    public float[] Embed(string text) => EmbedBatch([text])[0];
+    public float[] Embed(string text) => EmbedQueries([text])[0];
+
+    /// <summary>
+    /// <see cref="EmbedBatch"/> for search text, remembering the last few answers: a changed filter asks for the
+    /// same batch again, and a description of one clause is embedded by both halves of the search. Only a
+    /// whole batch counts, because a vector depends a little on what it was batched with. Not to be modified.
+    /// </summary>
+    internal float[][] EmbedQueries(IReadOnlyList<string> texts)
+    {
+        var key = string.Join('\0', texts.Prepend(options.ModelVersion));
+        lock (_recent)
+        {
+            foreach (var (known, vectors) in _recent)
+            {
+                if (known == key)
+                {
+                    return vectors;
+                }
+            }
+        }
+
+        var fresh = EmbedBatch(texts);
+        lock (_recent)
+        {
+            _recent.Enqueue((key, fresh));
+            if (_recent.Count > RememberedBatches)
+            {
+                _recent.Dequeue();
+            }
+        }
+
+        return fresh;
+    }
 
     /// <summary>Embeds a batch in one forward pass; sequences are padded to the batch's longest.</summary>
     public float[][] EmbedBatch(IReadOnlyList<string> texts)

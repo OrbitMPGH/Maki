@@ -3,7 +3,7 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Progress, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
@@ -104,6 +104,7 @@ import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
@@ -657,7 +658,6 @@ export default function HealthPage() {
             ? t`Verify scan ${scanId}: ${scanStatus}`
             : t`Index scan ${scanId}: ${scanStatus}`
           const indeterminate = scan.status === 'pending' || total <= 0
-          const progressValue = indeterminate ? 100 : Math.min(100, (completed / total) * 100)
           return (
             <Panel key={scan.id} p="sm" mb="lg">
               <Stack gap="xs">
@@ -677,23 +677,13 @@ export default function HealthPage() {
                     <Trans>Cancel scan</Trans>
                   </Button>
                 </Group>
-                {indeterminate ? (
-                  <Progress.Root
-                    size="sm"
-                    radius="xl"
-                    data-indeterminate=""
-                    role="progressbar"
-                    aria-label={scanTitle}
-                  >
-                    <Progress.Section value={0} color="var(--info)" withAria={false} />
-                  </Progress.Root>
-                ) : (
-                  <Progress
-                    value={progressValue}
-                    animated={scan.status === 'running'}
-                    aria-label={scanTitle}
-                  />
-                )}
+                <ProgressBar
+                  kind="working"
+                  value={indeterminate ? null : completed}
+                  max={total}
+                  moving={scan.status === 'running'}
+                  label={indeterminate ? scanTitle : undefined}
+                />
               </Stack>
             </Panel>
           )
@@ -1410,7 +1400,7 @@ function CasesBar({
           <div key={c} className="health-summary-row" data-active={active === c || undefined}>
             <div>
               <Text size="sm" fw={600}>
-                <span className="tnum">{formatNumber(n)}</span> {label}
+                {formatNumber(n)} {label}
               </Text>
               <Text size="xs" c="var(--ink-3)">
                 {renderLabel(CASE_HINT[c])}
@@ -1422,7 +1412,7 @@ function CasesBar({
                     return (
                       <li key={folder}>
                         <MonoValue value={folder} fz="var(--type-meta)" />
-                        <Text size="xs" c="var(--ink-4)" className="tnum">
+                        <Text size="xs" c="var(--ink-4)">
                           {formatNumber(inFolder)}
                         </Text>
                       </li>
@@ -1787,7 +1777,7 @@ function ChecksPanel({
                   <Group gap={7} className="health-group-label" wrap="nowrap">
                     <CategoryIcon size={16} />
                     <span>{CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}</span>
-                    <Text span size="xs" c="var(--ink-4)" fw={500} className="tnum">
+                    <Text span size="xs" c="var(--ink-4)" fw={400}>
                       {rows.length}
                     </Text>
                   </Group>
@@ -2364,11 +2354,9 @@ function FileReview({
               <Collapse expanded={showActions} keepMounted={false}>
               <Stack gap="md">
               <Panel p="md">
-                <Box mb="sm">
-                  <PanelTitle icon={IconCloudDownload}>
-                    <Trans>Request replacement</Trans>
-                  </PanelTitle>
-                </Box>
+                <PanelTitle icon={IconCloudDownload}>
+                  <Trans>Request replacement</Trans>
+                </PanelTitle>
                 <Select
                   aria-label={t`Request replacement`}
                   allowDeselect={false}
@@ -2423,11 +2411,9 @@ function FileReview({
               </Panel>
 
               <Panel p="md">
-                <Box mb="sm">
-                  <PanelTitle icon={gone ? IconRowRemove : IconTrash}>
-                    {gone ? <Trans>Clear the record</Trans> : <Trans>Remove archive</Trans>}
-                  </PanelTitle>
-                </Box>
+                <PanelTitle icon={gone ? IconRowRemove : IconTrash}>
+                  {gone ? <Trans>Clear the record</Trans> : <Trans>Remove archive</Trans>}
+                </PanelTitle>
                 <Text size="xs" c="var(--ink-4)" mb="sm">
                   {gone ? (
                     <Trans>
@@ -2555,7 +2541,7 @@ function MissingPanel({
         <PanelTitle icon={IconClock}>
           <Trans>File is on hold</Trans>
         </PanelTitle>
-        <Group justify="space-between" gap="sm" mt="sm">
+        <Group justify="space-between" gap="sm">
           <Text size="sm" c="var(--ink-3)">
             <Trans>Its library folder is offline, so Maki can't tell if the file is really gone.</Trans>
           </Text>
@@ -2579,7 +2565,7 @@ function MissingPanel({
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconFileOff}>
           <Trans>File is gone from disk</Trans>
         </PanelTitle>
@@ -2714,7 +2700,7 @@ function DamagedPanel({ detail, openOperation }: { detail: FileDetail; openOpera
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconFileZip}>
           <Trans>Archive is damaged</Trans>
         </PanelTitle>
@@ -2806,11 +2792,9 @@ function SizePanel({ detail }: { detail: FileDetail }) {
 
   return (
     <Panel p="md">
-      <Box mb="sm">
-        <PanelTitle icon={IconPencil}>
-          <Trans>File changed outside Maki</Trans>
-        </PanelTitle>
-      </Box>
+      <PanelTitle icon={IconPencil}>
+        <Trans>File changed outside Maki</Trans>
+      </PanelTitle>
       <Text size="sm" c="var(--ink-3)" mb="md">
         <Trans>
           Maki's record says {recorded}, the file on disk is {onDisk}. Usually a tagger or another library tool
@@ -2847,11 +2831,9 @@ function UnreadablePanel({ detail }: { detail: FileDetail }) {
 
   return (
     <Panel p="md">
-      <Box mb="sm">
-        <PanelTitle icon={IconLock}>
-          <Trans>Maki cannot open this file</Trans>
-        </PanelTitle>
-      </Box>
+      <PanelTitle icon={IconLock}>
+        <Trans>Maki cannot open this file</Trans>
+      </PanelTitle>
       {message && (
         <Text size="sm" mb="xs">
           {message}
@@ -2949,7 +2931,7 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconCopy}>
           <Trans>Identical copies</Trans>
         </PanelTitle>
@@ -3148,7 +3130,7 @@ function UnlinkedPanel({
 
   return (
     <Panel p="md">
-      <Group justify="space-between" align="center" wrap="nowrap" mb="sm">
+      <Group justify="space-between" align="center" wrap="nowrap" className="panel-title-row">
         <PanelTitle icon={IconLinkOff}>
           <Trans>Not linked to any chapter</Trans>
         </PanelTitle>
@@ -3451,7 +3433,7 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
       <div className="health-op-head">
         <Group justify="space-between" wrap="nowrap">
           <Group gap="sm">
-            <Text fw={650}>
+            <Text fw={600}>
               {group.kind === 'delete' ? (
                 count === 1 ? (
                   <Trans>Deletion</Trans>
@@ -3611,7 +3593,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                     const pageCount = candidate.analysis.pages.length
                     return (
                       <Panel key={candidate.chapterId} p="md">
-                        <Group justify="space-between" wrap="nowrap" mb="sm">
+                        <Group justify="space-between" wrap="nowrap" className="panel-title-row">
                           <PanelTitle>
                             <Trans>
                               {chapterName}: <Plural value={pageCount} one="# page" other="# pages" />
@@ -4066,7 +4048,7 @@ function RunningPanel() {
                 {label}
               </Text>
               {fact ? (
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                <Text size="sm" c="var(--ink-2)" fw={600} className={hint ? 'tnum' : undefined} mt={2}>
                   {fact}
                   {hint && (
                     <Text span size="xs" c="var(--ink-4)" fw={400} ml={6}>
@@ -4369,7 +4351,7 @@ function CachePanel() {
                 <Text size="xs" c="var(--ink-4)">
                   {label}
                 </Text>
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                <Text size="sm" c="var(--ink-2)" fw={600} mt={2}>
                   {cache.data ? (
                     fact
                   ) : (

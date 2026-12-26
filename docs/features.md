@@ -34,7 +34,9 @@
   Progress is tracked and merged with Kavita so nothing double-counts. A read meter shows how far
   through the series you are, and time-remaining estimates are based on comparable chapters.
   Wide pages in single-page mode can be shown whole, split into two halves in reading order, or
-  rotated. **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
+  rotated. Double-page mode reads where the printed two-page spreads fall and pairs the pages before
+  them to match; where it guesses wrong, **Shift page pairs by one** (shortcut S) moves the pairs.
+  **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
   tall pages open in continuous mode on their own, and on touch you pull past the end of a
   chapter to open the next one. In continuous mode a tap on the bottom or top third of the
   screen (or Space, Page Down, Page Up) moves about a screen at a time, and **Auto-scroll**
@@ -158,7 +160,7 @@ screen. It is off until a reader turns it on. Library files are never modified.
   type, status, genre, chapter count, content rating, and popularity.
 - **Browse.** The Browse tab has catalog and genre rails, recent-reading picks, side interests,
   and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
-  and how your taste has moved. **Show more** opens the full list of a rail. Detail cards show
+  and how your taste has moved. **Show all** opens the full list of a rail. Detail cards show
   categorized tags, alternate titles, creators, per-source ratings, and reviews from MyAnimeList and AniList, plus Kitsu reactions.
 - **Metadata.** One MangaBaka search identifies a series and brings along its MyAnimeList,
   AniList, MangaUpdates, and Kitsu IDs. The local

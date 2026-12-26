@@ -39,7 +39,7 @@ namespace Maki.Api.Services;
 /// </para>
 /// </summary>
 public class SimilarSeriesService(
-    SemanticRecommender semantic, IAppSettings settings, ILogger<SimilarSeriesService> logger)
+    SemanticRecommender semantic, IAppSettings settings, ILogger<SimilarSeriesService> logger) : ISimilarSeries
 {
     /// <summary>
     /// Matches <c>RecommendationService.CacheFor</c>. The dump only changes when a new one is
@@ -126,20 +126,9 @@ public class SimilarSeriesService(
             return [];
         }
 
-        var taste = !string.Equals(
-            await settings.GetAsync(SettingKeys.RecommendationsTasteVectors, ct), "false",
-            StringComparison.OrdinalIgnoreCase);
-
-        var votes = !string.Equals(
-            await settings.GetAsync(SettingKeys.RecommendationsCoGraph, ct), "false",
-            StringComparison.OrdinalIgnoreCase);
-
-        var feel = !string.Equals(
-            await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct), "false",
-            StringComparison.OrdinalIgnoreCase);
-
+        var channels = await ChannelsAsync(ct);
         var entry = _entries.GetOrAdd(
-            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(taste ? 1 : 0)}|g:{(votes ? 1 : 0)}|f:{(feel ? 1 : 0)}",
+            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(channels.Taste ? 1 : 0)}|g:{(channels.Votes ? 1 : 0)}|f:{(channels.Feel ? 1 : 0)}",
             static _ => new Entry { LastUsedTicks = DateTime.UtcNow.Ticks });
         var now = DateTime.UtcNow;
         Volatile.Write(ref entry.LastUsedTicks, now.Ticks);
@@ -164,40 +153,8 @@ public class SimilarSeriesService(
             var voteGraph = semantic.VoteGraphGeneration;
             var generation = semantic.IndexGeneration;
             var stampBefore = semantic.IndexStamp;
-            IReadOnlyList<MangaBakaRecommendation> results;
-            await _scans.WaitAsync(ct);
-            try
-            {
-                var picks = await semantic.GetSimilarAsync(
-                    [mangaBakaId],
-                    [],
-                    PoolSize,
-                    RecommendationFilters.None with { ContentRatings = allowedRatings },
-                    obscurity: 0,
-                    seedWeights: null,
-                    diversity: Diversity,
-                    weights: EmbeddingMath.Weights.SeriesRail,
-                    coGraph: votes,
-                    coRead: false,
-                    taste: taste,
-                    ease: false,
-                    graphWeight: RecoGraphTuning.SingleSeedWeight,
-                    feel: feel,
-                    ct: ct);
-
-                // The card reads TasteMatch as "Close to your taste" and CoRecommended as "Readers
-                // like you also recommended this". This pool is shared by every viewer and is about
-                // the seed, so both lines would be false here.
-                results = picks
-                    .Select(p => p.TasteMatch || p.CoRecommended
-                        ? p with { TasteMatch = false, CoRecommended = false }
-                        : p)
-                    .ToList();
-            }
-            finally
-            {
-                _scans.Release();
-            }
+            var results = await ScanAsync(
+                [mangaBakaId], RecommendationFilters.None with { ContentRatings = allowedRatings }, PoolSize, channels, ct);
 
             entry.Results = results;
             entry.Stamp = stampBefore ?? semantic.IndexStamp;
@@ -212,6 +169,65 @@ public class SimilarSeriesService(
         finally
         {
             entry.Gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// The same ranking for a search that asks for "something like X", with the conditions it states.
+    /// Not cached: every wording has its own conditions.
+    /// </summary>
+    public async Task<IReadOnlyList<MangaBakaRecommendation>> LikeAsync(
+        IReadOnlyList<long> seriesIds, RecommendationFilters filters, int limit, CancellationToken ct = default) =>
+        semantic.IsReady() ? await ScanAsync(seriesIds, filters, limit, await ChannelsAsync(ct), ct) : [];
+
+    private readonly record struct Channels(bool Taste, bool Votes, bool Feel);
+
+    private async Task<Channels> ChannelsAsync(CancellationToken ct)
+    {
+        async Task<bool> On(string key) =>
+            !string.Equals(await settings.GetAsync(key, ct), "false", StringComparison.OrdinalIgnoreCase);
+
+        return new Channels(
+            await On(SettingKeys.RecommendationsTasteVectors),
+            await On(SettingKeys.RecommendationsCoGraph),
+            await On(SettingKeys.RecommendationsFeelVectors));
+    }
+
+    private async Task<IReadOnlyList<MangaBakaRecommendation>> ScanAsync(
+        IReadOnlyList<long> seeds, RecommendationFilters filters, int limit, Channels channels, CancellationToken ct)
+    {
+        await _scans.WaitAsync(ct);
+        try
+        {
+            var picks = await semantic.GetSimilarAsync(
+                [.. seeds],
+                [],
+                limit,
+                filters,
+                obscurity: 0,
+                seedWeights: null,
+                diversity: Diversity,
+                weights: EmbeddingMath.Weights.SeriesRail,
+                coGraph: channels.Votes,
+                coRead: false,
+                taste: channels.Taste,
+                ease: false,
+                graphWeight: RecoGraphTuning.SingleSeedWeight,
+                feel: channels.Feel,
+                ct: ct);
+
+            // The card reads TasteMatch as "Close to your taste" and CoRecommended as "Readers
+            // like you also recommended this". This pool is about the seed and not about the
+            // viewer, so both lines would be false here.
+            return picks
+                .Select(p => p.TasteMatch || p.CoRecommended
+                    ? p with { TasteMatch = false, CoRecommended = false }
+                    : p)
+                .ToList();
+        }
+        finally
+        {
+            _scans.Release();
         }
     }
 

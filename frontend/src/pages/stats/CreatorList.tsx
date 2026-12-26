@@ -27,7 +27,7 @@ export function CreatorList({ creators, max = 8 }: { creators: CreatorReturnDto[
                 width: 36,
                 height: 36,
                 fontWeight: 700,
-                fontSize: 13,
+                fontSize: 'var(--type-meta)',
                 color: 'var(--ink-2)',
               }}
             >

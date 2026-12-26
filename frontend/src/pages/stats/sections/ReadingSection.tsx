@@ -343,7 +343,7 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
             of leaving a 350px box (or a hole) beside the list. */}
         <div className="stats-grid-main" data-empty={timelineEmpty || undefined}>
           <Panel p="md">
-            <Group justify="space-between" align="flex-start" mb={timelineEmpty ? 4 : 'sm'}>
+            <Group justify="space-between" align="flex-start" className="panel-title-row">
               <PanelTitle icon={IconCalendarStats}>{timelineTitle}</PanelTitle>
               <SegmentedControl
                 aria-label={timelineTitle}

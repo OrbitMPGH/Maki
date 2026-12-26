@@ -48,6 +48,10 @@
   align-self: center;
   justify-content: flex-end;
 }
+/* A message keeps the line length it had before the page grew. */
+:is(.health-check, .health-attention) .mantine-Text-root {
+  max-width: 53.875rem;
+}
 /* A check that needs a decision: its own panel, status as icon and word on the left, the action on
    the right. No coloured edge; the icon and the word carry the state. */
 .health-attention {
@@ -70,7 +74,7 @@
   grid-column: 1 / -1;
 }
 .health-disclosure-chevron {
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .health-disclosure-chevron[data-open] {
   transform: rotate(180deg);

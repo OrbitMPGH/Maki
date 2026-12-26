@@ -289,7 +289,7 @@ function ReviewBody({
             inline
             items={[
               plan.releaseName,
-              <span key="size" className="tnum">
+              <span key="size">
                 {totalSize}
               </span>,
             ]}
@@ -342,7 +342,7 @@ function ReviewBody({
               <Group key={state} gap={6} wrap="nowrap">
                 <span className={`relink-swatch ${CELL_CLASS[state]}`} aria-hidden />
                 <Text size="sm" c="var(--ink-3)">
-                  <Text span size="sm" fw={700} c="var(--ink-hi)" className="tnum">
+                  <Text span size="sm" fw={700} c="var(--ink-hi)">
                     {n}
                   </Text>{' '}
                   {renderLabel(CELL_LABELS[state])}
@@ -356,7 +356,7 @@ function ReviewBody({
           <ModalNote>
             <Plural value={trashedCount} one="# file goes to the trash" other="# files go to the trash" />
             {', '}
-            <span className="tnum">{trashedSize}</span>.{' '}
+            {trashedSize}.{' '}
             <Text span size="sm" c="var(--ink-3)">
               <Trans>You can undo this from Activity.</Trans>
             </Text>
@@ -473,7 +473,7 @@ function FileRow({
         {effects.map(({ state, n }) => (
           <Group key={state} gap={4} wrap="nowrap" title={`${n} ${renderLabel(CELL_LABELS[state])}`}>
             <span className={`relink-swatch ${CELL_CLASS[state]}`} aria-hidden />
-            <Text size="sm" fw={600} c="var(--ink-hi)" className="tnum">
+            <Text size="sm" fw={600} c="var(--ink-hi)">
               {n}
               <VisuallyHidden> {renderLabel(CELL_LABELS[state])}</VisuallyHidden>
             </Text>
@@ -501,7 +501,7 @@ function FileRow({
       >
         {file.label ?? file.fileName}
       </Text>
-      <Text size="sm" c="var(--ink-3)" className="tnum import-review-range">
+      <Text size="sm" c="var(--ink-3)" className="import-review-range">
         {range}
       </Text>
       <div className="import-review-effect">{effect}</div>

@@ -13,7 +13,7 @@
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .setup-swatch:hover {
   border-color: var(--border-strong);
@@ -81,7 +81,7 @@
   overflow: hidden;
   border-radius: var(--radius-overlay);
   box-shadow: 0 0 0 1px var(--border-strong);
-  transition: box-shadow var(--dur-base) var(--ease);
+  transition: box-shadow var(--dur-base) var(--ease-move);
 }
 .ground-tile:hover .ground-tile-screen {
   box-shadow: 0 0 0 1px var(--ink-4);
@@ -122,7 +122,7 @@
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
-  transition: color var(--dur-base) var(--ease);
+  transition: color var(--dur-base) var(--ease-move);
 }
 .ground-tile[data-active] .ground-tile-name {
   color: var(--ink-hi);
@@ -142,9 +142,9 @@
   opacity: 0;
   transform: scale(0.5);
   transition:
-    width var(--dur-fast) var(--ease),
-    margin-inline-end var(--dur-fast) var(--ease),
-    opacity var(--dur-fast) var(--ease),
+    width var(--dur-fast) var(--ease-move),
+    margin-inline-end var(--dur-fast) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move),
     transform var(--dur-base) var(--ease);
 }
 .ground-tile-check > svg {

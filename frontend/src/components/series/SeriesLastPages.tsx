@@ -111,7 +111,7 @@ export function LastPagesPanel({
         <span className="dstrip-title">
           <IconPhotoScan size={16} aria-hidden />
           <Trans>Where you left off</Trans>
-          <span className="dstrip-sub tnum">
+          <span className="dstrip-sub">
             <LastPagesWhere data={state.data} next={next} />
           </span>
         </span>

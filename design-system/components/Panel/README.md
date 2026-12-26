@@ -1,6 +1,6 @@
 # Panel
 
-The house surface: a bordered Mantine `Paper` at `radius-lg` (13px), `spacing-lg` padding, on `surface`, with the 1px `shadow-card` in both schemes.
+The house surface: a bordered Mantine `Paper` at `radius-lg` (13px), `spacing-lg` padding (`spacing-md` under the last row), on `surface`, with the 1px `shadow-card` in both schemes.
 
 No accent edges. A panel that needs to report state puts a `StatusDot` beside its title (Health's checks panel shows how many checks need attention in `warn` or `danger`).
 

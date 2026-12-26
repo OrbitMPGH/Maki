@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 
-export type SurfaceWidth = 'full' | 'wide'
+export type SurfaceWidth = 'full' | 'wide' | 'narrow'
 export type SurfacePageStyle = 'standard' | 'editorial' | 'operational'
 
 type Props = Omit<ComponentPropsWithoutRef<'div'>, 'children'> & {

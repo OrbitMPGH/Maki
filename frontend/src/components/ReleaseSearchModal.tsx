@@ -229,7 +229,7 @@ export function ReleaseSearchModal({
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm" className="tnum">
+                            <Text size="sm">
                               {formatBytes(size)}
                             </Text>
                           </Table.Td>
@@ -245,7 +245,7 @@ export function ReleaseSearchModal({
                                 <Text
                                   size="sm"
                                   component="span"
-                                  className="release-search-seeds tnum"
+                                  className="release-search-seeds"
                                   data-health={seedHealth(seeders, belowMinimum)}
                                 >
                                   <IconArrowUp size={16} aria-hidden />

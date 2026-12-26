@@ -17,6 +17,26 @@
 .activity-history-table thead th:nth-child(5) {
   width: 190px;
 }
+/* Pills, scores, dates and buttons keep their own width; the titles, changes and file names share
+   the rest. */
+.activity-upgrade-history-table :is(th, td):nth-child(n + 3),
+.activity-upgrades-table :is(th, td):nth-child(3) {
+  width: 1%;
+  white-space: nowrap;
+}
+@media (min-width: 48em) {
+  .activity-upgrades-table :is(th, td):nth-child(2) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  /* A badge may shrink to nothing, so its column has to be told how wide the words are. */
+  .activity-upgrades-table .mantine-Badge-root {
+    min-width: max-content;
+  }
+  .activity-upgrades-table thead th:nth-child(4) {
+    width: 250px;
+  }
+}
 
 /* A series' burst of downloads folds into one row; opened, its chapters sit under it as chips, one
    cluster per volume. A dashed chip came from a source other than the run's main one. */
@@ -42,7 +62,6 @@
   margin-inline-end: 2px;
 }
 .tag-chip.history-chip {
-  font-variant-numeric: tabular-nums;
   min-width: 2.25rem;
   justify-content: center;
 }
@@ -80,7 +99,7 @@
   scroll-padding-inline-start: 240px;
 }
 .upcoming-timeline {
-  --upcoming-name: minmax(180px, 240px);
+  --upcoming-name: minmax(180px, max(240px, 22%));
   min-width: 760px;
 }
 .upcoming-head,
@@ -159,12 +178,12 @@
   grid-row: 1;
   height: 14px;
   border-radius: var(--radius-pill);
-  background: var(--brand);
+  background: var(--info);
   min-width: 10px;
 }
 .upcoming-bar[data-level='medium'] {
-  background: color-mix(in srgb, var(--brand) 45%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 70%, transparent);
+  background: color-mix(in srgb, var(--info) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 70%, transparent);
 }
 .upcoming-bar[data-open-start] {
   border-start-start-radius: 0;
@@ -180,10 +199,14 @@
   width: 14px;
   height: 14px;
   transform: rotate(45deg);
-  border-radius: 3px;
-  background: var(--info);
+  border-radius: var(--radius-2xs);
+  background: var(--mantine-color-white);
   box-shadow: 0 0 0 2px var(--surface);
   z-index: 1;
+}
+/* White on a light page is nothing, so there it is drawn as an outline. */
+[data-theme='light'] .upcoming-announced {
+  box-shadow: inset 0 0 0 2px var(--ink-2), 0 0 0 2px var(--surface);
 }
 .upcoming-bar:focus-visible,
 .upcoming-announced:focus-visible {
@@ -209,7 +232,7 @@
   flex: none;
   font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
-  color: var(--brand-fg);
+  color: var(--info);
 }
 .upcoming-confidence[data-level='medium'] {
   color: var(--ink-3);

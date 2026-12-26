@@ -15,6 +15,12 @@
   contain-intrinsic-size: auto 146px;
   container-type: inline-size;
 }
+/* As for `.cover-card` in theme.css. */
+@supports (font: -apple-system-body) {
+  .shortlist-row {
+    content-visibility: visible;
+  }
+}
 .shortlist-cover {
   position: relative;
   display: block;

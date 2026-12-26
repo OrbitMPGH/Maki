@@ -5,7 +5,7 @@ import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, Progress, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '../../lib/icons'
 import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
@@ -71,6 +71,7 @@ import { RootFolderRulesModal } from '../../components/settings/RootFolderRulesM
 import { CreditGroupsModal } from '../../components/settings/CreditGroupsModal'
 import { useRootFolderRules } from '../../api/rootFolderRules'
 import { Tooltip } from '../../components/ui/Tooltip'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 export function RootFoldersSection() {
   const { t } = useLingui()
@@ -545,13 +546,7 @@ export function WatermarkSection() {
                   other: `${searchedCount} of # chapter files searched`,
                 })}
               </Text>
-              <Progress
-                value={(searched / total) * 100}
-                size="sm"
-                animated={moving}
-                striped={moving}
-                aria-label={t`Watermark search progress`}
-              />
+              <ProgressBar kind={moving ? 'working' : 'share'} value={searched} max={total} />
               <Text size="sm" c="var(--ink-3)" mt="xs">
                 {working == null ? (
                   left === 0 ? (

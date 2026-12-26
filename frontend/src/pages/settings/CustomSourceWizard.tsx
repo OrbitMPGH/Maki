@@ -114,7 +114,7 @@ function ChapterTable({ rows, count }: { rows: { number: number | null; text: st
           <tbody>
             {shown.map((row, i) => (
               <tr key={`${row.link ?? ''}-${i}`}>
-                <td className="tnum" style={row.number === null ? { color: 'var(--danger)' } : undefined}>
+                <td style={row.number === null ? { color: 'var(--danger)' } : undefined}>
                   {row.number === null ? <Trans>none</Trans> : i18n.number(row.number)}
                 </td>
                 <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.link ?? undefined}>
@@ -449,7 +449,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                   alt=""
                   referrerPolicy="no-referrer"
                   loading="lazy"
-                  style={{ width: 72, height: 104, objectFit: 'cover', borderRadius: 4, background: 'var(--surface-2)' }}
+                  style={{ width: 72, height: 104, objectFit: 'cover', borderRadius: 'var(--radius-control)', background: 'var(--surface-2)' }}
                   onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
                 />
               ))}

@@ -62,7 +62,7 @@ import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
 import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
@@ -362,10 +362,11 @@ export function DiscoverDetailModal({
       animations.push(
         el.animate(
           [
-            { opacity: 0.2, transform: offset },
+            { opacity: 0.2, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: offset, offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration, easing: EASE_CSS },
+          { duration },
         ),
       )
     }

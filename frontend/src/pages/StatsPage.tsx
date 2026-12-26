@@ -206,7 +206,7 @@ export default function StatsPage() {
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   return (
-    <SurfaceFrame width="full" pageStyle="editorial">
+    <SurfaceFrame pageStyle="editorial">
       <LazyOverlay
         open={Boolean(rewindVisible && rewindStats)}
         onFailed={() => {

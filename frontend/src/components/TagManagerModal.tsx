@@ -160,7 +160,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                           </Group>
                         </Popover.Dropdown>
                       </Popover>
-                      <span className="tag-manager-count tnum">
+                      <span className="tag-manager-count">
                         <Plural value={seriesCount} one="# series" other="# series" />
                       </span>
                       <Group gap={2} wrap="nowrap" className="tag-manager-actions">

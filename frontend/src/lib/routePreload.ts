@@ -102,13 +102,30 @@ export function skipSpeculativeFetch(): boolean {
   return !!connection?.saveData || !navigator.onLine
 }
 
-/** Runs `run` once the browser is idle. Returns a cancel. Safari has no requestIdleCallback. */
+// Safari has no requestIdleCallback. Its stand-in waits for a pause in scrolling and input, since what
+// runs here often brings a stylesheet, and each one restyles the whole page.
+const QUIET_MS = 500
+let lastInput = 0
+if (typeof window !== 'undefined' && typeof requestIdleCallback !== 'function') {
+  const noteInput = () => {
+    lastInput = performance.now()
+  }
+  for (const type of ['scroll', 'wheel', 'touchmove', 'pointerdown', 'keydown']) {
+    document.addEventListener(type, noteInput, { capture: true, passive: true })
+  }
+}
+
+/** Runs `run` once the browser is idle. Returns a cancel. */
 export function whenIdle(run: () => void): () => void {
   if (typeof requestIdleCallback === 'function') {
     const handle = requestIdleCallback(run, { timeout: 3000 })
     return () => cancelIdleCallback(handle)
   }
-  const timer = setTimeout(run, 500)
+  let timer = setTimeout(function check() {
+    const left = lastInput + QUIET_MS - performance.now()
+    if (left > 0) timer = setTimeout(check, left)
+    else run()
+  }, QUIET_MS)
   return () => clearTimeout(timer)
 }
 

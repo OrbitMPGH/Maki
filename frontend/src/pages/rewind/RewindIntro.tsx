@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { ActionIcon, VisuallyHidden } from '@mantine/core'
 import { IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, DWELL, EASE_CSS, EASE_LOOP_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, DWELL, EASE_CSS, EASE_LOOP_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { useLingui } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { buildSlides } from './slides'
@@ -280,7 +280,7 @@ function RewindStage({
       anims.push(
         stage.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: pacedMs(CINEMATIC.backdrop),
-          easing: EASE_CSS,
+          easing: EASE_MOVE_CSS,
         }),
       )
     }
@@ -355,10 +355,11 @@ function RewindSlideFrame({
     if (reduced || !el || typeof el.animate !== 'function') return
     const anim = el.animate(
       [
-        { opacity: 0, transform: 'translateY(40px)' },
-        { opacity: 1, transform: 'translateY(0)' },
+        { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+        { transform: 'translateY(40px)', offset: 0, easing: EASE_CSS },
+        { opacity: 1, transform: 'none' },
       ],
-      { duration: pacedMs(CINEMATIC.enter), easing: EASE_CSS },
+      { duration: pacedMs(CINEMATIC.enter) },
     )
     return () => anim.cancel()
   }, [reduced])

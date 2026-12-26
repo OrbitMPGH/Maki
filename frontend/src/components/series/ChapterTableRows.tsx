@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Menu, Popover, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -56,6 +56,7 @@ import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightTex
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const LazyChapterNotesDropdown = retryableLazy(() =>
   import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
@@ -255,12 +256,12 @@ export const ChapterRow = memo(function ChapterRow({
           <LightGroup gap={6} wrap="nowrap">
             {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
                 <span className="chapter-lead-slot">
-                  <LightBadge color="var(--volume)" className="tnum chapter-label" data-tip={t`Contained in a volume/compilation file`}>
+                  <LightBadge color="var(--volume)" className="chapter-label" data-tip={t`Contained in a volume/compilation file`}>
                     <Trans>Vol. {fileVolume}</Trans>
                   </LightBadge>
                 </span>
             )}
-            <LightText fw={600} className="tnum chapter-label chapter-number">
+            <LightText fw={600} className="chapter-label chapter-number">
               {c.isOneShot || c.number === null
                   ? chapterLabel(c)
                   : c.fileVolume !== null
@@ -331,7 +332,7 @@ export const ChapterRow = memo(function ChapterRow({
           )}
         </LightTd>
         <LightTd className="chapter-released">
-          <LightText c="var(--ink-3)" className="tnum chapter-label">
+          <LightText c="var(--ink-3)" className="chapter-label">
             {c.releaseDate ? formatCalendarDate(c.releaseDate) : '-'}
           </LightText>
         </LightTd>
@@ -381,12 +382,13 @@ export const ChapterRow = memo(function ChapterRow({
                         <Group gap={6} wrap="nowrap">
                           {/* A volume's bar is in the banner above, not once per chapter. */}
                           {release === null && queueItem.pagesTotal > 0 && (
-                              <Progress
-                                  value={(queueItem.pagesDone / queueItem.pagesTotal) * 100}
-                                  w={72}
-                                  animated={queueItem.status === 'Downloading'}
-                                  color={queueTone}
-                                  aria-label={t`Download progress`}
+                              <ProgressBar
+                                  kind="working"
+                                  value={queueItem.pagesDone}
+                                  max={queueItem.pagesTotal}
+                                  moving={queueItem.status === 'Downloading'}
+                                  tone={queueItem.status === 'Failed' ? 'danger' : queueItem.status === 'RateLimited' ? 'warn' : undefined}
+                                  style={{ width: 72 }}
                               />
                           )}
                           <LightBadge
@@ -501,7 +503,7 @@ export const ChapterRow = memo(function ChapterRow({
             )}
             {/* Shown alongside Read when a finished chapter is being re-read. */}
             {inProgress && (
-                <LightBadge color="var(--brand)" className="tnum">
+                <LightBadge color="var(--brand)">
                   {/* pageCount is 0 on rows imported from Kavita: the reader fills it
                       in on first open, so show a plain label until then. */}
                   {rowProgress && rowProgress.pageCount > 0 ? (
@@ -799,7 +801,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 {span.label}
               </LightBadge>
             </span>
-            <LightText fw={600} className="tnum chapter-label chapter-number">
+            <LightText fw={600} className="chapter-label chapter-number">
               {spanRangeLabel(span)}
             </LightText>
           </LightGroup>
@@ -809,7 +811,6 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
           {/* Wanted is spelled out only when the range disagrees with itself: the switch alone can
             show that state but not its size, and hovering for a tooltip is a poor way to find out. */}
           <MetaList
-              className="tnum"
               style={{ color: 'var(--ink-3)', fontSize: 'var(--mantine-font-size-sm)' }}
               items={[
                 plural(total, { one: '# chapter', other: '# chapters' }),
@@ -831,10 +832,12 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                           ? <Trans>Read</Trans>
                           : <Trans>Read or watched</Trans>}
                 </Text>
-                <Progress
-                    value={(done / downloaded.length) * 100}
-                    color={watchedCount > readCount ? 'var(--anime)' : 'var(--brand)'}
-                    aria-label={t`Reading progress`}
+                <ProgressBar
+                    kind="read"
+                    value={done}
+                    max={downloaded.length}
+                    tone={watchedCount > readCount ? 'anime' : undefined}
+                    label={t`Reading progress`}
                 />
               </div>
           )}
@@ -1042,7 +1045,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
       <div className="chapter-volume-progress-inner">
         <VolumeStrip kinds={kinds} />
         <MetaList
-            className="tnum chapter-volume-counts"
+            className="chapter-volume-counts"
             items={[
               // A span, so the space after the bold count survives the list item's flex layout.
               <span key="downloaded"><Trans><strong>{downloadedCount}/{total}</strong> downloaded</Trans></span>,
@@ -1116,7 +1119,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
               <IconChevronRight size={16} className="chapter-volume-chevron" />
               <span className="chapter-volume-title">{name}</span>
               {hasNumbers && (
-                  <span id={rangeId} className="chapter-volume-range tnum">
+                  <span id={rangeId} className="chapter-volume-range">
                     {chapterRangeLabel(minNum, maxNum)}
                   </span>
               )}
@@ -1147,7 +1150,6 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                       <Button
                           variant="default"
                           size="compact-sm"
-                          className="tnum chapter-volume-download"
                           leftSection={<IconDownload size={16} />}
                           aria-label={plural(missingCount, {
                             one: `Download # missing chapter in ${name}`,

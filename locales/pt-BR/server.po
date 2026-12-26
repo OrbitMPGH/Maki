@@ -7053,6 +7053,10 @@ msgstr "Criar o índice de busca"
 msgid "health.job.feelVectors"
 msgstr "Instalar os vetores de sensação"
 
+#. English: Install search profiles
+msgid "health.job.searchProfiles"
+msgstr ""
+
 #. English: Check followed creators for new series
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -8373,6 +8377,38 @@ msgstr "Os vetores de sensação publicados usam um esquema mais novo do que est
 #, fuzzy
 msgid "install.feelVectors.truncated"
 msgstr "Os vetores de sensação publicados parecem truncados; eles foram ignorados."
+
+#. English: The local search profiles are already current.
+msgid "install.searchProfiles.current"
+msgstr ""
+
+#. English: Search profiles are turned off.
+msgid "install.searchProfiles.disabled"
+msgstr ""
+
+#. English: Installed {items, plural, one {# search profile} other {# search profiles}}
+msgid "install.searchProfiles.installed"
+msgstr ""
+
+#. English: The search profile manifest is malformed.
+msgid "install.searchProfiles.manifestMalformed"
+msgstr ""
+
+#. English: Could not read the search profile manifest.
+msgid "install.searchProfiles.manifestUnavailable"
+msgstr ""
+
+#. English: The published search profiles were built for a different embedding model.
+msgid "install.searchProfiles.modelMismatch"
+msgstr ""
+
+#. English: The published search profiles use a newer schema than this build reads.
+msgid "install.searchProfiles.schemaNewer"
+msgstr ""
+
+#. English: The published search profiles look truncated; ignoring them.
+msgid "install.searchProfiles.truncated"
+msgstr ""
 
 #. English: Open Maki
 #: src/Maki.Desktop/TrayApp.cs

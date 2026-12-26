@@ -502,7 +502,7 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
             const l = data.log[i]
             return (
               <li key={key} className="scrobble-log-line" data-level={l.level}>
-                <TimeAgo value={l.timestamp} className="scrobble-log-time tnum" />
+                <TimeAgo value={l.timestamp} className="scrobble-log-time" />
                 <span className="scrobble-log-service">
                   {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
                 </span>

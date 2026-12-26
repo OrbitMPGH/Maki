@@ -1,5 +1,5 @@
 import '../../styles/reader.css'
-import { ActionIcon, Button, Group, Menu, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Menu, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowAutofitHeight,
   IconArrowAutofitWidth,
@@ -171,6 +171,7 @@ export default function ReaderSettings({
   previewSrc,
   onTapZonesShown,
   hiddenCredits,
+  pairShift,
 }: {
   opened: boolean
   onOpenedChange: (opened: boolean) => void
@@ -192,6 +193,8 @@ export default function ReaderSettings({
   /** Credit pages left out of the chapter on screen, and a way to show them for this visit. */
   /** What credit hiding left out of this chapter: whole pages, and whether the last page shown is cut short. */
   hiddenCredits?: { count: number; cut: boolean; onShow: () => void } | null
+  /** Double page only: whether the pairs on screen are shifted. No `onToggle` where the page has none to pair with. */
+  pairShift?: { on: boolean; onToggle: (() => void) | null } | null
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -521,7 +524,7 @@ export default function ReaderSettings({
                           onChange={() => onPrefs({ mode: layout.value })}
                         />
                         <LayoutGlyph mode={layout.value} />
-                        <Text fz="xs" fw={prefs.mode === layout.value ? 600 : 500} c="inherit">
+                        <Text fz="xs" fw={600} c="inherit">
                           {layout.label}
                         </Text>
                       </label>
@@ -531,6 +534,22 @@ export default function ReaderSettings({
                     <Text fz="xs" c="var(--ink-3)" mt={6}>
                       <Trans>Continuous, because this chapter's pages are very tall.</Trans>
                     </Text>
+                  )}
+                  {pairShift && (
+                    <Box mt="sm">
+                      <DrillSwitch
+                        size="xs"
+                        label={t`Shift page pairs by one`}
+                        hint={
+                          pairShift.onToggle
+                            ? t`In this chapter only, up to the next wide page.`
+                            : t`The page on screen has no page to pair with.`
+                        }
+                        checked={pairShift.on}
+                        disabled={!pairShift.onToggle}
+                        onChange={() => pairShift.onToggle?.()}
+                      />
+                    </Box>
                   )}
                 </div>
 

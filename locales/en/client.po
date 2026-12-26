@@ -2682,6 +2682,18 @@ msgstr "{name}: {reason}"
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: excluded, press to clear"
+msgstr "{name}: excluded, press to clear"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: press to require"
+msgstr "{name}: press to require"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "{name}: required, press to exclude"
+msgstr "{name}: required, press to exclude"
+
 #: src/pages/LibraryPage.tsx
 msgid "{name}: stopped after {ok}/{total}"
 msgstr "{name}: stopped after {ok}/{total}"
@@ -7870,10 +7882,6 @@ msgstr "Chapters per series"
 msgid "Chapters read from it: {reads}"
 msgstr "Chapters read from it: {reads}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-msgid "Chapters read in this series"
-msgstr "Chapters read in this series"
-
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
 msgstr "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
@@ -8256,6 +8264,7 @@ msgstr "Clear reading progress of {chapterLbl}"
 msgid "Clear records"
 msgstr "Clear records"
 
+#: src/components/CatalogueSearchField.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
@@ -10566,14 +10575,6 @@ msgstr "Download path not accessible from Maki"
 msgid "Download path not accessible from Maki: {path}"
 msgstr "Download path not accessible from Maki: {path}"
 
-#: src/components/ActivityButton.tsx
-#: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
-#: src/components/series/SeriesTorrentDownloads.tsx
-#: src/pages/ActivityPage.tsx
-msgid "Download progress"
-msgstr "Download progress"
-
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Download queue"
@@ -12027,6 +12028,10 @@ msgstr "Finding watermarks"
 #: src/pages/HealthPage.tsx
 msgid "Findings"
 msgstr "Findings"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgstr "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -13649,6 +13654,10 @@ msgstr "In the queue"
 #: src/pages/rewind/slides.tsx
 msgid "in the reader"
 msgstr "in the reader"
+
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In this chapter only, up to the next wide page."
+msgstr "In this chapter only, up to the next wide page."
 
 #: src/pages/HealthPage.tsx
 #: src/pages/ScrobblePage.tsx
@@ -15777,10 +15786,6 @@ msgstr "Matched comics move into the series folder. Archives that have to be con
 msgid "Matches a series with any of these tags."
 msgstr "Matches a series with any of these tags."
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-
 #: src/components/RenameSeriesModal.tsx
 msgid "Matches your naming formats. Only the highlighted parts change."
 msgstr "Matches your naming formats. Only the highlighted parts change."
@@ -15891,10 +15896,6 @@ msgstr "Measuring failed"
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Measuring pending"
 msgstr "Measuring pending"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Measuring progress"
-msgstr "Measuring progress"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
@@ -19976,7 +19977,7 @@ msgstr "Pin to page {pageNumber}"
 msgid "Places climbed this month"
 msgstr "Places climbed this month"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 msgid "Plain title search. Matches from just two characters."
 msgstr "Plain title search. Matches from just two characters."
 
@@ -20522,6 +20523,11 @@ msgstr "Ran out of probes for this run"
 msgid "Rank"
 msgstr "Rank"
 
+#. placeholder {0}: excludedTerms.join(', ')
+#: src/components/CatalogueBrowser.tsx
+msgid "Ranked lower: <0>{0}</0>"
+msgstr "Ranked lower: <0>{0}</0>"
+
 #: src/components/series/RatingPill.tsx
 msgid "Rate"
 msgstr "Rate"
@@ -21030,9 +21036,7 @@ msgstr "Reading profile"
 msgid "Reading profile: {profileName}"
 msgstr "Reading profile: {profileName}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/series/ChapterTableRows.tsx
-#: src/components/series/SeriesHero.tsx
 #: src/pages/settings/PreferenceCards.tsx
 msgid "Reading progress"
 msgstr "Reading progress"
@@ -22182,6 +22186,10 @@ msgstr "Require HTTPS"
 msgid "Require HTTPS from a plain HTTP address?"
 msgstr "Require HTTPS from a plain HTTP address?"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Require or exclude a trope:"
+msgstr "Require or exclude a trope:"
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Require single sign-on"
 msgstr "Require single sign-on"
@@ -22520,6 +22528,7 @@ msgstr "Retried {retryCount}x"
 msgid "Retries"
 msgstr "Retries"
 
+#: src/components/CatalogueBrowser.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -23576,9 +23585,9 @@ msgstr "Search by name"
 msgid "Search by title"
 msgstr "Search by title"
 
-#: src/components/CatalogueBrowser.tsx
-msgid "Search by title, description, or author:\"Junji Ito\""
-msgstr "Search by title, description, or author:\"Junji Ito\""
+#: src/components/CatalogueSearchField.tsx
+msgid "Search by title or creator, or describe a story"
+msgstr "Search by title or creator, or describe a story"
 
 #: src/pages/AddSeriesPage.tsx
 msgid "Search by title, description, or by feel"
@@ -23632,6 +23641,10 @@ msgstr "Search MangaBaka"
 #: src/pages/LibraryPage.tsx
 msgid "Search missing"
 msgstr "Search missing"
+
+#: src/components/CatalogueSearchField.tsx
+msgid "Search mode"
+msgstr "Search mode"
 
 #: src/components/CommandPalette.tsx
 msgid "Search or jump to…"
@@ -23687,7 +23700,7 @@ msgstr "Search tags"
 msgid "Search tags or groups like Character Traits"
 msgstr "Search tags or groups like Character Traits"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 msgid "Search the catalogue"
 msgstr "Search the catalogue"
 
@@ -24444,6 +24457,11 @@ msgstr "Shaved or naturally hairless genitals."
 msgid "Shift"
 msgstr "Shift"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Shift page pairs by one"
+msgstr "Shift page pairs by one"
+
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "Shift-click for a range. Unticking a chapter unlinks it."
 msgstr "Shift-click for a range. Unticking a chapter unlinks it."
@@ -25050,7 +25068,7 @@ msgstr "Smallest"
 msgid "smart"
 msgstr "smart"
 
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Smart"
@@ -25163,6 +25181,10 @@ msgstr "Sort oldest release first"
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Sort title"
 msgstr "Sort title"
+
+#: src/components/CatalogueBrowser.tsx
+msgid "Sorting the closest matches"
+msgstr "Sorting the closest matches"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/QueueActions.tsx
@@ -25649,10 +25671,6 @@ msgstr "Storage"
 msgid "Storage on this device"
 msgstr "Storage on this device"
 
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "Storage used"
-msgstr "Storage used"
-
 #. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Stories where a small personal relationship decides the fate of the whole world."
@@ -25705,10 +25723,6 @@ msgstr "Subtle"
 #: src/pages/stats/SourceReliability.tsx
 msgid "Success"
 msgstr "Success"
-
-#: src/pages/stats/SourceReliability.tsx
-msgid "Success rate"
-msgstr "Success rate"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Suggested"
@@ -26630,6 +26644,10 @@ msgstr "The page conversion rules in Settings decide."
 msgid "the page for {detail}"
 msgstr "the page for {detail}"
 
+#: src/pages/reader/ReaderSettings.tsx
+msgid "The page on screen has no page to pair with."
+msgstr "The page on screen has no page to pair with."
+
 #: src/components/SourceCompareModal.tsx
 msgid "The pages look enlarged from pages about {from}px wide."
 msgstr "The pages look enlarged from pages about {from}px wide."
@@ -27511,7 +27529,7 @@ msgid "Tinted black"
 msgstr "Tinted black"
 
 #: src/api/customRails.ts
-#: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueSearchField.tsx
 #: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
@@ -28422,6 +28440,10 @@ msgstr "Updated. This title stays out of recommendations. It also left your shor
 msgid "Updates"
 msgstr "Updates"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Updating"
+msgstr "Updating"
+
 #: src/pages/ImportPage.tsx
 msgid "Updating ComicInfo"
 msgstr "Updating ComicInfo"
@@ -29214,10 +29236,6 @@ msgstr "Watched in the anime"
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Watching"
 msgstr "Watching"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Watermark search progress"
-msgstr "Watermark search progress"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

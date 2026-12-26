@@ -208,7 +208,7 @@ function FileRow({ file, deferred }: { file: ImportPlanFile; deferred: boolean }
           </Text>
         )}
       </div>
-      <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="tnum import-plan-file-link">
+      <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="import-plan-file-link">
         <LinkCell file={file} deferred={deferred} />
       </Text>
       <Text size="xs" c="var(--ink-3)" className="tnum import-plan-file-size">

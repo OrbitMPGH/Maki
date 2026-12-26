@@ -314,7 +314,7 @@ export default function SettingsPage() {
   useWarmSettingsTabs()
 
   return (
-    <SurfaceFrame pageStyle="operational" className="settings-surface">
+    <SurfaceFrame width="narrow" pageStyle="operational" className="settings-surface">
       <PageHeader
         compact
         title={t`Settings`}

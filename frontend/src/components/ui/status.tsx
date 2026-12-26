@@ -167,6 +167,8 @@ export interface SeriesProgressVisual {
   /** Download bar width, 0–100. */
   pct: number
   complete: boolean
+  /** Chapters wanted with no file yet, the amber stretch of the bar. 0 on a series nobody monitors. */
+  waiting: number
   /** Read ring, 0–100, or null when there is nothing trustworthy to show. */
   readPct: number | null
   /**
@@ -199,6 +201,7 @@ export interface SeriesProgressVisual {
  */
 export function seriesProgressVisual(
   s: {
+    monitored?: boolean
     wantedChapterCount: number
     knownChapterCount: number
     chapterFileCount: number
@@ -227,6 +230,8 @@ export function seriesProgressVisual(
     readable,
     pct: !nothingWanted && total > 0 ? Math.min(100, (have / total) * 100) : 0,
     complete: !nothingWanted && total > 0 && have >= total,
+    // The total is the wanted chapters plus any that have or had a file, so what is left is wanted.
+    waiting: s.monitored && !nothingWanted ? Math.max(0, total - have) : 0,
     readPct: tracked ? Math.min(100, (read / readable) * 100) : null,
     unread: tracked ? Math.max(0, readable - read) : null,
     read: tracked ? read : null,

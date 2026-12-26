@@ -41,7 +41,7 @@ export function RankList({
   return (
     <Panel p="md">
       <PanelTitle icon={RankIcon}>{title}</PanelTitle>
-      <ul className="stats-rows" style={{ marginTop: 8 }}>
+      <ul className="stats-rows">
         {items.map((item, i) => (
           <li className="stats-row stats-row-ranked" key={`${item.seriesId ?? item.title}-${i}`}>
             <span className="tnum stats-row-rank">{i + 1}</span>

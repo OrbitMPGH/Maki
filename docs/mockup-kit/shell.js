@@ -28,7 +28,7 @@
           .map(([id, name, icon, count, tone]) =>
             '<a class="nav-link" href="#" data-active="' + (id === active) + '"' + (id === active ? ' aria-current="page"' : '') + '>' +
             '<svg data-icon="' + icon + '" data-size="18" class="nav-icon"></svg>' + name +
-            (count ? '<span class="nav-count tnum"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + count + '</span>' : '') + '</a>')
+            (count ? '<span class="nav-count"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + count + '</span>' : '') + '</a>')
           .join('') +
         '</div>',
     )
@@ -43,7 +43,7 @@
     '<div class="nav-scroll" style="margin-top:14px;flex:1"><div class="nav-sections mk-stack" style="gap:22px">' + links + '</div></div>' +
     '<div class="nav-footer"><div class="nav-footer-account"><button type="button" class="nav-user">' +
     '<span class="nav-user-avatar mk-avatar">R</span><span class="nav-user-body"><span class="nav-user-name">Reader</span>' +
-    '<span class="nav-user-level tnum">Level 12<span class="nav-user-xp" aria-hidden="true"><span style="width:62%"></span></span></span></span></button>' +
+    '<span class="nav-user-level">Level 12<span class="progress-bar nav-user-xp" data-kind="read" style="height:3px" aria-hidden="true"><span class="progress-bar-fill" style="width:62%"></span></span></span></span></button>' +
     '<button class="mk-icon-button" type="button" aria-label="Notifications"><svg data-icon="IconBell" data-size="19"></svg></button></div>' +
     '<button type="button" class="nav-link nav-footer-help"><svg data-icon="IconHelpCircle" data-size="18" class="nav-icon"></svg>Help &amp; feedback<svg data-icon="IconChevronUp" data-size="12" class="nav-footer-chevron"></svg></button></div>' +
     '</nav>'

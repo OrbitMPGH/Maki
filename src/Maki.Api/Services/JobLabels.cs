@@ -29,6 +29,7 @@ public static class JobLabels
         [nameof(EmbedderIdleUnloadJob)] = "health.job.embedderIdleUnload",
         [nameof(EmbeddingIndexJob)] = "health.job.embeddingIndex",
         [nameof(FeelVectorJob)] = "health.job.feelVectors",
+        [nameof(SearchProfileJob)] = "health.job.searchProfiles",
         [nameof(FollowedCreatorReleaseJob)] = "health.job.followedCreatorReleases",
         [nameof(DiscoverWeeklyJob)] = "health.job.discoverWeekly",
         [nameof(HealthCheckJob)] = "health.job.healthCheck",

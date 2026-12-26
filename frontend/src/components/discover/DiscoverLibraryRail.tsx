@@ -7,7 +7,7 @@ import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@ma
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
 import {
   useAddSeries,
@@ -293,7 +293,7 @@ export function DiscoverLibraryRail({
       panel.style.overflow = 'hidden'
       const hAnim = panel.animate([{ height: `${fromHeight}px` }, { height: `${toHeight}px` }], {
         duration,
-        easing: EASE_CSS,
+        easing: EASE_MOVE_CSS,
       })
       const clearOverflow = () => panel.style.removeProperty('overflow')
       hAnim.finished.then(clearOverflow, clearOverflow)
@@ -304,10 +304,11 @@ export function DiscoverLibraryRail({
       anims.push(
         content.animate(
           [
-            { opacity: 0, transform: 'translateY(4px)' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: 'translateY(4px)', offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+          { duration: pacedMs(DUR.medium) },
         ),
       )
     }
@@ -384,7 +385,7 @@ export function DiscoverLibraryRail({
       {barSlot && barAction && createPortal(barAction, barSlot)}
       {showOwned && archived ? (
         <>
-          <Group gap="sm" justify="space-between" wrap="nowrap">
+          <Group gap="sm" justify="space-between" wrap="nowrap" className="panel-title-row">
             <PanelTitle order={2}>
               <Trans>In your library</Trans>
             </PanelTitle>
@@ -392,7 +393,7 @@ export function DiscoverLibraryRail({
               <Trans context="series">Archived</Trans>
             </Badge>
           </Group>
-          <Stack gap="xs" mt="md">
+          <Stack gap="xs">
             <RestoreArchivedButton seriesId={seriesId} fullWidth />
             <Button
               fullWidth
@@ -410,7 +411,6 @@ export function DiscoverLibraryRail({
             <Trans>In your library</Trans>
           </PanelTitle>
           <Button
-            mt="md"
             fullWidth
             variant="light"
             rightSection={<IconArrowRight size={16} />}
@@ -427,7 +427,7 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>Add to library</Trans>
           </PanelTitle>
-          <Callout tone="warn" role="alert" mt="md">
+          <Callout tone="warn" role="alert">
             <Trans>
               You can add series, but no root folder has been granted to you yet. Ask an admin to
               grant you one, or to add this title.
@@ -442,7 +442,6 @@ export function DiscoverLibraryRail({
           <Callout
             tone="warn"
             role="alert"
-            mt="md"
             actions={
               <Button
                 size="xs"
@@ -627,7 +626,7 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>Requested</Trans>
           </PanelTitle>
-          <Callout tone="warn" role="alert" icon={IconClock} mt="md">
+          <Callout tone="warn" role="alert" icon={IconClock}>
             <Trans>An admin decides where it lands and what gets downloaded.</Trans>
           </Callout>
         </>
@@ -636,7 +635,7 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>Ask for this</Trans>
           </PanelTitle>
-          <Text size="xs" c="var(--ink-4)" mt={6} style={{ lineHeight: 1.55 }}>
+          <Text size="xs" c="var(--ink-4)" className="panel-title-note" style={{ lineHeight: 1.55 }}>
             <Trans>
               You can't add series yourself. An admin decides where it lands and what gets
               downloaded.

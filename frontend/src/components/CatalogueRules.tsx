@@ -374,7 +374,7 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
     <Stack gap="sm">
       <Group justify={heading ? 'space-between' : 'flex-end'} wrap="nowrap">
         {heading && (
-          <Text size="sm" fw={500}>
+          <Text size="sm" fw={600}>
             <Trans>Genres and tags</Trans>
           </Text>
         )}

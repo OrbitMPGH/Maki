@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Progress, Radio, Stack, Text } from '@mantine/core'
+import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Radio, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -46,6 +46,7 @@ import {
   type UpscalingSettings,
   type UpscalingState,
 } from '../../api/upscaling'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 
 /** The GPU setup would offer: a usable discrete card first, else usable integrated graphics. */
 function offeredGpu(gpus: UpscaleGpu[]) {
@@ -535,12 +536,15 @@ function MeasureRow({ step, label, detail, result }: { step: UpscaleMeasureStep;
       <span className="upscale-task-result">{right}</span>
       {(live || step.state === 'fail') && <span className="upscale-task-detail">{detail}</span>}
       {live && percent !== null && (
-        <Progress
-          className="upscale-task-bar"
-          size={4}
+        <ProgressBar
+          kind="working"
           value={percent}
-          color={step.state === 'pause' ? 'var(--warn)' : 'var(--brand)'}
-          aria-label={label}
+          moving={step.state === 'run'}
+          tone={step.state === 'pause' ? 'warn' : undefined}
+          size={4}
+          // Paused, the row prints the word in place of the percentage.
+          label={step.state === 'pause' ? label : undefined}
+          className="upscale-task-bar"
         />
       )}
     </li>

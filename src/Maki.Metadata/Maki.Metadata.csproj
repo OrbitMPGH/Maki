@@ -44,6 +44,7 @@
     <InternalsVisibleTo Include="Maki.Api.Startup.Tests" />
     <!-- The file-based eval tool grades a requantized copy of the index (VectorIndex.Requantized). -->
     <InternalsVisibleTo Include="eval-reco-labels" />
+    <InternalsVisibleTo Include="eval-describe" />
     <!-- The ranker packer validates bundles with RankerInstaller's own checks. -->
     <InternalsVisibleTo Include="pack-ranker" />
   </ItemGroup>
@@ -55,5 +56,9 @@
     <!-- Column<T> reads snapshots in place through a memory mapping. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Embedding\query-correction.f16" LogicalName="Maki.Metadata.Embedding.query-correction.f16" />
+  </ItemGroup>
 
 </Project>

@@ -31,6 +31,7 @@ import { SeriesLink, SeriesThumb } from '../SeriesLink'
 import { SourceReliability } from '../SourceReliability'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
+import { ProgressBar } from '../../../components/ui/ProgressBar'
 
 const CONTENT_RATING_COLOR: Record<string, string> = {
   safe: 'var(--cr-safe)',
@@ -214,7 +215,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             data-stale={growthStale || undefined}
             aria-busy={growthStale || undefined}
           >
-            <Group justify="space-between" align="flex-start" mb="xs">
+            <Group justify="space-between" align="flex-start" className="panel-title-row">
               <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
               <SegmentedControl
                 aria-label={t`Growth`}
@@ -275,7 +276,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             {composition.length === 0 ? (
               <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
             ) : (
-              <Stack gap="md" mt="xs">
+              <Stack gap="md">
                 {composition.map((part) => (
                   <div key={part.key}>
                     <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
@@ -302,7 +303,6 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             ) : (
               <ul className="stats-rows">
                 {stats.largest.map((s) => {
-                  const share = biggestBytes > 0 ? s.bytes / biggestBytes : 0
                   return (
                     <li className="stats-row" key={s.seriesId}>
                       <SeriesThumb url={s.coverUrl} alt={s.title} seriesId={s.seriesId} />
@@ -311,9 +311,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                           <SeriesLink id={s.seriesId} title={s.title} />
                         </div>
                         <div className="stats-row-sub">{fileCount(s.files)}</div>
-                        <div className="stats-row-meter">
-                          <span style={{ width: `${share * 100}%` }} />
-                        </div>
+                        <ProgressBar kind="share" value={s.bytes} max={biggestBytes} size={4} className="stats-row-meter" />
                       </div>
                       <div className="stats-row-value">{formatBytes(s.bytes)}</div>
                     </li>

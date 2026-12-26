@@ -1,6 +1,7 @@
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useTasteProfile, type TasteView } from '../../api/hooks'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** Facets named on the strip. Past five it stops being a summary and starts being the Taste tab. */
 const SHOWN = 5
@@ -37,8 +38,8 @@ export function DiscoverTasteStrip({ view }: { view: TasteView }) {
           return (
             <span key={facet.name} className="discover-taste-chip" data-tip={share}>
               <b aria-hidden>{facet.name}</b>
-              <i aria-hidden style={{ '--w': `${percent}%` } as React.CSSProperties} />
-              <em className="tnum" aria-hidden>
+              <ProgressBar kind="read" value={percent} size={3} className="discover-taste-bar" />
+              <em aria-hidden>
                 {percent}%
               </em>
               <VisuallyHidden>{share}</VisuallyHidden>
