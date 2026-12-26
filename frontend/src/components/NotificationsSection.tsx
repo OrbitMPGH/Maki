@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  Modal,
   MultiSelect,
   NumberInput,
   PasswordInput,
@@ -53,6 +52,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from './settings/SettingsRow'
 import { EmptyState } from './ui/EmptyState'
+import { Modal } from './ui/Modal'
 import { ListError, listState } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
@@ -420,18 +420,19 @@ export function NotificationsSection() {
   const test = useTestNotification()
   const [deleting, setDeleting] = useState<NotificationDto | null>(null)
 
-  const [editing, setEditing] = useState<{ id: number | null; form: NotificationRequest } | null>(null)
+  const [editing, setEditing] = useState<{ id: number | null; form: NotificationRequest; start: NotificationRequest } | null>(null)
   const typeOptions = useTypeOptions(providers, editing?.form.type)
   const descriptor = providers?.find((p) => p.type === editing?.form.type)
 
   const openNew = () => {
     if (!providers || providers.length === 0) return
-    setEditing({
-      id: null,
-      form: { name: '', type: providers[0].type, enabled: true, config: {}, events: { ...EMPTY_EVENTS }, tagIds: [] },
-    })
+    const start: NotificationRequest = { name: '', type: providers[0].type, enabled: true, config: {}, events: { ...EMPTY_EVENTS }, tagIds: [] }
+    setEditing({ id: null, form: start, start })
   }
-  const openEdit = (n: NotificationDto) => setEditing({ id: n.id, form: toRequest(n) })
+  const openEdit = (n: NotificationDto) => {
+    const start = toRequest(n)
+    setEditing({ id: n.id, form: start, start })
+  }
   const close = () => setEditing(null)
 
   const setForm = (patch: Partial<NotificationRequest>) =>
@@ -566,6 +567,7 @@ export function NotificationsSection() {
       <Modal
         opened={editing !== null}
         onClose={close}
+        dirty={editing !== null && JSON.stringify(editing.form) !== JSON.stringify(editing.start)}
         size={MODAL_SIZE.default}
         title={<ModalHeading title={editing?.id === null ? t`Add connection` : t`Edit connection`} />}
       >

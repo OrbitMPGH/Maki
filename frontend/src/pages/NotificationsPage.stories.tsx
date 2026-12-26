@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, waitFor, within } from 'storybook/test'
 import { http } from 'msw'
+import { useLocation } from 'react-router-dom'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { inboxHandlers, inboxItems, longInbox, readerInboxItems } from '../../.storybook/mocks/shell/inbox'
+import { api, daysAgo, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { inboxHandlers, inboxItems, longInbox, newsItems, readerInboxItems, statusChange } from '../../.storybook/mocks/shell/inbox'
 import type { InboxItem } from '../api/inbox'
 import NotificationsPage from './NotificationsPage'
 
@@ -189,7 +190,155 @@ export const ClearAll: Story = {
   },
 }
 
+/** The series first, one filled Read, and three status changes behind one line. */
+export const News: Story = {
+  beforeEach: withInbox(newsItems),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: 'Read Lanterns Over Kasumi' })).toHaveAttribute('data-variant', 'filled')
+    await expect(canvas.getByRole('link', { name: 'Read Summer at Shiokaze Station' })).toHaveAttribute('data-variant', 'default')
+    await expect(canvas.getByText('Chapter 142 is ready to read')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /3 series changed status/ })).toHaveAttribute('aria-expanded', 'false')
+    // One on its own stands as itself.
+    await expect(canvas.getByText('Clockwork Tea House')).toBeVisible()
+    await expect(canvas.queryByText('Ashen Crown Regression')).toBeNull()
+  },
+}
+
+const markedRead: number[] = []
+
+function LocationProbe() {
+  const { pathname, search } = useLocation()
+  return (
+    <output data-testid="location" hidden>
+      {pathname + search}
+    </output>
+  )
+}
+
+export const ReadTheSecondRow: Story = {
+  parameters: { router: { path: '*', initialEntries: ['/notifications'] } },
+  decorators: [
+    (Story) => (
+      <>
+        <LocationProbe />
+        <Story />
+      </>
+    ),
+  ],
+  beforeEach: layerHandlers(() => {
+    markedRead.length = 0
+    return [
+      http.post(api('/inbox/:id/read'), ({ params }) => {
+        markedRead.push(Number(params.id))
+        // Nothing returned: the inbox's own handler answers.
+      }),
+      ...inboxHandlers(newsItems),
+    ]
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('link', { name: 'Read Summer at Shiokaze Station' }))
+    await expect(canvas.getByTestId('location')).toHaveTextContent('/read/4310')
+    await waitFor(() => expect(markedRead).toEqual([219]))
+    const row = (name: string) => canvas.getByText(name).closest('.inbox-record')
+    await waitFor(() => expect(row('Summer at Shiokaze Station')).toHaveAttribute('data-read', 'true'))
+    await expect(row('Lanterns Over Kasumi')).toHaveAttribute('data-read', 'false')
+  },
+}
+
+/** Where the bell's "Show all" leads with its own To read on. */
+export const ToRead: Story = {
+  parameters: { router: { path: '/notifications', initialEntries: ['/notifications?show=to-read'] } },
+  beforeEach: withInbox(newsItems),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('tab', { name: /^To read\s*3$/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(await canvas.findAllByRole('link', { name: /^Read / })).toHaveLength(3)
+    await expect(canvas.queryByText('Backup taken')).toBeNull()
+    await userEvent.click(canvas.getByRole('tab', { name: 'All' }))
+    await expect(await canvas.findByText('Backup taken')).toBeVisible()
+  },
+}
+
+export const FoldOpen: Story = {
+  beforeEach: withInbox(newsItems),
+  play: async ({ canvas, userEvent }) => {
+    const fold = await canvas.findByRole('button', { name: /3 series changed status/ })
+    await userEvent.click(fold)
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
+    await expect(await canvas.findByText('Ashen Crown Regression')).toBeVisible()
+    // Opening is not reading.
+    await expect(canvas.getByRole('button', { name: /^Unread.*3 series changed status/ })).toBeVisible()
+    await userEvent.click(fold)
+    await waitFor(() => expect(canvas.queryByText('Ashen Crown Regression')).toBeNull())
+  },
+}
+
+export const FoldRightToLeft: Story = {
+  beforeEach: (context) => {
+    withInbox(newsItems)(context)
+    document.documentElement.dir = 'rtl'
+    return () => {
+      document.documentElement.removeAttribute('dir')
+    }
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /3 series changed status/ }))
+    await expect(await canvas.findByText('Ashen Crown Regression')).toBeVisible()
+  },
+}
+
+/** A fold goes as one and comes back as one. */
+export const FoldDismissAndUndo: Story = {
+  beforeEach: withInbox(newsItems),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await canvas.findByRole('button', { name: /3 series changed status/ })
+    await userEvent.click(canvas.getByRole('button', { name: 'Dismiss 3 notifications' }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /series changed status/ })).toBeNull())
+    await expect(await page.findByText('3 notifications removed')).toBeVisible()
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await expect(await canvas.findByRole('button', { name: /3 series changed status/ })).toBeVisible()
+  },
+}
+
+const longRun = [2, 4, 6, 7, 8, 10].map((seriesId, n) => statusChange(300 - n, seriesId, daysAgo(1), 'ongoing', 'completed', true))
+
+/** An open fold stays open when the next page adds to it. */
+export const FoldGrowsWithTheNextPage: Story = {
+  beforeEach: withInbox(longRun, { pageSize: 4 }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /4 series changed status/ }))
+    await expect(await canvas.findByText('Ashen Crown Regression')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    const fold = await canvas.findByRole('button', { name: /6 series changed status/ })
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
+    await expect(await canvas.findByText('Bluefin Boys')).toBeVisible()
+  },
+}
+
+/** Two rows in sight don't close into a fold when the next page brings the third. */
+export const LooseRowsStayOpenWhenTheyFold: Story = {
+  beforeEach: withInbox(longRun, { pageSize: 2 }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('Paper Moon Detective')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Load more' }))
+    await expect(await canvas.findByRole('button', { name: /4 series changed status/ })).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
 const phone = { viewport: { value: 'mobile2', isRotated: false } }
+
+export const PhoneNews: Story = {
+  globals: phone,
+  beforeEach: withInbox(newsItems),
+  play: async ({ canvas, userEvent }) => {
+    const read = await canvas.findByRole('link', { name: 'Read Lanterns Over Kasumi' })
+    await expect(read.getBoundingClientRect().height).toBe(44)
+    const chips = within(await canvas.findByRole('group', { name: 'Filter notifications' }))
+    await expect(chips.getAllByRole('button').slice(0, 3).map((chip) => chip.textContent)).toEqual(['All', 'Unread5', 'To read3'])
+    await userEvent.click(canvas.getByRole('button', { name: /3 series changed status/ }))
+    await expect(await canvas.findByText('Ashen Crown Regression')).toBeVisible()
+  },
+}
 
 /** On a phone Unread is a filter of its own, on top of a category. */
 export const PhoneFilters: Story = {

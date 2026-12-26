@@ -1,13 +1,16 @@
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import '../styles/health.css'
 import { FilterChip, ListToolbar } from '../components/ui/ListToolbar'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
   IconAlertTriangle,
   IconBooks,
+  IconCheck,
   IconCircleCheck,
   IconChevronDown,
   IconCloudOff,
@@ -43,7 +46,7 @@ import {
   type Icon,
 } from '../lib/icons'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
+import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
@@ -54,6 +57,7 @@ import {
   emptyFilesVerdict,
   useHealthAction,
   useHealthData,
+  useHideChecks,
   type Analysis,
   type FileDetail,
   type FileRef,
@@ -74,10 +78,15 @@ import {
   type UnlinkedCase,
   type UnlinkedMatch,
   type UnlinkedSummary,
+  type HideFor,
 } from '../api/health'
+import { useNeedsYou, type NeedsYouEntry } from '../api/needsYou'
 import { MetaList } from '../components/ui/MetaList'
+import { OverflowButton } from '../components/ui/OverflowButton'
 import { PageBar, PageBarSearch } from '../components/ui/PageBar'
 import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
+import { linkLabel } from '../components/needsYou/links'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
@@ -97,7 +106,7 @@ import { SeriesLine } from '../components/ui/SeriesLine'
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '../format'
 import { useLabel } from '../i18n-context'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { msg, plural } from '@lingui/core/macro'
+import { msg, plural, t } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { relativeTime } from '../components/ui/time'
@@ -107,19 +116,14 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { goToOnPage } from '../lib/pageScroll'
 import { usePhoneWidth } from '../lib/phoneWidth'
+import { forget, willLeave, willReturn } from '../lib/reflow'
+import { checkIdsOf, hideStateOf, isIssue, isOpenIssue, splitChecks } from '../lib/healthHide'
 import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type DeletePlan, type HealthPick } from '../lib/healthPicks'
 import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { ProgressBar } from '../components/ui/ProgressBar'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
-
-/** Statuses that mean somebody has to look at this. Everything else is passing or informational. */
-const ISSUE = ['error', 'warning', 'unavailable']
-
-/** Sort key for a check: unresolved first, then acknowledged, then passing. */
-const weight = (check: HealthCheck) =>
-  !ISSUE.includes(check.status) ? 2 : check.acknowledged ? 1 : 0
 
 /** HealthMonitor's category strings. Anything unknown falls back to the generic system icon. */
 const CATEGORY_LABEL: Record<string, MessageDescriptor> = {
@@ -523,6 +527,10 @@ export default function HealthPage() {
       },
       { replace },
     )
+  // The same answer the group on top draws, so the checks under it are the ones it leaves out.
+  const needsYou = useNeedsYou('health', tab === 'overview')
+  const needs = needsYou.data ?? []
+  const hide = useHide(overview.data?.checks ?? [])
   // A figure at the top leads to a place on this page, which may first have to open its tab.
   const checksRef = useRef<HTMLDivElement>(null)
   const filesRef = useRef<HTMLDivElement>(null)
@@ -634,9 +642,9 @@ export default function HealthPage() {
   const cases = kind === 'unlinked' ? files.data?.cases : undefined
   const queryError = overview.error ?? files.error ?? operations.error ?? history.error
   const error = queryError ?? action.error ?? quick.error ?? refresh.error
-  // Acknowledged checks are still issues, but they are issues someone has already decided about,
-  // so they do not belong in a number whose job is to say "something needs you".
-  const openChecks = overview.data?.checks.filter((c) => ISSUE.includes(c.status) && !c.acknowledged) ?? []
+  // Hidden checks are still issues, but they are issues someone has already decided about, so they
+  // do not belong in a number whose job is to say "something needs you".
+  const openChecks = overview.data?.checks.filter(isOpenIssue) ?? []
   const issues = openChecks.length
   const warnings = openChecks.filter((c) => c.status === 'warning').length
   const errors = issues - warnings
@@ -684,8 +692,14 @@ export default function HealthPage() {
     ),
   }
   const checksPanel = (
-    <div ref={checksRef} className="health-figure-target">
-      <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
+    <div ref={needs.length > 0 ? undefined : checksRef} className="health-figure-target">
+      <ChecksPanel
+        checks={overview.data?.checks ?? []}
+        needs={needs}
+        loading={overview.isPending || (needsYou.isPending && needsYou.failureCount === 0)}
+        run={run}
+        hide={hide}
+      />
     </div>
   )
 
@@ -998,6 +1012,20 @@ export default function HealthPage() {
         <HealthNotes overview={overview.data} files={tab === 'files'} />
 
         <Tabs.Panel value="overview">
+          <div ref={needs.length > 0 ? checksRef : undefined} className="health-figure-target">
+            <NeedsYouGroup
+              area="health"
+              renderEnd={(entry) => {
+                const ids = checkIdsOf(entry)
+                return ids.length > 0 && <HideMenu onHide={(how) => hide(ids, how, `needs:${entry.id}`)} />
+              }}
+              renderBelow={(entry) =>
+                entry.kind === 'source-failing' && typeof entry.facts.source === 'string' ? (
+                  <AffectedSeries source={entry.facts.source} progress />
+                ) : null
+              }
+            />
+          </div>
           <Stack gap="xl">
             {/* A phone opens on what needs someone, with what is running under it. */}
             {phone && checksPanel}
@@ -1905,153 +1933,238 @@ function BulkDeleteModal({
   )
 }
 
+const HIDE_LABEL: Record<HideFor, MessageDescriptor> = {
+  worse: msg`Until it gets worse`,
+  week: msg`For a week`,
+  good: msg`For good`,
+}
+
+/** How long a hidden check stays hidden. */
+function hiddenLabel(how: HideFor, until?: string | null): string {
+  if (how === 'good') return t`Hidden for good`
+  if (how === 'week' && until) {
+    const day = formatWeekdayDate(until)
+    return t`Hidden until ${day}`
+  }
+  return t`Hidden until it gets worse`
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
 /**
- * Every check the monitor produced. What needs a decision comes first as its own panels, one per
- * check; everything else follows grouped by the area it came from.
+ * Hides checks, or shows them again with `null`, and offers Undo, which sends the state they had.
+ * `reflowId` is the row that leaves the Needs you group with them.
+ */
+function useHide(checks: HealthCheck[]) {
+  const change = useHideChecks()
+  const back = useHideChecks({ silent: true })
+  return (ids: string[], how: HideFor | null, reflowId?: string) => {
+    const before = hideStateOf(ids, checks)
+    const named = checks.filter((c) => ids.includes(c.id))
+    if (reflowId) willLeave(reflowId)
+    // `mutateAsync`, because the callbacks of `mutate` are dropped when a second one follows at once.
+    change.mutateAsync([{ ids, for: how }]).then(
+      () =>
+        notifications.undo({
+          name: named.length === 1 ? named[0].message : plural(ids.length, { one: '# check', other: '# checks' }),
+          icon: how ? IconEyeOff : IconEye,
+          did: how ? hiddenLabel(how, new Date(Date.now() + WEEK_MS).toISOString()) : t`Shown again`,
+          onUndo: async () => {
+            if (reflowId) willReturn(reflowId)
+            await back.mutateAsync(before)
+          },
+        }),
+      () => {
+        if (reflowId) forget(reflowId)
+      },
+    )
+  }
+}
+
+type Hide = ReturnType<typeof useHide>
+
+/** The crossed-out eye at the end of a row. The first choice is the ordinary one, so it has the tick. */
+function HideMenu({ onHide }: { onHide: (how: HideFor) => void }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  return (
+    <Menu position="bottom-end" withinPortal sheetTitle={t`Hide this problem`}>
+      <Menu.Target>
+        <ActionIcon variant="default" size={30} className="health-hide" aria-label={t`Hide this problem`} data-tip={t`Hide`}>
+          <IconEyeOff size={16} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {(Object.keys(HIDE_LABEL) as HideFor[]).map((how) => (
+          <Menu.Item
+            key={how}
+            leftSection={<IconCheck size={16} style={how === 'worse' ? undefined : { visibility: 'hidden' }} />}
+            onClick={() => onHide(how)}
+          >
+            {renderLabel(HIDE_LABEL[how])}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  )
+}
+
+/**
+ * The checks the Needs you group on top doesn't have: problems nobody can settle, then what is hidden,
+ * then the passing ones by the area they came from.
  *
  * Passing checks stay behind the "Show passing" switch and not because they are uninteresting:
  * there is one per root folder, per probed service and per scheduled job, so a healthy instance
- * shows a screenful of green rows and the ones that matter are lost in them. Acknowledged issues
- * stay in the grouped list, since the decision was "stop telling me", not "this is fine".
+ * shows a screenful of green rows and the ones that matter are lost in them. Hidden problems stay in
+ * the list, since the decision was "stop telling me", not "this is fine".
  */
 function ChecksPanel({
   checks,
+  needs,
   loading,
   run,
+  hide,
 }: {
   checks: HealthCheck[]
+  needs: NeedsYouEntry[]
   loading: boolean
   run: (path: string, body?: object) => void
+  hide: Hide
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const [showPassing, setShowPassing] = useState(false)
-  const issueItems = collapseByType(
-    checks
-      .filter((c) => ISSUE.includes(c.status))
-      .sort((a, b) => Number(tone(b.status) === 'danger') - Number(tone(a.status) === 'danger')),
-  )
-  const unsettledItem = (item: HealthCheck | HealthCheck[]) =>
-    Array.isArray(item) ? item.some((c) => !c.acknowledged) : !item.acknowledged
-  const attentionItems = issueItems.filter(unsettledItem)
-  const attention = attentionItems.flat().filter((c) => !c.acknowledged)
-  const attentionIds = new Set(attentionItems.flat().map((c) => c.id))
-  const rest = checks
-    .filter((c) => !attentionIds.has(c.id))
-    .filter((c) => showPassing || ISSUE.includes(c.status))
-  const categories = Array.from(new Set(rest.map((c) => c.category)))
-  // What the panel lists: the open issues and the rest it shows, not the passing checks it hides.
-  const shownChecks = attentionIds.size + rest.length
+  const panel = useRef<HTMLDivElement>(null)
+  // A row that is hidden or shown again moves to another part of the list and takes the focus along.
+  const moved = useRef<string | null>(null)
+  useEffect(() => {
+    const id = moved.current
+    if (!id || document.activeElement !== document.body) return
+    moved.current = null
+    panel.current
+      ?.querySelector<HTMLElement>(`[data-check="${CSS.escape(id)}"] .health-hide`)
+      ?.focus({ preventScroll: true })
+  }, [checks])
+  const change = (ids: string[], how: HideFor | null) => {
+    moved.current = ids[0]
+    hide(ids, how)
+  }
+  const { open, hidden, passing } = splitChecks(checks, needs)
+  const worstFirst = [...open].sort((a, b) => Number(tone(b.status) === 'danger') - Number(tone(a.status) === 'danger'))
+  const shownPassing = showPassing ? passing : []
+  const categories = Array.from(new Set(shownPassing.map((c) => c.category)))
+  // What the panel lists, not the passing checks it hides.
+  const shownChecks = open.length + hidden.length + shownPassing.length
+  const everyOpen = checks.filter(isOpenIssue).map((c) => c.id)
+
+  const rows = (list: HealthCheck[]) =>
+    collapseByType(list).map((item) =>
+      Array.isArray(item) ? (
+        <CheckGroup key={checkType(item[0].id)} checks={item} run={run} hide={change} />
+      ) : (
+        <CheckRow key={item.id} check={item} run={run} hide={change} />
+      ),
+    )
 
   return (
-    <Stack gap="xl">
-      <Stack gap="sm">
-        <SectionHeader
-          icon={IconStethoscope}
-          title={t`System checks`}
-          count={shownChecks > 0 ? shownChecks : undefined}
-          action={
-            <Group gap="md" justify="flex-end" className="health-checks-action">
-              {attention.length > 1 && (
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="var(--ink-3)"
-                  onClick={() =>
-                    run('/checks/acknowledge/bulk', { ids: attention.map((c) => c.id), acknowledged: true })
-                  }
-                >
-                  <Trans>Acknowledge all issues</Trans>
-                </Button>
-              )}
-              <Switch
-                size="xs"
-                label={t`Show passing`}
-                checked={showPassing}
-                onChange={(e) => setShowPassing(e.currentTarget.checked)}
-              />
-            </Group>
-          }
-        />
-        {attentionItems.length > 0 && (
-          <Stack gap="xs">
-            {attentionItems.map((item, index) =>
-              Array.isArray(item) ? (
-                <CheckGroup key={checkType(item[0].id)} checks={item} run={run} variant="card" primary={index === 0} />
-              ) : (
-                <CheckRow key={item.id} check={item} run={run} variant="card" primary={index === 0} />
-              ),
+    <Stack gap="sm" ref={panel}>
+      <SectionHeader
+        icon={IconStethoscope}
+        title={t`System checks`}
+        count={shownChecks > 0 ? shownChecks : undefined}
+        action={
+          <Group gap="md" justify="flex-end" className="health-checks-action">
+            <Switch
+              size="xs"
+              label={t`Show passing`}
+              checked={showPassing}
+              onChange={(e) => setShowPassing(e.currentTarget.checked)}
+            />
+            {everyOpen.length > 1 && (
+              <Menu position="bottom-end" withinPortal sheetTitle={t`System checks`}>
+                <Menu.Target>
+                  <OverflowButton aria-label={t`More actions for the checks`} />
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => hide(everyOpen, 'worse')}>
+                    <Trans>Hide all until they get worse</Trans>
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
             )}
+          </Group>
+        }
+      />
+      <Panel p="lg">
+        {loading ? (
+          <Stack gap="md" aria-hidden>
+            <Skeleton h={8} w={96} />
+            {[0, 1, 2].map((i) => (
+              <Group key={i} gap="lg" wrap="nowrap" align="flex-start">
+                <Skeleton h={10} w={64} />
+                <Stack gap={8} style={{ flex: 1 }}>
+                  <Skeleton h={10} w={`${78 - i * 14}%`} />
+                  <Skeleton h={8} w="36%" />
+                </Stack>
+              </Group>
+            ))}
           </Stack>
+        ) : checks.length === 0 ? (
+          <EmptyState compact mood="asleep" title={t`No checks yet`} />
+        ) : shownChecks === 0 && needs.length === 0 ? (
+          <EmptyState compact mood="pleased" title={t`Everything is passing`} />
+        ) : (
+          shownChecks === 0 && (
+            <Text size="sm" c="var(--ink-3)">
+              <Trans>Every other check is passing.</Trans>
+            </Text>
+          )
         )}
-        {(attention.length === 0 || rest.length > 0) && (
-          <Panel p="lg">
-            {loading && (
-              <Stack gap="md" aria-hidden>
-                <Skeleton h={8} w={96} />
-                {[0, 1, 2].map((i) => (
-                  <Group key={i} gap="lg" wrap="nowrap" align="flex-start">
-                    <Skeleton h={10} w={64} />
-                    <Stack gap={8} style={{ flex: 1 }}>
-                      <Skeleton h={10} w={`${78 - i * 14}%`} />
-                      <Skeleton h={8} w="36%" />
-                    </Stack>
-                  </Group>
-                ))}
-              </Stack>
+        {!loading && (
+          <>
+            {open.length > 0 && <div className="health-group">{rows(worstFirst)}</div>}
+            {hidden.length > 0 && (
+              <div className="health-group">
+                <CheckHeading icon={IconEyeOff} title={t`Hidden`} count={hidden.length} />
+                {rows(hidden)}
+              </div>
             )}
-            {!loading && checks.length === 0 && (
-              <EmptyState
-                compact
-                mood="asleep"
-                title={t`No checks yet`}
-              />
-            )}
-            {checks.length > 0 && rest.length === 0 && (
-              <EmptyState
-                compact
-                mood="pleased"
-                title={t`Everything is passing`}
-              />
-            )}
-
             {categories.map((category) => {
-              const CategoryIcon = CATEGORY_ICON[category] ?? IconServer
-              const rows = rest
-                .filter((c) => c.category === category)
-                // Unsettled issues first, then acknowledged ones, then passing: turning on Show
-                // passing must never bury what still needs a decision.
-                .sort((a, b) => weight(a) - weight(b))
+              const list = shownPassing.filter((c) => c.category === category)
               return (
                 <div className="health-group" key={category}>
-                  <Group gap={7} className="health-group-label" wrap="nowrap">
-                    <CategoryIcon size={16} />
-                    <span>{CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}</span>
-                    <Text span size="xs" c="var(--ink-4)" fw={400}>
-                      {rows.length}
-                    </Text>
-                  </Group>
-                  {collapseByType(rows).map((item) =>
-                    Array.isArray(item) ? (
-                      <CheckGroup key={checkType(item[0].id)} checks={item} run={run} variant="row" />
-                    ) : (
-                      <CheckRow key={item.id} check={item} run={run} variant="row" />
-                    ),
-                  )}
+                  <CheckHeading
+                    icon={CATEGORY_ICON[category] ?? IconServer}
+                    title={CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}
+                    count={list.length}
+                  />
+                  {rows(list)}
                 </div>
               )
             })}
-          </Panel>
+          </>
         )}
-      </Stack>
+      </Panel>
     </Stack>
+  )
+}
+
+function CheckHeading({ icon: HeadingIcon, title, count }: { icon: Icon; title: string; count: number }) {
+  return (
+    <Group gap={7} className="health-group-label" wrap="nowrap">
+      <HeadingIcon size={16} />
+      <span>{title}</span>
+      <Text span size="xs" c="var(--ink-4)" fw={400}>
+        {count}
+      </Text>
+    </Group>
   )
 }
 
 /**
  * Checks that repeat once per series or per source. Past `COLLAPSE_AT` live issues of one type they
  * fold into a single row: eleven "monitored but has no enabled sources" rows read as eleven
- * problems and took eleven clicks to acknowledge. The prefix is the check type; the rest of the id
+ * problems and took eleven clicks to hide. The prefix is the check type; the rest of the id
  * is the series, mapping or source it is about.
  */
 const COLLAPSIBLE = ['legacy:series:', 'legacy:mapping:', 'legacy:source:', 'suwayomi:missing:'] as const
@@ -2066,19 +2179,17 @@ function collapseByType(rows: HealthCheck[]): (HealthCheck | HealthCheck[])[] {
   const issues = new Map<string, HealthCheck[]>()
   for (const row of rows) {
     const type = checkType(row.id)
-    if (type && ISSUE.includes(row.status)) issues.set(type, [...(issues.get(type) ?? []), row])
+    if (type && isIssue(row)) issues.set(type, [...(issues.get(type) ?? []), row])
   }
   const out: (HealthCheck | HealthCheck[])[] = []
   for (const row of rows) {
     const type = checkType(row.id)
-    const group = type && ISSUE.includes(row.status) ? issues.get(type) : undefined
+    const group = type && isIssue(row) ? issues.get(type) : undefined
     if (!group || group.length < COLLAPSE_AT) out.push(row)
     else if (group[0] === row) out.push(group)
   }
   return out
 }
-
-type CheckVariant = 'card' | 'row'
 
 const SIGNAL_ICON: Record<string, Icon> = { danger: IconAlertOctagon, warn: IconAlertTriangle }
 
@@ -2096,27 +2207,31 @@ function CheckSignal({ status }: { status: string }) {
   )
 }
 
-/** A card leads with its first action as the one primary button. */
-function actionVariant(variant: CheckVariant, primary: boolean, index: number) {
-  return variant === 'card' && primary && index === 0 ? 'filled' : 'default'
+/** The far end of a check's row: hide it, or show it again. */
+function HideOrShow({ ids, hidden, hide }: { ids: string[]; hidden: boolean; hide: Hide }) {
+  if (!hidden) return <HideMenu onHide={(how) => hide(ids, how)} />
+  return (
+    <Button size="xs" variant="default" className="health-hide" leftSection={<IconEye size={16} />} onClick={() => hide(ids, null)}>
+      <Trans>Show again</Trans>
+    </Button>
+  )
 }
 
 function CheckGroup({
   checks,
   run,
-  variant,
-  primary = false,
+  hide,
 }: {
   checks: HealthCheck[]
   run: (path: string, body?: object) => void
-  variant: CheckVariant
-  primary?: boolean
+  hide: Hide
 }) {
   const [open, setOpen] = useState(false)
   const count = checks.length
   const type = checkType(checks[0].id)
-  const unsettled = checks.filter((c) => !c.acknowledged)
-  const acknowledged = count - unsettled.length
+  // The list never mixes hidden checks with open ones.
+  const hidden = checks[0].acknowledged
+  const lengths = new Set(checks.map((c) => hiddenLabel(c.hiddenFor ?? 'worse', c.hiddenUntil)))
   const worst = checks.find((c) => tone(c.status) === 'danger') ?? checks[0]
   const latest = checks.reduce((a, b) => (a.checkedAt > b.checkedAt ? a : b)).checkedAt
   const headline =
@@ -2137,102 +2252,52 @@ function CheckGroup({
     ) : (
       <Plural value={count} one="# source is no longer installed in Suwayomi" other="# sources are no longer installed in Suwayomi" />
     )
-  const card = variant === 'card'
+  const sources = type === SOURCE_CHECK ? checks.map((c) => c.id.slice(SOURCE_CHECK.length)) : []
 
-  const message = (
-    <div style={{ minWidth: 0 }}>
-      <Text
-        size="sm"
-        c={unsettled.length === 0 ? 'var(--ink-3)' : card ? 'var(--ink-hi)' : 'var(--ink-2)'}
-        fw={card ? 600 : undefined}
-      >
-        {headline}
-      </Text>
-      <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
-        <MetaList
-          items={[
-            <TimeAgo key="latest" value={latest} />,
-            acknowledged > 0 && <Plural key="acknowledged" value={acknowledged} one="# acknowledged" other="# acknowledged" />,
-          ]}
-        />
-      </Text>
-      <Button
-        size="compact-xs"
-        variant="subtle"
-        mt={4}
-        px={0}
-        aria-expanded={open}
-        rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {open ? <Trans>Hide the list</Trans> : <Plural value={count} one="Show # check" other="Show all # checks" />}
-      </Button>
-    </div>
-  )
-  const sources =
-    type === SOURCE_CHECK
-      ? checks.filter((c) => ISSUE.includes(c.status)).map((c) => c.id.slice(SOURCE_CHECK.length))
-      : []
-  const actions = (
-    <div className="health-check-actions">
-      {sources.length > 0 && (
-        <Button
-          size="xs"
-          variant={actionVariant(variant, primary, 0)}
-          leftSection={<IconRefresh size={16} />}
-          onClick={() => run('/sources/refresh', { names: sources })}
-        >
-          <Trans>Refresh all</Trans>
-        </Button>
-      )}
-      <Button
-        size="xs"
-        variant={actionVariant(variant, primary, sources.length > 0 ? 1 : 0)}
-        onClick={() =>
-          run('/checks/acknowledge/bulk', {
-            ids: (unsettled.length > 0 ? unsettled : checks).map((c) => c.id),
-            acknowledged: unsettled.length > 0,
-          })
-        }
-      >
-        {unsettled.length === 1 ? (
-          <Trans>Acknowledge</Trans>
-        ) : unsettled.length > 1 ? (
-          <Plural value={unsettled.length} one="Acknowledge all #" other="Acknowledge all #" />
-        ) : (
-          <Trans>Reopen all</Trans>
-        )}
-      </Button>
-    </div>
-  )
-  const body = (
-    <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
-      <div className="health-check-group-body">
-        {checks.map((check) => (
-          <CheckRow key={check.id} check={check} run={run} variant="row" groupStatus={worst.status} />
-        ))}
-      </div>
-    </Collapse>
-  )
-
-  if (card) {
-    return (
-      <Panel p="sm" className="health-attention" data-acknowledged={unsettled.length === 0 || undefined}>
-        <CheckSignal status={worst.status} />
-        {message}
-        {actions}
-        {body}
-      </Panel>
-    )
-  }
   return (
     <div className="health-check-group">
-      <div className="health-check" data-acknowledged={unsettled.length === 0 || undefined}>
-        {message}
-        <Status value={worst.status} />
-        {actions}
+      <div className="health-check" data-check={checks[0].id} data-hidden={hidden || undefined}>
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" c={hidden ? 'var(--ink-3)' : 'var(--ink-hi)'} fw={hidden ? undefined : 600}>
+            {headline}
+          </Text>
+          <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
+            <MetaList items={[<TimeAgo key="latest" value={latest} />, hidden && lengths.size === 1 && [...lengths][0]]} />
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            mt={4}
+            px={0}
+            aria-expanded={open}
+            rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? <Trans>Hide the list</Trans> : <Plural value={count} one="Show # check" other="Show all # checks" />}
+          </Button>
+        </div>
+        {hidden ? <Status value={worst.status} /> : <CheckSignal status={worst.status} />}
+        <div className="health-check-actions">
+          {sources.length > 0 && (
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconRefresh size={16} />}
+              onClick={() => run('/sources/refresh', { names: sources })}
+            >
+              <Trans>Refresh all</Trans>
+            </Button>
+          )}
+          <HideOrShow ids={checks.map((c) => c.id)} hidden={hidden} hide={hide} />
+        </div>
       </div>
-      {body}
+      <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
+        <div className="health-check-group-body">
+          {checks.map((check) => (
+            <CheckRow key={check.id} check={check} run={run} hide={hide} groupStatus={worst.status} />
+          ))}
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -2243,63 +2308,111 @@ const SOURCE_CHECK = 'legacy:source:'
 function CheckRow({
   check,
   run,
-  variant,
-  primary = false,
+  hide,
   groupStatus,
 }: {
   check: HealthCheck
   run: (path: string, body?: object) => void
-  variant: CheckVariant
-  primary?: boolean
+  hide: Hide
   /** Set on a grouped type's own rows: the status the group already shows, which a row only repeats when it differs. */
   groupStatus?: string
 }) {
   const renderLabel = useLabel()
-  const [open, setOpen] = useState(false)
-  const source =
-    check.id.startsWith(SOURCE_CHECK) && ISSUE.includes(check.status) ? check.id.slice(SOURCE_CHECK.length) : null
-  const failures = useHealthData<SourceFailures>(`/sources/${source}`, source !== null, (data) =>
-    data?.refreshing ? 3000 : false,
-  )
-  const affected = failures.data?.series ?? []
-  const count = affected.length
-  const done = failures.data?.done ?? 0
-  const total = failures.data?.total ?? 0
-  const card = variant === 'card'
-  const issue = ISSUE.includes(check.status)
-  // The first action that applies is the card's primary one.
-  const order = [source !== null && 'refresh', !!check.url && 'open', issue && 'acknowledge'].filter(Boolean)
-  const style = (kind: string) => actionVariant(variant, primary, order.indexOf(kind))
+  const issue = isIssue(check)
+  const source = check.id.startsWith(SOURCE_CHECK) && issue ? check.id.slice(SOURCE_CHECK.length) : null
+  const failures = useSourceFailures(source)
+  const count = failures?.series.length ?? 0
+  const refreshing = failures?.refreshing ?? false
+  const hidden = check.acknowledged
+  const loud = issue && !hidden
   const category = CATEGORY_LABEL[check.category] ? renderLabel(CATEGORY_LABEL[check.category]) : check.category
 
-  const message = (
-    <div style={{ minWidth: 0 }}>
-      <Text
-        size="sm"
-        c={check.acknowledged ? 'var(--ink-3)' : card ? 'var(--ink-hi)' : 'var(--ink-2)'}
-        fw={card ? 600 : undefined}
-      >
-        {check.message}
-      </Text>
-      <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
-        <MetaList
-          items={[
-            card && category,
-            <TimeAgo key="checked" value={check.checkedAt} />,
-            check.acknowledged && <Trans key="acknowledged">Acknowledged, hidden from the header badge</Trans>,
-          ]}
-        />
-      </Text>
-      {source !== null && count > 0 && (
+  return (
+    <div
+      className="health-check"
+      data-check={check.id}
+      data-hidden={hidden || undefined}
+      data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}
+    >
+      <div style={{ minWidth: 0 }}>
+        <Text
+          size="sm"
+          c={hidden ? 'var(--ink-3)' : loud ? 'var(--ink-hi)' : 'var(--ink-2)'}
+          fw={loud && groupStatus === undefined ? 600 : undefined}
+        >
+          {check.message}
+        </Text>
+        <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
+          <MetaList
+            items={[
+              issue && groupStatus === undefined && category,
+              <TimeAgo key="checked" value={check.checkedAt} />,
+              hidden && hiddenLabel(check.hiddenFor ?? 'worse', check.hiddenUntil),
+            ]}
+          />
+        </Text>
+      </div>
+      {(groupStatus === undefined || check.status !== groupStatus) &&
+        (loud ? <CheckSignal status={check.status} /> : <Status value={check.status} />)}
+      <div className="health-check-actions">
+        {source !== null && (
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<IconRefresh size={16} />}
+            className="tnum"
+            loading={refreshing}
+            disabled={count === 0}
+            onClick={() => run(`/sources/${encodeURIComponent(source)}/refresh`)}
+          >
+            {refreshing ? <RefreshProgress failures={failures!} /> : <Trans>Refresh</Trans>}
+          </Button>
+        )}
+        {check.url && (
+          <Button component={Link} to={check.url} size="xs" variant="default">
+            {renderLabel(linkLabel(check.url))}
+          </Button>
+        )}
+        {(issue || hidden) && <HideOrShow ids={[check.id]} hidden={hidden} hide={hide} />}
+      </div>
+      {source !== null && <AffectedSeries source={source} />}
+    </div>
+  )
+}
+
+/** The series a source fails on. Asked again while it refreshes, and now and then for a refresh begun elsewhere. */
+function useSourceFailures(source: string | null): SourceFailures | undefined {
+  return useHealthData<SourceFailures>(`/sources/${encodeURIComponent(source ?? '')}`, source !== null, (data) =>
+    data?.refreshing ? 3000 : 10_000,
+  ).data
+}
+
+/** How far a refresh is. The hidden copy holds the widest count, so the polls do not widen it as it runs. */
+function RefreshProgress({ failures: { done, total, series } }: { failures: SourceFailures }) {
+  const widest = Math.max(total, series.length)
+  return (
+    <span className="pending-reserve">
+      <span>{total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}</span>
+      <span aria-hidden>{refreshingLabel(widest, widest)}</span>
+    </span>
+  )
+}
+
+/** Which series a source fails on. `progress` for a row whose own button doesn't say how far a refresh is. */
+function AffectedSeries({ source, progress }: { source: string; progress?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const failures = useSourceFailures(source)
+  const count = failures?.series.length ?? 0
+  if (!failures || count === 0) return null
+  return (
+    <div className="health-affected">
+      <Group gap="md">
         <Button
           size="compact-xs"
           variant="subtle"
-          mt={4}
           px={0}
           aria-expanded={open}
-          rightSection={
-            <IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />
-          }
+          rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
           onClick={() => setOpen((o) => !o)}
         >
           {open ? (
@@ -2308,85 +2421,26 @@ function CheckRow({
             <Plural value={count} one="Show # affected series" other="Show # affected series" />
           )}
         </Button>
-      )}
-    </div>
-  )
-  const actions = (
-    <div className="health-check-actions">
-      {source !== null && (
-        <Button
-          size="xs"
-          variant={style('refresh')}
-          leftSection={<IconRefresh size={16} />}
-          className="tnum"
-          loading={failures.data?.refreshing}
-          disabled={count === 0}
-          onClick={() => run(`/sources/${source}/refresh`)}
-        >
-          {failures.data?.refreshing ? (
-            // The hidden copy holds the widest count, so the polls do not widen the button as it runs.
-            <span className="pending-reserve">
-              <span>{total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}</span>
-              <span aria-hidden>{refreshingLabel(Math.max(total, count), Math.max(total, count))}</span>
-            </span>
-          ) : (
-            <Trans>Refresh</Trans>
-          )}
-        </Button>
-      )}
-      {check.url && (
-        <Button component={Link} to={check.url} size="xs" variant={style('open')}>
-          <Trans>Open</Trans>
-        </Button>
-      )}
-      {issue && (
-        <Button
-          size="xs"
-          variant={style('acknowledge')}
-          onClick={() => run('/checks/acknowledge', { id: check.id, acknowledged: !check.acknowledged })}
-        >
-          {check.acknowledged ? <Trans>Reopen</Trans> : <Trans>Acknowledge</Trans>}
-        </Button>
-      )}
-    </div>
-  )
-  const series = source !== null && count > 0 && (
-    <Collapse expanded={open} keepMounted={false} className="health-source-series-collapse">
-      <div className="health-source-series">
-        {affected.map((m) => (
-          <div key={m.id}>
-            <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
-              {m.title}
-            </Anchor>
-            <Text size="xs" c="var(--ink-4)" lineClamp={2}>
-              {m.error}
-            </Text>
-          </div>
-        ))}
-      </div>
-    </Collapse>
-  )
-
-  if (card) {
-    return (
-      <Panel p="sm" className="health-attention">
-        <CheckSignal status={check.status} />
-        {message}
-        {actions}
-        {series}
-      </Panel>
-    )
-  }
-  return (
-    <div
-      className="health-check"
-      data-acknowledged={check.acknowledged || undefined}
-      data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}
-    >
-      {message}
-      {(groupStatus === undefined || check.status !== groupStatus) && <Status value={check.status} />}
-      {actions}
-      {series}
+        {progress && failures.refreshing && (
+          <Text span size="xs" c="var(--info)" className="tnum">
+            <RefreshProgress failures={failures} />
+          </Text>
+        )}
+      </Group>
+      <Collapse expanded={open} keepMounted={false}>
+        <div className="health-source-series">
+          {failures.series.map((m) => (
+            <div key={m.id}>
+              <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
+                {m.title}
+              </Anchor>
+              <Text size="xs" c="var(--ink-4)" lineClamp={2}>
+                {m.error}
+              </Text>
+            </div>
+          ))}
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -2429,7 +2483,6 @@ function FileReview({
   // A lead panel already answers what to do; picking a source by hand or deleting through a review
   // is the exception, so it waits behind a toggle.
   const [moreOpen, setMoreOpen] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   // Every fix is refused while the folder is away, so the panel above says so and nothing is offered.
   const held = lead === 'missing' && !!data?.rootOffline
   const showActions = !held && (!lead || moreOpen)
@@ -2446,7 +2499,7 @@ function FileReview({
       onClose={close}
       title={<ModalHeading title={t`Review archive`} />}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
@@ -3779,7 +3832,6 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
   const action = useHealthAction()
   const [confirm, setConfirm] = useState(false)
   const [reset, setReset] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const chaptersCount = data?.chapters.length ?? 0
   const finished = !!data && FINISHED_STATES.includes(data.operation.status)
   const chapterLabel =
@@ -3792,7 +3844,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
       onClose={close}
       title={<ModalHeading title={finished ? t`Operation details` : t`Review operation`} />}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
