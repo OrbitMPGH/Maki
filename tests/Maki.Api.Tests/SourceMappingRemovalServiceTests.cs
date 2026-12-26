@@ -39,6 +39,21 @@ public class SourceMappingRemovalServiceTests : IDisposable
         Enabled = enabled
     };
 
+    /// <summary>Removes the mapping and checks that the preview taken just before named the same numbers.</summary>
+    private async Task<SourceMappingRemovalResult?> RemoveAsPreviewedAsync(int mappingId, bool deleteFiles)
+    {
+        var context = _db.NewContext();
+        var preview = await BuildService(context: context).PreviewAsync(mappingId);
+        Assert.Empty(context.ChangeTracker.Entries());
+
+        var result = await BuildService().RemoveAsync(mappingId, deleteFiles);
+
+        Assert.Equal(
+            (result?.RemovedChapters, result?.RetainedChapters, result?.DetachedFiles),
+            (preview?.RemovedChapters, preview?.RetainedChapters, preview?.DetachedFiles));
+        return result;
+    }
+
     [Fact]
     public async Task Removal_records_the_entry_so_matching_never_links_it_again()
     {
@@ -72,6 +87,9 @@ public class SourceMappingRemovalServiceTests : IDisposable
             () => BuildService().RemoveAsync(wrongId, deleteFiles: false));
 
         Assert.Equal("good", Assert.Single(error.Mappings).SourceName);
+        var previewError = await Assert.ThrowsAsync<MissingChapterSnapshotsException>(
+            () => BuildService().PreviewAsync(wrongId));
+        Assert.Equal(error.Mappings, previewError.Mappings);
         using var check = _db.NewContext();
         Assert.Equal(2, check.SourceMappings.Count(m => m.SeriesId == seriesId));
         Assert.Single(check.Chapters.Where(c => c.SeriesId == seriesId));
@@ -130,7 +148,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -196,7 +214,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -405,7 +423,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
                 db.SaveChanges();
             }
 
-            var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+            var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
 
             Assert.NotNull(result);
             Assert.Equal(1, result.DeletedFiles);
@@ -459,7 +477,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
                 db.SaveChanges();
             }
 
-            var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+            var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
 
             Assert.NotNull(result);
             Assert.Equal(0, result.DeletedFiles);
@@ -512,7 +530,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
 
         Assert.NotNull(result);
         Assert.Equal(0, result.DetachedFiles);
@@ -550,7 +568,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.FailedFileDeletions);
@@ -617,7 +635,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -652,7 +670,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -682,7 +700,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.Equal(1, result!.RemovedChapters);
         using var check = _db.NewContext();
@@ -709,7 +727,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -756,7 +774,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
 
         Assert.NotNull(result);
         Assert.Equal(1, result.RemovedChapters);
@@ -765,5 +783,144 @@ public class SourceMappingRemovalServiceTests : IDisposable
             new[] { fileChapterId, readChapterId }.Order(),
             check.Chapters.Where(c => c.SeriesId == seriesId).Select(c => c.Id).AsEnumerable().Order());
         Assert.Single(check.ChapterProgress.IgnoreQueryFilters().Where(p => p.ChapterId == readChapterId));
+    }
+
+    [Fact]
+    public async Task Preview_counts_the_callers_own_progress_and_the_notes_they_can_see()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
+        var caller = _db.SeedUser("caller");
+        var other = _db.SeedUser("other");
+        int wrongId;
+        using (var db = _db.NewContext())
+        {
+            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+            wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
+            var goodId = mappings.Single(m => m.SourceName == "good").Id;
+            foreach (var m in mappings)
+            {
+                m.ChapterSnapshotAt = DateTime.UtcNow;
+            }
+
+            var chapters = Enumerable.Range(1, 7)
+                .Select(n => new Chapter { SeriesId = seriesId, Number = n, Language = "en" }).ToList();
+            db.Chapters.AddRange(chapters);
+            db.SaveChanges();
+            db.ChapterSourceLinks.AddRange(chapters.Select(c => Link(c.Id, wrongId, $"w-{c.Number}")));
+            // Chapter 1 stays, so what the caller has on it is not lost.
+            db.ChapterSourceLinks.Add(Link(chapters[0].Id, goodId, "g-1"));
+
+            ChapterProgress Progress(int user, int index, int page, bool completed = false, DateTime? unreadAt = null) => new()
+            {
+                UserId = user, SeriesId = seriesId, ChapterId = chapters[index].Id, PageIndex = page, PageCount = 10,
+                Completed = completed, UnreadAt = unreadAt,
+            };
+            ReaderBookmark Bookmark(int user, int index, int page) => new()
+            {
+                UserId = user, SeriesId = seriesId, ChapterId = chapters[index].Id, PageIndex = page,
+                CreatedAt = DateTime.UtcNow,
+            };
+            ChapterNote Note(int author, int index, NoteVisibility visibility) => new()
+            {
+                AuthorId = author, SeriesId = seriesId, ChapterId = chapters[index].Id, Body = "theory",
+                Visibility = visibility, CreatedAt = DateTime.UtcNow,
+            };
+            db.ChapterProgress.AddRange(
+                Progress(caller, 0, 9, completed: true),
+                Progress(caller, 1, 9, completed: true),
+                Progress(caller, 2, 4),
+                Progress(caller, 3, 0, unreadAt: DateTime.UtcNow),
+                Progress(other, 5, 9, completed: true));
+            db.ReaderBookmarks.AddRange(
+                Bookmark(caller, 2, 1), Bookmark(caller, 4, 1), Bookmark(caller, 4, 2), Bookmark(other, 6, 1));
+            db.ChapterNotes.AddRange(
+                Note(caller, 0, NoteVisibility.Private),
+                Note(caller, 1, NoteVisibility.Private),
+                Note(other, 1, NoteVisibility.Shared),
+                Note(other, 1, NoteVisibility.Private));
+            db.SaveChanges();
+        }
+
+        var preview = await BuildService(context: _db.NewContext(caller)).PreviewAsync(wrongId);
+
+        // Chapters 2 (read), 3 (started, with a bookmark) and 5 (two bookmarks).
+        Assert.Equal(new SourceMappingRemovalPreview(
+            RemovedChapters: 6, RemovedWithProgress: 3, RemovedNotes: 2, RetainedChapters: 1, DetachedFiles: 0), preview);
+
+        await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
+        using var check = _db.NewContext(caller);
+        Assert.Single(check.ChapterProgress.Where(p => p.SeriesId == seriesId));
+        Assert.Empty(check.ReaderBookmarks.Where(b => b.SeriesId == seriesId));
+        Assert.Single(check.ChapterNotes.Where(n => n.SeriesId == seriesId));
+    }
+
+    [Fact]
+    public async Task A_chapter_folded_from_the_removed_sources_parts_goes_as_one()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
+        int wrongId;
+        using (var db = _db.NewContext())
+        {
+            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+            wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
+            var goodId = mappings.Single(m => m.SourceName == "good").Id;
+            foreach (var m in mappings)
+            {
+                m.ChapterSnapshotAt = DateTime.UtcNow;
+            }
+
+            var folded = new Chapter { SeriesId = seriesId, Number = 10, Language = "en" };
+            var shared = new Chapter { SeriesId = seriesId, Number = 11, Language = "en" };
+            db.Chapters.AddRange(folded, shared);
+            db.SaveChanges();
+            db.ChapterSourceLinks.AddRange(
+                Link(folded.Id, wrongId, "w-10.1"), Link(shared.Id, wrongId, "w-11"), Link(shared.Id, goodId, "g-11"));
+            foreach (var (mappingId, floor) in new[] { (wrongId, 10m), (goodId, 11m) })
+            {
+                db.ChapterFolds.Add(new ChapterFold
+                {
+                    SeriesId = seriesId, SourceMappingId = mappingId, Floor = floor, FoldedAt = DateTime.UtcNow,
+                    PartsJson = ChapterFoldPart.Format(
+                        [new($"{floor}.1", floor + 0.1m, null, 10), new($"{floor}.2", floor + 0.2m, null, 10)]),
+                });
+            }
+
+            db.SaveChanges();
+        }
+
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
+
+        Assert.Equal((1, 1), (result!.RemovedChapters, result.RetainedChapters));
+        using var check = _db.NewContext();
+        Assert.Equal(11m, Assert.Single(check.Chapters.Where(c => c.SeriesId == seriesId)).Number);
+    }
+
+    [Fact]
+    public async Task Preview_waits_for_the_series_lock_and_lets_go_of_it()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("wrong"));
+        int wrongId;
+        using (var db = _db.NewContext())
+        {
+            wrongId = db.SourceMappings.Single(m => m.SeriesId == seriesId).Id;
+        }
+
+        Task<SourceMappingRemovalPreview?> preview;
+        using (await SeriesLocks.SeriesAsync(seriesId, CancellationToken.None))
+        {
+            preview = BuildService().PreviewAsync(wrongId);
+            await Wait.UntilAsync(() => preview.IsCompleted || SeriesLocks.SeriesUsers(seriesId) >= 2,
+                "the preview never asked for the series lock");
+            Assert.False(preview.IsCompleted);
+        }
+
+        Assert.NotNull(await preview);
+        Assert.Equal(0, SeriesLocks.SeriesUsers(seriesId));
+    }
+
+    [Fact]
+    public async Task Preview_of_a_mapping_that_is_gone_is_null()
+    {
+        Assert.Null(await BuildService().PreviewAsync(12345));
     }
 }

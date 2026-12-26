@@ -256,6 +256,42 @@ public class SourceMappingControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Removal_preview_without_a_snapshot_answers_as_the_removal_does()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong", 1), Mapping("good", 2)]);
+        var db = _db.NewContext();
+        var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+        var controller = new SourceMappingController(
+            new TestLocalizer(),
+            db,
+            new SourceRegistry([new FakeSource { Name = "fake" }]),
+            new FakeAppSettings(),
+            Sources.AllEnabled,
+            _queue,
+            null!,
+            null!,
+            new SourceMappingRemovalService(
+                db, Sources.AllEnabled, null!, null!, archives,
+                new ChapterFileDeletion(db, archives, TimeProvider.System, TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance),
+                NullLogger<SourceMappingRemovalService>.Instance),
+            null!,
+            null!,
+            new TestCurrentUser(1, permissions: Maki.Core.Security.MakiPermission.ManageSources),
+            NullLogger<SourceMappingController>.Instance);
+        var wrongId = IdsOf(seriesId)["wrong"];
+
+        var preview = Assert.IsType<ConflictObjectResult>(await controller.PreviewRemoval(wrongId, default));
+        var removal = Assert.IsType<ConflictObjectResult>(await controller.RemoveWithCleanup(
+            wrongId, new SourceMappingController.RemoveMappingRequest(), default));
+
+        Assert.Contains("error.sourceMapping.refreshBeforeRemove", Json(preview));
+        Assert.Equal(Json(removal), Json(preview));
+        Assert.IsType<NotFoundResult>(await controller.PreviewRemoval(12345, default));
+
+        static string Json(ConflictObjectResult result) => System.Text.Json.JsonSerializer.Serialize(result.Value);
+    }
+
+    [Fact]
     public async Task Source_manager_can_refresh_cleanup_snapshots()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake", 1));

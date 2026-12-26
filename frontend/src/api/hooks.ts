@@ -4079,6 +4079,29 @@ export interface SourceMappingRemovalResult {
   failedFileDeletionPaths: string[]
 }
 
+export interface SourceMappingRemovalPreview {
+  removedChapters: number
+  /** Of those, how many the signed-in reader has progress or a bookmark on. */
+  removedWithProgress: number
+  /** Notes on them that the signed-in reader can see. */
+  removedNotes: number
+  retainedChapters: number
+  detachedFiles: number
+}
+
+/**
+ * What `useRemoveMapping` would do, for the dialog that asks first. Counted anew each time it opens. A
+ * failure stays quiet, since the dialog reads without the numbers; a 409 is the removal's own "refresh
+ * first". The key sits under the series' mappings, so refreshing the snapshots counts again.
+ */
+export function useSourceMappingRemoval(mapping: { id: number; seriesId: number } | null) {
+  return useApiQuery<SourceMappingRemovalPreview>(
+    [...sourceMappingsKey(mapping?.seriesId ?? 0), 'removal', mapping?.id],
+    `/sourcemapping/${mapping?.id}/removal`,
+    { enabled: mapping !== null, staleTime: 0, gcTime: 0, meta: { silent: true } },
+  )
+}
+
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
   return useApiMutation(

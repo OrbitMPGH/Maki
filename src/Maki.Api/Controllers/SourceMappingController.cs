@@ -568,14 +568,32 @@ public class SourceMappingController(
         }
         catch (MissingChapterSnapshotsException ex)
         {
-            return Conflict(new
-            {
-                code = "error.sourceMapping.refreshBeforeRemove",
-                error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
-                missingSnapshots = ex.Mappings
-            });
+            return RefreshBeforeRemove(ex);
         }
     }
+
+    /// <summary>What <see cref="RemoveWithCleanup"/> would remove, keep and detach. Read-only.</summary>
+    [HttpGet("{id:int}/removal")]
+    public async Task<IActionResult> PreviewRemoval(int id, CancellationToken ct)
+    {
+        try
+        {
+            var preview = await removalService.PreviewAsync(id, ct);
+            return preview is null ? NotFound() : Ok(preview);
+        }
+        catch (MissingChapterSnapshotsException ex)
+        {
+            return RefreshBeforeRemove(ex);
+        }
+    }
+
+    private ConflictObjectResult RefreshBeforeRemove(MissingChapterSnapshotsException ex) =>
+        Conflict(new
+        {
+            code = "error.sourceMapping.refreshBeforeRemove",
+            error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
+            missingSnapshots = ex.Mappings
+        });
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)

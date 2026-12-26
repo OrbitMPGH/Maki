@@ -11769,8 +11769,156 @@ tr:hover .mono-value-copy {
     width: 28px;
     height: 28px;
   }
-  .figure-strip-item[data-mark] > :not(.figure-strip-mark, .figure-strip-n, .figure-strip-value) {
+  .figure-strip-item[data-mark] > :not(.figure-strip-mark, .figure-strip-n, .figure-strip-value, .figure-strip-head) {
     grid-column: 1 / -1;
+  }
+}
+/* A figure with a target is one link or button. Every cell of such a strip is positioned, not only
+   the pressable ones: those would otherwise paint their ground over the next cell's hairline. */
+.figure-strip:is([data-press], [data-share]) > .figure-strip-item {
+  position: relative;
+}
+.figure-strip-item[data-press] {
+  min-height: var(--control-height-min);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+.figure-strip-item[data-press] .column-hint {
+  cursor: inherit;
+}
+/* The number keeps its width and the cue takes what is left of its line. */
+.figure-strip-head {
+  display: grid;
+  grid-template-columns: auto minmax(13px, 1fr);
+  column-gap: 8px;
+}
+/* One line high whatever happens: the icon comes first from the end, and words that do not fit
+   beside it wrap to a second line, which is clipped. */
+.figure-strip-cue {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  column-gap: 5px;
+  height: calc(var(--type-figure) * 1.05);
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  line-height: calc(var(--type-figure) * 1.05);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
+}
+.figure-strip-cue > svg {
+  flex: none;
+  height: 100%;
+}
+[dir='rtl'] .figure-strip-cue > svg {
+  transform: scaleX(-1);
+}
+.figure-strip-item[data-press]:active {
+  background-color: var(--surface-hover);
+}
+@media (hover: hover) {
+  .figure-strip-item[data-press]:hover {
+    background-color: var(--surface-hover);
+  }
+  .figure-strip-item[data-press]:hover .figure-strip-cue {
+    opacity: 1;
+  }
+  /* On the light themes' sunken ground (Library) the hover grey is the ground itself, so a cell
+     lifts to the plain surface there. */
+  :root[data-theme='light'] .layer-sunken .figure-strip-item[data-press]:not([data-active]):hover {
+    background-color: var(--surface);
+  }
+}
+.figure-strip-item[data-press]:focus-visible .figure-strip-cue {
+  opacity: 1;
+}
+/* No hover to find it by, so the arrow stays, quietly and without its verb. */
+@media (hover: none) {
+  .figure-strip-cue {
+    color: var(--ink-4);
+    opacity: 1;
+  }
+  .figure-strip-item:not([data-active]) .figure-strip-cue > span {
+    display: none;
+  }
+}
+/* Drawn inside the cell, since the strip clips its edges. */
+.figure-strip-item[data-press]:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 2px solid var(--focus-ring);
+  border-radius: calc(var(--radius-surface) - 3px);
+  pointer-events: none;
+}
+:root[data-contrast='more'] .figure-strip-item[data-press]:focus-visible::after {
+  border-width: 3px;
+}
+/* A filter that is on is yours, so it takes the accent. Mixed into the surface rather than laid over
+   the ground, so its text keeps 4.5:1 in a strip on the sunken ground too. */
+.figure-strip-item[data-press][data-active] {
+  background-color: color-mix(in srgb, var(--brand) 15%, var(--surface));
+}
+.figure-strip-item[data-active] .figure-strip-cue {
+  color: var(--brand-fg);
+  opacity: 1;
+}
+/* The tint stays as it is under the pointer: over the hover surface, amber and accent text fall
+   under 4.5:1 in the light themes. */
+@media (hover: hover) {
+  .figure-strip-item[data-active]:hover .figure-strip-cue {
+    color: var(--ink-hi);
+  }
+}
+/* One cell with a share gives every cell the room, so the numbers and labels stay level. */
+.figure-strip[data-share] > .figure-strip-item {
+  padding-bottom: calc(0.7rem + 14px);
+}
+.figure-strip[data-share] > .figure-strip-item:not([data-mark]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Placed on the cell's own columns, so it keeps the cell's side padding whatever the strip sets. */
+.figure-strip[data-share] > .figure-strip-item > .figure-strip-share {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0.7rem;
+  grid-column: 1 / -1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+.figure-strip-share > i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  background: color-mix(in srgb, var(--ink-hi) 55%, transparent);
+  transition: width var(--dur-slow) var(--ease-move);
+}
+@starting-style {
+  .figure-strip-cue {
+    opacity: 0;
+  }
+  /* The width is inline, which a starting style only beats as important. */
+  .figure-strip-share > i {
+    width: 0 !important;
+  }
+}
+@media (forced-colors: active) {
+  .figure-strip-share > i {
+    forced-color-adjust: none;
+    background: Highlight;
   }
 }
 /* FigureStripReveal: a strip that leaves the page while it has nothing to count. Under reduced
@@ -13629,6 +13777,106 @@ button.import-plan-folder-head:hover {
 }
 .confirm-title-text {
   min-width: 0;
+}
+.confirm-title[data-media] {
+  align-items: center;
+  gap: 12px;
+}
+.confirm-media {
+  display: flex;
+  flex: none;
+}
+.confirm-context {
+  display: block;
+}
+/* What goes, what stays and what is up to you, one line each. */
+.confirm-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.confirm-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+}
+.confirm-item:first-child {
+  padding-top: 0;
+}
+.confirm-item:last-child {
+  padding-bottom: 0;
+}
+.confirm-item + .confirm-item {
+  border-top: 1px solid var(--hairline);
+}
+.confirm-item-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--neutral);
+  transition: color var(--dur-base) var(--ease-move);
+}
+.confirm-item[data-effect='goes'] > .confirm-item-icon {
+  color: var(--danger);
+}
+.confirm-item[data-effect='stays'] > .confirm-item-icon {
+  color: var(--ok);
+}
+.confirm-item[data-effect='choice'] > .confirm-item-icon {
+  color: var(--warn);
+}
+.confirm-item-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  min-width: 0;
+}
+/* Below this width the switch goes under the text instead of squeezing it. */
+.confirm-item-text {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.confirm-item-label {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-regular);
+  line-height: 1.4;
+}
+.confirm-item-label [data-counted] {
+  animation: delayed-fallback-in var(--dur-medium) var(--ease-move);
+}
+.confirm-item-counting {
+  display: inline-block;
+  width: 1.25em;
+  height: 0.8em;
+  margin-inline-end: 0.3em;
+}
+.confirm-item-note {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.confirm-item-choice {
+  flex: none;
+}
+/* The status column's basis would push the buttons to a second row with only a button in it. */
+.modal-footer-status:has(> .confirm-alternative) {
+  flex-basis: auto;
+}
+/* Its words line up with the text above, the hover ground reaching into the padding. */
+.confirm-alternative {
+  margin-inline: calc(var(--button-padding-x) * -1);
+}
+.confirm-footer-both {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
 }
 .confirm-files {
   max-height: 14rem;

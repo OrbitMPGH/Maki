@@ -24,6 +24,18 @@ public record SourceMappingRemovalResult(
     IReadOnlyList<string> FailedFileDeletionPaths);
 
 /// <summary>
+/// What removing the mapping would do right now. <c>RemovedWithProgress</c> (chapters that go with progress
+/// or a bookmark on them) and <c>RemovedNotes</c> count only what the caller can see; the removal takes
+/// every reader's.
+/// </summary>
+public record SourceMappingRemovalPreview(
+    int RemovedChapters,
+    int RemovedWithProgress,
+    int RemovedNotes,
+    int RetainedChapters,
+    int DetachedFiles);
+
+/// <summary>
 /// Removes a mapping and reconciles the series exclusively from stored, last-successful source
 /// snapshots. No source request is made here, so several mappings can be removed consecutively
 /// without repeatedly listing the same sites.
@@ -39,20 +51,69 @@ public class SourceMappingRemovalService(
     ReadingProgressService? progress = null,
     SourceRegistry? sourceRegistry = null)
 {
-    public async Task<SourceMappingRemovalResult?> RemoveAsync(
-        int mappingId, bool deleteFiles, CancellationToken ct = default)
+    /// <summary>
+    /// What <see cref="RemoveAsync"/> would do, from the same plan. Writes nothing and asks no source.
+    /// Waits for the series lock as the removal does, so a refresh in progress is counted once it is
+    /// done, and holds it only for the reads.
+    /// </summary>
+    public async Task<SourceMappingRemovalPreview?> PreviewAsync(int mappingId, CancellationToken ct = default)
     {
-        var seriesId = await db.SourceMappings
-            .Where(m => m.Id == mappingId)
-            .Select(m => (int?)m.SeriesId)
-            .FirstOrDefaultAsync(ct);
-        if (seriesId is null)
+        if (await SeriesIdAsync(mappingId, ct) is not { } seriesId)
         {
             return null;
         }
 
-        using var seriesLock = await SeriesLocks.SeriesAsync(seriesId.Value, ct);
+        using var seriesLock = await SeriesLocks.SeriesAsync(seriesId, ct);
+        if (await PlanAsync(mappingId, tracked: false, ct) is not { } plan)
+        {
+            return null;
+        }
+
+        var removedIds = plan.Removed.Select(c => c.Id).ToHashSet();
+        var withProgress = (await db.ChapterProgress.OwnedByScopeUser(db)
+                .Where(p => p.SeriesId == seriesId && (p.Completed || (p.UnreadAt == null && p.PageIndex > 0)))
+                .Select(p => p.ChapterId)
+                .ToListAsync(ct))
+            .Concat(await db.ReaderBookmarks.OwnedByScopeUser(db)
+                .Where(b => b.SeriesId == seriesId)
+                .Select(b => b.ChapterId)
+                .ToListAsync(ct))
+            .Distinct()
+            .Count(removedIds.Contains);
+        var notes = (await db.ChapterNotes
+                .Where(n => n.SeriesId == seriesId && n.DeletedAt == null)
+                .Select(n => n.ChapterId)
+                .ToListAsync(ct))
+            .Count(removedIds.Contains);
+
+        return new SourceMappingRemovalPreview(
+            plan.Removed.Count, withProgress, notes, plan.Retained.Count, plan.DetachedFileIds.Count);
+    }
+
+    private Task<int?> SeriesIdAsync(int mappingId, CancellationToken ct) =>
+        db.SourceMappings
+            .Where(m => m.Id == mappingId)
+            .Select(m => (int?)m.SeriesId)
+            .FirstOrDefaultAsync(ct);
+
+    private sealed record RemovalPlan(
+        SourceMapping Mapping,
+        List<int> RemainingIds,
+        HashSet<int> SupportedIds,
+        HashSet<int> WrongSourceFileIds,
+        List<Chapter> Removed,
+        List<Chapter> Retained,
+        List<int> DetachedFileIds);
+
+    /// <summary>
+    /// Decides what goes and what stays, for the preview and the removal alike. Changes nothing. Call it
+    /// under the series lock.
+    /// </summary>
+    private async Task<RemovalPlan?> PlanAsync(int mappingId, bool tracked, CancellationToken ct)
+    {
+        var tracking = tracked ? QueryTrackingBehavior.TrackAll : QueryTrackingBehavior.NoTracking;
         var mapping = await db.SourceMappings
+            .AsTracking(tracking)
             .Include(m => m.Series!)
             .ThenInclude(s => s.RootFolder)
             .FirstOrDefaultAsync(m => m.Id == mappingId, ct);
@@ -63,6 +124,7 @@ public class SourceMappingRemovalService(
 
         var disabledSources = await sourceAvailability.DisabledAsync(ct);
         var remaining = await db.SourceMappings
+            .AsTracking(tracking)
             .Where(m => m.SeriesId == mapping.SeriesId && m.Id != mappingId && m.Enabled &&
                         !disabledSources.Contains(m.SourceName))
             .OrderBy(m => m.Priority)
@@ -89,6 +151,7 @@ public class SourceMappingRemovalService(
             .ToHashSet();
 
         var chapters = await db.Chapters
+            .AsTracking(tracking)
             .Where(c => c.SeriesId == mapping.SeriesId)
             .Include(c => c.ChapterFile)
             .ToListAsync(ct);
@@ -106,23 +169,42 @@ public class SourceMappingRemovalService(
         var removed = chapters.Where(c => !supportedIds.Contains(c.Id) && !keptIds.Contains(c.Id)).ToList();
         var retained = chapters.Where(c => supportedIds.Contains(c.Id) || keptIds.Contains(c.Id)).ToList();
 
-        await RebuildMetadataAsync(retained.Where(c => supportedIds.Contains(c.Id)).ToList(), remainingIds, ct);
-
-        foreach (var chapter in retained.Where(c => c.ChapterFileId is { } fileId && wrongSourceFileIds.Contains(fileId)))
-        {
-            chapter.ChapterFileId = null;
-        }
-
         var affectedFileIds = removed
             .Where(c => c.ChapterFileId is not null)
             .Select(c => c.ChapterFileId!.Value)
             .Concat(wrongSourceFileIds)
             .ToHashSet();
         var stillReferencedFileIds = retained
-            .Where(c => c.ChapterFileId is not null)
+            .Where(c => c.ChapterFileId is { } fileId && !wrongSourceFileIds.Contains(fileId))
             .Select(c => c.ChapterFileId!.Value)
             .ToHashSet();
         var detachedFileIds = affectedFileIds.Except(stillReferencedFileIds).ToList();
+
+        return new RemovalPlan(
+            mapping, remainingIds, supportedIds, wrongSourceFileIds, removed, retained, detachedFileIds);
+    }
+
+    public async Task<SourceMappingRemovalResult?> RemoveAsync(
+        int mappingId, bool deleteFiles, CancellationToken ct = default)
+    {
+        if (await SeriesIdAsync(mappingId, ct) is not { } seriesId)
+        {
+            return null;
+        }
+
+        using var seriesLock = await SeriesLocks.SeriesAsync(seriesId, ct);
+        if (await PlanAsync(mappingId, tracked: true, ct) is not { } plan)
+        {
+            return null;
+        }
+
+        var (mapping, remainingIds, supportedIds, wrongSourceFileIds, removed, retained, detachedFileIds) = plan;
+        await RebuildMetadataAsync(retained.Where(c => supportedIds.Contains(c.Id)).ToList(), remainingIds, ct);
+
+        foreach (var chapter in retained.Where(c => c.ChapterFileId is { } fileId && wrongSourceFileIds.Contains(fileId)))
+        {
+            chapter.ChapterFileId = null;
+        }
 
         var failedFileDeletions = new List<string>();
         var toDelete = new List<ChapterFileDeletion.DiskTarget>();
@@ -131,7 +213,7 @@ public class SourceMappingRemovalService(
             var files = await db.ChapterFiles
                 .Where(f => detachedFileIds.Contains(f.Id))
                 .ToListAsync(ct);
-            var targets = mapping.Series.RootFolder is null
+            var targets = mapping.Series!.RootFolder is null
                 ? files.Select(f => new ChapterFileDeletion.DiskTarget(f.RelativePath, null, false)).ToList()
                 : await deletion.TargetsAsync(
                     mapping.Series.RootFolder.Path, files.Select(f => f.RelativePath), detachedFileIds.ToHashSet(), ct);
@@ -174,7 +256,7 @@ public class SourceMappingRemovalService(
             db.SourceMappings.Remove(mapping);
             // In the same save, so automatic matching can never write the entry back.
             await SourceMappingRejections.RejectAsync(db, sourceRegistry, mapping, CancellationToken.None);
-            mapping.Series.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
+            mapping.Series!.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
         }
