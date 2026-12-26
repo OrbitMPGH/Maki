@@ -1,0 +1,127 @@
+---
+title: Page conversion
+description: Store chapter pages as WebP, AVIF or JPEG XL to save space, split tall webtoon pages, which readers can open each format, and how Maki converts new downloads and files already on disk.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import pageConversionSetup from '../../../../assets/ui/pages/page-conversion-setup.webp';
+import pageConversionRunning from '../../../../assets/ui/settings/page-conversion-running.webp';
+import undoConversion from '../../../../assets/ui/series/undo-conversion.webp';
+
+Page conversion shrinks chapter files by re-encoding their pages as WebP, AVIF or JPEG XL. It is off by default. Turn it on under **Settings → Library → Page conversion** and click **Set up conversion**.
+
+New downloads, upgrades and torrent imports enter a background queue after landing, so downloads never wait on the encoder. A file waits while someone is reading it, and a pausable library pass handles files already on disk.
+
+## Which readers open which format
+
+| Format | Maki's reader | Streamed from Maki (OPDS, Komga API, KOReader) | Files read from disk (Kavita, downloaded CBZ) |
+| --- | --- | --- | --- |
+| **WebP** | Direct | Direct | Opens in Kavita, Komga, KOReader, Mihon and Panels |
+| **AVIF** | Modern browsers (iOS 16+) | Direct (clients may ask for JPEG/PNG) | Smallest files; does not open in KOReader or iOS before 16 |
+| **JPEG XL** | Direct if supported, else WebP | Always converted to WebP | Keeps JPEG XL pages; KOReader and most comic apps cannot open them |
+
+JPEG XL is roughly WebP's size (about a tenth smaller at High), encodes about three times faster, and needs `libjxl` (included in the Docker image and the Windows and Linux builds). Choose WebP if you read downloaded CBZ files directly in KOReader or on an iPhone.
+
+Clients that cannot decode a page's format can ask Maki for JPEG or PNG instead. See [Reading over OPDS and Komga](/Maki/guides/reading/opds-apps/).
+
+## Quality stops
+
+**High** is the default. Colour pages describe skies, skin and dark gradients instead of screentone; at **High**, colour pages are hard to tell from the original.
+
+| Stop | Black-and-white description |
+| --- | --- |
+| **Smallest** | Screentone is smoothed away, lines stay intact. |
+| **Compact** | Screentone gets lighter but stays visible. |
+| **Balanced** | Tone is a little lighter. Fine at fit-to-screen. |
+| **High** (default) | Indistinguishable from the original at normal reading sizes. |
+| **Lossless** | Identical pixels. |
+
+## Set it up
+
+<Flow
+  steps={[
+    { label: '1. Preset', title: 'Pick where you read', detail: 'Fills in safe format targets for the default row.' },
+    { label: '2. Rules', title: 'Add optional rules', detail: 'Target B&W and colour pages separately or skip files.' },
+    { label: '3. Preview', title: 'Compare on your pages', detail: 'Inspect Fit or 100% zoom and estimated disk savings.' },
+    { label: '4. Save', title: 'Save only or start', detail: 'Nothing is saved until you confirm.' },
+  ]}
+/>
+
+**Set up conversion** opens one page holding the whole plan. Each row in the plan table is a rule, ending with **Everything else** as the default. Every row has two targets: **Black-and-white pages** and **Colour pages** (which can also be **Same as black-and-white**), so colour inserts can use JPEG XL while manga around them uses AVIF.
+
+**Where do you read?** above the table fills in the default row's targets (changing a target by hand clears the choice; first run starts on **Only in Maki**):
+
+<CardGrid>
+  <Card title="Only in Maki" icon="laptop">
+    AVIF Compact for B&W, JPEG XL High for colour (falls back to AVIF High without JPEG XL support).
+  </Card>
+  <Card title="Also in apps like Mihon" icon="document">
+    AVIF Compact for B&W and AVIF High for colour.
+  </Card>
+  <Card title="Also in KOReader or on an e-reader" icon="open-book">
+    WebP Compact for B&W and WebP High for colour, since KOReader opens neither AVIF nor JPEG XL.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={pageConversionSetup}
+  alt="Page conversion setup page with Where do you read? choices, a plan table whose one row targets AVIF Compact for black-and-white and AVIF High for colour pages, and a footer estimating the size now and after conversion with Save only and Save and start"
+  caption="Click any target cell to preview it on a real page from your library with Fit/100% zoom and Pick another page."
+  wide
+/>
+
+## Rules and series settings
+
+Rules run from the top; the first matching rule wins. Match on **Kind of release**, **Source**, **Page format**, **Series type**, **Series tags**, **Bits per pixel**, or **File size**, and choose whether matching files are **Converted** or **Skipped**. **Start from a template** offers common rules.
+
+An admin can override one series from its actions menu under **Files → Page conversion**: **Follow the rules**, **Never**, or a fixed stop. Files already converted stay as they are.
+
+## Split tall pages
+
+Very tall webtoon pages are hard on e-readers and KOReader. Enable **Split very tall pages** and set **Split pages taller than** to slice them in blank gaps between panels where available. Only strips at least `2.5×` taller than they are wide are split. The setup page previews where cuts land on the tallest page in your library.
+
+Splitting runs on new downloads and through the library pass (including files already converted or in WebP). Reading positions, bookmarks and page notes move with their page, and undoing a conversion puts them back.
+
+## What gets converted
+
+| Handling | Formats and conditions |
+| --- | --- |
+| **Converted** | JPEG pages (except at Lossless, where they stay untouched). PNG pages become lossless WebP at Lossless or with **Keep PNG pages lossless** on; at a lossy stop they convert to the chosen format too. |
+| **Left alone** | Already WebP, AVIF or JPEG XL; animated pages; over 8 bits per channel; under 16 KB; over 16,383 px on a side; would not shrink by at least 5%; hardlinked to a torrent client's copy; PDF files; any series with a download in progress. |
+
+## The library pass
+
+The pass converts existing files one at a time, reports space saved, and can be paused. It pauses automatically rather than leave less than **1 GB** free on disk. Pages within a file encode in parallel (defaults to half your cores, between 2 and 4).
+
+<Shot
+  src={pageConversionRunning}
+  alt="Page conversion card during a library pass, with the new downloads waiting, files left to check, this pass's savings, a Pause button and a Pages converted at once setting"
+  caption="Originals move to .maki-trash/<SeriesId>/conv-* for the trash retention period (default 14 days)."
+  wide
+/>
+
+## Undo a conversion
+
+While originals remain in the trash, an admin can open **Files → Undo conversion...** from a series' actions menu. The dialog shows how many files have originals and what settings were used.
+
+<Shot
+  src={undoConversion}
+  alt="Undo conversion dialog saying how many files have their original in the trash, with Restore the originals selected, Restore and convert again with the current settings, and an Also set this series to Never checkbox"
+  caption="Choose Restore the originals or Restore and convert again with the current settings."
+/>
+
+- **Also set this series to Never** prevents re-conversion (unavailable when restoring and converting again).
+- Originals already purged by housekeeping cannot be restored.
+- Files converted earlier appear under **Converted earlier** and are never converted again.
+
+## Upgrades and quality
+
+<MakiNote mood="pleased" title="Scores stay fair">
+
+Upgrades and quality estimates judge a converted chapter by the size and format it was downloaded in, so a converted file is never queued for an upgrade just because it got smaller. See [Chapter upgrades and quality](/Maki/guides/library/chapter-upgrades/).
+
+</MakiNote>

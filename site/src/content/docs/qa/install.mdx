@@ -1,0 +1,60 @@
+---
+title: Install and upgrade
+description: PUID and PGID, disk space, using an existing Kavita library, upgrades and what a backup protects.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+### What do PUID and PGID do?
+
+They set the user and group the container runs as. Maki chowns `/config` to that user at startup, **not** your library folder, so the same user needs read and write access there. See [Install with Docker Compose](/Maki/installation/docker-compose/).
+
+### How much disk space does Maki need?
+
+Plan for the database and optional model files on the drive holding `/config`, on top of your library:
+
+| Item | Size | Notes |
+| --- | --- | --- |
+| Local MangaBaka database (`mangabaka.db`) | ~350 MB download, ~3.5 GB on disk | Read by Discover and metadata lookups. |
+| Memory-mapped search model | ~110 MB | Created on the first search by meaning (`MAKI_EMBED_MMAP=0` turns it off). |
+
+See [Install with Docker Compose](/Maki/installation/docker-compose/#open-maki).
+
+### Can I use my existing Kavita library?
+
+Yes. Maki writes plain CBZ files with `ComicInfo.xml`, so Kavita reads the same files. Your Maki tags go into `ComicInfo`'s `SeriesGroup` so Kavita can build collections from them.
+
+- Add the folder under **Settings → Library → Root folders**.
+- Optional read sync lives under **Settings → Reading → Kavita read sync**.
+
+### How do I upgrade?
+
+| Install | How updates work |
+| --- | --- |
+| Docker Compose | Manual: `docker compose pull && docker compose up -d`. |
+| Unraid | Manual from the Docker/Apps tab. |
+| Windows app | Checks for and installs updates itself. |
+| Linux tarball | Manual (does not self-update). |
+
+**Settings → System → Updates** shows the exact steps for your install.
+
+### Does an upgrade change my data?
+
+<Aside type="note">
+Database migrations only move forward. Maki takes a backup before any upgrade that applies one, and that backup is your way back.
+</Aside>
+
+If an older Maki starts on a newer database, the Health page flags it. After an upgrade, **Settings** shows a **New** tab listing the settings added since your previous version. See [Backup and restore](/Maki/guides/running/backup-restore/).
+
+### I am upgrading from a single-user Maki. What happens to my account?
+
+The first page asks you to set a username and password. Your library, history and tracker connections are already attached to it. See [Upgrading](/Maki/installation/upgrading/#upgrading-from-a-single-user-maki).
+
+### Can I run Maki without Docker?
+
+Yes:
+
+- **Windows:** the [Windows app](/Maki/installation/windows/) runs from the tray and keeps its data in `%LOCALAPPDATA%\Maki`.
+- **Linux:** the [Linux tarballs](/Maki/installation/linux/) for x64 and arm64 run as a plain program or a systemd service.
+- **Unraid:** install from the Apps tab. See [Unraid](/Maki/installation/unraid/).
+- **From source:** requires .NET 10 and Node 24. See the [development guide](/Maki/contribution/development/).

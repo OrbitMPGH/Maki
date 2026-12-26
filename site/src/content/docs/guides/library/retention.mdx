@@ -1,0 +1,75 @@
+---
+title: Retention and deleting files
+description: What happens to files Maki deletes, replaces or converts, how long each one is kept, and how to restore or empty them.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import recycleBinWindow from '../../../../assets/ui/settings/recycle-bin-window.webp';
+import activityUpgrades from '../../../../assets/ui/pages/activity-upgrades.webp';
+import readCleanup from '../../../../assets/ui/settings/read-cleanup.webp';
+
+Maki never deletes a file you asked it to remove straight away. Depending on why the file left the library, it goes to one of three places:
+
+| Where it goes | What puts it there | How long it stays |
+| --- | --- | --- |
+| **Recycle bin** | Deleting a file, removing chapters, deleting a series with its files, archiving with files removed | **Keep deleted files (days)**, default 14 |
+| **Upgrade trash** | Chapter replaced by a better copy, page conversion original, file superseded by a torrent import | **Trash retention**, default 14 |
+| **Gone for good** | Automatic read file cleanup | No trash, deleted by the cleanup job |
+
+Both trash folders live in `.maki-trash/` inside the root folder the file came from. Files move there by rename, staying on the same disk (so hardlinks stay hardlinked). Housekeeping deletes anything past its retention setting.
+
+## Recycle bin
+
+Deleted files move to `.maki-trash/bin/<SeriesId>/` with their series, chapters and original path recorded. Configure **Keep deleted files (days)** under **Settings → Library → Recycle bin** (`0` deletes binned files on the next housekeeping pass).
+
+**Open recycle bin** lists files grouped by series, newest deletions first, with filters by series, file name, or reason. Restores never overwrite an existing file, and moved series restore into their new folder. A whole removed series can be restored or deleted in one go, and **Empty bin** sits at the bottom.
+
+<Shot
+  src={recycleBinWindow}
+  alt="Recycle bin window with All, Deleted file and Removed chapter tabs, a filter box, files grouped by series with days left and Restore buttons, and Empty bin at the bottom"
+  caption="Restore individual files or whole series until retention expires."
+  wide
+/>
+
+| Action | What it does |
+| --- | --- |
+| **Delete file** | Moves the file to the bin; the chapter stays in the list with a **File removed** badge. |
+| **Remove chapters** | Deletes the chapter rows and moves their files to the bin (useful for a wrong source match). |
+| **Delete series** (with files) | Moves every file in the series' folders to the bin, then removes folders it left empty. Maki never deletes recursively, and files claimed by another series stay put. |
+
+<Aside type="caution">
+
+A bin move needs the file and the bin on the same volume. If a root folder cannot give that, Maki refuses the delete and offers to delete the files for good instead.
+
+</Aside>
+
+## Upgrade trash
+
+When a better copy replaces a chapter, the old file moves to `.maki-trash/<SeriesId>/` with a recorded history entry. That folder also holds page conversion originals and files superseded by a torrent import. They remain for **Trash retention** (default 14 days, under **Settings → Downloads → Upgrade scan**); until housekeeping purges a replaced file, you can revert the swap.
+
+<Shot
+  src={activityUpgrades}
+  alt="Upgrades tab on the Activity page with a recent Dandadan upgrade and its revert button, above a Cutoff unmet table of files with their tier, score and profile"
+  caption="Revert recent upgrades directly from Activity → Upgrades while originals remain in trash."
+  wide
+/>
+
+## Read file cleanup
+
+Off by default. Turn it on under **Clean up read chapters** on the Downloads tab (default delay: **7 days**). Maki deletes a chapter's file that many days after every reader with progress in the series has finished it. The file is deleted outright, not trashed, and the chapter stays in the list marked **Auto-removed**.
+
+<Shot
+  src={readCleanup}
+  alt="Clean up read chapters card with Delete read chapters for every series switched off, a Days after reading field, and Keep each reader's last read chapter switched on"
+  caption="Cleanup skips any series with an active download."
+/>
+
+- Until deletion, the chapter shows **Removed in N days** and receives no upgrades.
+- Cleanup unticks **Wanted** so Maki does not re-download it. Tick **Wanted** again to queue it.
+- **Keep each reader's last read chapter** (on by default) holds back the most recently finished chapter per reader so they can look back at where they stopped. Turn it off to delete those too.
+
+## Disk space
+
+Trash counts against disk usage like any other file. To reclaim space, empty the bin, lower retention, or set upgrade trash retention to `0`.

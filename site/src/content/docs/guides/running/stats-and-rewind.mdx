@@ -1,0 +1,87 @@
+---
+title: Stats and Rewind
+description: Pick a range on the Stats page, play Rewind for a year, and keep a series out of your stats.
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import statsRange from '../../../../assets/ui/stats/range.webp';
+import statsRewind from '../../../../assets/ui/stats/rewind.webp';
+import automationMenu from '../../../../assets/ui/series/automation.webp';
+
+For what each section measures, see [Stats](/Maki/features/stats/).
+
+## Choose a range
+
+Six presets: **30 days**, **This month**, **90 days**, **12 months**, **Year** (adds a picker for **Whole year** or a single month), and **All time**.
+
+<Shot
+  src={statsRange}
+  alt="The Stats range control with the This month, 30 days, 90 days, 12 months, Year and All time options"
+  caption="Each figure compares automatically against the window before it."
+/>
+
+| Selected window | Compared against |
+| --- | --- |
+| Current year | Same days of last year |
+| Current month | Same days of last month |
+| Past month | Whole month before it |
+
+## Sections
+
+<CardGrid>
+  <Card title="Reading, Rhythm, Taste, Habits & Library" icon="document">
+    Breaks down what you read, when you read, your genres and formats, session habits, and library size over time.
+  </Card>
+  <Card title="Progress" icon="star">
+    Levels, streaks, achievements and reading time across two tracks: **Reader** (your own reading) and **Library** (the whole instance). Achievements stay unlocked once earned.
+  </Card>
+</CardGrid>
+
+## Look at another reader
+
+Admins get a **Reader** picker at the top of the page to switch accounts. Incognito reading stays hidden even from admins.
+
+## Play Rewind
+
+Rewind is a slideshow covering one calendar year: chapters and volumes read, time in the reader, busiest month, most-read series, top genre, library growth, finished and dropped series, and a recap.
+
+<Steps>
+
+1. Open **Stats**.
+2. Click **Play Rewind** (disabled until that year has reading, downloads, or series added/removed).
+3. Use pause to hold on a slide, and **Close Rewind** to exit.
+
+</Steps>
+
+<Shot
+  src={statsRewind}
+  alt="The opening Rewind slide with the mascot and the year, over blurred covers, with slide progress bars along the top and a close button"
+  caption="Rewind plays only for your own reading (hidden while viewing another reader). /rewind redirects to Stats."
+  wide
+/>
+
+Rewind always covers a calendar year: the current one, or the one chosen under **Year**. Other ranges do not change it.
+
+## Keep a series out of stats
+
+Choose **Automation → Incognito** from a series' actions menu (the reader's settings panel also has a separate **Incognito** toggle for the current session):
+
+| Mode | Effect |
+| --- | --- |
+| **Off** | Records everything. |
+| **No scrobble** | Skips tracker pushes only; the series still counts in stats. |
+| **Full** | Also leaves the series out of Stats, Rewind and reading history. Progress and reading time are still saved. |
+
+<Shot
+  src={automationMenu}
+  alt="The Automation menu on a series with Monitor, Notify and Incognito controls, Incognito set to Off with No scrobble and Full beside it"
+  caption="Incognito sits alongside Monitor and Notify in the series' Automation menu."
+/>
+
+<Aside type="caution">
+
+**Full** hides reading; it does not discard it. Switching the series back to **Off** or **No scrobble** reveals what you read while on **Full** in Stats, Rewind and history. Switching to **Off** lets connected trackers catch up too.
+
+</Aside>

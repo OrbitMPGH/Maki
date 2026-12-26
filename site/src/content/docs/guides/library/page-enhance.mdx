@@ -1,0 +1,77 @@
+---
+title: Page enhance (upscaling)
+description: Turn on server upscaling for the reader's Enhance setting, pick models, and check what it costs your server.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import upscalingCard from '../../../../assets/ui/settings/upscaling.webp';
+
+This page covers the admin side of server upscaling. For what Enhance does and how readers use it, see [Page enhance](/Maki/features/page-enhance/).
+
+## Turn it on
+
+Nothing runs until both steps are done.
+
+<Steps>
+
+1. Open **Settings → Library → Server upscaling** and switch on **Enable server upscaling**.
+2. Pick the models readers may use. **Maki 2x** and **Maki 2x Pro** ship with Maki and work offline. Other models download from a Maki GitHub release when ticked and saved (or via their Download button), verified by SHA-256. Some models are non-commercial only; licences are listed in `THIRD_PARTY_NOTICES.md` in the repository.
+
+</Steps>
+
+<Shot
+  src={upscalingCard}
+  alt="Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows"
+  caption="Enabling server upscaling adds Maki 2x, Maki 2x Pro, Real-ESRGAN and SPAN-S under 'On the server' in the reader."
+  wide
+/>
+
+Readers still pick Off, Auto or Always for themselves under **Enhance** in reader settings and choose **Maki 2x**, **Maki 2x Pro**, **Real-ESRGAN**, or **SPAN-S** under **Method → On the server**, so enabling server upscaling changes nobody's reading until they opt in.
+
+## What the server needs
+
+Upscaling runs on the CPU, or on a discrete Intel GPU such as an Arc card. Turning it on opens a short setup that checks for an Intel GPU, benchmarks the server, and recommends models.
+
+- **CPU engines:** Maki uses ONNX Runtime and, on x64 servers, OpenVINO. It benchmarks both once in the background and uses OpenVINO for **Maki 2x** only when it is at least 5% faster. Other models always use ONNX Runtime. A page takes several seconds of CPU (longer on a NAS).
+- **Intel GPU in Docker:** Pass `/dev/dri` through to the container; the Unraid template includes an optional Intel GPU entry. Without Intel's OpenCL driver, Maki downloads Intel's GPU runtime on first use (about 110 MB). **Automatic** leaves an integrated Intel GPU alone; pick it during setup or under **Runs on** to use it. Until the runtime is ready, and whenever the GPU fails, pages fall back to CPU.
+
+| Setting | Default / behavior |
+| --- | --- |
+| **Threads per page** | Half your cores, at most 4 (adjustable up to core count). Pages split into tiles, one tile per thread. |
+| **JPEG XL for colour pages** | On by default. Keeps dark gradients smooth on OLED screens and makes files ~14% smaller. Browsers without JPEG XL (such as Edge) get WebP; grey pages are always WebP. |
+| **Cache size (MB)** | 1 GB disk cache for upscaled pages; oldest pages drop first. **Clear cache** empties it anytime. |
+| **Test speed** | Times a built-in sample page in seconds per page. |
+
+Each model shows speed and quality ratings. **Maki 2x** is marked Recommended; **Maki 2x Pro** looks sharper and runs slower (separate greyscale and colour weights) and is recommended on a discrete Intel GPU.
+
+Readers can skip chapters by file quality under **Don't enhance** in their reader settings, keeping those off the queue. Turning on **Whole chapter** queues every page of the current chapter and then the whole next chapter, increasing server load per reader.
+
+## Prepare chapters ahead
+
+**Prepare chapters ahead**, off by default, upscales while nobody is reading. It picks the next chapter of each series a reader has set to Reading and read in the last 14 days (up to 8 series per reader), only for series whose reader settings have Enhance on **Always** with a server model.
+
+| Setting | Notes |
+| --- | --- |
+| **Read within (days)** | Default 14 days. |
+| **Series per reader** | Default 8. |
+| **Chapters per series** | 1 to 3 chapters ahead. |
+| **Space (MB)** | 4 GB by default, separate from the main cache size. |
+
+- Prepared pages stay until the chapter is read.
+- Reading always comes first: a prepared page in progress stops the moment someone opens a page.
+- Runs on half the upscaling threads so it doesn't slow down active readers.
+- Anyone who can edit a series can override it under **Automation** in the actions menu: follow Settings, never prepare, or keep 1 to 20 chapters ready (ignores the recency window and series limit).
+
+Pages over **16 megapixels** are never upscaled on the server (one can take around 2 GB of memory); the reader uses a browser method instead. Pages upscaled with Maki 2x before v0.37.0 regenerate the next time they are read to pick up a dark-panel fix and higher colour quality.
+
+<Aside type="tip">
+
+Upscaled pages are a disposable cache in the config folder. Clearing it only costs time the next time a page is enhanced.
+
+</Aside>
+
+## Fallbacks
+
+While the server works on a page, the reader shows a browser method instead, chosen under **While the server works** in reader settings. Browser methods run on the reader's device and require WebGL2; without it, the page is shown plain.

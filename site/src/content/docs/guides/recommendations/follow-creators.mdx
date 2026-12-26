@@ -1,0 +1,56 @@
+---
+title: Follow creators
+description: Follow an author, artist or studio, and read the New from creators you follow rail on Home and Discover.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import followingImg from '../../../../assets/ui/discover/following.webp';
+
+Following an author, artist, or studio puts their newest catalogue releases into a dedicated rail
+on Home and Discover, and alerts you when something new arrives.
+
+## Follow a creator or studio
+
+<Steps>
+  1. Open any creator or studio page (for example, by clicking a credit on a series page).
+  2. Click **Follow**. The button switches to **Following**.
+</Steps>
+
+<Aside type="note">
+  Follows are tied to the specific role you opened. Following a studio does not follow a person
+  with the same name, and following an artist does not follow the same name as an author.
+</Aside>
+
+## The rail
+
+**New from creators you follow** appears on Discover (and on Home unless you switched that section
+off). It lists catalogue titles from the last 12 months by everyone you follow, newest first,
+leaving out titles you already own or have thumbed, marked seen, hidden, or dismissed.
+
+<Shot
+  src={followingImg}
+  alt="The New from creators you follow rail with one title, Archives of Witch Hat Atelier, and the Manage and Show more buttons"
+  caption="Track new releases from followed creators with quick access to Manage and Show more."
+/>
+
+- **Manage** opens your followed list so you can review or unfollow anyone (you can also click
+  **Following** on a creator's page).
+- **Show more** opens the full catalogue filtered to the creators you follow.
+- If nothing new remains, the rail reads **Nothing new from them in the last 12 months that you
+  have not seen already.** If you follow nobody, the rail stays hidden.
+
+## Notifications
+
+When a followed creator gets a new catalogue title, Maki adds a **New from** entry to your
+notification bell:
+
+- Only titles added to MangaBaka after Maki's first check trigger a notification; older back
+  catalogues never flood your bell.
+- Titles you already own or have given feedback on are skipped.
+
+<Aside type="caution">
+  A notification can be missed if a title's creator credits arrive in a later catalogue update than
+  the title itself.
+</Aside>

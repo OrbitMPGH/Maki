@@ -1,20 +1,53 @@
 ---
 title: Maki documentation
 description: Add a series once and Maki keeps it complete. Docs for the self-hosted manga manager with a reader built in.
+tableOfContents: false
 ---
 
 import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
+import Shot from '../../components/docs/Shot.astro';
+import MakiNote from '../../components/docs/MakiNote.astro';
+import homeTop from '../../assets/ui/pages/home-top.webp';
 
-Add a series once and Maki keeps it complete. Install it, connect your reading apps, and see how the pieces work.
+Add a series once and Maki keeps it complete. It watches sources for new chapters, saves plain CBZ files with `ComicInfo.xml` on your disk, syncs progress to your trackers, and includes a built-in reader that works offline.
 
-<LinkButton href="/Maki/installation/docker-compose/" icon="right-arrow">Install with Docker</LinkButton>
-<LinkButton href="/Maki/introduction/what-is-maki/" variant="minimal">What is Maki</LinkButton>
+<div class="doc-actions not-content">
+  <LinkButton href="/Maki/installation/docker-compose/" icon="right-arrow">Install with Docker</LinkButton>
+  <LinkButton href="/Maki/introduction/what-is-maki/" variant="secondary">What is Maki</LinkButton>
+</div>
+
+<Shot
+  src={homeTop}
+  alt="Maki's Home screen with the last-read series, reading weeks grid, and Next up tray"
+  caption="Home opens on your current series, recent reading weeks, and unread chapters waiting next. Click any screenshot to open it full size."
+  wide
+/>
+
+## Pick your path
 
 <CardGrid>
-  <LinkCard title="Introduction" description="What Maki is, how a chapter gets from a site to your reader." href="/Maki/introduction/what-is-maki/" />
-  <LinkCard title="Features" description="One page per area: the reader, other apps, trackers, downloads, Discover, Page enhance, stats and administration." href="/Maki/features/" />
-  <LinkCard title="Installation" description="Docker Compose, Unraid, HTTPS behind a reverse proxy and single sign-on." href="/Maki/installation/docker-compose/" />
-  <LinkCard title="Guides" description="Add a series, read in Maki or in KOReader, Panels, Chunky and Mihon, choose sources, understand recommendations, back up." href="/Maki/guides/getting-started/add-your-first-series/" />
-  <LinkCard title="Contribution" description="Run Maki from source, find your way around the code, and help translate it." href="/Maki/contribution/development/" />
-  <LinkCard title="Q&A" description="Short answers to the questions that come up most." href="/Maki/qa/faq/" />
+  <LinkCard
+    title="Install Maki"
+    description="Up and running in five minutes with Docker Compose, Unraid, Windows, or Linux."
+    href="/Maki/installation/docker-compose/"
+  />
+  <LinkCard
+    title="Add your first series"
+    description="Search the local catalogue, pick a source, or import an existing folder or Mihon backup."
+    href="/Maki/guides/getting-started/add-your-first-series/"
+  />
+  <LinkCard
+    title="Read anywhere"
+    description="Use Maki's built-in reader or connect Kavita, KOReader, Panels, Chunky, or Mihon."
+    href="/Maki/features/reading-apps/"
+  />
+  <LinkCard
+    title="Explore features"
+    description="Tour the reader, release-aware downloads, local recommendations, and Page enhance."
+    href="/Maki/features/"
+  />
 </CardGrid>
+
+<MakiNote mood="awake" title="Your files stay yours">
+  Every chapter Maki saves is a standard `.cbz` archive with `ComicInfo.xml` inside. Read them in Maki, point Kavita or Komga at the same folder, or take the folder anywhere without lock-in.
+</MakiNote>

@@ -1,0 +1,84 @@
+---
+title: Import a Mihon backup
+description: Bring your Mihon library, categories and read chapters into Maki from a Mihon backup file.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+import mihonReviewImg from '../../../../assets/ui/import/mihon-review.webp';
+
+Only manga in your Mihon library are imported. The **Mihon backup** tab on the Import page appears only after the local MangaBaka database is installed, because every title is matched against it.
+
+<Flow
+  steps={[
+    { label: '1', title: 'Export', detail: '.tachibk or .proto.gz (≤100 MB)' },
+    { label: '2', title: 'Read backup', detail: 'Match against MangaBaka' },
+    { label: '3', title: 'Review', detail: 'Fix ambiguous or missing titles' },
+    { label: '4', title: 'Import', detail: 'Add series, tags & read marks' },
+  ]}
+/>
+
+## Export and read the backup
+
+<Steps>
+
+1. In Mihon, open **More → Settings → Data and storage → Create backup**. Maki accepts the `.tachibk` file it makes, or a `.proto.gz`, up to **100 MB**.
+
+2. In Maki, open **Import** and choose the **Mihon backup** tab.
+
+3. Choose the file and click **Read backup**.
+
+</Steps>
+
+Maki matches each manga to MangaBaka in this order:
+
+1. MangaBaka ID
+2. AniList ID
+3. MyAnimeList ID
+4. Kitsu ID
+5. Title (accepted only when exactly one result scores highest; two works with the same title are left for you to choose)
+
+The page shows **Matching your library to MangaBaka** while this runs, so keep it open. If it stops, **Retry** carries on, or you can review what matched so far. Anything left over shows as not found and can be matched by hand.
+
+## Review
+
+Filter the review table by **All**, **Matched**, **Needs review**, **Not found**, or **In library**. Each row shows the Mihon title, the match, and what it matched by. **Find match** or **Change** picks a different result.
+
+<Shot
+  src={mihonReviewImg}
+  alt="Mihon backup tab with root folder, monitor, category tag and read mark settings above filters for All, Matched, Needs review, Not found and In library, and a table of Mihon titles with their MangaBaka matches and Change or Find match buttons"
+  caption="Review matched, ambiguous, and unmatched Mihon titles before importing."
+/>
+
+Settings above the table apply to the whole import:
+
+| Setting | What it controls |
+|---|---|
+| **Root folder** | Where new series are stored. With more than one root folder it starts on **Picked by the root folder rules**, which sends each series where your [root folder rules](/Maki/guides/library/folder-layout/#root-folder-rules) say, or to the first root folder when no rule matches. |
+| **Monitor for new chapters** / **New chapters** | Sets the monitor mode for each series. |
+| **Apply categories as tags** | Turns each Mihon category into a tag. Manga in Mihon's Default category get no tag. |
+| **Mark chapters read in Mihon as read** | Marks the chapters you read in Mihon. |
+
+Series already in your library are not added again. Importing them applies tags and read state only.
+
+<Aside type="note" title="Accounts without add-series permission">
+
+If your account cannot add series, a new series is sent to an admin as a request, and tags and read marks apply only to series already in the library. One run sends at most **10 requests**.
+
+</Aside>
+
+## After the import
+
+The **Import finished** summary lists anything skipped or failed, with the reason.
+
+- Read ticks show in the chapter list. Series read counts only include downloaded chapters.
+- If a series has no chapters yet, its read marks wait and apply after the first sync that finds chapters.
+- The import only marks chapters read, never unread, so anything you already read in Maki stays read.
+
+<MakiNote mood="awake" title="Read history and Rewind">
+
+Read marks from an import are not reading Maki saw happen, so they do not add to Rewind or earn XP.
+
+</MakiNote>

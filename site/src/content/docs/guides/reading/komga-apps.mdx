@@ -1,0 +1,68 @@
+---
+title: Komga-compatible apps
+description: Connect apps that only speak Komga's API, such as the Mihon Komga extension and Tachimanga, to Maki.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import opdsOnImg from '../../../../assets/ui/settings/opds-on.webp';
+
+Maki exposes a Komga-compatible API for clients that only connect to Komga servers, such as the
+Mihon Komga extension and Tachimanga. Apps that speak OPDS (Panels, Chunky, KOReader, Mihon's OPDS
+source) should use the OPDS feed instead; see [Reading over OPDS](/Maki/guides/reading/opds-apps/).
+
+## Turn it on and connect
+
+<Steps>
+  1. Open **Settings → Reading → OPDS catalogue** and turn on **Enable the OPDS catalogue**. The
+     first time, confirm your password (accounts using single sign-on only need a sign-in within
+     the last ten minutes).
+  2. Turn on **Komga-compatible API**. Both switches must stay on for the API to respond.
+  3. Copy the **Server address** (for example `http://your-host:8990/komga`) and your **API key**,
+     which is your OPDS token (the last segment of the feed URL after `/opds/`). The token is shown
+     only right after enabling the catalogue or regenerating it.
+  4. Enter the server address and API key in your app. If the app asks for a username and password
+     instead, enter any username and use the API key as the password.
+</Steps>
+
+<Shot
+  src={opdsOnImg}
+  alt="OPDS catalogue card with Enable the OPDS catalogue and Komga-compatible API both on, the server address ending in /komga with a copy button, and a line explaining where the API key comes from"
+  caption="Enable both switches to expose the /komga endpoint using your OPDS token."
+/>
+
+<Aside type="note" title="Access rules">
+  - Regenerating your OPDS token signs Komga apps out until you update their key.
+  - Turning off either switch stops them from connecting.
+  - Full-access Maki API keys do not work here; always use your OPDS token.
+  - Archived series are hidden from the API. See [Archiving a series](/Maki/guides/library/archiving/).
+</Aside>
+
+## Progress
+
+Komga clients (including Mihon's Komga tracker) send progress to Maki and receive read state back.
+Reported progress runs through the same pipeline as Maki's built-in reader, updating Stats,
+trackers, and Kavita. See [How progress syncs between apps](/Maki/guides/reading/progress-sync/)
+for the full picture.
+
+| App action | What Maki does |
+| --- | --- |
+| Reports a single chapter read | Counts as a normal dated read in Stats, Rewind, and trackers |
+| Jumps over several chapters | Marks them read in one go (not counted as a single day's reading in Rewind) |
+| `DELETE` on a book or series | Marks its chapters unread |
+| `PATCH` with `completed: false` | Never un-reads a finished chapter |
+| Simply loads a page | Does not count as progress (unlike OPDS) |
+
+The app's on-deck shelf hides series you put On hold or Dropped until you read them again.
+
+## Formats an app cannot show
+
+Clients that cannot decode WebP or AVIF can request JPEG or PNG instead, matching Komga's
+behaviour. Maki transcodes pages on the fly for those requests, which uses server CPU. JPEG XL
+pages are always listed and served as WebP.
+
+<Aside type="tip">
+  AVIF pages do not open in KOReader or on iOS. If you read on those devices, keep page conversion
+  on a format they support. See [Page conversion](/Maki/guides/library/page-conversion/).
+</Aside>

@@ -1,0 +1,54 @@
+---
+title: Sources and Cloudflare
+description: FlareSolverr for challenged sites, mirror domains, Suwayomi and custom sources.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import flaresolverrImg from '../../../assets/ui/settings/flaresolverr.webp';
+
+| Symptom | What to try |
+| --- | --- |
+| Challenge page or repeated failures | Configure **FlareSolverr** |
+| VPN or server IP is blocked | Route that source through **Source proxy** |
+| Site moved to a new domain | Set a **Mirror override** environment variable |
+| Site not built in | Add a **Custom source** (or connect **Suwayomi**) |
+| Chapter missing from every source | Enable torrent fallback via **Volume releases** |
+
+### A source returns a challenge page or fails. What now?
+
+Cloudflare is serving a challenge page. Sources carrying the **FlareSolverr** badge in the [source list](/Maki/guides/sources/built-in-sources/#source-list) need it, and some others use it only when challenged.
+
+Run FlareSolverr, set its URL under **Settings → Downloads → FlareSolverr**, and press **Test**. The [Docker Compose guide](/Maki/installation/docker-compose/#optional-companions) includes a compose snippet for it.
+
+<Shot
+  src={flaresolverrImg}
+  alt="The FlareSolverr settings card with URL field and Test button"
+  caption="Set the FlareSolverr address and click Test to confirm Maki can reach it."
+/>
+
+### A site blocks my VPN or server's address. What can I do?
+
+Send only that source through an HTTP proxy under **Settings → Downloads → Source proxy**. Other sources keep connecting directly. See [Using a proxy for blocked sources](/Maki/guides/sources/choosing-sources/#using-a-proxy-for-blocked-sources).
+
+### A site changed its domain. How do I point Maki at the new one?
+
+Some sources read their address from an environment variable, such as `MAKI_SOURCE_TCBSCANS_BASEURL`. Set it and restart Maki. The full list is in [Environment variables](/Maki/reference/environment-variables/#source-domains) and the steps in [Mirror overrides](/Maki/guides/sources/mirror-overrides/).
+
+### Do I need to install extensions to get more sources?
+
+No, sources are built in. If you already run [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), set its URL under **Settings → Integrations → Suwayomi**, press **Test**, then enable its extensions under **Manage sources**. See [Built-in sources](/Maki/guides/sources/built-in-sources/).
+
+### Can Maki get chapters no source has?
+
+Yes, from torrents, once you configure an indexer (Prowlarr or Jackett) and a download client.
+
+**Search releases for chapters no source has** is on by default under **Settings → Downloads → Volume releases**. It searches your indexers for wanted chapters no source lists (such as a licensed series a site took down) at most once a week per series. Volume releases can come from there too. See [Torrents](/Maki/guides/sources/torrents/).
+
+### Can I add a site that Maki does not support?
+
+Yes, as a custom source. Under **Manage sources**, choose **Add source → Set up a site** and paste a series page and a chapter page. Maki guesses how to read the site and tests it before saving. Saved custom sources are health-checked every six hours.
+
+<Aside type="note">
+Sites that scramble pages or need signed API calls still need a built-in source. See [Custom sources](/Maki/guides/sources/custom-sources/).
+</Aside>

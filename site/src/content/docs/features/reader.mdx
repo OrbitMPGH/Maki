@@ -1,0 +1,256 @@
+---
+title: The reader
+description: Maki's built-in reader, reading profiles, the Home screen and offline reading.
+---
+
+import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import settingsOpen from '../../../assets/ui/reader/settings-open.webp';
+import pageBar from '../../../assets/ui/reader/page-bar.webp';
+import chapterEnd from '../../../assets/ui/reader/chapter-end.webp';
+import notesImg from '../../../assets/ui/reader/notes.webp';
+import chapterMap from '../../../assets/ui/series/chapter-map.webp';
+import lastPages from '../../../assets/ui/series/last-pages.webp';
+import readerProfiles from '../../../assets/ui/settings/reader.webp';
+import homeTop from '../../../assets/ui/pages/home-top.webp';
+import nothingToContinue from '../../../assets/ui/home/nothing-to-continue.webp';
+import editLayout from '../../../assets/ui/home/edit-layout.webp';
+
+Read manga, comics, and webtoons straight in the browser or offline on your phone, with progress
+merged across every device. For keyboard shortcuts and every setting, see
+[Maki's reader and shortcuts](/Maki/guides/reading/maki-reader/).
+
+## Built-in reader
+
+<Shot
+  src={settingsOpen}
+  alt="Reader on a Frieren page with the quick settings panel open: the Manga profile picker, Single, Double and Continuous layouts, direction, fit, brightness and tint, and Enhance set to Always, Real-ESRGAN"
+  caption="The reader with quick settings open: profile selector, layout, reading direction, fit, brightness, tint and Enhance."
+  wide
+/>
+
+Single, double and continuous layouts, plus a 1:1 (original size) fit. Progress is tracked and
+merged with Kavita so nothing double-counts. A read meter shows how far through the series you are,
+and the series page estimates time to finish from comparable chapters.
+
+<Tabs>
+  <TabItem label="Layouts & zoom">
+
+  <CardGrid>
+    <Card title="Page layouts & wide spreads" icon="open-book">
+
+    Switch between **Single**, **Double** and **Continuous** layouts. Wide pages in single-page
+    mode can be shown whole, split into two halves in reading order, or rotated. Chapters with very
+    tall pages open in continuous mode on their own.
+
+    </Card>
+    <Card title="Zoom & gestures" icon="magnifier">
+
+    In Single and Double layouts, pinch to zoom around the point between your fingers (or use
+    <kbd>Ctrl</kbd> + scroll wheel, or a trackpad pinch), swipe sideways or use the scroll wheel to
+    turn pages, and double-tap to zoom in on the spot you tapped. Pinch and <kbd>Ctrl</kbd> +
+    scroll wheel zoom in Continuous mode too.
+
+    </Card>
+    <Card title="Continuous flow" icon="down-arrow">
+
+    Scrolling past the end of a chapter opens the next one (on touch, pull past the end instead).
+    Continuous mode can also show a progress rail down the right edge that you drag while the bars
+    are up.
+
+    </Card>
+    <Card title="Backgrounds & borders" icon="sun">
+
+    Choose dark, OLED black, white, grey or **Auto**, which takes the colour of the page's edge.
+    Press <kbd>C</kbd> for **Crop borders** to trim plain white or black margins.
+
+    </Card>
+  </CardGrid>
+
+  </TabItem>
+  <TabItem label="Navigation & controls">
+
+  - **Screen turns & adaptive scrolling.** In continuous mode, tap the top or bottom of the screen,
+    or press <kbd>Space</kbd>, <kbd>Page Down</kbd> or <kbd>Page Up</kbd>, to advance a screen at a
+    time. **Adaptive scrolling**, on by default, tries to keep panels and their dialogue together
+    across those screen turns.
+  - **Auto-scroll.** Press <kbd>A</kbd> for auto-scroll with ten speeds; it pauses automatically
+    while you touch the screen.
+  - **Tap zones.** Pick from four layouts: **Sides**, **L-shape**, **Kindle** and **Edges**. Resize
+    them, swap back and forward, and see the zones drawn directly on the page while you adjust them.
+  - **Quick settings scope.** The gear opens a quick settings panel that tells you what a change
+    applies to: a profile and every series using it, this series, or your defaults.
+  - **Page bar & bookmarks.** One segment per page lights up to the page on screen. Hover a segment
+    for its thumbnail, and click or drag to jump. Bookmarked pages are flagged on the bar, and
+    <kbd>,</kbd> and <kbd>.</kbd> jump to the previous and next bookmark.
+
+  <Shot
+    src={pageBar}
+    alt="Reader page bar along the bottom with one segment per page and a thumbnail shown above the hovered segment"
+    caption="Hover any segment of the page bar to preview its thumbnail and jump straight there."
+  />
+
+  </TabItem>
+  <TabItem label="Clean reading & chapter end">
+
+  <CardGrid>
+    <Card title="Page enhance" icon="star">
+
+    **Enhance** sharpens soft pages with browser shaders or server upscaling. See
+    [Page enhance](/Maki/features/page-enhance/).
+
+    </Card>
+    <Card title="Hide credit pages" icon="approve-check">
+
+    Leaves out scanlator credit, recruitment, donation and notice pages at the start and end of a
+    chapter. Maki finds pages that repeat at the same edge of nearby chapters and reads their text,
+    so copyright pages, title pages and covers stay. Your files are never changed.
+
+    </Card>
+    <Card title="Skip recap" icon="right-arrow">
+
+    Webtoon chapters that open by repeating the end of the previous one get a button in Continuous
+    layout that jumps to where the new pages start, or skips the recap automatically.
+
+    </Card>
+    <Card title="End-of-chapter summary" icon="clock">
+
+    On the last chapter of a finished series, Maki asks for your final rating. Otherwise it shows
+    roughly how much reading time is left at your pace, and when you are caught up, a rough span
+    for the next chapter (such as "usually comes in 1 to 2 weeks", never a date).
+
+    </Card>
+  </CardGrid>
+
+  <Shot
+    src={chapterEnd}
+    alt="End of the last downloaded chapter of Frieren with the read progress, the time left in the series, a note about wanted chapters, and Back to series, Stay here and Add a note buttons"
+    caption="The chapter-end screen tracks remaining reading time, wanted chapters and quick actions."
+  />
+
+  </TabItem>
+</Tabs>
+
+## Chapter notes
+
+Write a note on any page while you read. Keep it private or share it with everyone who can see the
+series, and reply to other readers' shared notes. On wide screens notes sit in the margin beside
+their page, and other people's notes stay folded until you finish the chapter. See
+[Chapter notes](/Maki/guides/reading/chapter-notes/).
+
+<Shot
+  src={notesImg}
+  alt="Reader with three notes in the margin beside page 1: a shared note with one reply, a private note, and Rin's shared note folded behind a Show button"
+  caption="Shared and private notes sit beside the page; other readers' notes stay folded to avoid spoilers."
+  wide
+/>
+
+## Chapter map and Last pages
+
+### Chapter map
+
+**Map** in a series' **Progress** card swaps the bars for one cell per chapter: read, in progress,
+on disk, wanted, not wanted, or not at any source. Select a chapter to open it in the reader when
+it is on disk, or to show its row in the **Chapters** tab.
+
+On longer series a small card with that button opens first. Above 100 chapters you can pick a range
+of 100, above 300 the map opens on the range you are in, and **All** is offered up to 1,000.
+**Map** or **Bars** is one choice for every series.
+
+<Shot
+  src={chapterMap}
+  alt="Progress card of Frieren set to Map, with one cell per chapter coloured by read, on disk and wanted"
+  caption="Every chapter's status at a glance: read, on disk, wanted or missing."
+/>
+
+### Last pages
+
+**Last pages**, the button joined to Continue reading on a series page, shows the last pages you
+read with the one you stopped on ringed. Pick one to open the reader there; your saved place does
+not move until you turn a page. **Enlarge** opens the pages near full size.
+
+<Shot
+  src={lastPages}
+  alt="Last pages of Frieren under Where you left off, Ch. 63, page 12 of 18, with page 12 ringed and earlier pages beside it"
+  caption="Last pages lets you refresh your memory before jumping back in."
+/>
+
+<CardGrid>
+  <Card title="Webtoons" icon="down-arrow">
+
+  A webtoon shows one window onto the strip, with a **Here** line where you stopped.
+
+  </Card>
+  <Card title="Credit pages & mature content" icon="padlock">
+
+  Credit and notice pages Maki has found are left out (if you stopped on one, the page before it is
+  ringed). Pages of an Erotica or Pornographic series stay blurred until you choose **Show**.
+
+  </Card>
+</CardGrid>
+
+The Continue reading card on Home has a **Last pages** pill too, and an **N left** pill that opens
+a map of the chapters you can still read there.
+
+## Reading profiles
+
+Per-user defaults for page fit, direction and mode by series type, with per-series overrides on top.
+
+<Shot
+  src={readerProfiles}
+  alt="Reader profiles card with Default for everything else, Comic for Western, Manga for manga with enhance Always on Real-ESRGAN, and Webtoon for manhwa and manhua in Continuous layout"
+  caption="Reading profiles apply different defaults to Manga, Western comics, Webtoons and everything else."
+/>
+
+## Home
+
+Home opens on one large card for the series you read last, with the rest of **Continue reading** in
+a **Next up** tray under it, and a **Your last five weeks** card showing reading days, streak and
+goal progress.
+
+<Shot
+  src={homeTop}
+  alt="Home screen with Horimiya in the Continue reading card, a reading grid, a Next up row and Recently added covers"
+  caption="Continue reading hero card, five-week activity card, Next up tray and shelf rails."
+  wide
+/>
+
+Continue reading lists every series with something left to read, most recently read first, whether
+you stopped part-way through a chapter or between two. Series you put On hold or Dropped leave it
+until you read them again. **Recently added**, **You might like** and the other rails follow, and a
+library rail can show one of your saved Library filters.
+
+<Tabs>
+  <TabItem label="When you're caught up">
+
+  When nothing is left to continue, the large card stays and keeps the five-week reading card.
+
+  <Shot
+    src={nothingToContinue}
+    alt="Home with the large card saying Nothing to pick up right now, a Browse library button and the last five weeks of reading"
+    caption="All caught up: the hero card links to your library and keeps your five-week grid."
+    wide
+  />
+
+  </TabItem>
+  <TabItem label="Customising the layout">
+
+  Every part of Home can be reordered or switched off per user in the layout editor, including
+  adding custom rails backed by your saved Library filters.
+
+  <Shot
+    src={editLayout}
+    alt="Home layout editor listing Continue reading as the hero, then Recently added, You might like, Continue from the anime, New from creators you follow, Currently popular and a Romance on the shelf library rail, with drag handles and Add a rail"
+    caption="Drag rails into your preferred order, hide sections or add saved Library filter rails."
+    wide
+  />
+
+  </TabItem>
+</Tabs>
+
+## Install as an app and read offline
+
+Maki installs to a phone or desktop home screen. Save chapters or whole series to the device, or
+let it keep the next few unread chapters of what you are reading. Library and series pages you have
+visited still open offline, and progress read offline syncs when the connection returns. Push
+notifications can announce new chapters. See [Offline reading](/Maki/guides/reading/offline-and-app/).

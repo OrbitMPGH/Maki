@@ -1,0 +1,28 @@
+---
+export interface FlowStep {
+  label?: string;
+  title: string;
+  detail?: string;
+}
+
+interface Props {
+  steps: FlowStep[];
+}
+
+const { steps } = Astro.props;
+const cols = steps.length <= 2 ? 2 : steps.length === 4 ? 4 : 3;
+---
+
+<ol class="doc-flow not-content" data-cols={cols}>
+  {
+    steps.map((step, index) => (
+      <li class="doc-flow-step">
+        <div class="doc-flow-head">
+          <span class="doc-flow-pill">{step.label ?? String(index + 1)}</span>
+        </div>
+        <p class="doc-flow-title">{step.title}</p>
+        {step.detail && <p class="doc-flow-detail">{step.detail}</p>}
+      </li>
+    ))
+  }
+</ol>

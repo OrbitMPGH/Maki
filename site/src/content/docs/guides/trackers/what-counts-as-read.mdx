@@ -1,0 +1,90 @@
+---
+title: What counts as read
+description: When a chapter counts as read in Maki, and what each reading path sends to your trackers.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import trackerSwitchesImg from '../../../../assets/ui/settings/tracker-switches.webp';
+
+A chapter counts once Maki records it as completed, and the scrobbler sends your highest completed
+chapter number to every connected tracker. That rule is identical regardless of which app you read
+in.
+
+## How a chapter reaches a tracker
+
+<Flow
+  steps={[
+    { label: '1', title: 'Finish chapter', detail: 'Any reading path marks the chapter completed' },
+    { label: '2', title: 'High-water mark', detail: 'Maki updates the highest finished chapter number' },
+    { label: '3', title: 'Round & filter', detail: 'Rounds down (12.5 → 12); never lowers' },
+    { label: '4', title: 'Tracker sync', detail: 'Sends mark (or full count if Completed) on sync' },
+  ]}
+/>
+
+Key rules for the high-water mark:
+
+- **Whole numbers**: chapter numbers round down (chapter 12.5 sends `12`).
+- **Forward-only**: the mark never drops. Marking chapters unread in Maki leaves your trackers'
+  progress untouched, and trackers only move forward (see
+  [Connect a tracker](/Maki/guides/trackers/connect/)).
+- **Watched anime**: chapters ticked off as watched also advance the mark, so a watched anime
+  season updates your manga progress too.
+- **Completed series**: a series marked **Completed** sends as completed with the tracker's own
+  full chapter count rather than the high-water mark.
+
+## What completes a chapter in each app
+
+| Reading path | When a chapter completes | Edge cases to know |
+| --- | --- | --- |
+| **Maki reader** | Reaching the last page | Opening early pages does not count. If the last page is a split wide spread, you must view the second half. |
+| **OPDS** | Fetching the last page | Earlier pages only move your resume position. Prefetching the last page when nothing else has been read is ignored (many apps do this to size their scrubber). |
+| **KOReader** | Page report covering the chapter (online or offline) | In a multi-chapter volume archive, reaching a page completes earlier chapters and places you in the current one. Without chapter markers, chapters complete only on the last page. See [KOReader](/Maki/guides/reading/koreader/). |
+| **Kavita** | Read status import or live read sync | One-off **read status import** reaches trackers on the next sync. Opt-in **live read sync** records read marks immediately, and the next scrobble sync moves the high-water mark. |
+| **Komga API** | Reporting the last page, or `completed: true` at any page | `completed: false` never un-reads a finished chapter; only a `DELETE` does. |
+| **One-shots** | Finishing the single unnumbered chapter | Never sent if the tracker lists multiple chapters or says it is still releasing. Sent once the library marks it complete, or the tracker reports it not releasing / exactly one chapter. |
+
+## Progress read elsewhere
+
+Turn on **Import reading progress** on a tracker card to pull reads made outside Maki. On each
+sync (or immediately via **Sync now** on the Scrobble page), Maki marks every chapter up to the
+tracker's number as read, whether downloaded or not.
+
+<Shot
+  src={trackerSwitchesImg}
+  alt="AniList opened in the Trackers card, with Import reading progress and Use manga list for recommendations switched on"
+  caption="Enable Import reading progress per tracker under Settings → Integrations → Trackers."
+/>
+
+How imported progress behaves:
+
+- **Additive only**: a lower number on a tracker never reduces your progress, though chapters up to
+  a higher number that you skipped in Maki are marked read. A chapter you explicitly marked unread
+  stays unread.
+- **Single number**: trackers store one chapter count, not a list, so jumping to chapter 50 there
+  marks chapters 1 to 49 read too.
+- **No echo**: Maki ignores numbers it sent to the tracker itself; only progress read elsewhere is
+  imported.
+- **Cascades to other trackers**: your other connected trackers receive the updated number on the
+  next sync.
+- **Status updates**: an unstarted series in Maki becomes **Reading**, or **On hold** / **Dropped**
+  to match the tracker.
+- **Not dated in Stats**: imported chapters do not appear in reading stats because trackers do not
+  report when each chapter was read.
+- **Skipped types**: one-shots and volume progress are not imported.
+
+<Aside type="caution" title="Check numbering & cleanup settings">
+  - Chapters match by number. If a tracker numbers a series differently from your source, it will
+    mark the wrong chapters; leave **Import reading progress** off for that tracker.
+  - Imported chapters count toward
+    [read file cleanup](/Maki/guides/library/retention/#read-file-cleanup). If cleanup is on, their
+    files are permanently deleted after your configured retention days.
+</Aside>
+
+<MakiNote mood="asking" title="Chapter missing on your tracker?">
+  Check that the chapter is actually marked completed (not just opened), then wait for the next
+  scheduled sync or click **Sync now** on the Scrobble page.
+</MakiNote>

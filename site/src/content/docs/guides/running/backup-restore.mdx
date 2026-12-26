@@ -1,0 +1,48 @@
+---
+title: Backup and restore
+description: Snapshots, migrations and restoring.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import backupCard from '../../../../assets/ui/settings/backup.webp';
+
+**Settings → System → Backup & restore** takes zip snapshots of the database and `config.json`, which together hold everything that cannot be cheaply regenerated. The MangaBaka dump, embeddings, covers and cache are excluded so backups stay small.
+
+Backups live in `{ConfigDir}/backups`. By default Maki keeps the newest **5** of each kind (**automatic**, **manual** and **scheduled**); adjust this with **Backups to keep**.
+
+<Shot
+  src={backupCard}
+  alt="The Backup & restore card with the latest automatic backup, Restore and All backups, Back up now, Restore from file, the Back up on a schedule switch and Backups to keep"
+  caption="Manage manual backups, scheduled runs and restores from one card."
+  wide
+/>
+
+## Pre-migration backups
+
+Maki takes an automatic backup **before any upgrade applies a database migration**. Migrations are forward-only, so this snapshot is your recovery path if an upgrade goes wrong.
+
+<Aside type="caution">
+
+Backups hold API keys and passwords in plain text: the keys, tokens and passwords Maki uses to reach other services (indexers, download clients, Kitsu, MangaUpdates, notification connections). Only Maki sign-in passwords and Maki's own API keys are stored as hashes. Treat a downloaded backup like a password.
+
+</Aside>
+
+## Restoring
+
+<Steps>
+
+1. Open **Settings → System → Backup & restore**.
+2. Choose **Restore** on a listed backup (or **Restore from file** to upload a zip from another machine).
+3. Wait while Maki replaces the database and settings and restarts.
+
+</Steps>
+
+| Install method | After restore |
+| --- | --- |
+| Docker (`restart: unless-stopped`) or systemd | Restarts automatically. |
+| Windows app | Restarts automatically. |
+| Bare `dotnet run` or manual tarball | Stays down until you start it again. |
+
+You can restore a backup from another machine, but not one from a **newer** Maki version or one older than this build's oldest migration.

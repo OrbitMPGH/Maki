@@ -1,0 +1,75 @@
+---
+title: Stats and Rewind
+description: Reading history, levels, streaks and achievements.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import statsReading from '../../../assets/ui/stats/reading.webp';
+import statsProgress from '../../../assets/ui/stats/progress.webp';
+import statsRewind from '../../../assets/ui/stats/rewind.webp';
+
+## History
+
+**Reading**, **Rhythm**, **Taste** and **Habits** are built from an append-only history of reading
+and downloads, showing per-series read counts, activity over time, where your time went and more.
+The **Library** tab covers the whole instance.
+
+<Shot
+  src={statsReading}
+  alt="Stats Reading tab with chapters read and reading days totals, a day-by-day bar chart, a Mid-way list, Most read, Where the time went and Barely touched rankings, and an activity feed"
+  caption="Stats Reading tab: chapter totals, daily activity chart, rankings and recent feed."
+  wide
+/>
+
+## Progress
+
+Levels, goals, badges and a household leaderboard. The leaderboard is hidden in single-user mode.
+
+<Shot
+  src={statsProgress}
+  alt="Stats Progress tab with a level ring and streak, weekly, monthly and yearly goals, a two-reader leaderboard, and Reading and library badge cards in Gold, Diamond, Platinum, Silver and Earned states"
+  caption="Track your level, streaks, periodic goals, leaderboard standing and earned badges."
+  wide
+/>
+
+<CardGrid>
+  <Card title="Re-reads count properly" icon="open-book">
+
+  Reading a finished series again from the start counts as another series finished in stats, goals
+  and achievements. Marking only the last chapter unread and reading it again does not.
+
+  </Card>
+  <Card title="Incognito & dropped lists" icon="padlock">
+
+  Series marked **Full** incognito stay out of Stats until you switch them to **Off** or **No
+  scrobble** (series marked **No scrobble** still count). The Dropped list in Stats and Rewind
+  shows the series you set to **Dropped**.
+
+  </Card>
+  <Card title="Achievements & quiet catch-up" icon="star">
+
+  A secret achievement counts toward the badge total only once you earn it. The first time progress
+  is worked out for an account, and after you switch progress tracking back on, past achievements
+  are added quietly; only new ones send a notification.
+
+  </Card>
+  <Card title="Optional streaks" icon="clock">
+
+  Someone who switched streaks off has no streak on the leaderboard, and the Streak column is
+  hidden for you when your own streaks are off.
+
+  </Card>
+</CardGrid>
+
+## Rewind
+
+Rewind wraps your reading history into a shareable highlight reel of your top series, busiest days
+and milestones. See [Stats and Rewind](/Maki/guides/running/stats-and-rewind/).
+
+<Shot
+  src={statsRewind}
+  alt="Rewind summary view highlighting reading milestones and favourite series"
+  caption="Rewind summarizes your reading highlights for a calendar year."
+  wide
+/>

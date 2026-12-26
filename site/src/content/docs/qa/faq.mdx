@@ -1,0 +1,46 @@
+---
+title: Q&A
+description: Short answers to common questions, grouped by topic.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+
+Pick a topic below for quick answers to the questions people hit most often.
+
+<CardGrid>
+  <LinkCard
+    title="Install and upgrade"
+    href="/Maki/qa/install/"
+    description="PUID and PGID, disk space, Kavita libraries, upgrades and running without Docker."
+  />
+  <LinkCard
+    title="Sources and Cloudflare"
+    href="/Maki/qa/sources/"
+    description="FlareSolverr, mirror domains, Suwayomi, custom sources and chapters no source has."
+  />
+  <LinkCard
+    title="Reading apps and sync"
+    href="/Maki/qa/reading/"
+    description="Which apps work, offline reading, iOS limits, AVIF pages and KOReader."
+  />
+  <LinkCard
+    title="Recommendations"
+    href="/Maki/qa/recommendations/"
+    description="Why Discover is empty, how suggestions start and how to hide titles."
+  />
+  <LinkCard
+    title="Accounts and security"
+    href="/Maki/qa/accounts/"
+    description="Two-factor sign-in, exposing Maki, library access, SSO and lost keys."
+  />
+  <LinkCard
+    title="Troubleshooting and logs"
+    href="/Maki/qa/troubleshooting/"
+    description="Log files, the Health page, memory use, permissions and bug reports."
+  />
+</CardGrid>
+
+<MakiNote mood="asking" title="Still stuck?">
+Ask on [GitHub Discussions](https://github.com/OrbitMPGH/Maki/discussions) for setup help and questions. Open a GitHub issue only when you found a bug.
+</MakiNote>

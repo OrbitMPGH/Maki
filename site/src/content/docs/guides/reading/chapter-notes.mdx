@@ -1,0 +1,84 @@
+---
+title: Chapter notes
+description: Write private or shared notes on a page while you read, reply to other readers and keep spoilers folded.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import noteComposerImg from '../../../../assets/ui/reader/note-composer.webp';
+import notesMarginImg from '../../../../assets/ui/reader/notes-margin.webp';
+
+You can jot down notes on any page of a chapter right inside Maki's reader, keep them private, or
+share them with other readers on your server.
+
+<Aside type="note">
+  Notes require a connection to the server, so they are unavailable while reading offline.
+</Aside>
+
+## Write a note
+
+Open the composer from the toolbar's notes button, or click **Note** in the margin beside the page.
+In Continuous mode the button sits at the foot of the margin and reads **Note on page N** for the
+page currently in view.
+
+- **Page or chapter**: **Pin to page N** is ticked by default; untick it to attach the note to the
+  whole chapter instead.
+- **Spoilers**: wrap spoiler text in `||double bars||` to render a Spoiler chip that readers click
+  to reveal.
+- **Incognito warning**: if the series is in incognito, the composer warns you that posting a
+  shared note reveals you read the chapter.
+
+<CardGrid>
+  <Card title="Private" icon="approve-check">
+    Only visible to you. Private notes stay hidden from admins too.
+  </Card>
+  <Card title="Shared" icon="comment">
+    Visible to everyone who can see the series, with one level of replies. Each reply notifies
+    everyone in the thread via the [inbox](/Maki/guides/running/notifications/). Once someone else
+    replies, a shared note cannot be switched back to private.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={noteComposerImg}
+  alt="Note composer in the reader margin for page 1, with a text box that mentions wrapping spoilers in double bars, a Pin to page 1 checkbox, a Private or Shared choice, and Cancel and Add note buttons"
+  caption="Pin a note to the current page or the whole chapter, and choose Private or Shared."
+/>
+
+## Where notes show
+
+| Where you are | How notes appear |
+| --- | --- |
+| **Wide screen** | Notes for the current page sit in the margin beside it. In Continuous mode, each page's notes line up with that page. |
+| **Narrow screen** | Pages with notes show a tab on the screen edge. |
+| **Phone** | Notes open in a bottom sheet. |
+| **Toolbar button** | Lists every note in the chapter, with a switch between **This page** and **Whole chapter**. |
+| **Series page** | Each chapter row shows its note count and opens the same list. |
+
+<Shot
+  src={notesMarginImg}
+  alt="Notes in the margin beside page 1: a shared note of yours with a reply, a private note with a lock icon, and a folded shared note from Rin with a Show button"
+  caption="Margin notes beside page 1: shared with replies, private with a lock, and folded notes from others."
+/>
+
+To hide the margin, turn off **Notes beside the page** under **While reading** in reader settings.
+Like other reader settings, this is saved per
+[reading profile](/Maki/guides/reading/maki-reader/#reading-profiles).
+
+## Spoilers from other readers
+
+<MakiNote mood="pleased" title="No accidental spoilers">
+  Other people's shared notes stay folded until you finish the chapter, so a comment on page 2
+  won't spoil page 18. Tap any folded note if you want to peek early.
+</MakiNote>
+
+## Names and moderation
+
+- **Display names**: other readers see your display name. Without one, they see "Another reader",
+  unless an admin enables **Show login names to everyone** under **Settings → Users & security**,
+  in which case your login name is shown. The composer tells you which name others will see.
+- **Moderation**: admins can delete any shared note. A deleted note that already has replies stays
+  as "Removed by an admin" so the thread remains readable. Private notes stay private from admins
+  too.

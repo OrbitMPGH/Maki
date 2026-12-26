@@ -1,0 +1,65 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image, getImage } from 'astro:assets';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  caption?: string;
+  wide?: boolean;
+}
+
+const { src, alt, caption, wide = false } = Astro.props;
+
+const displayWidth = Math.round(src.width / 2);
+const candidateWidths = [640, 1080, 1600].filter((w) => w < src.width);
+const widths = candidateWidths.length ? [...candidateWidths, src.width] : undefined;
+const sizes = wide
+  ? '(max-width: 50rem) 100vw, 48rem'
+  : `(max-width: 50rem) 100vw, ${displayWidth}px`;
+
+const full = await getImage({
+  src,
+  format: 'webp',
+  width: Math.min(src.width, 2400),
+});
+---
+
+<figure
+  class:list={['doc-shot', 'not-content', { 'doc-shot-wide': wide }]}
+  style={!wide ? `--shot-w: ${displayWidth}px;` : undefined}
+>
+  <button
+    type="button"
+    class="doc-shot-frame"
+    data-doc-lightbox
+    data-full={full.src}
+    data-caption={caption || alt}
+    aria-label={`View full size: ${alt}`}
+  >
+    <Image
+      src={src}
+      alt={alt}
+      widths={widths}
+      sizes={widths ? sizes : undefined}
+      format="webp"
+      loading="lazy"
+    />
+    <span class="doc-shot-zoom" aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5M11 8v6M8 11h6" />
+      </svg>
+    </span>
+  </button>
+  {caption && <figcaption class="doc-shot-caption">{caption}</figcaption>}
+</figure>

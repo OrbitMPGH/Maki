@@ -1,0 +1,89 @@
+---
+title: Development
+description: Build the image, run from source and find your way around the code.
+---
+
+import { Aside, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+You need **.NET 10** for the API and **Node 24** for the React frontend.
+
+## Run from source
+
+<Steps>
+1. **Start the backend API** pointing at a throwaway config folder so you do not touch your real library or database:
+
+   ```bash
+   MAKI_CONFIG_DIR="$PWD/.devconfig" dotnet run --project src/Maki.Api
+   ```
+
+   The API listens on `http://localhost:8990`. Swagger UI is at `/swagger` (Development environment only). EF Core migrations apply automatically on startup.
+
+2. **Install frontend dependencies and start the Vite dev server:**
+
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+   The SPA runs on `http://localhost:5173` and proxies `/api` and `/signalr` to port `8990`.
+
+3. **Run tests or build a release publish when ready:**
+
+   <Tabs>
+     <TabItem label="Tests">
+
+   ```bash
+   dotnet test
+   ```
+
+     </TabItem>
+     <TabItem label="Release publish">
+
+   ```bash
+   dotnet publish src/Maki.Api -c Release
+   ```
+
+     </TabItem>
+   </Tabs>
+</Steps>
+
+<Aside type="tip">
+State (database, logs, covers, caches, MangaBaka dump, embeddings and recommendation data) lives in `MAKI_CONFIG_DIR`. See [Environment variables](/Maki/reference/environment-variables/) for the fallback order and [Ports, paths and files on disk](/Maki/reference/ports-and-paths/) for what lives inside.
+</Aside>
+
+## Building the Docker image
+
+The multi-stage [`Dockerfile`](https://github.com/OrbitMPGH/Maki/blob/main/distribution/docker/Dockerfile) builds the frontend (Node 24) and backend (.NET 10) into an `aspnet:10.0` runtime image that serves the SPA from `wwwroot/`.
+
+<Tabs>
+<TabItem label="Local build & run">
+
+```bash
+docker build -f distribution/docker/Dockerfile -t maki:local .
+
+docker run -d --name maki \
+  -p 8990:8990 \
+  -v "$PWD/maki-config:/config" \
+  -v "/path/to/manga-library:/library" \
+  maki:local
+```
+
+</TabItem>
+<TabItem label="Multi-arch Buildx">
+
+```bash
+docker buildx build -f distribution/docker/Dockerfile \
+  --platform linux/amd64,linux/arm64 \
+  -t ghcr.io/<you>/maki:latest --push .
+```
+
+</TabItem>
+</Tabs>
+
+- The build context must be the repo root. Both stages copy `locales/` in (the API embeds `server.po`, Vite bundles `client.po`), and the build fails if a language is missing from either stage.
+- `distribution/docker/entrypoint.sh` fixes ownership of `/config` and drops to `PUID`/`PGID` via `gosu`.
+- State lives in the `/config` volume. The library is a separate mount you can share with Kavita.
+- CI and the `distribution/build-*.ps1` scripts build this same file.
+
+Before changing code, see the [Architecture tour](/Maki/contribution/architecture/) for what goes where.

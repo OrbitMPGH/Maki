@@ -1,0 +1,106 @@
+---
+title: KOReader
+description: OPDS downloads and progress sync with KOReader.
+---
+
+import { Steps, Tabs, TabItem, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import koreaderSyncOnImg from '../../../../assets/ui/settings/koreader-sync-on.webp';
+
+KOReader connects to Maki in two ways: as an **OPDS catalogue** to browse and download chapters,
+and as a **progress sync server** so reads made on your device (online or offline) mark chapters
+read in Maki and let you pick up where you left off in Maki's reader.
+
+Both use your OPDS token. Turn on the catalogue under **Settings → Reading → OPDS catalogue** first
+and copy the feed URL it shows. It is displayed only once, right after you enable the catalogue or
+regenerate the token. Your token is the string after `/api/v1/opds/`.
+
+## Download chapters over OPDS
+
+In KOReader's file browser, open **OPDS catalog**, add a catalogue, and paste your feed URL. From
+outside your home network, swap the host for your external address.
+
+<Aside type="caution" title="Image formats in KOReader">
+  A downloaded chapter is the CBZ as Maki stores it. KOReader cannot open JPEG XL or AVIF pages, so
+  if page conversion is on, use WebP for files you plan to read here. JPEG XL pages streamed over
+  OPDS are sent as WebP.
+</Aside>
+
+## Sync progress
+
+<Steps>
+  1. Open a book in KOReader and go to **Tools → Progress sync → Custom sync server**. Enter your
+     Maki address followed by `/api/v1/kosync`, for example `http://192.168.1.20:8990/api/v1/kosync`.
+     **Settings → Reading → KOReader progress sync** shows the exact URL to copy.
+  2. Choose **Register / Login**. Enter your **OPDS token** as the username. Type anything as the
+     password; Maki ignores it.
+  3. Set **Document matching method** to **Binary**.
+</Steps>
+
+<Shot
+  src={koreaderSyncOnImg}
+  alt="KOReader progress sync card showing the sync server address ending in /api/v1/kosync with a copy button, and the three setup steps"
+  caption="Copy your /api/v1/kosync address and follow the three KOReader steps."
+/>
+
+Use **Push progress** and **Pull progress** in the same menu to sync manually. With **Automatically
+keep documents in sync** on, KOReader pushes your page as you read and when you close the book or
+sleep the device, and pulls the latest position whenever you open a book.
+
+## What Maki does with a pushed page
+
+<CardGrid>
+  <Card title="Same progress pipeline" icon="approve-check">
+    Pushed pages flow through the same path as Maki's built-in reader, counting toward Rewind,
+    achievements, and trackers. Fully incognito series save your page but stay out of Stats,
+    Rewind, and trackers.
+  </Card>
+  <Card title="Multi-chapter volumes" icon="open-book">
+    In a volume archive with chapter markers in its page names, a page marks earlier chapters read
+    and saves your place in the current chapter. Without markers, chapters only mark read once you
+    reach the last page.
+  </Card>
+  <Card title="Non-Maki books" icon="document">
+    Books that did not come from Maki still receive an OK reply so KOReader's retry queue does not
+    stall. Maki holds them for up to a week in case the file appears, then drops them.
+  </Card>
+  <Card title="Newly added files" icon="rocket">
+    Progress pushed for a file Maki has not indexed yet (like one you just copied over) is kept in
+    memory for up to a week and applied once the background pass records it. Restarting Maki clears
+    that queue; push again from KOReader afterwards.
+  </Card>
+</CardGrid>
+
+## How a file is recognised
+
+KOReader identifies each book with a document ID.
+
+<Tabs>
+<TabItem label="Binary (recommended)">
+
+Computes an MD5 of a few small byte samples from the file, so the copy on your device must be
+byte-for-byte identical to a file in your library:
+
+- Maki records the ID whenever OPDS serves a download, and a daily background pass records IDs for
+  every library file so USB or sync-tool copies match too.
+- Receiving an unknown ID triggers that pass sooner, so a newly added file matches on the next sync.
+- When Maki rewrites an archive (for example, a ComicInfo update or rename), IDs of the previous
+  bytes keep working for copies already on a device.
+
+</TabItem>
+<TabItem label="Filename">
+
+Computes an MD5 of the file name. Maki matches both the library filename and the name OPDS served
+it under. However, KOReader names OPDS downloads after the catalogue entry unless **Use server
+filenames** is on, producing generic names like "Ch. 12" across series. Any name matching more than
+one file matches nothing, so prefer **Binary**.
+
+</TabItem>
+</Tabs>
+
+<MakiNote mood="awake" title="Token rotation signs KOReader out">
+  Regenerating your OPDS token signs KOReader out too. Log in again in KOReader's Progress sync
+  menu using the new token.
+</MakiNote>

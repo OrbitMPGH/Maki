@@ -1,0 +1,22 @@
+---
+import Mark from '../landing/Mark.astro';
+
+interface Props {
+  mood?: 'awake' | 'asleep' | 'asking' | 'pleased';
+  title?: string;
+}
+
+const { mood = 'awake', title } = Astro.props;
+---
+
+<aside class="maki-note not-content" aria-label={title ?? 'Note from Maki'}>
+  <span class="maki-note-mark" aria-hidden="true">
+    <Mark mood={mood} />
+  </span>
+  <div class="maki-note-body">
+    {title && <p class="maki-note-title">{title}</p>}
+    <div class="maki-note-content">
+      <slot />
+    </div>
+  </div>
+</aside>

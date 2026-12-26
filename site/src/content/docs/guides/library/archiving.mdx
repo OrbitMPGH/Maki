@@ -1,0 +1,87 @@
+---
+title: Archiving a series
+description: What archiving a finished series does, what it leaves alone, how to remove its files, and how to restore it to the library.
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+
+import archiveDialog from '../../../../assets/ui/series/archive-dialog.webp';
+import archivedBanner from '../../../../assets/ui/series/archived-banner.webp';
+
+Archiving takes a finished series out of the active library while keeping its chapters, reading history and ratings intact.
+
+<Flow
+  steps={[
+    { label: '1. Archive', title: 'Move out of Library', detail: 'Stops checks and cancels queued downloads.' },
+    { label: '2. Files', title: 'Keep or remove', detail: 'Files stay unless you tick Also remove the files.' },
+    { label: '3. History', title: 'Records stay intact', detail: 'Progress, ratings and tracker scrobbling continue.' },
+    { label: '4. Restore', title: 'Bring back anytime', detail: 'Restores the old monitoring mode and refreshes safely.' },
+  ]}
+/>
+
+## Archive a series
+
+Choose **Archive** from the series' actions menu and confirm.
+
+- **Also remove the files** is off by default. Turn it on to delete files and free the space shown beside it (requires delete-series permission; greyed out without it).
+- If another reader is partway through, the dialog warns you because archiving stops new chapters for everyone.
+- Maki refuses to archive while a download or source match is writing to the series. Try again once it finishes.
+- Archiving a part-read, unrated series from its page prompts for a rating first (showing any existing so-far score). See [Ratings](/Maki/guides/trackers/ratings/).
+
+To archive in bulk, select series in the Library and choose **Archive** from the selection bar. Maki reports how many succeeded and the first refusal; if the recycle bin refuses some files, the dialog stays open to offer permanent deletion.
+
+<Shot
+  src={archiveDialog}
+  alt="Archive dialog for Frieren: Beyond Journey's End with the Also remove the files checkbox, a warning that another reader is partway through, and a rating row from 1 to 10"
+  caption="When you finish a completed series and everyone else who started it has finished too, its page offers to archive it."
+/>
+
+The **You've finished this. Archive it?** prompt requires the permission to archive series, and dismissing it with **X** keeps it hidden across all your devices.
+
+## What archiving does
+
+<CardGrid>
+  <Card title="Stops and hides" icon="close">
+
+- Stops checking sources for new chapters.
+- Cancels queued downloads and dismisses pending torrent proposals.
+- Moves the series to **Archived** and excludes it from Library counts.
+- Hides it from Home rails, OPDS and Komga.
+
+  </Card>
+  <Card title="Keeps" icon="approve-check-circle">
+
+- Every chapter row, reading progress and rating.
+- The monitoring mode, so restoring brings it back.
+- Progress and rating scrobbling to trackers.
+- Eligibility as a seed for recommendations.
+
+  </Card>
+</CardGrid>
+
+## Remove files later
+
+If you kept the files when archiving, the archived banner on the series page has a **Remove files** button. Removed files move to the recycle bin for the retention period. See [Retention and deleting files](/Maki/guides/library/retention/).
+
+<Shot
+  src={archivedBanner}
+  alt="Archived banner on a series page showing who archived the series and when, with Restore to library and Remove files buttons"
+  caption="Removed chapters do not count as missing, and restoring can download them again."
+  wide
+/>
+
+## Restore a series
+
+Select **Restore to library** on the series page, in its actions menu, or in the **Archived** list (requires archive-series permission). On Discover, archived series show an **Archived** badge with **Restore** instead of add, and approving a request for an archived series offers **Restore** right from the error.
+
+- The series returns with its previous monitoring mode and refreshes in the background.
+- Chapters released while archived are held and announced rather than downloaded all at once.
+- If no files remain and some were removed, a dialog asks whether to **Restore only** (skip them) or **Restore and download** (requires download-chapters permission).
+
+<Aside type="tip">
+
+Archiving is reversible and leaves files alone unless you ask. If you are unsure whether a series is finished, archive it and restore it later.
+
+</Aside>

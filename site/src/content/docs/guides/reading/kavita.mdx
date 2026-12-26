@@ -1,0 +1,90 @@
+---
+title: Kavita alongside Maki
+description: Share one library folder with Kavita, and keep scrobbling and read status in step between the two.
+---
+
+import { Steps, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import kavitaConnectedImg from '../../../../assets/ui/settings/kavita-connected.webp';
+import kavitaSyncImg from '../../../../assets/ui/settings/kavita-sync.webp';
+
+Maki writes plain CBZ files with `ComicInfo.xml`, so Kavita can read the same library folder
+directly. Connecting Kavita in Maki is optional, but it lets Maki trigger library scans, push
+covers and metadata, and keep read status in sync.
+
+## Share the library folder and connect
+
+<Steps>
+  1. Point both Maki and Kavita at the same library folder. In Docker, mount the same host folder
+     into both containers. See [Docker Compose](/Maki/installation/docker-compose/) and
+     [Volumes and permissions](/Maki/installation/volumes-and-permissions/).
+  2. In Kavita, copy your API key from **User Settings → 3rd Party Clients**.
+  3. In Maki, open **Settings → Integrations → Kavita** and enter the Kavita URL and API key.
+  4. If Kavita sees the folder at a different path (common in Docker), fill in **Path as Maki sees
+     it** and **Path as Kavita sees it** (for example, `/manga`).
+</Steps>
+
+<Shot
+  src={kavitaConnectedImg}
+  alt="Kavita card with URL, API key, Path as Maki sees it and Path as Kavita sees it fields, a Connected status, Attribute Kavita's reading to set to Lowest-numbered admin, and the Manga library picked for scrobbling"
+  caption="Kavita integration settings with path mapping, account attribution, and library selection."
+/>
+
+## What Maki does automatically
+
+Once Kavita is connected, Maki handles these without extra switches:
+
+<CardGrid>
+  <Card title="Automatic scans" icon="rocket">
+    After any download, import, or move, Maki asks Kavita to scan that series folder (Kavita runs
+    it about a minute later). Failed requests retry after 1, 2, and 4 minutes.
+  </Card>
+  <Card title="Tags as collections" icon="list-format">
+    Chapter files carry your Maki tags in ComicInfo's `SeriesGroup` field so Kavita can build
+    collections. Changing a tag does not rewrite old files; new downloads get current tags, and the
+    ComicInfo bulk action updates existing files.
+  </Card>
+  <Card title="Covers & metadata" icon="open-book">
+    Once Kavita creates a series, Maki sends the MangaBaka poster as its cover along with web links
+    and publication status.
+  </Card>
+  <Card title="Tracker scrobbling" icon="approve-check">
+    Reading in Kavita is checked every 30 minutes by default and sent to your trackers. Click
+    **Sync now** on the Scrobble page to check immediately. See
+    [Trackers](/Maki/features/trackers/).
+  </Card>
+</CardGrid>
+
+Maki matches each series to Kavita by title or folder name, ignoring punctuation. A Kavita series
+with a very different name will not link to a series in Maki.
+
+## Read status
+
+Configure two-way read sync under **Settings → Reading → Kavita read sync**:
+
+- **Send read marks to Kavita**: pushes reads from Maki to Kavita for every matched series.
+- **Take read marks from Kavita as they happen**: pulls reads from Kavita live. Kavita only sends
+  reading updates to admin accounts, so the API key must belong to a Kavita admin (Maki warns you
+  if it does not).
+- **Import read status**: one-off copy of existing read state from Kavita. Safe to run again and
+  never marks anything unread. Because Kavita does not record when chapters were read, imported
+  reads are not added to Rewind.
+
+<Shot
+  src={kavitaSyncImg}
+  alt="Kavita read sync card with the Send read marks to Kavita and Take read marks from Kavita as they happen switches, and an Import read status button"
+  caption="Two-way read sync switches and one-off read status import."
+/>
+
+## One Kavita account
+
+<Aside type="note" title="Single-account attribution">
+  Kavita exposes one API key, so its reading belongs to one Maki account. Pick it under **Settings
+  → Integrations → Kavita → Attribute Kavita's reading to** (defaults to the lowest-numbered admin
+  if left empty). Only that account imports from Kavita or pushes reads back; other users will see
+  **Kavita's reading belongs to another Maki account** on the read sync switches.
+</Aside>
+
+Use **Scrobble reading from these libraries** on the same card to restrict which Kavita libraries
+Maki reads. Leave it empty to include all of them.

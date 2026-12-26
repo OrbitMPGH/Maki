@@ -1,0 +1,317 @@
+---
+title: Monitoring and downloads
+description: Scheduled checks, release-aware refresh, source matching, torrents and the Activity queue.
+---
+
+import { Card, CardGrid, Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import Flow from '../../../components/docs/Flow.astro';
+import chaptersTab from '../../../assets/ui/chapters/tab.webp';
+import automation from '../../../assets/ui/series/automation.webp';
+import nextChapter from '../../../assets/ui/series/next-chapter.webp';
+import upcoming from '../../../assets/ui/activity/upcoming.webp';
+import sourcesMatching from '../../../assets/ui/series/sources-matching.webp';
+import nearMiss from '../../../assets/ui/series/near-miss.webp';
+import renumber from '../../../assets/ui/chapters/renumber.webp';
+import editChapter from '../../../assets/ui/chapters/edit-chapter.webp';
+import delisted from '../../../assets/ui/chapters/delisted.webp';
+import volumeReleases from '../../../assets/ui/settings/volume-releases.webp';
+import strayChapters from '../../../assets/ui/settings/stray-chapters.webp';
+import torrentDownload from '../../../assets/ui/series/torrent-download.webp';
+import queueTorrent from '../../../assets/ui/activity/queue-torrent.webp';
+
+Add a series once and Maki tracks new releases on its own, pulls chapters from your preferred
+source or torrent indexer, and shows live progress in Activity. For setup guides, see
+[Choosing sources](/Maki/guides/sources/choosing-sources/) and
+[Torrents](/Maki/guides/sources/torrents/).
+
+## Monitoring
+
+<Shot
+  src={chaptersTab}
+  alt="Chapters tab of Frieren with filter chips, a file-missing notice and rows that each have a Wanted toggle, title, release date, source and status such as Downloaded, Read, Not downloaded and Delisted"
+  caption="The Chapters tab tracks downloaded, read, wanted, missing and delisted chapters per series."
+  wide
+/>
+
+Chapter lists refresh on a schedule and new chapters are queued automatically. Whole-series monitor
+modes decide what gets queued (**All**, **Smart**, **Main only** or **None**), and a per-chapter
+**Wanted** toggle keeps individual chapters or specials out.
+
+<Shot
+  src={automation}
+  alt="Automation menu on a series with Monitor choices All, Smart, Main only and None, plus Notify and Incognito choices and a Scanlation groups entry"
+  caption="Per-series automation menu for monitoring mode, notifications, incognito and scanlation groups."
+/>
+
+## Release-aware refresh
+
+Checks automatically slow down when a series goes quiet, then jump back to the fast schedule the
+moment a new chapter arrives.
+
+<Flow
+  steps={[
+    { label: 'Hot', title: 'Every 30 min', detail: 'New chapter in the last 6 hours' },
+    { label: 'Active', title: 'Every 2 hours', detail: 'New chapter in the last 2 weeks' },
+    { label: 'Slowing', title: 'Every 6 hours', detail: 'Chapter in last 60 days, or undated' },
+    { label: 'Quiet', title: 'Once a day', detail: 'Quiet 60+ days, or completed/hiatus/cancelled 2+ weeks' },
+  ]}
+/>
+
+Turn off **Check quiet series less often** under **Settings → Downloads → Download queue** to check every series
+every 30 minutes instead.
+
+<Shot
+  src={nextChapter}
+  alt="Next chapter panel on a series page showing the usual release rhythm, how often the source is checked and when the next check is due"
+  caption="Each series shows its usual release rhythm, current check interval and next scheduled check."
+/>
+
+## Upcoming
+
+<Shot
+  src={upcoming}
+  alt="Upcoming grid with a bar per series spanning the days its next chapter is likely, a confidence value beside each title, and blue diamonds on days the source announced"
+  caption="Five-week release window forecast with confidence levels and announced release markers."
+  wide
+/>
+
+The **Upcoming** tab in Activity plots each series' likely next chapter on a five-week grid as a
+span with a confidence value rather than a hard date. Release times announced by a source (such as
+MANGA Plus) are pinned to the exact day, and Maki checks again just after them. The series page
+shows the same estimate and when the next check is due.
+
+## Automatic source matching
+
+<Shot
+  src={sourcesMatching}
+  alt="Sources panel on a series page with Atsumaru and MangaDex linked by cross-id, Weeb Central found, TopManhua and MangaPill still matching, and a delisted-chapter alert above"
+  caption="Sources link automatically in the background by cross-ID or title match, with manual fixes."
+  wide
+/>
+
+Adding a series returns immediately. Source matching runs in the background and can be re-run or
+adjusted by hand at any time.
+
+<CardGrid>
+  <Card title="Priority & quality check" icon="list-format">
+
+  Sources are drag-ordered by preference and can be disabled globally. Compare linked sources side
+  by side on sampled page quality right on the series page.
+
+  </Card>
+  <Card title="Per-chapter re-fetch" icon="download">
+
+  Re-fetch a single chapter from another linked source: pick the copy that looks best and Maki
+  downloads it again from there.
+
+  </Card>
+  <Card title="Near-miss suggestions" icon="magnifier">
+
+  A result that comes close to the series title but not close enough to link on its own is offered
+  as **Is this it?** with **Link** and **Dismiss**.
+
+  </Card>
+  <Card title="Groups & early access" icon="setting">
+
+  On MangaDex, prefer or block scanlation groups globally or per series (see
+  [Choosing sources](/Maki/guides/sources/choosing-sources/#scanlation-groups-on-mangadex)). A
+  chapter still in early access on one source is pulled from another linked source that has it
+  free, and only waits when none does.
+
+  </Card>
+</CardGrid>
+
+<Shot
+  src={nearMiss}
+  alt="Is this it? card under the linked sources offering MangaPill's Sousou no Frieren, with its authors and synopsis, and Link and Dismiss buttons"
+  caption="Close title matches surface as Is this it? cards so you can confirm or dismiss them."
+/>
+
+### Files that no source claims
+
+Local files that no source chapter claims still become readable (never downloaded) entries:
+
+| What is on disk | What Maki shows |
+|---|---|
+| Numbered chapter file | A chapter row under its number |
+| Volume file with chapter marks in page names | One row for each chapter marked inside the file |
+| Volume file without chapter marks | One **Vol.N** entry per volume while no source lists chapters; once sources list chapters, only volumes past the last listed volume keep an entry |
+| Chapter 0 or files with no number | Left alone until you add a chapter by hand below |
+
+Once sources start listing chapters, numbered rows take their source links and **Vol.N** entries
+give way to numbered chapters on the same file, moving your read history onto them.
+
+## Split chapters
+
+Some sources split a chapter into parts (such as 12.1 and 12.2) that others list whole. Maki
+compares the page images and keeps one clean chapter.
+
+<Tabs>
+  <TabItem label="Parts on one, whole on another">
+
+  When the pages match, the parts count as the whole chapter, and Maki can download it from either
+  source.
+
+  </TabItem>
+  <TabItem label="Parts on every source">
+
+  When only parts exist (such as 2.1 and 2.2), Maki joins them into chapter 2 and merges the files
+  once you have all parts. The newest chapter stays in parts until the next chapter is out.
+
+  </TabItem>
+  <TabItem label="Kept separate">
+
+  Parts whose pages do not match (such as extras) stay separate, and so do two different groups'
+  versions of the same chapter.
+
+  </TabItem>
+</Tabs>
+
+Joined part files move to the recycle bin, and your reading progress, bookmarks and notes transfer
+to the whole chapter. While sources still number chapters differently, the **Sources** section of
+the series page warns about it and names the disagreeing sources (behind **Show pairs** when there
+are several), tagging each source **Sub-chapters** or **Whole chapters**.
+
+## Edit chapters by hand
+
+When sources miss chapters or number them differently, fix chapter numbers and volumes directly in
+Maki.
+
+<Steps>
+
+1. Open the series page's **Chapters** tab and click **Select**.
+2. Pick one chapter or a range (shift-click to select a range), then open **More**.
+3. Choose **Edit chapter** (one chapter) to set its number, volume and title, or **Renumber**
+   (several chapters) to give them a new starting number while preserving the gaps between them.
+4. Use **Set the volume** in the Renumber dialog to put all selected chapters into one volume, or
+   leave it empty to clear the volume. This fixes sources that restart numbering at chapter 1 each
+   volume. The dialog previews the exact shift (for example, `Ch. 3-6 becomes Ch. 201-204`) and
+   warns if a new number lands on a chapter it cannot merge into.
+
+</Steps>
+
+<Shot
+  src={renumber}
+  alt="Renumber chapters dialog over four selected Frieren chapters, set to start at 201 in volume 2, saying Ch. 3-6 becomes Ch. 201-204"
+  caption="Renumber previews the exact before-and-after range before applying changes."
+/>
+
+Refreshes keep what you set, and the source stays linked so the chapter still downloads from it.
+
+<Shot
+  src={editChapter}
+  alt="Edit chapter dialog for Ch. 3 with Chapter, Volume and Title fields"
+  caption="Edit a single chapter's number, volume or title without breaking its source link."
+/>
+
+A file that no chapter fits (including one whose filename carries no number) can get its own
+chapter: on the **Files** tab, open **Link chapters** for the file and choose **New chapter**. A
+chapter with no number or volume needs a title.
+
+## Delisted and missing chapters
+
+<CardGrid>
+  <Card title="Delisted chapters" icon="warning">
+
+  A chapter that no enabled source lists any more gets a **Delisted** badge and filter on the
+  series page, with an alert offering **Show them** and **Keep them**. The flag clears if a source
+  lists it again, and a sync that delists chapters you own sends one inbox warning per series.
+  Nothing is downloaded or deleted because of it.
+
+  </Card>
+  <Card title="Missing from disk" icon="document">
+
+  A chapter whose file disappeared from disk shows **File missing**, with a count in the heading, a
+  filter and a **Relink files** button. Downloaded counts leave these chapters out. See
+  [Health checks](/Maki/guides/running/health-checks/#missing-files-that-moved).
+
+  </Card>
+</CardGrid>
+
+<Shot
+  src={delisted}
+  alt="Chapter rows where one chapter carries a Delisted badge next to Not downloaded, between downloaded and read chapters"
+  caption="Delisted chapters stay clearly flagged without deleting any local files."
+/>
+
+Chapters no source has can still come from your indexers: **Search releases for chapters no source
+has** is on by default once an indexer and download client are configured. See
+[Torrents](/Maki/guides/sources/torrents/#getting-a-release).
+
+<Shot
+  src={volumeReleases}
+  alt="Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, and Minimum seeders, Auto-grab size limit, Approve automatically and Search limits rows"
+  caption="Automatic volume and missing-chapter searches through your connected indexers."
+/>
+
+## Stray chapter numbers
+
+Sources occasionally list a stray chapter number far past the end of a series, such as chapter 9000
+in a 52-chapter manga. Maki drops it when the number jumps more than the **Stray chapter limit**
+past both the series' total and the chapter before it (chapters that simply run past an outdated
+total are kept).
+
+The default limit is `20` under **Settings → Downloads → Download queue** (`0` keeps every
+chapter). Strays already in the library are cleaned up on the next refresh unless downloaded or
+read.
+
+<Shot
+  src={strayChapters}
+  alt="Download queue card opened on Stray chapter limit, set to 20"
+  caption="Configure Stray chapter limit to filter out bogus chapter numbers automatically."
+/>
+
+## Multilingual libraries
+
+A series' link to a source can hold several languages, each with its own chapter rows and files,
+with the language recorded in `ComicInfo.xml`. Per-user title-language preferences pick the display
+title without renaming anything on disk.
+
+## Torrents
+
+Search releases through **Prowlarr** or **Jackett**, send them to **qBittorrent**, **Transmission**
+or **Deluge**, and auto-import on completion. Torrents share the queue with scraper downloads, and
+files are hardlinked into the library where possible. A release whose title matches a related work
+(such as a spin-off or sequel) better than the series itself is rejected.
+
+<Shot
+  src={torrentDownload}
+  alt="Kaguya-sama series page with a volume torrent downloading in a banner above the details, with an Open Activity link"
+  caption="Active torrent downloads appear directly on the series page as well as in Activity."
+  wide
+/>
+
+- **Auto-remove after import.** Off by default. Turn on **Remove torrents from the download client
+  after import** under **Settings → Downloads → Download client** to remove a torrent right after import or once it
+  meets a seed ratio or seeding time, and **Also delete the downloaded files** underneath to delete
+  the data as well.
+- **Stalled torrent replacement.** A torrent that stalls past your limit is failed, declined and
+  replaced by the next best release.
+- **Volumes first.** **Look for volume releases first** tries a volume release before downloading a
+  new series chapter by chapter. See [Torrents](/Maki/guides/sources/torrents/).
+
+Anything that is not already CBZ is converted on the way in (manual library import converts the
+same way while leaving originals in place):
+
+| Input | Result |
+|---|---|
+| `.zip` | Placed unchanged (a CBZ is a zip) |
+| `.cbr`, `.rar`, `.cb7`, `.7z`, `.cbt`, `.tar` | Repacked as CBZ |
+| Folder of loose images | One CBZ per folder |
+| PDF | Kept as is and read in place |
+
+## Activity queue
+
+The queue updates live over SignalR with per-page progress. Retry or remove items, and review
+downloads that need a decision (for example, an import that would replace existing chapter files).
+New chapters jump ahead of big backlogs, individual series can be paused, a drive running low on
+space pauses downloads for that root folder, and the queue estimates remaining time. See
+[Activity, Wanted and the queue](/Maki/guides/getting-started/activity-and-queue/).
+
+<Shot
+  src={queueTorrent}
+  alt="Activity queue with a Kaguya-sama torrent and a Frieren chapter downloading, one more Frieren chapter queued with move and pause buttons, and a History list below"
+  caption="Live Activity queue with move, pause, retry and History."
+  wide
+/>

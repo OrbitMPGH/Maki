@@ -1,0 +1,140 @@
+---
+title: Import an existing library
+description: Bring CBZ folders that are already on disk into Maki, and how each folder gets matched to a series.
+---
+
+import { Steps, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import rootFoldersImg from '../../../../assets/ui/settings/root-folders.webp';
+import scanImg from '../../../../assets/ui/import/scan.webp';
+import previewImg from '../../../../assets/ui/import/preview.webp';
+import recentImg from '../../../../assets/ui/import/recent.webp';
+import dropFolderImg from '../../../../assets/ui/settings/drop-folder.webp';
+
+Use the **Import** page to bring comics you already have in folders, such as a Kavita or Komga library, under Maki. Import reads the folders on disk, not the Kavita or Komga database. This page covers the **Folders** tab. For single files from anywhere on the server, see [Manual import](#manual-import), and for files that arrive on their own, [Drop folder](#drop-folder).
+
+<Flow
+  steps={[
+    { label: '1', title: 'Scan', detail: 'Find series folders in root' },
+    { label: '2', title: 'Match', detail: 'ComicInfo, series.json, or title' },
+    { label: '3', title: 'Preview', detail: 'Check renames and skipped files' },
+    { label: '4', title: 'Import', detail: 'Convert & link chapters' },
+  ]}
+/>
+
+### Before you start
+
+- Add the library folder as a root folder under **Settings → Library → Root folders**. Pick it with **Browse**, then click **Add**.
+- Install the local MangaBaka database, which the matching uses.
+
+<Shot
+  src={rootFoldersImg}
+  alt="Root folders card listing /manga with its free space and a minimum free space field, above a Path box with Browse and Add buttons"
+  caption="Add your existing manga directory as a root folder before scanning."
+/>
+
+## Scan a root folder
+
+<Steps>
+
+1. Open **Import** and pick the root folder.
+
+2. Click **Scan**. Maki lists each folder that holds comics. Folders with no comics are skipped.
+
+</Steps>
+
+<Shot
+  src={scanImg}
+  alt="Import page Folders tab after scanning /manga: folders with their file counts and matches, some marked No metadata match found with a Find match button, and Preview selected and Import selected buttons above the list"
+  caption="Scanned folders show file counts, metadata matches, and actions for unmatched entries."
+/>
+
+Maki also looks inside grouping folders such as `A-Z/` or a publisher folder, up to two levels deep, and lists the series folders it finds there. Importing one moves it up to the root folder. Comics sitting loose in the root folder are grouped by series into rows of their own. They are moved into a new folder only when you import them, and undoing the import puts them back.
+
+Folders you ignored stay out of the list. The button above the list shows how many there are and opens **Ignored folders**, where you can bring one back and scan again.
+
+## How folders are matched
+
+Maki tries metadata sources in order, and each row shows what produced its match:
+
+1. **Direct IDs in `ComicInfo.xml`**: A MangaBaka, AniList, MyAnimeList, or MangaUpdates link in the folder's first CBZ matches that exact series.
+2. **Series name in metadata**: A series name in `ComicInfo.xml` or a Mylar `series.json` beside the files is searched before the folder name.
+3. **Folder name fallback**: Maki strips release tags (such as scanlation group names) from the folder name, searches the local MangaBaka database, lists up to five candidates, and selects the first for a folder not in your library yet.
+
+<CardGrid>
+  <Card title="Pick or paste a match" icon="magnifier">
+    Open the folder's match menu and use **Find match** to search by title, or paste a MangaBaka id/link or an AniList/MyAnimeList link/id.
+  </Card>
+  <Card title="Skip a folder" icon="close">
+    Choose **- skip -** in the match menu to leave a folder out.
+  </Card>
+  <Card title="Already in library" icon="approve-check">
+    Rows marked **In library** link their files into the existing series, filling in missing chapters. Archived series are restored on import.
+  </Card>
+  <Card title="No metadata match found" icon="warning">
+    Use **Find match**, skip it, or pick **Import without a match** and type the series title (takes summary, credits, genres from `ComicInfo.xml` and cover from the folder). Link later via **More actions → Link to MangaBaka**.
+  </Card>
+</CardGrid>
+
+### Chinese titles and file names
+
+Titles match whether they are written in Simplified or Traditional Chinese, so `名偵探柯南` finds `名侦探柯南`. A title that runs Chinese and Latin text together, like `死亡进化BIOMEGA`, finds the series when MangaBaka lists the two parts as separate titles. File names like `第01卷`, `第01话`, `第十二话`, and `全一册` are read as volumes and chapters without turning on a language under **File name parsing**.
+
+## Import
+
+Select the folders and click **Import N selected**. The confirmation dialog has a checkbox, **Standardize ComicInfo.xml inside the imported files (recommended)**, which helps Kavita group these files with later downloads.
+
+**Preview N selected** shows what the import would do for the selected folders before anything is written (and the preview button on a single folder does the same for that folder). Each folder appears on one line and opens onto its files when selected. With 8 or more folders it opens on a summary you can filter with **Worth a look**, **Renamed**, or **All**, or search with **Find a folder**.
+
+<Shot
+  src={previewImg}
+  alt="Import preview saying nothing has been changed yet, with one line per folder and the apothecary diaries folder open on its files, a file that stays unlinked and two files left out, and a ready and can't import summary at the bottom"
+  caption="Preview lets you inspect renames, unlinked files, and skipped items before anything changes on disk."
+/>
+
+Folder renaming follows **Settings → Library → Naming → Folders on import**:
+
+| Option | What happens |
+|---|---|
+| **Rename the folder** *(default)* | Takes the series folder format. |
+| **Keep the name, new downloads elsewhere** | Keeps the original folder; new downloads go in a folder named by the format. |
+| **Keep the name for everything** | Keeps the original folder; new downloads go into it too. |
+
+Comics that are not CBZ, such as RAR or zip archives or a folder of loose images, are converted to CBZ. Your originals stay where they are. PDFs are kept as they are and read in place. Large `.7z`, `.cb7`, `.rar`, and `.cbr` archives are unpacked by the 7-Zip that ships with Maki, in a separate process, so a big solid archive does not hold its memory inside Maki once it is done.
+
+## After the import
+
+The import returns at once. Maki then searches the sources for each series in the background and links your files to their chapters. Until that finishes, a folder reads **added N files, linking once sources are found**. A file whose chapter number Maki cannot read is reported as unrecognized, and a file that matches no chapter becomes a chapter of its own.
+
+Every import is listed under **Recent imports** for **30 days**, with **Undo** on each folder and **Undo all** on an import that still has more than one folder to undo. Right after an import, the results also offer **Undo this import**. Undo removes a series only when the import created it and nothing has been downloaded or read since. It never deletes your original files.
+
+<Shot
+  src={recentImg}
+  alt="Recent imports with an import offering Undo all and an Undo per folder, and an older ONE PIECE import marked as undone"
+  caption="Undo individual folders or an entire import batch for up to 30 days."
+/>
+
+## Manual import
+
+The **Manual import** tab on the Import page is for single files or folders that are not laid out as series folders. Browse to a folder or file on the server, check the chapter and volume Maki reads from each file, pick the series it belongs to, and import it. The review shows which chapters each file brings and which existing files it would replace, and you choose to copy (or hardlink) the files or move them.
+
+Admins can browse anywhere on the server. Other users need the **Import library** permission and can only browse inside their own root folders. Manual imports show up in the Activity history.
+
+## Drop folder
+
+An admin sets a drop folder under **Settings → Library → Drop folder**, and Maki checks it every few minutes (five by default). A comic or folder whose ComicInfo link or name matches exactly one series in your library is imported into that series once its size has stopped changing, copied or moved as you choose. Nothing already in the library is replaced. Anything that matches no series, or more than one, stays where it is and is listed on the **Manual import** tab for you to place by hand.
+
+In Docker, a drop folder outside `/library` needs its own mount. See [Volumes and permissions](/Maki/installation/volumes-and-permissions/#a-drop-folder).
+
+<Shot
+  src={dropFolderImg}
+  alt="Drop folder card with the Import from a drop folder switch, Folder not set, a Check every interval, and a Copy or Move choice for files"
+  caption="Configure automatic imports from a watched drop folder."
+/>
+
+<Aside type="tip" title="Sharing with Kavita">
+
+If Kavita shares this folder, see [Kavita alongside Maki](/Maki/guides/reading/kavita/) for how Maki and Kavita keep each other up to date.
+
+</Aside>

@@ -1,0 +1,106 @@
+---
+title: Tune what you see
+description: Thumbs, hiding, the Manage signals list, and the never-show list that keep unwanted titles out of Discover.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import feedbackMenuImg from '../../../../assets/ui/discover/feedback-menu.webp';
+import tasteSignalsImg from '../../../../assets/ui/discover/taste-signals.webp';
+import manageSignalsImg from '../../../../assets/ui/discover/manage-signals.webp';
+import hiddenEverywhereImg from '../../../../assets/ui/discover/hidden-everywhere.webp';
+
+Click any recommendation card to open its detail panel and shape what Discover shows next. For how
+the ranking engine uses these signals, see
+[How recommendations work](/Maki/guides/recommendations/how-it-works/).
+
+## Thumbs up and thumbs down
+
+<CardGrid>
+  <Card title="Thumbs up (More like this)" icon="approve-check">
+    Adds the title to your taste profile so similar series rank higher. The title itself is never
+    recommended again.
+  </Card>
+  <Card title="Thumbs down (Not for me)" icon="close">
+    Removes the title from recommendations and pushes down titles sitting closer to it than to what
+    you kept.
+  </Card>
+</CardGrid>
+
+Press a thumb again to clear the vote. A series you rated 1 to 4 also pushes similar titles down
+(more strongly at lower scores), but unlike a thumbs down, the series itself is not hidden. See
+[Ratings and "so far" scores](/Maki/guides/trackers/ratings/).
+
+## The more feedback menu
+
+Click **More recommendation feedback actions** on a detail panel for finer control:
+
+| Group | Actions |
+| --- | --- |
+| **Change this title only** | **Hide this title** (removes it from recommendations) or **Dismiss for 30 days** (hides it temporarily). |
+| **Whole franchise** | **Hide this and its franchise** hides every entry in the franchise (up to 50 titles). Restore any individual entry later from Manage signals. |
+| **Already read or seen** | **Read manga elsewhere**, **Seen anime**, or **Both** stops recommending the title without altering your taste profile. **Clear read or seen** reverses it. |
+| **Restore** | **Restore hidden or dismissed title** brings a title back. |
+
+<Shot
+  src={feedbackMenuImg}
+  alt="The more feedback menu on a recommendation's detail panel, grouped into Change this title only, Whole franchise and Already read or seen"
+  caption="Hide a single title, dismiss it for 30 days, mute an entire franchise, or mark it seen elsewhere."
+/>
+
+After marking a title seen, the confirmation banner offers **Liked it** and **Disliked it** (if it
+has no thumb yet). Most feedback actions include an **Undo** button right in the banner.
+
+## Manage signals
+
+On **Discover → Taste**, the **What shapes your recommendations** card summarizes your shelf,
+ratings, thumbs, and hidden titles. Click **How signals work** for a breakdown, or open **Manage
+signals** to inspect and edit every title carrying a signal.
+
+<Shot
+  src={tasteSignalsImg}
+  alt="The What shapes your recommendations section with the titles that steer your picks most, a Recent feedback list with Undo buttons and the Anime you've watched card"
+  caption="See which titles steer your picks most and undo recent feedback."
+/>
+
+Inside **Manage signals**, switch between the **Titles** and **Anime** tabs, filter by **All**,
+**Rated**, **Thumbs**, **Hidden**, **Seen elsewhere**, **Excluded**, or **Added by you**, search by
+title, and sort by **Recently changed** or **Title**. You can change any signal or restore hidden
+titles directly from the list.
+
+- **Excluded from taste**: keeps a library title out of recommendation ranking without touching
+  your reading history.
+- **Anime tab**: appears once AniList or MyAnimeList is connected. Anime only steers
+  recommendations after you turn on **Anime you've watched** in Discover's **Your taste** tab. See
+  [Connect a tracker](/Maki/guides/trackers/connect/).
+
+<Shot
+  src={manageSignalsImg}
+  alt="The Manage signals window on the Titles tab, filtered to All and sorted by Recently changed, listing titles marked seen, dismissed, hidden, disliked or liked"
+  caption="Filter, search, and adjust every feedback signal in one place."
+/>
+
+## Hidden everywhere
+
+Click **Hidden everywhere** on Discover, the catalogue, or creator pages to block entire genres and
+tags. Any series carrying a blocked genre or tag disappears across Discover, including rails,
+search, recommendations, and creator pages. Your block list is private to your account.
+
+<Shot
+  src={hiddenEverywhereImg}
+  alt="The Hidden everywhere dialog over the catalogue, holding Horror, Ecchi and Gore, with Cancel and Save"
+  caption="Block whole genres or tags across every Discover surface."
+/>
+
+<MakiNote mood="pleased" title="Whole genres vs individual titles">
+  Use **Hidden everywhere** to filter out entire genres or tags you never want to see, and save
+  thumbs down for individual titles you want Discover to steer away from.
+</MakiNote>
+
+## Catalogue filters
+
+Catalogue filters require, allow, or exclude genres and tags with **Has all of**, **Has any of**,
+or **Has none of**. Save any set under **Saved filters**, or promote it to a permanent row with
+**Save as a rail…**. See [Custom rails](/Maki/guides/recommendations/custom-rails/).

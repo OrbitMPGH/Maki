@@ -1,0 +1,161 @@
+---
+title: 'Ratings and "so far" scores'
+description: Rate a series when you finish it or partway through, when Maki asks, and how ratings reach trackers and recommendations.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import ratingImg from '../../../../assets/ui/series/rating.webp';
+import rateHintImg from '../../../../assets/ui/series/rate-hint.webp';
+import ratingCheckpointImg from '../../../../assets/ui/series/rating-checkpoint.webp';
+import ratingPromptsImg from '../../../../assets/ui/settings/rating-prompts.webp';
+import ratingHistoryImg from '../../../../assets/ui/series/rating-history.webp';
+
+Every series can carry a rating from 1 to 10. While you are partway through a series, you can set a
+**"so far" score** that stays separate from your final rating and steers recommendations more
+gently.
+
+<Flow
+  steps={[
+    { label: '1', title: 'Partway through', detail: 'Set a "so far" score tied to your current chapter' },
+    { label: '2', title: 'Checkpoints', detail: 'Optional prompts as you read, saved in rating history' },
+    { label: '3', title: 'Finish series', detail: 'Keep your "so far" score or pick a final rating' },
+    { label: '4', title: 'Sync & tune', detail: 'Push to trackers and weight Discover picks' },
+  ]}
+/>
+
+## Rating a series
+
+On the series page, press **Rate** (or your current score) to open the rating panel and pick a
+word. The panel saves automatically when you close it.
+
+| Word | Bad | Average | Decent | Good | Very good | Excellent | Masterpiece |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Score** | 3 | 5 | 6 | 7 | 8 | 9 | 10 |
+
+- **Fine-tune** nudges the score by 1, or by 0.1 when **Rating precision** is set to **One
+  decimal** in **Settings → Reading → Ratings**. Click the number directly to type any score.
+- **Break it down** scores individual categories (Story, Art, Characters, and more) with the same
+  words. Once two categories are scored, Maki suggests an overall score and **Use** applies it.
+  **Ending** unlocks only after you finish the series. Choose visible categories under **Breakdown
+  categories** in **Settings → Reading → Ratings**.
+- **Library sorting**: the **My rating** sort and filter use whichever score is shown, so "so far"
+  scores count as rated there.
+
+<Shot
+  src={ratingImg}
+  alt="The rating panel on a series page set to Excellent, with score buttons from Bad to Masterpiece, a Fine-tune stepper, Break it down and Clear rating"
+  caption="Pick a word, fine-tune the number, or break the score down by category."
+/>
+
+## "So far" scores vs final ratings
+
+Unstarted and finished series take a **final rating**. A series you are partway through takes a
+**"so far" score**, labelled with the chapter you set it at (for example, `so far, at ch. 34`). It
+is not sent to trackers unless you opt in, and it is replaced as soon as you set a final rating.
+
+Once you finish a series, both the series page and the reader's end screen ask *"You've finished
+this. How was it?"*. Click **Keep** (or **Make this my rating** beside a "so far" score) to promote
+it to your final rating, or pick a new word. Maki does not allow a "so far" score on a finished
+series. **Clear rating** removes either type.
+
+<Shot
+  src={rateHintImg}
+  alt="The 'You've finished this. How was it?' line on the series page with a Break it down button, an X and score buttons from 1 to 10"
+  caption="Finished-series prompt on the series page with one-tap scoring."
+/>
+
+## When Maki asks
+
+Maki can ask *"How is it going so far?"* on the series page and at the end of a chapter in the
+reader at three natural checkpoints:
+
+<CardGrid>
+  <Card title="Early on" icon="open-book">
+    Around chapter 10 when you have no "so far" score yet (earlier for a short series with a known
+    chapter total).
+  </Card>
+  <Card title="Caught up" icon="approve-check">
+    *"You're caught up. How is it so far?"* once you have read every chapter you have or want on an
+    ongoing series.
+  </Card>
+  <Card title="End of a volume" icon="list-format">
+    *"That's the end of a volume. How is it so far?"* Opt-in only.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={ratingCheckpointImg}
+  alt="The 'How is it going so far?' line on the series page with a Still a 7 button, an X and a row of score buttons from 1 to 10"
+  caption="Checkpoint prompt with a one-tap button to keep your current score."
+/>
+
+If you already have a "so far" score, a **Still a 7** button (matching your score) keeps it in one
+tap. Click **X** to dismiss, or ignore the bar to leave it open.
+
+<Aside type="note" title="Prompt limits">
+  - At most one prompt per day across your entire library.
+  - Caught-up and volume-end prompts return for the same series at most every 30 days, and only if
+    your "so far" score is stale (missing, older than 30 days, or set before you read another
+    quarter of your chapters).
+  - After three dismissals on a series, Maki stops asking about it until you rate it.
+  - No prompts appear for finished series, series with a final rating, or series in full incognito.
+</Aside>
+
+Manage prompts under **Settings → Reading → Rating prompts**: **Ask how a series is going while I
+read it** is on by default; **Also ask at the end of each volume** is off by default and requires
+the first switch.
+
+<Shot
+  src={ratingPromptsImg}
+  alt="The Rating prompts card with Ask how a series is going while I read it switched on and Also ask at the end of each volume switched off"
+  caption="Configure mid-series and volume-end rating prompts."
+/>
+
+## Rating history and archiving
+
+- **Your rating over time**: once a series has at least two ratings, a history icon appears next to
+  its score, listing every change with its value, type ("so far" or final), chapter, and date.
+- **Archiving a part-read series**: archiving an unfinished series asks *"Want to rate it before it
+  goes?"* in the archive dialog; picking a word saves it as a final rating when the archive
+  completes.
+
+<Shot
+  src={ratingHistoryImg}
+  alt="The Your rating over time popover listing the rating at each chapter checkpoint with its date"
+  caption="Track how your opinion of a series changed across chapters."
+/>
+
+## Sending ratings to trackers
+
+Each tracker block in **Settings → Integrations → Trackers** has two rating switches (see
+[Connect a tracker](/Maki/guides/trackers/connect/)):
+
+- **Sync ratings**: sends your final ratings.
+- **Also sync "so far" ratings**: sends "so far" scores too (requires **Sync ratings** on; off by
+  default).
+
+<MakiNote mood="asking" title="First-time prompt for 'so far' sync">
+  The first time you set a "so far" score while a rating-syncing tracker is connected, Maki asks
+  once whether to send "so far" scores to it. Your choice is saved per tracker and can be changed
+  in Settings at any time. Closing the prompt without answering asks again after a reload. Clearing
+  a "so far" score clears it on the tracker too.
+</MakiNote>
+
+**Import ratings** always brings tracker scores into Maki as final ratings.
+
+## How ratings shape recommendations
+
+- **Above 5 (final)**: pulls similar titles up, more strongly at higher scores. **5** is neutral.
+- **1 to 4 (final)**: pushes similar titles down, more strongly at lower scores. Unlike a thumbs
+  down, the series itself is not hidden.
+- **Recency decay**: when your whole library seeds recommendations, ratings above 4 count for less
+  the longer ago you last read that series.
+- **"So far" scores**: steer more gently than the same final rating and grow stronger the further
+  you read. Scores of 1 to 4 push similar titles down gently too.
+
+For thumbs, hiding, and other feedback controls, see
+[Tune what you see](/Maki/guides/recommendations/feedback/).

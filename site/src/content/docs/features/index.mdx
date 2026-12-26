@@ -3,71 +3,40 @@ title: Features
 description: Everything Maki does, one page per area.
 ---
 
-import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import libraryTop from '../../../assets/ui/library/top.webp';
 
-## Highlights
+Maki downloads new chapters, gives you somewhere to read them, and suggests what to read next.
+Everything lands on disk as plain CBZ files with `ComicInfo.xml`, so Kavita or any comic reader can
+use the same folder alongside Maki.
 
-- **Automatic monitoring.** Maki maps each series to every source that carries it and downloads
-  new chapters from your preferred one on the next scheduled check.
-- **Reader with progress sync.** Paged, double-page, or continuous scroll. Progress is merged
-  with Kavita and sent to AniList, MyAnimeList, Kitsu, MangaBaka, and MangaUpdates. Pages read
-  over OPDS in Panels, Chunky, KOReader, or Mihon count as read too, and KOReader's progress
-  sync brings back chapters read offline.
-- **Recommendations.** Local ONNX embeddings over the MangaBaka catalog find titles similar to
-  what is already in your library, using more than shared genre tags. The Discover tab adds
-  catalogue and genre rails, side interests, **Readers like you**, a **Your taste** tab showing
-  how your reading has shifted, and a **Shortlist** for titles to read later. **Where next** on
-  every series card hops from one series to the next and keeps the trail. See
-  [Discover](/Maki/features/discover/#where-next).
-- **"So far" ratings.** Score a series partway through. The score stays apart from your final
-  rating and steers recommendations less. Trackers get it only when you turn that on. See
-  [Ratings and "so far" scores](/Maki/guides/trackers/ratings/).
-- **Local metadata.** A local copy of the [MangaBaka](https://mangabaka.org) database gives
-  instant search with no API rate limits, and links each series to its MyAnimeList, AniList,
-  MangaUpdates, and Kitsu IDs. It is required: Maki downloads it on first start and opens once
-  it is installed. Until then the reader still opens chapters already on disk, and admins can
-  reach Settings and Health.
-- **Torrents alongside scrapers.** Search releases through Prowlarr or Jackett and send them to
-  qBittorrent, Transmission or Deluge. Maki imports each one when it finishes, repacking anything
-  that is not already CBZ, and can remove the torrent from the client right after import or once it
-  has seeded (off by default). It also searches your indexers for chapters no source has, and
-  replaces a torrent that stalls with the next best release.
-- **Windows installer and Linux tarball.** The Windows installer adds a tray icon that keeps Maki
-  running and installs updates. The Linux tarball runs where Docker is not an option. See
-  [Windows](/Maki/installation/windows/) and [Linux](/Maki/installation/linux/).
-- **Custom sources.** Add a site Maki does not ship with as a JSON definition, built in the
-  wizard, imported, or installed from a repository. See
-  [Custom sources](/Maki/guides/sources/custom-sources/).
-- **Archive finished series.** Archiving takes a series out of the active library and stops its
-  downloads. Its chapters, history and ratings stay. See
-  [Archiving a series](/Maki/guides/library/archiving/).
-- **Smaller pages.** Re-encode chapter pages as WebP, AVIF or JPEG XL to save space, with separate
-  targets for black-and-white and colour pages, and split very tall webtoon pages for e-readers.
-  It works on new downloads and files already on disk, and is off until you choose a format. See
-  [Page conversion](/Maki/guides/library/page-conversion/).
-- **A library that organises itself.** Table, grid or list views, grouping, saved views you can
-  bookmark, and your own reading status on every series. Rules tag a new series and pick its root
-  folder as it is added. Chapter numbers and volumes can be set by hand when the sources get them
-  wrong. See [Files and library](/Maki/features/files-and-library/) and
-  [Edit chapters by hand](/Maki/features/monitoring-and-downloads/#edit-chapters-by-hand).
-- **Install it, read offline.** Install to a phone or desktop home screen, keep saved chapters
-  on the device, and get push notifications for new chapters.
-- **Built for a household.** Per-user history, preferences, tracker accounts, and library access
-  over one shared set of files. It also supports two-factor authentication, API keys, and OpenID
-  Connect single sign-on.
-- **You own the files.** Everything lands on disk as plain CBZ + ComicInfo.xml, so nothing is
-  locked in Maki's database. Any CBZ reader, including Kavita, can use the same folder.
+<Shot
+  src={libraryTop}
+  alt="Library page with series, monitored, on disk and missing counts, the filter bar with saved filters, and a grid of covers with read progress and new-chapter badges"
+  caption="Library view with saved filters, monitored counts, read progress, and new-chapter badges."
+  wide
+/>
 
 ## By area
 
+Pick an area below for a quick tour, or jump to **Guides** in the sidebar when you are ready to
+configure it.
+
 <CardGrid>
-  <LinkCard title="The reader" description="Paged, double-page and scroll modes, profiles, Home, offline." href="/Maki/features/reader/" />
-  <LinkCard title="Reading in other apps" description="OPDS, KOReader sync, Komga API." href="/Maki/features/reading-apps/" />
-  <LinkCard title="Trackers and scrobbling" description="AniList, MyAnimeList, Kitsu, MangaBaka, MangaUpdates." href="/Maki/features/trackers/" />
-  <LinkCard title="Page enhance" description="Sharper pages in the reader." href="/Maki/features/page-enhance/" />
-  <LinkCard title="Discover" description="Recommendations, rails, metadata." href="/Maki/features/discover/" />
-  <LinkCard title="Stats and Rewind" description="History, levels, streaks." href="/Maki/features/stats/" />
-  <LinkCard title="Monitoring and downloads" description="Schedules, sources, torrents, the queue." href="/Maki/features/monitoring-and-downloads/" />
-  <LinkCard title="Files and library" description="Output, conversion, health, imports." href="/Maki/features/files-and-library/" />
-  <LinkCard title="Administration" description="Users, security, backups, API." href="/Maki/features/administration/" />
+  <LinkCard title="The reader" description="Paged, double-page and continuous modes, chapter notes, reading profiles, Home, and offline reading." href="/Maki/features/reader/" />
+  <LinkCard title="Reading in other apps" description="OPDS 1.2 streaming, KOReader offline sync, Kavita sync, and the Komga-compatible API." href="/Maki/features/reading-apps/" />
+  <LinkCard title="Trackers and scrobbling" description="Sync progress, anime tie-ins, final ratings, and 'so far' scores with AniList, MAL, Kitsu, MangaBaka, and MangaUpdates." href="/Maki/features/trackers/" />
+  <LinkCard title="Page enhance" description="Sharpen soft pages on the fly with browser Anime4K shaders or server ONNX upscaling." href="/Maki/features/page-enhance/" />
+  <LinkCard title="Discover" description="Local ONNX recommendations over the MangaBaka catalog, genre and tag filters, Where next trails, and Shortlist." href="/Maki/features/discover/" />
+  <LinkCard title="Stats and Rewind" description="Reading history, levels, goals, streaks, badges, leaderboards, and yearly Rewind." href="/Maki/features/stats/" />
+  <LinkCard title="Monitoring and downloads" description="Release-aware refresh, Upcoming schedule, automatic source matching, split chapters, custom sources, torrents, and Activity queue." href="/Maki/features/monitoring-and-downloads/" />
+  <LinkCard title="Files and library" description="Plain CBZ + ComicInfo.xml output, WebP/AVIF/JXL conversion, archiving, watermarks, saved views, health checks, and Mihon import." href="/Maki/features/files-and-library/" />
+  <LinkCard title="Administration" description="Multi-user household access, 2FA, API keys, OpenID Connect SSO, live logs, backups, notifications, themes, accessibility, and REST API." href="/Maki/features/administration/" />
 </CardGrid>
+
+## Also included
+
+- **Runs where you want.** Docker (`amd64`/`arm64`), Unraid, a Windows installer with a tray updater, or a Linux tarball. See [Docker Compose](/Maki/installation/docker-compose/), [Windows](/Maki/installation/windows/), and [Linux](/Maki/installation/linux/).
+- **Local metadata.** A local copy of the [MangaBaka](https://mangabaka.org) database gives instant search with no API rate limits and links AniList, MAL, MangaUpdates, and Kitsu IDs automatically.
+- **Editable when sources disagree.** Renumber chapters or set volumes by hand under [Edit chapters by hand](/Maki/features/monitoring-and-downloads/#edit-chapters-by-hand), and archive finished series without losing history or ratings under [Archiving a series](/Maki/guides/library/archiving/).

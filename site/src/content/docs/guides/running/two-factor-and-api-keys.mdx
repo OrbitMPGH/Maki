@@ -1,0 +1,86 @@
+---
+title: Two-factor and API keys
+description: Turn on two-factor sign-in, keep your recovery codes safe, and create per-user API keys for scripts and apps.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import twoFactorSetup from '../../../../assets/ui/settings/two-factor-setup.webp';
+import apiKeysList from '../../../../assets/ui/settings/api-keys-list.webp';
+
+Both two-factor authentication and API keys belong to one account, so one reader's setup never changes anyone else's.
+
+## Turn on two-factor
+
+Open **Settings → Account → Sign-in** and click **Set up** in the Two-factor authentication card.
+
+<Steps>
+
+1. Scan the QR code with an authenticator app, or type the key shown under it.
+2. Enter the code from the app and your password, then click **Verify and enable**.
+3. Save the recovery codes Maki shows you somewhere reachable without your phone.
+
+</Steps>
+
+<Shot
+  src={twoFactorSetup}
+  alt="The Two-factor authentication section of the Sign-in card with a QR code, the key and a Copy button, Code from your app and Your password fields, and Verify and enable"
+  caption="The key only becomes active once a code verifies, so a mistyped key cannot lock you out."
+  wide
+/>
+
+Recovery codes are shown once and stored hashed, so nobody can read them back (including you), and each works once. At sign-in, Maki asks for the code after your password; tick **Trust this device for 30 days** to skip the prompt in that browser, or choose **Use a recovery code** if you cannot reach your app.
+
+| Action | What it requires |
+| --- | --- |
+| Check codes left | Shown on the **Sign-in** card |
+| **New recovery codes** | Your password and a current code; replaces the old set |
+| **Disable** | Your password; signs out your other sessions |
+| **Admin reset** | Available under **Settings → Users & security** if someone loses their phone |
+
+Sign-in and two-factor attempts are limited to **10 a minute** per client address. Past that, Maki refuses for a moment and tells the browser when to retry.
+
+<Aside type="tip">
+
+Turn two-factor on before exposing Maki to the internet. [Reverse proxy and HTTPS](/Maki/installation/reverse-proxy-https/) covers the rest of that setup.
+
+</Aside>
+
+### Single sign-on
+
+Maki does not ask for its code on the single sign-on path, because your identity provider handles the second factor. A code you set up still protects password sign-in. See [Single sign-on](/Maki/installation/single-sign-on/).
+
+## API keys
+
+<Steps>
+
+1. Open **Settings → Account → API keys** and click **New key**.
+2. Type a name such as "Phone reader", confirm with your password (or a sign-in from the last ten minutes for SSO-only accounts), and click **Create**.
+3. Copy the key immediately from the **Your new API key** dialog.
+
+</Steps>
+
+If your account cannot sign in with a password (because it uses single sign-on only, or **Require single sign-on** turned password sign-in off), the form says so up front and offers **Sign in again** instead of asking for a password.
+
+Maki stores only a fingerprint of each key, so a lost key cannot be recovered: revoke it and create another. Create one key per script or app so you can revoke one without touching the rest. **Revoke** takes effect immediately, cannot be undone, and leaves the row greyed out in the table.
+
+<Shot
+  src={apiKeysList}
+  alt="The API keys card listing a Home automation key with a Revoke button and a greyed-out Old laptop key marked Revoked, with a New key button at the top"
+  caption="Each row tracks the key's name, prefix and last use."
+  wide
+/>
+
+### What a key can reach
+
+A key has the same access as the account that created it across the REST API under `/api/v1`. Send it in the `X-Api-Key` header:
+
+```http
+X-Api-Key: <your key>
+```
+
+Maki reads keys from that header only, never the query string, because URLs end up in browser history and proxy logs.
+
+- **OPDS feed tokens** are separate keys created on the OPDS catalogue card under **Settings → Reading** (with the same password or recent sign-in check). They work only on the OPDS catalogue and are rejected on `/api/v1`, so a reading app cannot manage your library. See [OPDS apps](/Maki/guides/reading/opds-apps/).
+- **Restoring backups:** Any key revoked after a backup was taken stays revoked after restoring it. See [Backup and restore](/Maki/guides/running/backup-restore/).

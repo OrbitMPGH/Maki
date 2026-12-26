@@ -1,0 +1,57 @@
+---
+title: Legal and responsible use
+description: What Maki does, what the sources do, and what you are responsible for when you run it.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+
+<Aside type="note" title="Disclaimer">
+
+This page is not legal advice.
+
+</Aside>
+
+## What Maki is
+
+Maki organizes your library. It watches the sources you choose, downloads pages and writes them as
+CBZ files into your library folder. Scraper sources connect to third-party websites, and Maki does
+not check whether a site allows its chapters to be downloaded.
+
+## Your responsibilities
+
+<CardGrid>
+  <Card title="Site terms of service" icon="document">
+
+  Follow the terms of service of every site Maki connects to.
+
+  </Card>
+  <Card title="Local laws" icon="warning">
+
+  Follow the copyright and other laws where you live. Those laws decide what you may download and
+  keep.
+
+  </Card>
+  <Card title="Indexers and torrents" icon="external">
+
+  If you connect an indexer through Prowlarr or Jackett, the same rules apply to the torrents it
+  finds.
+
+  </Card>
+</CardGrid>
+
+## Support the people who make the work
+
+<MakiNote mood="pleased" title="Read official releases when you can">
+
+Some built-in sources are official publisher sites, such as MANGA Plus, WEBTOON and Naver Webtoon.
+Others are scanlation groups. Buy official releases where you can, and read the official sources
+when they carry the series you follow.
+
+</MakiNote>
+
+## Licensing
+
+Maki is licensed under **GPL-3.0**. The optional page enhancement models and shaders are separate
+files with their own licences, and one of them is non-commercial. See `THIRD_PARTY_NOTICES.md` in
+the repository for the full list.

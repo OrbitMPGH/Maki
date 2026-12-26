@@ -1,0 +1,78 @@
+---
+title: Trackers and scrobbling
+description: Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka and MangaUpdates.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import scrobbleTop from '../../../assets/ui/pages/scrobble-top.webp';
+import animeNotice from '../../../assets/ui/series/anime-notice.webp';
+import continueFromAnime from '../../../assets/ui/home/continue-from-anime.webp';
+import ratingImg from '../../../assets/ui/series/rating.webp';
+
+## Scrobbling
+
+<Shot
+  src={scrobbleTop}
+  alt="Scrobble page with a status chip per tracker, Set up trackers and Sync now buttons, an empty Needs review panel and a Recent syncs table showing each series' chapter and trackers"
+  caption="The Scrobble page shows tracker connection status, items needing review and recent syncs."
+  wide
+/>
+
+Maki sends your reading progress to **AniList**, **MyAnimeList**, **Kitsu**, **MangaBaka** and
+**MangaUpdates**, no matter where you read.
+
+<CardGrid>
+  <Card title="Works from every reader" icon="open-book">
+
+  Progress updates whether you read in Maki's built-in reader, over OPDS, in KOReader or in Kavita.
+
+  </Card>
+  <Card title="Import & reverse sync" icon="download">
+
+  Import your existing tracker lists into the library from Settings, and optionally let Maki mark
+  chapters read up to the number a tracker already has.
+
+  </Card>
+</CardGrid>
+
+## Anime tie-in
+
+For a series with an anime adaptation, Maki can start you at the exact chapter where the anime
+ended.
+
+<Shot
+  src={animeNotice}
+  alt="Notice on Frieren's series page about which chapters each anime season covers, with Mark watched, Read and Not this anime buttons"
+  caption="Mark watched seasons on a series page to jump straight to the next manga chapter."
+/>
+
+Home's **Continue from the anime** rail lists those series, your most recent tracker updates first,
+and skips series the anime has fully caught up with. Dismiss a card (with undo) either until a new
+season moves past the chapters it covers or for good.
+
+<Shot
+  src={continueFromAnime}
+  alt="Continue from the anime rail of cover cards such as Frieren, Haikyu!! and Vinland Saga, each labelled with the chapter the anime ends at"
+  caption="The Continue from the anime rail surfaces manga right where your latest anime season ended."
+  wide
+/>
+
+## Ratings
+
+Rate a series from 1 to 10 when you finish it, or set a "so far" score while you are partway
+through. Maki asks how a series is going at a few points while you read.
+
+<Shot
+  src={ratingImg}
+  alt="Rating picker set to Excellent, with named levels from Bad to Masterpiece, a fine-tune stepper, Break it down and Clear rating"
+  caption="Pick a named rating level, fine-tune the score or break it down by category."
+/>
+
+<MakiNote mood="pleased" title="Final ratings vs 'so far' scores">
+
+Final ratings can be sent to your connected trackers, while "so far" scores are only sent when you
+explicitly turn that on. See [Ratings and "so far" scores](/Maki/guides/trackers/ratings/).
+
+</MakiNote>

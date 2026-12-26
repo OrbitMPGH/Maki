@@ -1,0 +1,51 @@
+---
+title: Users and library access
+description: Per-user data, library access and Kavita.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import userEditor from '../../../../assets/ui/settings/user-editor.webp';
+
+Each account has its own reading history, preferences and tracker connections. The library itself is shared: one copy of the files and one set of series and chapters, so a second reader costs no disk.
+
+<CardGrid>
+  <Card title="Per user" icon="approve-check">
+
+Read state and resume position, reading status, bookmarks, ratings, reader defaults and per-series overrides, saved filters, start page, Home layout, title language, series-page rails, content-rating ceiling, OPDS feed, and the tracker accounts (AniList, MyAnimeList, Kitsu, MangaUpdates, MangaBaka) your progress is sent to. Ratings land on *your* tracker profile.
+
+  </Card>
+  <Card title="Shared, admin-only" icon="setting">
+
+Root folders, download clients and indexers, sources and their priority, metadata and recommendation settings, notifications, backups, and tracker app registrations. The client ID and secret are shared, but each person connects their own account.
+
+  </Card>
+</CardGrid>
+
+## Library access
+
+Access is granted per root folder under **Settings → Users & security**. An account with no grants sees an empty library. Series, chapters, covers, search, OPDS and KOReader sync all respect it, and the same grants decide where someone with the **Add series** permission may add a title.
+
+<Shot
+  src={userEditor}
+  alt="The Add user dialog with username, display name and password fields, the Administrator switch, permission checkboxes for Library, Downloads and Reading and sharing, and Library access with a maximum content rating and Access all root folders"
+  caption="Set permissions, maximum content rating and allowed root folders per account."
+  wide
+/>
+
+The **Import library** permission covers library import and **Manual import**. Admins can browse anywhere on the server; other users with the permission can only browse inside the root folders they were granted.
+
+## Single-user mode
+
+While only one account is enabled, Maki hides requests, leaderboards and other multi-user features. It switches off automatically when a second account is enabled. The switch sits at the top of **Settings → Users & security**.
+
+## Login names
+
+Someone without a display name shows up as "Another reader" to other people on shared [chapter notes](/Maki/guides/reading/chapter-notes/), reply notifications, the leaderboard, and metadata history.
+
+Turning on **Show login names to everyone** under **Settings → Users & security** (off by default) shows their login name instead. Anyone who can sign in then sees every username.
+
+## Kavita
+
+Kavita is one server with one API key, so everything it reports counts as a single person's reading. Under **Settings → Integrations → Kavita**, set **Attribute Kavita's reading to** to choose that Maki account (unset means the first admin). Only that account can sync read status with Kavita.

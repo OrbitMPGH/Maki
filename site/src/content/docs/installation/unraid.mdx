@@ -1,0 +1,55 @@
+---
+title: Install on Unraid
+description: Install Maki from the Apps tab on an Unraid server.
+---
+
+import { Steps, CardGrid, LinkCard, Badge } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import setupGuideImg from '../../../assets/ui/first-run/setup-guide.webp';
+
+Maki has an Unraid template. Search for **Maki** in the **Apps** tab of your Unraid server and click **Install**.
+
+## Template defaults
+
+| Setting | Default | Notes |
+|---|---|---|
+| WebUI port | `8990` | The web interface. |
+| Config | `/mnt/user/appdata/maki` | Database, logs, covers, page cache, and `config.json`. |
+| Library | `/mnt/user/manga` | Your manga library root, mounted at `/library`. |
+| `PUID` | `99` | <Badge text="nobody" variant="note" /> Matches Unraid's `nobody` user, so file ownership lines up. |
+| `PGID` | `100` | <Badge text="users" variant="note" /> Matches Unraid's `users` group. |
+
+The template also passes `--memory-reservation=512m`. See [Memory](/Maki/installation/docker-compose/#memory) for why that is a soft limit and not a hard cap.
+
+## After the container starts
+
+<Steps>
+
+1. Open the WebUI, create the administrator account, and follow the setup guide.
+
+2. Add `/library` as a library folder.
+
+3. To read with Kavita, point a Kavita library at the same share.
+
+</Steps>
+
+<Shot
+  src={setupGuideImg}
+  alt="Setup guide Welcome step with the six steps listed down the left, a Language picker set to match the browser, and background and accent choices"
+  caption="First-run setup guide after creating the admin account."
+/>
+
+## Next
+
+<CardGrid>
+  <LinkCard
+    title="Unraid paths and appdata"
+    description="Back up appdata safely and move or remap your library share."
+    href="/Maki/installation/unraid-paths/"
+  />
+  <LinkCard
+    title="Add your first series"
+    description="Search for a title, queue wanted chapters, and watch Activity."
+    href="/Maki/guides/getting-started/add-your-first-series/"
+  />
+</CardGrid>

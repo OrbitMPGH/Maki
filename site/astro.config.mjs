@@ -13,18 +13,21 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/OrbitMPGH/Maki' }],
       editLink: { baseUrl: 'https://github.com/OrbitMPGH/Maki/edit/main/site/' },
       customCss: [
+        '@fontsource-variable/bricolage-grotesque/opsz.css',
         '@fontsource/onest/400.css',
-        '@fontsource/onest/500.css',
         '@fontsource/onest/600.css',
         '@fontsource/onest/700.css',
         '@fontsource/jetbrains-mono/400.css',
         './src/styles/maki.css',
       ],
+      components: {
+        Footer: './src/components/docs/FooterWithLightbox.astro',
+      },
       lastUpdated: true,
       sidebar: [
         {
           label: 'Introduction',
-          collapsed: true,
+          collapsed: false,
           items: [
             'introduction/what-is-maki',
             'introduction/how-it-works',
@@ -35,7 +38,7 @@ export default defineConfig({
           label: 'Features',
           collapsed: true,
           items: [
-            'features',
+            { label: 'Overview', slug: 'features' },
             'features/reader',
             'features/reading-apps',
             'features/trackers',
@@ -68,27 +71,9 @@ export default defineConfig({
                 'installation/unraid-paths',
               ],
             },
-            {
-              label: 'Windows',
-              collapsed: true,
-              items: [
-                'installation/windows',
-              ],
-            },
-            {
-              label: 'Linux',
-              collapsed: true,
-              items: [
-                'installation/linux',
-              ],
-            },
-            {
-              label: 'From source',
-              collapsed: true,
-              items: [
-                'installation/from-source',
-              ],
-            },
+            'installation/windows',
+            'installation/linux',
+            'installation/from-source',
             {
               label: 'After installing',
               collapsed: true,
@@ -117,7 +102,7 @@ export default defineConfig({
               ],
             },
             {
-              label: 'Reading in other apps',
+              label: 'Reading',
               collapsed: true,
               items: [
                 'guides/reading/maki-reader',
@@ -219,7 +204,7 @@ export default defineConfig({
           label: 'Q&A',
           collapsed: true,
           items: [
-            'qa/faq',
+            { label: 'Overview', slug: 'qa/faq' },
             'qa/install',
             'qa/sources',
             'qa/reading',

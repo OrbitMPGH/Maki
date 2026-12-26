@@ -1,0 +1,70 @@
+---
+title: Add your first series
+description: From an empty library to your first downloaded chapter.
+---
+
+import { Steps, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+import addSeriesSearchImg from '../../../../assets/ui/pages/add-series-search.webp';
+import downloadWantedImg from '../../../../assets/ui/chapters/download-wanted.webp';
+
+<Steps>
+
+1. Click **Add series**, search for a title, and pick it. Maki links sources and syncs chapters in the background.
+
+   <Shot
+     src={addSeriesSearchImg}
+     alt="Add series page with a search for Mushishi showing matches as cover cards with ratings, year and chapter count, and filters for genres, creators, type, status and more"
+     caption="Search by title, genre, creator, type, or status to find a series."
+   />
+
+2. Open the series. Download a single chapter, or click **Download N wanted** (where `N` is the number of wanted chapters you do not have yet) to queue them.
+
+   <Shot
+     src={downloadWantedImg}
+     alt="Frieren series page with Continue reading beside the Download wanted button, its menu open on Next 10 chapters, Next 25 chapters and Next..."
+     caption="Download all wanted chapters, or queue just the next 10, 25, or a custom count."
+   />
+
+3. Follow progress under **Activity**. See [Activity and the queue](/Maki/guides/getting-started/activity-and-queue/).
+
+</Steps>
+
+<MakiNote mood="awake" title="Cloudflare-protected source?">
+
+If a source you want needs Cloudflare solving, set up FlareSolverr first. See [Kavita, FlareSolverr and Suwayomi](/Maki/installation/companions/).
+
+</MakiNote>
+
+## Already have a library?
+
+The **Import** page can bring in an existing folder of CBZ files, single files from anywhere on the server (**Manual import**), and a Mihon backup (`.tachibk` or `.proto.gz`). A drop folder under **Settings → Library** imports files that land in it on their own.
+
+<CardGrid>
+  <LinkCard
+    title="Import an existing library"
+    description="Scan CBZ folders, preview matches, manual import, and drop folders."
+    href="/Maki/guides/getting-started/import-existing-library/"
+  />
+  <LinkCard
+    title="Import a Mihon backup"
+    description="Bring over your Mihon library, categories, and read marks."
+    href="/Maki/guides/getting-started/import-mihon-backup/"
+  />
+</CardGrid>
+
+## Next
+
+<CardGrid>
+  <LinkCard
+    title="Choose sources"
+    description="Prioritize sources, scanlation groups, and language fallbacks."
+    href="/Maki/guides/sources/choosing-sources/"
+  />
+  <LinkCard
+    title="Read in your favourite app"
+    description="Connect KOReader, Panels, Chunky, Mihon, or Kavita."
+    href="/Maki/guides/reading/opds-apps/"
+  />
+</CardGrid>
