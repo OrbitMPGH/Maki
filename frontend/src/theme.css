@@ -199,12 +199,17 @@
   --dur-medium: 0.18s;
   --dur-slow: 0.35s;
   --dur-slide: 0.25s;
+  /* One thing growing into another: a cover into the poster, a strip into its viewer. */
+  --dur-flight: 0.32s;
+  /* How far a movement goes: something new rises, a next page steps in, a floating surface opens. */
+  --move-rise: 6px;
+  --move-step: 24px;
+  --scale-open: 0.97;
   /* Mirrored in lib/motion.ts for script and Mantine's overlays; change both together. */
   /* One period for every pulse and loading sweep, so two on screen keep time. */
   --dur-loop: 1.6s;
-  /* One-shot cues: a row that just resolved, a settings card a link pointed at, the reader's
-     chapter banner (ChapterBanner.tsx holds it for the same time). */
-  --dur-flash: 0.9s;
+  /* One-shot cues: a row or card being pointed out, and the reader's chapter banner
+     (ChapterBanner.tsx holds it for the same time). */
   --dur-highlight: 1.8s;
   --dur-banner: 2.4s;
   /* How long the reader's upscale line stays after it finishes (ServerEnhanceStatus.tsx unmounts it
@@ -225,6 +230,97 @@
     'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   /* For titles of 28px and up. 'Title Fallback' holds their line breaks while the font loads. */
   --font-title: 'Bricolage Grotesque Variable', 'Title Fallback', var(--font-display);
+}
+
+/* --- Movements ------------------------------------------------------------ */
+/* Every animation is one of these, so the same event looks the same on every screen. A rule elsewhere
+   points at the keyframes; new markup can take the class. A new `@keyframes` outside this block needs a
+   reason in scripts/frontend/check-design-drift.mjs. The rest of the set needs no keyframes: Expand and
+   Fill are transitions (`grid-template-rows`, ProgressBar), Press is `:active`, and Grow, Glide and
+   Reflow are measured, so they run from script (lib/motion.ts). */
+html[dir='rtl'] {
+  --move-step: -24px;
+}
+/* Reduced motion keeps the fade of each and drops its distance (see the data-reduce-motion rules). */
+:root[data-reduce-motion] {
+  --move-rise: 0px;
+  --move-step: 0px;
+  --scale-open: 1;
+}
+/* Fade: new content takes the place of a skeleton, old text or an old picture. */
+.mv-fade {
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+.mv-fade-out {
+  animation: mv-fade-out var(--dur-fast) var(--ease-move) both;
+}
+/* Rise: something new joins the page. `--from: -1` when it comes out of a bar or field above it. */
+.mv-rise {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+/* Open: a surface floats over the page, from the side its trigger is on (`transform-origin`). */
+.mv-open {
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+/* Step: next or back inside one frame. `--side: -1` for back. */
+.mv-step {
+  animation:
+    mv-step var(--dur-slide) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+/* Mark: Pop for a small icon just switched on, Tint for a row being pointed out. */
+.mv-pop {
+  animation: mv-pop var(--dur-slide) var(--ease);
+}
+.mv-tint {
+  animation: mv-tint var(--dur-highlight) var(--ease-move);
+}
+@keyframes mv-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* The same Fade under a second name: an element that swaps one for the other starts it again. */
+@keyframes mv-fade-again {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mv-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes mv-rise {
+  from {
+    translate: 0 calc(var(--move-rise) * var(--from, 1));
+  }
+}
+@keyframes mv-open {
+  from {
+    scale: var(--scale-open);
+  }
+}
+@keyframes mv-step {
+  from {
+    translate: calc(var(--move-step) * var(--side, 1)) 0;
+  }
+}
+@keyframes mv-pop {
+  35% {
+    scale: 1.22;
+  }
+}
+/* Ends on the element's own ground, whatever that is. */
+@keyframes mv-tint {
+  4%,
+  35% {
+    background-color: var(--tint, var(--brand-soft));
+  }
 }
 
 /* The display face carries names and headline numbers: page, section, modal and series titles, card
@@ -1074,12 +1170,7 @@ strong {
 }
 /* Loading fallbacks wait out a fast load before they show, then fade in. */
 .delayed-fallback {
-  animation: delayed-fallback-in var(--dur-medium) var(--ease-move) 200ms both;
-}
-@keyframes delayed-fallback-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-medium) var(--ease-move) 200ms both;
 }
 /* Reduced motion's stand-in for a busy loop that moves (see the data-reduce-motion rules). */
 @keyframes busy-fade {
@@ -1231,7 +1322,7 @@ html[data-theme-transition]::view-transition-group(root) {
   --dur-medium: 0.099s;
   --dur-slow: 0.193s;
   --dur-slide: 0.138s;
-  --dur-flash: 0.495s;
+  --dur-flight: 0.176s;
   --dur-highlight: 0.99s;
   --dur-linger: 0.66s;
 }
@@ -2007,16 +2098,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   background: var(--surface-hover);
 }
 .activity-settled {
-  animation: activity-settled-in var(--dur-base) var(--ease-move) both;
-}
-@keyframes activity-settled-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-:root[data-reduce-motion] .activity-settled {
-  animation: none;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 
 /* The one progress bar (components/ui/ProgressBar.tsx). Its colour says what it measures, on every
@@ -3189,22 +3273,12 @@ img[data-fade] {
   overflow-wrap: anywhere;
 }
 .tip-body[data-entering] {
-  animation: tip-content-in var(--dur-medium) var(--ease-move) both;
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 /* Quicker than the travel, so the old text is gone while the bubble is still moving and the two
    never read at once. */
 .tip-body[data-leaving] {
-  animation: tip-content-out calc(var(--dur-fast) * 0.67) var(--ease-move) both;
-}
-@keyframes tip-content-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes tip-content-out {
-  to {
-    opacity: 0;
-  }
+  animation: mv-fade-out calc(var(--dur-fast) * 0.67) var(--ease-move) both;
 }
 .tip-arrow {
   position: absolute;
@@ -4630,7 +4704,7 @@ img[data-fade] {
   background: var(--surface-2);
   box-shadow: var(--shadow-chip);
   white-space: nowrap;
-  animation: rating-quick-open var(--dur-medium) var(--ease-move) both;
+  animation: rating-quick-open var(--dur-slide) var(--ease-move) both;
 }
 .rating-quick[data-state='closing'] {
   pointer-events: none;
@@ -5137,18 +5211,7 @@ button.tag-chip.site-chip:hover {
   justify-content: center;
 }
 .shortlist-icon[data-pop] {
-  animation: shortlist-pop var(--dur-slide) var(--ease);
-}
-@keyframes shortlist-pop {
-  0% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(1.24);
-  }
-  100% {
-    transform: scale(1);
-  }
+  animation: mv-pop var(--dur-slide) var(--ease);
 }
 .shortlist-note-collapse {
   display: grid;
@@ -5624,20 +5687,10 @@ button.tag-chip.site-chip:hover {
 .auth-brand-mark > .brand-mood {
   grid-area: 1 / 1;
   display: grid;
-  animation: brand-mood-in var(--dur-medium) var(--ease-move) both;
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .auth-brand-mark > .brand-mood[data-leaving] {
-  animation-name: brand-mood-out;
-}
-@keyframes brand-mood-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes brand-mood-out {
-  to {
-    opacity: 0;
-  }
+  animation: mv-fade-out var(--dur-fast) var(--ease-move) both;
 }
 .auth-wordmark {
   margin: 0;
@@ -5662,7 +5715,9 @@ button.tag-chip.site-chip:hover {
   min-width: 0;
 }
 .auth-panel {
-  animation: auth-panel-in var(--dur-slow) var(--ease-move) both;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 /* Opaque, so the form reads the same over any art. */
 [data-mantine-color-scheme] .auth-panel {
@@ -5815,15 +5870,6 @@ button.tag-chip.site-chip:hover {
     padding: 12px 20px;
   }
 }
-@keyframes auth-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-:root[data-reduce-motion] .auth-panel {
-  animation: none;
-}
 @media (max-width: 61.9375em) {
   .auth-content {
     grid-template-columns: minmax(0, 1fr);
@@ -5911,15 +5957,7 @@ button.tag-chip.site-chip:hover {
   mask-composite: intersect;
 }
 .series-hero-art-entering {
-  animation: hero-backdrop-in var(--dur-slow) var(--ease-move) both;
-}
-@keyframes hero-backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
 }
 /* 2. Corner falloff: keeps the light in one place instead of evenly dimming the whole band. */
 .series-hero-falloff {
@@ -6063,13 +6101,13 @@ button.tag-chip.site-chip:hover {
 }
 .series-tab-stage[data-tab-switched] > .series-body,
 .tab-stage[data-tab-switched] > .mantine-Tabs-panel {
-  animation: series-stage-in var(--dur-medium) var(--ease-move) backwards;
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .tab-panel-stage[data-tab-fade='a'] {
-  animation: tab-panel-in-a var(--dur-medium) var(--ease-move) backwards;
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .tab-panel-stage[data-tab-fade='b'] {
-  animation: tab-panel-in-b var(--dur-medium) var(--ease-move) backwards;
+  animation: mv-fade-again var(--dur-medium) var(--ease-move) backwards;
 }
 /* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
    60ms later; on --ease the fade was over by then and read as a cut. */
@@ -6078,21 +6116,6 @@ button.tag-chip.site-chip:hover {
   .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
   .tab-panel-stage[data-tab-fade] {
     animation-timing-function: ease-out;
-  }
-}
-@keyframes series-stage-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes tab-panel-in-a {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes tab-panel-in-b {
-  from {
-    opacity: 0;
   }
 }
 :root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body,
@@ -6798,6 +6821,39 @@ button.tag-chip.site-chip:hover {
 .review-wait {
   min-height: 6.75rem;
   margin-top: var(--mantine-spacing-md);
+}
+.review-failed {
+  margin-top: var(--mantine-spacing-sm);
+}
+/* The panel's title already leaves the gap. */
+.panel-title + .skeleton-swap > * > :first-child {
+  margin-top: 0;
+}
+/* A panel that turns out to have nothing to say gives up its row. The gap under it is inside it, so
+   that goes along. */
+.detail-aside:has(> .review-panel) {
+  gap: 0;
+}
+.review-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move);
+}
+.review-panel > * {
+  min-height: 0;
+}
+.review-panel > * > * {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+.review-panel[data-empty] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.review-panel[data-empty] > * {
+  overflow: clip;
 }
 .review-likes {
   display: inline-flex;
@@ -7719,13 +7775,7 @@ button.tag-chip.site-chip:hover {
   border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .tag-browser-row[data-revealed] {
-  animation: tag-browser-reveal var(--dur-highlight) var(--ease-move);
-}
-@keyframes tag-browser-reveal {
-  0%,
-  35% {
-    background: var(--brand-soft);
-  }
+  animation: mv-tint var(--dur-highlight) var(--ease-move);
 }
 .tag-browser-name {
   display: flex;
@@ -8657,15 +8707,10 @@ button.tag-chip.site-chip:hover {
   text-align: start;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  animation: error-detail-in var(--dur-base) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 .error-message-detail[hidden] {
   display: none;
-}
-@keyframes error-detail-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .empty-shelf {
@@ -9227,17 +9272,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 }
 
 /* --- Misc ---------------------------------------------------------------- */
-@keyframes pulse {
-  0% {
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 40%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 3px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 1px transparent;
-  }
-}
 
 @media (max-width: 47.9375em) {
   .page-tabs {
@@ -10179,7 +10213,11 @@ button.upscale-device:focus-visible {
   position: absolute;
   top: calc(56px + var(--safe-top) + 12px);
   z-index: 3;
-  animation: reader-chapter-banner var(--dur-banner) var(--ease-move) both;
+  --from: -1;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards,
+    mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-banner) - var(--dur-slow)) forwards;
 }
 
 .reader-end {
@@ -10194,10 +10232,10 @@ button.upscale-device:focus-visible {
   overflow-x: hidden;
   overflow-y: auto;
   background-color: var(--reader-surface);
-  animation: reader-end-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
   transition:
     background-color var(--dur-slow) var(--ease-loop),
-    opacity var(--dur-medium) var(--ease-move);
+    opacity var(--dur-fast) var(--ease-move);
 }
 .reader-end[data-leaving] {
   opacity: 0;
@@ -10214,23 +10252,9 @@ button.upscale-device:focus-visible {
   width: min(620px, 100%);
   display: grid;
   gap: 28px;
-  animation: reader-end-body-in var(--dur-slide) var(--ease-move);
-  transition: transform var(--dur-medium) var(--ease);
-}
-.reader-end[data-leaving] .reader-end-body {
-  transform: translateY(8px);
-  animation: none;
-}
-@keyframes reader-end-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes reader-end-body-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .reader-end-top {
   display: grid;
@@ -10359,25 +10383,6 @@ button.upscale-device:focus-visible {
   }
 }
 
-@keyframes reader-chapter-banner {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  10% {
-    opacity: 1;
-    transform: none;
-  }
-  78% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
 .reader-shortcuts {
   position: fixed;
   inset: 0;
@@ -10386,8 +10391,8 @@ button.upscale-device:focus-visible {
   place-items: center;
   padding: 16px;
   background: var(--reader-scrim);
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
-  transition: opacity var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 .reader-shortcuts[data-leaving] {
   opacity: 0;
@@ -10405,21 +10410,12 @@ button.upscale-device:focus-visible {
   background: var(--reader-surface-2);
   color: var(--reader-ink);
   outline: none;
-  animation: reader-shortcuts-panel-in var(--dur-medium) var(--ease-move);
-  transition:
-    opacity var(--dur-medium) var(--ease-move),
-    transform var(--dur-medium) var(--ease);
+  animation: mv-open var(--dur-medium) var(--ease);
+  transition: scale var(--dur-fast) var(--ease-move);
 }
 .reader-shortcuts[data-leaving] .reader-shortcuts-panel {
-  opacity: 0;
-  transform: translateY(6px) scale(0.985);
+  scale: var(--scale-open);
   animation: none;
-}
-@keyframes reader-shortcuts-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
 }
 .reader-shortcuts-head {
   display: flex;
@@ -10517,7 +10513,7 @@ button.upscale-device:focus-visible {
   color: var(--reader-ink-2);
   background: var(--reader-chip);
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 
 /* Reduced motion means no movement, not no change. Opacity and colour keep their authored fades;
@@ -10530,6 +10526,24 @@ button.upscale-device:focus-visible {
   animation-iteration-count: 1 !important;
   transition-property: opacity, background-color, visibility, color, border-color, outline-color,
     text-decoration-color, fill, stroke, box-shadow !important;
+}
+/* The movements lose their distance above (`--move-*`, `--scale-open`) and keep their fade. */
+:root[data-reduce-motion]
+  :is(
+    .mv-fade, .mv-fade-out, .mv-rise, .mv-open, .mv-step,
+    .delayed-fallback, .activity-settled, .auth-panel, .auth-brand-mark > .brand-mood, .confirm-item-label [data-counted],
+    .cpop, .dstrip-wrap .pg, .dstrip-wrap .lp-win, .error-message-detail, .library-selection-bar, .lpe-nav,
+    .notes-dropdown-fixed, .notes-strip-add, .reader-end, .reader-end-body, .reader-enhance-line, .reader-enhance-status,
+    .reader-next-chapter-hint, .reader-page-badge, .reader-page, .reader-recap-skip, .reader-region, .reader-scrub-preview,
+    .reader-shortcuts, .rewind-overlay, .series-hero-art-entering, .settings-section-saved, .setup-stage-inner,
+    .tip-body, .weekly-info > *
+  ) {
+  animation-duration: var(--dur-medium) !important;
+}
+/* A tint is information, so it stays for its time. */
+:root[data-reduce-motion]
+  :is(.mv-tint, .source-row-found > td, .tag-browser-row[data-revealed], .chapter-table tr[data-found] > td) {
+  animation-duration: var(--dur-highlight) !important;
 }
 :root[data-reduce-motion] .cover-card:hover,
 :root[data-reduce-motion] .reading-card:hover > .cover-card,
@@ -10549,9 +10563,7 @@ button.upscale-device:focus-visible {
   opacity: 1;
   transform: none;
 }
-:root[data-reduce-motion] .reader-strip-wrap,
-:root[data-reduce-motion] .reader-end[data-leaving] .reader-end-body,
-:root[data-reduce-motion] .reader-shortcuts[data-leaving] .reader-shortcuts-panel {
+:root[data-reduce-motion] .reader-strip-wrap {
   transform: none;
 }
 /* Fades and colour pulses move nothing, so loading loops built from them keep running. */
@@ -10679,16 +10691,6 @@ button.upscale-device:focus-visible {
 .row-check[data-checked='true']::after {
   opacity: 1;
   transform: scale(1);
-}
-@keyframes table-check-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.75);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 .row-body {
@@ -10873,7 +10875,13 @@ button.upscale-device:focus-visible {
   top: auto;
   left: auto;
   display: block;
-  animation: table-check-enter var(--dur-fast) var(--ease-move) both;
+}
+/* It mounts already shown, so it plays the grid's check transition from here. */
+@starting-style {
+  .library-table-check {
+    opacity: 0;
+    transform: scale(0.75);
+  }
 }
 .library-table-title {
   display: flex;
@@ -11250,15 +11258,8 @@ button.upscale-device:focus-visible {
 /* Found. A single ring pulse, then it sits there wearing its "Found" badge until the real row
    arrives. Modelled on .settings-flash: brief, one shot, no lingering highlight. */
 .source-row-found > td {
-  animation: source-row-found var(--dur-flash) var(--ease-move) 1;
-}
-@keyframes source-row-found {
-  0% {
-    background: color-mix(in srgb, var(--ok) 22%, transparent);
-  }
-  100% {
-    background: transparent;
-  }
+  --tint: color-mix(in srgb, var(--ok) 22%, transparent);
+  animation: mv-tint var(--dur-highlight) var(--ease-move);
 }
 
 /* Nothing matched. Holds the result long enough to read, then fades and slides out. The row is
@@ -11280,9 +11281,6 @@ button.upscale-device:focus-visible {
 
 /* Still needs to *end*, or onAnimationEnd never fires and the row never leaves. Kept to a
    near-instant opacity step instead of movement. */
-:root[data-reduce-motion] .source-row-found > td {
-  animation-duration: 1ms;
-}
 :root[data-reduce-motion] .source-row-leaving > td {
   animation: source-row-leaving-reduced 1ms linear forwards 1;
 }
@@ -11899,10 +11897,22 @@ tr:hover .mono-value-copy {
   .figure-strip-cue {
     opacity: 0;
   }
-  /* The width is inline, which a starting style only beats as important. */
-  .figure-strip-share .progress-bar-fill {
-    width: 0 !important;
-  }
+}
+/* SkeletonSwap: the old skeleton lies over the content it hands its place to, cut to the box. */
+.skeleton-swap {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+.skeleton-swap > * {
+  min-height: 0;
+}
+.skeleton-swap-old {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
 }
 /* FigureStripReveal: a strip that leaves the page while it has nothing to count. Under reduced
    motion the global rule drops the row transition, so the row only goes once the fade has ended. */
@@ -12315,19 +12325,12 @@ button.import-plan-folder-head:hover {
   font-size: var(--type-meta);
   font-weight: var(--fw-regular);
   white-space: nowrap;
-  animation: settings-saved-in var(--dur-base) var(--ease-move) both;
-}
-@keyframes settings-saved-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 :root[data-reduce-motion] .settings-section-head {
   transition: none;
-}
-:root[data-reduce-motion] .settings-section-saved {
-  animation: none;
 }
 /* Mantine's light track is a blue-grey, cold on Paper. */
 :where([data-theme='light']) .mantine-SegmentedControl-root {
@@ -13115,20 +13118,13 @@ button.import-plan-folder-head:hover {
 .library-selection-bar {
   padding: 0.875rem 1.125rem;
   min-height: 4rem;
-  animation: library-bar-in var(--dur-fast) var(--ease-move) both;
+  --from: -1;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .library-selection-actions .mantine-Button-root {
   padding-inline: 10px;
-}
-@keyframes library-bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 /* Remove is the one action that cannot be taken back, so a rule keeps it out of the run of the rest. */
 .library-bulk-divider {
@@ -13835,7 +13831,7 @@ button.import-plan-folder-head:hover {
   line-height: 1.4;
 }
 .confirm-item-label [data-counted] {
-  animation: delayed-fallback-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 .confirm-item-counting {
   display: inline-block;

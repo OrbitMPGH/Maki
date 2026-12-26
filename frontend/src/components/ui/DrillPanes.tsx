@@ -2,7 +2,9 @@ import { useReduceMotion } from '../../lib/a11yPrefs'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 
+/** In percent of the pane, which is narrow and clipped, so a page seems to come from its edge. */
 const SHIFT = 24
+const shift = (dir: number) => (document.documentElement.dir === 'rtl' ? -dir : dir) * SHIFT
 
 interface PaneEntry {
   id: number
@@ -32,9 +34,9 @@ function DrillPaneItem({
     if (!entry.animateIn || entry.exiting || still || !el || typeof el.animate !== 'function') return
     const slideMs = pacedMs(DUR.slide)
     const fadeMs = pacedMs(DUR.medium)
-    const delayMs = pacedMs(0.05)
+    const delayMs = pacedMs(DUR.fast / 2)
     const move = el.animate(
-      [{ transform: `translateX(${entry.dir * SHIFT}%)` }, { transform: 'translateX(0)' }],
+      [{ transform: `translateX(${shift(entry.dir)}%)` }, { transform: 'translateX(0)' }],
       { duration: slideMs, easing: EASE_CSS },
     )
     const fade = el.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -63,7 +65,7 @@ function DrillPaneItem({
     const slideMs = pacedMs(DUR.slide)
     const fadeMs = pacedMs(DUR.fast)
     const move = el.animate(
-      [{ transform: 'translateX(0)' }, { transform: `translateX(${entry.dir * -SHIFT}%)` }],
+      [{ transform: 'translateX(0)' }, { transform: `translateX(${shift(-entry.dir)}%)` }],
       { duration: slideMs, easing: EASE_CSS, fill: 'forwards' },
     )
     const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], {

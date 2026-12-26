@@ -62,6 +62,7 @@ import { adjacentBookmark } from './bookmarkSteps'
 import { useHoldSeriesPage } from './useHoldSeriesPage'
 import { useReaderBack } from './useReaderBack'
 import { edgeOf, useReaderGround } from './useEdgeBackground'
+import { HeldPage, useHeldPicture } from './heldPicture'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
@@ -249,6 +250,8 @@ export default function ReaderPage() {
   const enterAtEndRef = useRef(false)
   const leavingRef = useRef(false)
   const lastTransitionRef = useRef(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const { held, hold: holdPicture, release: releasePicture } = useHeldPicture(chapterId)
   const changingChapterRef = useRef(false)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -284,7 +287,7 @@ export default function ReaderPage() {
   const [notesOpen, setNotesOpen] = useState(false)
   const [notesLoaded, setNotesLoaded] = useState(false)
   if (notesOpen && !notesLoaded) setNotesLoaded(true)
-  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.medium))
+  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.fast))
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -474,6 +477,7 @@ export default function ReaderPage() {
   })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
+  const chapterOpen = current !== undefined && resumedFor === chapterId
   const enhance = enhanceFor(prefs, manifest?.tier)
 
   // E jumps to Always and a second press goes back to the level it came from. Starting on Always,
@@ -993,6 +997,7 @@ export default function ReaderPage() {
       // now-stale resumePage. Drop it so the coming mount always fetches fresh.
       queryClient.removeQueries({ queryKey: ['reader-manifest', target] })
       changingChapterRef.current = true
+      if (mode !== 'vertical') holdPicture(target, rootRef.current)
       navigate(`/read/${target}`, { replace: true })
     },
     [
@@ -1010,6 +1015,8 @@ export default function ReaderPage() {
       holdingProgress,
       stripTracker,
       stripOffset,
+      mode,
+      holdPicture,
     ],
   )
 
@@ -1438,6 +1445,12 @@ export default function ReaderPage() {
       return
     }
 
+    // Until the chapter has resumed, `page` is still the last one's and the layout may be too.
+    if (!chapterOpen && action !== 'reader.fullscreen') {
+      event.preventDefault()
+      return
+    }
+
     switch (action) {
       case 'reader.next':
         event.preventDefault()
@@ -1686,12 +1699,19 @@ export default function ReaderPage() {
   // before that its prefs and position are a snapshot of the previous visit.
   // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
   const guessing = autoWanted && webtoon === undefined
+  // The strip opens as it always has, and a failure has something of its own to show.
+  useEffect(() => {
+    if (isError || (chapterOpen && !guessing && mode === 'vertical')) releasePicture()
+  }, [isError, chapterOpen, guessing, mode, releasePicture])
+  const heldPage = held && <HeldPage key="held" picture={held} rtl={prefs.direction === 'rtl'} />
   if (!isError && (isLoading || (manifest && (resumedFor !== manifest.chapterId || guessing)))) {
     return (
       <div className="reader-root">
-        <Center h="100dvh">
-          <div className="reader-page-skeleton" aria-hidden />
-        </Center>
+        {heldPage ?? (
+          <Center h="100dvh">
+            <div className="reader-page-skeleton" aria-hidden />
+          </Center>
+        )}
       </div>
     )
   }
@@ -1758,6 +1778,7 @@ export default function ReaderPage() {
 
   return (
     <div
+      ref={rootRef}
       className="reader-root"
       data-ground={ground.light ? 'light' : undefined}
       data-auto-ground={prefs.background === BACKGROUNDS.auto || undefined}
@@ -1899,10 +1920,13 @@ export default function ReaderPage() {
               preload={preloadPages}
               onStretched={onStretched}
               sizes={manifest.pageSizes}
+              covered={held !== null}
+              onDrawn={releasePicture}
             />
           )}
         </div>
       )}
+      {mode !== 'vertical' && heldPage}
 
       {endMounted && endChapter === manifest.chapterId && (
         <ChapterEnd

@@ -3,7 +3,7 @@ import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
-import { DUR, EASE_ARRIVE_CSS, pacedMs } from '../lib/motion'
+import { DUR, EASE_ARRIVE_CSS, MOVE, pacedMs } from '../lib/motion'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
@@ -31,7 +31,7 @@ const LIST_MAX_HEIGHT = 360
 /** Mantine's `pop` with opacity listed first, the order EASE_ARRIVE_CSS is written for. */
 const PALETTE_POP: MantineTransition = {
   in: { opacity: 1, transform: 'scale(1)' },
-  out: { opacity: 0, transform: 'scale(.9) translateY(10px)' },
+  out: { opacity: 0, transform: `scale(${MOVE.open})` },
   common: { transformOrigin: 'center center' },
   transitionProperty: 'opacity, transform',
 }

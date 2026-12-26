@@ -1,7 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -84,6 +84,7 @@ import { SectionHeader } from '../components/ui/SectionHeader'
 import { SeriesCell } from '../components/SeriesCell'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
+import { SkeletonSwap } from '../components/ui/SkeletonSwap'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip, FigureStripReveal } from '../components/ui/FigureStrip'
 import { TimeAgo } from '../components/ui/TimeAgo'
@@ -120,6 +121,24 @@ import { Tooltip } from '../components/ui/Tooltip'
 const HISTORY_PAGE_SIZE = 25
 const UPGRADES_PAGE_SIZE = 25
 const UPGRADE_HISTORY_PAGE_SIZE = 25
+const STRIP_SHOWN_KEY = 'maki.activity.strip'
+
+function readStripShown(): boolean {
+  try {
+    return localStorage.getItem(STRIP_SHOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeStripShown(shown: boolean) {
+  try {
+    if (shown) localStorage.setItem(STRIP_SHOWN_KEY, '1')
+    else localStorage.removeItem(STRIP_SHOWN_KEY)
+  } catch {
+    // Without storage the strip opens its row once the counts are in.
+  }
+}
 
 /** "Ch. 148", "Ch. 148: Title", or the chapter's own title/"One-shot" when it has no number. */
 function chapterRowLabel(row: { chapterNumber: number | null; chapterTitle: string | null }): string {
@@ -1175,7 +1194,14 @@ export default function ActivityPage() {
       failed: Math.max(summary?.failed ?? 0, listedFailed),
     }
   }, [queueItems, summary])
-  const stripShown = stats.downloading + stats.queued + stats.review + stats.failed > 0
+  const queueLoading = !queue && !queueQuery.isError
+  const queueCounts = stats.downloading + stats.queued + stats.review + stats.failed > 0
+  // While the queue loads, the strip's place is held if this browser last saw one.
+  const [stripLastTime] = useState(readStripShown)
+  const stripShown = queue ? queueCounts : queueLoading && stripLastTime
+  useEffect(() => {
+    if (queue) writeStripShown(queueCounts)
+  }, [queue, queueCounts])
   const tabSwitched = useTabSwitched(tab)
 
   return (
@@ -1217,9 +1243,16 @@ export default function ActivityPage() {
 
         <Tabs.Panel value="queue">
       <QueuePauseBanner canManage={canManageQueue} />
-      {/* Mounted once the queue has loaded, so the first state shows without a transition. */}
-      {queue && (
-        <FigureStripReveal shown={stripShown}>
+      <FigureStripReveal shown={stripShown}>
+        <SkeletonSwap
+          loading={!queue}
+          skeleton={
+            <FigureStrip
+              loading
+              figures={[t`Downloading`, t`Queued`, t`Needs review`, t`Failed`].map((label) => ({ label, value: 0 }))}
+            />
+          }
+        >
           <FigureStrip
             figures={[
               { label: t`Downloading`, value: stats.downloading, tone: 'info' },
@@ -1237,16 +1270,13 @@ export default function ActivityPage() {
                 : []),
             ]}
           />
-        </FigureStripReveal>
-      )}
+        </SkeletonSwap>
+      </FigureStripReveal>
 
+      {/* Two rows stand as tall as the empty state, so an idle queue does not pull History up. */}
+      <SkeletonSwap loading={queueLoading} skeleton={<TableSkeleton columns={5} rows={2} />}>
       {!queue ? (
-        queueQuery.isError ? (
-          <LoadFailed query={queueQuery} />
-        ) : (
-          // Two rows stand as tall as the empty state, so an idle queue does not pull History up.
-          <TableSkeleton columns={5} rows={2} />
-        )
+        <LoadFailed query={queueQuery} />
       ) : displayQueueRows.length === 0 ? (
         <EmptyState
           compact
@@ -1309,6 +1339,7 @@ export default function ActivityPage() {
           </Table.ScrollContainer>
         </Panel>
       )}
+      </SkeletonSwap>
 
       {truncated && (
         <Text size="xs" c="var(--ink-3)" mt="xs">
@@ -1373,6 +1404,16 @@ export default function ActivityPage() {
       <Stack gap="sm" mt="xl">
         <SectionHeader icon={IconHistory} title={t`History`} count={history?.itemTotal} />
 
+        <SkeletonSwap
+          loading={!history && !historyQuery.isError}
+          skeleton={
+            <Stack gap="sm">
+              <Skeleton h={36} w="min(26rem, 80%)" radius="sm" aria-hidden />
+              <TableSkeleton columns={5} />
+            </Stack>
+          }
+        >
+        <Stack gap="sm">
         {history && (history.total > 0 || historyFiltered) && (
           <Group gap="sm" justify="space-between" wrap="wrap">
             <TagChips>
@@ -1415,11 +1456,7 @@ export default function ActivityPage() {
         )}
 
         {!history ? (
-          historyQuery.isError ? (
-            <LoadFailed query={historyQuery} />
-          ) : (
-            <TableSkeleton columns={5} />
-          )
+          <LoadFailed query={historyQuery} />
         ) : history.entries.length === 0 ? (
           historyFiltered ? (
             <EmptyState
@@ -1567,18 +1604,18 @@ export default function ActivityPage() {
             )}
           </>
         )}
+        </Stack>
+        </SkeletonSwap>
       </Stack>
         </Tabs.Panel>
 
         <Tabs.Panel value="upgrades">
+          <SkeletonSwap
+            loading={upgradesSummary ? upgradeHistoryQuery.isPending : !upgradesSummaryQuery.isError}
+            skeleton={<TableSkeleton columns={4} rows={4} />}
+          >
           {!upgradesSummary ? (
-            upgradesSummaryQuery.isError ? (
-              <LoadFailed query={upgradesSummaryQuery} />
-            ) : (
-              <TableSkeleton columns={4} rows={4} />
-            )
-          ) : upgradeHistoryQuery.isPending ? (
-            <TableSkeleton columns={4} rows={4} />
+            <LoadFailed query={upgradesSummaryQuery} />
           ) : upgradesUnset ? (
             <EmptyState
               compact
@@ -1861,12 +1898,12 @@ export default function ActivityPage() {
                   title={t`Cutoff unmet`}
                   count={upgradesSummary.profilesConfigured ? cutoffUnmet?.total : undefined}
                 />
+                <SkeletonSwap
+                  loading={!cutoffUnmet && !cutoffUnmetQuery.isError}
+                  skeleton={<TableSkeleton columns={5} rows={4} />}
+                >
                 {!cutoffUnmet ? (
-                  cutoffUnmetQuery.isError ? (
-                    <LoadFailed query={cutoffUnmetQuery} />
-                  ) : (
-                    <TableSkeleton columns={5} rows={4} />
-                  )
+                  <LoadFailed query={cutoffUnmetQuery} />
                 ) : !upgradesSummary.profilesConfigured ? (
                   <EmptyState
                     compact
@@ -1891,7 +1928,7 @@ export default function ActivityPage() {
                     title={t`Every file meets its cutoff`}
                   />
                 ) : (
-                  <>
+                  <Stack gap="sm">
                     <Panel p={0} className="table-panel">
                       <Table.ScrollContainer minWidth={780}>
                         <Table className="panel-table activity-upgrades-table" verticalSpacing="sm">
@@ -1951,12 +1988,14 @@ export default function ActivityPage() {
                         <Pagination total={upgradesPageCount} value={upgradesPage} onChange={setUpgradesPage} />
                       </Group>
                     )}
-                  </>
+                  </Stack>
                 )}
+                </SkeletonSwap>
               </Stack>
               )}
             </Stack>
           )}
+          </SkeletonSwap>
         </Tabs.Panel>
       </Tabs>
     </SurfaceFrame>

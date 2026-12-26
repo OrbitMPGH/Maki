@@ -1060,12 +1060,7 @@
   user-select: none;
   color: var(--on-art-ink);
   background: var(--rewind-ground);
-  animation: rewind-overlay-in var(--dur-slow) var(--ease-move) both;
-}
-@keyframes rewind-overlay-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
 }
 
 .rewind-progress {

@@ -62,7 +62,7 @@ import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs, stepX } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
 import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
@@ -353,8 +353,8 @@ export function DiscoverDetailModal({
     scrollTarget?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
     setBarShown(false)
     if (reduceMotion() || !dir) return
-    const offset = dir === 'forward' ? 'translateX(14px)' : dir === 'back' ? 'translateX(-14px)' : 'translateY(8px)'
-    const duration = pacedMs(DUR.slide)
+    const offset = dir === 'swap' ? `translateY(${MOVE.rise}px)` : `translateX(${stepX(dir === 'back')}px)`
+    const duration = pacedMs(dir === 'swap' ? DUR.medium : DUR.slide)
     const animations: Animation[] = []
     for (const el of [heroRowRef.current, bodyRef.current]) {
       if (!el?.animate) continue
@@ -388,12 +388,12 @@ export function DiscoverDetailModal({
       return
     }
     rerolling.current = true
-    void tumble(500)
+    void tumble()
     rerollTimer.current = window.setTimeout(() => {
       rerolling.current = false
       navDirRef.current = 'swap'
       onReroll()
-    }, 500)
+    }, pacedMs(CINEMATIC.dice))
   }
 
   const title = detail?.title ?? item?.title ?? ''

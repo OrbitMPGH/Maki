@@ -448,17 +448,16 @@
 }
 .dstrip-wrap[data-open] .lp-win,
 .hstage[data-anim][data-open] .lp-win {
-  animation: pg-in 220ms var(--ease-move) both;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .dstrip-wrap[data-open] .pg {
-  animation: pg-in 220ms var(--ease-move) both;
-  animation-delay: min(140ms, calc(var(--i) * 20ms));
-}
-@keyframes pg-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+  /* 20ms apart, the first six. */
+  animation-delay: calc(var(--dur-fast) * min(var(--i), 5) / 6);
 }
 
 /* --- Enlarged Last pages overlay ------------------------------------------------------------------ */
@@ -713,15 +712,11 @@
   color: #f1f3f5;
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.75);
   cursor: pointer;
-  animation: lpe-nav-in 180ms var(--ease-move) 140ms backwards;
+  /* Once the pages have nearly landed. */
+  animation: mv-fade var(--dur-medium) var(--ease-move) calc(var(--dur-flight) * 0.6) backwards;
   transition:
     background-color var(--dur-fast) var(--ease-move),
     border-color var(--dur-fast) var(--ease-move);
-}
-@keyframes lpe-nav-in {
-  from {
-    opacity: 0;
-  }
 }
 .lpe-nav:hover {
   background: rgba(26, 28, 36, 0.96);
@@ -787,28 +782,28 @@
   opacity: 1;
   transition:
     grid-template-rows var(--dur-medium) var(--ease-move),
-    opacity 100ms var(--ease-move) 70ms;
+    opacity var(--dur-fast) var(--ease-move) calc(var(--dur-fast) / 2);
 }
 .pv-map {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
     grid-template-rows var(--dur-medium) var(--ease-move),
-    opacity 110ms var(--ease-move);
+    opacity var(--dur-fast) var(--ease-move);
 }
 .series-progress[data-map] .pv-bars {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
     opacity var(--dur-fast) var(--ease-move),
-    grid-template-rows 280ms var(--ease-move);
+    grid-template-rows var(--dur-slide) var(--ease-move);
 }
 .series-progress[data-map] .pv-map {
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 280ms var(--ease-move),
-    opacity 0ms;
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    opacity 0s;
 }
 /* The bars are a mouse shortcut to the map; the Map chip is the keyboard's way in. */
 .hero-bars[data-bars-click] {
@@ -972,7 +967,7 @@
 }
 .cmap-box[data-anim] {
   overflow: hidden;
-  transition: height 220ms var(--ease-move);
+  transition: height var(--dur-slide) var(--ease-move);
 }
 .cmap-box[data-scroll] {
   max-height: 22rem;
@@ -1093,15 +1088,10 @@ button.run-c {
   position: relative;
   z-index: 3;
 }
-/* Opening the map: the bars fade out, then the rows fade in 12ms apart, capped at 160ms. */
+/* Opening the map: the bars fade out, then the rows fade in 20ms apart, the first six. */
 .series-progress[data-map-entering] .cmap-row {
-  animation: cell-in 200ms var(--ease-move) both;
-  animation-delay: calc(120ms + min(160ms, var(--ri) * 12ms));
-}
-@keyframes cell-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * (1 + min(var(--ri), 5) / 6));
 }
 .run-keys {
   display: flex;
@@ -1148,13 +1138,9 @@ button.run-c {
   box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
   font-size: var(--type-meta);
   /* The house popover's entrance (theme.ts popoverScaleFade). */
-  animation: cpop-in var(--dur-base) var(--ease-move) both;
-}
-@keyframes cpop-in {
-  from {
-    opacity: 0;
-    scale: 0.97;
-  }
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
 }
 .cpop-t {
   display: flex;
@@ -1227,7 +1213,7 @@ button.run-c {
   }
   .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
     grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
-    transition: grid-template-columns 300ms var(--ease-move);
+    transition: grid-template-columns var(--dur-slide) var(--ease-move);
   }
   .series-page .series-hero:not([data-compact]) .series-progress .cmap-host {
     min-width: calc(var(--open-w) - 42px);
@@ -1286,16 +1272,8 @@ button.run-c {
 
 /* A row reached from the map's "Show in Chapters" lights up once, so the eye lands on it. */
 .chapter-table tr[data-found] > td {
-  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease-move) 1;
-}
-@keyframes chapter-row-found {
-  0%,
-  30% {
-    background: color-mix(in srgb, var(--ink-3) 18%, transparent);
-  }
-  100% {
-    background: transparent;
-  }
+  --tint: color-mix(in srgb, var(--ink-3) 18%, transparent);
+  animation: mv-tint var(--dur-highlight) var(--ease-move);
 }
 
 /* --- Home: pills, and the stage between the copy and the five-week grid ------------------------------ */
@@ -1388,7 +1366,7 @@ button.run-c {
 }
 .hstage[data-open] .hpanel {
   opacity: 1;
-  transition: opacity 90ms var(--ease-move);
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 @starting-style {
   .hstage[data-open] .hpanel {
@@ -1426,15 +1404,17 @@ button.run-c {
 }
 /* Entrances: the current page and the current cell first, all within about 250ms. */
 .hstage[data-anim][data-open] .pg {
-  animation: pg-in 170ms var(--ease-move) both;
-  animation-delay: min(80ms, calc(var(--i) * 14ms));
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * min(var(--i), 5) / 6);
 }
 .hstage[data-anim][data-open] .cmap .run-c {
-  animation: cell-in 150ms var(--ease-move) both;
-  animation-delay: calc(40ms + min(60ms, var(--ri, 0) * 20ms));
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * (1 + min(var(--ri, 0), 4)) / 6);
 }
 .hstage[data-anim][data-open] .cmap .run-c:is([data-k='current'], [data-k='next']) {
-  animation-delay: 0ms;
+  animation-delay: 0s;
 }
 
 /* Beside the text when there is room for it (22rem at least), between the copy and the grid. The empty

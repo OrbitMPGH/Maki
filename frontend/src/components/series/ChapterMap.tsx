@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconX } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_LOOP_CSS, pacedMs } from '../../lib/motion'
 
 /**
  * One cell per chapter. `current` is the chapter you are part-way through, `next` the one Read opens
@@ -153,9 +154,10 @@ export function ChapterMapGrid({
     const here = cells.find((c) => isHere(c.kind))
     const el = here ? refs.current.get(here.key) : undefined
     const anim = el?.animate?.([{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }], {
-      duration: 600,
-      delay: 380,
-      easing: 'ease-in-out',
+      duration: pacedMs(DUR.slow),
+      // Once the map has opened around it.
+      delay: pacedMs(DUR.slow),
+      easing: EASE_LOOP_CSS,
     })
     return () => anim?.cancel()
     // Only on a new pulse, not on every cell list.

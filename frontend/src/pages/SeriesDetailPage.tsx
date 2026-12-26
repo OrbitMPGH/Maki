@@ -1838,7 +1838,7 @@ function SeriesDetailBody() {
         row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
         if (!keepFocus) row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
         row.setAttribute('data-found', '')
-        window.setTimeout(() => row.removeAttribute('data-found'), 1400)
+        window.setTimeout(() => row.removeAttribute('data-found'), pacedMs(DUR.highlight))
       }),
     )
   }, [revealChapter, shownRows, chapterTbody, tableWindowActive])

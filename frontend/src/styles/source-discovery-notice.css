@@ -1,8 +1,8 @@
 /* --- the one-off "Maki now finds new sources" notice --- */
 
 .sdn-scene {
-  --sdn-start: 0.45s;
-  --sdn-sweep: 2.2s;
+  --sdn-start: var(--dur-slow);
+  --sdn-sweep: calc(var(--dur-slow) * 6);
   padding: 22px 20px 26px;
   border-radius: var(--radius-surface);
   background:
@@ -41,9 +41,9 @@
   transition:
     opacity var(--dur-slide) var(--ease-move),
     scale var(--dur-slide) var(--ease);
-  animation: sdn-land 0.42s var(--ease-move) both;
+  animation: sdn-land var(--dur-slow) var(--ease-move) both;
   animation-delay: calc(
-    var(--sdn-start) + var(--sdn-sweep) * (var(--sdn-slot) + 0.5) / var(--sdn-slots) + var(--sdn-n) * 0.12s
+    var(--sdn-start) + var(--sdn-sweep) * (var(--sdn-slot) + 0.5) / var(--sdn-slots) + var(--sdn-n) * var(--dur-fast)
   );
 }
 .sdn-doubt {

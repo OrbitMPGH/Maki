@@ -20,7 +20,7 @@ import {
   Text,
   VisuallyHidden,
 } from '@mantine/core'
-import { EASE_MOVE_CSS } from '../lib/motion'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
 import { HoverTooltip } from './series/HoverTooltip'
 import {
   IconAlertTriangle,
@@ -352,7 +352,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         if (shouldFlip && prevTop !== undefined && Math.abs(prevTop - top) > 1 && typeof tr.animate === 'function') {
           tr.animate(
             [{ transform: `translateY(${prevTop - top}px)` }, { transform: 'translateY(0)' }],
-            { duration: 250, easing: EASE_MOVE_CSS },
+            { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS },
           )
         }
 
@@ -362,7 +362,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
           settleTargets.forEach((el) => {
             if (typeof el.animate === 'function') {
               el.animate([{ opacity: 0 }, { opacity: 1 }], {
-                duration: 220,
+                duration: pacedMs(DUR.medium),
                 easing: EASE_MOVE_CSS,
               })
             }

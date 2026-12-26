@@ -113,12 +113,12 @@ export const StatsStripShownWithValue: Story = {
   },
   play: async ({ canvasElement }) => {
     const strip = await waitFor(() => {
-      const found = canvasElement.querySelector('.figure-strip-reveal')
+      const found = canvasElement.querySelector('.figure-strip-reveal:not([data-hidden])')
       expect(found).not.toBeNull()
       return found!
     })
     await expect(strip).not.toHaveAttribute('data-hidden')
-    await expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible()
+    await waitFor(() => expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible())
   },
 }
 
