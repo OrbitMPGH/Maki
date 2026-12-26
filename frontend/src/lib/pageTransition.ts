@@ -5,6 +5,7 @@ import { DUR, EASE_CSS, EASE_MOVE_CSS, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
 import { reapplyPendingScroll } from './navHistory'
 import { pageScroller } from './pageScroll'
+import { webkit } from './webkit'
 
 /**
  * Cross-fades between pages with the View Transitions API.
@@ -41,13 +42,6 @@ const isReader = (path: string) => path.startsWith('/read/')
 // Discover's tabs live under separate paths, so switching between them keeps the shared header and
 // tab bar still while only the tab body fades.
 const isDiscover = (path: string) => path === '/discover' || path.startsWith('/discover/')
-
-// Safari, and every iOS browser, which all run on WebKit. Its view transitions show the new page as
-// a still rather than live, so nothing that moves in the page during the cross-fade is seen: the
-// flying cover sat still and jumped once the fade ended (issue #150), and the drift came out as a
-// jump. A page change with a flying cover takes the path for browsers without the API, and the
-// drift is left out of the cross-fade.
-const webkit = navigator.vendor === 'Apple Computer, Inc.'
 
 const seriesId = (path: string) => /^\/series\/(\d+)\/?$/.exec(path)?.[1] ?? null
 
@@ -462,27 +456,52 @@ async function reveal(
 
 /**
  * Hides the cover the flight will land on while the held copy waits, so the new page doesn't show
- * the same cover twice before the flight hides its target. A stylesheet, since the page that holds
- * it hasn't rendered yet. Returns its removal; it also lifts itself in case the flight never starts.
+ * the same cover twice before the flight hides its target. The page that holds it may not have
+ * rendered yet, so covers are marked as they arrive. Marks rather than a `<style>`: adding one, and
+ * removing it, restyled the whole page in Safari, 230 to 250 ms each time on a library of 550.
+ * Returns its removal; it also lifts itself in case the flight never starts.
  */
 function hideLanding(opening: string | null, leaving: string | null): () => void {
-  const id = opening ?? leaving
-  if (!id) return () => {}
-  const style = document.createElement('style')
-  style.textContent = opening
-    ? 'img.series-hero-poster{visibility:hidden}'
-    : `:is(a[href="/series/${id}"],a[href^="/series/${id}?"],a[href^="/series/${id}#"],[data-series-cover="${id}"]) img{visibility:hidden}`
-  document.head.append(style)
-  const timer = window.setTimeout(() => style.remove(), 1500)
-  return () => {
-    window.clearTimeout(timer)
-    style.remove()
+  const root = document.documentElement
+  if (opening) {
+    root.dataset.coverLanding = ''
+    const show = () => {
+      window.clearTimeout(timer)
+      delete root.dataset.coverLanding
+    }
+    const timer = window.setTimeout(show, 1500)
+    return show
   }
+  if (!leaving) return () => {}
+  const hidden = new Set<HTMLImageElement>()
+  const hide = () => {
+    for (const el of coversFor(leaving, document)) {
+      for (const img of el instanceof HTMLImageElement ? [el] : el.querySelectorAll('img')) {
+        img.dataset.coverLanding = ''
+        hidden.add(img)
+      }
+    }
+  }
+  hide()
+  // Runs before the paint that would show what was just added.
+  const observer = new MutationObserver(hide)
+  observer.observe(document.body, { childList: true, subtree: true })
+  const show = () => {
+    window.clearTimeout(timer)
+    observer.disconnect()
+    for (const img of hidden) delete img.dataset.coverLanding
+  }
+  const timer = window.setTimeout(show, 1500)
+  return show
 }
+
+/** Removes the held cover, while there is one. */
+let releaseHeld: ((fade: boolean) => void) | null = null
 
 /**
  * Without a view transition the old page is gone the moment the route changes, so a copy of the cover
- * stays where it was until the new page has somewhere for it to fly. Returns its removal.
+ * stays where it was until the new page has somewhere for it to fly. Returns its removal, which the
+ * next page change calls if this one never got that far.
  */
 function holdCover(
   snapshot: CoverSnapshot,
@@ -505,12 +524,16 @@ function holdCover(
   })
   document.body.append(held)
   const showLanding = hideLanding(opening, leaving)
-  return (fade) => {
+  const release = (fade: boolean) => {
+    if (releaseHeld !== release) return
+    releaseHeld = null
     showLanding()
     if (!fade) return held.remove()
     const removeHeld = () => held.remove()
     held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(removeHeld, removeHeld)
   }
+  releaseHeld = release
+  return release
 }
 
 const listen = appHistory.listen
@@ -532,6 +555,7 @@ appHistory.listen = (listener) =>
       listener(update)
       return
     }
+    releaseHeld?.(true)
     const opening = seriesId(to)
     const leaving = seriesId(from)
     const morph = motionEnabled('coverMorph')
@@ -541,6 +565,10 @@ appHistory.listen = (listener) =>
     const outgoing = remembered ?? (outgoingEl ? snapshotCover(outgoingEl) : null)
     const fromRect = outgoing?.rect
 
+    // WebKit's view transitions show the new page as a still rather than live, so nothing that moves in
+    // the page during the cross-fade is seen: the flying cover sat still and jumped once the fade ended
+    // (issue #150), and the drift came out as a jump. A page change with a flying cover takes the path
+    // for browsers without the API, and the drift is left out of the cross-fade.
     if (!document.startViewTransition || (webkit && outgoing && fromRect)) {
       const release = outgoing && fromRect ? holdCover(outgoing, opening, leaving) : null
       listener(update)

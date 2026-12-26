@@ -68,10 +68,13 @@ const ResizeContext = createContext<ResizeHandle | null>(null)
 export function LibraryTableFrame({
   columns,
   selectMode,
+  rowCount,
   children,
 }: {
   columns: readonly LibraryColumn[]
   selectMode: boolean
+  /** Every row, the header included, since only those near the screen are mounted. */
+  rowCount?: number
   children: ReactNode
 }) {
   const { t } = useLinguiMacro()
@@ -101,6 +104,7 @@ export function LibraryTableFrame({
       className="library-table"
       role="table"
       aria-label={t`Library`}
+      aria-rowcount={rowCount}
       style={libraryTableLayout(columns, selectMode, widths) as CSSProperties}
     >
       <ResizeContext.Provider value={handleProps}>{children}</ResizeContext.Provider>
@@ -153,7 +157,7 @@ export function LibraryTableHeader({
   }
   return (
     <div role="rowgroup" className="library-table-head">
-      <div role="row" className="library-table-row">
+      <div role="row" aria-rowindex={1} className="library-table-row">
         {selectMode && <div role="columnheader" className="library-table-th library-table-check-cell" aria-label={t`Selected`} />}
         {header('title', t`Title`)}
         {columns.map((c) => header(c, _(LIBRARY_COLUMN_LABELS[c])))}
@@ -181,6 +185,7 @@ const Empty = () => <span className="library-table-empty">–</span>
 
 export const LibraryTableRow = memo(function LibraryTableRow({
   series,
+  rowIndex,
   columns,
   selectMode,
   selected,
@@ -192,6 +197,8 @@ export const LibraryTableRow = memo(function LibraryTableRow({
   sourceLabel,
 }: {
   series: SeriesDto
+  /** Its place in the whole table, counting the header, since only the rows near the screen are mounted. */
+  rowIndex?: number
   columns: readonly LibraryColumn[]
   selectMode: boolean
   selected: boolean
@@ -362,6 +369,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
   return (
     <div
       role="row"
+      aria-rowindex={rowIndex}
       className="library-table-row"
       data-series-id={series.id}
       data-selected={selected || undefined}

@@ -15,6 +15,8 @@ import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
 import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
+import { isPageScrolling } from '../../lib/pageScrolling'
+import { webkit } from '../../lib/webkit'
 import { ProgressBar } from './ProgressBar'
 
 /** What a library entry offers while the server is out of reach. */
@@ -69,6 +71,9 @@ export const CoverCard = memo(function CoverCard({
   const progressMode = useCardProgress()
   const coverSeen = imageLoadedBefore(series.coverUrl)
   const coverReveal = useImageReveal(series.coverUrl, eager || coverSeen)
+  // Decoding at once saves a blank frame when a filter brings a card back into view. A row mounted by
+  // scrolling is still off screen, and Safari would decode it on the main thread, mid-scroll.
+  const decodeAtOnce = coverSeen && !(webkit && isPageScrolling())
   const download = seriesDownloadStateVisual(series)
   const status = seriesStatusVisual(series.status)
   const statusLabel = renderLabel(status.label)
@@ -184,7 +189,7 @@ export const CoverCard = memo(function CoverCard({
             alt=""
             loading={eager || coverSeen ? 'eager' : 'lazy'}
             fetchPriority={eager ? 'high' : undefined}
-            decoding={coverSeen ? 'sync' : 'async'}
+            decoding={decodeAtOnce ? 'sync' : 'async'}
           />
         ) : (
           <div className="cover-placeholder" aria-hidden>{series.displayTitle}</div>

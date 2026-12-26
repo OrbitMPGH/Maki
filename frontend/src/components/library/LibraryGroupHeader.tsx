@@ -16,12 +16,14 @@ export function LibraryGroupHeader({
   collapsed,
   onToggle,
   asRow,
+  rowIndex,
 }: {
   group: LibraryGroup
   collapsed: boolean
   onToggle: () => void
   /** Inside the table, the header is a row of its own. */
   asRow?: boolean
+  rowIndex?: number
 }) {
   const renderLabel = useLabel()
   const count = group.items.length
@@ -48,7 +50,7 @@ export function LibraryGroupHeader({
     </button>
   )
   return asRow ? (
-    <div role="row" className="library-group library-group-row">
+    <div role="row" aria-rowindex={rowIndex} className="library-group library-group-row">
       <div role="cell">{button}</div>
     </div>
   ) : (
@@ -63,7 +65,7 @@ const INITIAL_UNWINDOWED_ITEMS = 28
  * One run of items rendered through the windowing hook. Each group gets its own, so a collapsed
  * group costs nothing and a long one only mounts what is on screen.
  *
- * When full windowing is off (< 600 items, preserving browser Ctrl+F), the first frame still
+ * When full windowing is off (below `WINDOW_MIN_ITEMS`, preserving browser Ctrl+F), the first frame still
  * mounts only the above-the-fold rows so initial commit/layout stay fast and visible covers do
  * not queue behind dozens of off-screen images; the rest mount two frames later in a transition.
  */
@@ -77,7 +79,8 @@ export function WindowedItems<T>({
   enabled: boolean
   /** How many items fill the window, so none of those wait for the second batch. */
   inView?: number
-  children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void) => ReactNode
+  /** `start` is the slice's place in `items`. */
+  children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void, start: number) => ReactNode
 }) {
   const windowed = useWindowedRows(items.length, enabled, inView || undefined)
   const initial = Math.max(INITIAL_UNWINDOWED_ITEMS, inView)
@@ -100,7 +103,7 @@ export function WindowedItems<T>({
       : items.slice(0, initial)
   return (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      {children(slice, windowed.innerRef)}
+      {children(slice, windowed.innerRef, enabled ? windowed.start : 0)}
     </div>
   )
 }
