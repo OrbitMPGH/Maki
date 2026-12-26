@@ -27,7 +27,7 @@ import {
   IconTrendingUp,
 } from '../../../lib/icons'
 import { CONTENT_RATING_LABELS, PROTOCOL_LABELS, STATUS_LABELS, TYPE_LABELS, useNameLabel } from '../labels'
-import { SeriesLink, SeriesThumb } from '../SeriesLink'
+import { SeriesLine } from '../../../components/ui/SeriesLine'
 import { SourceReliability } from '../SourceReliability'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
@@ -322,15 +322,15 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                 {stats.largest.map((s) => {
                   return (
                     <li className="stats-row" key={s.seriesId}>
-                      <SeriesThumb url={s.coverUrl} alt={s.title} seriesId={s.seriesId} />
-                      <div style={{ minWidth: 0 }}>
-                        <div className="stats-row-title">
-                          <SeriesLink id={s.seriesId} title={s.title} />
-                        </div>
-                        <div className="stats-row-sub">{fileCount(s.files)}</div>
-                        <ProgressBar kind="share" value={s.bytes} max={biggestBytes} size={4} className="stats-row-meter" />
-                      </div>
-                      <div className="stats-row-value">{formatBytes(s.bytes)}</div>
+                      <SeriesLine
+                        seriesId={s.seriesId}
+                        title={s.title}
+                        titleLines={1}
+                        coverUrl={s.coverUrl}
+                        meta={[fileCount(s.files)]}
+                        bar={<ProgressBar kind="share" value={s.bytes} max={biggestBytes} size={4} />}
+                        end={<span className="stats-row-value">{formatBytes(s.bytes)}</span>}
+                      />
                     </li>
                   )
                 })}

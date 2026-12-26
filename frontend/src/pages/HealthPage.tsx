@@ -92,7 +92,7 @@ import { IconBrandMark } from '../components/IconBrandMark'
 import { StatusDot } from '../components/ui/StatusDot'
 import { SignalStatus } from './discover/SignalStatus'
 import { MonoValue } from '../components/ui/MonoValue'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '../format'
 import { useLabel } from '../i18n-context'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -3550,16 +3550,15 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
           const fileName = op.relativePath?.split('/').pop() ?? null
           return (
             <li key={op.id} className="health-op-row">
-              <SeriesCell
-                seriesId={op.seriesId ?? null}
+              <SeriesLine
+                seriesId={op.seriesId}
                 title={op.seriesTitle ?? fileName ?? `#${op.fileId}`}
                 coverUrl={op.coverUrl ?? null}
-                detail={
+                meta={[
                   op.seriesTitle && fileName && op.relativePath ? (
-                    <MonoValue value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
-                  ) : undefined
-                }
-                small
+                    <MonoValue key="file" value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
+                  ) : null,
+                ]}
               />
               <Text size="xs" c="var(--ink-3)" className="health-op-when">
                 <TimeAgo value={op.createdAt} />

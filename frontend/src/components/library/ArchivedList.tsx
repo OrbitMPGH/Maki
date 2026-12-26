@@ -1,5 +1,4 @@
 import { forwardRef, memo } from 'react'
-import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Menu } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
@@ -12,7 +11,7 @@ import { SignalStatus } from '../../pages/discover/SignalStatus'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Panel } from '../ui/Panel'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 
 interface RowProps {
   selectMode: boolean
@@ -75,27 +74,18 @@ const ArchivedRow = memo(function ArchivedRow({
           }}
         />
       )}
-      <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />
-      <div className="archived-row-main">
-        <div className="archived-row-title series-title" data-lines="1">
-          {selectMode ? (
-            displayTitle
-          ) : (
-            <Link to={`/series/${series.id}`} className="stats-series-link">
-              {displayTitle}
-            </Link>
-          )}
-        </div>
-        <div className="archived-row-meta">
-          {showRead && t`Read ${read} of ${total}`}
-          {skipped > 0 && (
-            <>
-              {showRead && ' · '}
-              <Plural value={skipped} one="# skipped" other="# skipped" />
-            </>
-          )}
-        </div>
-      </div>
+      {/* One line of title: a long library windows these rows and counts on one height. */}
+      <SeriesLine
+        seriesId={series.id}
+        title={displayTitle}
+        titleLines={1}
+        coverUrl={series.coverUrl}
+        link={!selectMode}
+        meta={[
+          showRead && t`Read ${read} of ${total}`,
+          skipped > 0 && <Plural key="skipped" value={skipped} one="# skipped" other="# skipped" />,
+        ]}
+      />
       <div className="archived-row-rating">
         <RatingPanelOpener
           panel={{

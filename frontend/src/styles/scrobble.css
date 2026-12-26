@@ -148,10 +148,6 @@
   .scrobble-recent-table .scrobble-recent-when {
     display: block;
   }
-  /* The candidates and the input need the width more than the card needs its cover. */
-  .scrobble-review .cover-panel .thumb {
-    display: none;
-  }
   .scrobble-log-line {
     grid-template-columns: 22px minmax(0, 1fr);
   }

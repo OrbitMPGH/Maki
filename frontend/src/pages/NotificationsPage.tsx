@@ -1,11 +1,11 @@
-import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
 import { IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { I18n } from '@lingui/core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   visibleInboxCategories,
   useClearInbox,
@@ -18,7 +18,7 @@ import {
 } from '../api/inbox'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
-import { NotificationVisual, RepeatPill, UnreadMark } from '../components/NotificationBell'
+import { NotificationLine } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, listState } from '../components/ui/ListState'
@@ -93,7 +93,6 @@ function groupNotifications(items: InboxItem[], i18n: I18n): NotificationDateGro
  */
 export default function NotificationsPage() {
   const { t, i18n } = useLingui()
-  const navigate = useNavigate()
   const { can, singleUser } = useAuth()
   const renderLabel = useLabel()
   const isAdmin = can('Admin')
@@ -215,7 +214,6 @@ export default function NotificationsPage() {
 
   function open(item: InboxItem) {
     if (!item.read) markRead.mutate(item.id)
-    if (item.url) navigate(item.url)
   }
 
   const tabFade = useTabFade(category ?? 'all')
@@ -375,12 +373,11 @@ function FeedSkeleton() {
         <Skeleton h={10} w={72} />
       </Box>
       {[64, 48, 72, 56, 44, 60].map((width, i) => (
-        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm" mih={87}>
-          <Skeleton w={36} h={54} radius="xs" mt={2} style={{ flexShrink: 0 }} />
-          <Stack gap={7} style={{ flex: 1 }} pt={3}>
+        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" px="md" py="sm" mih={73}>
+          <Skeleton w={32} h={48} radius="var(--radius-control)" style={{ flexShrink: 0 }} />
+          <Stack gap={9} style={{ flex: 1 }}>
             <Skeleton h={12} w={width * 5} maw="80%" />
             <Skeleton h={10} w={(width - 12) * 5} maw="70%" />
-            <Skeleton h={8} w={52} />
           </Stack>
         </Group>
       ))}
@@ -421,41 +418,18 @@ function Row({
       wrap="nowrap"
       align="stretch"
     >
-      <UnstyledButton
-        onClick={() => onOpen(item)}
-        px="md"
-        py="sm"
-        style={{ flex: 1, minWidth: 0 }}
-        className="inbox-row"
-        disabled={leaving}
-      >
-        <Group gap="sm" wrap="nowrap" align="flex-start">
-          {/* A fixed slot, so a row with a level icon starts its text where a row with a cover does. */}
-          <Box mt={2} w={36} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
-            <NotificationVisual item={item} size={34} />
-          </Box>
-          <Stack gap={2} style={{ minWidth: 0 }}>
-            <Group gap={6} wrap="nowrap" align="baseline">
-              <Text size="sm" fw={item.read ? 400 : 600} style={{ minWidth: 0 }}>
-                <UnreadMark read={item.read} />
-                {item.title}
-              </Text>
-              <RepeatPill count={item.repeatCount} />
-            </Group>
-            <Text size="xs" c="var(--ink-3)">
-              {item.body}
-            </Text>
-            <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)">
-              {/* Under an older day's heading the day is already said, and a relative time can
-                  disagree with it ("yesterday" under Monday, 34 hours on), so those rows give the
-                  clock time instead. */}
-              {new Date(item.createdAt).toDateString() === new Date().toDateString()
-                ? relativeTime(item.createdAt, 'narrow')
-                : formatTime(item.createdAt)}
-            </Text>
-          </Stack>
-        </Group>
-      </UnstyledButton>
+      <NotificationLine
+        item={item}
+        metaLines="all"
+        onOpen={onOpen}
+        // Under an older day's heading the day is already said, and a relative time can disagree with
+        // it ("yesterday" under Monday, 34 hours on), so those rows give the clock time instead.
+        time={
+          new Date(item.createdAt).toDateString() === new Date().toDateString()
+            ? relativeTime(item.createdAt, 'narrow')
+            : formatTime(item.createdAt)
+        }
+      />
       <Tooltip label={t`Dismiss`}>
         <ActionIcon
           variant="subtle"

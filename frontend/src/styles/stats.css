@@ -10,10 +10,8 @@
   justify-content: center;
 }
 
-.stats-row.stats-row-ranked {
-  grid-template-columns: 18px auto minmax(0, 1fr) auto;
-}
 .stats-row-rank {
+  width: 18px;
   color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: var(--fw-bold);
@@ -46,35 +44,18 @@
   }
 }
 
-/* A phone gets two figures per row, and the rank rows drop the thumbnail and put the value under
-   the title: at 360px a cover, a title and a right-aligned number leave the title two words wide. */
+/* A phone gets two figures per row, and the rank rows drop the thumbnail: at 360px a cover, a title
+   and a right-aligned number leave the title two words wide. */
 @media (max-width: 47.9375em) {
   .figure-strip.stats-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stats-row.stats-row-ranked {
-    grid-template-columns: 18px minmax(0, 1fr) auto;
-  }
-  .stats-row-ranked .stats-thumb {
+  .stats-row-ranked .thumb {
     display: none;
   }
-  /* Mid-way: the count goes under the meter, so the title gets the row's full width. */
-  .stats-row.stats-row-midway {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 4px;
-  }
-  .stats-row-midway > .stats-thumb {
-    grid-row: span 2;
-  }
-  .stats-row-midway > .stats-row-value {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 8px;
-    text-align: start;
-  }
-  .stats-row-midway > .stats-row-value small {
-    display: inline;
+  /* Without its cover a row is one line of text, so it keeps the height of a finger. */
+  .stats-row-ranked > .series-line {
+    min-height: 32px;
   }
 }
 
@@ -515,7 +496,7 @@
   min-width: 0;
 }
 
-/* Cover, title with a sub line or meter, value on the right. Covers use .thumb. */
+/* A series line, or a picture, a title with a sub line or meter and a value on the right. */
 .stats-rows {
   display: flex;
   flex-direction: column;
@@ -531,11 +512,13 @@
   padding: 8px 0;
   border-top: 1px solid var(--hairline);
 }
+.stats-row:has(> .series-line) {
+  display: block;
+  padding-block: 5px;
+}
 /* Mid-way rows share one value width, so their meters end in one column. */
-@media (min-width: 48em) {
-  .stats-row-midway > .stats-row-value {
-    min-width: 11.5rem;
-  }
+.stats-row-midway .series-line-end {
+  min-width: 4rem;
 }
 .stats-row:first-child {
   padding-top: 0;
@@ -759,7 +742,7 @@
   gap: 2px;
 }
 .stats-feed-row {
-  min-width: 0;
+  padding-block: 3px;
 }
 @media (min-width: 56rem) {
   .stats-feed {
@@ -961,16 +944,13 @@
 /* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
 .stats-stack {
   display: grid;
-  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
   gap: 8px 12px;
   align-items: center;
   font-size: var(--type-meta);
 }
 .stats-stack-label {
-  overflow: hidden;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
 }
 .stats-stack-bar {
   display: flex;

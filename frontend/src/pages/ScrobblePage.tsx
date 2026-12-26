@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { MetaList } from '../components/ui/MetaList'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
@@ -35,7 +35,6 @@ import {
 } from '../api/hooks'
 import { formatDateTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { Thumb } from '../components/ui/Thumb'
 import { MetadataSiteIcon } from '../components/MetadataSiteIcon'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
@@ -546,71 +545,59 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
     )
   }
 
-  const href = item.seriesId != null ? `/series/${item.seriesId}` : null
   return (
     <Panel p="md">
-      <div className="cover-panel scrobble-review">
-        {/* No library series matched this title, so there is no cover to show and no empty box either. */}
-        {href && (
-          <Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden>
-            <Thumb src={item.coverUrl} size="lg" />
-          </Link>
-        )}
-        <div className="cover-panel-body">
-          <Group gap="xs">
-            <StatusDot tone="warn" aria-hidden />
-            {href ? (
-              <Text component={Link} to={href} className="series-title">
-                {item.title}
+      <SeriesLine
+        size="lg"
+        seriesId={item.seriesId}
+        title={
+          <>
+            <StatusDot tone="warn" aria-hidden style={{ marginInlineEnd: 6 }} />
+            {item.title}
+          </>
+        }
+        // No library series matched this title, so there is no cover to show and no empty box either.
+        coverUrl={item.seriesId != null ? item.coverUrl : undefined}
+        meta={[item.reason]}
+        metaLines="all"
+        pills={<TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>}
+      />
+      {item.candidates.length > 0 && (
+        <Stack gap={4} mt="sm">
+          {item.candidates.map((c) => (
+            <Group key={c.id} gap="xs">
+              <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
+                <Trans>Use</Trans>
+              </Button>
+              <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
+                {c.title}
               </Text>
-            ) : (
-              <Text className="series-title">{item.title}</Text>
-            )}
-            <TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>
-          </Group>
-          <Text size="sm" c="var(--ink-3)">
-            {item.reason}
-          </Text>
-          {item.candidates.length > 0 && (
-            <Stack gap={4} mt="xs">
-              {item.candidates.map((c) => (
-                <Group key={c.id} gap="xs">
-                  <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
-                    <Trans>Use</Trans>
-                  </Button>
-                  <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
-                    {c.title}
-                  </Text>
-                </Group>
-              ))}
-            </Stack>
-          )}
-          <Group mt="sm" gap="xs">
-            <TextInput
-              aria-label={t`Paste series URL or id…`}
-              size="xs"
-              style={{ flex: '1 1 12rem' }}
-              placeholder={t`Paste series URL or id…`}
-              value={input}
-              onChange={(e) => setInput(e.currentTarget.value)}
-              onKeyDown={(e) => e.key === 'Enter' && assign(input)}
-            />
-            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
-              <Trans>Assign</Trans>
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="default"
-              loading={ignore.isPending}
-              onClick={() =>
-                ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })
-              }
-            >
-              <Trans>Ignore</Trans>
-            </Button>
-          </Group>
-        </div>
-      </div>
+            </Group>
+          ))}
+        </Stack>
+      )}
+      <Group mt="sm" gap="xs">
+        <TextInput
+          aria-label={t`Paste series URL or id…`}
+          size="xs"
+          style={{ flex: '1 1 12rem' }}
+          placeholder={t`Paste series URL or id…`}
+          value={input}
+          onChange={(e) => setInput(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && assign(input)}
+        />
+        <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
+          <Trans>Assign</Trans>
+        </Button>
+        <Button
+          size="compact-sm"
+          variant="default"
+          loading={ignore.isPending}
+          onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}
+        >
+          <Trans>Ignore</Trans>
+        </Button>
+      </Group>
     </Panel>
   )
 }
@@ -794,11 +781,10 @@ export default function ScrobblePage() {
                     {groupBySeries(data.recent, data.connections).map((group) => (
                       <Table.Tr key={group.key}>
                         <Table.Td>
-                          <SeriesCell
+                          <SeriesLine
                             seriesId={group.seriesId}
                             title={group.title || '#'}
                             coverUrl={group.coverUrl}
-                            small
                           />
                         </Table.Td>
                         <Table.Td>

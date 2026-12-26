@@ -1,7 +1,6 @@
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconDownload, IconX } from '../../lib/icons'
-import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useQueue } from '../../api/hooks'
 import {
@@ -22,7 +21,7 @@ import { formatBytes } from '../../format'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
 import { StatusDot } from '../ui/StatusDot'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 import { LightBadge } from '../series/lightMantine'
 
 /**
@@ -75,89 +74,104 @@ export function TorrentProposalCard({
       { onSuccess: () => notifications.show({ message: t`Proposal dismissed`, color: 'var(--ok)' }) },
     )
 
-  const body = (
-    <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-      <Stack gap={6} style={{ flex: 1, minWidth: 240 }}>
-        {!banner && (
-          <Text component={Link} to={`/series/${seriesId}?tab=chapters`} className="series-title" lineClamp={1}>
-            {seriesTitle}
-          </Text>
-        )}
-        <Text size="sm" fw={banner ? 600 : 400} lineClamp={2} style={{ wordBreak: 'break-word' }}>
-          {title}
+  const facts = (
+    <>
+      <LightBadge color={QUALITY_TIER_COLOR[tier]}>{tierLabel}</LightBadge>
+      <LightBadge color="var(--neutral)">{indexer}</LightBadge>
+      <Text size="xs" c="var(--ink-3)">
+        {size}
+      </Text>
+      {spanText && (
+        <Text size="xs" c="var(--ink-3)">
+          {spanText}
         </Text>
+      )}
+    </>
+  )
+  const verdict = (
+    <>
+      <Text size="sm" c="var(--ink-2)">
+        {countsText}
+      </Text>
+      {reasons.length > 0 && (
         <Group gap={6} wrap="wrap">
-          <LightBadge color={QUALITY_TIER_COLOR[tier]}>{tierLabel}</LightBadge>
-          <LightBadge color="var(--neutral)">{indexer}</LightBadge>
-          <Text size="xs" c="var(--ink-3)">
-            {size}
-          </Text>
-          {spanText && (
-            <Text size="xs" c="var(--ink-3)">
-              {spanText}
-            </Text>
-          )}
-        </Group>
-        <Text size="sm" c="var(--ink-2)">
-          {countsText}
-        </Text>
-        {reasons.length > 0 && (
-          <Group gap={6} wrap="wrap">
-            {reasons.map((code) => (
-              <LightBadge key={code} color="var(--warn)">
-                {proposalReasonLabel(renderLabel, code)}
-              </LightBadge>
-            ))}
-          </Group>
-        )}
-      </Stack>
-      {canDecide && (
-        <Group gap="xs" wrap="nowrap">
-          {running ? (
-            <StatusDot tone="info" live>
-              <Trans>Already downloading</Trans>
-            </StatusDot>
-          ) : (
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconDownload size={16} />}
-              loading={grab.isPending}
-              disabled={settled || dismiss.isPending || grab.isSuccess}
-              onClick={onGrab}
-            >
-              <Trans>Grab</Trans>
-            </Button>
-          )}
-          <Button
-            size="xs"
-            variant="subtle"
-            color="var(--neutral)"
-            leftSection={<IconX size={16} />}
-            loading={dismiss.isPending}
-            disabled={settled || grab.isPending}
-            onClick={onDismiss}
-          >
-            <Trans>Dismiss</Trans>
-          </Button>
+          {reasons.map((code) => (
+            <LightBadge key={code} color="var(--warn)">
+              {proposalReasonLabel(renderLabel, code)}
+            </LightBadge>
+          ))}
         </Group>
       )}
+    </>
+  )
+  const actions = canDecide && (
+    <Group gap="xs" wrap="nowrap">
+      {running ? (
+        <StatusDot tone="info" live>
+          <Trans>Already downloading</Trans>
+        </StatusDot>
+      ) : (
+        <Button
+          size="xs"
+          variant="light"
+          leftSection={<IconDownload size={16} />}
+          loading={grab.isPending}
+          disabled={settled || dismiss.isPending || grab.isSuccess}
+          onClick={onGrab}
+        >
+          <Trans>Grab</Trans>
+        </Button>
+      )}
+      <Button
+        size="xs"
+        variant="subtle"
+        color="var(--neutral)"
+        leftSection={<IconX size={16} />}
+        loading={dismiss.isPending}
+        disabled={settled || grab.isPending}
+        onClick={onDismiss}
+      >
+        <Trans>Dismiss</Trans>
+      </Button>
     </Group>
   )
 
   if (banner) {
     return (
-      <Callout icon={IconDownload}>{body}</Callout>
+      <Callout icon={IconDownload}>
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+          <Stack gap={6} style={{ flex: 1, minWidth: 240 }}>
+            <Text size="sm" fw={600} lineClamp={2} style={{ wordBreak: 'break-word' }}>
+              {title}
+            </Text>
+            <Group gap={6} wrap="wrap">
+              {facts}
+            </Group>
+            {verdict}
+          </Stack>
+          {actions}
+        </Group>
+      </Callout>
     )
   }
   return (
     <Panel p="md">
-      <div className="cover-panel">
-        <Link to={`/series/${seriesId}?tab=chapters`} className="series-cell-link" tabIndex={-1} aria-hidden>
-          <Thumb src={proposal.seriesCoverUrl} size="lg" />
-        </Link>
-        <div className="cover-panel-body">{body}</div>
-      </div>
+      <SeriesLine
+        size="lg"
+        data-card="md"
+        seriesId={seriesId}
+        to={`/series/${seriesId}?tab=chapters`}
+        title={seriesTitle}
+        coverUrl={proposal.seriesCoverUrl}
+        meta={[title]}
+        metaLines={2}
+        pills={facts}
+        end={actions}
+      >
+        <Stack gap={6} mt={6}>
+          {verdict}
+        </Stack>
+      </SeriesLine>
     </Panel>
   )
 }

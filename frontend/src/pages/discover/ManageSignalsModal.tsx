@@ -21,7 +21,7 @@ import {
 import { useAnimeSignals, useSyncAnimeSignals } from '../../api/animeSignals'
 import { AnimeSignalRow, AnimeSignalsStatusLine, useAnimeRoleFilters } from './AnimeSignalsSection'
 import type { RoleFilter } from './AnimeSignalsSection'
-import { SeriesThumb } from '../stats/SeriesLink'
+import { Thumb } from '../../components/ui/Thumb'
 import { formatRecentDate } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
 import { useLabel } from '../../i18n-context'
@@ -586,7 +586,7 @@ function SignalRow({ row, busy, onClear, onExclude, onHide }: {
 
   return (
     <div className="signals-row signals-row-title">
-      <SeriesThumb url={row.coverUrl} alt="" large />
+      <Thumb src={row.coverUrl} />
       <div className="signals-row-main">
         <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{title}</Text>
         {row.genres.length > 0 && (

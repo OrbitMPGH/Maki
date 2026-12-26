@@ -80,12 +80,8 @@
 }
 
 /* A replaced file under its volume row, lined up with the row's text rather than its cover. */
-.panel-table td.series-cell-indent {
+.panel-table td.series-line-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
-}
-/* A queue row's time left, under the series title: the thumb's width plus the cell's gap. */
-.queue-eta {
-  padding-inline-start: 48px;
 }
 .queue-upgrade-phone {
   display: none;
@@ -214,19 +210,9 @@
   outline-offset: 2px;
 }
 .upcoming-name {
-  display: flex;
+  --line-inset: 0;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
   padding: 8px 12px;
-  color: inherit;
-  text-decoration: none;
-}
-.upcoming-name:hover .upcoming-title {
-  color: var(--brand-fg);
-}
-.upcoming-title {
-  flex: 1;
 }
 .upcoming-confidence {
   flex: none;
@@ -303,9 +289,6 @@
   .queue-upgrade-phone {
     display: block;
     margin-top: 2px;
-  }
-  .queue-eta {
-    padding-inline-start: 36px;
   }
   .activity-queue-table tbody td,
   .activity-history-table tbody td {

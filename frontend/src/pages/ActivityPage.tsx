@@ -81,7 +81,7 @@ import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { SectionHeader } from '../components/ui/SectionHeader'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { SkeletonSwap } from '../components/ui/SkeletonSwap'
@@ -328,14 +328,15 @@ function HistoryRunChips({ items, mainSource }: { items: QueueItemDto[]; mainSou
 type ActivityTab = 'queue' | 'upgrades' | 'upcoming'
 
 /** What a section shows in place of its skeleton once its first fetch has failed. */
-function QueueSeriesCell({ item, small }: { item: QueueItemDto; small?: boolean }) {
+function QueueSeriesLine({ item, covers, eta }: { item: QueueItemDto; covers?: string | null; eta?: string }) {
   return (
-    <SeriesCell
+    <SeriesLine
       seriesId={item.seriesId}
       title={item.seriesTitle}
       coverUrl={item.seriesCoverUrl}
-      detail={queueItemLabel(item)}
-      small={small}
+      meta={[queueItemLabel(item), covers]}
+      metaLines={2}
+      keep={eta}
     />
   )
 }
@@ -409,7 +410,6 @@ const QueueRow = memo(function QueueRow({
   const failure = queueErrorMessage(q, renderLabel)
   const tooltipLabel =
     diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
-  const covers = queueCoversText(q)
   const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
@@ -442,17 +442,11 @@ const QueueRow = memo(function QueueRow({
       }
     >
       <Table.Td>
-        <QueueSeriesCell item={q} />
-        {covers && (
-          <Text size="xs" c="var(--ink-3)" className="queue-eta">
-            {covers}
-          </Text>
-        )}
-        {etaSeconds != null && etaSeconds > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="queue-eta">
-            {queueEtaText(etaSeconds)}
-          </Text>
-        )}
+        <QueueSeriesLine
+          item={q}
+          covers={queueCoversText(q)}
+          eta={etaSeconds != null && etaSeconds > 0 ? queueEtaText(etaSeconds) : undefined}
+        />
       </Table.Td>
       <Table.Td data-priority="low">
         {q.status === 'Resolving' ? (
@@ -796,14 +790,14 @@ export default function ActivityPage() {
     return (
       <Table.Tr key={q.id}>
         {nested ? (
-          <Table.Td className="series-cell-indent">
+          <Table.Td className="series-line-indent">
             <Text size="xs" c="var(--ink-3)">
               {queueItemLabel(q)}
             </Text>
           </Table.Td>
         ) : (
           <Table.Td>
-            <QueueSeriesCell item={q} small />
+            <QueueSeriesLine item={q} />
           </Table.Td>
         )}
         <Table.Td data-priority="low">
@@ -1525,18 +1519,15 @@ export default function ActivityPage() {
                             }}
                           >
                             <Table.Td>
-                              <SeriesCell
+                              <SeriesLine
                                 seriesId={first.seriesId}
                                 title={first.seriesTitle}
                                 coverUrl={first.seriesCoverUrl}
-                                small
-                                detail={
-                                  <Group component="span" gap={8} wrap="nowrap">
-                                    <span>{historyRunRange(entry.items)}</span>
-                                    <Badge size="sm" variant="light" color="var(--neutral)">
-                                      {plural(count, { one: '# chapter', other: '# chapters' })}
-                                    </Badge>
-                                  </Group>
+                                meta={[historyRunRange(entry.items)]}
+                                pills={
+                                  <Badge size="sm" variant="light" color="var(--neutral)">
+                                    {plural(count, { one: '# chapter', other: '# chapters' })}
+                                  </Badge>
                                 }
                               />
                             </Table.Td>
@@ -1584,7 +1575,7 @@ export default function ActivityPage() {
                               entry.items.map((q) => historyItemRow(q, true))
                             ) : (
                               <Table.Tr className="history-run-detail">
-                                <Table.Td colSpan={5} className="series-cell-indent">
+                                <Table.Td colSpan={5} className="series-line-indent">
                                   <HistoryRunChips items={entry.items} mainSource={mainSource} />
                                 </Table.Td>
                               </Table.Tr>
@@ -1742,11 +1733,12 @@ export default function ActivityPage() {
                                 return (
                                   <Table.Tr key={entry.key}>
                                     <Table.Td>
-                                      <SeriesCell
+                                      <SeriesLine
                                         seriesId={first.seriesId}
                                         title={first.seriesTitle}
                                         coverUrl={first.seriesCoverUrl}
-                                        detail={chapterRowLabel(first)}
+                                        meta={[chapterRowLabel(first)]}
+                                        metaLines={2}
                                       />
                                     </Table.Td>
                                     <Table.Td>
@@ -1796,28 +1788,25 @@ export default function ActivityPage() {
                                 <Fragment key={entry.key}>
                                   <Table.Tr>
                                     <Table.Td>
-                                      <Group gap={6} wrap="nowrap" justify="space-between">
-                                        <SeriesCell
-                                          seriesId={first.seriesId}
-                                          title={first.seriesTitle}
-                                          coverUrl={first.seriesCoverUrl}
-                                          detail={
-                                            <span style={{ overflowWrap: 'anywhere' }}>
-                                              <Trans>{fileName} replaced {filesText}</Trans>
-                                            </span>
-                                          }
-                                        />
-                                        <ActionIcon
-                                          variant="subtle"
-                                          color="var(--neutral)"
-                                          size="sm"
-                                          onClick={() => toggleGroup(groupId)}
-                                          aria-label={expanded ? t`Hide replaced files` : t`Show replaced files`}
-                                          aria-expanded={expanded}
-                                        >
-                                          {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-                                        </ActionIcon>
-                                      </Group>
+                                      <SeriesLine
+                                        seriesId={first.seriesId}
+                                        title={first.seriesTitle}
+                                        coverUrl={first.seriesCoverUrl}
+                                        meta={[<Trans key="replaced">{fileName} replaced {filesText}</Trans>]}
+                                        metaLines={2}
+                                        end={
+                                          <ActionIcon
+                                            variant="subtle"
+                                            color="var(--neutral)"
+                                            size="sm"
+                                            onClick={() => toggleGroup(groupId)}
+                                            aria-label={expanded ? t`Hide replaced files` : t`Show replaced files`}
+                                            aria-expanded={expanded}
+                                          >
+                                            {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+                                          </ActionIcon>
+                                        }
+                                      />
                                     </Table.Td>
                                     <Table.Td>
                                       <Text size="sm" c="var(--ink-3)">
@@ -1857,7 +1846,7 @@ export default function ActivityPage() {
                                   {expanded &&
                                     entry.rows.map((row) => (
                                       <Table.Tr key={row.id}>
-                                        <Table.Td colSpan={2} className="series-cell-indent">
+                                        <Table.Td colSpan={2} className="series-line-indent">
                                           <Text size="xs" c="var(--ink-3)">
                                             <MetaList
                                               inline
@@ -1947,12 +1936,12 @@ export default function ActivityPage() {
                               return (
                               <Table.Tr key={row.fileId}>
                                 <Table.Td>
-                                  <SeriesCell
+                                  <SeriesLine
                                     seriesId={row.seriesId}
                                     title={row.seriesTitle}
                                     coverUrl={row.seriesCoverUrl}
-                                    detail={chapterRowLabel(row)}
-                                    small
+                                    meta={[chapterRowLabel(row)]}
+                                    metaLines={2}
                                   />
                                 </Table.Td>
                                 <Table.Td>

@@ -24,12 +24,8 @@
   cursor: pointer;
   pointer-events: auto;
 }
-.archived-row-main {
+.archived-row > .series-line {
   flex: 1;
-  min-width: 0;
-}
-.archived-row-title {
-  min-width: 0;
 }
 .archived-row-meta {
   color: var(--ink-3);
@@ -68,20 +64,20 @@
   min-width: 0;
   overflow: hidden;
 }
-.archived-row[data-select-mode] .archived-row-main {
-  min-width: 8rem;
+.archived-row[data-select-mode] > .series-line {
+  min-width: 11rem;
 }
 @media (max-width: 64em) {
   .archived-row {
     flex-wrap: wrap;
     gap: 8px 12px;
   }
-  .archived-row-main {
-    flex-basis: calc(100% - 36px - 12px);
+  .archived-row > .series-line {
+    flex-basis: 100%;
   }
-  /* The 20px check before the cover takes its share of the first line too. */
-  .archived-row[data-select-mode] .archived-row-main {
-    flex-basis: calc(100% - 20px - 36px - 2 * 12px);
+  /* The 20px check before the line takes its share of the first one. */
+  .archived-row[data-select-mode] > .series-line {
+    flex-basis: calc(100% - 20px - 12px);
   }
   /* The actions have their own line here, so hiding them must not leave it empty. */
   .archived-row[data-select-mode] .archived-row-actions {

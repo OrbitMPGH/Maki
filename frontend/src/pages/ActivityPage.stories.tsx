@@ -176,14 +176,14 @@ export const TimeLeft: Story = {
   },
 }
 
-/** A row's time left sits under the series title, lined up with its text rather than its cover. */
-export const TimeLeftLinesUpWithTheTitle: Story = {
+/** A row's time left shares the line under the title with the chapter, so it never makes the row taller. */
+export const TimeLeftSharesTheChapterLine: Story = {
   play: async ({ canvas }) => {
-    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
-    const title = (eta.closest('td') as HTMLElement).querySelector('.series-cell-text') as HTMLElement
-    const text = eta.ownerDocument.createRange()
-    text.selectNodeContents(eta)
-    await expect(Math.abs(text.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2)
+    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .series-line-keep' }))[0]
+    const facts = eta.closest('.series-line-facts') as HTMLElement
+    const chapter = facts.querySelector('.series-line-meta') as HTMLElement
+    await expect(eta.getBoundingClientRect().left).toBeGreaterThan(chapter.getBoundingClientRect().left)
+    await expect(Math.abs(eta.getBoundingClientRect().bottom - facts.getBoundingClientRect().bottom)).toBeLessThanOrEqual(2)
   },
 }
 

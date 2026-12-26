@@ -86,12 +86,11 @@ import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
 import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
-import { Thumb } from './ui/Thumb'
+import { SeriesLine } from './ui/SeriesLine'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
-import { pressable } from '../lib/pressable'
 import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
 import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
@@ -1046,10 +1045,21 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             const label = sourceLabel(n.sourceName)
             return (
               <Panel key={n.id} p="xs">
-                <Group wrap="nowrap" align="flex-start">
-                  {n.coverUrl && <Thumb src={n.coverUrl} width={40} />}
-                  <Stack gap={2} miw={0} style={{ flex: 1 }}>
-                    <Group gap={6} wrap="nowrap">
+                <SeriesLine
+                  size="lg"
+                  title={
+                    n.url ? (
+                      <a href={n.url} target="_blank" rel="noreferrer" className="source-name-link">
+                        {n.title}
+                      </a>
+                    ) : (
+                      n.title
+                    )
+                  }
+                  coverUrl={n.coverUrl ?? undefined}
+                  meta={[n.author, n.language?.toUpperCase()]}
+                  pills={
+                    <>
                       {SOURCE_ICONS[n.sourceName] && (
                         <Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />
                       )}
@@ -1059,50 +1069,38 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                         <Trans>No match</Trans>
                       </StatusDot>
+                    </>
+                  }
+                  end={
+                    <Group gap={6} wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconLink size={16} />}
+                        disabled={createMapping.isPending}
+                        aria-label={t`Link ${n.title} on ${label}`}
+                        onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
+                      >
+                        <Trans>Link</Trans>
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={dismissNearMiss.isPending}
+                        aria-label={t`Dismiss ${n.title} on ${label}`}
+                        onClick={() => dismissNearMiss.mutate(n.id)}
+                      >
+                        <Trans>Dismiss</Trans>
+                      </Button>
                     </Group>
-                    <Text
-                      fw={600}
-                      size="sm"
-                      lineClamp={2}
-                      {...(n.url
-                        ? { component: 'a', href: n.url, target: '_blank', rel: 'noreferrer', className: 'source-name-link' }
-                        : {})}
-                    >
-                      {n.title}
+                  }
+                >
+                  {n.description && (
+                    <Text size="xs" c="var(--ink-3)" lineClamp={2} mt={4}>
+                      {n.description}
                     </Text>
-                    {(n.author || n.language) && (
-                      <Text size="xs" c="var(--ink-3)" truncate>
-                        {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')}
-                      </Text>
-                    )}
-                    {n.description && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={2}>
-                        {n.description}
-                      </Text>
-                    )}
-                  </Stack>
-                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
-                    <Button
-                      size="xs"
-                      variant="light"
-                      leftSection={<IconLink size={16} />}
-                      disabled={createMapping.isPending}
-                      aria-label={t`Link ${n.title} on ${label}`}
-                      onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
-                    >
-                      <Trans>Link</Trans>
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="default"
-                      disabled={dismissNearMiss.isPending}
-                      aria-label={t`Dismiss ${n.title} on ${label}`}
-                      onClick={() => dismissNearMiss.mutate(n.id)}
-                    >
-                      <Trans>Dismiss</Trans>
-                    </Button>
-                  </Group>
-                </Group>
+                  )}
+                </SeriesLine>
               </Panel>
             )
           })}
@@ -1312,7 +1310,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               Array.from({ length: 6 }, (_, i) => (
                 <Panel key={i} p="xs" aria-hidden>
                   <Group wrap="nowrap">
-                    <Skeleton w={40} h={60} radius="sm" />
+                    <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
                     <Stack gap={6} style={{ flex: 1 }}>
                       <Skeleton height={12} width="60%" radius="sm" />
                       <Skeleton height={10} width="85%" radius="sm" />
@@ -1321,27 +1319,16 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 </Panel>
               ))}
             {pastedUrl && resolved && (
-              <Panel
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Group gap="xs">
-                      <Text fw={600} size="sm">
-                        {resolved.title}
-                      </Text>
-                      <LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>
-                    </Group>
-                    {resolved.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {resolved.url}
-                      </Text>
-                    )}
-                  </div>
-                </Group>
+              <Panel p="xs">
+                <SeriesLine
+                  size="lg"
+                  data-card="xs"
+                  title={resolved.title}
+                  coverUrl={resolved.coverUrl ?? undefined}
+                  onOpen={() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url)}
+                  meta={[resolved.url]}
+                  pills={<LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>}
+                />
               </Panel>
             )}
             {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
@@ -1364,40 +1351,31 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               </Group>
             )}
             {!searching && !pastedUrl && results?.map((r) => (
-              <Panel
-                key={r.sourceSeriesId}
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Text fw={600} size="sm">
-                      {r.title}
-                    </Text>
-                    {r.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {r.url}
-                      </Text>
-                    )}
-                  </div>
-                  {r.url && (
-                    <HoverTooltip label={t`Open the page to check it's the right series`}>
-                      <ActionIcon
-                        component="a"
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        variant="subtle"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={t`Open source page`}
-                      >
-                        <IconExternalLink size={16} />
-                      </ActionIcon>
-                    </HoverTooltip>
-                  )}
-                </Group>
+              <Panel key={r.sourceSeriesId} p="xs">
+                <SeriesLine
+                  size="lg"
+                  data-card="xs"
+                  title={r.title}
+                  coverUrl={r.coverUrl ?? undefined}
+                  onOpen={() => sourceName && link(sourceName, r.sourceSeriesId, r.url)}
+                  meta={[r.url]}
+                  end={
+                    r.url && (
+                      <HoverTooltip label={t`Open the page to check it's the right series`}>
+                        <ActionIcon
+                          component="a"
+                          href={r.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          variant="subtle"
+                          aria-label={t`Open source page`}
+                        >
+                          <IconExternalLink size={16} />
+                        </ActionIcon>
+                      </HoverTooltip>
+                    )
+                  }
+                />
               </Panel>
             ))}
             {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (

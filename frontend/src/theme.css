@@ -2066,14 +2066,20 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .command-palette-item {
   position: relative;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  border-radius: var(--radius-thumb);
+  color: inherit;
+  text-decoration: none;
 }
-.command-palette-item > svg {
+.command-palette-item svg {
   transition: color var(--dur-fast) var(--ease-move);
 }
 .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 14%, transparent);
 }
-.command-palette-item[data-active='true'] > svg {
+.command-palette-item[data-active='true'] svg {
   color: var(--brand-fg);
 }
 /* The matched part of a result: accent text rather than a highlighter block, which would fight the
@@ -2086,16 +2092,30 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   text-underline-offset: 3px;
 }
 
-/* One notification in the bell dropdown or on the notifications page. The whole row is a button,
-   so it needs a hover affordance of its own, a Mantine variant can't be used here because the row
-   is an UnstyledButton laid out as a grid of text. */
-.inbox-row {
-  width: 100%;
-  transition: background var(--dur-base) var(--ease-move);
+/* One row of the bell, the activity menu or the notifications page: a series line that is the whole
+   row, so it carries the row's own space. */
+.series-line.inbox-row {
+  --line-inset: 0;
+  --line-radius: 0;
+  padding: 8px var(--mantine-spacing-sm);
+  /* The scrolling list around it sizes to its content, so one long fact would push it sideways. */
+  contain: inline-size;
 }
-.inbox-row:hover,
-.inbox-row:focus-visible {
-  background: var(--surface-hover);
+.inbox-row > .series-line-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.inbox-record > .inbox-row {
+  flex: 1;
+  padding: 12px var(--mantine-spacing-md);
+}
+.inbox-row[data-read='true'] .series-title {
+  font-weight: var(--fw-regular);
+}
+.inbox-time {
+  color: var(--ink-4);
 }
 .activity-settled {
   animation:
@@ -2203,23 +2223,166 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   border-radius: var(--mantine-radius-xs) 0 0 0;
   background: var(--surface);
 }
-/* A table row's series (Activity, Scrobble, Requests, ...): the cover beside the title, the chapter,
-   release or file under it. This block and the column handles below are shared by many pages, so
-   they live here rather than in the lazy stylesheet of the page that first used them. */
-.series-cell {
+/* One series in a list (components/ui/SeriesLine.tsx). This block and the column handles below are
+   shared by many pages, so they live here rather than in the lazy stylesheet of the page that first
+   used them. */
+.series-line {
+  --series-title-size: var(--type-body);
+  /* How far the link and its hover fill reach past the line. 0 where the line is the whole row. */
+  --line-inset: -3px -8px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.series-line[data-size='sm'] {
+  gap: 10px;
+}
+.series-line[data-size='lg'] {
+  gap: var(--mantine-spacing-md);
+}
+/* Alone in a panel, the line takes the whole panel. */
+.series-line[data-card] {
+  --line-inset: calc(-1 * var(--mantine-spacing-md));
+  --line-radius: var(--mantine-radius-lg);
+}
+.series-line[data-card='sm'] {
+  --line-inset: calc(-1 * var(--mantine-spacing-sm));
+}
+.series-line[data-card='xs'] {
+  --line-inset: calc(-1 * var(--mantine-spacing-xs));
+}
+.series-line[data-link]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--line-inset);
+  border-radius: var(--line-radius, var(--radius-control));
+  background: var(--surface-hover);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+.series-line:has(.series-line-link:hover)::before {
+  opacity: 1;
+}
+/* The title's link covers the line. What can be pressed or has a tip of its own lies above it. */
+.series-line-link {
+  display: block;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.series-line-link::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: var(--line-inset);
+  border-radius: var(--line-radius, var(--radius-control));
+}
+.series-line-link:focus-visible {
+  outline: none;
+}
+.series-line-link:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.series-line-link:hover .series-title {
+  color: var(--brand-fg);
+}
+.series-line[data-link] :is(a, button, input, [data-tip], [data-tip-key]):not(.series-line-link),
+.series-line[data-link] > :is(.series-line-lead, .series-line-end):has(a, button, input) {
+  position: relative;
+  z-index: 2;
+}
+/* Each stands in the middle of the cover, until the text is the taller one. */
+.series-line-lead,
+.series-line-text,
+.series-line-end {
+  margin-block: auto;
+}
+.series-line-lead {
+  display: flex;
+  flex: none;
+}
+.series-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.series-line-facts {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 220px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
 }
-.series-cell-link {
+.series-line-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.series-line-meta[data-lines] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.series-line-meta[data-lines='2'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.series-line-keep {
+  flex: none;
+}
+/* MetaList's hairline, between the facts and the one that is never cut. */
+.series-line-meta + .series-line-keep::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 0.9em;
+  margin-inline: 0.6em;
+  vertical-align: -0.1em;
+  background: currentColor;
+  opacity: 0.35;
+}
+.series-line-pills {
   display: flex;
-  flex-shrink: 0;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.series-line-facts > * + .series-line-pills {
+  margin-inline-start: 8px;
+}
+.series-line[data-size='lg'] .series-line-pills {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.series-line-bar {
+  margin-top: 5px;
+}
+.series-line-end {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  text-align: end;
+}
+/* The cover is taller than the one it replaced here, so the cell gives up the difference and as many
+   rows fit as before. */
+:is(.surface-frame--operational .panel-table, .panel-table.ops-table) tbody td:has(> .series-line) {
+  padding-block: 3px;
+}
+.panel-table td > .series-line {
+  min-width: 220px;
 }
 /* The small cover for rows, lists and tables (components/ui/Thumb.tsx). Without a cover it is the
    brand tile, the same one lib/coverFallback.ts swaps in for a broken URL. */
 .thumb {
-  --thumb-w: 36px;
+  --thumb-w: 32px;
   --thumb-r: var(--radius-control);
   display: inline-block;
   position: relative;
@@ -2236,11 +2399,11 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   );
 }
 .thumb[data-size='sm'] {
-  --thumb-w: 28px;
+  --thumb-w: 24px;
   --thumb-r: var(--mantine-radius-xs);
 }
 .thumb[data-size='lg'] {
-  --thumb-w: 56px;
+  --thumb-w: 48px;
   --thumb-r: var(--radius-thumb);
 }
 .thumb img {
@@ -2257,23 +2420,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px var(--cover-rim);
   pointer-events: none;
-}
-/* A panel led by its series' cover: a volume release on Activity > Upgrades, a Scrobble review. */
-.cover-panel {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mantine-spacing-md);
-}
-.cover-panel-body {
-  flex: 1;
-  min-width: 0;
-}
-.series-cell-text {
-  min-width: 0;
-}
-/* Titles that lead a card, next to the large thumbnail, sit one step up from a table row. */
-.cover-panel {
-  --series-title-size: var(--type-body);
 }
 .series-title {
   min-width: 0;
@@ -2295,18 +2441,41 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   text-overflow: ellipsis;
   overflow-wrap: normal;
 }
-a.series-title:hover,
-button.series-title:hover {
+a.series-title:hover {
   color: var(--brand-fg);
 }
 @media (max-width: 47.9375em) {
-  .series-cell {
+  .panel-table td > .series-line {
+    --series-title-size: var(--type-meta);
     min-width: 0;
+  }
+  .panel-table td > .series-line[data-size='md'] {
     gap: 8px;
   }
-  .series-cell .thumb {
-    --thumb-w: 28px;
-    --thumb-r: var(--mantine-radius-xs);
+  /* A narrow column still holds the longest word of the facts. */
+  .panel-table td > .series-line .series-line-meta[data-lines] {
+    overflow-wrap: break-word;
+  }
+  .series-line[data-size='md'] {
+    gap: 10px;
+  }
+  .series-line-facts {
+    flex-wrap: wrap;
+    column-gap: 8px;
+  }
+  .series-line-meta + .series-line-keep::before {
+    content: none;
+  }
+  .series-line-facts > * + .series-line-pills {
+    margin-inline-start: 0;
+  }
+  /* The buttons take a line of their own, where they are wide enough to hit. */
+  .series-line[data-size='lg'] {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .series-line[data-size='lg'] > .series-line-end:has(.mantine-Button-root) {
+    flex-basis: 100%;
   }
 }
 /* An announced release in a release outlook (components/releases). */
@@ -2368,12 +2537,9 @@ body.column-resizing * {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-}
-.inbox-visual-slot[data-size='sm'] {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  margin-block: auto;
 }
 
 /* Arriving from the command palette: the tab switches and the page scrolls, so without a marker
@@ -3972,18 +4138,25 @@ img[data-fade] {
     transparent
   );
 }
-.next-up-item {
-  display: flex;
+.series-line.next-up-item {
+  --line-inset: 0;
+  --line-radius: var(--radius-thumb);
   flex: none;
+  padding: 4px;
+}
+.next-up-item:is(:hover, :has(.next-up-menu[data-expanded]))::before {
+  opacity: 1;
+}
+.next-up-item > .series-line-end {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  border-radius: var(--radius-thumb);
-  transition: background var(--dur-base) var(--ease-move);
+  gap: 6px;
 }
-.next-up-item:hover,
-.next-up-item:has(.next-up-menu[data-expanded]) {
-  background: var(--surface-hover);
+/* The play glyph is part of the link, so only the menu beside it lies above. */
+.series-line.next-up-item[data-link] > .series-line-end {
+  position: static;
 }
+/* The rows on the page shown while the metadata installs. */
 .next-up-row {
   display: grid;
   flex: 1 1 auto;
@@ -4002,7 +4175,6 @@ img[data-fade] {
 }
 .next-up-menu {
   flex: none;
-  margin-inline-end: 4px;
   border-color: transparent;
   background: transparent;
   color: var(--ink-3);
@@ -4026,6 +4198,22 @@ img[data-fade] {
   .next-up-menu[data-expanded] {
     opacity: 1;
   }
+  /* The controls only show on hover and focus, so at rest the text has the full width, and the end
+     of a long one makes room for them. */
+  .series-line.next-up-item[data-link] > .series-line-end {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 4px;
+    margin: 0;
+  }
+  .next-up-item:is(:hover, :focus-within, :has(.next-up-menu[data-expanded])) :is(.series-title, .series-line-facts, .series-line-bar) {
+    --clear: linear-gradient(to left, transparent 64px, #000 88px);
+    -webkit-mask-image: var(--clear);
+    mask-image: var(--clear);
+  }
+  [dir='rtl'] .next-up-item:is(:hover, :focus-within, :has(.next-up-menu[data-expanded])) :is(.series-title, .series-line-facts, .series-line-bar) {
+    --clear: linear-gradient(to right, transparent 64px, #000 88px);
+  }
 }
 .next-up-copy {
   display: flex;
@@ -4045,33 +4233,9 @@ img[data-fade] {
   line-height: 1.3;
   white-space: nowrap;
 }
-.next-up-meta > * + *::before {
-  content: '';
-  display: inline-block;
-  width: 1px;
-  height: 0.9em;
-  margin-inline: 6px;
-  vertical-align: -0.1em;
-  background: currentColor;
-  opacity: 0.35;
-}
-.next-up-progress {
-  display: flex;
-  min-height: 8px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-.next-up-bar {
-  flex: 1 1 auto;
-}
 .next-up-unread {
-  margin-left: auto;
   color: var(--ink-2);
-  font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
-  line-height: 1.2;
-  white-space: nowrap;
 }
 /* The play mark says the row opens the reader, as the pill's glyph does on a card. Shown on hover
    and focus; always on touch. */
@@ -4090,7 +4254,7 @@ img[data-fade] {
     transform var(--dur-base) var(--ease);
 }
 .next-up-item:hover .next-up-play,
-.next-up-row:focus-visible .next-up-play {
+.next-up-item:has(.series-line-link:focus-visible) .next-up-play {
   opacity: 1;
   transform: none;
 }
@@ -13638,9 +13802,8 @@ button.import-plan-folder-head:hover {
 .inbox-record:last-child {
   border-bottom: 0;
 }
-/* Unread is the accent edge, a dot and a bold title: a tinted row read as an error state
-   under a red-leaning accent, and severity already has its icon. The bell's row has no record
-   around it, so it carries the edge itself. */
+/* Unread is a dot and a bold title: a tinted row read as an error state under a red-leaning
+   accent, and severity already has its icon. */
 .inbox-unread-dot {
   display: inline-block;
   width: 7px;
@@ -13676,10 +13839,6 @@ button.import-plan-folder-head:hover {
 }
 :root[data-reduce-motion] .inbox-record[data-leaving] {
   animation: source-row-leaving-reduced 1ms linear forwards 1;
-}
-.inbox-row:focus-visible {
-  position: relative;
-  z-index: 1;
 }
 
 @media (max-width: 47.9375em) {
@@ -14064,6 +14223,9 @@ button.import-plan-folder-head:hover {
   border-radius: var(--radius-thumb);
   text-align: left;
   transition: background-color var(--dur-medium) var(--ease-move), opacity var(--dur-medium) var(--ease-move);
+}
+.modal-list-row:has(> .series-line) {
+  padding-block: 3px;
 }
 .modal-list-row + .modal-list-row {
   border-top: 1px solid var(--hairline);
@@ -14679,8 +14841,8 @@ button.import-plan-folder-head:hover {
   vertical-align: top;
 }
 /* The series name shares the first text line with Result and When instead of centring on its cover. */
-.scrobble-recent-table .series-cell {
-  align-items: flex-start;
+.scrobble-recent-table .series-line-text {
+  margin-block: 5px 0;
 }
 /* A tablet panel is narrower than the three columns need. The date goes, as it does on a phone,
    rather than being cut off at the panel's edge. */
@@ -15067,7 +15229,7 @@ button.import-plan-folder-head:hover {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--mantine-spacing-md);
-  padding: 8px var(--mantine-spacing-md);
+  padding: 5px var(--mantine-spacing-md);
   border-top: 1px solid var(--border);
 }
 .health-op-more {
@@ -15189,14 +15351,9 @@ button.import-plan-folder-head:hover {
 
 /* Requests. The row is a flex row rather than a Mantine Group because the wrap
    has to change at a breakpoint, and Group writes its own flex-wrap inline. */
-.requests-row {
+.requests-row > .series-line-end {
   display: flex;
-  align-items: flex-start;
   gap: var(--mantine-spacing-md);
-}
-.requests-row-main {
-  flex: 1;
-  min-width: 0;
 }
 .requests-row-actions,
 .requests-row-more {
@@ -15655,12 +15812,6 @@ button.import-plan-folder-head:hover {
 .stats-series-link {
   color: inherit;
   text-decoration: none;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 .stats-series-link:hover {
   color: var(--brand-fg);
@@ -15883,7 +16034,7 @@ button.import-plan-folder-head:hover {
     a.source-name-link,
     a.mono-value-text,
     .new-setting-home,
-    .upcoming-name .upcoming-title
+    a.series-line-link .series-title
   ) {
   text-decoration-line: underline;
   text-underline-offset: 0.15em;
@@ -16303,20 +16454,11 @@ button.import-plan-folder-head:hover {
   }
 }
 
-.requests-row,
-.archived-row {
-  --series-title-size: var(--type-body);
-}
-
 @media (max-width: 47.9375em) {
-  .requests-row {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-  /* Cover, text and menu share the first line at whatever width the cover has;
-     approve/reject fill the second, where they are wide enough to hit. */
-  .requests-row-main {
-    flex-basis: 0;
+  /* Cover, text and menu share the first line; approve and reject fill the second, where they are
+     wide enough to hit. */
+  .requests-row > .series-line-end {
+    display: contents;
   }
   .requests-row-actions {
     order: 1;
@@ -16392,9 +16534,9 @@ button.import-plan-folder-head:hover {
   }
   /* Forces every column onto its own line under the title instead of letting
      them ration what is left of the first one. */
-  /* 40px is the medium `.thumb`. */
+  /* 32px is the medium `.thumb`. */
   .signals-row-main {
-    flex-basis: calc(100% - 36px - var(--mantine-spacing-sm));
+    flex-basis: calc(100% - 32px - var(--mantine-spacing-sm));
   }
   .signals-col {
     width: auto;
