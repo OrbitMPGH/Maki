@@ -246,7 +246,9 @@ export function SettingsFindHeld({ visible, unsaved }: { visible: SettingsEntry[
     requestAnimationFrame(() => {
       const el = settingAnchor(id)
       el?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
-      el?.querySelector<HTMLElement>('input, textarea, button')?.focus({ preventScroll: true })
+      // The first field, not the Back button over it.
+      const field = el?.querySelector<HTMLElement>('input, textarea') ?? el?.querySelector<HTMLElement>('button')
+      field?.focus({ preventScroll: true })
     })
   }, [])
   const cards = unsaved.map((id) => visible.find((e) => e.id === id)).filter((e) => e !== undefined)

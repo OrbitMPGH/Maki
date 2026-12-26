@@ -60,7 +60,7 @@ const fullest = (folders: RootFolder[] | undefined) =>
     .filter((f) => f.accessible && f.freeSpace !== null)
     .reduce<RootFolder | undefined>((least, f) => (!least || f.freeSpace! < least.freeSpace! ? f : least), undefined)
 
-/** Version, free space, last backup and problems, from what the cards of this tab and the navigation already ask for. */
+/** Version, free space, last backup and server issues, from what the cards of this tab and the navigation already ask for. */
 export function ServerFigures() {
   const { t } = useLingui()
   const kindLabel = useBackupKind()
@@ -135,7 +135,8 @@ export function ServerFigures() {
           hint: backup && t`${kind}, ${size}`,
         },
         {
-          label: t`Problems`,
+          // Health's own word: problems with files are another number there.
+          label: t`Server issues`,
           ...(waiting(problems) ??
             (count > 0
               ? { value: count, tone: broken ? ('danger' as const) : ('warn' as const) }

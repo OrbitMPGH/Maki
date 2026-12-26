@@ -95,6 +95,7 @@ export function SettingsRow({
   opened = false,
   onToggle,
   lazy,
+  unsaved: unsavedOutside = false,
   aside,
   children,
 }: {
@@ -111,13 +112,16 @@ export function SettingsRow({
   opened?: boolean
   onToggle?: () => void
   lazy?: boolean
+  /** Something typed in it isn't saved, for text that is kept outside the body. Fields in the body report for themselves. */
+  unsaved?: boolean
   /** Controls at the end of a plain row (no `onToggle`). */
   aside?: ReactNode
   children?: ReactNode
 }) {
   const bodyId = useId()
   const expandable = onToggle !== undefined && children !== undefined
-  const [unsaved, relay] = useUnsavedInside()
+  const [unsavedInside, relay] = useUnsavedInside()
+  const unsaved = unsavedInside || unsavedOutside
   const [kept, setKept] = useState(false)
 
   const tile = icon && (

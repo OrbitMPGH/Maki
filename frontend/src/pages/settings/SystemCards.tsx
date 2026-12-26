@@ -210,7 +210,12 @@ export function BackupSection() {
         setRetentionDraft(null)
         saveRetention.reset()
       }}
-      onSave={() => saveRetention.mutate({ retention }, { onSuccess: () => setRetentionDraft(null) })}
+      onSave={() =>
+        saveRetention.mutate(
+          { retention },
+          { onSuccess: () => setRetentionDraft((now) => (now === retention ? null : now)) },
+        )
+      }
       panelProps={{ p: 0 }}
     >
       {placed ? (

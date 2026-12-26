@@ -41,6 +41,40 @@ const trackers = recordServer<ScrobbleSettings>('/settings/scrobble', {
 })
 const onTrackers = { parameters: { msw: settingsMsw(...trackers.handlers) }, beforeEach: trackers.reset }
 
+/** The answer waits until it is let go, so there is time to type on. */
+let letGo = () => {}
+
+export const TypedOnWhileItSaves: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, intervalMinutes: 45 })),
+      http.put(api('/settings/scrobble'), async ({ request }) => {
+        const body = await request.json()
+        await new Promise<void>((resolve) => (letGo = resolve))
+        return HttpResponse.json(body as object)
+      }),
+    ),
+  },
+  beforeEach: () => {
+    letGo = () => {}
+  },
+  play: async ({ canvas, userEvent }) => {
+    await openSendUpdates(canvas, userEvent)
+    const interval = await canvas.findByRole('textbox', { name: 'Sync interval (minutes)' })
+    await waitFor(() => expect(interval).toHaveValue('45'))
+    await userEvent.clear(interval)
+    await userEvent.type(interval, '60')
+    const save = canvas.getByRole('button', { name: 'Save' })
+    await userEvent.click(save)
+    await waitFor(() => expect(save).toHaveAttribute('data-loading', 'true'))
+    await userEvent.type(interval, '0')
+    letGo()
+    await waitFor(() => expect(save).not.toHaveAttribute('data-loading'))
+    await expect(interval).toHaveValue('600')
+    await expect(canvas.getByText('Sync interval (minutes) is not saved')).toBeVisible()
+  },
+}
+
 const lists = recordServer<ImportListSettings>('/settings/importlists', { enabled: false, intervalMinutes: 90 })
 const onLists = { parameters: { msw: settingsMsw(...lists.handlers) }, beforeEach: lists.reset }
 

@@ -101,7 +101,7 @@ Everything on this tab is admin only.
 | Quality and upgrades | Volume releases | Searching for volume packs and grabbing them, searching for chapters no source has, minimum seeders, and approving volume releases automatically. |
 
 Each connection says **Connected**, **Failing**, **Not tested**, **Not set up** or **Not needed**, and
-**Test all** asks every one that is set up.
+**Test all** tests every one that is set up, as it is saved, and names any it had to leave out.
 
 ## Integrations
 
@@ -131,7 +131,7 @@ Everything on this tab is admin only.
 
 | Section | Setting | What it holds |
 |---|---|---|
-| This server | | The version and how long it has been running, the free space, the last backup and open problems. |
+| This server | | The version and how long it has been running, the free space, the last backup and server issues. |
 | This server | Updates | Checking for a new Maki version, and its release notes. |
 | This server | Setup guide | Going through the first setup again. |
 | Backup | Backup & restore | Creating and restoring backups, scheduled backups, and how many to keep. |

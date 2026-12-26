@@ -45,6 +45,7 @@ import { PriorityList } from '../../components/PriorityList'
 import { baseLanguage } from '../../sourceIcons'
 import { SourceTiles } from './SourceTiles'
 import { SettingsSummary } from './SettingsGroup'
+import { sayProxyWarning } from './proxyWarning'
 import type { WizardRequest } from './ManageSourcesModal'
 import { LazyOverlay } from '../../components/LazyOverlay'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -942,21 +943,8 @@ export function SourceProxyCard() {
     test.mutate(
       { url: url.trim() || null, source: testSource },
       {
-        onSuccess: (result) => {
-          if (result.allowsPrivate) {
-            notifications.show({
-              message: now`The proxy reached ${name}, but it also connects to private addresses. Set it to refuse them.`,
-              color: 'var(--warn)',
-            })
-          } else if (result.allowsPrivate === null) {
-            notifications.show({
-              message: now`The proxy reached ${name}. Maki could not tell whether it refuses private addresses.`,
-              color: 'var(--ok)',
-            })
-          } else {
-            notifications.show({ message: now`The proxy reached ${name}`, color: 'var(--ok)' })
-          }
-        },
+        onSuccess: (result) =>
+          sayProxyWarning(result, name) || notifications.show({ message: now`The proxy reached ${name}`, color: 'var(--ok)' }),
       },
     )
   }

@@ -13494,6 +13494,7 @@ msgstr "Devre dışı bırak"
 msgid "Disabled"
 msgstr "Devre dışı"
 
+#: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SaveButton.tsx
 #: src/components/ui/useWindowShell.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -17480,6 +17481,7 @@ msgid "I confirm removing the file links for this missing archive."
 msgstr "Bu eksik arşiv için dosya bağlantılarının kaldırılmasını onaylıyorum."
 
 #: src/components/settings/AccountSection.tsx
+#: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "I have copied it"
 msgstr "Kopyaladım"
@@ -19078,6 +19080,10 @@ msgstr ""
 msgid "Last sign-in"
 msgstr "Son oturum açma"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Last sync <0/>"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Last synced {synced}"
@@ -20264,9 +20270,8 @@ msgid "Maki found no {kindName} pages in the files this row converts. Pick a pag
 msgstr "Maki, bu satırın dönüştürdüğü dosyalarda {kindName} sayfası bulamadı. Hedefi görmek için kitaplığınızdan bir sayfa seçin."
 
 #: src/components/LanguageAnnouncementModal.tsx
-#, fuzzy
-msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Language."
-msgstr "Maki artık {languageCount} dile çevrildi. Dili istediğiniz zaman Ayarlar, Dil altından değiştirebilirsiniz."
+msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Preferences."
+msgstr ""
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -23710,6 +23715,7 @@ msgstr "Örneklenmedi: bu kaynağın son bölümleri daha yüksek puan almazdı"
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SettingsRow.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PlacedSection.tsx
 #, fuzzy
 msgid "Not saved"
@@ -23785,6 +23791,14 @@ msgstr "Henüz senkronize edilmedi"
 #, fuzzy
 msgid "Not tested"
 msgstr "Test edilmedi"
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because of unsaved changes: {editedNames}"
+msgstr ""
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because something is missing: {incompleteNames}"
+msgstr ""
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -26518,10 +26532,6 @@ msgstr "Öncelik"
 #, fuzzy
 msgid "Private"
 msgstr "Özel"
-
-#: src/pages/settings/ServerOverview.tsx
-msgid "Problems"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31551,6 +31561,7 @@ msgid "Server address"
 msgstr "Sunucu adresi"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/ServerOverview.tsx
 #, fuzzy
 msgid "Server issues"
 msgstr "Sunucu sorunları"
@@ -33720,10 +33731,6 @@ msgstr "Eşitleme başladı. Tamamlandığında bildirim alacaksın."
 msgid "Synced"
 msgstr "Senkronize edildi"
 
-#: src/pages/settings/IntegrationCards.tsx
-msgid "Synced <0/>"
-msgstr ""
-
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Syncing now"
@@ -33986,10 +33993,6 @@ msgstr ""
 
 #: src/pages/settings/tabs/DownloadsTabConnections.tsx
 msgid "Tests done. Connected: {connected}. Failing: {failing}."
-msgstr ""
-
-#: src/pages/settings/tabs/DownloadsTabConnections.tsx
-msgid "Tests done. Connected: {connected}. Failing: {failing}. Not saved and not tested: {leftOut}."
 msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
@@ -34878,12 +34881,12 @@ msgstr ""
 msgid "The proxy reached {name}"
 msgstr "Proxy {name} sitesine ulaştı"
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}, but it also connects to private addresses. Set it to refuse them."
 msgstr "Proxy {name} sitesine ulaştı, ama özel adreslere de bağlanıyor. Bunları reddedecek şekilde ayarlayın."
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}. Maki could not tell whether it refuses private addresses."
 msgstr "Proxy {name} sitesine ulaştı. Maki, özel adresleri reddedip reddetmediğini anlayamadı."
@@ -38760,9 +38763,8 @@ msgid "You can add series, but no root folder has been granted to you yet. Ask a
 msgstr "Seri ekleyebilirsiniz, ama henüz size bir kök klasör verilmedi. Bir yöneticiden size bir tane vermesini veya bu eseri eklemesini isteyin."
 
 #: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "You can come back to this guide from the top of Settings."
-msgstr "Bu rehbere Ayarlar'ın en üstünden tekrar dönebilirsiniz."
+msgid "You can come back to this guide under Settings, System."
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgctxt "series"

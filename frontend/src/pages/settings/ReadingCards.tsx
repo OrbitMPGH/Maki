@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,6 +15,7 @@ import {
 } from '@mantine/core'
 import { IconBookFilled, IconBooks, IconPlugConnected, IconRefresh } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { useReportUnsaved } from '../../components/settings/SaveButton'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { useInstantSave } from '../../components/settings/useInstantSave'
@@ -178,9 +179,15 @@ export function OpdsSection() {
   const mint = useMintConfirmation()
 
   // The token itself is never stored, only its SHA-256 digest, so the full feed URL exists exactly
-  // once, in the response that minted it. Held here for as long as the page stays open; after that
+  // once, in the response that minted it. Held here until the reader is done with it; after that
   // the only way to get a URL again is to regenerate, which is the same deal as any API key.
   const [revealedPath, setRevealedPath] = useState<string | null>(null)
+  useReportUnsaved(revealedPath !== null)
+  const regenerate = useRef<HTMLButtonElement>(null)
+  const copied = () => {
+    setRevealedPath(null)
+    requestAnimationFrame(() => regenerate.current?.focus({ preventScroll: true }))
+  }
 
   const enabled = opds?.enabled ?? false
   const catalogue = useInstantSave({ value: enabled, save: (next) => mutateAsync({ enabled: next }) })
@@ -241,7 +248,16 @@ export function OpdsSection() {
           {feedUrl ? (
             <>
               <MonoValue value={feedUrl} copy wrap />
-              <Callout tone="warn" role="alert" mt="xs">
+              <Callout
+                tone="warn"
+                role="alert"
+                mt="xs"
+                actions={
+                  <Button variant="default" size="xs" onClick={copied}>
+                    <Trans>I have copied it</Trans>
+                  </Button>
+                }
+              >
                 <Trans>
                   Copy this now. It can't be shown again; if you lose it, regenerate.
                 </Trans>
@@ -254,6 +270,7 @@ export function OpdsSection() {
             <Group gap="xs" wrap="nowrap">
               <Code>{opds?.tokenPrefix ? `${opds.tokenPrefix}…` : t`none yet`}</Code>
               <Button
+                ref={regenerate}
                 size="compact-xs"
                 variant="light"
                 color="var(--danger)"

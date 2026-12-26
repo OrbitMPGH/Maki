@@ -32,7 +32,7 @@ import {
   upscalingOn,
 } from '../../../../.storybook/mocks/settings/data'
 import { healthOptions } from '../../../../.storybook/mocks/operations/health'
-import { announceSettingsTarget, forgetSettingsTarget } from '../../../components/settings/settingsTarget'
+import { announceSettingsTarget, forgetSettingsTarget, settingAnchor } from '../../../components/settings/settingsTarget'
 import { i18n } from '../../../i18n'
 import { mindModalEntries } from '../../../lib/useModalHistory'
 import { settingsServer } from '../testServer'
@@ -363,6 +363,11 @@ describe('a link to one setting', () => {
     await target('low-disk-hold')
     expect(row('/library/manga')).toBeDefined()
     expect(row('/library/webtoons')).toBeDefined()
+  })
+
+  it('finds nothing for an address nobody wrote on purpose', () => {
+    expect(settingAnchor('"')).toBeNull()
+    expect(settingAnchor('a\\', '\n]')).toBeNull()
   })
 
   it('finds the backup check on the page of Library health', async () => {

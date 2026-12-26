@@ -13494,6 +13494,7 @@ msgstr "Desativar"
 msgid "Disabled"
 msgstr "Desativado"
 
+#: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SaveButton.tsx
 #: src/components/ui/useWindowShell.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -17480,6 +17481,7 @@ msgid "I confirm removing the file links for this missing archive."
 msgstr "Confirmo a remoção dos links de arquivo deste arquivo ausente."
 
 #: src/components/settings/AccountSection.tsx
+#: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "I have copied it"
 msgstr "Eu copiei"
@@ -19078,6 +19080,10 @@ msgstr ""
 msgid "Last sign-in"
 msgstr "Último login"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Last sync <0/>"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Last synced {synced}"
@@ -20264,9 +20270,8 @@ msgid "Maki found no {kindName} pages in the files this row converts. Pick a pag
 msgstr "O Maki não encontrou páginas {kindName} nos arquivos que esta linha converte. Escolha uma página da sua biblioteca para ver o destino nela."
 
 #: src/components/LanguageAnnouncementModal.tsx
-#, fuzzy
-msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Language."
-msgstr "O Maki agora está traduzido para {languageCount} idiomas. Você pode mudar o idioma a qualquer momento em Configurações, Idioma."
+msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Preferences."
+msgstr ""
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -23710,6 +23715,7 @@ msgstr "Sem amostra: os capítulos recentes desta fonte não pontuariam mais"
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SettingsRow.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PlacedSection.tsx
 #, fuzzy
 msgid "Not saved"
@@ -23785,6 +23791,14 @@ msgstr "Ainda não sincronizado"
 #, fuzzy
 msgid "Not tested"
 msgstr "Não testado"
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because of unsaved changes: {editedNames}"
+msgstr ""
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because something is missing: {incompleteNames}"
+msgstr ""
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -26518,10 +26532,6 @@ msgstr "Prioridade"
 #, fuzzy
 msgid "Private"
 msgstr "Privado"
-
-#: src/pages/settings/ServerOverview.tsx
-msgid "Problems"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31551,6 +31561,7 @@ msgid "Server address"
 msgstr "Endereço do servidor"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/ServerOverview.tsx
 #, fuzzy
 msgid "Server issues"
 msgstr "Problemas no servidor"
@@ -33720,10 +33731,6 @@ msgstr "Sincronização iniciada. Você receberá uma notificação quando ela t
 msgid "Synced"
 msgstr "Sincronizado"
 
-#: src/pages/settings/IntegrationCards.tsx
-msgid "Synced <0/>"
-msgstr ""
-
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Syncing now"
@@ -33986,10 +33993,6 @@ msgstr ""
 
 #: src/pages/settings/tabs/DownloadsTabConnections.tsx
 msgid "Tests done. Connected: {connected}. Failing: {failing}."
-msgstr ""
-
-#: src/pages/settings/tabs/DownloadsTabConnections.tsx
-msgid "Tests done. Connected: {connected}. Failing: {failing}. Not saved and not tested: {leftOut}."
 msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
@@ -34878,12 +34881,12 @@ msgstr ""
 msgid "The proxy reached {name}"
 msgstr "O proxy alcançou {name}"
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}, but it also connects to private addresses. Set it to refuse them."
 msgstr "O proxy alcançou {name}, mas também conecta a endereços privados. Configure-o para recusá-los."
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}. Maki could not tell whether it refuses private addresses."
 msgstr "O proxy alcançou {name}. O Maki não conseguiu saber se ele recusa endereços privados."
@@ -38760,9 +38763,8 @@ msgid "You can add series, but no root folder has been granted to you yet. Ask a
 msgstr "Você pode adicionar séries, mas nenhuma pasta raiz foi concedida a você ainda. Peça a um administrador que conceda uma, ou que adicione este título."
 
 #: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "You can come back to this guide from the top of Settings."
-msgstr "Você pode voltar a este guia pelo topo de Configurações."
+msgid "You can come back to this guide under Settings, System."
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgctxt "series"

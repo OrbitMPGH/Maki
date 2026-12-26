@@ -159,15 +159,18 @@ export function UpgradeProfilesSection() {
   const create = useCreateUpgradeProfile()
   const editor = useNewEditor()
 
-  // Decided once, so nothing that is open leaves the list under someone's hands.
+  // Decided once, and one that comes into use is out of it for good, so nothing that is open leaves the list
+  // under someone's hands.
   const [spare, setSpare] = useState<ReadonlySet<number> | null>(null)
   const [revealed, setRevealed] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const used = (p: UpgradeProfileDto) => p.seriesCount > 0 || upgradeSettings?.defaultProfileId === p.id
   if (!spare && profiles && (upgradeSettings || noSettings)) {
     setSpare(new Set(profiles.filter((p) => !used(p)).map((p) => p.id)))
+  } else if (spare && profiles?.some((p) => spare.has(p.id) && used(p))) {
+    setSpare(new Set(profiles.filter((p) => spare.has(p.id) && !used(p)).map((p) => p.id)))
   }
-  const later = (profiles ?? []).filter((p) => spare?.has(p.id) && !used(p))
+  const later = (profiles ?? []).filter((p) => spare?.has(p.id))
   const first = (profiles ?? []).filter((p) => !later.includes(p))
   const hidden = revealed ? 0 : later.length
   const rows = hidden > 0 ? first : [...first, ...later]

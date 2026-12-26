@@ -3821,7 +3821,7 @@ export interface SourceInfo {
   defaultRank?: number
   /** How this source's copies measure in general; null when nothing has measured it. */
   quality?: SourceQualitySummary | null
-  /** Series with this source linked and switched on. Admins only. */
+  /** Series with this source linked and switched on, without archived ones. Admins only. */
   seriesCount?: number | null
   /** Its series have not listed for a day, whether or not the problem is hidden on Health. Admins only. */
   notAnswering?: boolean | null

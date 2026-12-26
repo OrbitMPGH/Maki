@@ -160,7 +160,8 @@ function SsoRow() {
   }, [linkResult, setSearchParams])
 
   // Not while it is being used: what follows is the way to the provider, which leaves the page.
-  useReportUnsaved(linkPassword !== '' && !confirmLink.isPending && !confirmLink.isSuccess)
+  const unsaved = linkPassword !== '' && !confirmLink.isPending && !confirmLink.isSuccess
+  useReportUnsaved(unsaved)
 
   if (!sso?.enabled) {
     return null
@@ -213,6 +214,7 @@ function SsoRow() {
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -264,7 +266,8 @@ function PasswordRow() {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const change = useChangePassword()
-  useReportUnsaved(current !== '' || next !== '')
+  const unsaved = current !== '' || next !== ''
+  useReportUnsaved(unsaved)
   const blocked = !current
     ? t`Enter your current password first`
     : next.length < 10
@@ -287,6 +290,7 @@ function PasswordRow() {
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -370,9 +374,9 @@ function TwoFactorRow() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const codesCopy = useCopyText()
   // A key or codes that are shown only once count too.
-  useReportUnsaved(
-    enrolling !== null || recoveryCodes !== null || [code, enablePassword, disablePassword, regenPassword, regenCode].some((typed) => typed !== ''),
-  )
+  const unsaved =
+    enrolling !== null || recoveryCodes !== null || [code, enablePassword, disablePassword, regenPassword, regenCode].some((typed) => typed !== '')
+  useReportUnsaved(unsaved)
 
   useEffect(() => {
     if (!enrolling) {
@@ -427,6 +431,7 @@ function TwoFactorRow() {
         opened={open}
         onToggle={expandable ? () => setOpen((value) => !value) : undefined}
         lazy
+        unsaved={unsaved}
       >
         {status?.enabled ? (
           <Stack gap="md">

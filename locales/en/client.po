@@ -11288,6 +11288,7 @@ msgstr "Disable"
 msgid "Disabled"
 msgstr "Disabled"
 
+#: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SaveButton.tsx
 #: src/components/ui/useWindowShell.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -14613,6 +14614,7 @@ msgid "I confirm removing the file links for this missing archive."
 msgstr "I confirm removing the file links for this missing archive."
 
 #: src/components/settings/AccountSection.tsx
+#: src/pages/settings/ReadingCards.tsx
 msgid "I have copied it"
 msgstr "I have copied it"
 
@@ -15937,6 +15939,10 @@ msgstr "Last run failed"
 msgid "Last sign-in"
 msgstr "Last sign-in"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Last sync <0/>"
+msgstr "Last sync <0/>"
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Last synced {synced}"
 msgstr "Last synced {synced}"
@@ -16916,8 +16922,8 @@ msgid "Maki found no {kindName} pages in the files this row converts. Pick a pag
 msgstr "Maki found no {kindName} pages in the files this row converts. Pick a page from your library to see the target on."
 
 #: src/components/LanguageAnnouncementModal.tsx
-msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Language."
-msgstr "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Language."
+msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Preferences."
+msgstr "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Preferences."
 
 #: src/pages/settings/SystemCards.tsx
 msgid "Maki is restarting to apply it. Reload in a moment."
@@ -19778,6 +19784,7 @@ msgstr "Not sampled: this source's recent chapters wouldn't score higher"
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SettingsRow.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PlacedSection.tsx
 msgid "Not saved"
 msgstr "Not saved"
@@ -19841,6 +19848,14 @@ msgstr "Not synced yet"
 #: src/components/ConnectionSettingsCardStatus.tsx
 msgid "Not tested"
 msgstr "Not tested"
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because of unsaved changes: {editedNames}"
+msgstr "Not tested because of unsaved changes: {editedNames}"
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because something is missing: {incompleteNames}"
+msgstr "Not tested because something is missing: {incompleteNames}"
 
 #: src/components/series/AnimeResumeCallout.tsx
 msgid "Not this anime?"
@@ -22109,10 +22124,6 @@ msgstr "Priority"
 #: src/pages/reader/NotesMargin.tsx
 msgid "Private"
 msgstr "Private"
-
-#: src/pages/settings/ServerOverview.tsx
-msgid "Problems"
-msgstr "Problems"
 
 #: src/pages/HealthPage.tsx
 msgid "Processor"
@@ -26287,6 +26298,7 @@ msgid "Server address"
 msgstr "Server address"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/ServerOverview.tsx
 msgid "Server issues"
 msgstr "Server issues"
 
@@ -28099,10 +28111,6 @@ msgstr "Sync started, you will get a notification when it finishes"
 msgid "Synced"
 msgstr "Synced"
 
-#: src/pages/settings/IntegrationCards.tsx
-msgid "Synced <0/>"
-msgstr "Synced <0/>"
-
 #: src/pages/ScrobblePage.tsx
 msgid "Syncing now"
 msgstr "Syncing now"
@@ -28323,10 +28331,6 @@ msgstr "Testing"
 #: src/pages/settings/tabs/DownloadsTabConnections.tsx
 msgid "Tests done. Connected: {connected}. Failing: {failing}."
 msgstr "Tests done. Connected: {connected}. Failing: {failing}."
-
-#: src/pages/settings/tabs/DownloadsTabConnections.tsx
-msgid "Tests done. Connected: {connected}. Failing: {failing}. Not saved and not tested: {leftOut}."
-msgstr "Tests done. Connected: {connected}. Failing: {failing}. Not saved and not tested: {leftOut}."
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -29064,11 +29068,11 @@ msgstr "The proxy for {source} doesn't answer"
 msgid "The proxy reached {name}"
 msgstr "The proxy reached {name}"
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 msgid "The proxy reached {name}, but it also connects to private addresses. Set it to refuse them."
 msgstr "The proxy reached {name}, but it also connects to private addresses. Set it to refuse them."
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 msgid "The proxy reached {name}. Maki could not tell whether it refuses private addresses."
 msgstr "The proxy reached {name}. Maki could not tell whether it refuses private addresses."
 
@@ -32273,8 +32277,8 @@ msgid "You can add series, but no root folder has been granted to you yet. Ask a
 msgstr "You can add series, but no root folder has been granted to you yet. Ask an admin to grant you one, or to add this title."
 
 #: src/components/SetupWizard.tsx
-msgid "You can come back to this guide from the top of Settings."
-msgstr "You can come back to this guide from the top of Settings."
+msgid "You can come back to this guide under Settings, System."
+msgstr "You can come back to this guide under Settings, System."
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgctxt "series"

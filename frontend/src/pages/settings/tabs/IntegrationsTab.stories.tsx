@@ -47,7 +47,7 @@ export const AllSetUp: Story = {
     }
     await rowOf(canvas, /^Kavita.*Connected/)
     await rowOf(canvas, /^Suwayomi.*Connected/)
-    await rowOf(canvas, /^AniList.*Synced.*Connected/)
+    await rowOf(canvas, /^AniList.*Last sync.*Connected/)
     await rowOf(canvas, /^Send updates Every 30 minutes/)
     await rowOf(canvas, /^Import lists On, every hour/)
     await rowOf(canvas, /^Phone alerts.*Couldn't send/)

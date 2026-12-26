@@ -13494,6 +13494,7 @@ msgstr "비활성화"
 msgid "Disabled"
 msgstr "비활성화됨"
 
+#: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SaveButton.tsx
 #: src/components/ui/useWindowShell.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -17480,6 +17481,7 @@ msgid "I confirm removing the file links for this missing archive."
 msgstr "이 누락된 보관 파일의 파일 연결을 제거하는 것을 확인합니다."
 
 #: src/components/settings/AccountSection.tsx
+#: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "I have copied it"
 msgstr "복사했습니다"
@@ -19078,6 +19080,10 @@ msgstr ""
 msgid "Last sign-in"
 msgstr "마지막 로그인"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Last sync <0/>"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Last synced {synced}"
@@ -20264,9 +20270,8 @@ msgid "Maki found no {kindName} pages in the files this row converts. Pick a pag
 msgstr "이 행에서 변환하는 파일에서 {kindName} 페이지를 찾지 못했습니다. 라이브러리에서 페이지를 하나 고르면 대상이 표시됩니다."
 
 #: src/components/LanguageAnnouncementModal.tsx
-#, fuzzy
-msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Language."
-msgstr "Maki는 이제 {languageCount}개 언어로 번역되어 있습니다. 설정의 언어 항목에서 언제든지 바꿀 수 있습니다."
+msgid "Maki is now translated into {languageCount} languages. You can change the language any time under Settings, Preferences."
+msgstr ""
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -23710,6 +23715,7 @@ msgstr "샘플링되지 않음: 이 소스의 최근 챕터는 더 높은 점수
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/components/settings/SettingsRow.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PlacedSection.tsx
 #, fuzzy
 msgid "Not saved"
@@ -23785,6 +23791,14 @@ msgstr "아직 동기화되지 않음"
 #, fuzzy
 msgid "Not tested"
 msgstr "테스트 안 함"
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because of unsaved changes: {editedNames}"
+msgstr ""
+
+#: src/pages/settings/tabs/DownloadsTabConnections.tsx
+msgid "Not tested because something is missing: {incompleteNames}"
+msgstr ""
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -26518,10 +26532,6 @@ msgstr "우선순위"
 #, fuzzy
 msgid "Private"
 msgstr "비공개"
-
-#: src/pages/settings/ServerOverview.tsx
-msgid "Problems"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31551,6 +31561,7 @@ msgid "Server address"
 msgstr "서버 주소"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/ServerOverview.tsx
 #, fuzzy
 msgid "Server issues"
 msgstr "서버 문제"
@@ -33720,10 +33731,6 @@ msgstr "동기화를 시작했습니다. 완료되면 알림을 받습니다"
 msgid "Synced"
 msgstr "동기화됨"
 
-#: src/pages/settings/IntegrationCards.tsx
-msgid "Synced <0/>"
-msgstr ""
-
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Syncing now"
@@ -33986,10 +33993,6 @@ msgstr ""
 
 #: src/pages/settings/tabs/DownloadsTabConnections.tsx
 msgid "Tests done. Connected: {connected}. Failing: {failing}."
-msgstr ""
-
-#: src/pages/settings/tabs/DownloadsTabConnections.tsx
-msgid "Tests done. Connected: {connected}. Failing: {failing}. Not saved and not tested: {leftOut}."
 msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
@@ -34878,12 +34881,12 @@ msgstr ""
 msgid "The proxy reached {name}"
 msgstr "프록시로 {name}에 연결됨"
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}, but it also connects to private addresses. Set it to refuse them."
 msgstr "프록시로 {name}에 연결됐지만 사설 주소에도 연결됩니다. 사설 주소를 거부하도록 설정하세요."
 
-#: src/pages/settings/DownloadCards.tsx
+#: src/pages/settings/proxyWarning.ts
 #, fuzzy
 msgid "The proxy reached {name}. Maki could not tell whether it refuses private addresses."
 msgstr "프록시로 {name}에 연결됐습니다. Maki는 사설 주소를 거부하는지 확인할 수 없었습니다."
@@ -38760,9 +38763,8 @@ msgid "You can add series, but no root folder has been granted to you yet. Ask a
 msgstr "시리즈는 추가할 수 있지만 아직 루트 폴더 권한이 없습니다. 관리자에게 권한을 주거나 이 작품을 추가해 달라고 요청하세요."
 
 #: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "You can come back to this guide from the top of Settings."
-msgstr "설정 맨 위에서 이 안내로 다시 올 수 있습니다."
+msgid "You can come back to this guide under Settings, System."
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgctxt "series"

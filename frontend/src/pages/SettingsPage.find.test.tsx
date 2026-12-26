@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { UNSAFE_createBrowserHistory, unstable_HistoryRouter as HistoryRouter } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { progressSettings, progressSummary, rootFolders } from '../../.storybook/mocks/settings/data'
 import { AppI18nProvider } from '../i18n-context'
 import { i18n } from '../i18n'
 import { mindModalEntries } from '../lib/useModalHistory'
@@ -125,6 +126,13 @@ const type = async (el: HTMLInputElement, value: string) => {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await settle(400)
+}
+const radio = (label: string) => {
+  const found = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+    (el) => el.closest('[inert], [hidden]') === null && el.labels?.[0]?.textContent === label,
+  )
+  if (!found) throw new Error(`No choice "${label}"`)
+  return found
 }
 const findField = () => all('.settings-find-field input')[0] as HTMLInputElement
 const key = async (el: Element, name: string) => {
@@ -270,6 +278,58 @@ describe('what someone typed in a card is never lost to a search', () => {
 
     await press(button('Save'))
     await until(() => expect(cards()).toEqual(['users']))
+  })
+
+  it('leads back to a goal that is half made, and a period alone counts', async () => {
+    server = settingsServer({
+      ...records(),
+      '/progress/settings': progressSettings,
+      '/progress/summary': { ...progressSummary, goals: [] },
+    })
+    await open('/settings?tab=reading')
+    await press(button('Add a goal'))
+    await press(radio('Every week'))
+    await press(all('.settings-page-head .drill-back')[0])
+    expect(button('Add a goal').textContent).toContain('Not saved')
+
+    await type(findField(), 'login names')
+    expect(results()).toBeNull()
+    await press(button('Progress & achievements'))
+    await until(() => expect(radio('Every week').checked).toBe(true))
+    await press(button('Discard'))
+    await until(() => expect(cards()).toEqual(['users']))
+  })
+
+  it('does not hold a goal that can no longer be set', async () => {
+    server = settingsServer({
+      ...records(),
+      '/progress/settings': progressSettings,
+      '/progress/summary': { ...progressSummary, goals: [] },
+    })
+    await open('/settings?tab=reading')
+    await press(button('Add a goal'))
+    await press(radio('Every week'))
+    await press(all('.settings-page-head .drill-back')[0])
+    await press(all('input[role="switch"]').find((el) => el.closest('.setting-row')?.textContent?.startsWith('Track progress'))!)
+    await until(() => expect(button('Add a goal').textContent).toContain('Needs progress tracking'))
+    await type(findField(), 'login names')
+    await until(() => expect(cards()).toEqual(['users']))
+  })
+
+  it('says where the path of a new root folder waits, and leads back to it', async () => {
+    server = settingsServer({ ...records(), '/rootfolder': rootFolders })
+    await open('/settings?tab=library')
+    await press(button('Add folder'))
+    const path = () => all('.settings-group-page input')[0] as HTMLInputElement
+    await type(path(), '/library/new')
+    await press(all('.settings-page-head .drill-back')[0])
+    expect(all('#section-folders .save-control-hint').map((el) => el.textContent)).toContain('Not saved')
+
+    await type(findField(), 'login names')
+    expect(results()).toBeNull()
+    await press(button('Root folders'))
+    await until(() => expect(document.activeElement).toBe(path()))
+    expect(path().value).toBe('/library/new')
   })
 
   it('keeps a new API key on screen until its button is pressed', async () => {

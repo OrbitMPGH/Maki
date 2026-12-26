@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Skeleton } from '@mantine/core'
+import { t as now } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { apiPost } from '../../../api/apiHelpers'
 import {
@@ -10,11 +11,17 @@ import {
   useSourceProxy,
   useSources,
   type ConnectionTestKey,
+  type SourceProxyTestResult,
 } from '../../../api/hooks'
 import { UnsavedSettingsContext, useUnsavedInside } from '../../../components/settings/SaveButton'
 import { TestingServiceContext } from '../../../components/settings/serviceRows'
+import { formatList } from '../../../format'
+import { useLabel } from '../../../i18n-context'
 import { announce } from '../../../lib/announce'
+import { notifications } from '../../../lib/toast'
 import { DownloadClientCard, FlareSolverrCard, IndexerSection, MadokamiCard, SourceProxyCard } from '../DownloadCards'
+import { sayProxyWarning } from '../proxyWarning'
+import { SETTINGS_ENTRIES } from '../registry'
 import { SettingsGroup, SettingsPlace } from '../SettingsGroup'
 
 const CARDS = {
@@ -33,6 +40,9 @@ interface SavedTest {
   path: string
   /** Fields left out are the saved ones: the server fills them in. */
   body: object
+  /** Something it needs isn't there yet, so there is nothing to try. */
+  incomplete?: boolean
+  onAnswer?: (answer: unknown) => void
 }
 
 /** What is set up, and how each of those is tested as it is saved. Undefined until all of it is known. */
@@ -46,9 +56,14 @@ function useSavedServices() {
 
   // One that couldn't load counts as not set up, and one that waits for the network does not hold the rest back.
   const known = [flaresolverr, indexer, client, madokami, proxy].every((q) => !q.isPending || q.fetchStatus === 'paused')
-  const through = proxy.data?.sources.find((name) =>
-    sources?.some((s) => s.name === name && s.provider !== 'suwayomi'),
-  )
+  const chosen = proxy.data?.sources ?? []
+  const [first] = chosen
+  // Without the list of sources the first one stands for itself.
+  const through = sources
+    ? sources.find((s) => chosen.includes(s.name) && s.provider !== 'suwayomi')
+    : first
+      ? { name: first, displayName: first }
+      : undefined
   const backend = indexer.data?.backend
   const setUp = new Set<ServiceId>()
   if (flaresolverr.data?.url) setUp.add('flaresolverr')
@@ -59,16 +74,29 @@ function useSavedServices() {
 
   const tests: SavedTest[] = []
   if (setUp.has('flaresolverr')) tests.push({ id: 'flaresolverr', key: 'flaresolverr', path: '/settings/flaresolverr/test', body: {} })
-  if (backend && indexer.data?.url && indexer.data.apiKey) {
-    tests.push({ id: 'indexer', key: `indexer:${backend}`, path: '/settings/indexer/test', body: { backend } })
+  if (setUp.has('indexer') && backend) {
+    tests.push({
+      id: 'indexer',
+      key: `indexer:${backend}`,
+      path: '/settings/indexer/test',
+      body: { backend },
+      incomplete: !indexer.data?.apiKey,
+    })
   }
   if (setUp.has('downloadclient')) {
     tests.push({ id: 'downloadclient', key: 'downloadclient', path: '/settings/downloadclient/test', body: {} })
   }
   if (setUp.has('madokami')) tests.push({ id: 'madokami', key: 'madokami', path: '/settings/madokami/test', body: {} })
-  // The proxy is tried against a source's site, so without one there is nothing to try.
-  if (setUp.has('source-proxy') && through) {
-    tests.push({ id: 'source-proxy', key: 'sourceproxy', path: '/settings/source-proxy/test', body: { source: through } })
+  if (setUp.has('source-proxy')) {
+    tests.push({
+      id: 'source-proxy',
+      key: 'sourceproxy',
+      path: '/settings/source-proxy/test',
+      body: { source: through?.name },
+      // It is tried against the site of a source that goes through it.
+      incomplete: !through,
+      onAnswer: (answer) => through && sayProxyWarning(answer as SourceProxyTestResult, through.displayName),
+    })
   }
   return { known, setUp, tests }
 }
@@ -133,7 +161,7 @@ function ServicePlace({
   )
 }
 
-/** Tests every service as it is saved, one after the other. Each row says how its own went. */
+/** Tests every service as it is saved, one after the other. Each row says how its own went, a message which were left out. */
 function TestAll({
   tests,
   typed,
@@ -147,6 +175,7 @@ function TestAll({
   onTesting: (key: ConnectionTestKey | null) => void
 }) {
   const { t } = useLingui()
+  const renderLabel = useLabel()
   const queryClient = useQueryClient()
   const here = useRef(false)
   useEffect(() => {
@@ -157,16 +186,29 @@ function TestAll({
   }, [])
 
   const run = async () => {
-    const due = tests.filter((test) => !typed.current.has(test.id))
-    const leftOut = tests.length - due.length
+    const names = (some: SavedTest[]) =>
+      formatList(some.map(({ id }) => renderLabel(SETTINGS_ENTRIES.find((entry) => entry.id === id)!.title)))
+    const edited = tests.filter((test) => typed.current.has(test.id))
+    const incomplete = tests.filter((test) => test.incomplete && !edited.includes(test))
+    const due = tests.filter((test) => !edited.includes(test) && !incomplete.includes(test))
+    const editedNames = names(edited)
+    const incompleteNames = names(incomplete)
+    if (edited.length > 0) {
+      notifications.show({ message: now`Not tested because of unsaved changes: ${editedNames}`, color: 'var(--warn)' })
+    }
+    if (incomplete.length > 0) {
+      notifications.show({ message: now`Not tested because something is missing: ${incompleteNames}`, color: 'var(--warn)' })
+    }
+    if (due.length === 0) return
     let connected = 0
     let failing = 0
     for (const test of due) {
       if (!here.current) return
       onTesting(test.key)
       try {
-        await apiPost(test.path, test.body)
+        const answer = await apiPost<unknown>(test.path, test.body)
         connected++
+        if (here.current) test.onAnswer?.(answer)
       } catch {
         failing++
       }
@@ -174,11 +216,7 @@ function TestAll({
     }
     if (!here.current) return
     onTesting(null)
-    announce(
-      leftOut > 0
-        ? t`Tests done. Connected: ${connected}. Failing: ${failing}. Not saved and not tested: ${leftOut}.`
-        : t`Tests done. Connected: ${connected}. Failing: ${failing}.`,
-    )
+    announce(t`Tests done. Connected: ${connected}. Failing: ${failing}.`)
   }
 
   return (

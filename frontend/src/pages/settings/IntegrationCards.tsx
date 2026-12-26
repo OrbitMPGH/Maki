@@ -186,7 +186,12 @@ export function ScrobbleSection() {
         save.reset()
         setForm(data ?? null)
       }}
-      onSave={() => save.mutate(changes, { onSuccess: setForm })}
+      onSave={() => {
+        const sent = form
+        if (!sent) return
+        // What was typed on while it saved still waits.
+        save.mutate(changes, { onSuccess: (stored) => setForm((now) => ({ ...stored, ...(now && scrobbleChanges(now, sent)) })) })
+      }}
       panelProps={{ p: 0 }}
     >
       <SettingsRowsDrill page={pages.page} depth={pages.depth}>
@@ -448,7 +453,10 @@ function useTrackerText() {
     return t`Connect your account on the Scrobble page.`
   }
 
-  /** When it last did its work, or when it starts again. The time is the server's last sync of every tracker. */
+  /**
+   * When the last sync ran, or when it starts again. The time is of the pass over every tracker, and the server
+   * writes it after a failed one too, so it says nothing about how that went.
+   */
   const trackerNote = (connection: ScrobbleConnection | undefined, lastSyncAt: string | null | undefined): ReactNode => {
     if (!connection) return null
     if (backingOff(connection)) {
@@ -459,7 +467,7 @@ function useTrackerText() {
     if (!connection.syncReading && !connection.importProgress && !connection.syncRatings) return null
     return (
       <Trans>
-        Synced <TimeAgo value={lastSyncAt} />
+        Last sync <TimeAgo value={lastSyncAt} />
       </Trans>
     )
   }

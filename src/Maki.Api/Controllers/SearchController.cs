@@ -453,9 +453,9 @@ public class SearchController(
         }));
     }
 
-    /// <summary>How many series have each source linked and switched on.</summary>
+    /// <summary>How many series that aren't archived have each source linked and switched on.</summary>
     private static async Task<Dictionary<string, int>> SeriesPerSourceAsync(MakiDbContext db, CancellationToken ct) =>
-        (await db.SourceMappings.AsNoTracking().Where(m => m.Enabled)
+        (await db.Series.AsNoTracking().Active().SelectMany(s => s.SourceMappings).Where(m => m.Enabled)
             .GroupBy(m => m.SourceName)
             .Select(g => new { Source = g.Key, Series = g.Count() })
             .ToListAsync(ct))

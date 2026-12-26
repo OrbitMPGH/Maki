@@ -38,6 +38,20 @@ public class SearchControllerSourceListTests : IDisposable
     }
 
     [Fact]
+    public async Task An_archived_series_does_not_count()
+    {
+        _db.SeedSeries("Berserk", mappings: [Mapping("alpha")]);
+        _db.SeedSeries("Vinland Saga", mappings: [Mapping("alpha")]);
+        using (var db = _db.NewContext())
+        {
+            db.Series.First().ArchivedAt = DateTime.UtcNow;
+            db.SaveChanges();
+        }
+
+        Assert.Equal(1, Count((await ListAsync())["alpha"]));
+    }
+
+    [Fact]
     public async Task Everyone_else_gets_neither_and_costs_no_extra_query()
     {
         _db.SeedSeries("Berserk", mappings: [Mapping("alpha")]);

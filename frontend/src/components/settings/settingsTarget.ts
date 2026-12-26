@@ -92,7 +92,9 @@ export function useSettingsSectionShown(section: string, onShow: () => void) {
  * (`within`). Never one in a page that is closed or on its way out.
  */
 export function settingAnchor(id: string, within?: string): HTMLElement | null {
-  const find = (of: string) => [...document.querySelectorAll<HTMLElement>(`[id="setting-${of}"]`)]
+  // Compared here, not in the selector: the id comes from the address and can hold anything.
+  const find = (of: string) =>
+    [...document.querySelectorAll<HTMLElement>('[id^="setting-"]')].filter((el) => el.id === `setting-${of}`)
   const shown = (el: HTMLElement) => el.closest('[hidden], [inert]') === null
   const own = find(id)
   const card = within ? find(within) : []

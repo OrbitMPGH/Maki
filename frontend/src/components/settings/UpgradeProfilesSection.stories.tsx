@@ -3,7 +3,9 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { recordServer } from '../../../.storybook/mocks/record'
 import { qualityFormats, upgradeProfiles, upgradeSettings } from '../../../.storybook/mocks/settings/data'
+import { UpgradeScanSection } from '../../pages/settings/DownloadCards'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
 const meta = {
@@ -55,6 +57,35 @@ export const ProfilesWaitForTheScan: Story = {
     await waitFor(() => expect(canvas.getAllByText('Waits for the daily scan').length).toBeGreaterThan(0))
     await expect(canvas.queryByText('Upgrades on')).toBeNull()
     await expect(canvas.getAllByText('Upgrades off').length).toBeGreaterThan(0)
+  },
+}
+
+const upgrades = recordServer('/settings/upgrades', upgradeSettings)
+
+/** A profile that was the default for a moment keeps its row, and with it what is typed in it. */
+export const DefaultForAMoment: Story = {
+  parameters: { msw: settingsMsw(...upgrades.handlers) },
+  beforeEach: upgrades.reset,
+  render: () => (
+    <>
+      <UpgradeScanSection />
+      <UpgradeProfilesSection />
+    </>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const pick = async (name: string) => {
+      const select = await canvas.findByRole('combobox', { name: 'Default profile' })
+      await waitFor(() => expect(select).toBeEnabled())
+      await userEvent.click(select)
+      await userEvent.click(await within(document.body).findByRole('option', { name }))
+    }
+    await canvas.findByRole('button', { name: '1 more profile no series uses' })
+    await pick('Storage saver')
+    await userEvent.click(await canvas.findByRole('button', { name: /^Storage saver.*Default/ }))
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), ' two')
+    await pick('Balanced')
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Balanced.*Default/ })).toBeVisible())
+    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Storage saver two')
   },
 }
 

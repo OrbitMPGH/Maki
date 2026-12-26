@@ -98,7 +98,7 @@ export const DesktopWithUpdate: Story = {
   play: async ({ canvas }) => {
     await expect(await rowOf(canvas, 'Updates 0.33.0 is available')).toBeVisible()
     await expect(await rowOf(canvas, 'Network This computer only')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /Problems.*2|2.*Problems|Show health/ })).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /Server issues.*2|2.*Server issues|Show health/ })).toBeVisible()
   },
 }
 

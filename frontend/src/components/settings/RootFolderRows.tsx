@@ -28,6 +28,7 @@ export function RootFolderRows({
   openId,
   onOpen,
   addForm,
+  adding,
   onEdit,
   onRemove,
 }: {
@@ -38,6 +39,8 @@ export function RootFolderRows({
   openId: number | null
   onOpen: (id: number) => void
   addForm: ReactNode
+  /** Something is typed in it: a link to the root folders then goes there. */
+  adding: boolean
   onEdit: (folder: RootFolder) => void
   onRemove: (folder: RootFolder) => void
 }) {
@@ -62,11 +65,10 @@ export function RootFolderRows({
           depth={pages.depth}
           onTarget={pages.reset}
           // Every folder has the setting, so a link opens a page only where there is no choice.
-          targetPages={only && { 'low-disk-hold': 'folder' }}
-          onTargetPage={() => {
-            if (!only) return
-            onOpen(only.id)
-            pages.open('folder')
+          targetPages={{ ...(only && { 'low-disk-hold': 'folder' }), ...(adding && { 'root-folders': 'add' }) }}
+          onTargetPage={(to) => {
+            if (to === 'folder' && only) onOpen(only.id)
+            pages.open(to)
           }}
         >
           {page === 'main' && (
@@ -135,7 +137,12 @@ export function RootFolderRows({
             </SettingsRowsDrillPage>
           )}
           {page === 'add' && (
-            <SettingsRowsDrillPage title={<Trans>Add folder</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRowsDrillPage
+              title={<Trans>Add folder</Trans>}
+              backRef={pages.backRef}
+              onBack={pages.back}
+              settingId="root-folders"
+            >
               {addForm}
             </SettingsRowsDrillPage>
           )}

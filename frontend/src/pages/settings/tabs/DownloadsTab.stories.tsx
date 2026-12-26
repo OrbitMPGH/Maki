@@ -223,11 +223,57 @@ export const TestAll: Story = {
       { path: '/settings/madokami/test', body: {} },
       { path: '/settings/source-proxy/test', body: { source: 'weebcentral' } },
     ])
-    await expect(
-      await within(document.body).findByText('Tests done. Connected: 3. Failing: 1. Not saved and not tested: 1.'),
-    ).toBeInTheDocument()
+    const body = within(document.body)
+    await expect(await body.findByText('Tests done. Connected: 3. Failing: 1.')).toBeInTheDocument()
+    await expect(await body.findByText('Not tested because of unsaved changes: FlareSolverr')).toBeVisible()
     await rowOf(canvas, /^Indexer.*Failing/)
     await rowOf(canvas, /^FlareSolverr.*Not saved/)
+  },
+}
+
+/** The proxy is not tried without a source to try it on, which is said and not only seen in its row. */
+export const TestAllLeavesOut: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/settings/source-proxy'), () => HttpResponse.json({ url: 'http://proxy:3128', sources: [] })),
+      testOf('/settings/flaresolverr/test', fine),
+      testOf('/settings/indexer/test', fine),
+      testOf('/settings/downloadclient/test', fine),
+      testOf('/settings/madokami/test', fine),
+    ),
+  },
+  beforeEach: () => {
+    asked.length = 0
+  },
+  play: async ({ canvas, userEvent }) => {
+    await rowOf(canvas, /^Source proxy/)
+    await userEvent.click(canvas.getByRole('button', { name: 'Test all' }))
+    const body = within(document.body)
+    await expect(await body.findByText('Not tested because something is missing: Source proxy')).toBeVisible()
+    await expect(await body.findByText('Tests done. Connected: 4. Failing: 0.')).toBeInTheDocument()
+    await expect(asked).toHaveLength(4)
+  },
+}
+
+export const TestAllWarnsAboutTheProxy: Story = {
+  parameters: {
+    msw: settingsMsw(
+      testOf('/settings/flaresolverr/test', fine),
+      testOf('/settings/indexer/test', fine),
+      testOf('/settings/downloadclient/test', fine),
+      testOf('/settings/madokami/test', fine),
+      testOf('/settings/source-proxy/test', () =>
+        HttpResponse.json({ success: true, status: 200, allowsPrivate: true, flareSolverr: null }),
+      ),
+    ),
+  },
+  beforeEach: () => {
+    asked.length = 0
+  },
+  play: async ({ canvas, userEvent }) => {
+    await rowOf(canvas, /^Source proxy/)
+    await userEvent.click(canvas.getByRole('button', { name: 'Test all' }))
+    await expect(await within(document.body).findByText(/it also connects to private addresses/)).toBeVisible()
   },
 }
 

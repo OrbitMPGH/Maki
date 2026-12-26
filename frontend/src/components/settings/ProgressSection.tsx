@@ -1,10 +1,11 @@
 import '../../styles/settings-reading.css'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { SettingRow } from './SettingRow'
 import { SettingSelect } from './SettingControls'
 import { SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
 import { SettingsRowsDrill, SettingsRowsDrillPage } from './SettingsRowsDrill'
 import { useReportUnsaved } from './SaveButton'
+import { SettingsDrillHostContext } from './settingsPlace'
 import { useInstantSave } from './useInstantSave'
 import { Button, Group, NumberInput, SegmentedControl, Stack, Switch, Text, UnstyledButton } from '@mantine/core'
 import { IconCheck, IconPlus, IconTrash, IconTrophy } from '../../lib/icons'
@@ -121,7 +122,7 @@ export function ProgressSection() {
 }
 
 type Page = 'main' | 'settings' | 'goal'
-const FIRST_TARGET = 3
+const FIRST_GOAL = { period: 'Day', metric: 'Chapters', target: 3 } satisfies Pick<ReadingGoal, 'period' | 'metric' | 'target'>
 
 function ProgressPages({ settings }: { settings: ProgressSettings }) {
   const { t } = useLinguiMacro()
@@ -130,10 +131,18 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
   const summary = useProgressSummary()
 
   // Kept here and not on its page, so a look at another one leaves it as it was typed.
-  const [period, setPeriod] = useState<ReadingGoal['period']>('Day')
-  const [metric, setMetric] = useState<ReadingGoal['metric']>('Chapters')
-  const [target, setTarget] = useState<number | string>(FIRST_TARGET)
-  const typed = target !== FIRST_TARGET
+  const [period, setPeriod] = useState<ReadingGoal['period']>(FIRST_GOAL.period)
+  const [metric, setMetric] = useState<ReadingGoal['metric']>(FIRST_GOAL.metric)
+  const [target, setTarget] = useState<number | string>(FIRST_GOAL.target)
+  // Without tracking there is no way to set one, so nothing is lost either.
+  const typed =
+    tracking.value && (period !== FIRST_GOAL.period || metric !== FIRST_GOAL.metric || target !== FIRST_GOAL.target)
+  const inGroup = useContext(SettingsDrillHostContext) !== null
+  const clearGoal = () => {
+    setPeriod(FIRST_GOAL.period)
+    setMetric(FIRST_GOAL.metric)
+    setTarget(FIRST_GOAL.target)
+  }
   useReportUnsaved(typed)
   const saveGoal = useSaveReadingGoal()
   const periods = usePeriodOptions()
@@ -147,7 +156,14 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
 
   return (
     <>
-      <SettingsRowsDrill page={pages.page} depth={pages.depth} onTarget={pages.reset}>
+      <SettingsRowsDrill
+        page={pages.page}
+        depth={pages.depth}
+        onTarget={pages.reset}
+        // With a goal half made, a link to the card goes to that.
+        targetPages={inGroup && typed ? { progress: 'goal' } : undefined}
+        onTargetPage={pages.open}
+      >
         {pages.page === 'main' && (
           <>
             <div className="goal-cells" style={{ '--cells': Math.min(4, goals.length + 1) } as CSSProperties}>
@@ -220,7 +236,12 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
           </SettingsRowsDrillPage>
         )}
         {pages.page === 'goal' && (
-          <SettingsRowsDrillPage title={<Trans>Add a goal</Trans>} backRef={pages.backRef} onBack={pages.back}>
+          <SettingsRowsDrillPage
+            title={<Trans>Add a goal</Trans>}
+            backRef={pages.backRef}
+            onBack={pages.back}
+            settingId="progress"
+          >
             <SettingsRowsBlock>
               <Group gap="xs" align="flex-end" wrap="wrap">
                 <SegmentedControl
@@ -228,7 +249,7 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
                   value={period}
                   onChange={(v) => setPeriod(v as ReadingGoal['period'])}
                   aria-label={t`Goal period`}
-                  disabled={!settings.enabled}
+                  disabled={!tracking.value}
                 />
                 <NumberInput
                   value={target}
@@ -236,25 +257,25 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
                   min={1}
                   w={100}
                   aria-label={t`Goal target`}
-                  disabled={!settings.enabled}
+                  disabled={!tracking.value}
                 />
                 <SegmentedControl
                   data={metrics}
                   value={metric}
                   onChange={(v) => setMetric(v as ReadingGoal['metric'])}
                   aria-label={t`Goal metric`}
-                  disabled={!settings.enabled}
+                  disabled={!tracking.value}
                 />
                 <Button
                   variant="light"
-                  disabled={!settings.enabled || Number(target) < 1}
+                  disabled={!tracking.value || Number(target) < 1}
                   loading={saveGoal.isPending}
                   onClick={() =>
                     saveGoal.mutate(
                       { period, metric, target: Number(target) },
                       {
                         onSuccess: () => {
-                          setTarget(FIRST_TARGET)
+                          clearGoal()
                           pages.back()
                         },
                       },
@@ -263,6 +284,11 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
                 >
                   <Trans>Set goal</Trans>
                 </Button>
+                {typed && (
+                  <Button variant="subtle" color="var(--neutral)" disabled={saveGoal.isPending} onClick={clearGoal}>
+                    <Trans>Discard</Trans>
+                  </Button>
+                )}
               </Group>
             </SettingsRowsBlock>
           </SettingsRowsDrillPage>

@@ -223,6 +223,10 @@ export const OpdsRegenerate: Story = {
     await userEvent.type(await within(dialog).findByLabelText('Your password'), 'correct horse')
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Regenerate' }))
     await expect(await canvas.findByRole('button', { name: /^Copy .*\/f07be2c19a44d85e7a30$/ })).toBeInTheDocument()
+    // It stays until it is said to be copied.
+    await userEvent.click(canvas.getByRole('button', { name: 'I have copied it' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Regenerate' })).toHaveFocus())
+    await expect(canvas.queryByText(/Copy this now/)).toBeNull()
   },
 }
 

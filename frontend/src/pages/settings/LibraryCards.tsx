@@ -110,7 +110,8 @@ export function RootFoldersSection() {
   const foldersQuery = useRootFolders()
   const { data: rootFolders } = foldersQuery
   const addFolder = useAddRootFolder()
-  useReportUnsaved(newPath.trim() !== '')
+  const typed = newPath.trim() !== ''
+  useReportUnsaved(typed)
   const deleteFolder = useDeleteRootFolder()
   const [deleting, setDeleting] = useState<{ id: number; path: string } | null>(null)
   const [editing, setEditing] = useState<RootFolder | null>(null)
@@ -174,15 +175,22 @@ export function RootFoldersSection() {
         placed &&
         rootFolders &&
         rootFolders.length > 0 && (
-          <Button
-            ref={pages.rowRef('add')}
-            size="xs"
-            variant="default"
-            leftSection={<IconPlus size={16} />}
-            onClick={() => pages.open('add')}
-          >
-            <Trans>Add folder</Trans>
-          </Button>
+          <>
+            {typed && pages.page !== 'add' && (
+              <span className="save-control-hint">
+                <Trans>Not saved</Trans>
+              </span>
+            )}
+            <Button
+              ref={pages.rowRef('add')}
+              size="xs"
+              variant="default"
+              leftSection={<IconPlus size={16} />}
+              onClick={() => pages.open('add')}
+            >
+              <Trans>Add folder</Trans>
+            </Button>
+          </>
         )
       }
       panelProps={{ p: 0 }}
@@ -195,6 +203,7 @@ export function RootFoldersSection() {
           openId={openId}
           onOpen={setOpenId}
           addForm={addForm}
+          adding={typed}
           onEdit={setEditing}
           onRemove={(folder) => setDeleting({ id: folder.id, path: folder.path })}
         />
@@ -1274,7 +1283,7 @@ export function RecycleBinSection() {
       saveError={setRetention.error}
       savedAt={setRetention.isSuccess ? setRetention.submittedAt : 0}
       onSave={() => {
-        if (retention !== null) setRetention.mutate(retention, { onSuccess: () => setRetentionDraft(null) })
+        if (retention !== null) setRetention.mutate(retention, { onSuccess: () => setRetentionDraft((now) => (now === retention ? null : now)) })
       }}
       onDiscard={() => {
         setRetentionDraft(null)

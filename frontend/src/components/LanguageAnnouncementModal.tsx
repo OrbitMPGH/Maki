@@ -55,7 +55,7 @@ export default function LanguageAnnouncementModal() {
           description={
             <Trans>
               Maki is now translated into {languageCount} languages. You can change the language any time under
-              Settings, Language.
+              Settings, Preferences.
             </Trans>
           }
         />
