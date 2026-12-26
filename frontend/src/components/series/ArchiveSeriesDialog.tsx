@@ -17,6 +17,7 @@ export function ArchiveSeriesDialog({
   onClose,
   title,
   seriesId = null,
+  count = 1,
   coverUrl,
   removeFiles,
   onRemoveFilesChange,
@@ -34,6 +35,8 @@ export function ArchiveSeriesDialog({
    * whether someone else is partway through it. Null for a bulk archive, which shows neither.
    */
   seriesId?: number | null
+  /** How many series go. */
+  count?: number
   /** The cover of the one series; left out for a bulk archive. */
   coverUrl?: string | null
   removeFiles: boolean
@@ -72,7 +75,7 @@ export function ArchiveSeriesDialog({
       title={t({ message: `Archive ${title}?`, context: 'series' })}
       media={coverUrl === undefined ? undefined : <Thumb src={coverUrl} width={40} />}
       context={
-        seriesId === null ? (
+        count > 1 ? (
           <Trans context="series">You can restore them any time</Trans>
         ) : (
           <Trans context="series">You can restore it any time</Trans>

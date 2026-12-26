@@ -3550,6 +3550,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               setArchiveBinRefused([])
             }}
             title={plural(archiveCount, { one: '# series', other: '# series' })}
+            count={archiveCount}
             removeFiles={archiveRemoveFiles}
             onRemoveFilesChange={setArchiveRemoveFiles}
             canRemoveFiles={canDelete}

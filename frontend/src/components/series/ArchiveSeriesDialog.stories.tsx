@@ -100,7 +100,7 @@ export const SizeLoading: Story = {
 
 /** Several series at once: no size and no other-readers warning, so nothing is fetched. */
 export const Bulk: Story = {
-  args: { seriesId: null, coverUrl: undefined, title: '3 series' },
+  args: { seriesId: null, count: 3, coverUrl: undefined, title: '3 series' },
   parameters: { msw: [retention] },
   play: async ({ canvasElement }) => {
     await expect(

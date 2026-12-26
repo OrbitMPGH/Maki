@@ -2195,6 +2195,21 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .inbox-time {
   color: var(--ink-4);
 }
+/* On a phone the time goes under the text, which needs the width. Past the cover and its gap. */
+@media (max-width: 47.9375em) {
+  .series-line.inbox-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .inbox-row > .series-line-end {
+    flex: 0 0 calc(100% - 44px);
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-block: 0;
+    margin-inline-start: 44px;
+  }
+}
 .activity-settled {
   animation:
     mv-rise var(--dur-medium) var(--ease) backwards,
@@ -13148,7 +13163,7 @@ button.import-plan-folder-head:hover {
   font-weight: var(--fw-semibold);
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
 }
 .catalogue-search-mode-option:hover {
   color: var(--ink-hi);
@@ -13175,18 +13190,16 @@ button.import-plan-folder-head:hover {
   inset: 0 auto 0 0;
   width: 38%;
   background: var(--info);
-  animation: catalogue-search-slide 1.4s var(--ease) infinite;
+  animation: catalogue-search-slide var(--dur-loop) var(--ease) infinite;
 }
 @keyframes catalogue-search-slide {
   from { translate: -100% 0; }
   to { translate: 265% 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .catalogue-search-progress::after {
-    animation: none;
-    width: 100%;
-    opacity: 0.6;
-  }
+:root[data-reduce-motion] .catalogue-search-progress::after {
+  animation: none;
+  width: 100%;
+  opacity: 0.6;
 }
 /* Phone: the selector takes the field's first row and its segments share it. */
 @media (max-width: 47.9375em) {
@@ -14075,6 +14088,13 @@ button.import-plan-folder-head:hover {
   width: 1.25em;
   height: 0.8em;
   margin-inline-end: 0.3em;
+}
+/* The usual placeholder colour is the dialog's own ground in the dark themes. */
+.confirm-item-label > .confirm-item-counting::before {
+  background: transparent;
+}
+.confirm-item-label > .confirm-item-counting::after {
+  background: color-mix(in srgb, var(--ink-3) 40%, transparent);
 }
 .confirm-item-note {
   margin-top: 2px;

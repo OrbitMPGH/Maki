@@ -368,6 +368,7 @@ const KEYFRAME_EXCEPTIONS = [
   ['progress-indeterminate-rtl', WAITS],
   ['status-dot-pulse', WAITS],
   ['preview-chapter-sweep', WAITS],
+  ['catalogue-search-slide', WAITS],
   ['reader-page-pulse', WAITS],
   ['reader-page-pulse-light', WAITS],
   ['reader-scrub-upscaling', WAITS],
