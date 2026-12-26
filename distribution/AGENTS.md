@@ -65,26 +65,6 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
 - **Page-share twins and graded readers**: the eval's `--common` table must come from the engine being graded (a table from another engine's pages leaves the new engine's hubs undamped and fails `overlap`) and from readers outside the graded set on BOTH shelf kinds. The same AniList reader often has a CURRENT and a COMPLETED shelf: a CURRENT twin built from readers 501 to 1,500 held 54 of the first 500 COMPLETED readers, which the harness refuses unless `--common-unchecked` is passed. Build twins with `eval-overlap.py table` over both dumps (or `--graded-from`), never with `--common-unchecked`.
 - **Staggered artifact jobs**: startup jobs are staggered (prebuilt index, reco graph, co-read graph, taste vectors, feel vectors; taste and feel vectors run last because installing either invalidates `VectorIndexCache`).
 
-## Feel vectors and the avoid channel (2026-11-29, review round)
-
-Fold 0, fold-limited feel/taste/co-read/EASE (`cfg-f0*`), `library --negatives`, 400 readers, holdout 0.2, no page-share table, 95% paired bootstrap. Data in the reco-gemini artifacts folder, `round4\neg-dev` and `round4\neg-confirm`.
-
-| comparison | dev nDCG@40 | confirm nDCG@40 | `pop` |
-|---|---|---|---|
-| feel, rel-p12 at floor 0.45 vs feel, no avoid | +0.0006 [-0.0000, +0.0014] | +0.0006 [+0.0001, +0.0011] | 1602 / 1690 unchanged |
-| feel, `avoidnone12` vs feel, no avoid | -0.0112 [-0.0174, -0.0050] | not run | 1621 |
-| feel, floor 0.70 vs floor 0.45 | +0.0011 [+0.0002, +0.0020] | +0.0011 [+0.0003, +0.0019] | unchanged |
-| feel, floor 0.70 vs no avoid | +0.0017 [+0.0006, +0.0029] | +0.0017 [+0.0008, +0.0026] | unchanged |
-| text, rel-p12 vs text, no avoid | +0.0011 [+0.0004, +0.0020] | +0.0011 [+0.0006, +0.0017] | 1629 / 1688 |
-
-- Floors 0.20 and 0.30 tie 0.45 on dev; 0.60 sits between. 0.80 measured +0.0022 against no avoid on confirm but was added after dev was read, so it is not a candidate. `neg` (reported, not a gate) stays within 0.002 of the baseline in every row.
-- So `RecommenderTuning.FeelAvoidFloor` ships at 0.70 and `AvoidFloor` 0.45 stays for text requests. Feel cosines spread wider: over 400 sampled titles the nearest neighbour sits at 0.91 against 0.73 in text, the 100th at 0.81 against 0.64, and 0.45 is passed by 10% of all pairs against 35%. A re-run of `default` after the change reproduces the 0.70 row byte for byte.
-- `eval-reco.cs dial` on the `.simulated` library copy (126 seeds, N = 5 most popular carriers): at 0.70 Gyaru goes 20.0% to 10.0% of the top 40 (collateral 0.011, Jaccard 0.82), Ecchi, Tsundere and Cohabitation do not move their tag (Jaccard 0.95 to 1.00); at 0.45 Gyaru reaches 12.5%. N = 1 is a byte-identical no-op on all four tags at every floor. Text space for reference: Gyaru 15.0% to 12.5%, the other three unchanged.
-- `AttributionMargin` needed no feel value: `AttributionScale.PoolRelative` reads it against the pool's own distribution.
-- `library --next` and the rail checks pass no avoided titles, so this changes none of the gate numbers in the PR.
-
-Partial feel coverage (`FeelBridge`): with the newest 5% of series removed from a fold-0 feel file (`--feel-vectors`), the shipped configuration still passes every gate against the text engine on dev (COMPLETED wantN +0.0036 [+0.0007, +0.0065], CURRENT +0.0063 [+0.0035, +0.0092]); against full coverage it loses a little (COMPLETED wantN niche -0.0018 [-0.0041, -0.0000], `overlap` up by under 0.05 points on both). The old behaviour (exact 0 for those rows) was not graded.
-
 ## Experiment history
 
 All measurements, sweeps, and rejected experiments from earlier iterations are preserved verbatim in `distribution/history/`:
@@ -97,6 +77,7 @@ All measurements, sweeps, and rejected experiments from earlier iterations are p
 | [history/v6-v7.md](history/v6-v7.md) | `v6` 256-dim embeddings, `v7` judged panel, cleaned plot text (not shipped), EASE item-item channel + popularity damping, votes on the series rail, `--shelf-judged` |
 | [history/v8.md](history/v8.md) | Shelf-relative fame cap, page-share penalty, `library --next` grader & gates, card captions (not changed), EASE at weight 1, `reco-profile-probe.py`, wider EASE table (not shipped) |
 | [history/v9.md](history/v9.md) | MangaUpdates quality priors (not shipped), EASE `--statuses`, calibrated re-rank & side-taste lanes (`lanes2` shipped at 0.5), `tastemissing` (not shipped), co-read per-user cap |
+| [history/avoid-floor-feel.md](history/avoid-floor-feel.md) | The avoid channel in feel space: `FeelAvoidFloor` 0.70 against 0.45 (shipped), `avoidnone12` there, the `dial` check, partial feel coverage (`FeelBridge`) |
 | [history/v10-multimodal-feel.md](history/v10-multimodal-feel.md) | Full-catalogue public multimodal `feel-vectors.db` (`mm-hyb30-all`, shipped 2026-12-07 with matching `page-share-feel.db` after owner sign-off on borderline `CONFIRM CURRENT` `wantN, middle`), cone-shift packing (`c^2 = 0.25`), open-model judge calibration |
 | [history/v11.md](history/v11.md) | Wave 0 outer 15% reserve split, two-path cluster-bootstrapped ruler (`eval-decision.py`), `--app-parity` / `--loss-report` / Step 2 label decomposition baseline, public regression packs, depth-30 cross-family judge v2, artifact `formatVersion` / `reserveSpec` lineage, [Wave 0b temporal design](history/v11-wave0b-temporal-design.md), Wave 1 semantics, Wave 2 personal-shelf blend, Wave 3 learned ranker (shipped by owner override after failing the strict reserve rule by one gate) |
 | [history/v12-dated-ruler.md](history/v12-dated-ruler.md) | Wave 3 page judge and caption audit void (ranker never ran), caption audit rerun, `eval-dated-decision.py` rule with its measured margins, regrade of Wave 2, linear control and ranker on dated reading |

@@ -16,7 +16,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 6. `node docs/mockup-kit/check-mockup.mjs <your folder>/mockup.html`, then go through section 5.
 7. To share it (artifact, `html_preview`, another folder): `node docs/mockup-kit/bundle.mjs <your folder>/mockup.html <your folder>/mockup.bundle.html`.
 
-**Never read `frontend/src/theme.css` for values.** It is 16k lines and about 120k tokens. Values come through `var()` and the token list below. Only `grep -n` it for the class names of the surface you are changing.
+**Never read `frontend/src/theme.css` for values.** It is over 17k lines and about 120k tokens. Values come through `var()` and the token list below. Only `grep -n` it for the class names of the surface you are changing.
 
 ## 0. The mockup kit
 
