@@ -9,7 +9,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core'
-import { IconLock } from '../../lib/icons'
+import { IconLock, IconWorld } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import {
   useOidcSettings,
@@ -24,6 +24,8 @@ import {
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingsSummary } from '../../pages/settings/SettingsGroup'
+import { isLoopback, isPlainHttp } from './pageAddress'
 import { MonoValue } from '../ui/MonoValue'
 import { Note } from '../ui/Note'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -188,19 +190,21 @@ function SecurityCardShell({
   query: ListQuery
   errorTitle: string
 }) {
-  const { t } = useLingui()
-  const phase = listState(query)
   return (
     <SettingsSection id={id} title={title} description={description}>
-      {phase === 'error' ? (
-        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
-      ) : phase === 'offline' ? (
-        <EmptyState compact title={t`Not available offline`} />
-      ) : (
-        <Skeleton height={bodyHeight} radius="md" className="delayed-fallback" />
-      )}
+      <SecurityCardWait bodyHeight={bodyHeight} query={query} errorTitle={errorTitle} />
     </SettingsSection>
   )
+}
+
+function SecurityCardWait({ bodyHeight, query, errorTitle }: { bodyHeight: number; query: ListQuery; errorTitle: string }) {
+  const { t } = useLingui()
+  const phase = listState(query)
+  if (phase === 'error') {
+    return <ListError title={errorTitle} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />
+  }
+  if (phase === 'offline') return <EmptyState compact title={t`Not available offline`} />
+  return <Skeleton height={bodyHeight} radius="md" className="delayed-fallback" />
 }
 
 /** What a signed-out visitor sees behind the sign-in form. Read on every load of the sign-in page. */
@@ -247,8 +251,6 @@ export function SignInPageSection() {
 /** Stored by Save rather than at once, but it still only counts after a restart. */
 const WAITS_FOR_RESTART: SaveCueState = { phase: 'idle', waitsForRestart: true, hold: () => {}, release: () => {} }
 
-const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
-
 export function NetworkSection() {
   const { t } = useLingui()
   const { draft, saved, setDraft, dirty, saving, saveError, savedAt, discard, commit, query } = useSecuritySlice<NetworkSlice>((s) => ({
@@ -256,7 +258,8 @@ export function NetworkSection() {
     trustedProxies: s.trustedProxies,
   }))
   const [confirmingHttps, setConfirmingHttps] = useState(false)
-  const { data: host } = useHostInfo()
+  const hostQuery = useHostInfo()
+  const { data: host } = hostQuery
   const setNetworkAccess = useSetNetworkAccess()
   const restart = useRestartMaki()
   const [allowNetwork, setAllowNetwork] = useState<boolean | null>(null)
@@ -266,24 +269,11 @@ export function NetworkSection() {
     if (configuredNetworkAccess !== undefined) setAllowNetwork(configuredNetworkAccess)
   }, [configuredNetworkAccess])
 
-  if (!draft) {
-    return (
-      <SecurityCardShell
-        id="network"
-        title={<Trans>Network</Trans>}
-        description={<Trans>Changes take effect after Maki restarts.</Trans>}
-        bodyHeight={185}
-        query={query}
-        errorTitle={t`Couldn't load the network settings`}
-      />
-    )
-  }
-
   // Sign-in is refused over plain HTTP once this is on, so switching it on from an http page that
   // is not loopback locks the admin out of this very address after the restart.
-  const onLoopback = LOOPBACK_HOSTS.includes(window.location.hostname)
-  const onPlainHttp = window.location.protocol === 'http:' && !onLoopback
-  const turningOnHttps = onPlainHttp && draft.requireHttps && saved?.requireHttps === false
+  const onLoopback = isLoopback()
+  const onPlainHttp = isPlainHttp()
+  const turningOnHttps = onPlainHttp && draft?.requireHttps === true && saved?.requireHttps === false
 
   // Inside a container the port mapping decides who can reach Maki, so the switch only exists for
   // the desktop build and plain installs.
@@ -302,12 +292,30 @@ export function NetworkSection() {
     <SettingsSection
       id="network"
       title={<Trans>Network</Trans>}
+      icon={IconWorld}
+      summary={
+        <SettingsSummary query={hostQuery}>
+          {() =>
+            restartPending ? (
+              <span className="settings-value" data-tone="warn">
+                <Trans>Waits for a restart</Trans>
+              </span>
+            ) : host?.runtime === 'docker' ? (
+              <Trans>Set by the container</Trans>
+            ) : host?.networkAccess ? (
+              <Trans>Reachable on port {port}</Trans>
+            ) : (
+              <Trans>This computer only</Trans>
+            )
+          }
+        </SettingsSummary>
+      }
       description={<Trans>Changes take effect after Maki restarts.</Trans>}
       dirty={dirty || accessDirty}
       unsaved={[
         accessDirty && t`Allow other devices on your network`,
-        draft.requireHttps !== saved?.requireHttps && t`Require HTTPS`,
-        draft.trustedProxies !== saved?.trustedProxies && t`Trusted proxies`,
+        draft?.requireHttps !== saved?.requireHttps && t`Require HTTPS`,
+        draft?.trustedProxies !== saved?.trustedProxies && t`Trusted proxies`,
       ].filter((name) => name !== false)}
       saving={saving || setNetworkAccess.isPending}
       saveError={saveError ?? setNetworkAccess.error}
@@ -320,90 +328,98 @@ export function NetworkSection() {
       onSave={() => (turningOnHttps ? setConfirmingHttps(true) : save())}
       panelProps={{ p: 0 }}
     >
-      <SettingsRows>
-        {accessEditable && (
-          <SettingRow
-            label={t`Allow other devices on your network`}
-            cue={waitsForRestart ? WAITS_FOR_RESTART : undefined}
-            // The cue takes the hint's place, and here it stays until the restart: no gap kept for the hint.
-            hint={
-              waitsForRestart
-                ? undefined
-                : host.runtime === 'desktop'
-                  ? t`Phones and other computers can open Maki at this computer's address, port ${port}. If Windows blocked Maki once, allow it under Windows Security, Firewall, "Allow an app through firewall".`
-                  : t`Phones and other computers can open Maki at this computer's address, port ${port}. Off means only this computer can.`
-            }
-            control={<Switch checked={allowNetwork} onChange={(e) => setAllowNetwork(e.currentTarget.checked)} />}
-          />
-        )}
-        {accessEditable && !allowNetwork && host.configuredNetworkAccess && !onLoopback && (
-          <NoteRow>
-            <Note>
-              <Trans>
-                You are on this page from another device. After the restart, Maki only answers on the
-                computer it runs on.
-              </Trans>
-            </Note>
-          </NoteRow>
-        )}
-        {restartPending && (
-          <NoteRow>
-            <Note
-              action={
-                host.supervised && (
-                  <Button
-                    size="xs"
-                    variant="default"
-                    loading={restart.isPending}
-                    onClick={() =>
-                      restart.mutate(undefined, {
-                        onSuccess: () =>
-                          notifications.show({
-                            message: now`Maki is restarting. This page reconnects when it is back.`,
-                            color: 'var(--ok)',
-                          }),
-                      })
-                    }
-                  >
-                    <Trans>Restart now</Trans>
-                  </Button>
-                )
+      {draft ? (
+        <>
+          <SettingsRows>
+            {accessEditable && (
+              <SettingRow
+                label={t`Allow other devices on your network`}
+                cue={waitsForRestart ? WAITS_FOR_RESTART : undefined}
+                // The cue takes the hint's place, and here it stays until the restart: no gap kept for the hint.
+                hint={
+                  waitsForRestart
+                    ? undefined
+                    : host.runtime === 'desktop'
+                      ? t`Phones and other computers can open Maki at this computer's address, port ${port}. If Windows blocked Maki once, allow it under Windows Security, Firewall, "Allow an app through firewall".`
+                      : t`Phones and other computers can open Maki at this computer's address, port ${port}. Off means only this computer can.`
+                }
+                control={<Switch checked={allowNetwork} onChange={(e) => setAllowNetwork(e.currentTarget.checked)} />}
+              />
+            )}
+            {accessEditable && !allowNetwork && host.configuredNetworkAccess && !onLoopback && (
+              <NoteRow>
+                <Note>
+                  <Trans>
+                    You are on this page from another device. After the restart, Maki only answers on the
+                    computer it runs on.
+                  </Trans>
+                </Note>
+              </NoteRow>
+            )}
+            {restartPending && (
+              <NoteRow>
+                <Note
+                  action={
+                    host.supervised && (
+                      <Button
+                        size="xs"
+                        variant="default"
+                        loading={restart.isPending}
+                        onClick={() =>
+                          restart.mutate(undefined, {
+                            onSuccess: () =>
+                              notifications.show({
+                                message: now`Maki is restarting. This page reconnects when it is back.`,
+                                color: 'var(--ok)',
+                              }),
+                          })
+                        }
+                      >
+                        <Trans>Restart now</Trans>
+                      </Button>
+                    )
+                  }
+                >
+                  <Trans>Network access changes after Maki restarts.</Trans>
+                </Note>
+              </NoteRow>
+            )}
+            <SettingRow
+              label={t`Require HTTPS`}
+              hint={t`Only turn this on once Maki is behind TLS.`}
+              control={
+                <Switch
+                  checked={draft.requireHttps}
+                  onChange={(e) => setDraft({ ...draft, requireHttps: e.currentTarget.checked })}
+                />
               }
-            >
-              <Trans>Network access changes after Maki restarts.</Trans>
-            </Note>
-          </NoteRow>
-        )}
-        <SettingRow
-          label={t`Require HTTPS`}
-          hint={t`Only turn this on once Maki is behind TLS.`}
-          control={
-            <Switch
-              checked={draft.requireHttps}
-              onChange={(e) => setDraft({ ...draft, requireHttps: e.currentTarget.checked })}
             />
-          }
-        />
-        {onPlainHttp && draft.requireHttps && (
-          <NoteRow>
-            <Note tone="danger">
-              <Trans>
-                You are on this page over plain HTTP. After a restart, signing in at this address will be
-                refused. Open Maki through its HTTPS address first, or make sure you can reach it that way.
-              </Trans>
-            </Note>
-          </NoteRow>
-        )}
-      </SettingsRows>
-      <SettingsRowsBlock>
-        <TextInput
-          label={t`Trusted proxies`}
-          description={t`Comma-separated IPs or CIDR networks. Needed behind a reverse proxy.`}
-          placeholder="172.18.0.0/16, 10.0.0.5"
-          value={draft.trustedProxies}
-          onChange={(e) => setDraft({ ...draft, trustedProxies: e.currentTarget.value })}
-        />
-      </SettingsRowsBlock>
+            {onPlainHttp && draft.requireHttps && (
+              <NoteRow>
+                <Note tone="danger">
+                  <Trans>
+                    You are on this page over plain HTTP. After a restart, signing in at this address will be
+                    refused. Open Maki through its HTTPS address first, or make sure you can reach it that way.
+                  </Trans>
+                </Note>
+              </NoteRow>
+            )}
+          </SettingsRows>
+          <SettingsRowsBlock>
+            <TextInput
+              label={t`Trusted proxies`}
+              description={t`Comma-separated IPs or CIDR networks. Needed behind a reverse proxy.`}
+              placeholder="172.18.0.0/16, 10.0.0.5"
+              value={draft.trustedProxies}
+              onChange={(e) => setDraft({ ...draft, trustedProxies: e.currentTarget.value })}
+            />
+          </SettingsRowsBlock>
+        </>
+      ) : (
+        <SettingsRowsBlock>
+          <SecurityCardWait bodyHeight={185} query={query} errorTitle={t`Couldn't load the network settings`} />
+        </SettingsRowsBlock>
+      )}
 
       <ConfirmDialog
         opened={confirmingHttps}

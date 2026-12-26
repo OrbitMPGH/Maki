@@ -2879,18 +2879,19 @@ body.column-resizing * {
   border-radius: var(--mantine-radius-md);
   animation: settings-flash var(--dur-highlight) var(--ease-move);
 }
+/* `--flash-inset` is `inset` for a row or page that a panel cuts to its corners (SettingsGroup). */
 @keyframes settings-flash {
   0%,
   60% {
-    box-shadow: 0 0 0 2px var(--brand);
+    box-shadow: var(--flash-inset,) 0 0 0 2px var(--brand);
   }
   100% {
-    box-shadow: 0 0 0 2px transparent;
+    box-shadow: var(--flash-inset,) 0 0 0 2px transparent;
   }
 }
 :root[data-reduce-motion] .settings-flash {
   animation: none;
-  box-shadow: 0 0 0 2px var(--brand);
+  box-shadow: var(--flash-inset,) 0 0 0 2px var(--brand);
 }
 /* Sentence case, so a rule after the label does the work the capitals did: it marks where each
    section starts. */
@@ -8597,6 +8598,9 @@ button.tag-chip.site-chip:hover {
   padding-bottom: 10px;
   font-size: var(--type-meta);
 }
+.series-tab[data-quiet]:not([data-active]) {
+  color: var(--ink-4);
+}
 .series-tab[data-disabled] {
   color: var(--ink-4);
   opacity: 0.5;
@@ -9803,6 +9807,9 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   color: var(--ink-2);
   transition: background var(--dur-base) var(--ease-move);
 }
+[dir='rtl'] .drill-back-icon > svg {
+  scale: -1 1;
+}
 .drill-back:hover .drill-back-icon,
 .drill-back:focus-visible .drill-back-icon {
   background: var(--surface-hover);
@@ -9882,26 +9889,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   flex: 1 1 16rem;
   min-width: 0;
 }
-/* The Notifications card's summary of what each channel delivers, and its event table in two columns. */
-.notify-summary-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-  min-width: 16px;
-  color: var(--brand);
-}
-.notify-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 2px 16px;
-  white-space: normal;
-}
-.notify-summary > span {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 6px;
-  text-align: start;
-}
+/* The notification events in two columns. */
 .notify-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12890,10 +12878,11 @@ button.import-plan-folder-head:hover {
   align-self: center;
   margin-left: 0;
 }
-/* A card on the New tab that is there for new controls inside it shows only those, plus whatever
-   holds them. Components mark them with data-new-control; data-new-keep keeps a header they need. */
+/* A card on the New tab or in Find that is there for some of its controls shows only those, plus whatever
+   holds them. Components mark them with data-new-control; data-new-keep keeps a header they need. A card
+   that marks nothing shows whole. */
 .new-setting-focus
-  .settings-section
+  .settings-section:has([data-new-control])
   > :not(.settings-section-head, .settings-section-desc)
   :not([data-new-control], [data-new-control] *, :has([data-new-control]), [data-new-keep], [data-new-keep] *) {
   display: none !important;
@@ -12948,8 +12937,8 @@ button.import-plan-folder-head:hover {
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
 }
-/* Below the width the index fits beside the cards, the same list is a bar pinned under the header
-   that names the card being read. The dirty-card header that also sticks moves down to sit under it. */
+/* Below the width the index fits beside the cards, the same list is a strip pinned under the header.
+   The dirty-card header that also sticks moves down to sit under it. */
 .settings-jump {
   display: none;
 }
@@ -12984,40 +12973,15 @@ button.import-plan-folder-head:hover {
     scroll-margin-top: calc(var(--page-top-edge) + var(--settings-jump-h) + 16px);
   }
 }
-.settings-jump-button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 4px;
-  border-radius: var(--radius-control);
-  color: var(--ink-hi);
-  font-size: var(--type-body);
-  font-weight: var(--fw-semibold);
-}
-.settings-jump-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.settings-jump-icon {
-  flex-shrink: 0;
-  color: var(--brand-fg);
-}
-.settings-jump-current {
+.settings-strip {
+  --strip-cue-lift: 0px;
+  flex: 1;
+  align-self: stretch;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.settings-jump-current[data-none] {
-  color: var(--ink-3);
-  font-weight: var(--fw-regular);
-}
-.settings-jump-chevron {
-  flex-shrink: 0;
-  margin-left: auto;
-  color: var(--ink-3);
+.settings-strip > .series-tab {
+  padding-block: 2px 0;
+  font-size: var(--type-meta);
 }
 
 /* --- Disclosure --------------------------------------------------------------

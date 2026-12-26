@@ -20,8 +20,8 @@ A series with a new chapter in the last six hours is checked every 30 minutes. O
 in the last two weeks is checked every 2 hours, and one with a chapter in the last 60 days every 6
 hours (or with no dated chapter yet). Completed series with nothing new in two weeks, and series
 quiet for longer, are checked once a day. A new chapter puts a series back on the fast schedule.
-Turn off **Check quiet series less often** in Settings, Downloads to check everything every 30
-minutes.
+Turn off **Check quiet series less often** under Settings, Downloads, What is queued by itself to
+check everything every 30 minutes.
 
 ![Next chapter panel on a series page showing the usual release rhythm, how often the source is checked and when the next check is due](../../../assets/ui/series/next-chapter.webp)
 
@@ -128,7 +128,8 @@ a filter and a **Relink files** button. Downloaded counts leave these chapters o
 A source sometimes lists a chapter with a number far past the end of a series, like a chapter 9000 in
 a series of 52. Maki leaves it out when the number jumps more than the **Stray chapter limit** past
 both the series' total and the chapter before it. Chapters that simply run on past an outdated total
-are kept. The limit is 20, under **Settings → Downloads → Download queue**, and 0 keeps every chapter.
+are kept. The limit is 20, under **Settings → Downloads → What is queued by itself**, and 0 keeps every
+chapter.
 Strays already in the library go on the next refresh unless they are downloaded or read.
 
 ![Download queue card opened on Stray chapter limit, set to 20](../../../assets/ui/settings/stray-chapters.webp)
@@ -150,8 +151,8 @@ or sequel) better than the series itself is rejected.
 
 Maki can also remove a torrent from the client, right after import or once it reaches a seed ratio
 or seeding time. This is off by default. Turn on **Remove torrents from the download client after
-import** under **Settings → Downloads**, and **Also delete the downloaded files** under it to delete
-the data as well. A torrent that stalls is failed after a limit you set, declined, and replaced by
+import** under **Settings → Downloads → Download client → Finished torrents**, and **Also delete the
+downloaded files** under it to delete the data as well. A torrent that stalls is failed after a limit you set, declined, and replaced by
 the next best release. **Look for volume releases first** tries a volume release before downloading
 a new series chapter by chapter. See [Torrents](/Maki/guides/sources/torrents/).
 

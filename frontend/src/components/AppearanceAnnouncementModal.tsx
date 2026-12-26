@@ -48,7 +48,7 @@ export default function AppearanceAnnouncementModal() {
           description={
             <Trans>
               Background and accent colour are now picked separately. Tinted black is the new default;
-              pick Night to keep the old look. Both are under Settings, Appearance.
+              pick Night to keep the old look. Both are under Settings, Preferences.
             </Trans>
           }
         />

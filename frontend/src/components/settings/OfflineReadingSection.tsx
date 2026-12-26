@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Group, Stack, Text } from '@mantine/core'
-import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
+import { IconDeviceMobileDown, IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -16,6 +16,7 @@ import { iosNeedsInstall } from '../../lib/pwa/push'
 import { pwaSupported } from '../../lib/pwa/serviceWorker'
 import { estimate, isPersisted, requestPersistence, type StorageEstimate } from '../../lib/pwa/storage'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { offlineSummary } from '../../pages/settings/readingSummaries'
 import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
@@ -43,11 +44,15 @@ import { Tooltip } from '../ui/Tooltip'
 import { ProgressBar } from '../ui/ProgressBar'
 
 export function OfflineReadingSection() {
+  const { t } = useLingui()
   const supported = pwaSupported()
+  const { records } = useOfflineChapters()
   return (
     <SettingsSection
       id="offline-reading"
-      title={<Trans>Offline reading</Trans>}
+      title={<Trans>Offline on this device</Trans>}
+      icon={IconDeviceMobileDown}
+      summary={supported ? offlineSummary([...records.values()]) : t`Needs HTTPS`}
       panelProps={supported ? { p: 0 } : undefined}
     >
       {supported ? <OfflineControls /> : <SecureContextNote />}

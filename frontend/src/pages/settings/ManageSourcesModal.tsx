@@ -566,12 +566,15 @@ const REFRESH_WAIT_MS = 4000
 export type WizardRequest = { setupUrl: string } | { editId: string }
 
 export function ManageSourcesModal({
-  opened, onClose, initialProvider = null, wizard: wizardRequest = null, closeWithWizard = false, onCustomSaved,
+  opened, onClose, initialProvider = null, initialSource = null, wizard: wizardRequest = null, closeWithWizard = false,
+  onCustomSaved,
 }: {
   opened: boolean
   onClose: () => void
   /** Opens with the provider filter already set, as the Suwayomi card does. */
   initialProvider?: ProviderFilter | null
+  /** Opens with this source's row in sight and its switch focused. */
+  initialSource?: string | null
   /** Opens the custom source wizard on top straight away: from a deep link, or the series page's paste-a-URL field. */
   wizard?: WizardRequest | null
   /** Closing that wizard closes Manage sources too, back to wherever it was opened from. */
@@ -674,6 +677,23 @@ export function ManageSourcesModal({
     setProviderFilter(initialProvider)
     setSetupFor(null)
   }, [opened, priority, priorityFetching, sourcesFetching, waitingForSuwayomi, initialProvider])
+
+  // Once per opening, when its row is there.
+  const listRef = useRef<HTMLDivElement>(null)
+  const shownSource = useRef(false)
+  useEffect(() => {
+    if (!opened) shownSource.current = false
+    if (!opened || !ready || !initialSource || shownSource.current) return
+    const frame = requestAnimationFrame(() => {
+      shownSource.current = true
+      const row = listRef.current?.querySelector<HTMLElement>(`[data-source~="${CSS.escape(initialSource)}"]`)
+      row?.scrollIntoView({ block: 'center' })
+      row?.classList.add('settings-flash')
+      const control = row?.querySelector<HTMLElement>('[role="switch"]') ?? row?.querySelector<HTMLElement>('button')
+      control?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [opened, ready, initialSource])
 
   useHotkeys(opened ? [['/', () => searchRef.current?.focus()]] : [])
 
@@ -936,7 +956,12 @@ export function ManageSourcesModal({
       quality: null,
     }
     return (
-      <div key={key} className="source-row" data-off={languagesOn === 0 || undefined}>
+      <div
+        key={key}
+        className="source-row"
+        data-off={languagesOn === 0 || undefined}
+        data-source={members.map((m) => m.name).join(' ')}
+      >
         <SourceIcon name={first.name} label={siteName} size={36} />
         <div style={{ minWidth: 0 }}>
           <div className="source-row-name">
@@ -967,7 +992,7 @@ export function ManageSourcesModal({
     const label = source.displayName
     const needsSetup = source.suwayomi?.needsSetup ?? false
     return (
-      <div key={source.name} className="source-row" data-off={!on || undefined}>
+      <div key={source.name} className="source-row" data-off={!on || undefined} data-source={source.name}>
         <SourceIcon name={source.name} label={label} size={36} />
         <div style={{ minWidth: 0 }}>
           <div className="source-row-name">
@@ -1142,7 +1167,7 @@ export function ManageSourcesModal({
           )}
         </div>
       </div>
-      <div className="source-manager-list">
+      <div className="source-manager-list" ref={listRef}>
         {refresh.data && !refresh.data.reachable && (
           <Callout tone="warn" role="alert" mb="xs">
             {refresh.data.error}{' '}

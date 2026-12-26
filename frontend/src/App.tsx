@@ -21,7 +21,7 @@ import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { OfflineBanner } from './components/OfflineBanner'
 import { OfflineSync } from './pwa/OfflineSync'
 import { CommandPaletteTrigger } from './components/CommandPaletteTrigger'
-import { loadCommandPalette } from './components/commandPaletteChunk'
+import { loadCommandPalette, onPaletteAsked } from './components/commandPaletteChunk'
 import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
 import { retryableLazy } from './lib/retryableLazy'
 import { IconBrandMark } from './components/IconBrandMark'
@@ -594,6 +594,16 @@ function AppShellRoutes() {
   }
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
   useShortcut('app.search', openPalette, { inFields: true })
+  const [paletteWords, setPaletteWords] = useState('')
+  useEffect(
+    () =>
+      onPaletteAsked((words) => {
+        setPaletteWords(words)
+        openPalette()
+      }),
+    [openPalette],
+  )
+  if (!paletteOpened && paletteWords) setPaletteWords('')
   // Latched like the wizard's own open state, so a language pick's cache clear can't unmount it.
   const [wizardWanted, setWizardWanted] = useState(false)
   if (isAdmin && setup?.completed === false && !wizardWanted) setWizardWanted(true)
@@ -910,7 +920,7 @@ function AppShellRoutes() {
         }}
       >
         {(committed) => (
-          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} onClose={closePalette} />
+          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} startWith={paletteWords} onClose={closePalette} />
         )}
       </LazyOverlay>
 

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Button, Checkbox, SegmentedControl, Switch, Text } from '@mantine/core'
 import { SettingRow } from './SettingRow'
-import { SettingsRows } from './SettingsRow'
+import { SettingsRows, SettingsRowsState } from './SettingsRow'
 import { useInstantSave } from './useInstantSave'
-import { IconBell, IconBellRinging, IconBooks, IconDeviceMobile, IconListCheck } from '../../lib/icons'
+import { IconBell, IconDeviceMobile, IconListCheck, IconMessage2 } from '../../lib/icons'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { newControlMark, useNewSettingSet } from '../../pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
@@ -24,9 +24,9 @@ import { usePushPrefs, useSavePushPrefs } from '../../api/push'
 import { useSeriesDefaultOptions } from '../ui/seriesNotifications'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
-import { formatList } from '../../format'
+import { notificationSummary } from '../../pages/settings/preferenceSummaries'
 import { twoColumns } from '../../lib/columns'
-import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 
 /**
  * Per-event choices for the in-app notification inbox and for push. The card says what is on; the
@@ -47,20 +47,27 @@ const TYPE_ENTRIES: Partial<Record<InboxEventType, string>> = {
 
 export function NotificationPrefsSection() {
   const { t } = useLingui()
+  const query = useInboxPrefs()
+  return (
+    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} panelProps={{ p: 0 }}>
+      <SettingsRowsState query={query} errorTitle={t`Couldn't load your notification settings`} rows={3}>
+        {query.data && <NotificationRows prefs={query.data} />}
+      </SettingsRowsState>
+    </SettingsSection>
+  )
+}
+
+function NotificationRows({ prefs }: { prefs: InboxPrefs }) {
+  const { t } = useLingui()
   const renderLabel = useLabel()
   const { can, singleUser } = useAuth()
   const isAdmin = can('Admin')
 
-  const { data: prefs } = useInboxPrefs()
   const save = useSaveInboxPrefs()
   const { data: pushPrefs } = usePushPrefs()
   const savePush = useSavePushPrefs()
   const newIds = useNewSettingSet()
   const [open, setOpen] = useState(false)
-
-  if (!prefs) {
-    return null
-  }
 
   const categories = visibleInboxCategories(isAdmin, singleUser).map((category) => ({
     ...category,
@@ -81,8 +88,7 @@ export function NotificationPrefsSection() {
   }
 
   const bellCount = visible.filter(bellOnFor).length
-  const pushedTypes = pushPrefs ? visible.filter((type) => bellOnFor(type) && pushed.includes(type)) : []
-  const total = visible.length
+  const pushedCount = pushPrefs && visible.filter((type) => bellOnFor(type) && pushed.includes(type)).length
 
   // Two columns of whole categories, so the taller one is as short as it can be.
   const columns = twoColumns(categories, (c) => c.types.length + 1)
@@ -163,7 +169,7 @@ export function NotificationPrefsSection() {
   )
 
   return (
-    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} panelProps={{ p: 0 }}>
+    <>
       <SettingsRows>
         <NotificationChoices prefs={prefs} />
         <div className="settings-rows-group" {...newControlMark(newIds, ...Object.values(TYPE_ENTRIES))}>
@@ -172,26 +178,7 @@ export function NotificationPrefsSection() {
             settingId="related-work-notifications"
             label={t`Events`}
             onOpen={() => setOpen(true)}
-            value={
-              <span className="notify-summary">
-                <span>
-                  <IconBell size={16} aria-hidden className="notify-summary-icon" />
-                  <Trans>Bell</Trans>{' '}
-                  <Plural value={total} one={`${bellCount} of # event`} other={`${bellCount} of # events`} />
-                </span>
-                <span>
-                  <IconDeviceMobile size={16} aria-hidden className="notify-summary-icon" />
-                  <Trans>Push</Trans>{' '}
-                  {pushedTypes.length === 0 ? (
-                    <Trans>Off</Trans>
-                  ) : pushedTypes.length <= 3 ? (
-                    formatList(pushedTypes.map((type) => renderLabel(INBOX_TYPE_LABELS[type])))
-                  ) : (
-                    <Plural value={pushedTypes.length} one="# event" other="# events" />
-                  )}
-                </span>
-              </span>
-            }
+            value={notificationSummary({ bell: bellCount, total: visible.length, push: pushedCount })}
           />
         </div>
       </SettingsRows>
@@ -208,7 +195,7 @@ export function NotificationPrefsSection() {
           </Button>
         </ModalFooter>
       </Modal>
-    </SettingsSection>
+    </>
   )
 }
 
@@ -225,14 +212,8 @@ function NotificationChoices({ prefs }: { prefs: InboxPrefs }) {
   return (
     <>
       <SettingRow
-        icon={IconBellRinging}
-        label={t`Show a popup when a notification arrives`}
-        cue={popup.cue}
-        control={<Switch checked={popup.value} onChange={(e) => popup.change(e.currentTarget.checked)} />}
-      />
-      <SettingRow
-        icon={IconBooks}
-        label={t`Which series notify me`}
+        icon={IconBell}
+        label={t`Tell me about`}
         hint={t`Any series can be set differently from its own page.`}
         cue={series.cue}
         control={
@@ -242,6 +223,12 @@ function NotificationChoices({ prefs }: { prefs: InboxPrefs }) {
             data={seriesDefaultOptions}
           />
         }
+      />
+      <SettingRow
+        icon={IconMessage2}
+        label={t`Popup in Maki`}
+        cue={popup.cue}
+        control={<Switch checked={popup.value} onChange={(e) => popup.change(e.currentTarget.checked)} />}
       />
     </>
   )

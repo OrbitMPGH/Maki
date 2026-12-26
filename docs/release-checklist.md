@@ -235,7 +235,7 @@ Use a scratch series here: reaching a chapter's last page marks it read and adds
       then switch the browser to offline: the chapter opens and pages turn. Read a few pages
       offline, go back online, and the progress shows in Maki and on the right day in Stats.
       **[manual]** Install it on a phone, and turn on **Settings → Preferences → Push
-      notifications**: the test push arrives.
+      to this device**: the test push arrives.
 - [ ] **7.10** KOReader sync, when the release touches kosync or OPDS: with a device or the
       KOReader emulator, point **Progress sync → Custom sync server** at
       `/api/v1/kosync`, register with the OPDS token as the username, push progress from a

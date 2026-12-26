@@ -3,7 +3,9 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { recordServer } from '../../../.storybook/mocks/record'
 import { qualityFormats, upgradeProfiles, upgradeSettings } from '../../../.storybook/mocks/settings/data'
+import { UpgradeScanSection } from '../../pages/settings/DownloadCards'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
 const meta = {
@@ -28,12 +30,20 @@ async function dialogOf(canvasElement: HTMLElement) {
   return within(dialog)
 }
 
+const revealUnused = async (canvas: ReturnType<typeof within>, userEvent: { click: (element: Element) => Promise<void> }) =>
+  userEvent.click(await canvas.findByRole('button', { name: '1 more profile no series uses' }))
+
 export const Profiles: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('Balanced')).toBeVisible()
-    await expect(await canvas.findByText('Storage saver')).toBeVisible()
-    await expect(await canvas.findByText('Never upgrades')).toBeVisible()
-    await expect(await canvas.findByText(/Prefers official releases but accepts good scanlations./)).toBeVisible()
+    const balanced = await canvas.findByRole('button', { name: /^Balanced/ })
+    await expect(balanced).toHaveTextContent('Default')
+    await expect(balanced).toHaveTextContent('9 series')
+    await expect(balanced).toHaveTextContent('Stops at Scanlator')
+    // One that no series uses waits behind the button, which hands it the focus.
+    await expect(canvas.queryByText('Storage saver')).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: '1 more profile no series uses' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Storage saver.*Never upgrades/ })).toHaveFocus())
   },
 }
 
@@ -42,10 +52,53 @@ export const ProfilesWaitForTheScan: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, enabled: false }))),
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await revealUnused(canvas, userEvent)
     await waitFor(() => expect(canvas.getAllByText('Waits for the daily scan').length).toBeGreaterThan(0))
     await expect(canvas.queryByText('Upgrades on')).toBeNull()
     await expect(canvas.getAllByText('Upgrades off').length).toBeGreaterThan(0)
+  },
+}
+
+const upgrades = recordServer('/settings/upgrades', upgradeSettings)
+
+/** A profile that was the default for a moment keeps its row, and with it what is typed in it. */
+export const DefaultForAMoment: Story = {
+  parameters: { msw: settingsMsw(...upgrades.handlers) },
+  beforeEach: upgrades.reset,
+  render: () => (
+    <>
+      <UpgradeScanSection />
+      <UpgradeProfilesSection />
+    </>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const pick = async (name: string) => {
+      const select = await canvas.findByRole('combobox', { name: 'Default profile' })
+      await waitFor(() => expect(select).toBeEnabled())
+      await userEvent.click(select)
+      await userEvent.click(await within(document.body).findByRole('option', { name }))
+    }
+    await canvas.findByRole('button', { name: '1 more profile no series uses' })
+    await pick('Storage saver')
+    await userEvent.click(await canvas.findByRole('button', { name: /^Storage saver.*Default/ }))
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), ' two')
+    await pick('Balanced')
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Balanced.*Default/ })).toBeVisible())
+    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Storage saver two')
+  },
+}
+
+export const NoneInUse: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/upgrade-profiles'), () => HttpResponse.json(upgradeProfiles.map((p) => ({ ...p, seriesCount: 0 })))),
+      http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, defaultProfileId: null })),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^\d+ profiles no series uses$/ }))
+    await expect(await canvas.findByRole('button', { name: /^Balanced/ })).toBeVisible()
   },
 }
 
@@ -75,6 +128,7 @@ export const ProfilesLoadFailed: Story = {
 
 export const ProfileInUseCannotBeDeleted: Story = {
   play: async ({ canvas, userEvent }) => {
+    await revealUnused(canvas, userEvent)
     await userEvent.click(await canvas.findByText('Balanced'))
     await userEvent.click(await canvas.findByText('Storage saver'))
     const buttons = await canvas.findAllByRole('button', { name: 'Delete profile' })
@@ -124,6 +178,26 @@ export const NewProfile: Story = {
   },
 }
 
+/** A second press on New profile keeps what was typed and goes back to it. */
+export const NewProfilePressedAgain: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const button = await canvas.findByRole('button', { name: 'New profile' })
+    await userEvent.click(button)
+    const name = await canvas.findByRole('textbox', { name: 'Name' })
+    await waitFor(() => expect(name).toHaveFocus())
+    await userEvent.type(name, 'Volumes only')
+    await userEvent.click(button)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveFocus())
+    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Volumes only')
+    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Name' })).toBeNull())
+    await userEvent.click(button)
+    await canvas.findByRole('textbox', { name: 'Name' })
+    await userEvent.click(button)
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Name' })).toBeNull())
+  },
+}
+
 export const NewProfileRejected: Story = {
   parameters: {
     msw: settingsMsw(http.post(api('/upgrade-profiles'), () => failWith(409, 'A profile with that name already exists.'))),
@@ -139,6 +213,7 @@ export const NewProfileRejected: Story = {
 
 export const DeleteUnusedProfile: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
+    await revealUnused(canvas, userEvent)
     await userEvent.click(await canvas.findByText('Storage saver'))
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete profile' }))
     const dialog = await dialogOf(canvasElement)

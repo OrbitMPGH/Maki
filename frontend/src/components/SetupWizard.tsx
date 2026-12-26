@@ -769,7 +769,7 @@ function useSteps(): StepMeta[] {
       id: 'finish',
       label: t`Finish`,
       title: t`You're set`,
-      lead: t`You can come back to this guide from the top of Settings.`,
+      lead: t`You can come back to this guide under Settings, System.`,
     },
   ]
 }

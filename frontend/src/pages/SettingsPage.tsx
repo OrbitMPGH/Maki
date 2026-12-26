@@ -1,59 +1,49 @@
 import '../styles/settings.css'
-import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
-import { Link, useSearchParams } from 'react-router-dom'
+import '../styles/settings-phone.css'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { SettingsShownContext } from '../components/settings/settingsPlace'
+import { announceSettingsTarget, forgetSettingsTarget, settingAnchor } from '../components/settings/settingsTarget'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { Skeleton, Stack, Tabs } from '@mantine/core'
+import { ActionIcon, Kbd, Stack, Tabs } from '@mantine/core'
 import { PageBar } from '../components/ui/PageBar'
 import { PageHeader } from '../components/ui/PageHeader'
+import { SearchInput } from '../components/ui/SearchInput'
+import { Tooltip } from '../components/ui/Tooltip'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { useAuth } from '../auth/AuthProvider'
 import {
   SETTINGS_ENTRY_ALIASES,
   SETTINGS_TAB_ALIASES,
   SETTINGS_TABS,
   settingsPath,
+  tabParts,
   type SettingsEntry,
+  type SettingsTabKey,
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
-import { IconArrowRight, IconRoute } from '../lib/icons'
+import { countSettings, findSettings } from '../lib/settingsFind'
+import { IconArrowLeft, IconArrowRight, IconConfetti, IconSearch } from '../lib/icons'
 import { useVisibleSettingsEntries } from './settings/useVisibleSettingsEntries'
-import { useCompleteSetup } from '../api/hooks'
 import { useReaderUsed } from '../api/reader'
-import { UnsavedSettingsContext } from '../components/settings/SaveButton'
+import { UnsavedOf, UnsavedSettingsContext } from '../components/settings/SaveButton'
+import { SettingsFind, SettingsFindHeld } from '../components/settings/SettingsFind'
+import { SettingsPhoneList, cameFromList, type PhoneListTab } from '../components/settings/SettingsPhoneList'
+import { useFind } from '../components/settings/useFind'
 import { useLeaveGuard, type LeaveTarget } from '../lib/useLeaveGuard'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { SettingsIndex, SettingsJump } from '../components/settings/SettingsIndex'
-import { onPageScroll, pageScroller } from '../lib/pageScroll'
+import { SettingsIndex, SettingsStrip, centerInStrip, type SettingsPlaceLink } from '../components/settings/SettingsIndex'
+import { onPageScroll, pageScrollTop, pageScroller, scrollPageTo } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { useShortcutBindings } from '../lib/shortcuts'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { TAB_CHUNKS, useWarmSettingsTabs } from './settings/tabChunks'
-import AccountTabSection from './settings/tabs/AccountTabSection'
-
-const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
-  const renderLabel = useLabel()
-  const chunk = TAB_CHUNKS[entry.tab]
-  if (!chunk) {
-    return <AccountTabSection id={entry.id} />
-  }
-  // A cold tab still shows each card's heading above a card-shaped block, not a bare bar.
-  return (
-    <Suspense
-      fallback={
-        <section className="settings-section" aria-busy="true">
-          <div className="settings-section-head">
-            <h2 className="settings-section-title">{renderLabel(entry.title)}</h2>
-          </div>
-          <Skeleton h={140} radius="md" />
-        </section>
-      }
-    >
-      <chunk.Section id={entry.id} />
-    </Suspense>
-  )
-})
+import { useTabLayout, useTabReady, useWarmSettingsTabs, warmAllSettingsTabs } from './settings/tabChunks'
+import { SettingsEntrySection, SettingsTabWait } from './settings/SettingsEntrySection'
+import { escapeIsTaken } from './settings/SettingsGroup'
 
 const NEW_TAB = 'new'
 const NEW_TAB_LABEL = msg({ message: 'New', context: 'recently added setting' })
@@ -86,7 +76,7 @@ function newSettingCards(visible: SettingsEntry[], newIds: ReadonlySet<string>) 
  * A card on the New tab that is there only for new controls inside it: just those controls, and
  * the names of any that are inside an editor or a row rather than on the card itself.
  */
-function NewSettingFocus({ nested, children }: { nested: SettingsEntry[]; children: ReactNode }) {
+function NewSettingFocus({ newIds, nested, children }: { newIds: ReadonlySet<string>; nested: SettingsEntry[]; children: ReactNode }) {
   const { i18n } = useLingui()
   const renderLabel = useLabel()
   const names = new Intl.ListFormat(i18n.locale, { type: 'conjunction' }).format(
@@ -100,7 +90,7 @@ function NewSettingFocus({ nested, children }: { nested: SettingsEntry[]; childr
     ) : undefined
   return (
     <div className="new-setting-focus">
-      <SettingsFocusContext value={{ note }}>{children}</SettingsFocusContext>
+      <SettingsFocusContext value={{ note, ids: newIds, why: 'new' }}>{children}</SettingsFocusContext>
     </div>
   )
 }
@@ -119,13 +109,21 @@ function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: Setting
   )
 }
 
+/** What the page shows besides a tab. No tab has these names. */
+const LIST = '(list)'
+const FIND = '(find)'
+
+/** The account's own tabs stand first in the list on a phone, the instance's in a panel of their own. */
+const OWN_TABS = ['account', 'preferences', 'reading']
+
 export default function SettingsPage() {
   const { t } = useLingui()
+  const { _, i18n } = useLinguiReact()
   const renderLabel = useLabel()
-  const { me } = useAuth()
-  const isAdmin = me?.isAdmin ?? false
+  const phone = usePhoneWidth()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const completeSetup = useCompleteSetup()
   const readerUsedPending = useReaderUsed().isPending
   const visible = useVisibleSettingsEntries()
   const newIds = useNewSettingIds(visible)
@@ -148,16 +146,44 @@ export default function SettingsPage() {
   const targetTab = target ? visible.find((e) => e.id === target)?.tab : undefined
   const rawTab = searchParams.get('tab')
   const requested = targetTab ?? (rawTab ? (SETTINGS_TAB_ALIASES[rawTab] ?? rawTab) : null)
-  const activeTab = tabs.some((t) => t.key === requested) ? requested! : fallbackTab
+  const requestedTab = tabs.some((t) => t.key === requested) ? requested : null
+  // Kavita read sync stays hidden until the reader-used answer arrives, so a cold deep link to it
+  // waits rather than being consumed while it still resolves to no tab.
+  const awaitingTarget = target === 'kavita-sync' && readerUsedPending
 
-  const resolveTab = (search: string) => {
+  // On a phone an address without a tab is the list of them. A window that gets narrower keeps the tab it shows.
+  const [wasPhone, setWasPhone] = useState(phone)
+  const [keptTab, setKeptTab] = useState<string | null>(null)
+  if (wasPhone !== phone) {
+    setWasPhone(phone)
+    if (phone && !requestedTab) setKeptTab(fallbackTab)
+  }
+  if (keptTab && requestedTab) setKeptTab(null)
+  const listed = phone && !requestedTab && !keptTab && !awaitingTarget
+  const activeTab = requestedTab ?? fallbackTab
+  // Whoever changes the address in place keeps what the entry remembers, such as where the tab was opened from.
+  const entryState = useRef<unknown>(null)
+  entryState.current = location.state
+  useEffect(() => {
+    if (!keptTab) return
+    setSearchParams(
+      (current) => {
+        current.set('tab', keptTab)
+        return current
+      },
+      { replace: true, state: entryState.current },
+    )
+  }, [keptTab, setSearchParams])
+
+  const viewOf = (search: string) => {
     const params = new URLSearchParams(search)
+    if (params.get('find')?.trim()) return FIND
     const s = params.get('s')
     const sTarget = s ? (SETTINGS_ENTRY_ALIASES[s] ?? s) : null
     const fromTarget = sTarget ? visible.find((e) => e.id === sTarget)?.tab : undefined
     const tabParam = params.get('tab')
     const want = fromTarget ?? (tabParam ? (SETTINGS_TAB_ALIASES[tabParam] ?? tabParam) : null)
-    return tabs.some((x) => x.key === want) ? want! : fallbackTab
+    return tabs.some((x) => x.key === want) ? want! : phone ? LIST : fallbackTab
   }
   const tabEntries = useMemo(
     () =>
@@ -166,27 +192,98 @@ export default function SettingsPage() {
         : visible.filter((e) => e.tab === activeTab && !e.within),
     [visible, activeTab, newCards],
   )
+  const shown = useMemo(() => new Set(visible.map((e) => e.id)), [visible])
+  const Layout = useTabLayout(activeTab)
+
   // The tab rail scrolls sideways on a phone; the open tab is brought into view, not left off the edge.
   const tabListRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const list = tabListRef.current
-    const tab = list?.querySelector<HTMLElement>('[data-active]')
-    if (!list || !tab || list.scrollWidth <= list.clientWidth) return
-    const offset = tab.getBoundingClientRect().left - list.getBoundingClientRect().left
-    list.scrollTo({ left: list.scrollLeft + offset - (list.clientWidth - tab.offsetWidth) / 2, behavior: scrollBehavior() })
+    centerInStrip(tabListRef.current, tabListRef.current?.querySelector<HTMLElement>('[data-active]'))
   }, [activeTab])
 
   // Panels unmount on a tab change (`keepMounted={false}`), which used to drop half-typed edits
   // without a word. Cards report through SettingsSection; a switch away from unsaved edits asks first.
   const unsaved = useRef(new Set<string>())
-  const [unsavedCount, setUnsavedCount] = useState(0)
+  /** The entries of the cards that do (`UnsavedOf`). */
+  const [unsavedCards, setUnsavedCards] = useState<readonly string[]>([])
   const reportUnsaved = useCallback((id: string, dirty: boolean) => {
     if (dirty) unsaved.current.add(id)
     else unsaved.current.delete(id)
-    setUnsavedCount(unsaved.current.size)
+    const cards = [...new Set([...unsaved.current].map((each) => each.split('/')[0]))]
+    setUnsavedCards((now) => (now.join() === cards.join() ? now : cards))
   }, [])
+  const unsavedCount = unsavedCards.length
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
-  const switchTab = (value: string) => setSearchParams({ tab: value })
+
+  const find = useFind({ place: listed ? LIST : activeTab, linked: target !== null, unsaved: unsavedCount > 0 })
+  const matches = useMemo(() => findSettings(visible, find.query, _), [visible, find.query, _, i18n.locale])
+  const view = find.open ? FIND : listed ? LIST : activeTab
+
+  const field = useRef<HTMLInputElement>(null)
+  /** On a phone a tab has a button for the field, which then stands under the header until it is left empty. */
+  const [fieldAsked, setFieldAsked] = useState(false)
+  /** How far the page was scrolled before the field was used, to go back there. */
+  const before = useRef<number | null>(null)
+  const goBackTo = useRef<number | null>(null)
+  const finding = find.open
+  const rememberTop = useCallback(() => {
+    if (!finding) before.current ??= pageScrollTop()
+  }, [finding])
+  const goToField = useCallback(() => {
+    rememberTop()
+    // In the same task as the press, or iOS keeps its keyboard down.
+    flushSync(() => setFieldAsked(true))
+    scrollPageTo(0)
+    field.current?.focus({ preventScroll: true })
+  }, [rememberTop])
+  const stopFinding = () => {
+    const top = before.current ?? 0
+    before.current = null
+    if (find.open) goBackTo.current = top
+    else scrollPageTo(top)
+    find.close()
+    setFieldAsked(false)
+    if (phone || top > 0) field.current?.blur()
+  }
+  const leaveFind = () => {
+    if (find.open && unsaved.current.size > 0) setPendingLeave(() => stopFinding)
+    else stopFinding()
+  }
+  const switchTab = (value: string) => {
+    if (find.open && !listed && value === activeTab) leaveFind()
+    else setSearchParams({ tab: value })
+  }
+
+  // "/" goes to the field, unless a field or a window has the keys, or the reader gave the key to the search over everything.
+  const slashIsTaken = useShortcutBindings()['app.search'].some((combo) => combo.endsWith('/'))
+  useEffect(() => {
+    if (slashIsTaken) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (escapeIsTaken(event.target)) return
+      event.preventDefault()
+      goToField()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [slashIsTaken, goToField])
+
+  // Where the page stands when it changes between the list, a tab and the results. Between two tabs it stays.
+  const listTop = useRef(0)
+  const arrow = useRef<HTMLButtonElement>(null)
+  const lastView = useRef(view)
+  useLayoutEffect(() => {
+    const from = lastView.current
+    if (from === view) return
+    lastView.current = view
+    if (goBackTo.current !== null) scrollPageTo(goBackTo.current)
+    else if (view === LIST) scrollPageTo(listTop.current)
+    else if (from === LIST || from === FIND) scrollPageTo(0)
+    goBackTo.current = null
+    if (from === FIND || view === FIND) return
+    if (from === LIST) arrow.current?.focus({ preventScroll: true })
+    else if (view === LIST) document.querySelector<HTMLElement>(`.settings-phone-row[data-tab="${from}"]`)?.focus({ preventScroll: true })
+  }, [view])
 
   // Any navigation that leaves the page or lands on another tab (sidebar, command palette, Back)
   // goes through the same prompt as the tab strip.
@@ -194,7 +291,7 @@ export default function SettingsPage() {
     (next: LeaveTarget) => {
       if (unsaved.current.size === 0) return false
       if (next.pathname !== window.location.pathname) return true
-      return resolveTab(next.search) !== activeTab
+      return viewOf(next.search) !== view
     },
     (proceed) => setPendingLeave(() => proceed),
   )
@@ -206,12 +303,15 @@ export default function SettingsPage() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsavedCount])
 
-  // Kavita read sync stays hidden until the reader-used answer arrives, so a cold deep link to it
-  // waits rather than being consumed while it still resolves to no tab.
-  const awaitingTarget = target === 'kavita-sync' && readerUsedPending
   const pendingFlashCleanup = useRef<(() => void) | null>(null)
 
-  useEffect(() => () => pendingFlashCleanup.current?.(), [])
+  useEffect(
+    () => () => {
+      pendingFlashCleanup.current?.()
+      forgetSettingsTarget()
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!target || awaitingTarget) return
@@ -224,24 +324,38 @@ export default function SettingsPage() {
       (current) => {
         const next = new URLSearchParams(current)
         next.delete('s')
+        next.delete('find')
         // Pins the tab the target resolved to, which may differ from the link's own `tab`.
-        next.set('tab', activeTab)
+        if (!listed) next.set('tab', activeTab)
         return next
       },
-      { replace: true },
+      { replace: true, state: entryState.current },
     )
+    if (listed) return
 
     // A control inside an editor or a row has no anchor of its own; its card does.
     const within = visible.find((e) => e.id === target)?.within
-    const locate = () =>
-      document.getElementById(`setting-${target}`) ?? (within ? document.getElementById(`setting-${within}`) : null)
-    // A card showing one of its drill pages goes back to its rows first, so the target's row is
-    // there by the time it is looked up.
-    document.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: target }))
+    const locate = () => settingAnchor(target, within)
+    // Its card opens the page the target is on, so its row is there by the time it is looked up. A card
+    // that is drawn only later does so then.
+    announceSettingsTarget(target, () => {
+      window.setTimeout(() => {
+        show()
+        triggerFlash()
+      }, 0)
+    })
     // Cards above the target fill in as their queries resolve (the source table, the indexer list),
     // which pushes it down after the first scroll lands. Re-anchoring twice costs nothing and is
     // what makes a deep link arrive at the card rather than somewhere above it.
-    const show = () => locate()?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+    const scrollTo = (el: HTMLElement) => {
+      // An opened page or card longer than the window starts at its top.
+      const long = el.closest('.settings-group') !== null && el.offsetHeight > window.innerHeight * 0.7
+      el.scrollIntoView({ block: long ? 'start' : 'center', behavior: scrollBehavior() })
+    }
+    const show = () => {
+      const el = locate()
+      if (el) scrollTo(el)
+    }
 
     let flashed = false
     let flashedEl: HTMLElement | null = null
@@ -268,7 +382,7 @@ export default function SettingsPage() {
       const el = locate()
       if (!el) return
       const behavior = scrollBehavior()
-      el.scrollIntoView({ block: 'center', behavior })
+      scrollTo(el)
       if (behavior === 'auto') {
         triggerFlash()
         return
@@ -309,78 +423,201 @@ export default function SettingsPage() {
       cleanupListeners?.()
       cleanupListeners = null
     }
-  }, [target, awaitingTarget, activeTab, setSearchParams, visible])
+  }, [target, awaitingTarget, listed, activeTab, setSearchParams, visible])
 
-  const tabSwitched = useTabSwitched(activeTab)
+  // The strip and the index name the sections, or the cards of a tab that has none.
+  const ready = useTabReady(activeTab)
+  const parts = useMemo(() => tabParts(visible, activeTab), [visible, activeTab])
+  const inSections = parts.sections.length > 0 && (Layout !== undefined || !ready)
+  const places = useMemo<SettingsPlaceLink[]>(
+    () =>
+      inSections
+        ? parts.sections.map((s) => ({ anchor: `section-${s.id}`, section: s.id, label: renderLabel(s.title) }))
+        : tabEntries.map((e) => ({ anchor: `setting-${e.id}`, label: renderLabel(e.title) })),
+    // `Layout`: what they lead to is only there once it is.
+    [inSections, parts, tabEntries, renderLabel, Layout],
+  )
+
+  const phoneTabs = (keep: (key: string) => boolean): PhoneListTab[] => {
+    const names = new Intl.ListFormat(i18n.locale, { type: 'unit', style: 'short' })
+    const about = (titles: SettingsEntry['title'][]) => names.format(titles.slice(0, 3).map(renderLabel))
+    return tabs
+      .filter((tab) => keep(tab.key))
+      .map((tab) => {
+        const label = renderLabel(tab.label)
+        if (!('icon' in tab)) {
+          const found = visible.filter((e) => newIds.has(e.id))
+          return { key: tab.key, label, icon: IconConfetti, about: about(found.map((e) => e.title)), count: found.length }
+        }
+        const { sections, cards } = tabParts(visible, tab.key)
+        return { key: tab.key, label, icon: tab.icon, about: about((sections.length > 0 ? sections : cards).map((x) => x.title)) }
+      })
+  }
+
+  const searchField = (
+    <SearchInput
+      ref={field}
+      value={find.typed}
+      onChange={(e) => find.type(e.currentTarget.value)}
+      onClear={leaveFind}
+      onFocus={() => {
+        rememberTop()
+        void warmAllSettingsTabs()
+      }}
+      onBlur={() => {
+        if (find.typed) return
+        before.current = null
+        setFieldAsked(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          leaveFind()
+        } else if (e.key === 'Enter' && phone) e.currentTarget.blur()
+      }}
+      aria-label={t`Find a setting`}
+      aria-keyshortcuts={slashIsTaken ? undefined : '/'}
+      placeholder={t`Find a setting`}
+      count={find.open && find.query ? countSettings(matches) : undefined}
+      rightSectionWidth={find.open && find.query ? 64 : undefined}
+      idleSection={phone || slashIsTaken ? undefined : <Kbd size="xs">/</Kbd>}
+      className="settings-find-field"
+    />
+  )
+  const openField = (
+    <Tooltip label={t`Find a setting`}>
+      <ActionIcon variant="default" size={phone ? 'input-sm' : 30} aria-label={t`Find a setting`} onClick={goToField}>
+        <IconSearch size={phone ? 18 : 16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+  const back = phone && view !== LIST
+  const title = back && !find.open ? renderLabel(tabs.find((tab) => tab.key === activeTab)?.label ?? NEW_TAB_LABEL) : t`Settings`
+  const fieldUnder = phone && (listed || find.open || fieldAsked || find.typed !== '')
+  const countOn = (tab: string) =>
+    tab === NEW_TAB ? 0 : countSettings(matches.filter((m) => m.card.tab === tab))
+
+  const tabSwitched = useTabSwitched(view)
   useWarmSettingsTabs()
 
   return (
     <SurfaceFrame width="narrow" pageStyle="operational" className="settings-surface" data-page-bar="wide">
       <PageBar
-        title={t`Settings`}
-        tabs={tabs.map((tab) => ({ value: tab.key, label: renderLabel(tab.label) }))}
-        value={activeTab}
+        title={title}
+        tabs={tabs.map((tab) => {
+          const count = find.open ? countOn(tab.key) : 0
+          return { value: tab.key, label: renderLabel(tab.label), count: count || undefined, quiet: find.open && !count }
+        })}
+        value={find.open ? '' : activeTab}
         onChange={switchTab}
+        actions={openField}
         watch={tabListRef}
       />
-      <PageHeader
-        compact
-        title={t`Settings`}
-        items={
-          isAdmin
-            ? [
-                {
-                  id: 'setup',
-                  label: t`Setup guide`,
-                  icon: IconRoute,
-                  variant: 'light',
-                  loading: completeSetup.isPending,
-                  onClick: () => completeSetup.mutate(false),
-                },
-              ]
-            : undefined
-        }
-      />
+      <div className="settings-head" data-back={back || undefined}>
+        {back && (
+          <ActionIcon
+            ref={arrow}
+            variant="subtle"
+            color="var(--neutral)"
+            size={44}
+            aria-label={t`Back`}
+            className="settings-head-back"
+            onClick={() => {
+              if (find.open) leaveFind()
+              else if (cameFromList(location.state)) navigate(-1)
+              else navigate('/settings', { replace: true })
+            }}
+          >
+            <IconArrowLeft size={20} />
+          </ActionIcon>
+        )}
+        <PageHeader
+          compact
+          title={title}
+          actions={
+            phone ? (
+              back && !fieldUnder && openField
+            ) : (
+              searchField
+            )
+          }
+        />
+      </div>
+      {fieldUnder && searchField}
       <Tabs
-        value={activeTab}
+        value={find.open || listed ? null : activeTab}
         variant="unstyled"
         className="tab-stage"
         data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={(value) => {
-          if (value && value !== activeTab) switchTab(value)
+          if (value && value !== (find.open ? null : activeTab)) switchTab(value)
         }}
         keepMounted={false}
       >
         <Tabs.List ref={tabListRef}>
-          {tabs.map((tab) => (
-            <Tabs.Tab key={tab.key} value={tab.key}>
-              {renderLabel(tab.label)}
-            </Tabs.Tab>
-          ))}
+          {tabs.map((tab) => {
+            const count = find.open ? countOn(tab.key) : 0
+            return (
+              <Tabs.Tab key={tab.key} value={tab.key} data-quiet={(find.open && !count) || undefined}>
+                {renderLabel(tab.label)}
+                {count > 0 && <span className="series-tab-count">{count}</span>}
+              </Tabs.Tab>
+            )
+          })}
         </Tabs.List>
 
+        {find.held && <SettingsFindHeld visible={visible} unsaved={unsavedCards} />}
+        {view === LIST && (
+          <SettingsPhoneList
+            groups={[
+              phoneTabs((key) => key === NEW_TAB),
+              phoneTabs((key) => OWN_TABS.includes(key)),
+              phoneTabs((key) => key !== NEW_TAB && !OWN_TABS.includes(key)),
+            ]}
+            onOpen={() => {
+              listTop.current = pageScrollTop()
+            }}
+          />
+        )}
         <UnsavedSettingsContext value={reportUnsaved}>
           <NewSettingsContext value={newIds}>
+            {find.open && (
+              <div className="settings-layout">
+                <SettingsFind query={find.query} matches={matches} unsaved={unsavedCards} onOpenTab={switchTab} />
+              </div>
+            )}
             {tabs.map((tab) => (
-              <Tabs.Panel key={tab.key} value={tab.key}>
+              // On a phone there are no tabs to see: it is a part of the page with the name of its tab.
+              <Tabs.Panel key={tab.key} value={tab.key} {...(phone && { role: 'region' })}>
                 <div className="settings-layout">
-                  <SettingsJump entries={tabEntries} />
+                  <SettingsStrip places={places} />
                   <Stack className="settings-content" gap="xl">
-                    {tabEntries.map((entry) => (
-                      <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
-                        {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
-                        {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
-                          <NewSettingFocus nested={newCards.get(entry.id)?.nested ?? []}>
-                            <SettingsEntrySection entry={entry} />
-                          </NewSettingFocus>
-                        ) : (
-                          <SettingsEntrySection entry={entry} />
-                        )}
-                      </div>
-                    ))}
+                    {Layout && tab.key === activeTab ? (
+                      <SettingsShownContext value={shown}>
+                        <Layout shown={shown} />
+                      </SettingsShownContext>
+                    ) : tab.key === activeTab && inSections ? (
+                      <SettingsTabWait tab={activeTab as SettingsTabKey} sections={parts.sections} entries={parts.cards} />
+                    ) : (
+                      tabEntries.map((entry) => (
+                        <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
+                          {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
+                          <UnsavedOf entry={entry.id}>
+                            {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
+                              <NewSettingFocus newIds={newIds} nested={newCards.get(entry.id)?.nested ?? []}>
+                                <SettingsEntrySection entry={entry} />
+                              </NewSettingFocus>
+                            ) : (
+                              <SettingsEntrySection entry={entry} />
+                            )}
+                          </UnsavedOf>
+                        </div>
+                      ))
+                    )}
                   </Stack>
-                  <SettingsIndex entries={tabEntries} />
+                  <SettingsIndex places={places} />
                 </div>
               </Tabs.Panel>
             ))}
@@ -395,8 +632,8 @@ export default function SettingsPage() {
         description={
           <Plural
             value={unsavedCount}
-            one="A card on this page has changes that are not saved. Leaving drops them."
-            other="# cards on this page have changes that are not saved. Leaving drops them."
+            one="Something on this page isn't saved. Leaving drops it."
+            other="# things on this page aren't saved. Leaving drops them."
           />
         }
         confirmLabel={<Trans>Discard changes</Trans>}

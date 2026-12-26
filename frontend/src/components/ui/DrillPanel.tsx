@@ -11,6 +11,7 @@ import {
 import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { IconArrowLeft, IconCheck, IconChevronRight } from '../../lib/icons'
+import { focusIsLoose, isQuiet } from './drillMotion'
 
 /**
  * The pieces of a drill panel: the reader settings, the series page's "More actions" menu, the
@@ -207,8 +208,16 @@ export function useDrillPages<P extends string>(root: P, parents: Record<P, P>) 
   useEffect(() => {
     const came = from.current
     if (came === null) return
-    if (depthOf(page) > depthOf(came)) backRef.current?.focus({ preventScroll: true })
-    else rows.current[came]?.focus({ preventScroll: true })
+    const focus = () => {
+      const target = depthOf(page) > depthOf(came) ? backRef.current : rows.current[came]
+      target?.focus({ preventScroll: true })
+      return !target || document.activeElement === target
+    }
+    // In a group of Settings the page is shown one step after it is drawn, and nothing hidden takes the focus.
+    if (!focus()) {
+      const frame = requestAnimationFrame(() => focusIsLoose() && focus())
+      return () => cancelAnimationFrame(frame)
+    }
     // depthOf is derived from props that never change for a panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page])
@@ -217,11 +226,11 @@ export function useDrillPages<P extends string>(root: P, parents: Record<P, P>) 
     page,
     depth: depthOf(page),
     open: (to: P) => {
-      from.current = page
+      from.current = isQuiet() ? null : page
       setPage(to)
     },
     back: () => {
-      from.current = page
+      from.current = isQuiet() ? null : page
       setPage(parents[page])
     },
     /** Straight back to the first page without moving focus, for a panel that is reopening. */

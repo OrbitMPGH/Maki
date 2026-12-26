@@ -19,13 +19,16 @@ import {
   IconEyeOff,
   IconFolderSearch,
   IconGauge,
+  IconLanguage,
   IconLightning,
   IconListCheck,
   IconMoon,
   IconPlus,
   IconRefresh,
+  IconRoute,
   IconRuler,
   IconSearch,
+  IconShield,
   IconSortAscending,
   IconSortAscendingNumbers,
   IconTrash,
@@ -35,11 +38,14 @@ import {
 } from '../../lib/icons'
 import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
 import { useDrillPages } from '../../components/ui/DrillPanel'
-import { formatHour, formatNumber } from '../../format'
+import { formatHour, formatList, formatNumber } from '../../format'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { PriorityList } from '../../components/PriorityList'
-import { SourceIcon, baseLanguage } from '../../sourceIcons'
+import { baseLanguage } from '../../sourceIcons'
+import { SourceTiles } from './SourceTiles'
+import { SettingsSummary } from './SettingsGroup'
+import { sayProxyWarning } from './proxyWarning'
 import type { WizardRequest } from './ManageSourcesModal'
 import { LazyOverlay } from '../../components/LazyOverlay'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -54,6 +60,7 @@ import {
 import { savedToast, useSliceSync } from './sharedRecord'
 import {
   useConnectionSettings,
+  useDownloadClientKinds,
   useDownloadSettings,
   useIndexerList,
   useIndexerOptions,
@@ -72,13 +79,14 @@ import {
   useSources,
 } from '../../api/hooks'
 import { ConnectionSettingsCard } from '../../components/ConnectionSettingsCard'
-import { ConnectionStatus, ConnectionTestDetail } from '../../components/ConnectionSettingsCardStatus'
+import { ConnectionStatus, ConnectionTestDetail, ConnectionTestFoot } from '../../components/ConnectionSettingsCardStatus'
 import { IndexerFieldRow } from '../../components/settings/IndexerForm'
 import { FieldAction } from '../../components/settings/FieldAction'
 import { indexerBackendName, useIndexerForm } from '../../components/settings/useIndexerForm'
 import { useDownloadClientFields } from '../../components/settings/downloadClientFields'
 import { TorrentLifecycleFields } from '../../components/settings/TorrentLifecycleFields'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
+import { useInFold, useInPlace } from '../../components/settings/serviceRows'
 import { saveCueSays } from '../../components/settings/SaveCue'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect, SettingStepper, STEPPER_SETTLE_MS } from '../../components/settings/SettingControls'
@@ -114,7 +122,8 @@ function useRecordRow<T extends object, K extends keyof T>(
 
 export function SourceLanguageSection() {
   const { t } = useLingui()
-  const { data: languages } = useSourceLanguages()
+  const query = useSourceLanguages()
+  const { data: languages } = query
   const { mutateAsync } = useSaveSourceLanguages({ atOnce: true })
   const { value, change, cue } = useInstantSave({
     value: { order: languages?.order ?? [], disabled: languages?.disabled ?? [] },
@@ -141,6 +150,20 @@ export function SourceLanguageSection() {
       title={<Trans>Languages</Trans>}
       description={<Trans>Most preferred first.</Trans>}
       cue={cue}
+      icon={IconLanguage}
+      summary={
+        <SettingsSummary query={query}>
+          {() => {
+            const names = query
+              .data!.order.filter((code) => !query.data!.disabled.includes(code))
+              .map((code) => languageName(code) ?? code)
+            const more = names.length - 3
+            return formatList(
+              more > 0 ? [...names.slice(0, 3), plural(more, { one: '# more', other: '# more' })] : names,
+            )
+          }}
+        </SettingsSummary>
+      }
     >
       {languages && (
         <Stack gap="sm" ref={listRef}>
@@ -225,11 +248,18 @@ const MIN_ITEM_TIMEOUT_MINUTES = 10
 const clampItemTimeout = (minutes: number) =>
   minutes > 0 && minutes < MIN_ITEM_TIMEOUT_MINUTES ? MIN_ITEM_TIMEOUT_MINUTES : minutes
 
+type SourcePage = 'main' | 'volumes'
+const SOURCE_PARENTS: Record<SourcePage, SourcePage> = { main: 'main', volumes: 'main' }
+
 export function SourcePrioritySection() {
   const { t } = useLingui()
-  const { data: sources } = useSources()
+  const sourcesQuery = useSources(true, true)
+  const { data: sources } = sourcesQuery
   const { data: priority } = useSourcePriority()
+  const pages = useDrillPages<SourcePage>('main', SOURCE_PARENTS)
+  const volumesMark = useNewControlMark('volume-first', 'volume-substitution')
   const [managing, setManaging] = useState(false)
+  const [managed, setManaged] = useState<string | null>(null)
   const [wizard, setWizard] = useState<WizardRequest | null>(null)
   // `sources=manage` opens Manage sources and `sources=edit:custom-{id}` that source's wizard on
   // top, for the health page and other links. The parameter is dropped once read, so closing the
@@ -240,6 +270,7 @@ export function SourcePrioritySection() {
     if (!sourcesParam) return
     const edit = /^edit:custom-(.+)$/.exec(sourcesParam)
     if (sourcesParam === 'manage' || edit) {
+      setManaged(null)
       setWizard(edit ? { editId: edit[1] } : null)
       setManaging(true)
     }
@@ -260,112 +291,140 @@ export function SourcePrioritySection() {
   const enabled = priority
     ? priority.order.filter((name) => !priority.disabled.includes(name))
     : (sources ?? []).filter((s) => s.enabled).map((s) => s.name)
-  const enabledCount = enabled.length
-  const total = sources?.length ?? priority?.order.length ?? 0
   const languageCount = new Set(
     enabled.flatMap((name) => (byName.get(name)?.supportedLanguages ?? []).map(baseLanguage)),
   ).size
-  const more = enabledCount - 5
+  const manage = (source: string | null) => {
+    setManaged(source)
+    setManaging(true)
+  }
+  const wholeVolumes = !settings
+    ? undefined
+    : settings.volumeFirst && settings.volumeSubstitution
+      ? t`Releases first, and instead of chapters`
+      : settings.volumeFirst
+        ? t`Releases first`
+        : settings.volumeSubstitution
+          ? t`Instead of chapters`
+          : t`Only when you ask`
 
   return (
     <SettingsSection
       id="sources"
       title={<Trans>Sources</Trans>}
       actions={
-        <Button size="xs" variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
+        <Button size="xs" variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => manage(null)}>
           <Trans>Manage sources</Trans>
         </Button>
       }
       panelProps={{ p: 0 }}
     >
-      <SettingsRows>
-        <SettingRow
-          icon={IconSortAscending}
-          label={t`Pick a source by`}
-          hint={
-            enabled.includes('madokami')
-              ? t`Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority.`
-              : undefined
-          }
-          cue={sourceOrder.cue}
-          disabled={!settings}
-          control={
-            <SegmentedControl
-              data={[
-                { value: 'manual', label: t`Your priority order` },
-                { value: 'quality', label: t`Best measured quality` },
-              ]}
-              value={sourceOrder.value}
-              onChange={(value) => sourceOrder.change(value as SourceOrderMode)}
+      <SettingsRowsDrill
+        page={pages.page}
+        depth={pages.depth}
+        targets={['source-discovery']}
+        onTarget={pages.reset}
+        targetPages={{ 'volume-first': 'volumes', 'volume-substitution': 'volumes' }}
+        onTargetPage={pages.open}
+      >
+        {pages.page === 'main' && (
+          <>
+            <SourceTiles
+              query={sourcesQuery}
+              enabled={enabled}
+              ranked={sourceOrder.value === 'manual'}
+              onOpen={manage}
+              languages={languageCount}
             />
-          }
-        />
-        <SettingRow
-          icon={IconRuler}
-          label={t`Measure sources when a series is added`}
-          hint={t`Samples a few pages from every linked source.`}
-          cue={scoutOnMatch.cue}
-          disabled={!settings}
-          control={<Switch checked={scoutOnMatch.value} onChange={(e) => scoutOnMatch.change(e.currentTarget.checked)} />}
-        />
-        <SettingRow
-          settingId="source-discovery"
-          icon={IconCompass}
-          label={t`Look for new sources`}
-          hint={t`Every half hour, searches a few series on each site for sources they are not linked to yet.`}
-          cue={sourceDiscovery.cue}
-          disabled={!settings}
-          control={
-            <Switch checked={sourceDiscovery.value} onChange={(e) => sourceDiscovery.change(e.currentTarget.checked)} />
-          }
-        />
-        <SettingRow
-          settingId="volume-first"
-          icon={IconBooks}
-          label={t`Look for volume releases first`}
-          hint={t`Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
-          cue={volumeFirst.cue}
-          disabled={!settings}
-          control={<Switch checked={volumeFirst.value} onChange={(e) => volumeFirst.change(e.currentTarget.checked)} />}
-        />
-        <SettingRow
-          settingId="volume-substitution"
-          icon={IconBook}
-          label={t`Download a volume instead of its chapters`}
-          hint={t`Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out.`}
-          cue={volumeSubstitution.cue}
-          disabled={!settings}
-          control={
-            <Switch
-              checked={volumeSubstitution.value}
-              onChange={(e) => volumeSubstitution.change(e.currentTarget.checked)}
-            />
-          }
-        />
-      </SettingsRows>
-      {(sources || priority) && (
-        <SettingsRowsBlock>
-          <Group gap={14} wrap="wrap">
-            {enabledCount > 0 && (
-              <div className="source-stack">
-                {enabled.slice(0, 5).map((name) => (
-                  <SourceIcon key={name} name={name} label={byName.get(name)?.displayName} size={28} />
-                ))}
-                {more > 0 && <span className="source-stack-more">+{more}</span>}
+            <SettingsRows>
+              <SettingRow
+                icon={IconSortAscending}
+                label={t`Pick a source by`}
+                hint={
+                  enabled.includes('madokami')
+                    ? t`Madokami's digital chapters go first unless another source measures better, except on a series set to manual priority.`
+                    : undefined
+                }
+                cue={sourceOrder.cue}
+                disabled={!settings}
+                control={
+                  <SegmentedControl
+                    data={[
+                      { value: 'manual', label: t`Your priority order` },
+                      { value: 'quality', label: t`Best measured quality` },
+                    ]}
+                    value={sourceOrder.value}
+                    onChange={(value) => sourceOrder.change(value as SourceOrderMode)}
+                  />
+                }
+              />
+              <SettingRow
+                icon={IconRuler}
+                label={t`Measure sources when a series is added`}
+                hint={t`Samples a few pages from every linked source.`}
+                cue={scoutOnMatch.cue}
+                disabled={!settings}
+                control={<Switch checked={scoutOnMatch.value} onChange={(e) => scoutOnMatch.change(e.currentTarget.checked)} />}
+              />
+              <SettingRow
+                settingId="source-discovery"
+                icon={IconCompass}
+                label={t`Look for new sources`}
+                hint={t`Every half hour, searches a few series on each site for sources they are not linked to yet.`}
+                cue={sourceDiscovery.cue}
+                disabled={!settings}
+                control={
+                  <Switch checked={sourceDiscovery.value} onChange={(e) => sourceDiscovery.change(e.currentTarget.checked)} />
+                }
+              />
+              <div className="settings-rows-group" {...volumesMark}>
+                <SettingRow
+                  ref={pages.rowRef('volumes')}
+                  icon={IconBooks}
+                  label={
+                    <>
+                      {t`Whole volumes`}
+                      <NewSettingPill id="volume-first" />
+                    </>
+                  }
+                  disabled={!settings}
+                  value={wholeVolumes}
+                  onOpen={() => pages.open('volumes')}
+                />
               </div>
-            )}
-            <Text size="sm" c="var(--ink-2)">
-              <Trans>
-                <b>{enabledCount}</b> of <Plural value={total} one="# source" other="# sources" /> enabled
-              </Trans>
-            </Text>
-            <span className="source-summary-sep" />
-            <Text size="sm" c="var(--ink-2)">
-              <Plural value={languageCount} one="Covers # language" other="Covers # languages" />
-            </Text>
-          </Group>
-        </SettingsRowsBlock>
-      )}
+            </SettingsRows>
+          </>
+        )}
+        {pages.page === 'volumes' && (
+          <SettingsRowsDrillPage title={<Trans>Whole volumes</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRows>
+              <SettingRow
+                settingId="volume-first"
+                icon={IconBooks}
+                label={t`Look for volume releases first`}
+                hint={t`Before downloading from sources, a new series looks for a volume release. While it waits for approval (up to 48 hours) or downloads (up to 72 hours), sources skip the chapters it covers. Needs Prowlarr or Jackett, or a linked source that hosts volumes, and a quality profile that upgrades to volumes. Downloads you start yourself are never held.`}
+                cue={volumeFirst.cue}
+                disabled={!settings}
+                control={<Switch checked={volumeFirst.value} onChange={(e) => volumeFirst.change(e.currentTarget.checked)} />}
+              />
+              <SettingRow
+                settingId="volume-substitution"
+                icon={IconBook}
+                label={t`Download a volume instead of its chapters`}
+                hint={t`Used when a linked source such as Madokami has a better copy as a volume. It may bring more chapters than you asked for. Series set to manual priority are left out.`}
+                cue={volumeSubstitution.cue}
+                disabled={!settings}
+                control={
+                  <Switch
+                    checked={volumeSubstitution.value}
+                    onChange={(e) => volumeSubstitution.change(e.currentTarget.checked)}
+                  />
+                }
+              />
+            </SettingsRows>
+          </SettingsRowsDrillPage>
+        )}
+      </SettingsRowsDrill>
       <LazyOverlay
         open={managing}
         onFailed={() => {
@@ -382,6 +441,7 @@ export function SourcePrioritySection() {
               setWizard(null)
             }}
             wizard={wizard}
+            initialSource={managed}
           />
         )}
       </LazyOverlay>
@@ -389,14 +449,8 @@ export function SourcePrioritySection() {
   )
 }
 
-type QueuePage = 'main' | 'timeout' | 'autoQueue' | 'stray' | 'smart'
-const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
-  main: 'main',
-  timeout: 'main',
-  autoQueue: 'main',
-  stray: 'main',
-  smart: 'main',
-}
+type QueuePage = 'main' | 'speed' | 'auto' | 'smart'
+const QUEUE_PARENTS: Record<QueuePage, QueuePage> = { main: 'main', speed: 'main', auto: 'main', smart: 'main' }
 
 /** The server's range refusals, by the page that holds the field. */
 type QueueField =
@@ -408,9 +462,9 @@ type QueueField =
 
 /** Each range code the server refuses a queue save with: the field it belongs to and the page that edits it. */
 const QUEUE_RANGE_ERRORS: Record<string, { page: QueuePage; field: QueueField }> = {
-  'error.settings.downloadTimeoutRange': { page: 'timeout', field: 'itemTimeoutMinutes' },
-  'error.settings.bulkHoldRange': { page: 'autoQueue', field: 'bulkHoldThreshold' },
-  'error.settings.strayChapterRange': { page: 'stray', field: 'strayChapterLimit' },
+  'error.settings.downloadTimeoutRange': { page: 'speed', field: 'itemTimeoutMinutes' },
+  'error.settings.bulkHoldRange': { page: 'auto', field: 'bulkHoldThreshold' },
+  'error.settings.strayChapterRange': { page: 'auto', field: 'strayChapterLimit' },
   'error.settings.smartChaptersLeftRange': { page: 'smart', field: 'smartDownloadChaptersLeft' },
   'error.settings.smartChaptersRange': { page: 'smart', field: 'smartDownloadChapters' },
 }
@@ -455,14 +509,48 @@ export function DownloadQueueSection() {
     },
   )
   const { values } = fields
-  const { itemTimeoutMinutes: timeout, bulkHoldThreshold: autoQueue, strayChapterLimit: strayLimit } = values
-  const unreadLeft = formatNumber(values.smartDownloadChaptersLeft)
   // The reason shows on its field while the field still holds the value the server refused.
   const fieldError = (code: string) => {
     const { field } = QUEUE_RANGE_ERRORS[code]
     return save.error instanceof ApiError && save.error.code === code && save.variables?.[field] === values[field]
       ? save.error.message
       : undefined
+  }
+  /** What the field is about, or why the server refused what it holds. */
+  const fieldHint = (code: string, hint?: string) => {
+    const error = fieldError(code)
+    return error ? <span className="setting-field-error">{error}</span> : hint
+  }
+
+  // The rows say what is stored, not what is being typed on their pages.
+  const speedText = () => {
+    const { concurrentChapters: atOnce, retryEnabled, retryMaxAttempts, itemTimeoutMinutes } = settings!
+    const chapters = plural(atOnce, { one: '# chapter at once', other: '# chapters at once' })
+    const attempts = retryEnabled
+      ? plural(retryMaxAttempts, { one: 'up to # attempt', other: 'up to # attempts' })
+      : t`no retries`
+    const limit =
+      itemTimeoutMinutes === 0 ? t`no time limit` : plural(itemTimeoutMinutes, { one: '# minute each', other: '# minutes each' })
+    return t`${chapters}, ${attempts}, ${limit}`
+  }
+  const autoText = () => {
+    const { bulkHoldThreshold, strayChapterLimit } = settings!
+    const queued =
+      bulkHoldThreshold === 0
+        ? t`Every new chapter`
+        : plural(bulkHoldThreshold, { one: 'Up to # new chapter', other: 'Up to # new chapters' })
+    const left =
+      strayChapterLimit === 0
+        ? t`no jump left out`
+        : plural(strayChapterLimit, { one: 'jumps over # left out', other: 'jumps over # left out' })
+    return t`${queued}, ${left}`
+  }
+  const smartText = () => {
+    const unreadLeft = formatNumber(settings!.smartDownloadChaptersLeft)
+    return plural(settings!.smartDownloadChapters, {
+      one: `Fetch # chapter at ${unreadLeft} unread`,
+      other: `Fetch # chapters at ${unreadLeft} unread`,
+    })
   }
 
   return (
@@ -492,181 +580,194 @@ export function DownloadQueueSection() {
       }}
       panelProps={{ p: 0 }}
     >
-      <SettingsRowsDrill page={pages.page} depth={pages.depth} targets={['stray-chapters', 'smart-download']} onTarget={pages.reset}>
+      <SettingsRowsDrill
+        page={pages.page}
+        depth={pages.depth}
+        targetPages={{ 'stray-chapters': 'auto', 'smart-download': 'smart' }}
+        onTargetPage={pages.open}
+      >
         {pages.page === 'main' && (
           <SettingsRows>
             <SettingRow
-              icon={IconMoon}
-              label={t`Check quiet series less often`}
-              cue={adaptiveRefresh.cue}
+              ref={pages.rowRef('speed')}
+              icon={IconGauge}
+              label={t`Speed and retries`}
               disabled={!settings}
-              control={
-                <Switch checked={adaptiveRefresh.value} onChange={(e) => adaptiveRefresh.change(e.currentTarget.checked)} />
-              }
+              value={settings && speedText()}
+              onOpen={() => pages.open('speed')}
             />
-            <SettingRow
-              icon={IconDownload}
-              label={t`Chapters at once`}
-              cue={concurrentChapters.cue}
-              disabled={!settings}
-              control={
-                <SettingStepper
-                  min={1}
-                  max={8}
-                  value={concurrentChapters.value}
-                  onChange={concurrentChapters.change}
-                  format={formatNumber}
-                />
-              }
-            />
-            <SettingRow
-              icon={IconRefresh}
-              label={t`Retries`}
-              cue={retries.cue}
-              disabled={!settings}
-              control={
-                <SettingStepper
-                  min={0}
-                  max={20}
-                  value={retries.value}
-                  onChange={retries.change}
-                  format={(count) => (count === 0 ? t`Off` : formatNumber(count))}
-                />
-              }
-            />
-            <SettingRow
-              ref={pages.rowRef('timeout')}
-              icon={IconClock}
-              label={t`Time limit per chapter`}
-              disabled={!settings}
-              value={
-                timeout === 0
-                  ? t`No limit`
-                  : plural(timeout, { one: '# minute', other: '# minutes' })
-              }
-              onOpen={() => pages.open('timeout')}
-            />
-            <SettingRow
-              ref={pages.rowRef('autoQueue')}
-              icon={IconListCheck}
-              label={t`Auto-queue limit`}
-              disabled={!settings}
-              value={
-                autoQueue === 0
-                  ? t`Always queue`
-                  : plural(autoQueue, { one: 'Up to # chapter', other: 'Up to # chapters' })
-              }
-              onOpen={() => pages.open('autoQueue')}
-            />
-            <SettingRow
-              ref={pages.rowRef('stray')}
-              settingId="stray-chapters"
-              icon={IconSortAscendingNumbers}
-              label={t`Stray chapter limit`}
-              disabled={!settings}
-              value={
-                strayLimit === 0
-                  ? t`Keep every chapter`
-                  : plural(strayLimit, { one: 'Jumps over # chapter', other: 'Jumps over # chapters' })
-              }
-              onOpen={() => pages.open('stray')}
-            />
+            <div className="settings-rows-group" {...strayMark}>
+              <SettingRow
+                ref={pages.rowRef('auto')}
+                icon={IconListCheck}
+                label={
+                  <>
+                    {t`What is queued by itself`}
+                    <NewSettingPill id="stray-chapters" />
+                  </>
+                }
+                disabled={!settings}
+                value={settings && autoText()}
+                onOpen={() => pages.open('auto')}
+              />
+            </div>
             <SettingRow
               ref={pages.rowRef('smart')}
               settingId="smart-download"
               icon={IconLightning}
               label={t`Smart download`}
               disabled={!settings}
-              value={plural(values.smartDownloadChapters, {
-                one: `Fetch # chapter at ${unreadLeft} unread`,
-                other: `Fetch # chapters at ${unreadLeft} unread`,
-              })}
+              value={settings && smartText()}
               onOpen={() => pages.open('smart')}
             />
           </SettingsRows>
         )}
-        {pages.page === 'timeout' && (
-          <SettingsRowsDrillPage
-            title={<Trans>Time limit per chapter</Trans>}
-            backRef={pages.backRef}
-            onBack={pages.back}
-          >
-            <SettingsRowsBlock>
-              <SettingsNumberInput
+        {pages.page === 'speed' && (
+          <SettingsRowsDrillPage title={<Trans>Speed and retries</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRows>
+              <SettingRow
+                icon={IconDownload}
+                label={t`Chapters at once`}
+                cue={concurrentChapters.cue}
+                disabled={!settings}
+                control={
+                  <SettingStepper
+                    min={1}
+                    max={8}
+                    value={concurrentChapters.value}
+                    onChange={concurrentChapters.change}
+                    format={formatNumber}
+                  />
+                }
+              />
+              <SettingRow
+                icon={IconRefresh}
+                label={t`Retries`}
+                cue={retries.cue}
+                disabled={!settings}
+                control={
+                  <SettingStepper
+                    min={0}
+                    max={20}
+                    value={retries.value}
+                    onChange={retries.change}
+                    format={(count) => (count === 0 ? t`Off` : formatNumber(count))}
+                  />
+                }
+              />
+              <SettingRow
+                icon={IconClock}
                 label={t`Time limit per chapter`}
-                description={t`In minutes. 0 means no limit.`}
-                min={0}
-                max={1440}
-                value={values.itemTimeoutMinutes}
-                onChange={(next) => fields.set({ itemTimeoutMinutes: next })}
-                settle={clampItemTimeout}
-                error={fieldError('error.settings.downloadTimeoutRange')}
+                hint={fieldHint('error.settings.downloadTimeoutRange', t`In minutes. 0 means no limit.`)}
+                disabled={!settings}
+                control={
+                  <SettingsNumberInput
+                    min={0}
+                    max={1440}
+                    value={values.itemTimeoutMinutes}
+                    onChange={(next) => fields.set({ itemTimeoutMinutes: next })}
+                    settle={clampItemTimeout}
+                    error={Boolean(fieldError('error.settings.downloadTimeoutRange'))}
+                  />
+                }
               />
-            </SettingsRowsBlock>
+            </SettingsRows>
           </SettingsRowsDrillPage>
         )}
-        {pages.page === 'autoQueue' && (
-          <SettingsRowsDrillPage title={<Trans>Auto-queue limit</Trans>} backRef={pages.backRef} onBack={pages.back}>
-            <SettingsRowsBlock>
-              <SettingsNumberInput
+        {pages.page === 'auto' && (
+          <SettingsRowsDrillPage title={<Trans>What is queued by itself</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRows>
+              <SettingRow
+                icon={IconListCheck}
                 label={t`Auto-queue limit`}
-                description={t`The most new chapters queued at once. Bigger batches stay wanted for you to download by hand. 0 means always queue.`}
-                min={0}
-                max={1000}
-                value={values.bulkHoldThreshold}
-                onChange={(next) => fields.set({ bulkHoldThreshold: next })}
-                error={fieldError('error.settings.bulkHoldRange')}
+                hint={fieldHint(
+                  'error.settings.bulkHoldRange',
+                  t`The most new chapters queued at once. Bigger batches stay wanted for you to download by hand. 0 means always queue.`,
+                )}
+                disabled={!settings}
+                control={
+                  <SettingsNumberInput
+                    min={0}
+                    max={1000}
+                    value={values.bulkHoldThreshold}
+                    onChange={(next) => fields.set({ bulkHoldThreshold: next })}
+                    error={Boolean(fieldError('error.settings.bulkHoldRange'))}
+                  />
+                }
               />
-            </SettingsRowsBlock>
-          </SettingsRowsDrillPage>
-        )}
-        {pages.page === 'stray' && (
-          <SettingsRowsDrillPage
-            title={<Trans>Stray chapter limit</Trans>}
-            backRef={pages.backRef}
-            onBack={pages.back}
-            {...strayMark}
-          >
-            <SettingsRowsBlock>
-              <SettingsNumberInput
+              <SettingRow
+                settingId="stray-chapters"
+                icon={IconSortAscendingNumbers}
                 label={t`Stray chapter limit`}
-                description={t`Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter.`}
-                min={0}
-                max={1000}
-                value={values.strayChapterLimit}
-                onChange={(next) => fields.set({ strayChapterLimit: next })}
-                error={fieldError('error.settings.strayChapterRange')}
+                hint={fieldHint(
+                  'error.settings.strayChapterRange',
+                  t`Leaves out a chapter whose number jumps more than this past the series' total and the chapter before it, like chapter 9000 of a 52-chapter series. Set it to 0 to keep every chapter.`,
+                )}
+                disabled={!settings}
+                control={
+                  <SettingsNumberInput
+                    min={0}
+                    max={1000}
+                    value={values.strayChapterLimit}
+                    onChange={(next) => fields.set({ strayChapterLimit: next })}
+                    error={Boolean(fieldError('error.settings.strayChapterRange'))}
+                  />
+                }
               />
-            </SettingsRowsBlock>
+              <SettingRow
+                icon={IconMoon}
+                label={t`Check quiet series less often`}
+                cue={adaptiveRefresh.cue}
+                disabled={!settings}
+                control={
+                  <Switch checked={adaptiveRefresh.value} onChange={(e) => adaptiveRefresh.change(e.currentTarget.checked)} />
+                }
+              />
+            </SettingsRows>
           </SettingsRowsDrillPage>
         )}
         {pages.page === 'smart' && (
-          <SettingsRowsDrillPage title={<Trans>Smart download</Trans>} backRef={pages.backRef} onBack={pages.back}>
+          <SettingsRowsDrillPage
+            title={<Trans>Smart download</Trans>}
+            backRef={pages.backRef}
+            onBack={pages.back}
+            settingId="smart-download"
+          >
             <SettingsRowsBlock>
-              <Stack gap="md">
-                <SettingsHelp>
-                  <Trans>Turned on per series in its monitoring options.</Trans>
-                </SettingsHelp>
-                <div className="settings-field-grid" data-pairs>
+              <SettingsHelp>
+                <Trans>Turned on per series in its monitoring options.</Trans>
+              </SettingsHelp>
+            </SettingsRowsBlock>
+            <SettingsRows>
+              <SettingRow
+                label={t`Fetch more when unread chapters drop to`}
+                hint={fieldHint('error.settings.smartChaptersLeftRange')}
+                disabled={!settings}
+                control={
                   <SettingsNumberInput
-                    label={t`Fetch more when unread chapters drop to`}
                     min={1}
                     max={10}
                     value={values.smartDownloadChaptersLeft}
                     onChange={(next) => fields.set({ smartDownloadChaptersLeft: next })}
-                    error={fieldError('error.settings.smartChaptersLeftRange')}
+                    error={Boolean(fieldError('error.settings.smartChaptersLeftRange'))}
                   />
+                }
+              />
+              <SettingRow
+                label={t`Chapters to fetch each time`}
+                hint={fieldHint('error.settings.smartChaptersRange')}
+                disabled={!settings}
+                control={
                   <SettingsNumberInput
-                    label={t`Chapters to fetch each time`}
                     min={1}
                     max={20}
                     value={values.smartDownloadChapters}
                     onChange={(next) => fields.set({ smartDownloadChapters: next })}
-                    error={fieldError('error.settings.smartChaptersRange')}
+                    error={Boolean(fieldError('error.settings.smartChaptersRange'))}
                   />
-                </div>
-              </Stack>
-            </SettingsRowsBlock>
+                }
+              />
+            </SettingsRows>
           </SettingsRowsDrillPage>
         )}
       </SettingsRowsDrill>
@@ -676,7 +777,8 @@ export function DownloadQueueSection() {
 
 export function ReadFileCleanupSection() {
   const { t } = useLingui()
-  const { data: settings } = useReadFileCleanupSettings()
+  const query = useReadFileCleanupSettings()
+  const { data: settings } = query
   const save = useSaveReadFileCleanupSettings({ silent: true })
   const { mutateAsync } = useSaveReadFileCleanupSettings({ atOnce: true })
   const keepLast = useRecordRow(settings, 'keepLast', true, mutateAsync)
@@ -693,6 +795,16 @@ export function ReadFileCleanupSection() {
       id="read-cleanup"
       title={<Trans>Clean up read chapters</Trans>}
       description={<Trans>Deletes a chapter's file once everyone has read it. The chapter and its history stay.</Trans>}
+      icon={IconTrash}
+      summary={
+        <SettingsSummary query={query}>
+          {() =>
+            query.data!.enabled
+              ? plural(query.data!.days, { one: '# day after reading', other: '# days after reading' })
+              : t`Off`
+          }
+        </SettingsSummary>
+      }
       dirty={fields.unsaved.length > 0}
       unsaved={fields.unsaved}
       saving={save.isPending}
@@ -737,11 +849,27 @@ export function ReadFileCleanupSection() {
 
 export function FlareSolverrCard() {
   const { t } = useLingui()
+  const inFold = useInFold()
+  const { data: sources } = useSources()
+  const about = t`Gets past Cloudflare for the sources that need it.`
+  const needing = sources?.filter((s) => s.enabled && s.needsFlareSolverr).length
   return (
     <ConnectionSettingsCard
       name="flaresolverr"
       title="FlareSolverr"
-      description={t`Gets past Cloudflare for the sources that need it.`}
+      description={inFold ? undefined : about}
+      icon={IconShield}
+      hint={
+        needing === undefined
+          ? about
+          : needing === 0
+            ? t`None of your sources needs it.`
+            : plural(needing, {
+                one: 'Lets # of your sources through Cloudflare.',
+                other: 'Lets # of your sources through Cloudflare.',
+              })
+      }
+      unneeded={needing === 0}
       fields={[{ key: 'url', label: t`URL`, placeholder: 'http://localhost:8191' }]}
     />
   )
@@ -749,11 +877,18 @@ export function FlareSolverrCard() {
 
 export function MadokamiCard() {
   const { t } = useLingui()
+  const inFold = useInFold()
+  const { data: sources } = useSources()
+  const about = t`The Madokami source signs in with this account.`
+  const off = sources !== undefined && !sources.some((s) => s.name === 'madokami' && s.enabled)
   return (
     <ConnectionSettingsCard
       name="madokami"
       title="Madokami"
-      description={t`The Madokami source signs in with this account.`}
+      description={inFold ? undefined : about}
+      icon={IconBook}
+      hint={off ? t`Only for the Madokami source, which is off.` : about}
+      unneeded={off}
       fields={[
         { key: 'username', label: t`Username` },
         { key: 'password', label: t`Password`, secret: true },
@@ -797,6 +932,10 @@ export function SourceProxyCard() {
       shown.length !== saved.sources.filter((name) => visible.has(name)).length ||
       shown.some((name) => !saved.sources.includes(name)))
 
+  const inFold = useInFold()
+  const about = <Trans>Sends the chosen sources through a proxy, for sites that block your connection.</Trans>
+  const carried = saved?.sources.filter((name) => visible.has(name)).length ?? 0
+
   const testSource = shown[0]
   const runTest = () => {
     if (!testSource) return
@@ -804,30 +943,35 @@ export function SourceProxyCard() {
     test.mutate(
       { url: url.trim() || null, source: testSource },
       {
-        onSuccess: (result) => {
-          if (result.allowsPrivate) {
-            notifications.show({
-              message: now`The proxy reached ${name}, but it also connects to private addresses. Set it to refuse them.`,
-              color: 'var(--warn)',
-            })
-          } else if (result.allowsPrivate === null) {
-            notifications.show({
-              message: now`The proxy reached ${name}. Maki could not tell whether it refuses private addresses.`,
-              color: 'var(--ok)',
-            })
-          } else {
-            notifications.show({ message: now`The proxy reached ${name}`, color: 'var(--ok)' })
-          }
-        },
+        onSuccess: (result) =>
+          sayProxyWarning(result, name) || notifications.show({ message: now`The proxy reached ${name}`, color: 'var(--ok)' }),
       },
     )
   }
+
+  const testButton = (
+    <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
+      <span>
+        <Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}>
+          <Trans>Test</Trans>
+        </Button>
+      </span>
+    </Tooltip>
+  )
 
   return (
     <SettingsSection
       id="source-proxy"
       title={<Trans>Source proxy</Trans>}
-      description={<Trans>Sends the chosen sources through a proxy, for sites that block your connection.</Trans>}
+      description={inFold ? undefined : about}
+      icon={IconRoute}
+      hint={
+        saved?.url && carried > 0
+          ? plural(carried, { one: '# source goes through it.', other: '# sources go through it.' })
+          : saved?.url && sources
+            ? t`No source goes through it yet.`
+            : about
+      }
       status={saved && <ConnectionStatus testKey="sourceproxy" configured={Boolean(saved.url)} />}
       dirty={dirty}
       saving={save.isPending}
@@ -850,17 +994,9 @@ export function SourceProxyCard() {
             onChange={(e) => setUrl(e.currentTarget.value)}
             style={{ flex: 1, minWidth: 180 }}
           />
-          <FieldAction>
-            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
-              <span>
-                <Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}>
-                  <Trans>Test</Trans>
-                </Button>
-              </span>
-            </Tooltip>
-          </FieldAction>
+          {!inFold && <FieldAction>{testButton}</FieldAction>}
         </Group>
-        <ConnectionTestDetail testKey="sourceproxy" mt={0} />
+        {!inFold && <ConnectionTestDetail testKey="sourceproxy" mt={0} />}
         <MultiSelect
           label={t`Sources`}
           placeholder={shown.length === 0 ? t`None` : undefined}
@@ -872,6 +1008,7 @@ export function SourceProxyCard() {
           nothingFoundMessage={t`No matching source`}
         />
       </Stack>
+      {inFold && <ConnectionTestFoot testKey="sourceproxy">{testButton}</ConnectionTestFoot>}
     </SettingsSection>
   )
 }
@@ -880,10 +1017,15 @@ export function DownloadClientCard() {
   const { t } = useLingui()
   const fields = useDownloadClientFields()
   const lifecycle = useTorrentLifecycleForm()
+  const { data: saved } = useConnectionSettings<{ kind: string | null; url: string | null }>('downloadclient')
+  const { data: kinds } = useDownloadClientKinds()
+  const client = saved?.url ? kinds?.find((k) => k.kind === saved.kind)?.name : undefined
   return (
     <ConnectionSettingsCard
       name="downloadclient"
       title={t`Download client`}
+      icon={IconDownload}
+      hint={client ? t`Sends torrents to ${client}.` : t`Downloads the torrents Maki picks.`}
       fields={fields}
       extra={lifecycle.group}
     >
@@ -930,7 +1072,8 @@ export function UpgradeScanSection() {
   const { values } = fields
 
   const defaultProfile = (profiles ?? []).find((p) => p.id === defaultProfileId.value)
-  const scanTime = formatHour(values.scanHour)
+  // As stored: what is being typed shows on its own page.
+  const scanTime = formatHour(settings?.scanHour ?? values.scanHour)
   const scannedOrSkipped = [
     { value: 'scan', label: t`Scanned` },
     { value: 'skip', label: t`Skipped` },
@@ -982,6 +1125,15 @@ export function UpgradeScanSection() {
             <SettingRow
               icon={IconCalendar}
               label={t`Run the daily scan`}
+              hint={
+                settings &&
+                (settings.maxPerDay === 0
+                  ? t`At ${scanTime}, with no daily cap.`
+                  : plural(settings.maxPerDay, {
+                      one: `At ${scanTime}, at most # file.`,
+                      other: `At ${scanTime}, at most # files.`,
+                    }))
+              }
               cue={enabled.cue}
               disabled={!settings}
               control={<Switch checked={enabled.value} onChange={(e) => enabled.change(e.currentTarget.checked)} />}
@@ -1009,12 +1161,13 @@ export function UpgradeScanSection() {
               label={t`Schedule and limits`}
               disabled={!settings}
               value={
-                values.maxPerDay === 0
+                settings &&
+                (settings.maxPerDay === 0
                   ? t`${scanTime}, no daily cap`
-                  : plural(values.maxPerDay, {
+                  : plural(settings.maxPerDay, {
                     one: `${scanTime}, # upgrade a day`,
                     other: `${scanTime}, # upgrades a day`,
-                  })
+                  }))
               }
               onOpen={() => pages.open('schedule')}
             />
@@ -1024,9 +1177,10 @@ export function UpgradeScanSection() {
               label={t`Replaced files`}
               disabled={!settings}
               value={
-                values.trashRetentionDays === 0
+                settings &&
+                (settings.trashRetentionDays === 0
                   ? t`Deleted at the next cleanup`
-                  : plural(values.trashRetentionDays, { one: 'Kept # day', other: 'Kept # days' })
+                  : plural(settings.trashRetentionDays, { one: 'Kept # day', other: 'Kept # days' }))
               }
               onOpen={() => pages.open('trash')}
             />
@@ -1134,7 +1288,9 @@ const VOLUME_PARENTS: Record<VolumePage, VolumePage> = {
 
 export function VolumeReleasesSection() {
   const { t } = useLingui()
-  const { data: settings } = useUpgradeSettings()
+  const inPlace = useInPlace()
+  const query = useUpgradeSettings()
+  const { data: settings } = query
   const { data: indexer } = useIndexerSettings()
   const { data: client } = useConnectionSettings<{ url: string | null }>('downloadclient')
   const save = useSaveUpgradeSettings({ silent: true })
@@ -1186,13 +1342,55 @@ export function VolumeReleasesSection() {
     scan: settings?.enabled,
     volumeSearch: settings && volumeSearch.value,
   })
+  const searching = settings && (settings.volumeSearch || settings.missingSearch)
+  const wait = searching ? waits?.[0] : undefined
   const noVolumeSearch = !settings || (!volumeSearch.value && t`Needs Search for volume releases.`)
 
   return (
     <SettingsSection
       id="volume-releases"
       title={<Trans>Volume releases</Trans>}
+      icon={IconBooks}
+      hint={
+        wait === 'indexer' ? (
+          <Trans>
+            Torrents need one.{' '}
+            <Link className="service-way" to="/settings?tab=downloads&s=indexer">
+              Set up an indexer
+            </Link>
+          </Trans>
+        ) : wait === 'client' ? (
+          <Trans>
+            Torrents need one.{' '}
+            <Link className="service-way" to="/settings?tab=downloads&s=downloadclient">
+              Set up a download client
+            </Link>
+          </Trans>
+        ) : (
+          t`Finds whole volumes, and chapters no source has, as torrents.`
+        )
+      }
+      summary={
+        <SettingsSummary query={query}>
+          {() => {
+            if (!searching) return t`Off`
+            if (wait) {
+              return (
+                <StatusDot tone="warn">
+                  {wait === 'indexer'
+                    ? t`Needs an indexer`
+                    : wait === 'client'
+                      ? t`Needs a download client`
+                      : t`Waits for the daily scan`}
+                </StatusDot>
+              )
+            }
+            return query.data!.volumeSearch ? t`On` : t`Only for chapters no source has`
+          }}
+        </SettingsSummary>
+      }
       status={
+        !inPlace &&
         waits &&
         waits.length > 0 && (
           <StatusDot tone="warn" role="status">
@@ -1536,11 +1734,15 @@ export function IndexerSection() {
   const selectedName = indexerBackendName(form.selected)
   const { data: connection } = useIndexerSettings()
   const testKey = form.selected ? (`indexer:${form.selected}` as const) : undefined
+  const inFold = useInFold()
+  const service = connection?.url ? indexerBackendName(connection.backend) : null
 
   return (
     <SettingsSection
       id="indexer"
       title={t`Indexer`}
+      icon={IconSearch}
+      hint={service ? t`Finds releases through ${service}.` : t`Finds releases through Prowlarr or Jackett.`}
       status={
         connection && <ConnectionStatus testKey={testKey} configured={!form.switching && Boolean(connection.url)} />
       }
@@ -1559,7 +1761,8 @@ export function IndexerSection() {
     >
       <IndexerFieldRow
         form={form}
-        status={<ConnectionTestDetail testKey={testKey} mt={0} />}
+        test={!inFold}
+        status={!inFold && <ConnectionTestDetail testKey={testKey} mt={0} />}
       />
       {form.switching ? (
         <Text size="sm" c="var(--ink-3)" mt="md">
@@ -1567,6 +1770,13 @@ export function IndexerSection() {
         </Text>
       ) : (
         <IndexerOptionsSection form={options} />
+      )}
+      {inFold && (
+        <ConnectionTestFoot testKey={testKey}>
+          <Button variant="default" loading={form.testing} disabled={!form.loaded} onClick={form.test}>
+            <Trans>Test</Trans>
+          </Button>
+        </ConnectionTestFoot>
       )}
     </SettingsSection>
   )

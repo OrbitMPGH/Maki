@@ -1,36 +1,19 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import { Button, Group, MantineThemeProvider, type MantineThemeOverride } from '@mantine/core'
-import { Trans, useLingui } from '@lingui/react/macro'
-import { IconCheck } from '../../lib/icons'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import { Group, MantineThemeProvider } from '@mantine/core'
+import type { Icon } from '../../lib/icons'
 import { Panel, type PanelProps } from '../../components/ui/Panel'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { UnsavedNote, UnsavedSettingsContext } from '../../components/settings/SaveButton'
+import { MarkedText } from '../../components/settings/MarkedText'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { SaveCue, saveCueSays } from '../../components/settings/SaveCue'
+import { SettingsGroupContext, SettingsPlaceContext } from '../../components/settings/settingsPlace'
 import type { SaveCueState } from '../../components/settings/useInstantSave'
-import { announce } from '../../lib/announce'
 import { onPageScroll } from '../../lib/pageScroll'
+import { useLabel } from '../../i18n-context'
 import { SettingsFocusContext } from './newSettings'
-
-const SAVED_CUE_MS = 1600
-
-/**
- * Inside a card every field reads label, input, hint. With the hint above the input, fields side by
- * side put their inputs at different heights whenever one hint runs longer than its neighbour's.
- */
-const SETTINGS_FIELDS: MantineThemeOverride = {
-  components: {
-    InputWrapper: { defaultProps: { inputWrapperOrder: ['label', 'input', 'description', 'error'] } },
-  },
-}
+import { PlacedSection } from './PlacedSection'
+import { SETTINGS_ENTRIES } from './registry'
+import { SETTINGS_FIELDS, focusInside, useSectionSave } from './sectionSave'
 
 export interface SettingsSectionProps {
   /** Registry id (or a sub-id for a card that shares one entry); the heading is `setting-{id}-title`. */
@@ -55,6 +38,12 @@ export interface SettingsSectionProps {
   /** Monotonic timestamp (e.g. `save.isSuccess ? save.submittedAt : 0`) to flash an inline "Saved" cue. */
   savedAt?: number
   panelProps?: Omit<PanelProps, 'children'>
+  /** The three below are for a card that stands as one row in a `SettingsGroup`, as `page` or `fold`. */
+  icon?: Icon
+  /** What is set now, in a few words: "2 chapters at once, up to 5 attempts". Stored, never typed (`SettingsSummary`). */
+  summary?: ReactNode
+  /** The grey line under the row's title. */
+  hint?: ReactNode
   children: ReactNode
 }
 
@@ -67,76 +56,29 @@ export interface SettingsSectionProps {
  * Only typed values wait: text, numbers, passwords, and switches that belong to a form with one. A
  * switch, a short choice and an order save at once through `useInstantSave` and answer in their own
  * row, so `dirty` and `onDiscard` cover the waiting fields alone.
+ *
+ * In a `SettingsPlace` it stands as that place wants it, and saves in the same way (`PlacedSection`).
  */
-export function SettingsSection({
-  id,
-  title,
-  description,
-  actions,
-  status,
-  cue,
-  dirty,
-  unsaved: unsavedFields,
-  saveError,
-  saving,
-  saveDisabled,
-  onSave,
-  onDiscard,
-  savedAt = 0,
-  panelProps,
-  children,
-}: SettingsSectionProps) {
-  const { t } = useLingui()
-  const reportId = useId()
-  const report = useContext(UnsavedSettingsContext)
-  // On the New tab a card shown for one new control keeps Save and Discard, not its own buttons.
+export function SettingsSection(props: SettingsSectionProps) {
+  const place = useContext(SettingsPlaceContext)
+  const group = useContext(SettingsGroupContext)
+  return place && group ? <PlacedSection {...props} place={place} group={group} /> : <SectionCard {...props} />
+}
+
+function SectionCard(props: SettingsSectionProps) {
+  const { id, title, description, actions, status, cue, panelProps, children } = props
+  // A card reduced to some of its controls keeps Save and Discard, not its own buttons.
   const focus = useContext(SettingsFocusContext)
-  const shownActions = focus ? null : actions
-  const shownDescription = focus ? focus.note : description
-  const unsaved = Boolean(dirty && onSave)
+  const reduced = focus?.ids != null
+  const shownActions = reduced ? null : actions
+  const shownDescription = reduced ? focus.note : description
+  const note = reduced ? undefined : focus?.note
+  const renderLabel = useLabel()
+  const entry = focus?.query ? SETTINGS_ENTRIES.find((e) => e.id === id) : undefined
+  const { unsaved, savedMark, saveControls } = useSectionSave(props)
   const titleId = `setting-${id}-title`
   const sectionRef = useRef<HTMLElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
-  const [savedCue, setSavedCue] = useState(false)
-  const savedTimerRef = useRef<number | undefined>(undefined)
-  const lastSavedAtRef = useRef(savedAt)
-
-  const flashSaved = useCallback(() => {
-    window.clearTimeout(savedTimerRef.current)
-    setSavedCue(true)
-    announce(t`Saved`)
-    savedTimerRef.current = window.setTimeout(() => setSavedCue(false), SAVED_CUE_MS)
-  }, [t])
-
-  useEffect(() => () => window.clearTimeout(savedTimerRef.current), [])
-
-  useEffect(() => {
-    if (savedAt > 0 && savedAt !== lastSavedAtRef.current) {
-      lastSavedAtRef.current = savedAt
-      flashSaved()
-    }
-  }, [savedAt, flashSaved])
-
-  useEffect(() => {
-    if (!unsaved) return
-    window.clearTimeout(savedTimerRef.current)
-    setSavedCue(false)
-  }, [unsaved])
-
-  useEffect(() => {
-    report?.(reportId, unsaved)
-    return () => report?.(reportId, false)
-  }, [report, reportId, unsaved])
-
-  /** Undo and Retry leave the heading once pressed, so focus goes back into the card. */
-  const focusControl = () =>
-    requestAnimationFrame(() => {
-      const panel = sectionRef.current?.querySelector('.panel')
-      const target =
-        panel?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-        panel?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
-      target?.focus({ preventScroll: true })
-    })
 
   // Mark the sticky dirty header while pinned so it can draw a hairline and subtle shadow over scrolled fields.
   useEffect(() => {
@@ -170,50 +112,29 @@ export function SettingsSection({
     }
   }, [unsaved])
 
-  const showSaved = savedCue && !unsaved
   const said = saveCueSays(cue)
 
   return (
     <section ref={sectionRef} className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
       <div ref={headRef} className="settings-section-head">
         <h2 id={titleId} className="settings-section-title">
-          {title}
+          {entry ? <MarkedText text={renderLabel(entry.title)} query={focus?.query} /> : title}
           <NewSettingPill id={id} />
         </h2>
-        {(status || said || shownActions || unsaved || showSaved) && (
+        {(status || said || shownActions || unsaved || savedMark) && (
           <Group gap="xs" wrap="nowrap" className="settings-section-actions">
-            {showSaved && (
-              <span className="settings-section-saved" aria-hidden="true">
-                <IconCheck size={13} aria-hidden />
-                <Trans>Saved</Trans>
-              </span>
-            )}
-            {cue && said && <SaveCue cue={cue} onActed={focusControl} />}
+            {savedMark}
+            {cue && said && <SaveCue cue={cue} onActed={() => focusInside(sectionRef.current)} />}
             {status && <span className="settings-section-status">{status}</span>}
             {shownActions}
-            {unsaved && (
-              <>
-                <UnsavedNote
-                  unsaved={unsavedFields}
-                  error={saving ? undefined : saveError}
-                  fallback={<Trans>Unsaved</Trans>}
-                />
-                {onDiscard && (
-                  <Button size="xs" variant="subtle" disabled={saving} onClick={onDiscard}>
-                    <Trans>Discard</Trans>
-                  </Button>
-                )}
-                <Button size="xs" loading={saving} disabled={saveDisabled} onClick={onSave}>
-                  <Trans>Save</Trans>
-                </Button>
-              </>
-            )}
+            {saveControls}
           </Group>
         )}
       </div>
-      {shownDescription && (
+      {(shownDescription || note) && (
         <div className="settings-section-desc">
-          <SettingsHelp>{shownDescription}</SettingsHelp>
+          {note && <SettingsHelp>{note}</SettingsHelp>}
+          {shownDescription && <SettingsHelp>{shownDescription}</SettingsHelp>}
         </div>
       )}
       <Panel {...panelProps}>

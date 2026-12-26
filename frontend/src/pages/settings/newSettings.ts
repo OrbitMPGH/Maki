@@ -37,29 +37,42 @@ export function useNewSettingIds(entries: SettingsEntry[]): ReadonlySet<string> 
 
 export const NewSettingsContext = createContext<ReadonlySet<string>>(new Set())
 
+/** The settings a card marks: those it is reduced to, or else the new ones. */
 export function useNewSettingSet(): ReadonlySet<string> {
-  return useContext(NewSettingsContext)
+  const newIds = useContext(NewSettingsContext)
+  return useContext(SettingsFocusContext)?.ids ?? newIds
 }
 
 export function useIsNewSetting(id: string): boolean {
   return useContext(NewSettingsContext).has(id)
 }
 
-/**
- * Set while a card is drawn on the New tab only for the new controls inside it. The card then
- * shows its title, `note` in place of its description, and the controls marked with
- * `newControlMark`; everything else is hidden.
- */
-export const SettingsFocusContext = createContext<{ note?: ReactNode } | null>(null)
+export interface SettingsFocus {
+  /** Stands in place of the card's description, or under it when the card is shown whole. */
+  note?: ReactNode
+  /**
+   * The settings the card is reduced to: it then shows its title, `note` and the controls marked with
+   * `useFocusMark`. Null shows all of it.
+   */
+  ids: ReadonlySet<string> | null
+  why: 'new' | 'find'
+  /** What was typed in Find, marked in the titles. */
+  query?: string
+}
+
+/** Set around a card that is shown away from its tab: on the New tab, or as a match in Find. */
+export const SettingsFocusContext = createContext<SettingsFocus | null>(null)
 
 /**
- * Spread on the element that holds a new control (or the list a nested one is opened from), so the
- * New tab's focused card keeps it. Empty once none of the ids count as new.
+ * Spread on the element that holds a control (or the list a nested one is opened from), so a card
+ * reduced to that control keeps it. Empty once none of the ids count.
  */
 export function newControlMark(newIds: ReadonlySet<string>, ...ids: string[]) {
   return ids.some((id) => newIds.has(id)) ? { 'data-new-control': '' } : {}
 }
 
-export function useNewControlMark(...ids: string[]) {
-  return newControlMark(useContext(NewSettingsContext), ...ids)
+export function useFocusMark(...ids: string[]) {
+  return newControlMark(useNewSettingSet(), ...ids)
 }
+
+export const useNewControlMark = useFocusMark

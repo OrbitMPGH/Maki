@@ -9,11 +9,14 @@ import { INDEXER_BACKENDS, useIndexerForm, type IndexerForm as IndexerFormState 
 export function IndexerFieldRow({
   form,
   status,
+  test = true,
   children,
 }: {
   form: IndexerFormState
   /** Goes straight under the fields, where the other connection cards show their last test. */
   status?: ReactNode
+  /** False where Test stands apart from the fields. */
+  test?: boolean
   children?: ReactNode
 }) {
   const { t } = useLingui()
@@ -43,12 +46,14 @@ export function IndexerFieldRow({
           disabled={!form.loaded}
           onChange={(e) => form.setApiKey(e.currentTarget.value)}
         />
-        <FieldAction>
-          <Button variant="default" loading={form.testing} disabled={!form.loaded} onClick={form.test}>
-            <Trans>Test</Trans>
-          </Button>
-          {children}
-        </FieldAction>
+        {test && (
+          <FieldAction>
+            <Button variant="default" loading={form.testing} disabled={!form.loaded} onClick={form.test}>
+              <Trans>Test</Trans>
+            </Button>
+            {children}
+          </FieldAction>
+        )}
       </div>
       {status}
       <Text size="sm" c="var(--ink-3)">

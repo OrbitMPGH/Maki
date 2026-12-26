@@ -1,5 +1,5 @@
 import '../../styles/settings.css'
-import { createContext, useContext, useEffect, useId, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
 import { saveErrorReason } from './useInstantSave'
@@ -15,6 +15,30 @@ export function useReportUnsaved(dirty: boolean) {
     report?.(id, dirty)
     return () => report?.(id, false)
   }, [report, id, dirty])
+}
+
+/** Around one card: what it reports then reads `{entry}/{id}`, so the page knows which cards hold something unsaved. */
+export function UnsavedOf({ entry, children }: { entry: string; children: ReactNode }) {
+  const report = useContext(UnsavedSettingsContext)
+  const relay = useCallback((id: string, dirty: boolean) => report?.(`${entry}/${id}`, dirty), [report, entry])
+  return <UnsavedSettingsContext value={relay}>{children}</UnsavedSettingsContext>
+}
+
+/** Passes on what the forms inside a card or row report, and knows itself whether any of them holds something unsaved. */
+export function useUnsavedInside() {
+  const report = useContext(UnsavedSettingsContext)
+  const ids = useRef(new Set<string>())
+  const [unsaved, setUnsaved] = useState(false)
+  const relay = useCallback(
+    (id: string, dirty: boolean) => {
+      if (dirty) ids.current.add(id)
+      else ids.current.delete(id)
+      setUnsaved(ids.current.size > 0)
+      report?.(id, dirty)
+    },
+    [report],
+  )
+  return [unsaved, relay] as const
 }
 
 /**

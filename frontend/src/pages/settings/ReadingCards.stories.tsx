@@ -129,7 +129,7 @@ export const KavitaSyncHiddenWithoutKavita: Story = {
     msw: settingsMsw(http.get(api('/reader/used'), () => HttpResponse.json({ used: true, kavita: false }))),
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Kavita read sync' })).toBeNull())
+    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Kavita read status' })).toBeNull())
   },
 }
 
@@ -223,6 +223,10 @@ export const OpdsRegenerate: Story = {
     await userEvent.type(await within(dialog).findByLabelText('Your password'), 'correct horse')
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Regenerate' }))
     await expect(await canvas.findByRole('button', { name: /^Copy .*\/f07be2c19a44d85e7a30$/ })).toBeInTheDocument()
+    // It stays until it is said to be copied.
+    await userEvent.click(canvas.getByRole('button', { name: 'I have copied it' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Regenerate' })).toHaveFocus())
+    await expect(canvas.queryByText(/Copy this now/)).toBeNull()
   },
 }
 
@@ -285,6 +289,7 @@ export const KoreaderSyncNeedsOpds: Story = {
   parameters: { msw: settingsMsw(http.get(api('/settings/opds'), () => HttpResponse.json(opdsOff))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Turn on the OPDS catalogue first/)).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open Reading apps (OPDS)' })).toHaveAttribute('href', '/settings?tab=reading&s=opds')
     await expect(canvas.queryByText('Sync server')).toBeNull()
   },
 }

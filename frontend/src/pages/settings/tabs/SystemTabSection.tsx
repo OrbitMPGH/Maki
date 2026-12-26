@@ -1,6 +1,9 @@
 import { NetworkSection } from '../../../components/settings/SecuritySection'
 import { LogsSection } from '../LogsSection'
+import { SetupGuideSection } from '../ServerOverview'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from '../SystemCards'
+
+export { Layout } from './SystemTabLayout'
 
 export default function SystemTabSection({ id }: { id: string }) {
   switch (id) {
@@ -16,6 +19,8 @@ export default function SystemTabSection({ id }: { id: string }) {
       return <LogsSection />
     case 'updates':
       return <UpdatesSection />
+    case 'setup-guide':
+      return <SetupGuideSection />
     default:
       return null
   }

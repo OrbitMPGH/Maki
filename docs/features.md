@@ -61,7 +61,7 @@
 - **OPDS server.** OPDS 1.2 with page streaming (OPDS-PSE), so Panels, Chunky, KOReader, and
   Mihon read straight from Maki. Off by default. Each user's feed URL carries its own rotatable
   token, and pages streamed this way count as read.
-- **KOReader progress sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
+- **KOReader sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
   report the page you reached, even when read offline, and KOReader picks up where you stopped in
   Maki. Signs in with the OPDS token. See [KOReader](koreader.md).
 - **Komga-compatible API.** Apps that only connect to a Komga server, like the Mihon Komga
@@ -262,7 +262,7 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **Interface.** Eleven UI languages. Eight accent colours (Blush by default) and nine
   backgrounds, among them Cover tint, which takes the colour of the cover on screen, OLED black
   and the light Paper. The sidebar can collapse into a slim header, and page transitions can be
-  turned off or sped up under Settings, Appearance, Motion. The sign-in page can show a blurred
+  turned off or sped up under Settings, Preferences, Motion. The sign-in page can show a blurred
   mosaic of Safe-rated covers.
 - **REST API.** Available at `/api/v1` with `X-Api-Key` auth. Swagger is served at `/swagger`
   when running in the Development environment.

@@ -3,11 +3,11 @@ title: Backup and restore
 description: Snapshots, migrations and restoring.
 ---
 
-**Settings → System → Backup & restore** takes zip snapshots of the database plus `config.json`,
+**Settings → System → Backup** takes zip snapshots of the database plus `config.json`,
 which together are everything that cannot be cheaply regenerated. The MangaBaka dump, embeddings,
 covers and cache are excluded so backups stay small. Backups live in `{ConfigDir}/backups`. By
-default Maki keeps the newest 5 of each kind (automatic, manual and scheduled), and the **Backups to
-keep** setting changes that.
+default Maki keeps the newest 5 of each kind (automatic, manual and scheduled), and **Backups to
+keep** under **Schedule** changes that.
 
 ![The Backup & restore card with the latest automatic backup, Restore and All backups, Back up now, Restore from file, the Back up on a schedule switch and Backups to keep](../../../../assets/ui/settings/backup.webp)
 

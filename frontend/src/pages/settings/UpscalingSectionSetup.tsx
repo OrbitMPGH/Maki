@@ -29,7 +29,7 @@ import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { formatBytes, formatDecimal, formatList, formatSeconds } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { enhanceMethodInfo, type ModelRating } from '../reader/enhanceMethods'
-import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
+import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, leadingModel, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
 import {
   cancelSetupMeasure,
   gpuDisplayName,
@@ -1029,7 +1029,7 @@ export function UpscalingSetupSummary({
   const setup = state.setup
   const engine = state.engine
   const legacy = setup?.state !== 'done'
-  const leading = engine?.models.find((m) => m.model === DEFAULT_MODEL) ?? engine?.models[0]
+  const leading = leadingModel(engine)
   const onGpu = leading?.engine === 'openvino-gpu'
   const onOpenVino = leading?.engine === 'openvino-cpu'
   const gpus = engine?.gpus ?? []

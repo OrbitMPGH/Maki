@@ -2,6 +2,7 @@ import '../../styles/settings.css'
 import {
   cloneElement,
   isValidElement,
+  useContext,
   useId,
   useLayoutEffect,
   type ComponentType,
@@ -12,10 +13,12 @@ import {
 import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
-import { IconChevronRight } from '../../lib/icons'
-import { useNewControlMark } from '../../pages/settings/newSettings'
+import { IconChevronDown, IconChevronRight } from '../../lib/icons'
+import { SettingsFocusContext, useFocusMark } from '../../pages/settings/newSettings'
+import { MarkedText } from './MarkedText'
 import { NewSettingPill } from './NewSettingPill'
 import { SaveCue, saveCueSays } from './SaveCue'
+import { SettingsAwayContext } from './settingsPlace'
 import { useCutTip } from './useCutTip'
 import type { SaveCueState } from './useInstantSave'
 
@@ -45,6 +48,8 @@ interface SettingRowBase {
    * then carries the `setting-{id}` anchor, the New pill and the New tab's mark.
    */
   settingId?: string
+  /** A line of its own under all of it, such as a bar for what the value says. */
+  below?: ReactNode
 }
 
 interface ControlRow extends SettingRowBase {
@@ -57,8 +62,14 @@ interface ValueRow extends SettingRowBase {
   value: ReactNode
   onOpen?: () => void
   to?: string
+  /** For a row whose content opens in place under it: whether it is open. Its chevron then points down. */
+  expanded?: boolean
+  /** The id of that content. */
+  opens?: string
   /** The button that opens it, so closing can hand focus back (`useDrillPages`' `rowRef`). */
   ref?: Ref<HTMLButtonElement>
+  /** A switch of the row's own after its chevron, for a page whose first setting turns the rest on. `cue` is its. */
+  aside?: (props: SettingControlProps) => ReactNode
 }
 
 const FOCUSABLE = 'input:not(:disabled), button:not(:disabled), [tabindex="0"]'
@@ -73,13 +84,17 @@ const FOCUSABLE = 'input:not(:disabled), button:not(:disabled), [tabindex="0"]'
  * narrow row where the hint stands.
  */
 export function SettingRow(props: ControlRow | ValueRow) {
-  const { icon: Icon, label, hint, cue, changed, onReset, disabled, settingId } = props
+  const { icon: Icon, hint, cue, changed, onReset, disabled, settingId, below } = props
   const uid = useId()
   const labelId = `${uid}-label`
   const hintId = `${uid}-hint`
   const noteId = `${uid}-note`
   const controlId = `${uid}-control`
-  const mark = useNewControlMark(settingId ?? '')
+  const mark = useFocusMark(settingId ?? '')
+  const query = useContext(SettingsFocusContext)?.query
+  const label = query && typeof props.label === 'string' ? <MarkedText text={props.label} query={query} /> : props.label
+  const asideId = `${uid}-aside`
+  const away = useContext(SettingsAwayContext)
   const said = saveCueSays(cue)
   const reason = typeof disabled === 'boolean' ? undefined : disabled
   const shownHint = reason ?? hint
@@ -94,7 +109,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
 
   /** A label only reaches a single field by itself; a group takes focus on its current choice. */
   const focusControl = () => {
-    const el = document.getElementById(controlId)
+    const el = document.getElementById(asideId) ?? document.getElementById(controlId)
     const target = !el || el.matches('input, select, textarea, button, a')
       ? el
       : (el.querySelector<HTMLElement>('input:checked:not(:disabled)') ?? el.querySelector<HTMLElement>(FOCUSABLE))
@@ -104,7 +119,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
   return (
     <div
       className="settings-row setting-row"
-      id={settingId && `setting-${settingId}`}
+      id={settingId && !away ? `setting-${settingId}` : undefined}
       data-disabled={disabled ? true : undefined}
       {...mark}
     >
@@ -129,7 +144,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
               {label}
             </label>
           ) : (
-            <OpenButton row={props} id={controlId} labelId={labelId} />
+            <OpenButton row={{ ...props, label }} id={controlId} labelId={labelId} />
           )}
           {settingId && <NewSettingPill id={settingId} />}
           {onReset && <Reset shown={Boolean(changed)} disabled={Boolean(disabled)} labelId={labelId} onReset={onReset} />}
@@ -146,8 +161,12 @@ export function SettingRow(props: ControlRow | ValueRow) {
           {renderControl(props.control, { id: controlId, 'aria-labelledby': labelId, ...(disabled ? { disabled: true } : {}) })}
         </div>
       ) : (
-        <OpenValue value={props.value} id={`${controlId}-value`} openId={controlId} />
+        <>
+          <OpenValue value={props.value} expanded={props.expanded} id={`${controlId}-value`} openId={controlId} />
+          {props.aside && <div className="setting-row-aside">{props.aside({ id: asideId, 'aria-labelledby': labelId })}</div>}
+        </>
       )}
+      {below != null && <div className="setting-row-below">{below}</div>}
     </div>
   )
 }
@@ -168,13 +187,20 @@ function OpenButton({ row, id, labelId }: { row: ValueRow; id: string; labelId: 
     )
   }
   return (
-    <UnstyledButton ref={row.ref} disabled={Boolean(row.disabled)} onClick={row.onOpen} {...name}>
+    <UnstyledButton
+      ref={row.ref}
+      disabled={Boolean(row.disabled)}
+      onClick={row.onOpen}
+      aria-expanded={row.expanded}
+      aria-controls={row.expanded === undefined ? undefined : row.opens}
+      {...name}
+    >
       <span id={labelId}>{row.label}</span>
     </UnstyledButton>
   )
 }
 
-function OpenValue({ value, id, openId }: { value: ReactNode; id: string; openId: string }) {
+function OpenValue({ value, expanded, id, openId }: { value: ReactNode; expanded?: boolean; id: string; openId: string }) {
   const ref = useCutTip<HTMLSpanElement>(undefined)
   return (
     // Above the button's hit area, so a cut value can show its tooltip; a press goes on to the button.
@@ -182,7 +208,11 @@ function OpenValue({ value, id, openId }: { value: ReactNode; id: string; openId
       <span className="setting-row-value-text" id={id} ref={ref}>
         {value}
       </span>
-      <IconChevronRight size={16} className="setting-row-chevron" aria-hidden />
+      {expanded === undefined ? (
+        <IconChevronRight size={16} className="setting-row-chevron" aria-hidden />
+      ) : (
+        <IconChevronDown size={16} className="setting-row-chevron" data-open={expanded || undefined} aria-hidden />
+      )}
     </span>
   )
 }

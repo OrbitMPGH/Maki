@@ -18,7 +18,7 @@ pages through Suwayomi's API, so a source that works in Suwayomi usually works i
 3. Enter the **URL**, such as `http://suwayomi:4567` in the same compose file. Include the subpath if
    Suwayomi runs under one.
 4. Set **Sign-in** to match Suwayomi's own auth mode (see below).
-5. Select **Test**, then save. The card keeps the last result, **Connected** or **Failed** with the
+5. Select **Test**, then save. The row keeps the last result, **Connected** or **Failing** with the
    reason and when it ran, until you change the address or credentials.
 
 ![The Suwayomi card with a URL field, the Sign-in choice of None, Basic auth or UI login, a Test button and a Manage sources button](../../../../assets/ui/settings/suwayomi.webp)

@@ -71,8 +71,8 @@ X-Api-Key: <your key>
 Maki reads keys from that header only, never the query string, because URLs end up in browser history
 and proxy logs.
 
-OPDS feed tokens are a separate kind of key, created on the OPDS catalogue card under **Settings →
-Reading**, with the same password or recent sign-in check. They work only on the OPDS catalogue, and
+OPDS feed tokens are a separate kind of key, created under **Settings → Reading →
+Reading apps (OPDS)**, with the same password or recent sign-in check. They work only on the OPDS catalogue, and
 Maki rejects them on `/api/v1`, so a reading app holding a feed URL cannot manage your library. See
 [OPDS apps](/Maki/guides/reading/opds-apps/).
 

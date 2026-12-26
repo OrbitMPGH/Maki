@@ -1,6 +1,6 @@
 import { Box, type MantineTransition, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
-import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
+import { IconArchive, IconBell, IconBooks, IconPlus, IconSend, IconSettings } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_ARRIVE_CSS, MOVE, pacedMs } from '../lib/motion'
@@ -8,7 +8,8 @@ import { reduceMotion } from '../lib/a11yPrefs'
 import { Link, useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
-import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '../pages/settings/registry'
+import { findSettings } from '../lib/settingsFind'
+import { SETTINGS_SECTIONS, SETTINGS_TABS, matchesSettingsQuery, settingsPath, type SettingsEntry } from '../pages/settings/registry'
 import { useVisibleSettingsEntries } from '../pages/settings/useVisibleSettingsEntries'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
@@ -21,7 +22,6 @@ import { EmptyState } from './ui/EmptyState'
 import { Note } from './ui/Note'
 import { SearchInput } from './ui/SearchInput'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
-import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { useShortcut } from '../lib/shortcuts'
@@ -44,11 +44,13 @@ interface Props {
 interface ModalProps extends Props {
   opened: boolean
   onClose: () => void
+  /** What it opens with in its field. */
+  startWith?: string
 }
 
 type Result =
   | { kind: 'nav'; key: string; label: string; sub: string; icon: NavItem['icon']; path: string }
-  | { kind: 'setting'; key: string; label: string; sub: string; path: string }
+  | { kind: 'setting'; key: string; label: string; sub: string; icon: NavItem['icon']; path: string }
   | {
       kind: 'series'
       key: string
@@ -141,10 +143,8 @@ const PaletteRows = memo(function PaletteRows({ results, selected, highlightTerm
         onPick(r)
       }}
     >
-      {r.kind === 'series' ? null : r.kind === 'nav' ? (
+      {r.kind === 'series' ? null : r.kind !== 'search' ? (
         <r.icon size={18} />
-      ) : r.kind === 'setting' ? (
-        <IconAdjustments size={18} />
       ) : canAdd ? (
         <IconPlus size={18} />
       ) : (
@@ -164,8 +164,8 @@ const PaletteRows = memo(function PaletteRows({ results, selected, highlightTerm
       ) : (
         <Stack gap={0} style={{ minWidth: 0 }}>
           <Text size="sm" fw={600} truncate>
-            {/* The fallback's label is the query itself, so marking it would mark all of it. */}
-            {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
+            {/* A label that is the query itself would be marked as a whole. */}
+            {r.kind === 'search' || r.key === 'find-in-settings' ? r.label : markMatches(r.label, highlightTerms)}
           </Text>
           <Text size="xs" c="var(--ink-3)" truncate>
             {r.sub}
@@ -176,7 +176,7 @@ const PaletteRows = memo(function PaletteRows({ results, selected, highlightTerm
   ))
 })
 
-export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalProps) {
+export function CommandPaletteModal({ navItems, opened, onClose: close, startWith = '' }: ModalProps) {
   const [query, setQuery] = useState('')
   // The letter shows first, the results for it right after.
   const searched = useDeferredValue(query)
@@ -203,15 +203,15 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const earlyKeys = useRef<string[]>([])
 
   // The text stays while the window fades out and goes once it is gone. Opened again before that, it
-  // starts empty too.
-  const clear = () => {
-    setQuery('')
+  // starts anew too.
+  const clear = (text = '') => {
+    setQuery(text)
     setSelected(0)
   }
   const [wasOpened, setWasOpened] = useState(opened)
   if (wasOpened !== opened) {
     setWasOpened(opened)
-    if (opened) clear()
+    if (opened) clear(startWith)
   }
   useEffect(() => {
     if (!opened) earlyKeys.current = []
@@ -238,12 +238,15 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const results = useMemo<Result[]>(() => {
     const q = searched.trim().toLowerCase()
 
-    // The tab name is itself a descriptor, so the breadcrumb is built from two renders rather than
-    // from a plain string. Kept as one message so the separator can move where a language needs it.
-    const settingsCrumb = (tab: SettingsTabKey) => {
-      const label = SETTINGS_TABS.find((candidate) => candidate.key === tab)?.label
-      const tabName = label ? _(label) : ''
-      return _(msg`Settings › ${tabName}`)
+    // Where the setting stands: its tab, and the section of it (or of its card) where the tab has some.
+    const settingsPlace = (entry: SettingsEntry) => {
+      const tab = SETTINGS_TABS.find((candidate) => candidate.key === entry.tab)!
+      const card = entry.within ? visibleSettings.find((e) => e.id === entry.within) : entry
+      const section = SETTINGS_SECTIONS.find((candidate) => candidate.id === card?.section)
+      return {
+        icon: section?.icon ?? tab.icon,
+        sub: [_(msg`Settings`), _(tab.label), section && _(section.title)].filter(Boolean).join(', '),
+      }
     }
     // Rendered here rather than taken from the table, and the memo depends on the active locale
     // below, because the nav labels are descriptors. Matching against them unrendered would search
@@ -302,10 +305,24 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             kind: 'setting' as const,
             key: `setting-${e.id}`,
             label: _(e.title),
-            sub: settingsCrumb(e.tab),
+            ...settingsPlace(e),
             path: settingsPath(e),
           }))
       : []
+    // Settings finds more than this list: several words in any order, and without their accents.
+    const findInSettings =
+      q && settingMatches.length === 0 && findSettings(visibleSettings, q, _).length > 0
+        ? [
+            {
+              kind: 'nav' as const,
+              key: 'find-in-settings',
+              label: _(msg`Find “${searched.trim()}” in Settings`),
+              sub: _(msg`Settings`),
+              icon: IconSettings,
+              path: `/settings?find=${encodeURIComponent(searched.trim())}`,
+            },
+          ]
+        : []
 
     const seriesMatches = q
       ? fuzzyFilter(series ?? [], q, seriesTitles)
@@ -345,7 +362,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         ]
       : []
 
-    return [...navMatches, ...notificationsNav, ...archivedNav, ...settingMatches, ...seriesMatches, ...searchFallback]
+    return [...navMatches, ...notificationsNav, ...archivedNav, ...settingMatches, ...findInSettings, ...seriesMatches, ...searchFallback]
   }, [searched, navItems, series, seriesTitles, visibleSettings, canAdd, renderLabel, highlightTerms, _, i18n.locale])
 
   const resultIdentity = useMemo(() => results.map((r) => r.key).join('\0'), [results])
@@ -558,7 +575,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
       <Modal
         opened={opened}
         onClose={close}
-        onExitTransitionEnd={clear}
+        onExitTransitionEnd={() => clear()}
         centered={false}
         yOffset="min(14dvh, 112px)"
         phone="full"

@@ -79,6 +79,14 @@ const queue = recordServer<DownloadSettings>('/settings/download', {
 })
 const onQueue = { parameters: { msw: settingsMsw(...queue.handlers) }, beforeEach: queue.reset }
 
+const manySources = Array.from({ length: 11 }, (_, i) => ({
+  ...sources[0],
+  name: `site-${i + 1}`,
+  displayName: `Site ${i + 1}`,
+  seriesCount: i,
+  notAnswering: i === 7 || i === 9,
+}))
+
 const cleanup = recordServer<ReadFileCleanupSettings>('/settings/readcleanup', { enabled: false, days: 21, keepLast: false })
 const onCleanup = { parameters: { msw: settingsMsw(...cleanup.handlers) }, beforeEach: cleanup.reset }
 
@@ -106,7 +114,7 @@ const onScan = { parameters: { msw: settingsMsw(...scan.handlers) }, beforeEach:
 
 export const DownloadQueueEditShowsSave: Story = {
   play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
     await waitFor(() => expect(field).toHaveValue('5'))
     await userEvent.clear(field)
@@ -122,7 +130,7 @@ export const DownloadQueueEditShowsSave: Story = {
 export const DownloadQueueSave: Story = {
   ...onQueue,
   play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
     await waitFor(() => expect(field).toHaveValue('9'))
     await userEvent.clear(field)
@@ -139,15 +147,17 @@ export const DownloadQueueSave: Story = {
 export const DownloadQueueSwitchLeavesTypedNumber: Story = {
   ...onQueue,
   play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
     await waitFor(() => expect(field).toHaveValue('9'))
     await userEvent.clear(field)
     await userEvent.type(field, '15')
-    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
-    const quiet = await canvas.findByRole('switch', { name: 'Check quiet series less often' })
+    const quiet = canvas.getByRole('switch', { name: 'Check quiet series less often' })
     await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(quiet), { adaptiveRefresh: true })
-    await expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Up to 15/ })).toBeVisible()
+    await expect(field).toHaveValue('15')
+    // The rows say what is stored, so the number still being typed only shows as not saved.
+    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+    await expect(await canvas.findByRole('button', { name: /^What is queued by itself Up to 9 new chapters/ })).toBeVisible()
     await expect(canvas.getByText('Auto-queue limit is not saved')).toBeVisible()
   },
 }
@@ -156,6 +166,7 @@ export const DownloadQueueSwitchLeavesTypedNumber: Story = {
 export const DownloadQueueChaptersAtOnce: Story = {
   ...onQueue,
   play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^Speed and retries/)
     const chapters = within(await canvas.findByRole('group', { name: 'Chapters at once' }))
     const more = chapters.getByRole('button', { name: 'Increase' })
     await waitFor(() => expect(more).toBeEnabled())
@@ -175,6 +186,7 @@ export const DownloadQueueChaptersAtOnce: Story = {
 export const DownloadQueueRetriesOff: Story = {
   ...onQueue,
   play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^Speed and retries/)
     const retries = within(await canvas.findByRole('group', { name: 'Retries' }))
     const fewer = retries.getByRole('button', { name: 'Decrease' })
     await waitFor(() => expect(fewer).toBeEnabled())
@@ -188,6 +200,7 @@ export const DownloadQueueRetriesOff: Story = {
 export const DownloadQueueSwitchNotSaved: Story = {
   ...onQueue,
   play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     const quiet = await canvas.findByRole('switch', { name: 'Check quiet series less often' })
     await waitFor(() => expect(quiet).toBeEnabled())
     queue.fail()
@@ -208,7 +221,7 @@ export const DownloadQueueRangeErrorOnField: Story = {
     ),
   },
   play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
     await waitFor(() => expect(field).toHaveValue('5'))
     await userEvent.clear(field)
@@ -234,16 +247,17 @@ export const DownloadQueueNoTimeout: Story = {
     msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0, strayChapterLimit: 0 }))),
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*No limit/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Always queue/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Keep every chapter/ })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Speed and retries.*no time limit/ })).toBeVisible())
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'What is queued by itself Every new chapter, no jump left out' })).toBeVisible(),
+    )
   },
 }
 
 export const StrayChapterLimit: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stray chapter limit.*Jumps over 20/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Stray chapter limit/)
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^What is queued by itself.*jumps over 20 left out/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^What is queued by itself/)
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Stray chapter limit' })).toHaveValue('20'))
   },
 }
@@ -361,9 +375,82 @@ export const LanguagesKeepsTheLastOne: Story = {
 
 export const Sources: Story = {
   render: () => <SourcePrioritySection />,
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, sourceOrder: 'quality' })),
+    ),
+  },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/of 8 sources enabled/)).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Best measured quality' })).toBeChecked())
+    const tiles = await canvas.findAllByRole('listitem')
+    // The measured quality decides, so the most used comes first and none has a number.
+    await expect(tiles.map((tile) => tile.querySelector('.source-tile-text')?.textContent)).toEqual([
+      'MangaDex41 series',
+      'Comick22 series',
+      'Shonen Plaza9 series',
+      'Lantern Reader (EN)6 series',
+      'Asura Scans4 series',
+    ])
+    await expect(canvas.getByText('3 off')).toBeVisible()
     await expect(await canvas.findByText(/Covers \d+ languages/)).toBeVisible()
+  },
+}
+
+/** By priority the tiles stand in that order, numbered, and more than eight end in a count. */
+export const SourcesByPriority: Story = {
+  render: () => <SourcePrioritySection />,
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, sourceOrder: 'manual' })),
+      http.get(api('/search/sources'), () => HttpResponse.json(manySources)),
+      http.get(api('/settings/sources/priority'), () =>
+        HttpResponse.json({ order: manySources.map((s) => s.name), disabled: ['site-11'] }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await waitFor(async () => {
+      const tiles = canvas.getAllByRole('listitem')
+      await expect(tiles).toHaveLength(8)
+      await expect(tiles[0]).toHaveTextContent('1Site 10 series')
+      await expect(tiles[7]).toHaveTextContent('8Site 8Not answering')
+    })
+    await expect(canvas.getByText('2 more enabled, 1 off')).toBeVisible()
+    await expect(canvas.getByText('1 more not answering')).toBeVisible()
+  },
+}
+
+export const SourcesFailed: Story = {
+  render: () => <SourcePrioritySection />,
+  parameters: { msw: settingsMsw(http.get(api('/search/sources'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the sources")).toBeVisible()
+    await expect(canvas.getByRole('switch', { name: 'Look for new sources' })).toBeInTheDocument()
+  },
+}
+
+/** A tile opens Manage sources with that source in sight and its switch focused. */
+export const SourcesTileOpensItsSource: Story = {
+  render: () => <SourcePrioritySection />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Asura Scans/ }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByRole('switch', { name: 'Enable Asura Scans' })).toHaveFocus())
+  },
+}
+
+export const SourcesWholeVolumes: Story = {
+  ...onQueue,
+  render: () => <SourcePrioritySection />,
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Whole volumes Releases first, and instead of chapters' })).toBeVisible(),
+    )
+    await openRow(canvas, userEvent, /^Whole volumes/)
+    const first = await canvas.findByRole('switch', { name: 'Look for volume releases first' })
+    await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(first), { volumeFirst: false })
+    const instead = canvas.getByRole('switch', { name: 'Download a volume instead of its chapters' })
+    await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(instead), { volumeSubstitution: false })
   },
 }
 

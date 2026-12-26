@@ -8,8 +8,8 @@ bell and push are personal: what appears in your bell, and what your browsers re
 
 ## Outbound connections
 
-Admins add them under **Settings → Integrations → Notification connections**. Each connection is one
-destination. Types: Discord, Webhook, Telegram, Notifiarr, ntfy, Gotify, Pushover, Apprise, and Slack /
+Admins add them under **Settings → Integrations → Notifications** with **Add notification**. Each
+connection is one destination, and its row says when it last sent something and whether that worked. Types: Discord, Webhook, Telegram, Notifiarr, ntfy, Gotify, Pushover, Apprise, and Slack /
 Mattermost, which takes any Slack-compatible webhook, Rocket.Chat included. A Webhook connection POSTs each event as JSON to a URL you choose, with an optional
 bearer token.
 
@@ -53,12 +53,12 @@ After five failed deliveries in a row, the connection shows as a warning on the 
 
 ## Your bell and popups
 
-Each account picks its own events under **Settings → Preferences → Notifications**.
+Each account picks its own events under **Settings → Preferences**, in the **Notifications** section.
 
-- **Show a popup when a notification arrives** shows a toast while Maki is open.
+- **Popup in Maki** shows a toast while Maki is open.
 - **Events** opens the event table, with a **Bell** column and a **Push** column. Push sends
   to your devices and needs Bell on for the same event.
-- **Which series notify me** sets your default: **Every series** or **Only series I'm reading**.
+- **Tell me about** sets your default: **Every series** or **Only series I'm reading**.
 - Any series can be set differently under **Notify** in its actions menu (inside **Automation** if
   you can edit the series): **Default** follows the setting above, **All** tells you about every new
   chapter, **Reading** only while you are partway through, and **Muted** sends nothing from that
@@ -98,8 +98,8 @@ Push reaches a device even when Maki is closed. It needs HTTPS or `localhost`.
 [Offline reading and push](/Maki/guides/reading/offline-and-app/) explains the requirement and what
 else changes on plain HTTP.
 
-1. Open **Settings → Preferences → Push notifications** on the device.
-2. Turn on **Notify this device** and allow the browser's prompt.
+1. Open **Settings → Preferences** on the device.
+2. Turn on **Push to this device** and allow the browser's prompt.
 3. Click **Send test** to check it arrives.
 
 ![The Push notifications card with the Notify this device switch off](../../../../assets/ui/settings/push-notifications.webp)

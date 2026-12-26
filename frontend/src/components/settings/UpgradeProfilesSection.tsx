@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Button, Collapse, Group, MultiSelect, NumberInput, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { notifications } from '../../lib/toast'
@@ -6,14 +6,15 @@ import { SettingsNumberInput } from './SettingsNumberInput'
 import {
   IconArrowDown,
   IconArrowUp,
+  IconFilter,
   IconLink,
   IconLinkOff,
   IconPlus,
   IconTrash,
+  IconTrophy,
 } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { msg, t as now } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
+import { plural, t as now } from '@lingui/core/macro'
 import { EmptyState } from '../ui/EmptyState'
 import { TagChip } from '../ui/TagChip'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
@@ -47,7 +48,8 @@ import { useSources } from '../../api/hooks'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { SettingsHelp } from './SettingsHelp'
-import { useReportUnsaved } from './SaveButton'
+import { UnsavedSettingsContext, useReportUnsaved, useUnsavedInside } from './SaveButton'
+import { SettingsSummary } from '../../pages/settings/SettingsGroup'
 import { useLabel } from '../../i18n-context'
 import { announce } from '../../lib/announce'
 import { useReorderFocus } from '../../lib/reorder'
@@ -55,15 +57,6 @@ import { Tooltip } from '../ui/Tooltip'
 
 /** Highest priority first, matches `UpgradeProfileDefaults.DefaultOrder` on the server. */
 const DEFAULT_TIER_ORDER: QualityTierName[] = ['volume', 'official', 'scanlator', 'aggregator', 'unknown']
-
-/** How far a profile upgrades, in words, per cutoff tier. Descriptors, rendered at the call site. */
-const CUTOFF_SUMMARIES: Record<QualityTierName, MessageDescriptor> = {
-  unknown: msg`Upgrades files Maki knows nothing about, then stops`,
-  aggregator: msg`Upgrades until each chapter has any known copy`,
-  scanlator: msg`Upgrades until each chapter is from a scanlator or an official source`,
-  official: msg`Upgrades until each chapter is from an official source`,
-  volume: msg`Upgrades until chapters are covered by a digital volume`,
-}
 
 /** Rows split into rank groups, highest first. A grouped row joins the group above it. */
 function tierGroups(tiers: ProfileTierDto[]): ProfileTierDto[][] {
@@ -120,6 +113,39 @@ function withScore(formatScores: FormatScoreDto[], formatId: number, score: numb
 }
 
 /**
+ * The editor for a new item, which its button opens and closes. Once something is typed the button only
+ * brings the reader back to it: Cancel is what throws it away.
+ */
+function useNewEditor() {
+  const [open, setOpen] = useState(false)
+  const [typed, relay] = useUnsavedInside()
+  const box = useRef<HTMLDivElement>(null)
+  const focusFirst = () => box.current?.querySelector<HTMLElement>('input')?.focus()
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(focusFirst)
+    return () => cancelAnimationFrame(frame)
+  }, [open])
+  return {
+    open,
+    close: () => setOpen(false),
+    press: () => {
+      if (open && typed) focusFirst()
+      else setOpen(!open)
+    },
+    frame: (editor: ReactNode) => (
+      <UnsavedSettingsContext value={relay}>
+        <Collapse expanded={open} keepMounted={false}>
+          <div ref={box}>
+            <SettingsRowsBlock>{editor}</SettingsRowsBlock>
+          </div>
+        </Collapse>
+      </UnsavedSettingsContext>
+    ),
+  }
+}
+
+/**
  * Which release tiers an upgrade profile prefers, in what order, and how much of a score gain it
  * takes to replace what's already on disk. Sits above the format score table, which is scored per
  * profile but shared across them, which is why formats get their own section below.
@@ -129,8 +155,31 @@ export function UpgradeProfilesSection() {
   const profilesQuery = useUpgradeProfiles()
   const profiles = profilesQuery.data
   const { data: formats } = useQualityFormats()
+  const { data: upgradeSettings, isError: noSettings } = useUpgradeSettings()
   const create = useCreateUpgradeProfile()
-  const [creating, setCreating] = useState(false)
+  const editor = useNewEditor()
+
+  // Decided once, and one that comes into use is out of it for good, so nothing that is open leaves the list
+  // under someone's hands.
+  const [spare, setSpare] = useState<ReadonlySet<number> | null>(null)
+  const [revealed, setRevealed] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const used = (p: UpgradeProfileDto) => p.seriesCount > 0 || upgradeSettings?.defaultProfileId === p.id
+  if (!spare && profiles && (upgradeSettings || noSettings)) {
+    setSpare(new Set(profiles.filter((p) => !used(p)).map((p) => p.id)))
+  } else if (spare && profiles?.some((p) => spare.has(p.id) && used(p))) {
+    setSpare(new Set(profiles.filter((p) => spare.has(p.id) && !used(p)).map((p) => p.id)))
+  }
+  const later = (profiles ?? []).filter((p) => spare?.has(p.id))
+  const first = (profiles ?? []).filter((p) => !later.includes(p))
+  const hidden = revealed ? 0 : later.length
+  const rows = hidden > 0 ? first : [...first, ...later]
+  const reveal = () => {
+    setRevealed(true)
+    requestAnimationFrame(() =>
+      list.current?.querySelectorAll<HTMLElement>('.settings-row-head')[first.length]?.focus({ preventScroll: true }),
+    )
+  }
 
   return (
     <SettingsSection
@@ -144,41 +193,54 @@ export function UpgradeProfilesSection() {
           size="xs"
           variant="light"
           leftSection={<IconPlus size={16} />}
-          onClick={() => setCreating((open) => !open)}
+          onClick={editor.press}
         >
           <Trans>New profile</Trans>
         </Button>
       }
       panelProps={{ p: 0 }}
     >
-      <Collapse expanded={creating} keepMounted={false}>
-        <SettingsRowsBlock>
-          <ProfileEditor
-            key="new"
-            initial={DEFAULT_PROFILE}
-            formats={formats ?? []}
-            submitLabel={t`Create`}
-            busy={create.isPending}
-            onCancel={() => setCreating(false)}
-            onSubmit={(input) =>
-              create.mutate(input, {
-                onSuccess: () => {
-                  setCreating(false)
-                  notifications.show({ message: now`Profile created`, color: 'var(--ok)' })
-                },
-              })
-            }
-          />
-        </SettingsRowsBlock>
-      </Collapse>
+      {editor.frame(
+        <ProfileEditor
+          key="new"
+          initial={DEFAULT_PROFILE}
+          formats={formats ?? []}
+          submitLabel={t`Create`}
+          busy={create.isPending}
+          onCancel={editor.close}
+          onSubmit={(input) =>
+            create.mutate(input, {
+              onSuccess: () => {
+                editor.close()
+                notifications.show({ message: now`Profile created`, color: 'var(--ok)' })
+              },
+            })
+          }
+        />,
+      )}
 
       <SettingsRowsState query={profilesQuery} errorTitle={t`Couldn't load quality profiles`}>
-        <SettingsRows>
-          {(profiles ?? []).map((profile) => (
-            <ProfileRow key={profile.id} profile={profile} formats={formats ?? []} />
-          ))}
-        </SettingsRows>
-        {profiles && profiles.length === 0 && !creating && (
+        <div ref={list}>
+          {rows.length > 0 && (
+            <SettingsRows>
+              {rows.map((profile) => (
+                <ProfileRow key={profile.id} profile={profile} formats={formats ?? []} />
+              ))}
+            </SettingsRows>
+          )}
+        </div>
+        {hidden > 0 && (
+          <div className="service-more">
+            <Button size="xs" variant="subtle" color="var(--neutral)" rightSection={<IconArrowDown size={16} />} onClick={reveal}>
+              {first.length > 0 ? (
+                <Plural value={hidden} one="# more profile no series uses" other="# more profiles no series uses" />
+              ) : (
+                <Plural value={hidden} one="# profile no series uses" other="# profiles no series uses" />
+              )}
+            </Button>
+          </div>
+        )}
+        {profiles && profiles.length === 0 && !editor.open && (
           <SettingsRowsBlock>
             <EmptyState
               compact
@@ -210,27 +272,25 @@ function ProfileRow({ profile, formats }: { profile: UpgradeProfileDto; formats:
         : null
 
   const isDefault = upgradeSettings?.defaultProfileId === profile.id
+  const cutoff = renderLabel(QUALITY_TIER_LABELS[groupCutoff(profile.tiers, profile.cutoff) ?? profile.cutoff])
   const summary = !profile.upgradesEnabled
     ? t`Never upgrades`
     : upgradeUntilScore > 0
       ? t`Keeps taking better scoring copies until one scores ${upgradeUntilScore}`
-      : renderLabel(CUTOFF_SUMMARIES[groupCutoff(profile.tiers, profile.cutoff) ?? profile.cutoff])
+      : t`Stops at ${cutoff}`
 
   return (
     <SettingsRow
+      icon={<IconTrophy size={16} />}
       title={name}
       chips={
-        <>
-          {isDefault && (
-            <TagChip size="sm">
-              <Trans>Default</Trans>
-            </TagChip>
-          )}
+        isDefault && (
           <TagChip size="sm">
-            <Plural value={seriesCount} one="# series" other="# series" />
+            <Trans>Default</Trans>
           </TagChip>
-        </>
+        )
       }
+      note={<Plural value={seriesCount} one="# series" other="# series" />}
       status={
         !profile.upgradesEnabled
           ? { tone: 'neutral', label: t`Upgrades off` }
@@ -238,17 +298,7 @@ function ProfileRow({ profile, formats }: { profile: UpgradeProfileDto; formats:
             ? { tone: 'warn', label: t`Waits for the daily scan` }
             : { tone: 'ok', label: t`Upgrades on` }
       }
-      summary={
-        profile.description ? (
-          <>
-            {summary}
-            <br />
-            {profile.description}
-          </>
-        ) : (
-          summary
-        )
-      }
+      summary={summary}
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
@@ -683,7 +733,7 @@ export function QualityFormatsSection() {
   const formatsQuery = useQualityFormats()
   const formats = formatsQuery.data
   const create = useCreateQualityFormat()
-  const [creating, setCreating] = useState(false)
+  const editor = useNewEditor()
 
   return (
     <SettingsSection
@@ -692,12 +742,22 @@ export function QualityFormatsSection() {
       description={
         <Trans>Scores are set inside each profile.</Trans>
       }
+      icon={IconFilter}
+      summary={
+        <SettingsSummary query={formatsQuery}>
+          {() =>
+            formatsQuery.data!.length === 0
+              ? t`None`
+              : plural(formatsQuery.data!.length, { one: '# format', other: '# formats' })
+          }
+        </SettingsSummary>
+      }
       actions={
         <Button
           size="xs"
           variant="light"
           leftSection={<IconPlus size={16} />}
-          onClick={() => setCreating((open) => !open)}
+          onClick={editor.press}
         >
           <Trans>New format</Trans>
         </Button>
@@ -705,25 +765,23 @@ export function QualityFormatsSection() {
       panelProps={{ p: 0 }}
     >
 
-      <Collapse expanded={creating} keepMounted={false}>
-        <SettingsRowsBlock>
-          <FormatEditor
-            key="new"
-            initial={DEFAULT_FORMAT}
-            submitLabel={t`Create`}
-            busy={create.isPending}
-            onCancel={() => setCreating(false)}
-            onSubmit={(input) =>
-              create.mutate(input, {
-                onSuccess: () => {
-                  setCreating(false)
-                  notifications.show({ message: now`Format created`, color: 'var(--ok)' })
-                },
-              })
-            }
-          />
-        </SettingsRowsBlock>
-      </Collapse>
+      {editor.frame(
+        <FormatEditor
+          key="new"
+          initial={DEFAULT_FORMAT}
+          submitLabel={t`Create`}
+          busy={create.isPending}
+          onCancel={editor.close}
+          onSubmit={(input) =>
+            create.mutate(input, {
+              onSuccess: () => {
+                editor.close()
+                notifications.show({ message: now`Format created`, color: 'var(--ok)' })
+              },
+            })
+          }
+        />,
+      )}
 
       <SettingsRowsState query={formatsQuery} errorTitle={t`Couldn't load quality formats`}>
         <SettingsRows>
@@ -731,7 +789,7 @@ export function QualityFormatsSection() {
             <FormatRow key={format.id} format={format} />
           ))}
         </SettingsRows>
-        {formats && formats.length === 0 && !creating && (
+        {formats && formats.length === 0 && !editor.open && (
           <SettingsRowsBlock>
             <EmptyState compact mood="asleep" title={t`No quality formats yet.`} />
           </SettingsRowsBlock>

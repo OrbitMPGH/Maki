@@ -3821,6 +3821,10 @@ export interface SourceInfo {
   defaultRank?: number
   /** How this source's copies measure in general; null when nothing has measured it. */
   quality?: SourceQualitySummary | null
+  /** Series with this source linked and switched on, without archived ones. Admins only. */
+  seriesCount?: number | null
+  /** Its series have not listed for a day, whether or not the problem is hidden on Health. Admins only. */
+  notAnswering?: boolean | null
 }
 
 export interface CustomSourceState {
@@ -3881,8 +3885,9 @@ export type SourceRating = 'general' | 'mature' | 'adult'
 
 export const SOURCES_KEY = ['sources']
 
-export function useSources(enabled = true) {
-  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity, enabled })
+/** `fresh` asks again when what is cached is older than a moment, for the counts and failures Settings shows. */
+export function useSources(enabled = true, fresh = false) {
+  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: fresh ? STATUS_STALE_MS : Infinity, enabled })
 }
 
 /**
@@ -5147,6 +5152,8 @@ export interface SystemStatus {
   isDevBuild?: boolean
   /** The version run before the latest upgrade; null on a fresh install. */
   upgradedFrom?: string | null
+  /** When the server process started. Missing on an older server. */
+  startTime?: string
 }
 
 export const SYSTEM_STATUS_KEY = ['system-status']

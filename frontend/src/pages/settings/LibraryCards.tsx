@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useContext, useMemo, useRef, useState, type FormEvent } from 'react'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
@@ -6,12 +6,19 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { ActionIcon, Button, Checkbox, Group, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
+  IconBan,
   IconClock,
+  IconCompass,
+  IconDatabase,
+  IconEye,
+  IconEyeOff,
   IconFileText,
   IconFolder,
   IconLanguage,
   IconPencil,
+  IconPhoto,
   IconPhotoSearch,
+  IconPlus,
   IconRoute,
   IconTrash,
   IconUsers,
@@ -24,6 +31,11 @@ import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
+import { SettingsSummary } from './SettingsGroup'
+import { SettingsPlaceContext } from '../../components/settings/settingsPlace'
+import { SettingsLoadError } from '../../components/settings/SettingsLoadError'
+import { RootFolderRows, type RootFolderPage } from '../../components/settings/RootFolderRows'
+import { useReportUnsaved } from '../../components/settings/SaveButton'
 import { activeSeries } from '../../lib/series'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { MonoValue } from '../../components/ui/MonoValue'
@@ -53,6 +65,7 @@ import {
   useSeries,
   CONTENT_RATING_LABELS,
   type FolderNamingMode,
+  type MonitoringSettings,
   useCreditScanSettings,
   useSaveCreditScanSettings,
   useSaveWatermarkSettings,
@@ -71,8 +84,8 @@ import { useNewControlMark } from './newSettings'
 import type { RootFolder } from '../../api/types'
 import { SUPPORTED_LOCALES } from '../../i18n'
 import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../../components/series/SeriesActionsMenu'
-import { DumpProgressBar } from '../../components/MetadataDumpProgress'
-import { formatBytes, formatDateTime, formatList, formatNumber } from '../../format'
+import { DumpProgressBar, dumpPercent } from '../../components/MetadataDumpProgress'
+import { formatBytes, formatDateTime, formatList, formatNumber, formatPercent, formatRecentDate } from '../../format'
 import { useAuth } from '../../auth/AuthProvider'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { useRecycleBin, useSetRecycleBinRetention } from '../../api/recycleBin'
@@ -85,12 +98,20 @@ import { useRootFolderRules } from '../../api/rootFolderRules'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 
+const ROOT_FOLDER_PARENTS: Record<RootFolderPage, RootFolderPage> = { main: 'main', folder: 'main', add: 'main' }
+
 export function RootFoldersSection() {
   const { t } = useLingui()
+  const placed = useContext(SettingsPlaceContext) !== null
+  const pages = useDrillPages<RootFolderPage>('main', ROOT_FOLDER_PARENTS)
+  const [openId, setOpenId] = useState<number | null>(null)
   const [newPath, setNewPath] = useState('')
   const [browsing, setBrowsing] = useState(false)
-  const { data: rootFolders } = useRootFolders()
+  const foldersQuery = useRootFolders()
+  const { data: rootFolders } = foldersQuery
   const addFolder = useAddRootFolder()
+  const typed = newPath.trim() !== ''
+  useReportUnsaved(typed)
   const deleteFolder = useDeleteRootFolder()
   const [deleting, setDeleting] = useState<{ id: number; path: string } | null>(null)
   const [editing, setEditing] = useState<RootFolder | null>(null)
@@ -99,17 +120,95 @@ export function RootFoldersSection() {
   const add = () => {
     if (!newPath.trim()) return
     addFolder.mutate(newPath.trim(), {
-      onSuccess: () => setNewPath(''),
+      onSuccess: () => {
+        setNewPath('')
+        if (pages.page === 'add') pages.back()
+      },
     })
   }
+
+  const addForm = (
+    <SettingsRowsBlock>
+      {rootFolders && rootFolders.length === 0 && (
+        <SettingsHelp mb="xs">
+          <Trans>New series need a root folder to go in.</Trans>
+        </SettingsHelp>
+      )}
+      <Group
+        component="form"
+        align="flex-end"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <TextInput
+          label={t`Path`}
+          placeholder={t`C:\\Manga or /library`}
+          value={newPath}
+          onChange={(e) => {
+            setNewPath(e.currentTarget.value)
+            if (addFolder.isError) addFolder.reset()
+          }}
+          style={{ flex: '1 1 16rem' }}
+        />
+        <Button variant="default" onClick={() => setBrowsing(true)}>
+          <Trans>Browse</Trans>
+        </Button>
+        <Button type="submit" loading={addFolder.isPending}>
+          <Trans>Add</Trans>
+        </Button>
+      </Group>
+      {addFolder.error && (
+        <Note tone="danger" role="alert" mt>
+          {errorText(addFolder.error)}
+        </Note>
+      )}
+    </SettingsRowsBlock>
+  )
 
   return (
     <SettingsSection
       id="root-folders"
       title={<Trans>Root folders</Trans>}
+      actions={
+        placed &&
+        rootFolders &&
+        rootFolders.length > 0 && (
+          <>
+            {typed && pages.page !== 'add' && (
+              <span className="save-control-hint">
+                <Trans>Not saved</Trans>
+              </span>
+            )}
+            <Button
+              ref={pages.rowRef('add')}
+              size="xs"
+              variant="default"
+              leftSection={<IconPlus size={16} />}
+              onClick={() => pages.open('add')}
+            >
+              <Trans>Add folder</Trans>
+            </Button>
+          </>
+        )
+      }
       panelProps={{ p: 0 }}
     >
-      {rootFolders && rootFolders.length > 0 && (
+      {placed && (
+        <RootFolderRows
+          query={foldersQuery}
+          folders={rootFolders ?? []}
+          pages={pages}
+          openId={openId}
+          onOpen={setOpenId}
+          addForm={addForm}
+          adding={typed}
+          onEdit={setEditing}
+          onRemove={(folder) => setDeleting({ id: folder.id, path: folder.path })}
+        />
+      )}
+      {!placed && rootFolders && rootFolders.length > 0 && (
         <div {...lowDiskMark}>
           <SettingsRows>
             {rootFolders.map((f) => (
@@ -144,45 +243,7 @@ export function RootFoldersSection() {
         </div>
       )}
       {/* With no root folder yet, the New tab shows where to add one. */}
-      <div {...(rootFolders && rootFolders.length > 0 ? {} : lowDiskMark)}>
-        <SettingsRowsBlock>
-          {rootFolders && rootFolders.length === 0 && (
-            <SettingsHelp mb="xs">
-              <Trans>New series need a root folder to go in.</Trans>
-            </SettingsHelp>
-          )}
-          <Group
-            component="form"
-            align="flex-end"
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault()
-              add()
-            }}
-          >
-            <TextInput
-              label={t`Path`}
-              placeholder={t`C:\\Manga or /library`}
-              value={newPath}
-              onChange={(e) => {
-                setNewPath(e.currentTarget.value)
-                if (addFolder.isError) addFolder.reset()
-              }}
-              style={{ flex: '1 1 16rem' }}
-            />
-            <Button variant="default" onClick={() => setBrowsing(true)}>
-              <Trans>Browse</Trans>
-            </Button>
-            <Button type="submit" loading={addFolder.isPending}>
-              <Trans>Add</Trans>
-            </Button>
-          </Group>
-          {addFolder.error && (
-            <Note tone="danger" role="alert" mt>
-              {errorText(addFolder.error)}
-            </Note>
-          )}
-        </SettingsRowsBlock>
-      </div>
+      {!placed && <div {...(rootFolders && rootFolders.length > 0 ? {} : lowDiskMark)}>{addForm}</div>}
 
       <FolderBrowserModal
         opened={browsing}
@@ -230,7 +291,8 @@ export function RootFoldersSection() {
 }
 
 export function MetadataSection() {
-  const { data: settings } = useMetadataSettings()
+  const settingsQuery = useMetadataSettings()
+  const { data: settings } = settingsQuery
   const { data: progress } = useDumpProgress()
   const refresh = useRefreshMetadataDump()
   // "checking" is the six-hourly checksum request; showing a bar for it would flash a download
@@ -241,65 +303,101 @@ export function MetadataSection() {
   const refreshedAtLabel = settings?.dumpRefreshedAt
     ? formatDateTime(settings.dumpRefreshedAt)
     : undefined
+  const percent = downloading && progress ? dumpPercent(progress) : null
+  const done = percent === null ? null : formatPercent(percent / 100)
+  const day = settings?.dumpRefreshedAt ? formatRecentDate(settings.dumpRefreshedAt) : null
 
   return (
     <SettingsSection
       id="metadata"
       title={<Trans>Metadata database</Trans>}
-    >
-      <Stack gap="sm">
-        {downloading && progress && <DumpProgressBar progress={progress} />}
-        {!downloading && lastError && (
-          <Text size="sm" c="var(--danger)">
-            <Trans>Last download failed: {lastError}. The next scheduled run retries.</Trans>
-          </Text>
-        )}
-        <Group justify="space-between">
-          <Text size="sm" c="var(--ink-3)">
-            {settings === undefined ? (
-              '...'
-            ) : settings.dumpPresent ? (
-              refreshedAtLabel ? (
-                <Trans>
-                  Snapshot on disk: {snapshotSize}, refreshed {refreshedAtLabel}
-                </Trans>
+      icon={IconDatabase}
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() =>
+            downloading ? (
+              done ? (
+                <Trans>Refreshing, {done}</Trans>
               ) : (
-                <Trans>Snapshot on disk: {snapshotSize}, refreshed at an unknown time</Trans>
+                <Trans>Refreshing</Trans>
               )
-            ) : downloading ? (
-              <Trans>First download in progress</Trans>
+            ) : lastError ? (
+              <span className="settings-value" data-tone="danger">
+                <Trans>Last download failed</Trans>
+              </span>
+            ) : !settings?.dumpPresent ? (
+              <Trans>Not downloaded yet</Trans>
+            ) : day ? (
+              <Trans>
+                {snapshotSize}, {day}
+              </Trans>
             ) : (
-              <Trans>No snapshot downloaded yet</Trans>
-            )}
-          </Text>
-          <Button
-            variant="default"
-            size="xs"
-            loading={refresh.isPending}
-            disabled={downloading}
-            onClick={() =>
-              refresh.mutate(undefined, {
-                onSuccess: (result) =>
-                  notifications.show({
-                    message: result.alreadyRunning
-                      ? now`A refresh is already running`
-                      : now`Refresh started, downloading in the background if a new snapshot is available`,
-                    color: result.alreadyRunning ? 'var(--neutral)' : 'var(--ok)',
-                  }),
-              })
-            }
-          >
-            <Trans>Refresh now</Trans>
-          </Button>
-        </Group>
-      </Stack>
+              snapshotSize
+            )
+          }
+        </SettingsSummary>
+      }
+      panelProps={{ p: 0 }}
+    >
+      <SettingsLoadError query={settingsQuery} />
+      <SettingsRowsBlock>
+        <Stack gap="sm">
+          {downloading && progress && <DumpProgressBar progress={progress} />}
+          {!downloading && lastError && (
+            <Text size="sm" c="var(--danger)">
+              <Trans>Last download failed: {lastError}. The next scheduled run retries.</Trans>
+            </Text>
+          )}
+          <Group justify="space-between">
+            <Text size="sm" c="var(--ink-3)">
+              {settings === undefined ? (
+                '...'
+              ) : settings.dumpPresent ? (
+                refreshedAtLabel ? (
+                  <Trans>
+                    Snapshot on disk: {snapshotSize}, refreshed {refreshedAtLabel}
+                  </Trans>
+                ) : (
+                  <Trans>Snapshot on disk: {snapshotSize}, refreshed at an unknown time</Trans>
+                )
+              ) : downloading ? (
+                <Trans>First download in progress</Trans>
+              ) : (
+                <Trans>No snapshot downloaded yet</Trans>
+              )}
+            </Text>
+            <Button
+              variant="default"
+              size="xs"
+              loading={refresh.isPending}
+              disabled={downloading}
+              onClick={() =>
+                refresh.mutate(undefined, {
+                  onSuccess: (result) =>
+                    notifications.show({
+                      message: result.alreadyRunning
+                        ? now`A refresh is already running`
+                        : now`Refresh started, downloading in the background if a new snapshot is available`,
+                      color: result.alreadyRunning ? 'var(--neutral)' : 'var(--ok)',
+                    }),
+                })
+              }
+            >
+              <Trans>Refresh now</Trans>
+            </Button>
+          </Group>
+        </Stack>
+      </SettingsRowsBlock>
     </SettingsSection>
   )
 }
 
 export function RecommendationIndexSection() {
   const { t } = useLingui()
-  const { data: status } = useRecommendationIndex()
+  const statusQuery = useRecommendationIndex()
+  const { data: status } = statusQuery
+  const series = status?.vectorCount ?? 0
+  const scanned = formatNumber(status?.scanned ?? 0)
   const setModel = useSetEmbeddingModel()
 
   const selectModel = (kind: string) =>
@@ -319,8 +417,37 @@ export function RecommendationIndexSection() {
     <SettingsSection
       id="recommendations"
       title={<Trans>Semantic search &amp; recommendations</Trans>}
+      icon={IconCompass}
+      summary={
+        <SettingsSummary query={statusQuery}>
+          {() =>
+            status?.modelSwitching ? (
+              <Trans>Switching</Trans>
+            ) : status?.embeddingModel === 'off' ? (
+              <Trans>Off</Trans>
+            ) : status?.lastError ? (
+              <span className="settings-value" data-tone="danger">
+                <Trans>Last run failed</Trans>
+              </span>
+            ) : status?.running && status.phase !== 'preparing' && status.recommendableTotal ? (
+              <Plural
+                value={status.recommendableTotal}
+                one={`Indexing, ${scanned} of # series`}
+                other={`Indexing, ${scanned} of # series`}
+              />
+            ) : status?.running ? (
+              <Trans>Indexing</Trans>
+            ) : series > 0 ? (
+              <Plural value={series} one="On, # series" other="On, # series" />
+            ) : (
+              <Trans>On, no index yet</Trans>
+            )
+          }
+        </SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={statusQuery} />
       <RecommendationModelSwitch
         row
         status={status}
@@ -332,11 +459,18 @@ export function RecommendationIndexSection() {
   )
 }
 
+type NewSeriesPage = 'main' | 'monitoring' | 'incognito'
+const NEW_SERIES_PARENTS: Record<NewSeriesPage, NewSeriesPage> = { main: 'main', monitoring: 'main', incognito: 'main' }
+
 /** What a series starts with when it is added or imported: the specials rule and the incognito rules. */
 export function NewSeriesDefaultsSection() {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  const { data: monitoring } = useMonitoringSettings()
+  const placed = useContext(SettingsPlaceContext) !== null
+  const pages = useDrillPages<NewSeriesPage>('main', NEW_SERIES_PARENTS)
+  const monitoringQuery = useMonitoringSettings()
+  const { data: monitoring } = monitoringQuery
+  const libraryQuery = useLibrarySettings()
   const { mutateAsync } = useSaveMonitoringSettings({ silent: true })
   const mode = useInstantSave({
     value: monitoring?.defaultMode ?? 'All',
@@ -351,59 +485,171 @@ export function NewSeriesDefaultsSection() {
     save: (skipChapterZero) => mutateAsync({ skipChapterZero }),
   })
 
+  const monitoringRows = (
+    <SettingsRows>
+      <SettingRow
+        label={t`Monitoring`}
+        hint={renderLabel(MONITOR_HELP[mode.value])}
+        cue={mode.cue}
+        disabled={!monitoring}
+        control={
+          <SegmentedControl
+            data={MONITOR_OPTIONS.filter((o) => o.value !== 'None').map((o) => ({
+              value: o.value,
+              label: renderLabel(MONITOR_SHORT[o.value]),
+            }))}
+            value={mode.value}
+            onChange={mode.change}
+          />
+        }
+      />
+      <SettingRow
+        label={t`Skip specials`}
+        hint={t`Decimal chapters like 10.5 stay listed but are never downloaded.`}
+        cue={specials.cue}
+        disabled={!monitoring}
+        control={<Switch checked={specials.value} onChange={(e) => specials.change(e.currentTarget.checked)} />}
+      />
+      <SettingRow
+        settingId="skip-chapter-zero"
+        label={t`Skip chapter 0`}
+        hint={t`Chapter 0 stays listed but is not downloaded, under every monitoring mode.`}
+        cue={chapterZero.cue}
+        disabled={!monitoring}
+        control={<Switch checked={chapterZero.value} onChange={(e) => chapterZero.change(e.currentTarget.checked)} />}
+      />
+    </SettingsRows>
+  )
+  const incognitoHelp = (
+    <SettingsHelp>
+      <Trans>"No scrobble" keeps a series off your trackers. "Full" also keeps it out of stats and history.</Trans>
+    </SettingsHelp>
+  )
+  const incognitoRows = (
+    <SettingsRows>
+      {CONTENT_RATINGS.map((rating) => (
+        <IncognitoRow key={rating} rating={rating} />
+      ))}
+    </SettingsRows>
+  )
+
   return (
     <SettingsSection
       id="monitoring"
       title={<Trans>New series defaults</Trans>}
       panelProps={{ p: 0 }}
     >
-      <SettingsRows>
-        <SettingRow
-          label={t`Monitoring`}
-          hint={renderLabel(MONITOR_HELP[mode.value])}
-          cue={mode.cue}
-          disabled={!monitoring}
-          control={
-            <SegmentedControl
-              data={MONITOR_OPTIONS.filter((o) => o.value !== 'None').map((o) => ({
-                value: o.value,
-                label: renderLabel(MONITOR_SHORT[o.value]),
-              }))}
-              value={mode.value}
-              onChange={mode.change}
-            />
-          }
-        />
-        <SettingRow
-          label={t`Skip specials`}
-          hint={t`Decimal chapters like 10.5 stay listed but are never downloaded.`}
-          cue={specials.cue}
-          disabled={!monitoring}
-          control={<Switch checked={specials.value} onChange={(e) => specials.change(e.currentTarget.checked)} />}
-        />
-        <SettingRow
-          settingId="skip-chapter-zero"
-          label={t`Skip chapter 0`}
-          hint={t`Chapter 0 stays listed but is not downloaded, under every monitoring mode.`}
-          cue={chapterZero.cue}
-          disabled={!monitoring}
-          control={<Switch checked={chapterZero.value} onChange={(e) => chapterZero.change(e.currentTarget.checked)} />}
-        />
-      </SettingsRows>
-      <SettingsRowsBlock>
-        <SettingsGroupTitle mb={4}>
-          <Trans>Incognito by content rating</Trans>
-        </SettingsGroupTitle>
-        <SettingsHelp>
-          <Trans>"No scrobble" keeps a series off your trackers. "Full" also keeps it out of stats and history.</Trans>
-        </SettingsHelp>
-      </SettingsRowsBlock>
-      <SettingsRows>
-        {CONTENT_RATINGS.map((rating) => (
-          <IncognitoRow key={rating} rating={rating} />
-        ))}
-      </SettingsRows>
+      {placed ? (
+        <SettingsRowsDrill
+          page={pages.page}
+          depth={pages.depth}
+          onTarget={pages.reset}
+          targetPages={{ 'skip-chapter-zero': 'monitoring' }}
+          onTargetPage={pages.open}
+        >
+          {pages.page === 'main' && (
+            <SettingsRows>
+              <SettingRow
+                ref={pages.rowRef('monitoring')}
+                icon={IconEye}
+                label={
+                  <>
+                    <Trans>Monitoring</Trans>
+                    <NewSettingPill id="skip-chapter-zero" />
+                  </>
+                }
+                value={
+                  <SettingsSummary query={monitoringQuery}>
+                    {() => monitoring && <MonitoringValue settings={monitoring} />}
+                  </SettingsSummary>
+                }
+                onOpen={() => pages.open('monitoring')}
+              />
+              <SettingRow
+                ref={pages.rowRef('incognito')}
+                icon={IconEyeOff}
+                label={<Trans>Incognito</Trans>}
+                value={
+                  <SettingsSummary query={libraryQuery}>
+                    {() => <IncognitoValue rules={libraryQuery.data?.incognitoByRating} />}
+                  </SettingsSummary>
+                }
+                onOpen={() => pages.open('incognito')}
+              />
+            </SettingsRows>
+          )}
+          {pages.page === 'monitoring' && (
+            <SettingsRowsDrillPage title={<Trans>Monitoring</Trans>} backRef={pages.backRef} onBack={pages.back}>
+              <SettingsLoadError query={monitoringQuery} />
+              {monitoringRows}
+            </SettingsRowsDrillPage>
+          )}
+          {pages.page === 'incognito' && (
+            <SettingsRowsDrillPage
+              title={<Trans>Incognito by content rating</Trans>}
+              backRef={pages.backRef}
+              onBack={pages.back}
+            >
+              <SettingsLoadError query={libraryQuery} />
+              <SettingsRowsBlock>{incognitoHelp}</SettingsRowsBlock>
+              {incognitoRows}
+            </SettingsRowsDrillPage>
+          )}
+        </SettingsRowsDrill>
+      ) : (
+        <>
+          {monitoringRows}
+          <SettingsRowsBlock>
+            <SettingsGroupTitle mb={4}>
+              <Trans>Incognito by content rating</Trans>
+            </SettingsGroupTitle>
+            {incognitoHelp}
+          </SettingsRowsBlock>
+          {incognitoRows}
+        </>
+      )}
     </SettingsSection>
+  )
+}
+
+/** "All chapters, specials skipped". */
+function MonitoringValue({ settings }: { settings: MonitoringSettings }) {
+  const renderLabel = useLabel()
+  const option = MONITOR_OPTIONS.find((o) => o.value === settings.defaultMode)
+  const mode = option ? renderLabel(option.value === 'MainOnly' ? MONITOR_SHORT.MainOnly : option.label) : settings.defaultMode
+  // "Main only" is without specials whatever the switch says.
+  const specials = settings.unmonitorSpecials || settings.defaultMode === 'MainOnly'
+  const zero = settings.skipChapterZero
+  if (specials && zero) return <Trans>{mode}, specials and chapter 0 skipped</Trans>
+  if (specials) return <Trans>{mode}, specials skipped</Trans>
+  if (zero) return <Trans>{mode}, chapter 0 skipped</Trans>
+  return mode
+}
+
+/** "Full for Pornographic, off for the rest". */
+function IncognitoValue({ rules }: { rules: Record<string, IncognitoMode> | undefined }) {
+  const renderLabel = useLabel()
+  const named = (mode: IncognitoMode) =>
+    formatList(CONTENT_RATINGS.filter((r) => rules?.[r] === mode).map((r) => renderLabel(CONTENT_RATING_LABELS[r])))
+  const on = (mode: IncognitoMode) => CONTENT_RATINGS.filter((r) => rules?.[r] === mode).length
+  const full = on('Full')
+  const quiet = on('ScrobbleOnly')
+  if (full + quiet === 0) return <Trans>Off</Trans>
+  if (full === CONTENT_RATINGS.length) return <Trans>Full for every rating</Trans>
+  if (quiet === CONTENT_RATINGS.length) return <Trans>No scrobble for every rating</Trans>
+  const fullNames = named('Full')
+  const quietNames = named('ScrobbleOnly')
+  const rest = full + quiet < CONTENT_RATINGS.length
+  if (full === 0) return <Trans>No scrobble for {quietNames}, off for the rest</Trans>
+  if (quiet === 0) return <Trans>Full for {fullNames}, off for the rest</Trans>
+  return rest ? (
+    <Trans>
+      Full for {fullNames}, no scrobble for {quietNames}, off for the rest
+    </Trans>
+  ) : (
+    <Trans>
+      Full for {fullNames}, no scrobble for {quietNames}
+    </Trans>
   )
 }
 
@@ -440,7 +686,8 @@ function IncognitoRow({ rating }: { rating: (typeof CONTENT_RATINGS)[number] }) 
 /** What Maki writes into and next to the files: ComicInfo.xml and the folder poster. */
 export function LibraryFilesSection() {
   const { t } = useLingui()
-  const { data: settings } = useLibrarySettings()
+  const settingsQuery = useLibrarySettings()
+  const { data: settings } = settingsQuery
   const { mutateAsync } = useSaveLibrarySettings({ silent: true })
   const comicInfo = useInstantSave({
     value: settings?.writeComicInfo ?? true,
@@ -457,14 +704,17 @@ export function LibraryFilesSection() {
       title={<Trans>ComicInfo &amp; covers</Trans>}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
+          icon={IconFileText}
           label={t`Write ComicInfo.xml into imported files`}
           cue={comicInfo.cue}
           disabled={!settings}
           control={<Switch checked={comicInfo.value} onChange={(e) => comicInfo.change(e.currentTarget.checked)} />}
         />
         <SettingRow
+          icon={IconPhoto}
           label={t`Save a cover.jpg into each series' library folder`}
           cue={cover.cue}
           disabled={!settings}
@@ -478,7 +728,8 @@ export function LibraryFilesSection() {
 /** The background credit page scan: an admin's on or off for the whole instance. */
 export function CreditScanSection() {
   const { t } = useLingui()
-  const { data } = useCreditScanSettings()
+  const settingsQuery = useCreditScanSettings()
+  const { data } = settingsQuery
   const { mutateAsync } = useSaveCreditScanSettings()
   const scan = useInstantSave({ value: data?.enabled ?? false, save: (enabled) => mutateAsync({ enabled }) })
   const [groupsOpen, setGroupsOpen] = useState(false)
@@ -487,6 +738,12 @@ export function CreditScanSection() {
     <SettingsSection
       id="credit-scan"
       title={<Trans>Credit pages</Trans>}
+      icon={IconPhotoSearch}
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() => (data?.enabled ? <Trans>Found in the background</Trans> : <Trans>Found when a chapter opens</Trans>)}
+        </SettingsSummary>
+      }
       description={
         <Trans>
           Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide
@@ -495,6 +752,7 @@ export function CreditScanSection() {
       }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconPhotoSearch}
@@ -520,7 +778,8 @@ export function CreditScanSection() {
 /** Aggregator watermark removal: an admin's on or off for the whole instance. */
 export function WatermarkSection() {
   const { t } = useLingui()
-  const { data } = useWatermarkSettings()
+  const settingsQuery = useWatermarkSettings()
+  const { data } = settingsQuery
   const { mutateAsync } = useSaveWatermarkSettings()
   const remove = useInstantSave({ value: data?.enabled ?? false, save: (enabled) => mutateAsync({ enabled }) })
   const files = data?.files ?? 0
@@ -541,8 +800,27 @@ export function WatermarkSection() {
     <SettingsSection
       id="watermarks"
       title={<Trans>Watermarks</Trans>}
+      icon={IconBan}
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() =>
+            !data?.enabled ? (
+              <Trans>Off</Trans>
+            ) : searched < total ? (
+              <Plural
+                value={total}
+                one={`On, ${searchedCount} of # file searched`}
+                other={`On, ${searchedCount} of # files searched`}
+              />
+            ) : (
+              <Trans>On</Trans>
+            )
+          }
+        </SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
           label={t`Remove aggregator watermarks`}
@@ -611,7 +889,8 @@ const NAMING_PARENTS: Record<NamingPage, NamingPage> = { main: 'main', folders: 
 
 export function NamingSection() {
   const { t } = useLingui()
-  const { data: settings } = useLibrarySettings()
+  const settingsQuery = useLibrarySettings()
+  const { data: settings } = settingsQuery
   const save = useSaveLibrarySettings({ silent: true, optimistic: false })
   const { mutateAsync } = useSaveLibrarySettings({ silent: true })
   const { data: everySeries } = useSeries()
@@ -683,6 +962,17 @@ export function NamingSection() {
     <SettingsSection
       id="naming"
       title={<Trans>Naming</Trans>}
+      icon={IconPencil}
+      // Unsaved formats say "Not saved" there, so the example is always one of the stored ones.
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() => (
+            <SettingsSummary query={stale || preview.isPlaceholderData ? { data: undefined } : preview}>
+              {() => <span className="settings-value-mono">{preview.data?.chapterFile}</span>}
+            </SettingsSummary>
+          )}
+        </SettingsSummary>
+      }
       description={<Trans>Files already on disk keep their names until you rename them.</Trans>}
       dirty={unsaved.length > 0}
       unsaved={unsaved}
@@ -714,6 +1004,7 @@ export function NamingSection() {
       }}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRowsBlock>
         <Stack gap="md" mb="md">
           <NamingFormatInput
@@ -848,21 +1139,37 @@ export function NamingSection() {
 /** Which languages' volume and chapter words the release and file name parsers read besides English. */
 export function NameParsingSection() {
   const { t } = useLingui()
-  const { data: settings } = useNameParsingSettings()
+  const settingsQuery = useNameParsingSettings()
+  const { data: settings } = settingsQuery
   const { mutateAsync } = useSaveNameParsingSettings()
   const chosen = useInstantSave<string[]>({ value: settings?.languages ?? [], save: (languages) => mutateAsync(languages) })
   const doneRef = useRef<HTMLButtonElement>(null)
   const [choosing, setChoosing] = useState(false)
   const nameOf = (code: string) => SUPPORTED_LOCALES.find((l) => l.code === code)?.label ?? code
   const enabled = (settings?.available ?? []).filter((l) => chosen.value.includes(l.code))
+  const more = enabled.length
+  const english = nameOf('en')
 
   return (
     <SettingsSection
       id="name-parsing"
       title={<Trans>File name parsing</Trans>}
+      icon={IconLanguage}
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() =>
+            more > 1 ? (
+              <Plural value={more} one={`${english} and # more`} other={`${english} and # more`} />
+            ) : (
+              formatList([english, ...enabled.map((l) => nameOf(l.code))])
+            )
+          }
+        </SettingsSummary>
+      }
       description={<Trans>English markers like v01 and Ch. 12 are always read. Turn on a language to read its markers too.</Trans>}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconLanguage}
@@ -944,7 +1251,8 @@ export function RecycleBinSection() {
   const { t } = useLingui()
   const { me } = useAuth()
   const isAdmin = me?.isAdmin ?? false
-  const { data: bin } = useRecycleBin()
+  const binQuery = useRecycleBin()
+  const { data: bin } = binQuery
   const setRetention = useSetRecycleBinRetention()
   const [retention, setRetentionDraft] = useState<number | null>(null)
   const [browsing, setBrowsing] = useState(false)
@@ -958,13 +1266,24 @@ export function RecycleBinSection() {
     <SettingsSection
       id="recycle-bin"
       title={<Trans>Recycle bin</Trans>}
+      icon={IconTrash}
+      summary={
+        <SettingsSummary query={binQuery}>
+          {() => {
+            if (count === 0) return <Trans>Empty</Trans>
+            const files = plural(count, { one: `# file, ${totalSize}`, other: `# files, ${totalSize}` })
+            const kept = plural(days, { one: 'kept # day', other: 'kept # days' })
+            return days === 0 ? files : t`${files}, ${kept}`
+          }}
+        </SettingsSummary>
+      }
       dirty={dirty}
       unsaved={dirty ? [t`Keep deleted files (days)`] : []}
       saving={setRetention.isPending}
       saveError={setRetention.error}
       savedAt={setRetention.isSuccess ? setRetention.submittedAt : 0}
       onSave={() => {
-        if (retention !== null) setRetention.mutate(retention, { onSuccess: () => setRetentionDraft(null) })
+        if (retention !== null) setRetention.mutate(retention, { onSuccess: () => setRetentionDraft((now) => (now === retention ? null : now)) })
       }}
       onDiscard={() => {
         setRetentionDraft(null)
@@ -972,6 +1291,7 @@ export function RecycleBinSection() {
       }}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={binQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconTrash}
@@ -1001,7 +1321,8 @@ export function RecycleBinSection() {
 
 /** Auto-tag rules live in a modal: a list of rules is too long for a card, and editing one drills down. */
 export function AutoTagRulesSection() {
-  const { data: rules } = useAutoTagRules()
+  const rulesQuery = useAutoTagRules()
+  const { data: rules } = rulesQuery
   const [open, setOpen] = useState(false)
   const count = rules?.length ?? 0
   const active = rules?.filter((r) => r.enabled).length ?? 0
@@ -1010,8 +1331,23 @@ export function AutoTagRulesSection() {
     <SettingsSection
       id="auto-tag-rules"
       title={<Trans>Auto-tag rules</Trans>}
+      icon={IconWand}
+      summary={
+        <SettingsSummary query={rulesQuery}>
+          {() =>
+            count === 0 ? (
+              <Trans>None</Trans>
+            ) : active < count ? (
+              <Plural value={count} one={`# rule, ${active} on`} other={`# rules, ${active} on`} />
+            ) : (
+              <Plural value={count} one="# rule" other="# rules" />
+            )
+          }
+        </SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={rulesQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconWand}
@@ -1033,7 +1369,8 @@ export function AutoTagRulesSection() {
 
 /** Root folder rules live in a modal of their own, beside the folder table rather than inside it. */
 export function RootFolderRulesSection() {
-  const { data: rules } = useRootFolderRules()
+  const rulesQuery = useRootFolderRules()
+  const { data: rules } = rulesQuery
   const [open, setOpen] = useState(false)
   const count = rules?.length ?? 0
   const active = rules?.filter((r) => r.enabled).length ?? 0
@@ -1041,9 +1378,22 @@ export function RootFolderRulesSection() {
   return (
     <SettingsSection
       id="root-folder-rules"
-      title={<Trans>Root folder rules</Trans>}
+      title={<Trans>Where new series go</Trans>}
+      icon={IconRoute}
+      summary={
+        <SettingsSummary query={rulesQuery}>
+          {() =>
+            active === 0 ? (
+              <Trans>The first folder</Trans>
+            ) : (
+              <Plural value={active} one="By # rule" other="By # rules" />
+            )
+          }
+        </SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={rulesQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconRoute}

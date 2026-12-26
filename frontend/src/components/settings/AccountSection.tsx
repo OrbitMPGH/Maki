@@ -35,6 +35,7 @@ import { useCopyText } from '../ui/useCopyText'
 import { MonoValue } from '../ui/MonoValue'
 
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
+import { useReportUnsaved } from './SaveButton'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
 import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from './MintConfirmation'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -158,6 +159,10 @@ function SsoRow() {
     )
   }, [linkResult, setSearchParams])
 
+  // Not while it is being used: what follows is the way to the provider, which leaves the page.
+  const unsaved = linkPassword !== '' && !confirmLink.isPending && !confirmLink.isSuccess
+  useReportUnsaved(unsaved)
+
   if (!sso?.enabled) {
     return null
   }
@@ -209,6 +214,7 @@ function SsoRow() {
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -260,6 +266,8 @@ function PasswordRow() {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const change = useChangePassword()
+  const unsaved = current !== '' || next !== ''
+  useReportUnsaved(unsaved)
   const blocked = !current
     ? t`Enter your current password first`
     : next.length < 10
@@ -282,6 +290,7 @@ function PasswordRow() {
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -364,6 +373,10 @@ function TwoFactorRow() {
   const [regenCode, setRegenCode] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const codesCopy = useCopyText()
+  // A key or codes that are shown only once count too.
+  const unsaved =
+    enrolling !== null || recoveryCodes !== null || [code, enablePassword, disablePassword, regenPassword, regenCode].some((typed) => typed !== '')
+  useReportUnsaved(unsaved)
 
   useEffect(() => {
     if (!enrolling) {
@@ -418,6 +431,7 @@ function TwoFactorRow() {
         opened={open}
         onToggle={expandable ? () => setOpen((value) => !value) : undefined}
         lazy
+        unsaved={unsaved}
       >
         {status?.enabled ? (
           <Stack gap="md">
@@ -646,6 +660,8 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
   const [keyPassword, setKeyPassword] = useState('')
   const [created, setCreated] = useState<CreatedApiKey | null>(null)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
+  // The new key itself too: it is never shown again.
+  useReportUnsaved(name !== '' || keyPassword !== '' || created !== null)
   const revokingName = revoking?.name ?? ''
 
   // The OPDS feed token is a key row too, but it is minted, shown and rotated on the OPDS card.
