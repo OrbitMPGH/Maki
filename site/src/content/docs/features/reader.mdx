@@ -3,9 +3,8 @@ title: The reader
 description: Maki's built-in reader, reading profiles, the Home screen and offline reading.
 ---
 
-import { Card, CardGrid, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '../../../components/docs/Shot.astro';
-import MakiNote from '../../../components/docs/MakiNote.astro';
 import settingsOpen from '../../../assets/ui/reader/settings-open.webp';
 import pageBar from '../../../assets/ui/reader/page-bar.webp';
 import chapterEnd from '../../../assets/ui/reader/chapter-end.webp';
@@ -16,6 +15,10 @@ import readerProfiles from '../../../assets/ui/settings/reader.webp';
 import homeTop from '../../../assets/ui/pages/home-top.webp';
 import nothingToContinue from '../../../assets/ui/home/nothing-to-continue.webp';
 import editLayout from '../../../assets/ui/home/edit-layout.webp';
+
+Read manga, comics, and webtoons straight in the browser or offline on your phone, with progress
+merged across every device. For keyboard shortcuts and every setting, see
+[Maki's reader and shortcuts](/Maki/guides/reading/maki-reader/).
 
 ## Built-in reader
 
@@ -247,11 +250,7 @@ library rail can show one of your saved Library filters.
 
 ## Install as an app and read offline
 
-<MakiNote mood="pleased" title="Take chapters offline">
-
 Maki installs to a phone or desktop home screen. Save chapters or whole series to the device, or
-let it keep the next few unread chapters of what you're reading. Library and series pages you have
+let it keep the next few unread chapters of what you are reading. Library and series pages you have
 visited still open offline, and progress read offline syncs when the connection returns. Push
 notifications can announce new chapters. See [Offline reading](/Maki/guides/reading/offline-and-app/).
-
-</MakiNote>

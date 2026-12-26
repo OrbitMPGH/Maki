@@ -5,7 +5,6 @@ description: Create the administrator account, work through the setup guide, add
 
 import { Steps, Aside, LinkCard } from '@astrojs/starlight/components';
 import Shot from '../../../components/docs/Shot.astro';
-import Flow from '../../../components/docs/Flow.astro';
 import MakiNote from '../../../components/docs/MakiNote.astro';
 import createAccountImg from '../../../assets/ui/first-run/create-account.webp';
 import setupGuideImg from '../../../assets/ui/first-run/setup-guide.webp';
@@ -28,17 +27,6 @@ Open Maki in your browser, for example `http://localhost:8990`. A new install ha
 The screen also has a short checklist for public installs: HTTPS, the trusted proxy setting, and two-factor sign-in. See [Reverse proxy and HTTPS](/Maki/installation/reverse-proxy-https/) before you expose Maki outside your network.
 
 ## 2. Work through the setup guide
-
-<Flow
-  steps={[
-    { label: '1', title: 'Welcome', detail: 'Language & appearance' },
-    { label: '2', title: 'Library', detail: 'Root folders & ComicInfo' },
-    { label: '3', title: 'Discover', detail: 'MangaBaka & ratings' },
-    { label: '4', title: 'Downloads', detail: 'Languages & skips' },
-    { label: '5', title: 'Connections', detail: 'Optional tools' },
-    { label: '6', title: 'Finish', detail: 'Summary & links' },
-  ]}
-/>
 
 Every change saves as you go. Each setting is also in **Settings** afterwards, and you can reopen the guide from the top of Settings.
 

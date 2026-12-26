@@ -29,32 +29,14 @@ Torrents are an optional second path next to the scraper sources. It needs both 
 
 Under **Settings → Downloads → Indexer**, choose **Prowlarr** or **Jackett** (one active at a time):
 
-<Tabs>
-<TabItem label="Prowlarr">
-
 <Steps>
 
-1. Pick **Prowlarr** as the indexer.
-2. Enter its **URL** (placeholder: `http://localhost:9696`).
+1. Pick **Prowlarr** or **Jackett**.
+2. Enter its **URL** (placeholders: `http://localhost:9696` for Prowlarr, `http://localhost:9117` for Jackett).
 3. Enter the **API key**, then select **Test**.
 4. Choose which indexers to search and which categories to use, then save.
 
 </Steps>
-
-</TabItem>
-<TabItem label="Jackett">
-
-<Steps>
-
-1. Pick **Jackett** as the indexer.
-2. Enter its **URL** (placeholder: `http://localhost:9117`).
-3. Enter the **API key**, then select **Test**.
-4. Choose which indexers to search and which categories to use, then save.
-
-</Steps>
-
-</TabItem>
-</Tabs>
 
 <Shot
   src={indexerCard}
@@ -104,11 +86,9 @@ If the download client and Maki see the downloads folder at different paths (for
 
 ### Finished torrents
 
-| Switch | What it does |
-| --- | --- |
-| **Hardlink imported torrents when possible** | Links files into your library and leaves them in place so the torrent can keep seeding. Both folders must be on the same filesystem, otherwise Maki copies the files. |
-| **Remove torrents from the download client after import** | Under **When to remove**, choose **Right after import** or **After seeding**. After seeding takes a **Seed ratio**, a **Seeding time (minutes)**, or both, and removes the torrent once either is hit. Maki tracks targets itself, so a paused torrent isn't mistaken for done. **Read from** re-reads the client's own limits later. |
-| **Also delete the downloaded files** | Deletes files with the torrent, but only when all four hold: the import placed every library file itself, the download doesn't overlap a root folder, the torrent wasn't in the client before the grab, and the remove switch above is on. |
+- **Hardlink imported torrents when possible:** Links files into your library and leaves them in place so the torrent can keep seeding. Both folders must live on the same filesystem, otherwise Maki copies the files.
+- **Remove torrents from the download client after import:** Under **When to remove**, choose **Right after import** or **After seeding**. After seeding takes a **Seed ratio**, a **Seeding time (minutes)**, or both, and removes the torrent once either is hit. Maki tracks targets itself so a paused torrent is not mistaken for done; **Read from** re-reads the client's own limits later.
+- **Also delete the downloaded files:** Deletes files with the torrent only when all four hold: the import placed every library file itself, the download does not overlap a root folder, the torrent was not in the client before the grab, and the remove switch above is on.
 
 ## Getting a release
 
@@ -133,11 +113,9 @@ If the download client and Maki see the downloads folder at different paths (for
 
 ### Volume releases controls
 
-| Setting | Default | Behavior |
-| --- | --- | --- |
-| **Search releases for chapters no source has** | On | Searches indexers for wanted chapters of monitored series that no source lists (licensed takedowns, no source at all). At most once a week per series, a few at a time; works with the daily scan off. Unsure matches wait for approval. |
-| **Minimum seeders** | `1` | Releases below this are never grabbed or approved automatically, and zero-seeder releases are skipped. You can still grab them by hand. |
-| **Approve automatically → Approve volume releases automatically** | Off | Grabs a proposed digital release under **Automatic approval size ceiling (MB)** (12 GB default) when the only wait reasons were a missing volume range, chapters you don't have, or the auto-grab size. Anything unsure, including doubtful language, still waits for you. Only replaces files it is at least as good as (old files go to the trash). |
+- **Search releases for chapters no source has** (on by default): Searches indexers for wanted chapters of monitored series that no source lists (such as licensed takedowns). Runs at most once a week per series, a few at a time, even when the daily scan is off. Unsure matches wait for approval.
+- **Minimum seeders** (default `1`): Releases below this count are never grabbed or approved automatically, and zero-seeder releases are skipped. You can still grab them by hand.
+- **Approve automatically → Approve volume releases automatically** (off by default): Grabs a proposed digital release under **Automatic approval size ceiling (MB)** (12 GB default) when the only wait reasons were a missing volume range, chapters you do not have, or the auto-grab size. Anything unsure, including doubtful language, still waits for you, and Maki only replaces files it is at least as good as (old files go to the trash).
 
 <Shot
   src={volumeReleases}

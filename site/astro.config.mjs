@@ -38,7 +38,7 @@ export default defineConfig({
           label: 'Features',
           collapsed: true,
           items: [
-            'features',
+            { label: 'Overview', slug: 'features' },
             'features/reader',
             'features/reading-apps',
             'features/trackers',
@@ -71,27 +71,9 @@ export default defineConfig({
                 'installation/unraid-paths',
               ],
             },
-            {
-              label: 'Windows',
-              collapsed: true,
-              items: [
-                'installation/windows',
-              ],
-            },
-            {
-              label: 'Linux',
-              collapsed: true,
-              items: [
-                'installation/linux',
-              ],
-            },
-            {
-              label: 'From source',
-              collapsed: true,
-              items: [
-                'installation/from-source',
-              ],
-            },
+            'installation/windows',
+            'installation/linux',
+            'installation/from-source',
             {
               label: 'After installing',
               collapsed: true,
@@ -120,7 +102,7 @@ export default defineConfig({
               ],
             },
             {
-              label: 'Reading in other apps',
+              label: 'Reading',
               collapsed: true,
               items: [
                 'guides/reading/maki-reader',
@@ -222,7 +204,7 @@ export default defineConfig({
           label: 'Q&A',
           collapsed: true,
           items: [
-            'qa/faq',
+            { label: 'Overview', slug: 'qa/faq' },
             'qa/install',
             'qa/sources',
             'qa/reading',

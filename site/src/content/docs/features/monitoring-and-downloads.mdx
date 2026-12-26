@@ -20,6 +20,11 @@ import strayChapters from '../../../assets/ui/settings/stray-chapters.webp';
 import torrentDownload from '../../../assets/ui/series/torrent-download.webp';
 import queueTorrent from '../../../assets/ui/activity/queue-torrent.webp';
 
+Add a series once and Maki tracks new releases on its own, pulls chapters from your preferred
+source or torrent indexer, and shows live progress in Activity. For setup guides, see
+[Choosing sources](/Maki/guides/sources/choosing-sources/) and
+[Torrents](/Maki/guides/sources/torrents/).
+
 ## Monitoring
 
 <Shot
@@ -123,20 +128,19 @@ adjusted by hand at any time.
   caption="Close title matches surface as Is this it? cards so you can confirm or dismiss them."
 />
 
-<Aside type="note" title="Files that no source claims">
+### Files that no source claims
 
-Local files that no source chapter claims still become readable chapters. A chapter file gets a row
-under its number, and a volume file gets a row for each chapter its page names mark. A volume file
-with no chapter marks gets one **Vol.N** entry per volume it spans while no source lists any
-chapter of the series; once sources list chapters, only volumes past the last volume they list get
-an entry, so you can still read and mark read volumes sources have not reached.
+Local files that no source chapter claims still become readable (never downloaded) entries:
 
-These entries can be read but are never downloaded. Chapter 0 and files with no number are left
-alone, though you can add a chapter for them by hand below. Once sources list chapters, numbered
-rows take their links, and each entry gives way to the numbered chapters on its file with its read
-history moving onto them.
+| What is on disk | What Maki shows |
+|---|---|
+| Numbered chapter file | A chapter row under its number |
+| Volume file with chapter marks in page names | One row for each chapter marked inside the file |
+| Volume file without chapter marks | One **Vol.N** entry per volume while no source lists chapters; once sources list chapters, only volumes past the last listed volume keep an entry |
+| Chapter 0 or files with no number | Left alone until you add a chapter by hand below |
 
-</Aside>
+Once sources start listing chapters, numbered rows take their source links and **Vol.N** entries
+give way to numbered chapters on the same file, moving your read history onto them.
 
 ## Split chapters
 

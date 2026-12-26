@@ -5,22 +5,13 @@ description: What happens to read state, Stats and your trackers when you read i
 
 import { Tabs, TabItem, Card, CardGrid } from '@astrojs/starlight/components';
 import Shot from '../../../../components/docs/Shot.astro';
-import Flow from '../../../../components/docs/Flow.astro';
 import MakiNote from '../../../../components/docs/MakiNote.astro';
 
 import scrobbleTopImg from '../../../../assets/ui/pages/scrobble-top.webp';
 
 Maki keeps one shared read state per series. Every reader you use writes progress into that state,
-reads progress back out, or both.
-
-<Flow
-  steps={[
-    { label: '1', title: 'Read anywhere', detail: 'Maki reader, OPDS, KOReader, Kavita, or Komga apps' },
-    { label: '2', title: 'Maki read state', detail: 'Merges pages, completions, and reading status' },
-    { label: '3', title: 'Stats & Kavita', detail: 'Updates Stats, Rewind, and optional Kavita push' },
-    { label: '4', title: 'Trackers', detail: 'Scrobbles highest finished chapter every 30 min' },
-  ]}
-/>
+reads progress back out, or both, and Maki updates Stats, optional Kavita push, and trackers from
+that shared state.
 
 ## Sync at a glance
 

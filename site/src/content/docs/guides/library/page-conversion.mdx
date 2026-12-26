@@ -3,7 +3,7 @@ title: Page conversion
 description: Store chapter pages as WebP, AVIF or JPEG XL to save space, split tall webtoon pages, which readers can open each format, and how Maki converts new downloads and files already on disk.
 ---
 
-import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import { Card, CardGrid } from '@astrojs/starlight/components';
 import Shot from '../../../../components/docs/Shot.astro';
 import Flow from '../../../../components/docs/Flow.astro';
 import MakiNote from '../../../../components/docs/MakiNote.astro';
@@ -18,29 +18,13 @@ New downloads, upgrades and torrent imports enter a background queue after landi
 
 ## Which readers open which format
 
-<Tabs>
-<TabItem label="WebP">
-
-Opens in every reader Maki works with: browsers, Kavita, Komga, KOReader, Mihon and Panels. Choose WebP if you read downloaded CBZ files on KOReader or an iPhone.
-
-</TabItem>
-<TabItem label="AVIF">
-
-Makes the smallest files. It does not open in KOReader or on iOS before 16.
-
-</TabItem>
-<TabItem label="JPEG XL">
-
-Roughly WebP's size (about a tenth smaller at High) and converts about three times faster. Maki's reader serves it directly in browsers with JPEG XL support and converts to WebP everywhere else. OPDS, Komga and KOReader always receive WebP pages. A CBZ you download directly keeps its JPEG XL pages, which KOReader and most comic apps cannot open. Needs `libjxl` (included in the Docker image and the Windows and Linux builds).
-
-</TabItem>
-</Tabs>
-
 | Format | Maki's reader | Streamed from Maki (OPDS, Komga API, KOReader) | Files read from disk (Kavita, downloaded CBZ) |
 | --- | --- | --- | --- |
 | **WebP** | Direct | Direct | Opens in Kavita, Komga, KOReader, Mihon and Panels |
-| **AVIF** | Modern browsers (iOS 16+) | Direct (clients may ask for JPEG/PNG) | Does not open in KOReader or iOS before 16 |
+| **AVIF** | Modern browsers (iOS 16+) | Direct (clients may ask for JPEG/PNG) | Smallest files; does not open in KOReader or iOS before 16 |
 | **JPEG XL** | Direct if supported, else WebP | Always converted to WebP | Keeps JPEG XL pages; KOReader and most comic apps cannot open them |
+
+JPEG XL is roughly WebP's size (about a tenth smaller at High), encodes about three times faster, and needs `libjxl` (included in the Docker image and the Windows and Linux builds). Choose WebP if you read downloaded CBZ files directly in KOReader or on an iPhone.
 
 Clients that cannot decode a page's format can ask Maki for JPEG or PNG instead. See [Reading over OPDS and Komga](/Maki/guides/reading/opds-apps/).
 
@@ -53,7 +37,7 @@ Clients that cannot decode a page's format can ask Maki for JPEG or PNG instead.
 | **Smallest** | Screentone is smoothed away, lines stay intact. |
 | **Compact** | Screentone gets lighter but stays visible. |
 | **Balanced** | Tone is a little lighter. Fine at fit-to-screen. |
-| **High** (default) | No difference we could see. |
+| **High** (default) | Indistinguishable from the original at normal reading sizes. |
 | **Lossless** | Identical pixels. |
 
 ## Set it up

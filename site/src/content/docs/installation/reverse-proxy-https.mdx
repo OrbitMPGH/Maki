@@ -3,7 +3,7 @@ title: Reverse proxy and HTTPS
 description: Put Maki behind HTTPS, set trusted proxies and turn on two-factor.
 ---
 
-import { Steps, Tabs, TabItem, Aside, LinkCard } from '@astrojs/starlight/components';
+import { Steps, Aside, LinkCard } from '@astrojs/starlight/components';
 import Shot from '../../../components/docs/Shot.astro';
 import MakiNote from '../../../components/docs/MakiNote.astro';
 import networkImg from '../../../assets/ui/settings/network.webp';
@@ -29,29 +29,11 @@ Before putting Maki on a public address, work through these five steps in order:
      caption="Set Trusted proxies under Settings → System → Network before exposing Maki."
    />
 
-3. **Keep the public `Host` header.** The proxy must pass on the host (and the port, if it is not `80` or `443`) the browser used. Live updates refuse a connection whose page comes from a different address, so a proxy that rewrites `Host` to Maki's internal address leaves the app without live updates.
+3. **Keep the public `Host` header.** The proxy must pass on the host (and the port, if it is not `80` or `443`) the browser used. Live updates refuse a connection whose page comes from a different address, so a proxy that rewrites `Host` to Maki's internal address leaves the app without live updates. Caddy and Traefik keep the original `Host` header by default; on Nginx, set it explicitly in your `location` block:
 
-   <Tabs>
-     <TabItem label="Nginx">
-
-     Set the `Host` header explicitly in your `location` block:
-
-     ```nginx
-     proxy_set_header Host $http_host;
-     ```
-
-     </TabItem>
-     <TabItem label="Caddy">
-
-     Caddy keeps the original `Host` header by default.
-
-     </TabItem>
-     <TabItem label="Traefik">
-
-     Traefik keeps the original `Host` header by default.
-
-     </TabItem>
-   </Tabs>
+   ```nginx
+   proxy_set_header Host $http_host;
+   ```
 
 4. **Turn on two-factor authentication** under **Settings → Account → Sign-in**.
 

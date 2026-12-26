@@ -3,7 +3,7 @@ title: Install with Docker Compose
 description: The supported way to run Maki. One container, two folders.
 ---
 
-import { Tabs, TabItem, Steps, FileTree, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import { Tabs, TabItem, Steps, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
 import Shot from '../../../components/docs/Shot.astro';
 import MakiNote from '../../../components/docs/MakiNote.astro';
 import setupGuideImg from '../../../assets/ui/first-run/setup-guide.webp';
@@ -54,12 +54,10 @@ Paste the compose file from the first tab into a Portainer stack, or into a Syno
   </TabItem>
 </Tabs>
 
-<FileTree>
-
-- /config mounted from `./maki-config` (database, settings, covers, logs, backups)
-- /library mounted from `/path/to/manga-library` (your manga folders and CBZ downloads)
-
-</FileTree>
+| Container path | Host mapping | What goes there |
+|---|---|---|
+| `/config` | `./maki-config` | Database, settings, covers, logs, and backups |
+| `/library` | `/path/to/manga-library` | Your manga folders and downloaded CBZ files |
 
 `PUID` and `PGID` set the user the container runs as. Maki fixes the ownership of `/config` on every start but never touches `/library`, so that user needs write access to your library folder already. See [Volumes, PUID and PGID](/Maki/installation/volumes-and-permissions/).
 
@@ -69,7 +67,7 @@ Paste the compose file from the first tab into a Portainer stack, or into a Syno
 
 1. Run `docker compose up -d`, open `http://localhost:8990`, and create the administrator account.
 
-2. Follow the setup guide and add `/library` as a library folder. Maki downloads the local MangaBaka database in the background (about 350 MB, 3.5 GB on disk) and finishes opening once it is installed.
+2. Follow the [first-run setup guide](/Maki/installation/first-run/) and add `/library` as a library folder. Maki downloads the local MangaBaka database in the background (about 350 MB, 3.5 GB on disk) while you finish setup.
 
 3. Continue with [Add your first series](/Maki/guides/getting-started/add-your-first-series/).
 

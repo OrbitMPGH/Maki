@@ -56,7 +56,11 @@ Folders you ignored stay out of the list. The button above the list shows how ma
 
 ## How folders are matched
 
-Maki checks metadata in order: first the `ComicInfo.xml` in the folder's first CBZ and a Mylar `series.json` beside the files. A MangaBaka, AniList, MyAnimeList, or MangaUpdates link in `ComicInfo.xml` matches that exact series, and a series name in either file is searched before the folder name. Otherwise Maki strips release tags such as group names from the folder name and searches the local MangaBaka database, listing up to five matches and picking the first for a folder not in your library yet. Each row says what found its match.
+Maki tries metadata sources in order, and each row shows what produced its match:
+
+1. **Direct IDs in `ComicInfo.xml`**: A MangaBaka, AniList, MyAnimeList, or MangaUpdates link in the folder's first CBZ matches that exact series.
+2. **Series name in metadata**: A series name in `ComicInfo.xml` or a Mylar `series.json` beside the files is searched before the folder name.
+3. **Folder name fallback**: Maki strips release tags (such as scanlation group names) from the folder name, searches the local MangaBaka database, lists up to five candidates, and selects the first for a folder not in your library yet.
 
 <CardGrid>
   <Card title="Pick or paste a match" icon="magnifier">
@@ -89,7 +93,7 @@ Select the folders and click **Import N selected**. The confirmation dialog has 
   caption="Preview lets you inspect renames, unlinked files, and skipped items before anything changes on disk."
 />
 
-The dialog says folders are renamed to the English title, though the real behaviour comes from **Settings → Library → Naming → Folders on import**:
+Folder renaming follows **Settings → Library → Naming → Folders on import**:
 
 | Option | What happens |
 |---|---|

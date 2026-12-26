@@ -5,18 +5,9 @@ description: From an empty library to your first downloaded chapter.
 
 import { Steps, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Shot from '../../../../components/docs/Shot.astro';
-import Flow from '../../../../components/docs/Flow.astro';
 import MakiNote from '../../../../components/docs/MakiNote.astro';
 import addSeriesSearchImg from '../../../../assets/ui/pages/add-series-search.webp';
 import downloadWantedImg from '../../../../assets/ui/chapters/download-wanted.webp';
-
-<Flow
-  steps={[
-    { label: '1', title: 'Add series', detail: 'Search and pick a title' },
-    { label: '2', title: 'Queue chapters', detail: 'One chapter or Download wanted' },
-    { label: '3', title: 'Watch Activity', detail: 'Live download progress' },
-  ]}
-/>
 
 <Steps>
 
