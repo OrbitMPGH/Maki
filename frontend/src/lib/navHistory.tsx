@@ -274,6 +274,19 @@ function readStoredScroll(slot: string): number | null {
 }
 
 /**
+ * Whether this page was reached by going back (or by a reload) to an offset {@link ScrollMemory}
+ * brings back. Settled when the page mounts.
+ */
+export function useScrollReturn(): boolean {
+  const { key, pathname } = useLocation()
+  const navigationType = useNavigationType()
+  const [returned] = useState(
+    () => navigationType === 'POP' && readStoredScroll(`${SCROLL_PREFIX}${key}:${pathname}`) !== null,
+  )
+  return returned
+}
+
+/**
  * Restores the scroll offset when you go back.
  *
  * React Router only ships `ScrollRestoration` for the data routers, and the browser's own

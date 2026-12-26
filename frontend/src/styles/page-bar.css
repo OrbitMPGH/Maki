@@ -1,0 +1,144 @@
+/* The page bar (components/ui/PageBar.tsx). The host is pinned at the page's top edge and has no height,
+   so the bar never moves what is under it; the bar itself hangs up from that line. */
+.page-bar {
+  position: sticky;
+  top: var(--page-top-edge);
+  z-index: var(--z-page-bar);
+  height: 0;
+}
+.page-bar-box {
+  position: absolute;
+  inset-inline: calc(-1 * var(--mantine-spacing-lg));
+  bottom: 0;
+  container: page-bar / inline-size;
+  height: var(--page-bar-h, 48px);
+  /* The hairline runs the width of the page's column, under the grain Paper prints on the page. */
+  background:
+    linear-gradient(var(--hairline), var(--hairline)) center bottom / calc(100% - 2 * var(--mantine-spacing-lg)) 1px
+      no-repeat,
+    var(--paper-grain, none),
+    var(--app-bg);
+  opacity: 0;
+  translate: 0 var(--move-rise);
+  visibility: hidden;
+  transition:
+    opacity var(--dur-medium) var(--ease-move),
+    translate var(--dur-medium) var(--ease),
+    visibility 0s linear var(--dur-medium);
+}
+.page-bar-box[data-shown] {
+  opacity: 1;
+  translate: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.page-bar-box[data-still] {
+  transition: none;
+}
+@media (max-width: 47.9375em) {
+  [data-page-bar='wide'] > .page-bar {
+    display: none;
+  }
+}
+.page-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 100%;
+  padding-inline: var(--mantine-spacing-lg);
+}
+/* The page's name, and the way back to its top. */
+.page-bar-lead {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 34cqi;
+  cursor: pointer;
+}
+.page-bar-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The tabs give way first: they scroll sideways, and the title is only cut once they can't get narrower. */
+.page-bar-tabs {
+  flex: 0 1000 auto;
+  align-self: stretch;
+  min-width: 9rem;
+}
+.page-bar-tabs > .series-tab {
+  padding-block: 2px 0;
+}
+.page-bar-tabs.series-tabs {
+  --strip-cue-lift: 0px;
+}
+.page-bar-meta,
+.page-bar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.page-bar-meta {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+.page-bar-meta:empty,
+.page-bar-actions:empty {
+  display: none;
+}
+.page-bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  margin-inline-start: auto;
+}
+.page-bar-progress {
+  width: 72px;
+}
+.page-bar-short {
+  display: none;
+}
+@container page-bar (max-width: 60rem) {
+  .page-bar-meta {
+    display: none;
+  }
+}
+/* Phone width, where only the series page has a bar: its name and Continue. */
+@container page-bar (max-width: 46rem) {
+  .page-bar-row {
+    gap: 12px;
+  }
+  .page-bar-lead {
+    max-width: none;
+  }
+  .page-bar-lead > .thumb,
+  .page-bar-row > .page-bar-tabs {
+    display: none;
+  }
+  .page-bar-full {
+    display: none;
+  }
+  .page-bar-short {
+    display: inline;
+  }
+}
+
+/* Where a tab chosen in the bar begins: right under it, with the page's own tabs just out of sight. */
+.surface-frame[data-page-bar] .mantine-Tabs-panel {
+  scroll-margin-top: calc(var(--page-top-edge) + 12px);
+}
+.surface-frame[data-page-bar] :is(.mantine-Tabs-panel, .series-tab-stage, .tab-panel-stage):focus {
+  outline: none;
+}
+.surface-frame[data-page-bar] .series-tab-stage {
+  scroll-margin-top: calc(var(--page-top-edge) - 6px);
+}

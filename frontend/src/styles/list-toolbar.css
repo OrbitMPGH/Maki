@@ -1,0 +1,110 @@
+/* --- ListToolbar (components/ui/ListToolbar.tsx) ------------------------------ */
+/* Laid out by its own width: the sidebar and a side column take room the window doesn't know about. */
+.list-toolbar {
+  container: list-toolbar / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+/* On a page that doesn't space its parts itself. */
+.list-toolbar-spaced {
+  margin-bottom: var(--mantine-spacing-md);
+}
+.list-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* Starts from its smallest width and grows into what the row has left, so it gives way before
+   anything wraps. */
+.list-toolbar-search {
+  position: relative;
+  flex: 1 1 8rem;
+  min-width: 8rem;
+  max-width: 24rem;
+}
+.list-toolbar-search input {
+  text-overflow: ellipsis;
+}
+/* Only for a wait long enough to notice, or it would blink with every letter. */
+.list-toolbar-pending {
+  inset-inline: var(--radius-control);
+  animation: mv-fade var(--dur-base) var(--ease-move) var(--dur-slide) backwards;
+}
+.list-toolbar-end {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.list-toolbar-end:empty {
+  display: none;
+}
+.list-toolbar-count {
+  margin-inline-end: 4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.list-toolbar-below,
+.list-toolbar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.list-toolbar-chips > * {
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+/* A folder path in a chip keeps to the row. */
+.list-toolbar-chips > .tag-chip {
+  max-width: 100%;
+}
+.list-toolbar-chips .tag-chip-body {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-toolbar-chips .tag-chip-body > svg {
+  flex: none;
+}
+.list-toolbar-menu {
+  max-height: min(480px, 70dvh);
+  overflow-y: auto;
+}
+/* Narrow without being a phone: a long value gives way before the row breaks in two. */
+@container list-toolbar (width < 48rem) {
+  .list-toolbar-row .filter-bar-button-value {
+    max-width: 9rem;
+  }
+}
+/* A phone has one line: search, Filters, the tools and "...". */
+@media (max-width: 47.9375em) {
+  .list-toolbar-row {
+    flex-wrap: nowrap;
+  }
+  .list-toolbar-search {
+    flex-basis: 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .list-toolbar-end {
+    flex-wrap: nowrap;
+  }
+}
+/* The same controls under each other, in the window Filters opens on a phone. */
+.list-toolbar-filters > .filter-bar-button {
+  width: 100%;
+  height: var(--control-height-md);
+}
+.list-toolbar-filters > .filter-bar-button > span {
+  flex: 1;
+  max-width: none;
+  text-align: start;
+}

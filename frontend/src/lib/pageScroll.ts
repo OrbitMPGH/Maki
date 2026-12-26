@@ -45,14 +45,15 @@ export function scrollPageTo(top: number): void {
 /**
  * Leads to a place further down the page, for a figure that opens a list there: scrolls it up under
  * the pinned bars (its `scroll-margin-top`) and moves the focus to it. One that already starts in the
- * upper half of the window stays where it is.
+ * upper half of the window stays where it is. `instant` always goes there, for a
+ * place whose content was just replaced.
  */
-export function goToOnPage(el: HTMLElement): void {
+export function goToOnPage(el: HTMLElement, behavior: ScrollBehavior = scrollBehavior()): void {
   const scroller = pageScroller()
   const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
   const top = el.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0) - margin
-  if (top < 0 || top > pageViewportHeight() / 2) {
-    ;(scroller ?? window).scrollTo({ top: pageScrollTop() + top, behavior: scrollBehavior() })
+  if (behavior === 'instant' || top < 0 || top > pageViewportHeight() / 2) {
+    ;(scroller ?? window).scrollTo({ top: pageScrollTop() + top, behavior })
   }
   if (!el.hasAttribute('tabindex')) el.tabIndex = -1
   el.focus({ preventScroll: true })
