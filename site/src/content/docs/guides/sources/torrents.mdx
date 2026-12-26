@@ -204,7 +204,7 @@ See [monitoring and downloads](/Maki/features/monitoring-and-downloads/) for the
 | **The torrent never appeared in the download client** | Maki added it, but the client doesn't list it. Check URL, login and label. |
 | **The torrent is no longer in the download client** | It was deleted in the client, moved to another category or label, or dropped. |
 | **The download client reports an error on this torrent** | Open the torrent in the client for its own error message. |
-| **No progress / No seeds or peers within the stall limit** | Hits the timeout set under **Stalled torrents**. |
+| **The torrent made no progress within the stall limit**, or **No seeds or peers connected to the torrent within the stall limit** | Hits the timeout set under **Stalled torrents**. |
 
 **Give up after (hours)** under **Stalled torrents** on the Download client card defaults to `1` hour (`0` turns it off). A torrent with no progress, or no seeds or peers, for that long fails with the matching reason above, is removed from the client if Maki added it, and is declined so automatic search won't grab it again. The search then tries the next best release.
 

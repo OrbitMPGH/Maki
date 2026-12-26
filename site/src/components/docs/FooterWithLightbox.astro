@@ -8,20 +8,32 @@ import DefaultFooter from '@astrojs/starlight/components/Footer.astro';
   <div class="doc-lightbox-inner">
     <div class="doc-lightbox-bar">
       <p class="doc-lightbox-caption" id="docLightboxCap"></p>
-      <button type="button" class="doc-lightbox-close" id="docLightboxClose" aria-label="Close">
-        <svg
-          viewBox="0 0 24 24"
-          width="15"
-          height="15"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
+      <div class="doc-lightbox-actions">
+        <a
+          class="doc-lightbox-open"
+          id="docLightboxOpen"
+          href=""
+          target="_blank"
+          rel="noopener"
+          aria-label="Open full-size image in a new tab"
         >
-          <path d="M18 6 6 18M6 6l12 12" />
-        </svg>
-        <span>Close</span>
-      </button>
+          <span>Full size</span>
+        </a>
+        <button type="button" class="doc-lightbox-close" id="docLightboxClose" aria-label="Close">
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+          <span>Close</span>
+        </button>
+      </div>
     </div>
     <div class="doc-lightbox-stage">
       <img class="doc-lightbox-img" id="docLightboxImg" alt="" />
@@ -34,14 +46,34 @@ import DefaultFooter from '@astrojs/starlight/components/Footer.astro';
     const dialog = document.getElementById('docLightbox') as HTMLDialogElement | null;
     const imgEl = document.getElementById('docLightboxImg') as HTMLImageElement | null;
     const capEl = document.getElementById('docLightboxCap');
+    const openLink = document.getElementById('docLightboxOpen') as HTMLAnchorElement | null;
     const closeBtn = document.getElementById('docLightboxClose');
 
-    if (!dialog || !imgEl || !capEl || !closeBtn) return;
+    // Open the matching Starlight tab when a URL fragment targets an element inside a hidden tab panel.
+    const activateTabForHash = () => {
+      const hash = window.location.hash.slice(1);
+      if (!hash) return;
+      const target = document.getElementById(decodeURIComponent(hash));
+      if (!target) return;
+      const panel = target.closest<HTMLElement>('[role="tabpanel"]');
+      if (panel?.id) {
+        const tab = document.querySelector<HTMLElement>(`[role="tab"][aria-controls="${CSS.escape(panel.id)}"]`);
+        if (tab && tab.getAttribute('aria-selected') !== 'true') {
+          tab.click();
+        }
+        panel.closest('starlight-tabs')?.scrollIntoView({ block: 'start' });
+      }
+    };
+    activateTabForHash();
+    window.addEventListener('hashchange', activateTabForHash);
+
+    if (!dialog || !imgEl || !capEl || !openLink || !closeBtn) return;
 
     const openLightbox = (src: string, alt: string, caption: string) => {
       if (!src) return;
       imgEl.src = src;
       imgEl.alt = alt;
+      openLink.href = src;
       capEl.textContent = caption || alt;
       capEl.hidden = !capEl.textContent;
       dialog.showModal();
@@ -50,6 +82,12 @@ import DefaultFooter from '@astrojs/starlight/components/Footer.astro';
     const closeLightbox = () => {
       if (dialog.open) dialog.close();
     };
+
+    dialog.addEventListener('close', () => {
+      imgEl.removeAttribute('src');
+      imgEl.alt = '';
+      openLink.removeAttribute('href');
+    });
 
     closeBtn.addEventListener('click', closeLightbox);
     dialog.addEventListener('click', (event) => {

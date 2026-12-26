@@ -47,8 +47,8 @@ In the timer and cache variables below, a value that is not a whole number or is
 | --- | --- | --- |
 | `PUID` | `1000` | User ID Maki runs as. On each start the container changes the owner of anything in `/config` that is not already `PUID:PGID`. |
 | `PGID` | `1000` | Group ID Maki runs as. |
-| `MAKI_RUNTIME` | `docker` | `docker` or `desktop`. Any other value is treated as unset. Unset: Docker if `/.dockerenv` exists, otherwise a bare start. The update check reports Docker as `IsDocker`. |
-| `MAKI_CONFIG_DIR` | `/config` | Folder for the database, logs, covers, caches and `config.json`. Unset: `/config` if it exists, otherwise `%APPDATA%\Maki` on Windows. The Windows app sets it to `%LOCALAPPDATA%\Maki`. See [Ports, paths and files on disk](/Maki/reference/ports-and-paths/). |
+| `MAKI_RUNTIME` | `docker` (in the image) | `docker` or `desktop`. Any other value is treated as unset. Unset: Docker if `/.dockerenv` exists, otherwise a bare start. The update check reports Docker as `IsDocker`. |
+| `MAKI_CONFIG_DIR` | `/config` (in the image) | Folder for the database, logs, covers, caches and `config.json`. Unset: `/config` if it exists, otherwise `%APPDATA%\Maki` on Windows. The Windows app sets it to `%LOCALAPPDATA%\Maki`. See [Ports, paths and files on disk](/Maki/reference/ports-and-paths/). |
 | `MAKI_ALLOCATOR` | `jemalloc` (x86_64) / `glibc` (arm64) | Docker image only. The native memory allocator for Maki and its .NET helper processes. The headless browser keeps the system one. `glibc` goes back to the system allocator used before 0.40.0, and `jemalloc` turns jemalloc on for arm64. Any other value falls back to `glibc` with a warning in the log. `MALLOC_CONF` overrides jemalloc's tuning. |
 | `MAKI_DESKTOP_UPDATE_FEED` | GitHub releases | Folder or URL holding `vpk pack` output, read by the Windows app instead of GitHub releases. Use it to test an update before it is published. |
 

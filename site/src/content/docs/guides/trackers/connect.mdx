@@ -33,6 +33,7 @@ switches under **Settings → Integrations → Trackers**.
 
 <Tabs>
 <TabItem label="AniList">
+<span id="anilist" />
 
 <Steps>
 1. An admin creates an API client at `anilist.co/settings/developer` with the redirect URL set to
@@ -48,6 +49,7 @@ tab) to let Discover learn from your AniList anime list. See [Discover](/Maki/fe
 
 </TabItem>
 <TabItem label="MyAnimeList">
+<span id="myanimelist" />
 
 Enter your client ID and secret in **Settings → Integrations → Trackers**, then click **Connect**
 in the MyAnimeList chip on the Scrobble page. Maki refreshes the token automatically, so you do not
@@ -58,18 +60,21 @@ watched** is switched on in Discover's **Your taste** tab.
 
 </TabItem>
 <TabItem label="Kitsu">
+<span id="kitsu" />
 
 Enter your Kitsu **Email** and **Password** in the Trackers card. Maki signs in automatically the
 first time it needs Kitsu.
 
 </TabItem>
 <TabItem label="MangaBaka">
+<span id="mangabaka" />
 
 Copy a personal access token from your MangaBaka settings and paste it into **Personal Access
 Token** in the Trackers card.
 
 </TabItem>
 <TabItem label="MangaUpdates">
+<span id="mangaupdates" />
 
 Enter your MangaUpdates **Username** and **Password**. Maki signs in on first use.
 
@@ -95,7 +100,7 @@ Every tracker block has individual switches so you can control what moves in eac
 | **Import reading progress** | Off by default. Marks every chapter up to the tracker's number as read on each sync. See [Progress read elsewhere](/Maki/guides/trackers/what-counts-as-read/#progress-read-elsewhere). |
 | **Sync ratings** | Sends your final Maki ratings. See [Ratings and "so far" scores](/Maki/guides/trackers/ratings/). |
 | **Also sync "so far" ratings** | Sends partway-through scores (requires **Sync ratings** on). See [Sending ratings to trackers](/Maki/guides/trackers/ratings/#sending-ratings-to-trackers). |
-| **Use manga list for recommendations** | Off by default. Reads your tracker list once a day so those titles shape Discover and stop being recommended without being added to your library. Stored in Maki's database (and backups); turning the switch off or unlinking deletes them. |
+| **Use manga list for recommendations** | Off by default. Reads your tracker list once a day so those titles shape Discover and stop being recommended without being added to your library. Maki keeps the title IDs, status, score, chapter count and last read day in its database (and backups); turning the switch off or unlinking deletes them. |
 | **Use anime for recommendation taste** | AniList and MyAnimeList only. Controls whether Discover reads your anime list. |
 
 <Shot

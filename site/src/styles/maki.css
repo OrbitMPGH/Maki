@@ -13,7 +13,7 @@
 
   /* Maki motion curves */
   --maki-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --maki-ease-move: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --maki-ease-move: cubic-bezier(0.3, 0.2, 0.1, 1);
 
   /* Maki radius scale */
   --maki-radius-xs: 4px;
@@ -40,48 +40,56 @@
 }
 
 /* ---------- Dark theme palette (Tinted black + Blush) ---------- */
-:root,
-:root[data-theme='dark'] {
-  --sl-color-white: #f7f1f2;
-  --sl-color-gray-1: #eae1e3;
-  --sl-color-gray-2: #cfc4c7;
-  --sl-color-gray-3: #a6999d;
-  --sl-color-gray-4: #7a6e72;
-  --sl-color-gray-5: #332a2e;
-  --sl-color-gray-6: #1b1618;
-  --sl-color-black: #141113;
+@media screen {
+  :root,
+  :root[data-theme='dark'] {
+    --sl-color-white: #f7f1f2;
+    --sl-color-gray-1: #eae1e3;
+    --sl-color-gray-2: #cfc4c7;
+    --sl-color-gray-3: #a6999d;
+    --sl-color-gray-4: #8d8084;
+    --sl-color-gray-5: #332a2e;
+    --sl-color-gray-6: #1b1618;
+    --sl-color-black: #141113;
 
-  --sl-color-accent-low: rgba(196, 88, 109, 0.13);
-  --sl-color-accent: #c4586d;
-  --sl-color-accent-high: #f2aab7;
+    /* Opaque accent-low keeps Starlight's skip link and FileTree highlight readable. */
+    --sl-color-accent-low: #2d1f23;
+    --sl-color-accent: #c4586d;
+    --sl-color-accent-high: #f2aab7;
 
-  --sl-color-bg: #141113;
-  --sl-color-bg-nav: #141113;
-  --sl-color-bg-sidebar: #141113;
-  --sl-color-bg-inline-code: #211b1e;
-  --sl-color-hairline: #2b2327;
-  --sl-color-hairline-light: #2b2327;
+    --sl-color-bg: #141113;
+    --sl-color-bg-nav: #141113;
+    --sl-color-bg-sidebar: #141113;
+    --sl-color-bg-inline-code: #211b1e;
+    --sl-color-hairline: #2b2327;
+    --sl-color-hairline-light: #2b2327;
 
-  --maki-surface: #1a1517;
-  --maki-surface-2: #211b1e;
-  --maki-surface-hover: #272024;
-  --maki-border: #2f262a;
-  --maki-border-strong: #43373d;
-  --maki-brand-nav: rgba(196, 88, 109, 0.13);
-  --maki-brand-soft: rgba(196, 88, 109, 0.15);
-  --maki-brand-border: color-mix(in srgb, #c4586d 42%, var(--maki-border));
+    --maki-surface: #1a1517;
+    --maki-surface-2: #211b1e;
+    --maki-surface-hover: #272024;
+    --maki-border: #2f262a;
+    --maki-border-strong: #43373d;
+    --maki-brand-nav: rgba(196, 88, 109, 0.13);
+    --maki-brand-soft: rgba(196, 88, 109, 0.15);
+    --maki-brand-border: color-mix(in srgb, #c4586d 42%, var(--maki-border));
 
-  /* Maki semantic status tokens */
-  --maki-ok: #3fb950;
-  --maki-info: #4c8dff;
-  --maki-warn: #d6a327;
-  --maki-danger: #f2554c;
+    /* Primary CTA pair meeting >= 4.5:1 in both rest and hover states (Maki Blush dark). */
+    --maki-btn-primary-bg: #ee7fa4;
+    --maki-btn-primary-hover: #e56d96;
+    --maki-btn-primary-fg: #2a1219;
 
-  --maki-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --maki-shadow-raised: none;
-  --maki-scrim: rgba(10, 8, 9, 0.72);
-  --maki-kbd-bg: #211b1e;
-  --maki-kbd-edge: #0d0a0c;
+    /* Maki semantic status tokens */
+    --maki-ok: #3fb950;
+    --maki-info: #4c8dff;
+    --maki-warn: #d6a327;
+    --maki-danger: #f2554c;
+
+    --maki-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --maki-shadow-raised: none;
+    --maki-scrim: rgba(10, 8, 9, 0.6);
+    --maki-kbd-bg: #211b1e;
+    --maki-kbd-edge: #0d0a0c;
+  }
 }
 
 /* ---------- Light theme palette (Paper + Blush) ---------- */
@@ -90,13 +98,13 @@
   --sl-color-gray-1: #2c261f;
   --sl-color-gray-2: #453d33;
   --sl-color-gray-3: #5d5347;
-  --sl-color-gray-4: #877c6f;
+  --sl-color-gray-4: #675e52;
   --sl-color-gray-5: #d6ccbc;
   --sl-color-gray-6: #f3ede4;
   --sl-color-gray-7: #f8f4ec;
   --sl-color-black: #fbf8f1;
 
-  --sl-color-accent-low: rgba(178, 58, 82, 0.11);
+  --sl-color-accent-low: #f7e2e6;
   --sl-color-accent: #b23a52;
   --sl-color-accent-high: #962b42;
 
@@ -116,15 +124,19 @@
   --maki-brand-soft: rgba(178, 58, 82, 0.12);
   --maki-brand-border: color-mix(in srgb, #b23a52 38%, var(--maki-border));
 
-  /* Maki semantic status tokens (light ink) */
-  --maki-ok: #207132;
-  --maki-info: #245fbd;
-  --maki-warn: #825c00;
-  --maki-danger: #c0322b;
+  --maki-btn-primary-bg: #b23a52;
+  --maki-btn-primary-hover: #9a2f45;
+  --maki-btn-primary-fg: #ffffff;
+
+  /* Maki semantic status tokens (Paper light inks, >= 4.5:1 on tinted badges) */
+  --maki-ok: #1b632c;
+  --maki-info: #1f53a6;
+  --maki-warn: #735000;
+  --maki-danger: #b02b24;
 
   --maki-shadow-card: 0 1px 0 rgba(70, 52, 30, 0.08);
-  --maki-shadow-raised: 0 4px 16px rgba(45, 34, 20, 0.12);
-  --maki-scrim: rgba(29, 24, 18, 0.72);
+  --maki-shadow-raised: 0 0 0 1px rgba(70, 52, 30, 0.06), 0 1px 0 rgba(70, 52, 30, 0.1);
+  --maki-scrim: rgba(29, 24, 18, 0.6);
   --maki-kbd-bg: #ffffff;
   --maki-kbd-edge: #cfc5b4;
 }
@@ -372,14 +384,15 @@ starlight-toc a[aria-current='true'] {
 }
 
 .sl-link-button.primary {
-  background: var(--sl-color-accent);
-  border-color: var(--sl-color-accent);
-  color: #ffffff;
+  background: var(--maki-btn-primary-bg);
+  border-color: var(--maki-btn-primary-bg);
+  color: var(--maki-btn-primary-fg);
 }
 
 .sl-link-button.primary:hover {
-  background: color-mix(in srgb, var(--sl-color-accent) 88%, #ffffff);
-  color: #ffffff;
+  background: var(--maki-btn-primary-hover);
+  border-color: var(--maki-btn-primary-hover);
+  color: var(--maki-btn-primary-fg);
 }
 
 .sl-link-button.secondary {
@@ -524,7 +537,7 @@ starlight-toc a[aria-current='true'] {
 
 .sl-badge.default {
   color: var(--sl-color-accent-high);
-  background: var(--maki-brand-soft);
+  background: color-mix(in srgb, var(--sl-color-accent) 14%, var(--maki-surface));
   border-color: var(--maki-brand-border);
 }
 
@@ -536,25 +549,25 @@ starlight-toc a[aria-current='true'] {
 
 .sl-badge.tip {
   color: var(--maki-info);
-  background: color-mix(in srgb, var(--maki-info) 14%, transparent);
+  background: color-mix(in srgb, var(--maki-info) 12%, var(--maki-surface));
   border-color: color-mix(in srgb, var(--maki-info) 42%, var(--maki-border));
 }
 
 .sl-badge.success {
   color: var(--maki-ok);
-  background: color-mix(in srgb, var(--maki-ok) 14%, transparent);
+  background: color-mix(in srgb, var(--maki-ok) 12%, var(--maki-surface));
   border-color: color-mix(in srgb, var(--maki-ok) 42%, var(--maki-border));
 }
 
 .sl-badge.caution {
   color: var(--maki-warn);
-  background: color-mix(in srgb, var(--maki-warn) 14%, transparent);
+  background: color-mix(in srgb, var(--maki-warn) 12%, var(--maki-surface));
   border-color: color-mix(in srgb, var(--maki-warn) 42%, var(--maki-border));
 }
 
 .sl-badge.danger {
   color: var(--maki-danger);
-  background: color-mix(in srgb, var(--maki-danger) 14%, transparent);
+  background: color-mix(in srgb, var(--maki-danger) 12%, var(--maki-surface));
   border-color: color-mix(in srgb, var(--maki-danger) 42%, var(--maki-border));
 }
 
@@ -879,6 +892,13 @@ starlight-toc a[aria-current='true'] {
   flex: none;
 }
 
+/* Hide horizontal arrows on end-of-row cards when flows wrap onto multiple rows. */
+.doc-flow[data-cols='2'] .doc-flow-step:nth-child(2n) .doc-flow-arrow,
+.doc-flow[data-cols='3'] .doc-flow-step:nth-child(3n) .doc-flow-arrow,
+.doc-flow[data-cols='4'] .doc-flow-step:nth-child(4n) .doc-flow-arrow {
+  display: none;
+}
+
 .doc-flow-title {
   margin: 0;
   font-family: var(--maki-font-display);
@@ -911,6 +931,10 @@ starlight-toc a[aria-current='true'] {
 
 /* ---------- Lightbox <dialog> ---------- */
 /* Maki modal rule: opaque surfaces, radius-overlay, flat scrim with no backdrop-filter. */
+html:has(dialog.doc-lightbox[open]) {
+  overflow: hidden;
+}
+
 dialog.doc-lightbox {
   margin: auto;
   padding: 0;
@@ -952,6 +976,14 @@ dialog.doc-lightbox::backdrop {
   color: var(--sl-color-gray-1);
 }
 
+.doc-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+}
+
+.doc-lightbox-open,
 .doc-lightbox-close {
   display: inline-flex;
   align-items: center;
@@ -962,14 +994,22 @@ dialog.doc-lightbox::backdrop {
   background: var(--maki-surface-2);
   color: var(--sl-color-white);
   font: var(--maki-fw-semibold) 0.8125rem var(--sl-font);
+  text-decoration: none;
   cursor: pointer;
   flex: none;
   transition: background-color 0.14s var(--maki-ease-move), border-color 0.14s var(--maki-ease-move);
 }
 
+.doc-lightbox-open:hover,
 .doc-lightbox-close:hover {
   background: var(--maki-surface-hover);
   border-color: var(--maki-border-strong);
+}
+
+.doc-lightbox-open:focus-visible,
+.doc-lightbox-close:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
 }
 
 .doc-lightbox-stage {
@@ -997,6 +1037,10 @@ dialog.doc-lightbox::backdrop {
   .doc-flow[data-cols='4'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .doc-flow[data-cols='4'] .doc-flow-step:nth-child(2n) .doc-flow-arrow {
+    display: none;
+  }
 }
 
 @media (max-width: 42rem) {
@@ -1006,8 +1050,23 @@ dialog.doc-lightbox::backdrop {
     grid-template-columns: 1fr;
   }
 
+  .doc-flow[data-cols='2'] .doc-flow-step .doc-flow-arrow,
+  .doc-flow[data-cols='3'] .doc-flow-step .doc-flow-arrow,
+  .doc-flow[data-cols='4'] .doc-flow-step .doc-flow-arrow {
+    display: inline-flex;
+  }
+
   .doc-flow-arrow svg {
     transform: rotate(90deg);
+  }
+
+  .doc-lightbox-stage {
+    place-items: start;
+  }
+
+  .doc-lightbox-img {
+    max-width: none;
+    max-height: 75vh;
   }
 
   .maki-note {
@@ -1034,9 +1093,14 @@ dialog.doc-lightbox::backdrop {
 
 @media (prefers-reduced-motion: reduce) {
   .sl-markdown-content .sl-link-card,
+  .sl-markdown-content .sl-link-card .icon,
   .doc-shot-frame,
   .doc-shot-zoom,
   .sl-markdown-content :is(p, li) > img {
     transition: none;
+  }
+
+  .sl-markdown-content .sl-link-card:hover .icon {
+    transform: none;
   }
 }

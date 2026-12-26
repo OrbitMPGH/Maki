@@ -2,7 +2,7 @@
 export interface FlowStep {
   label?: string;
   title: string;
-  detail: string;
+  detail?: string;
 }
 
 interface Props {
@@ -37,7 +37,7 @@ const cols = steps.length <= 2 ? 2 : steps.length === 4 ? 4 : 3;
           )}
         </div>
         <p class="doc-flow-title">{step.title}</p>
-        <p class="doc-flow-detail">{step.detail}</p>
+        {step.detail && <p class="doc-flow-detail">{step.detail}</p>}
       </li>
     ))
   }

@@ -80,7 +80,7 @@ CI runs on every push to `main` and on every pull request. On a pull request, ba
 | --- | --- | --- |
 | `backend` | Ubuntu, .NET 10.0.x | Restore, `dotnet build -c Release -warnaserror`, restore/build libjxl, then every test project except `Maki.Api.Tests` with `MAKI_REQUIRE_LIBJXL=1`. |
 | `api-tests (1/4)` to `(4/4)` | Ubuntu, .NET 10.0.x | Each builds `Maki.Api.Tests` and runs a quarter of its test classes via `scripts/ci/test-shard.sh`. Local shard example: `bash scripts/ci/test-shard.sh tests/Maki.Api.Tests 2 4`. |
-| `frontend` | Ubuntu, Node 24 | `npm ci`, `lint`, `build`, `check:secure-context`, `settings:stamp-since -- --check` (PRs into `main` only), `lingui extract --clean` + `i18n:check` + `git diff --exit-code ../locales`, `i18n:validate`, and `i18n:bundle`. |
+| `frontend` | Ubuntu, Node 24 | `npm ci`, `lint`, `build`, `check:secure-context`, `settings:stamp-since -- --check` (PRs into `main` only; fails while any settings entry still says `since: 'next'`), `lingui extract --clean` + `i18n:check` + `git diff --exit-code ../locales`, `i18n:validate`, and `i18n:bundle`. |
 | `storybook (1/3)` to `(3/3)` | Ubuntu, Node 24 | Installs Chromium, then runs `npm run test-storybook -- --shard=N/3`. |
 | `PR title` | GitHub | Fails when the title is not Conventional Commits. See [Pull request conventions](/Maki/contribution/pull-requests/#pull-request-titles). |
 | `release-notes-entry` | GitHub | On PRs into `dev`, warns (never fails) if `src/` or `frontend/src/` changed without a file under `changes/`. |

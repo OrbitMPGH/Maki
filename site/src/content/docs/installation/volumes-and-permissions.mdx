@@ -14,12 +14,14 @@ Everything Maki needs to run lives under `/config`:
 <FileTree>
 
 - /config/
-  - maki.db SQLite database
-  - config.json port and settings, including API keys
+  - maki.db SQLite database (library, accounts, settings and integration credentials)
+  - config.json port, bind address and log settings (no credentials)
   - dataprotection-keys/ signs session cookies (keep private; left out of backups)
   - logs/ app and access logs
-  - covers and page cache
-  - MangaBaka database, embedding index, and precomputed recommendations
+  - MediaCover/ library cover images
+  - cache/ downloads, thumbnails and page previews
+  - mangabaka.db local MangaBaka metadata database
+  - embeddings.db semantic search embeddings (plus precomputed recommendation databases)
   - models/ search model, including a ~110 MB memory-mapped copy written on first search by meaning
   - backups/ database and settings backups
 
@@ -30,7 +32,7 @@ Everything Maki needs to run lives under `/config`:
 
 <Aside type="caution" title="Treat /config files like passwords">
 
-Anyone with `dataprotection-keys` can sign in as any user. Backups and `config.json` also hold settings and API keys in plain text. Keep `/config` on a folder only Maki uses: on every start the container changes the owner of anything inside it that is not already `PUID:PGID`. See [Backup and restore](/Maki/guides/running/backup-restore/).
+Anyone with `dataprotection-keys/` can sign in as any user. `maki.db` and its backups also hold sensitive integration settings (such as tracker tokens and download client credentials) in plain text, while Maki's per-user API keys are stored only as hashes. Keep `/config` on a folder only Maki uses: on every start the container changes the owner of anything inside it that is not already `PUID:PGID`. See [Backup and restore](/Maki/guides/running/backup-restore/).
 
 </Aside>
 

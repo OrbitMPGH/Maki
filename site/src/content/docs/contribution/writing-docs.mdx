@@ -80,8 +80,9 @@ Internal links are absolute, with the `/Maki/` base and a trailing slash, for ex
 | `<MakiNote>` | `mood="awake\|asleep\|asking\|pleased"`, `title?` | Compact mascot callout. Use sparingly (1 to 2 per page). |
 | `<Flow>` | `steps={[{ label?, title, detail? }, ...]}` | Horizontal or stacked diagram of how a workflow connects. |
 
-<Aside type="caution" title="MDX syntax and UI screenshots">
+<Aside type="caution" title="MDX syntax, FileTree names, and UI screenshots">
 - Wrap literal `<tags>` or `{braces}` in backticks inside `.mdx`, and leave blank lines around markdown inside JSX tags.
+- In `<FileTree>`, Starlight splits plain-text lines at the first space and treats the rest as a comment. Wrap any filename or folder name containing spaces in backticks, for example ``- `Berserk (1989)/` series folder``.
 - `scripts/doc-shots/publish.mjs` manages UI screenshots under `site/src/assets/ui/<group>/<name>.webp`. Keep existing `assets/ui/` references intact so screenshots are not dropped or orphaned.
 </Aside>
 

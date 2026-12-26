@@ -43,7 +43,7 @@ Maki is a .NET 10 API with a React frontend. Each backend project owns one area,
   <Card title="Maki.Data" icon="document">
     EF Core with SQLite: `MakiDbContext`, migrations, and SQLite pragma setup. Entities live in Core except `Identity/` (`MakiUser`, `UserApiKey`, `UserRootFolder`, `AuthEvent`). `MakiUser` derives from `IdentityUser<int>`, which would pull ASP.NET Identity stores into Core.
   </Card>
-  <Card title="Maki.Sources" icon="globe">
+  <Card title="Maki.Sources" icon="external">
     One `ISource` per site, each in its own folder such as `Asura/` or `MangaFire/`. Page URLs resolve at download time, not when queued, because some expire. Page requests carry their own headers (Referer, cookies) for hotlink-protected CDNs.
   </Card>
   <Card title="Maki.Metadata" icon="magnifier">

@@ -15,7 +15,6 @@ export default defineConfig({
       customCss: [
         '@fontsource-variable/bricolage-grotesque/opsz.css',
         '@fontsource/onest/400.css',
-        '@fontsource/onest/500.css',
         '@fontsource/onest/600.css',
         '@fontsource/onest/700.css',
         '@fontsource/jetbrains-mono/400.css',

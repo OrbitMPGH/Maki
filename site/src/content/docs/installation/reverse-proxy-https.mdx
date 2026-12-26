@@ -25,7 +25,7 @@ Before putting Maki on a public address, work through these five steps in order:
 
    <Shot
      src={networkImg}
-     alt="Network card with Allow other devices on your network on, Require HTTPS off, and Trusted proxies a Trusted proxies field"
+     alt="Network card with Allow other devices on your network on, Require HTTPS off, and a Trusted proxies field"
      caption="Set Trusted proxies under Settings → System → Network before exposing Maki."
    />
 
@@ -75,9 +75,9 @@ Security settings are read at startup, so **restart Maki after changing them**.
 
 <MakiNote mood="awake" title="Guard these two folders and one-time secrets">
 
-- `dataprotection-keys` under `/config`: whoever holds it can mint a session cookie for any user.
-- `backups` under `/config`: holds settings and API keys in plain text. Backups exclude the key ring, which is why restoring onto a different machine signs everyone out once.
-- **API keys and OPDS feed URLs** are shown **exactly once**. Only a SHA-256 fingerprint is stored, so a lost key cannot be recovered; generate a new one.
+- `dataprotection-keys/` under `/config`: whoever holds it can mint a session cookie for any user.
+- `backups/` under `/config`: holds the database and sensitive integration settings (tracker tokens, download client credentials, and OIDC secrets) in plain text. Backups exclude the key ring, which is why restoring onto a different machine signs everyone out once.
+- **Maki API keys and OPDS feed URLs** are shown **exactly once**. Maki stores only a SHA-256 hash of each user API key in the database, so a lost key cannot be recovered; generate a new one.
 
 </MakiNote>
 

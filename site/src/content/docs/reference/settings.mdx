@@ -3,7 +3,7 @@ title: Settings, tab by tab
 description: What each Settings tab holds, which cards only admins see, and how to link straight to one.
 ---
 
-import { Aside, Badge, Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import { Aside, Badge, Card, CardGrid } from '@astrojs/starlight/components';
 import Shot from '../../../components/docs/Shot.astro';
 import settingsNewImg from '../../../assets/ui/pages/settings-new.webp';
 
@@ -35,18 +35,14 @@ Use this page to find where a control lives. Each row below represents one card 
   wide
 />
 
-## Tabs
-
-<Tabs>
-<TabItem label="Account">
+## Account
 
 | Card | Who sees it | What it holds |
 | --- | --- | --- |
 | Sign-in | <Badge text="Everyone" variant="note" /> | Password, active sessions and sign out, two-factor authentication, linking single sign-on. |
 | API keys | <Badge text="Everyone" variant="note" /> | Creating and revoking the keys used for the REST API. See [API keys and the OpenAPI spec](/Maki/reference/api/). |
 
-</TabItem>
-<TabItem label="Preferences">
+## Preferences
 
 | Card | Who sees it | What it holds |
 | --- | --- | --- |
@@ -61,8 +57,7 @@ Use this page to find where a control lives. Each row below represents one card 
 | Notifications | <Badge text="Everyone" variant="note" /> | In-app notifications, including new chapters, achievements, new sequels and spin-offs of series you read, and Discover Weekly. |
 | Push notifications | <Badge text="Everyone" variant="note" /> | Browser push notifications, and whether this device receives them. |
 
-</TabItem>
-<TabItem label="Reading">
+## Reading
 
 | Card | Who sees it | What it holds |
 | --- | --- | --- |
@@ -77,8 +72,7 @@ Use this page to find where a control lives. Each row below represents one card 
 | Offline reading | <Badge text="Everyone" variant="note" /> | Saving series to this device for offline reading, and installing Maki as an app. |
 | Kavita read sync | <Badge text="Everyone" variant="note" /> | Only shown when a Kavita connection exists. Pushing read status to Kavita and importing it from Kavita. |
 
-</TabItem>
-<TabItem label="Library">
+## Library
 
 | Card | Who sees it | What it holds |
 | --- | --- | --- |
@@ -98,8 +92,7 @@ Use this page to find where a control lives. Each row below represents one card 
 | Metadata database | <Badge text="Admin" variant="caution" /> | The local MangaBaka database: its status and a refresh. |
 | Semantic search & recommendations | <Badge text="Admin" variant="caution" /> | The embedding model behind semantic search and recommendations. |
 
-</TabItem>
-<TabItem label="Downloads">
+## Downloads
 
 Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 
@@ -120,8 +113,7 @@ Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 | Upgrade scan | The default profile, automatic upgrades, their schedule and limits, and whether chapters you have read are skipped. |
 | Volume releases | Searching for volume packs and grabbing them, searching for chapters no source has, minimum seeders, and approving volume releases automatically. |
 
-</TabItem>
-<TabItem label="Integrations">
+## Integrations
 
 | Card | Who sees it | What it holds |
 | --- | --- | --- |
@@ -131,8 +123,7 @@ Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 | Import lists | <Badge text="UseTrackers" variant="tip" /> | Importing series from tracker lists, with optional automatic adding. |
 | Notification connections | <Badge text="Admin" variant="caution" /> | Outgoing notifications to Discord, webhooks, Telegram, ntfy and other services, and the events each one receives. |
 
-</TabItem>
-<TabItem label="Users & security">
+## Users & security
 
 Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 
@@ -143,8 +134,7 @@ Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 | Sign-in page | The blurred cover mosaic behind the sign-in card. |
 | Single sign-on | The OpenID Connect provider: issuer, client details and automatic provisioning. |
 
-</TabItem>
-<TabItem label="System">
+## System
 
 Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 
@@ -156,6 +146,3 @@ Every card on this tab is <Badge text="Admin" variant="caution" /> only.
 | Library health | Automatic scanning and the daily reconciliation, when it runs, and the disk and backup freshness thresholds. |
 | Logs | The log viewer, downloads, log level, request logging, file size and how many to keep, and the access log. |
 | Updates | Checking for a new Maki version, and its release notes. |
-
-</TabItem>
-</Tabs>

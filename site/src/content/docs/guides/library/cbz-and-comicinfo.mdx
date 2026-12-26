@@ -14,9 +14,9 @@ Each chapter Maki downloads becomes one CBZ: a ZIP archive with a `ComicInfo.xml
 
 <FileTree>
 
-- Berserk (1989)/ series folder
+- `Berserk (1989)/` series folder
   - cover.jpg optional, when "Save a cover.jpg" is on
-  - Berserk Vol.3 Ch.24.cbz
+  - `Berserk Vol.3 Ch.24.cbz`
     - ComicInfo.xml metadata at archive root
     - 001.jpg zero-padded to at least 3 digits
     - 002.jpg keeps original extension unless converted
@@ -63,14 +63,22 @@ Each chapter Maki downloads becomes one CBZ: a ZIP archive with a `ComicInfo.xml
 | `PageCount` | Number of pages in the chapter |
 | `Pages` | Marks the cover and every two-page spread |
 
-### Reading direction and age rating
+### Reading direction (`Manga`)
 
-| Series type | `Manga` value | Content rating | `AgeRating` value |
-| --- | --- | --- | --- |
-| Manga (and unrecognized types) | `YesAndRightToLeft` | Safe | `Teen` |
-| Manhwa, manhua | `Yes` (left-to-right, manga-style) | Suggestive | `Mature 17+` |
-| OEL and other types | `No` | Erotica | `Adults Only 18+` |
-| | | Pornographic | `X18+` |
+| Series type | `Manga` value |
+| --- | --- |
+| Manga (and unrecognized types) | `YesAndRightToLeft` |
+| Manhwa, manhua | `Yes` (left-to-right, manga-style) |
+| OEL and other types | `No` |
+
+### Age rating (`AgeRating`)
+
+| Content rating | `AgeRating` value |
+| --- | --- |
+| Safe | `Teen` |
+| Suggestive | `Mature 17+` |
+| Erotica | `Adults Only 18+` |
+| Pornographic | `X18+` |
 
 Safe maps to `Teen` because Maki's ratings say nothing about violence.
 

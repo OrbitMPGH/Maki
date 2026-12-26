@@ -36,6 +36,7 @@ reads progress back out, or both.
 
 <Tabs>
 <TabItem label="Maki reader">
+<span id="reading-in-maki" />
 
 Progress saves continuously as you read. Reading time counts only while the tab is visible and in
 focus, pausing after five minutes without input. Offline progress queues on your device and sends
@@ -43,6 +44,7 @@ once you reconnect. Reads appear in Stats and Rewind immediately.
 
 </TabItem>
 <TabItem label="OPDS apps">
+<span id="opds-apps" />
 
 When **Track reading progress from OPDS** is enabled under **Settings → Reading → OPDS catalogue**,
 every page an app streams saves your resume position and the last page completes the chapter.
@@ -53,6 +55,7 @@ See [Reading over OPDS](/Maki/guides/reading/opds-apps/) for setup.
 
 </TabItem>
 <TabItem label="KOReader">
+<span id="koreader" />
 
 KOReader pushes your position as you read and pulls the latest position from Maki when you open a
 book. Offline reads sync as soon as KOReader reconnects. See [KOReader](/Maki/guides/reading/koreader/)
@@ -60,6 +63,7 @@ for setup and file matching rules.
 
 </TabItem>
 <TabItem label="Kavita">
+<span id="kavita" />
 
 Reads from Kavita reach Maki through two paths:
 
@@ -72,6 +76,7 @@ switches live under **Settings → Reading → Kavita read sync**. See
 
 </TabItem>
 <TabItem label="Komga apps">
+<span id="komga-compatible-apps" />
 
 Clients using Maki's Komga API (including Mihon's Komga tracker) push progress to Maki and receive
 read state back. Reporting one chapter as read counts as a single read; jumping across several
@@ -81,6 +86,9 @@ chapters marks them all read in one go. See [Komga-compatible apps](/Maki/guides
 </Tabs>
 
 ## Trackers and reading status
+
+<span id="trackers" />
+<span id="reading-status" />
 
 Maki scrobbles to AniList, MyAnimeList, Kitsu, MangaBaka, and MangaUpdates. Connect accounts on the
 **Scrobble** page, and use each tracker's **Scrobble reading** switch under **Settings →
@@ -105,7 +113,7 @@ Integrations** to pause one without disconnecting it.
 Each series has its own incognito level:
 
 <CardGrid>
-  <Card title="No scrobble" icon="eye-closed">
+  <Card title="No scrobble" icon="padlock">
     Keeps the series out of tracker sync. Reading still counts in Stats and Rewind.
   </Card>
   <Card title="Full" icon="warning">

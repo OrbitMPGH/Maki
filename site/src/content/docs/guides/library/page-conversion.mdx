@@ -36,11 +36,11 @@ Roughly WebP's size (about a tenth smaller at High) and converts about three tim
 </TabItem>
 </Tabs>
 
-| Format | Browsers / Maki | Kavita / Komga / Mihon | KOReader | Downloaded CBZ |
-| --- | --- | --- | --- | --- |
-| **WebP** | Direct | Direct | Direct | Universal |
-| **AVIF** | iOS 16+ / modern browsers | Varies | No | Needs modern app |
-| **JPEG XL** | Direct if supported, else WebP | Always served as WebP | Always served as WebP | Most comic apps cannot open |
+| Format | Maki's reader | Streamed from Maki (OPDS, Komga API, KOReader) | Files read from disk (Kavita, downloaded CBZ) |
+| --- | --- | --- | --- |
+| **WebP** | Direct | Direct | Opens in Kavita, Komga, KOReader, Mihon and Panels |
+| **AVIF** | Modern browsers (iOS 16+) | Direct (clients may ask for JPEG/PNG) | Does not open in KOReader or iOS before 16 |
+| **JPEG XL** | Direct if supported, else WebP | Always converted to WebP | Keeps JPEG XL pages; KOReader and most comic apps cannot open them |
 
 Clients that cannot decode a page's format can ask Maki for JPEG or PNG instead. See [Reading over OPDS and Komga](/Maki/guides/reading/opds-apps/).
 

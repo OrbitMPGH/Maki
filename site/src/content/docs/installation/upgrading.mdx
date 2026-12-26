@@ -21,6 +21,7 @@ Maki's database migrations apply on startup, and they cannot be reversed. Backup
 
 <Tabs>
   <TabItem label="Docker Compose">
+  <span id="docker" />
 
 Pull the new image and recreate the container. `up -d` recreates the container only when the image changed, and your data stays in `/config` and `/library`:
 
@@ -49,11 +50,13 @@ docker stop maki && docker rm maki
 
   </TabItem>
   <TabItem label="Unraid">
+  <span id="unraid" />
 
 Update the container from the **Docker** tab. Unraid keeps the settings from your template. See [Install on Unraid](/Maki/installation/unraid/) and [Unraid paths and appdata](/Maki/installation/unraid-paths/).
 
   </TabItem>
   <TabItem label="Windows app">
+  <span id="windows-app" />
 
 The Windows app checks for a new version two minutes after it starts, then every six hours, and downloads it in the background. When one is ready, choose **Restart to update to `<version>`** from the tray icon, or **Restart to update** under **Settings → System → Updates**. If you do not, Maki installs it the next time it starts. Release candidates are never installed on their own.
 
@@ -67,6 +70,7 @@ Your database, settings, and logs are in `%LOCALAPPDATA%\Maki`, outside the inst
 
   </TabItem>
   <TabItem label="Linux tarball">
+  <span id="linux-tarball" />
 
 The tarball does not update itself. Stop the service, unpack the new tarball, and replace `/opt/maki` with it. Your data stays in `/var/lib/maki`. Then start the service again:
 
