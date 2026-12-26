@@ -1,6 +1,13 @@
 namespace Maki.Core.Images.Watermarks;
 
 /// <summary>
+/// A mark to take out of a page. A copy of a mark the file repeats has that mark's number and where its box
+/// lies, past the page's edge where it is cut; <paramref name="Shade"/> is how light the page is there, 0 to 255,
+/// and <paramref name="Size"/> how large the copy is.
+/// </summary>
+public readonly record struct WatermarkHit(int Page, WatermarkBox Box, int Mark = -1, int X = 0, int Y = 0, int PageWidth = 0, int PageHeight = 0, int Shade = 0, WatermarkSize Size = default);
+
+/// <summary>
 /// The second look at a chapter file. A site puts the same mark on many pages, and the detector misses it
 /// where the art is busy or the page's edge cuts it. So each mark that is on three pages or more gets a
 /// stamp, the edges all its copies share, and every page is searched for that stamp. How much agreement
@@ -13,10 +20,13 @@ public sealed class WatermarkCopies
     public const int WorkingWidth = 768;
 
     /// <summary>A stamp needs its mark on this many pages.</summary>
-    private const int MinPages = 3;
+    public const int MinPages = 3;
 
     /// <summary>Copies a stamp is made from at most.</summary>
     private const int MaxCopies = 40;
+
+    /// <summary>Copies a mark's own colour and opacity are worked out from at most.</summary>
+    private const int MostToLearnFrom = 12;
 
     /// <summary>Starts tried in one file at most, from kept finds and again from the others.</summary>
     private const int MaxTries = 12;
@@ -38,6 +48,13 @@ public sealed class WatermarkCopies
     private const float ShapelessBest = 0.8f;
     private const float ShapelessOften = 0.65f;
 
+    /// <summary>
+    /// A stamp whose copies lie over each other this often is a line of text that fits other lines in the same
+    /// typeface, as on a page of credits. Copies of a mark do not.
+    /// </summary>
+    private const float MostLapped = 0.3f;
+    private const float LeastLap = 0.1f;
+
     /// <summary>The detector's score that lets a find stand in a file whose marks are known and look different.</summary>
     private const float AloneScore = 0.5f;
 
@@ -55,6 +72,9 @@ public sealed class WatermarkCopies
 
     /// <summary>A page and its own size.</summary>
     private readonly record struct Sheet(int Index, int Width, int Height);
+
+    /// <summary>A place that agrees with a stamp, and the mean brightness of the page there.</summary>
+    private readonly record struct Copy(Sheet Page, WatermarkMatch At, int Shade);
 
     private readonly record struct Bounds(int Left, int Top, int Right, int Bottom)
     {
@@ -75,8 +95,8 @@ public sealed class WatermarkCopies
         public int? FromBottom => fromBottom;
         public bool Placed => fromTop is not null || fromBottom is not null;
 
-        public List<(Sheet Page, WatermarkMatch At)> Hits { get; } = [];
-        public List<(Sheet Page, WatermarkMatch At)> InPlace { get; } = [];
+        public List<Copy> Hits { get; } = [];
+        public List<Copy> InPlace { get; } = [];
         public List<float> Chance { get; } = [];
         public List<float> ChanceInPlace { get; } = [];
     }
@@ -553,7 +573,7 @@ public sealed class WatermarkCopies
             WatermarkEdges[] levels = [edges, .. Smaller(edges)];
             foreach (var mark in _marks)
             {
-                Look(mark, new Sheet(page, pageWidth, pageHeight), levels, height, top == 0, last);
+                Look(mark, new Sheet(page, pageWidth, pageHeight), grey, levels, height, top == 0, last);
             }
 
             if (last)
@@ -563,7 +583,7 @@ public sealed class WatermarkCopies
         }
     }
 
-    private static void Look(Mark mark, Sheet page, WatermarkEdges[] slab, int height, bool first, bool last)
+    private static void Look(Mark mark, Sheet page, ReadOnlySpan<byte> grey, WatermarkEdges[] slab, int height, bool first, bool last)
     {
         var edges = slab[0];
         var (w, h) = (mark.Stamp.Width, mark.Stamp.Height);
@@ -577,7 +597,11 @@ public sealed class WatermarkCopies
             return;
         }
 
-        mark.Hits.AddRange(Search(slab, Levels(mark.Stamp), x0, x1, y0, y1, 12).Select(hit => (page, hit)));
+        foreach (var hit in Search(slab, Levels(mark.Stamp), x0, x1, y0, y1, 12))
+        {
+            mark.Hits.Add(new Copy(page, hit, Shade(grey, edges.Width, height, mark.Box.Move(hit.X, hit.Y))));
+        }
+
         foreach (var mirror in mark.Mirrors)
         {
             mark.Chance.Add(Search(slab, Levels(mirror), x0, x1, y0, y1, 1).Select(m => m.Score).FirstOrDefault());
@@ -585,7 +609,10 @@ public sealed class WatermarkCopies
 
         if (mark.Placed && (mark.FromTop ?? height - mark.FromBottom!.Value) is var y && y >= y0 && y <= y1)
         {
-            mark.InPlace.AddRange(Search([edges], [mark.Stamp], x0, x1, y - 3, y + 3, 1).Select(hit => (page, hit)));
+            foreach (var hit in Search([edges], [mark.Stamp], x0, x1, y - 3, y + 3, 1))
+            {
+                mark.InPlace.Add(new Copy(page, hit, Shade(grey, edges.Width, height, mark.Box.Move(hit.X, hit.Y))));
+            }
 
             // The mirrored stamps beside the place as well, or a short file has too few of them to go by.
             foreach (var mirror in mark.Mirrors)
@@ -596,6 +623,21 @@ public sealed class WatermarkCopies
                 }
             }
         }
+    }
+
+    private static int Shade(ReadOnlySpan<byte> grey, int width, int height, Bounds box)
+    {
+        var (sum, count) = (0L, 0);
+        for (var y = Math.Max(0, box.Top); y < Math.Min(height, box.Bottom); y++)
+        {
+            for (var x = Math.Max(0, box.Left); x < Math.Min(width, box.Right); x++)
+            {
+                sum += grey[y * width + x];
+                count++;
+            }
+        }
+
+        return (int)(sum / Math.Max(1, count));
     }
 
     /// <summary>A stamp at full, half and, unless its lines would be lost, quarter size.</summary>
@@ -610,11 +652,11 @@ public sealed class WatermarkCopies
     /// or a much larger one round a copy, is that copy with a worse box. And once the file's marks are known,
     /// a find that is none of them needs <see cref="AloneScore"/>.
     /// </summary>
-    public static List<(int Page, WatermarkBox Box)> Merge(IReadOnlyList<WatermarkSeen> kept, List<(int Page, WatermarkBox Box)> found) =>
+    public static List<WatermarkHit> Merge(IReadOnlyList<WatermarkSeen> kept, List<WatermarkHit> found) =>
     [
         .. found,
         .. kept.Where(k => (found.Count == 0 || k.Find.Box.Score >= AloneScore) && !found.Exists(f => f.Page == k.Page && Same(f.Box, k.Find)))
-            .Select(k => (k.Page, k.Find.Whole)),
+            .Select(k => new WatermarkHit(k.Page, k.Find.Whole, PageWidth: k.PageWidth, PageHeight: k.PageHeight)),
     ];
 
     private static bool Same(WatermarkBox copy, WatermarkFind find) =>
@@ -627,13 +669,14 @@ public sealed class WatermarkCopies
         (double)Math.Max(0, Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X)) * Math.Max(0, Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y));
 
     /// <summary>Every place in the file that agrees with a stamp better than chance can.</summary>
-    public List<(int Page, WatermarkBox Box)> Found()
+    public List<WatermarkHit> Found()
     {
-        var found = new List<(int, WatermarkBox)>();
-        foreach (var mark in _marks.Where(m => m.Chance.Count > 0))
+        var found = new List<WatermarkHit>();
+        for (var number = 0; number < _marks.Count; number++)
         {
+            var mark = _marks[number];
             var chance = mark.Chance.Order().ToList();
-            if (chance[^1] >= ShapelessBest || chance[(int)(0.9 * (chance.Count - 1))] >= ShapelessOften)
+            if (chance.Count == 0 || chance[^1] >= ShapelessBest || chance[(int)(0.9 * (chance.Count - 1))] >= ShapelessOften)
             {
                 continue;
             }
@@ -646,19 +689,77 @@ public sealed class WatermarkCopies
                     h => h.Page == p.Page && Math.Abs(h.At.X - p.At.X) < 9 && Math.Abs(h.At.Y - p.At.Y) < 9)));
             }
 
-            foreach (var (page, at) in hits)
+            if (hits.Count(h => hits.Exists(o => o.Page == h.Page && o.At != h.At && Lap(mark.Box, o.At, h.At) > LeastLap)) > MostLapped * hits.Count)
+            {
+                continue;
+            }
+
+            foreach (var (page, at, shade) in hits)
             {
                 var scale = Scale(page.Width, page.Height);
                 var box = mark.Box.Move(at.X, at.Y);
+                var (x, y) = ((int)Math.Round(box.Left / scale), (int)Math.Round(box.Top / scale));
                 var (left, top) = (Math.Max(0, (int)(box.Left / scale)), Math.Max(0, (int)(box.Top / scale)));
                 var (right, bottom) = (Math.Min(page.Width, (int)(box.Right / scale)), Math.Min(page.Height, (int)(box.Bottom / scale)));
                 if (right - left > 4 && bottom - top > 3)
                 {
-                    found.Add((page.Index, new WatermarkBox(left, top, right - left, bottom - top, at.Score)));
+                    found.Add(new WatermarkHit(page.Index, new WatermarkBox(left, top, right - left, bottom - top, at.Score), number, x, y, page.Width, page.Height, shade));
                 }
             }
         }
 
         return found;
+
+        // The share of a copy that another one covers.
+        static float Lap(Bounds box, WatermarkMatch one, WatermarkMatch other) =>
+            Math.Max(0, 1 - Math.Abs(one.X - other.X) / (float)(box.Right - box.Left)) * Math.Max(0, 1 - Math.Abs(one.Y - other.Y) / (float)(box.Bottom - box.Top));
     }
+
+    /// <summary>
+    /// The marks that are on enough pages of one width to be worked out by themselves
+    /// (<see cref="WatermarkCutouts"/>), each with the copies to do that from: spread from the darkest page to
+    /// the lightest, since a mark's opacity shows in how much the page behind it still changes.
+    /// </summary>
+    public static List<WatermarkRepeat> Repeats(IReadOnlyList<WatermarkHit> hits)
+    {
+        var repeats = new List<WatermarkRepeat>();
+        foreach (var mark in hits.Where(h => h.Mark >= 0).GroupBy(h => (h.Mark, h.PageWidth)))
+        {
+            // One copy a page: two can overlap where lettering repeats itself.
+            var copies = mark.GroupBy(h => h.Page).Select(g => g.MaxBy(h => h.Box.Score)).ToList();
+            var (width, height) = (copies.Max(h => h.Box.Width), copies.Max(h => h.Box.Height));
+            var whole = copies.Where(h => h.Box.Width > width - 3 && h.Box.Height > height - 3).ToList();
+            if (whole.Count >= MinPages)
+            {
+                // Copies the page's edge cuts only make up the number: with a few copies on art of one colour, that colour passes for the mark's.
+                copies = [.. whole, .. copies.Except(whole).Where(h => 2 * Shown(h) >= width * height).OrderByDescending(Shown).Take(Math.Max(0, MostToLearnFrom - whole.Count))];
+            }
+
+            copies = [.. copies.OrderBy(h => h.Shade)];
+            if (copies.Count < MinPages)
+            {
+                continue;
+            }
+
+            // The darkest and the lightest page, then always the one least like those taken: most pages are white
+            // under the mark, and those say nothing about how much shows through.
+            var picked = new List<WatermarkHit> { copies[0] };
+            while (picked.Count < Math.Min(copies.Count, MostToLearnFrom))
+            {
+                picked.Add(copies.Except(picked).MaxBy(h => (picked.Min(p => Math.Abs(p.Shade - h.Shade)), h.Box.Score)));
+            }
+
+            repeats.Add(new WatermarkRepeat(
+                mark.Key.Mark, mark.Key.PageWidth, width, height,
+                [.. picked.OrderByDescending(h => h.Box.Score).Select(h => new WatermarkCopy(h.Page, h.X, h.Y))]));
+        }
+
+        return repeats;
+
+        static int Shown(WatermarkHit hit) => hit.Box.Width * hit.Box.Height;
+    }
+
+    /// <summary>Clears the parts that are not joined to a box. Pixels within twice the reach of each other belong together.</summary>
+    internal static void KeepJoined(bool[] on, int width, int height, int reachX, int reachY, int left, int top, int right, int bottom) =>
+        KeepRegions(on, width, height, reachX, reachY, (_, touches) => touches, new Bounds(left, top, right, bottom));
 }

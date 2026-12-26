@@ -19,6 +19,9 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public int Pages;
 
+    /// <summary>What the last page was cleaned of.</summary>
+    public IReadOnlyList<WatermarkSpot> Spots { get; private set; } = [];
+
     public Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct)
     {
         Interlocked.Increment(ref Pages);
@@ -42,9 +45,14 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct) => Task.CompletedTask;
 
-    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkBox> boxes)
+    public float Sure(NativeRaster page, WatermarkBox find) => 1;
+
+    public (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct) => null;
+
+    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots)
     {
-        foreach (var box in boxes)
+        Spots = spots;
+        foreach (var box in spots.Select(s => s.Box))
         {
             for (var y = box.Y; y < box.Bottom; y++)
             {
@@ -56,7 +64,7 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
             }
         }
 
-        return boxes.Count > 0;
+        return spots.Count > 0;
     }
 
     private static bool IsInk(ReadOnlySpan<byte> p) => p[0] > 200 && p[1] < 60 && p[2] > 200;
@@ -102,7 +110,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
         Assert.InRange(pixels[pixel * 3 + 2], 190, 210);
     }
 
-    protected int Seed(string hits)
+    protected int Seed(string hits, byte[]? inks = null)
     {
         var seriesId = _db.SeedSeries();
         using var db = _db.NewContext();
@@ -112,7 +120,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
         db.WatermarkScans.Add(new WatermarkScan
         {
             ChapterFileId = file.Id, SeriesId = seriesId, FileSize = FileSize, Version = WatermarkScanWorker.Version,
-            Hits = hits, ScannedAtUtc = DateTime.UtcNow,
+            Hits = hits, Inks = inks, ScannedAtUtc = DateTime.UtcNow,
         });
         db.SaveChanges();
         return file.Id;
@@ -175,7 +183,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
     }
 
     protected WatermarkScanWorker Worker(
-        ReaderArchiveCache archives, Action<string>? dropCache = null, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null)
+        ReaderArchiveCache archives, Action<string>? dropCache = null, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null, IWatermarkNet? net = null)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => _db.NewContext());
@@ -184,7 +192,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
         var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
         var settings = new FakeAppSettings();
         return new WatermarkScanWorker(scopes, settings, new WatermarkPages(scopes, settings, _net, NullLogger<WatermarkPages>.Instance),
-            _net, archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
+            net ?? _net, archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
         {
             QuietPoll = TimeSpan.FromMilliseconds(25),
             DropCache = dropCache ?? (_ => { }),
@@ -225,6 +233,31 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
         Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(served.Value.Bytes));
         AssertArt(Raster.Decode(served.Value.Bytes, 3).Pixels, Centre);
         Assert.Null(await pages.CleanAsync(file, FileSize, 1, png, default));
+    }
+
+    [Fact]
+    public async Task A_copy_of_a_known_mark_is_cleaned_with_the_mark_itself()
+    {
+        var ink = new WatermarkInk(40, 10, [.. Enumerable.Repeat((byte)90, 1200)], [.. Enumerable.Repeat((byte)128, 400)]);
+        var file = Seed("0:305:40:50:20:0:310:45;1:5:5:9:9:3:5:5", WatermarkInk.Pack([ink]));
+        var pages = await PagesAsync(enabled: true);
+        var png = MarkedPage().EncodePng();
+        using (await pages.CleanToNativeAsync(file, FileSize, 0, png, default))
+        {
+            var spot = Assert.Single(_net.Spots);
+            Assert.Equal((new WatermarkBox(305, 40, 50, 20), 310, 45), (spot.Box, spot.X, spot.Y));
+            Assert.Equal(ink.Opacity, spot.Ink!.Opacity);
+        }
+
+        // As it is served, only the rows round the mark are decoded; its corner is counted from their first.
+        Assert.NotNull(await pages.CleanAsync(file, FileSize, 0, png, default));
+        Assert.Equal(5, _net.Spots[0].Y - _net.Spots[0].Box.Y);
+
+        // A number that names no stored mark leaves an unknown one.
+        using (await pages.CleanToNativeAsync(file, FileSize, 1, png, default))
+        {
+            Assert.Null(Assert.Single(_net.Spots).Ink);
+        }
     }
 
     [Fact]
@@ -345,6 +378,47 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
         }
     }
 
+    /// <summary>The shipped networks on the invented chapter, from the archive to a served page.</summary>
+    [Fact]
+    public async Task A_pass_learns_the_mark_a_chapter_repeats_and_pages_are_cleaned_with_it()
+    {
+        var (seriesId, root, files) = Library(chapters: 1, pagesEach: 0);
+        try
+        {
+            var bytes = Enumerable.Range(1, 5).Select(i => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "watermarks", i + ".webp"))).ToList();
+            using (var zip = System.IO.Compression.ZipFile.Open(files[0].Path, System.IO.Compression.ZipArchiveMode.Update))
+            {
+                for (var i = 0; i < bytes.Count; i++)
+                {
+                    using var entry = zip.CreateEntry($"{i + 1:000}.webp", System.IO.Compression.CompressionLevel.NoCompression).Open();
+                    entry.Write(bytes[i]);
+                }
+            }
+
+            using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), net: net);
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            var scan = db.WatermarkScans.Single(r => r.SeriesId == seriesId);
+            Assert.NotNull(scan.Inks);
+            var ink = Assert.Single(WatermarkInk.Unpack(scan.Inks));
+            Assert.InRange(ink.Width, 200, 260);
+            var hits = scan.Hits.Split(';').Select(h => h.Split(':')).OrderBy(h => h[0]).ToList();
+            Assert.Equal(["0", "1", "2", "3"], hits.Select(h => h[0]));
+            Assert.All(hits, h => Assert.Equal("0", h[5]));
+
+            var pages = await PagesAsync(enabled: true);
+            Assert.NotNull(await pages.CleanAsync(files[0].FileId, scan.FileSize, 1, bytes[1], default));
+            Assert.Equal(ink.Colour, Assert.Single(_net.Spots).Ink!.Colour);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public async Task A_pass_stores_where_the_marks_are_and_does_not_search_a_file_twice()
     {
@@ -432,14 +506,15 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
     [Fact]
     public async Task Hits_round_trip_through_the_stored_text()
     {
-        var text = WatermarkPages.Format([(3, new WatermarkBox(300, 41, 90, 20, 0.8f)), (3, new WatermarkBox(300, 900, 90, 20)), (5, new WatermarkBox(1, 2, 3, 4))]);
-        Assert.Equal("3:300:41:90:20;3:300:900:90:20;5:1:2:3:4", text);
+        var text = WatermarkPages.Format([new(3, new WatermarkBox(300, 41, 90, 20, 0.8f)), new(3, new WatermarkBox(300, 900, 90, 20), 1, 298, -4), new(5, new WatermarkBox(1, 2, 3, 4), 0, 1, 2, Size: new WatermarkSize(9120, 3, 0))]);
+        Assert.Equal("3:300:41:90:20;3:300:900:90:20:1:298:-4;5:1:2:3:4:0:1:2:9120:3:0", text);
 
         var file = Seed("");
         var pages = await PagesAsync(enabled: true);
         Assert.Equal("", pages.Suffix(file, FileSize));
         pages.Update(new WatermarkScan { ChapterFileId = file, FileSize = FileSize, Version = WatermarkScanWorker.Version, Hits = text, ScannedAtUtc = DateTime.UtcNow });
-        Assert.Equal([new WatermarkBox(300, 41, 90, 20), new WatermarkBox(300, 900, 90, 20)], pages.Current(file, FileSize)!.Pages[3]);
+        Assert.Equal([new WatermarkHit(3, new WatermarkBox(300, 41, 90, 20)), new WatermarkHit(3, new WatermarkBox(300, 900, 90, 20), 1, 298, -4)], pages.Current(file, FileSize)!.Pages[3]);
+        Assert.Equal([new WatermarkHit(5, new WatermarkBox(1, 2, 3, 4), 0, 1, 2, Size: new WatermarkSize(9120, 3, 0))], pages.Current(file, FileSize)!.Pages[5]);
         Assert.True(pages.Applies(file, FileSize, 5));
         pages.Update(new WatermarkScan { ChapterFileId = file, FileSize = FileSize, Version = WatermarkScanWorker.Version, Hits = "", ScannedAtUtc = DateTime.UtcNow });
         Assert.False(pages.Applies(file, FileSize, 3));

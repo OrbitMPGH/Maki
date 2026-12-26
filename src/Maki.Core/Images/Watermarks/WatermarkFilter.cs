@@ -13,6 +13,15 @@ public static class WatermarkFilter
     /// <summary>What a find's own score and the support from other pages must reach together.</summary>
     private const float Needed = 0.95f;
 
+    /// <summary>What a find that is no copy of a known mark has to reach when the judge looks at it.</summary>
+    public const float Sure = 0.7f;
+
+    /// <summary>
+    /// A find that is in the same place on this many other pages is a mark, whatever the judge says of it: a site's
+    /// small address at the page's foot has too few edges to be known by its copies. Of 1,375 pieces of art that passed for marks none was.
+    /// </summary>
+    private const int InPlacePages = 3;
+
     /// <summary>What one other page can add at most, by the same look and by the same place, and all of them together.</summary>
     private const float LookSupport = 0.35f;
     private const float PlaceSupport = 0.2f;
@@ -40,6 +49,16 @@ public static class WatermarkFilter
         }
 
         return kept;
+    }
+
+    /// <summary>Whether a hit has others in its place, at its size, on enough pages of its width.</summary>
+    public static bool IsInPlace(WatermarkHit hit, IEnumerable<WatermarkHit> hits)
+    {
+        var near = hit.PageWidth / 50;
+        return hits.Where(h => h.Page != hit.Page && Math.Abs(h.PageWidth - hit.PageWidth) <= hit.PageWidth / 100
+                && Math.Abs(h.Box.X - hit.Box.X) <= near && Math.Abs(h.Box.Y - hit.Box.Y) <= near
+                && Math.Abs(h.Box.Right - hit.Box.Right) <= 2 * near && Math.Abs(h.Box.Bottom - hit.Box.Bottom) <= near)
+            .Select(h => h.Page).Distinct().Count() >= InPlacePages;
     }
 
     /// <summary>The best support each other page has for this find, summed.</summary>

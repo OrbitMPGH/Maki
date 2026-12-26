@@ -39,7 +39,7 @@ public class WatermarkNetTests
 
         var marks = WatermarkCopies.Merge(kept, copies.Found()).OrderBy(m => m.Page).ToList();
         Assert.Equal([0, 1, 2, 3], marks.Select(m => m.Page));
-        foreach (var (page, box) in marks)
+        foreach (var (page, box) in marks.Select(m => (m.Page, m.Box)))
         {
             var mark = Marks[page];
             Assert.InRange(box.X, mark.X - 12, mark.X + 12);
@@ -50,6 +50,16 @@ public class WatermarkNetTests
     }
 
     [Fact]
+    public void The_judge_tells_a_mark_from_the_art_that_is_there_without_it()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        using var marked = Raster.DecodeNative(Page("2"));
+        using var clean = Raster.DecodeNative(Page("2-clean"));
+        Assert.True(net.Sure(marked, Marks[1]) > WatermarkFilter.Sure);
+        Assert.True(net.Sure(clean, Marks[1]) < WatermarkFilter.Sure);
+    }
+
+    [Fact]
     public void Taking_a_mark_out_brings_the_page_close_to_the_one_without_it()
     {
         using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
@@ -57,7 +67,7 @@ public class WatermarkNetTests
         using var clean = Raster.DecodeNative(Page("2-clean"));
         var before = marked.WritableSpan.ToArray();
         var mark = Marks[1];
-        Assert.True(net.Restore(marked.WritableSpan, W, H, [mark]));
+        Assert.True(net.Restore(marked.WritableSpan, W, H, [new WatermarkSpot(mark)]));
 
         Assert.InRange(Off(marked.WritableSpan, clean.WritableSpan, mark), 0, Off(before, clean.WritableSpan, mark) * 0.3);
 
@@ -72,6 +82,38 @@ public class WatermarkNetTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void A_mark_learned_from_its_copies_gives_back_more_of_the_page()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, Marks[0].Width, Marks[0].Height, [.. Marks.Select((m, i) => new WatermarkCopy(i, m.X + 2, m.Y - 1))]));
+        for (var i = 0; i < Marks.Length; i++)
+        {
+            using var page = Raster.DecodeNative(Page((i + 1).ToString()));
+            cutouts.Add(i, page);
+        }
+
+        var known = net.Learn(cutouts, default);
+        Assert.NotNull(known);
+        var mark = Marks[1];
+        using var clean = Raster.DecodeNative(Page("2-clean"));
+        double Cleaned(params WatermarkSpot[] spots)
+        {
+            using var page = Raster.DecodeNative(Page("2"));
+            Assert.True(net.Restore(page.WritableSpan, W, H, spots));
+            return Off(page.WritableSpan, clean.WritableSpan, mark);
+        }
+
+        var (ink, x, y) = known.Value;
+        var spot = new WatermarkSpot(mark, ink, mark.X + 2 + x, mark.Y - 1 + y);
+        var with = Cleaned(spot);
+        var without = Cleaned(new WatermarkSpot(mark));
+        Assert.True(with < 0.8 * without, $"{with:F2} with the mark known, {without:F2} without");
+
+        // Two estimates of one mark at one place: taken off twice, it would leave its opposite.
+        Assert.Equal(with, Cleaned(spot, spot with { X = spot.X + 1 }), 1);
     }
 
     [Theory]
@@ -91,6 +133,24 @@ public class WatermarkNetTests
         WatermarkNet.FillGaps(on, side, side);
         Assert.Equal(filled, on[side / 2 * side + side / 2]);
         Assert.False(on[side / 2]);
+    }
+
+    [Fact]
+    public void The_judge_sees_a_find_in_the_middle_and_grey_past_the_page()
+    {
+        const int width = 320, height = 224;
+        using var page = Raster.DecodeNative(Page("2-clean"));
+        page.WritableSpan.Fill(200);
+        var planes = new byte[4 * width * height];
+        WatermarkNet.View(page, new WatermarkBox(W - 100, H - 40, 100, 40), 1, planes);
+        byte At(int plane, int x, int y) => planes[(plane * height + y) * width + x];
+
+        // 160 pixels of the page across 320: the find is twice its size, and its right and lower edges are the page's.
+        Assert.Equal((200, 255), (At(0, 160, 112), At(3, 160, 112)));
+        Assert.Equal((200, 0), (At(2, 40, 112), At(3, 40, 112)));
+        Assert.Equal((127, 0), (At(1, 290, 112), At(3, 290, 112)));
+        Assert.Equal((127, 0), (At(1, 160, 170), At(3, 160, 170)));
+        Assert.Equal(200 * 80, planes.AsSpan(3 * width * height).Count((byte)255));
     }
 
     /// <summary>The mean difference of two pages inside a box, in levels.</summary>

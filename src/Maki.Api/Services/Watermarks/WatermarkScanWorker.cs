@@ -16,9 +16,10 @@ namespace Maki.Api.Services.Watermarks;
 /// (<see cref="WatermarkPages"/>). Off unless an admin turns it on (<see cref="SettingKeys.WatermarkRemoval"/>).
 /// <para>
 /// Every chapter file without a current answer is searched page by page (<see cref="IWatermarkNet"/>),
-/// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks, and
-/// <see cref="WatermarkCopies"/> finds the copies that were missed. It runs one page at a time and waits
-/// while anyone is served pages or heavier work runs.
+/// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks,
+/// <see cref="WatermarkCopies"/> finds the copies that were missed, and from the copies each mark is worked
+/// out by itself (<see cref="WatermarkCutouts"/>), so the art under it can be brought back. It runs one page
+/// at a time and waits while anyone is served pages or heavier work runs.
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(
@@ -353,24 +354,27 @@ public sealed class WatermarkScanWorker(
         // Files that cannot be read get an empty answer, or they would keep the series due.
         foreach (var missing in unreadable)
         {
-            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], ct);
+            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], [], ct);
         }
 
         var current = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
-            .ToDictionaryAsync(r => r.ChapterFileId, ct);
-        var due = files.Where(f => !(current.TryGetValue(f.FileId, out var row) && row.FileSize == f.Size)).ToList();
+            .Select(r => new { r.ChapterFileId, r.FileSize })
+            .ToDictionaryAsync(r => r.ChapterFileId, r => r.FileSize, ct);
+        var due = files.Where(f => !(current.TryGetValue(f.FileId, out var size) && size == f.Size)).ToList();
         for (var n = 0; n < due.Count; n++)
         {
             var file = due[n];
             var at = n + 1;
             SetCurrent(c => c with { File = at, Files = due.Count });
-            List<(int Page, WatermarkBox Box)> marks = [];
+            List<WatermarkHit> marks = [];
+            List<WatermarkInk> inks = [];
             if (!ComicFile.IsPdf(file.Slice.ArchivePath))
             {
                 try
                 {
                     marks = await MarksAsync(file.Slice, ct);
+                    (marks, inks) = await LearnAsync(file.Slice, marks, ct);
                 }
                 finally
                 {
@@ -384,7 +388,7 @@ public sealed class WatermarkScanWorker(
                 }
             }
 
-            await SaveAsync(db, seriesId, file.FileId, file.Size, marks, ct);
+            await SaveAsync(db, seriesId, file.FileId, file.Size, marks, inks, ct);
         }
     }
 
@@ -397,7 +401,7 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<(int Page, WatermarkBox Box)> marks, CancellationToken ct)
+    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<WatermarkHit> marks, List<WatermarkInk> inks, CancellationToken ct)
     {
         var row = await db.WatermarkScans.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.ChapterFileId == fileId, ct);
         var hadHits = row is { Hits.Length: > 0 };
@@ -411,6 +415,7 @@ public sealed class WatermarkScanWorker(
         row.FileSize = size;
         row.Version = Version;
         row.Hits = WatermarkPages.Format(marks);
+        row.Inks = inks.Count > 0 ? WatermarkInk.Pack(inks) : null;
         row.ScannedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         pages.Update(row);
@@ -424,7 +429,7 @@ public sealed class WatermarkScanWorker(
     /// The marks of a file. Every page is shown to the detector, and only a file in which a mark repeats is
     /// then read a second time, for the copies the detector missed.
     /// </summary>
-    private async Task<List<(int Page, WatermarkBox Box)>> MarksAsync(ReaderService.ChapterSlice slice, CancellationToken ct)
+    private async Task<List<WatermarkHit>> MarksAsync(ReaderService.ChapterSlice slice, CancellationToken ct)
     {
         var seen = new List<WatermarkSeen>();
         long patches = 0;
@@ -447,10 +452,72 @@ public sealed class WatermarkScanWorker(
         return WatermarkCopies.Merge(kept, copies.Found());
     }
 
-    private async Task EachPageAsync(ReaderService.ChapterSlice slice, Func<int, byte[], int, int, Task> look, CancellationToken ct)
+    /// <summary>
+    /// Works out the marks that repeat by themselves, from some of the pages they are on. Their hits then name
+    /// the mark and cover all of it, since a mark can be larger than what was found of it.
+    /// </summary>
+    private async Task<(List<WatermarkHit> Marks, List<WatermarkInk> Inks)> LearnAsync(ReaderService.ChapterSlice slice, List<WatermarkHit> marks, CancellationToken ct)
+    {
+        var cutouts = WatermarkCopies.Repeats(marks).ConvertAll(r => new WatermarkCutouts(r));
+        if (cutouts.Count > 0)
+        {
+            await EachPageAsync(slice, (page, bytes, width, height) => ImageWorkGate.RunAsync(() =>
+            {
+                using var raster = Raster.DecodeNative(bytes);
+                cutouts.ForEach(c => c.Add(page, raster));
+                return Task.FromResult(true);
+            }, ImageWorkGate.Weigh(width, height), ct), ct, cutouts.SelectMany(c => c.Pages).ToHashSet());
+        }
+
+        // From here a hit's number is its place among the marks that could be worked out.
+        var named = marks.ConvertAll(m => m with { Mark = -1 });
+        var inks = new List<WatermarkInk>();
+        var known = new List<WatermarkCutouts>();
+        foreach (var cut in cutouts)
+        {
+            await QuietAsync(ct);
+            if (net.Learn(cut, ct) is { } mark)
+            {
+                for (var i = 0; i < marks.Count; i++)
+                {
+                    named[i] = cut.Name(marks[i], inks.Count, mark) ?? named[i];
+                }
+
+                inks.Add(mark.Ink);
+                known.Add(cut);
+            }
+        }
+
+        // The rest may be one of them that the search for copies did not take for one, a copy may have a size of its own,
+        // and the detector may have missed some. What is none of them has to look like a mark at every size. The second time round is for a mark that
+        // goes on on the page before one found the first time.
+        var pages = named.Where(m => m.Mark < 0 || inks.Count > 0).Select(m => m.Page).ToHashSet();
+        pages.UnionWith(WatermarkPlaces.Pages(named, inks, slice.Pages.Count));
+        for (var look = 0; look < 2 && pages.Count > 0; look++)
+        {
+            await EachPageAsync(slice, async (page, bytes, width, height) =>
+            {
+                using var raster = await ImageWorkGate.RunAsync(
+                    () => Task.FromResult(Raster.DecodeNative(bytes)), ImageWorkGate.Weigh(width, height), ct);
+                WatermarkCutouts.Recognise(named, page, raster, known, inks);
+                WatermarkPlaces.Look(named, page, raster, inks, slice.Pages.Count);
+                named.RemoveAll(m => m.Page == page && m.Mark < 0 && !WatermarkFilter.IsInPlace(m, marks) && net.Sure(raster, m.Box) < WatermarkFilter.Sure);
+            }, ct, pages);
+            pages = WatermarkPlaces.Pages(named, inks, slice.Pages.Count, onlyCut: true);
+        }
+
+        return (named, inks);
+    }
+
+    private async Task EachPageAsync(ReaderService.ChapterSlice slice, Func<int, byte[], int, int, Task> look, CancellationToken ct, HashSet<int>? only = null)
     {
         for (var i = 0; i < slice.Pages.Count; i++)
         {
+            if (only?.Contains(i) == false)
+            {
+                continue;
+            }
+
             await QuietAsync(ct);
             // A read failure throws, so the file is not saved as searched; the series is tried again later.
             if (await ReadAsync(slice, i, ct) is not { } bytes

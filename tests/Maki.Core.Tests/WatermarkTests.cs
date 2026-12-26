@@ -92,6 +92,16 @@ public class WatermarkFilterTests
         new(page, pageWidth, 1200, new WatermarkFind(new WatermarkBox(x, 300, width, height, score), default, look));
 
     [Fact]
+    public void A_find_in_the_same_place_on_three_other_pages_is_in_place()
+    {
+        WatermarkHit At(int page, int x, int y, int pageWidth = 1000) => new(page, new WatermarkBox(x, y, 100, 30), PageWidth: pageWidth, PageHeight: 1500);
+
+        Assert.True(WatermarkFilter.IsInPlace(At(0, 800, 1400), [At(0, 800, 1400), At(1, 805, 1395), At(2, 800, 1400), At(7, 795, 1410)]));
+        Assert.False(WatermarkFilter.IsInPlace(At(0, 800, 1400), [At(0, 800, 1400), At(1, 800, 1400), At(1, 801, 1401), At(2, 800, 1400)]));
+        Assert.False(WatermarkFilter.IsInPlace(At(0, 800, 1400), [At(1, 800, 1400), At(2, 800, 1400), At(3, 800, 700), At(4, 800, 1400, 1200)]));
+    }
+
+    [Fact]
     public void A_find_nothing_backs_up_has_to_be_sure_by_itself()
     {
         var kept = WatermarkFilter.Keep([Seen(0, 0.95f, Name), Seen(1, 0.7f, Other, x: 500)]);
@@ -182,7 +192,7 @@ public class WatermarkCopiesTests
         return new WatermarkSeen(index, W, H, new WatermarkFind(box, box, [], new WatermarkPatch(left, top, width, height, grey)));
     }
 
-    private static List<(int Page, WatermarkBox Box)> Search(List<byte[]> pages, List<WatermarkSeen> seen)
+    private static List<WatermarkHit> Search(List<byte[]> pages, List<WatermarkSeen> seen)
     {
         var copies = WatermarkCopies.Learn(seen, seen);
         Assert.True(copies.Any);
@@ -203,13 +213,22 @@ public class WatermarkCopiesTests
 
         // Page 4 was never seen, page 5 shows the upper half at its bottom edge, page 6 has none.
         Assert.Equal([0, 1, 2, 3, 4, 5], found.Select(f => f.Page).Order());
-        foreach (var (page, box) in found)
+        foreach (var (page, box) in found.Select(f => (f.Page, f.Box)))
         {
             Assert.InRange(box.X, at[page].X - 4, at[page].X + 8);
             Assert.InRange(box.Y, at[page].Y - 4, at[page].Y + 8);
             Assert.InRange(box.Right, at[page].X + MarkWidth - 30, at[page].X + MarkWidth + 4);
             Assert.InRange(box.Bottom, Math.Min(H, at[page].Y + 30), Math.Min(H, at[page].Y + MarkHeight + 4));
         }
+    }
+
+    /// <summary>Lines of a credits page fit each other in the same typeface; a mark never lies over its own copy.</summary>
+    [Fact]
+    public void Lettering_whose_copies_lie_over_each_other_is_not_a_mark()
+    {
+        (int X, int Y)[] at = [(60, 100), (400, 300), (210, 640), (500, 80)];
+        List<byte[]> pages = [.. at.Select((p, i) => Page(i + 10, p, (p.X + 90 + 15 * i, p.Y + 10 * i)))];
+        Assert.Empty(Search(pages, [.. at.Select((p, i) => Seen(i, pages[i], p.X, p.Y))]));
     }
 
     [Fact]
@@ -265,10 +284,500 @@ public class WatermarkCopiesTests
         var loose = new WatermarkBox(0, 0, 300, 200);
         var other = new WatermarkBox(500, 100, 100, 40);
         var merged = WatermarkCopies.Merge(
-            [Kept(0, copy, copy), Kept(0, loose, loose), Kept(0, other, other), Kept(1, copy, copy), Kept(1, other, other, 0.4f)], [(0, copy)]);
-        Assert.Equal([(0, copy), (0, other), (1, copy)], merged);
+            [Kept(0, copy, copy), Kept(0, loose, loose), Kept(0, other, other), Kept(1, copy, copy), Kept(1, other, other, 0.4f)], [new(0, copy)]);
+        Assert.Equal([(0, copy), (0, other), (1, copy)], merged.Select(m => (m.Page, m.Box)));
 
         Assert.Single(WatermarkCopies.Merge([Kept(1, other, other, 0.4f)], []));
+    }
+}
+
+public class WatermarkInkTests
+{
+    private const int W = 400, H = 300;
+
+    /// <summary>Lettering of uneven blocks at one opacity, light with a dark row under it.</summary>
+    private static WatermarkInk Ink(int width = 120, int height = 30, float opacity = 0.4f)
+    {
+        var (colour, cover) = (new byte[3 * width * height], new byte[width * height]);
+        var letters = new Random(1);
+        for (var x = 0; x < width - 8; x += letters.Next(9, 15))
+        {
+            var (w, h, drop) = (letters.Next(4, 8), letters.Next(12, 24), letters.Next(5));
+            for (var i = 0; i < w * h; i++)
+            {
+                var at = (drop + i / w) * width + x + i % w;
+                cover[at] = (byte)(255 * opacity);
+                var level = (byte)((i / w < h - 4 ? 250 : 20) * opacity);
+                (colour[3 * at], colour[3 * at + 1], colour[3 * at + 2]) = (level, (byte)(level / 2), level);
+            }
+        }
+
+        return new WatermarkInk(width, height, colour, cover);
+    }
+
+    /// <summary>Art without a mark: a shade that changes over the page, with blocks on it.</summary>
+    private static Raster Art(int seed, int shade)
+    {
+        var random = new Random(seed);
+        var page = new Raster(W, H, new Rgba((byte)shade, (byte)shade, (byte)shade), 3);
+        for (var i = 0; i < 25; i++)
+        {
+            var (x, y, w, h, v) = (random.Next(W - 60), random.Next(H - 60), random.Next(10, 60), random.Next(10, 60), (byte)Math.Clamp(shade + random.Next(-60, 61), 0, 255));
+            for (var at = 0; at < w * h; at++)
+            {
+                page[x + at % w, y + at / w] = new Rgba(v, v, (byte)(v / 2));
+            }
+        }
+
+        return page;
+    }
+
+    private static Raster Stamp(Raster art, WatermarkInk ink, int left, int top)
+    {
+        var page = art.Clone();
+        for (var i = 0; i < ink.Opacity.Length; i++)
+        {
+            var (x, y) = (left + i % ink.Width, top + i / ink.Width);
+            if (x >= 0 && y >= 0 && x < W && y < H)
+            {
+                var (p, through) = (page[x, y], 1 - ink.Opacity[i] / 255f);
+                page[x, y] = new Rgba(Level(p.R, 0), Level(p.G, 1), Level(p.B, 2));
+
+                byte Level(byte own, int band) => (byte)(own * through + ink.Colour[3 * i + band] + 0.5f);
+            }
+        }
+
+        return page;
+    }
+
+    [Theory]
+    [InlineData(0.15f)]
+    [InlineData(0.4f)]
+    [InlineData(1f)]
+    public void The_exact_place_of_a_mark_is_where_it_leaves_no_edges(float opacity)
+    {
+        var ink = Ink(opacity: opacity);
+        var page = Stamp(Art(3, 140), ink, 203, 118);
+        var at = ink.Place(page.Pixels, W, H, 199, 121, 6);
+        Assert.Equal((203, 118), (at.X, at.Y));
+        Assert.True(at.Clear > 1.4 * WatermarkCutouts.Fits, $"{at.Clear}");
+
+        // Where the page's edge cuts it, too.
+        page = Stamp(Art(4, 140), ink, -30, H - 20);
+        at = ink.Place(page.Pixels, W, H, -27, H - 23, 6);
+        Assert.Equal((-30, H - 20), (at.X, at.Y));
+    }
+
+    [Fact]
+    public void A_mark_that_is_not_there_has_no_clear_place()
+    {
+        for (var seed = 0; seed < 10; seed++)
+        {
+            Assert.InRange(Ink().Place(Art(seed, 140).Pixels, W, H, 140, 100, 6).Clear, 0, WatermarkCutouts.Fits);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.4f)]
+    [InlineData(1f)]
+    public void Marks_come_back_from_the_database_as_they_were(float opacity)
+    {
+        var solid = new WatermarkInk(20, 20, [.. Enumerable.Range(0, 1200).Select(i => (byte)i)], [.. Enumerable.Repeat((byte)255, 400)]);
+        WatermarkInk[] inks = [Ink(opacity: opacity), solid];
+        var back = WatermarkInk.Unpack(WatermarkInk.Pack(inks));
+        Assert.Equal(2, back.Count);
+        foreach (var (was, now) in inks.Zip(back))
+        {
+            Assert.Equal((was.Width, was.Height), (now.Width, now.Height));
+            Assert.Equal(was.Colour, now.Colour);
+            Assert.Equal(was.Opacity, now.Opacity);
+        }
+
+        Assert.Throws<InvalidDataException>(() => WatermarkInk.Unpack(WatermarkInk.Pack(inks)[..^5]));
+    }
+
+    [Fact]
+    public void A_mark_is_worked_out_from_copies_that_lie_a_little_off()
+    {
+        var ink = Ink();
+        (int X, int Y, int Shade)[] at = [(50, 60, 250), (200, 180, 30), (90, 200, 90), (260, 40, 180), (30, 120, 140)];
+        var art = at.Select((p, i) => Art(i + 20, p.Shade)).ToList();
+        var pages = at.Select((p, i) => Stamp(art[i], ink, p.X, p.Y)).ToList();
+        var random = new Random(5);
+        var copies = at.Select((p, i) => new WatermarkCopy(i, p.X + random.Next(-4, 5), p.Y + random.Next(-4, 5))).ToList();
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, ink.Width, ink.Height, copies));
+        var clean = new List<byte[]>();
+        for (var i = 0; i < pages.Count; i++)
+        {
+            using var page = Raster.DecodeNative(pages[i].EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+
+        // All of them may lie off by the same bit: the cut-out is larger than the mark.
+        var places = cutouts.Copies().Select((c, i) => (X: copies[i].X + c.X - WatermarkCutouts.Reach, Y: copies[i].Y + c.Y - WatermarkCutouts.Reach)).ToList();
+        var (offX, offY) = (places[0].X - at[0].X, places[0].Y - at[0].Y);
+        Assert.Equal(at.Select(p => (p.X + offX, p.Y + offY)), places);
+
+        // The restorer's part: the same cut-outs of the art without the mark.
+        foreach (var (copy, i) in cutouts.Copies().Select((c, i) => (c, i)))
+        {
+            var (aroundX, aroundY) = ((cutouts.Width - ink.Width) / 2, (cutouts.Height - ink.Height) / 2);
+            var (left, top) = (places[i].X - aroundX - copy.X, places[i].Y - aroundY - copy.Y);
+            var cut = new byte[copy.Rgb.Length];
+            for (var p = 0; p < copy.Width * copy.Height; p++)
+            {
+                var pixel = art[i][Math.Clamp(left + p % copy.Width, 0, W - 1), Math.Clamp(top + p / copy.Width, 0, H - 1)];
+                (cut[3 * p], cut[3 * p + 1], cut[3 * p + 2]) = (pixel.R, pixel.G, pixel.B);
+            }
+
+            clean.Add(cut);
+        }
+
+        var none = new WatermarkInk(cutouts.Width, cutouts.Height, new byte[3 * cutouts.Width * cutouts.Height], new byte[cutouts.Width * cutouts.Height]);
+        var (colour, opacity) = cutouts.Fit(none, clean, none, clean);
+        var known = cutouts.Settle(cutouts.Only(colour, opacity));
+        Assert.NotNull(known);
+        Assert.InRange(known.Value.Ink.Width, ink.Width - 12, ink.Width);
+        var trimmed = ink.Trim()!.Value.Ink;
+        Assert.Equal((trimmed.Width, trimmed.Height), (known.Value.Ink.Width, known.Value.Ink.Height));
+        Assert.InRange(trimmed.Opacity.Zip(known.Value.Ink.Opacity, (a, b) => Math.Abs(a - b)).Average(), 0, 4);
+        Assert.InRange(trimmed.Colour.Zip(known.Value.Ink.Colour, (a, b) => Math.Abs(a - b)).Average(), 0, 4);
+    }
+
+    /// <summary>A black badge on black art changes nothing, and neither does a gutter that every copy has.</summary>
+    [Theory]
+    [InlineData(255, true)]
+    [InlineData(60, false)]
+    public void What_changed_no_copy_is_the_mark_only_in_its_box_and_when_it_is_sure(byte opacity, bool kept)
+    {
+        var ink = Ink();
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, ink.Width, ink.Height, [.. Enumerable.Range(0, 3).Select(i => new WatermarkCopy(i, 100, 100))]));
+        for (var i = 0; i < 3; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(20, 60), ink, 100, 100).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var size = cutouts.Width * cutouts.Height;
+        var whole = new WatermarkInk(cutouts.Width, cutouts.Height, new byte[3 * size], [.. Enumerable.Repeat(opacity, size)]);
+        List<byte[]> same = [.. cutouts.Copies().Select(c => c.Rgb)];
+        var fit = cutouts.Fit(whole, same, whole, same).Opacity;
+        Assert.Equal(kept, fit[cutouts.Height / 2 * cutouts.Width + cutouts.Width / 2] > 200);
+        Assert.Equal(0, fit[cutouts.Height / 2 * cutouts.Width + 5]);
+    }
+
+    /// <summary>Copies on art of one colour fit a mark with a wash of it as well, so such a wash must not come in with the rounds.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void What_the_first_estimate_lacked_is_added_only_where_the_blind_restorer_took_something_off(bool took, bool added)
+    {
+        var ink = Ink();
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, ink.Width, ink.Height, [.. Enumerable.Range(0, 3).Select(i => new WatermarkCopy(i, 100, 100))]));
+        for (var i = 0; i < 3; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(20, 60), ink, 100, 100).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var size = cutouts.Width * cutouts.Height;
+        var none = new WatermarkInk(cutouts.Width, cutouts.Height, new byte[3 * size], new byte[size]);
+        var wash = new WatermarkInk(cutouts.Width, cutouts.Height, new byte[3 * size], [.. Enumerable.Repeat((byte)40, size)]);
+        List<byte[]> same = [.. cutouts.Copies().Select(c => c.Rgb)];
+        List<byte[]> darker = [.. same.Select(c => c.Select(v => (byte)Math.Max(0, v - 20)).ToArray())];
+
+        var (colour, opacity) = cutouts.Fit(wash, darker, none, took ? darker : same);
+        var at = cutouts.Height / 2 * cutouts.Width + cutouts.Width / 2;
+        Assert.Equal(added, opacity[at] > 0 || colour[3 * at] > 0);
+    }
+
+    /// <summary>The detector can find a part of a large mark on every page, and then the mark goes on past the cut-outs.</summary>
+    [Fact]
+    public void Cut_outs_grow_once_where_the_mark_runs_into_their_side()
+    {
+        var ink = Ink();
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, ink.Width, ink.Height, [.. Enumerable.Range(0, 3).Select(i => new WatermarkCopy(i, 150, 100))]));
+        for (var i = 0; i < 3; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(i + 20, 60 + 60 * i), ink, 150, 100).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var (width, height, found) = (cutouts.Width, cutouts.Height, cutouts.Found(0, 0));
+        var before = cutouts.Copies().First();
+
+        // A line does not make them grow, such as the edge of a panel.
+        Assert.False(cutouts.Grow(Whole(rows: 3)));
+        Assert.True(cutouts.Grow(Whole(rows: 20)));
+        Assert.Equal((width + found.X, height), (cutouts.Width, cutouts.Height));
+        Assert.Equal((2 * found.X, found.Y), (cutouts.Found(0, 0).X, cutouts.Found(0, 0).Y));
+
+        // What was cut out before is still there, with more to the left of it.
+        var after = cutouts.Copies().First();
+        for (var y = 0; y < before.Height; y++)
+        {
+            Assert.Equal(before.Rgb.AsSpan(3 * y * before.Width, 3 * before.Width), after.Rgb.AsSpan(3 * (y * after.Width + found.X), 3 * before.Width));
+        }
+
+        Assert.False(cutouts.Grow(Whole(rows: 20)));
+
+        // A mark that touches the left side in so many rows.
+        WatermarkInk Whole(int rows)
+        {
+            var opacity = new byte[cutouts.Width * cutouts.Height];
+            for (var y = 30; y < 30 + rows; y++)
+            {
+                opacity.AsSpan(y * cutouts.Width, 60).Fill(200);
+            }
+
+            return new WatermarkInk(cutouts.Width, cutouts.Height, new byte[3 * opacity.Length], opacity);
+        }
+    }
+
+    /// <summary>Copies on art of much the same colour can give a mark that is a little too blue. The art along its outline tells.</summary>
+    [Theory]
+    [InlineData(5, 14)]
+    [InlineData(5, 0)]
+    [InlineData(4, 14)]
+    public void A_marks_colour_is_corrected_by_the_art_beside_it(int copies, int off)
+    {
+        const int width = 120, height = 60;
+        var ink = new WatermarkInk(width, height, [.. Enumerable.Repeat((byte)60, 3 * width * height)], [.. Enumerable.Repeat((byte)102, width * height)]);
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, width, height, [.. Enumerable.Range(0, copies).Select(i => new WatermarkCopy(i, 150, 100))]));
+        for (var i = 0; i < copies; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(i + 20, 60 + 30 * i), ink, 150, 100).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var (box, colour, opacity) = (cutouts.Found(0, 0), new byte[3 * cutouts.Width * cutouts.Height], new byte[cutouts.Width * cutouts.Height]);
+        for (var y = box.Y; y < box.Bottom; y++)
+        {
+            opacity.AsSpan(y * cutouts.Width + box.X, width).Fill(102);
+            for (var x = box.X; x < box.Right; x++)
+            {
+                var at = 3 * (y * cutouts.Width + x);
+                (colour[at], colour[at + 1], colour[at + 2]) = (60, 60, (byte)(60 + off));
+            }
+        }
+
+        var level = cutouts.Level(new WatermarkInk(cutouts.Width, cutouts.Height, colour, opacity));
+        var middle = 3 * (cutouts.Height / 2 * cutouts.Width + cutouts.Width / 2);
+        Assert.Equal(60, level.Colour[middle]);
+        Assert.InRange(level.Colour[middle + 2], copies < 5 ? 60 + off : 57, copies < 5 ? 60 + off : 63);
+        Assert.Equal(0, level.Colour[0]);
+    }
+
+    /// <summary>A site that puts its mark at the foot of a panel has the panel's edge in every copy, and in the box the mark was found in.</summary>
+    [Fact]
+    public void A_panels_edge_through_the_box_is_not_part_of_the_mark()
+    {
+        var ink = Ink();
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, ink.Width, ink.Height, [.. Enumerable.Range(0, 3).Select(i => new WatermarkCopy(i, 150, 100))]));
+        for (var i = 0; i < 3; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(i + 20, 60 + 60 * i), ink, 150, 100).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var (box, opacity) = (cutouts.Found(0, 0), new byte[cutouts.Width * cutouts.Height]);
+        var line = box.Bottom - 6;
+        for (var y = box.Y; y < line + 3; y++)
+        {
+            // The badge covers the left half of its box and crosses the line there.
+            opacity.AsSpan(y * cutouts.Width + box.X, box.Width / 2).Fill(255);
+        }
+
+        for (var y = line; y < line + 3; y++)
+        {
+            opacity.AsSpan(y * cutouts.Width, cutouts.Width).Fill(255);
+        }
+
+        var own = cutouts.Only(new byte[3 * opacity.Length], opacity);
+        Assert.Equal(255, own.Opacity[(line + 1) * cutouts.Width + box.X + 10]);
+        Assert.Equal(0, own.Opacity[(line + 1) * cutouts.Width + box.Right - 10]);
+        Assert.Equal(0, own.Opacity[(line + 1) * cutouts.Width + 5]);
+    }
+
+    /// <summary>
+    /// An estimate over the whole cut-out can hold art of one page and faint specks. Outside the box the mark was
+    /// found in only what every copy shows belongs to it, such as the part the detector did not see.
+    /// </summary>
+    [Fact]
+    public void Art_beside_the_box_and_specks_are_not_part_of_the_mark()
+    {
+        var ink = Ink();
+        const int half = 60;
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, half, ink.Height, [.. Enumerable.Range(0, 5).Select(i => new WatermarkCopy(i, 150, 120))]));
+        for (var i = 0; i < 5; i++)
+        {
+            using var page = Raster.DecodeNative(Stamp(Art(i + 40, 60 + 40 * i), ink, 150, 120).EncodePng(1));
+            cutouts.Add(i, page);
+        }
+
+        Assert.True(cutouts.Align(3));
+        var (left, top) = ((cutouts.Width - half) / 2, (cutouts.Height - ink.Height) / 2);
+        var (colour, opacity) = (new byte[3 * cutouts.Width * cutouts.Height], new byte[cutouts.Width * cutouts.Height]);
+        for (var y = 0; y < cutouts.Height; y++)
+        {
+            for (var x = 0; x < cutouts.Width; x++)
+            {
+                var (at, inX, inY) = (y * cutouts.Width + x, x - left, y - top);
+                if (inX >= 0 && inX < ink.Width && inY >= 0 && inY < ink.Height)
+                {
+                    // The last row of the box lies apart from the lettering, and has faint specks.
+                    opacity[at] = inY == ink.Height - 1 ? (byte)10 : ink.Opacity[inY * ink.Width + inX];
+                    ink.Colour.AsSpan(3 * (inY * ink.Width + inX), 3).CopyTo(colour.AsSpan(3 * at));
+                }
+                else if (inX is > -36 and < -4 && inY is > 0 and < 30)
+                {
+                    // Bars no page has, near enough to the box to join it.
+                    opacity[at] = (byte)(x / 3 % 2 == 0 ? 120 : 0);
+                }
+                else if (inY > ink.Height + 1)
+                {
+                    opacity[at] = 10;
+                }
+            }
+        }
+
+        var own = cutouts.Only(colour, opacity);
+        for (var y = 0; y < cutouts.Height; y++)
+        {
+            for (var x = 0; x < cutouts.Width; x++)
+            {
+                var (inX, inY) = (x - left, y - top);
+                if (inX < -16 || inY > ink.Height + 4 || (inY == ink.Height - 1 && inX >= 0))
+                {
+                    Assert.Equal(0, own.Opacity[y * cutouts.Width + x]);
+                }
+                else if (inX is >= 0 and < 80 && inY >= 0 && inY < ink.Height && ink.Opacity[inY * ink.Width + inX] > 0)
+                {
+                    Assert.Equal(ink.Opacity[inY * ink.Width + inX], own.Opacity[y * cutouts.Width + x]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Two_estimates_differ_by_their_opacity_where_either_has_something()
+    {
+        var ink = Ink();
+        Assert.Equal(0, ink.Off(ink));
+        var stronger = new WatermarkInk(ink.Width, ink.Height, ink.Colour, [.. ink.Opacity.Select(o => (byte)(o == 0 ? 0 : o + 9))]);
+        Assert.Equal(9, stronger.Off(ink), 3);
+        var none = new WatermarkInk(ink.Width, ink.Height, new byte[ink.Colour.Length], new byte[ink.Opacity.Length]);
+        Assert.Equal(0, none.Off(none));
+    }
+
+    [Fact]
+    public void A_mark_is_learned_from_the_darkest_page_to_the_lightest_of_one_width()
+    {
+        static WatermarkHit Hit(int page, int shade, int mark = 0, int width = 800) =>
+            new(page, new WatermarkBox(10, 10, 100, 30, 0.8f), mark, 10, 10, width, 1200, shade);
+        var hits = Enumerable.Range(0, 40).Select(i => Hit(i, 250)).Append(Hit(50, 12)).Append(Hit(51, 120)).Append(Hit(52, 5, width: 900)).ToList();
+        var repeat = Assert.Single(WatermarkCopies.Repeats([.. hits, Hit(60, 90, mark: 1), Hit(61, 90, mark: 1), Hit(62, 90, mark: -1), Hit(63, 90, mark: -1), Hit(64, 90, mark: -1)]));
+        Assert.Equal(0, repeat.Mark);
+        Assert.Equal(12, repeat.Copies.Count);
+        Assert.Contains(repeat.Copies, c => c.Page == 50);
+        Assert.Contains(repeat.Copies, c => c.Page == 51);
+        Assert.DoesNotContain(repeat.Copies, c => c.Page == 52);
+    }
+
+    private static WatermarkHit Known(int page, int x, int y) =>
+        new(page, new WatermarkBox(Math.Max(0, x), Math.Max(0, y), 120, 30, 0.9f), 0, x, y, W, H, 100);
+
+    private static List<WatermarkHit> LookedFor(List<WatermarkHit> hits, int page, Raster raster, int pages)
+    {
+        using var native = Raster.DecodeNative(raster.EncodePng(1));
+        WatermarkPlaces.Look(hits, page, native, [Ink()], pages);
+        return hits.FindAll(h => h.Page == page);
+    }
+
+    [Fact]
+    public void A_known_mark_is_looked_for_where_other_pages_have_it()
+    {
+        List<WatermarkHit> hits = [Known(0, 240, 200), Known(1, 240, 201), Known(2, 240, 200), Known(3, 30, 40)];
+        Assert.Equal([4, 5, 6], WatermarkPlaces.Pages(hits, [Ink()], 7).Order());
+
+        // One the detector saw there without knowing it is that mark.
+        hits.Add(new WatermarkHit(4, new WatermarkBox(236, 196, 100, 30, 0.6f), PageWidth: W, PageHeight: H));
+        var found = Assert.Single(LookedFor(hits, 4, Stamp(Art(3, 140), Ink(), 241, 199), 7));
+        Assert.Equal((0, 241, 199), (found.Mark, found.X, found.Y));
+
+        // Not on a page without it, and not where only one page has it.
+        Assert.Empty(LookedFor(hits, 5, Art(4, 140), 7));
+        Assert.Empty(LookedFor(hits, 6, Stamp(Art(5, 140), Ink(), 30, 40), 7));
+
+        // Two pages of a long chapter agree by chance.
+        Assert.Empty(WatermarkPlaces.Pages(hits, [Ink()], 100));
+    }
+
+    [Fact]
+    public void A_mark_the_end_of_a_page_cuts_goes_on_on_the_next_one()
+    {
+        List<WatermarkHit> hits = [Known(5, 60, H - 12), Known(9, 100, -14)];
+        Assert.Equal([6, 8], WatermarkPlaces.Pages(hits, [Ink()], 20, onlyCut: true).Order());
+        var next = Assert.Single(LookedFor(hits, 6, Stamp(Art(6, 140), Ink(), 60, -12), 20));
+        Assert.Equal((60, -12), (next.X, next.Y));
+        var before = Assert.Single(LookedFor(hits, 8, Stamp(Art(7, 140), Ink(), 100, H - 14), 20));
+        Assert.Equal((100, H - 14), (before.X, before.Y));
+    }
+
+    [Fact]
+    public void A_find_is_a_known_mark_when_that_fits_somewhere_in_its_box()
+    {
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(0, W, 120, 30, []));
+        WatermarkHit Find(int page) => new(page, new WatermarkBox(150, 90, 180, 60, 0.6f), PageWidth: W, PageHeight: H);
+        List<WatermarkHit> hits = [Find(0), Find(1)];
+        for (var page = 0; page < 2; page++)
+        {
+            using var native = Raster.DecodeNative((page == 0 ? Stamp(Art(8, 140), Ink(), 183, 102) : Art(8, 140)).EncodePng(1));
+            WatermarkCutouts.Recognise(hits, page, native, [cutouts], [Ink()]);
+        }
+
+        Assert.Equal((0, 183, 102), (hits[0].Mark, hits[0].X, hits[0].Y));
+        Assert.Equal(Find(1), hits[1]);
+    }
+
+    /// <summary>One the detector saw without knowing it, and one that was taken for a copy of the usual size.</summary>
+    [Theory]
+    [InlineData(0.75f, -1)]
+    [InlineData(0.96f, 0)]
+    [InlineData(1.3f, -1)]
+    public void A_mark_the_site_drew_at_another_size_is_known_with_its_size(float scale, int mark)
+    {
+        var ink = Ink(180, 40);
+        var sized = ink.Resize(scale);
+        using var native = Raster.DecodeNative(Stamp(Art(8, 140), sized, 133, 102).EncodePng(1));
+        List<WatermarkHit> hits = [new(0, new WatermarkBox(125, 95, sized.Width + 20, sized.Height + 14, 0.6f), mark, 131, 101, W, H)];
+        WatermarkCutouts.Recognise(hits, 0, native, [new WatermarkCutouts(new WatermarkRepeat(0, W, 180, 40, []))], [ink]);
+
+        Assert.Equal(0, hits[0].Mark);
+        Assert.InRange(hits[0].Size.Scale, scale - 0.006f, scale + 0.006f);
+        Assert.InRange(hits[0].X, 132, 134);
+        Assert.InRange(hits[0].Y, 101, 103);
+        Assert.InRange(hits[0].Box.Right, 133 + sized.Width, 133 + sized.Width + 8);
+    }
+
+    [Fact]
+    public void A_hit_takes_the_known_mark_only_for_the_same_mark_at_the_same_size()
+    {
+        var cutouts = new WatermarkCutouts(new WatermarkRepeat(2, 800, 100, 30, []));
+        var hit = new WatermarkHit(4, new WatermarkBox(700, 0, 100, 25, 0.7f), 2, 700, -5, 800, 1200, 90);
+        var named = cutouts.Name(hit, 1, (Ink(), -6, 3))!.Value;
+        Assert.Equal((1, 694, -2), (named.Mark, named.X, named.Y));
+        Assert.Equal(new WatermarkBox(688, 0, 112, 34, 0.7f), named.Box);
+        Assert.Null(cutouts.Name(hit with { Mark = 1 }, 1, (Ink(), 0, 0)));
+        Assert.Null(cutouts.Name(hit with { PageWidth = 1000 }, 1, (Ink(), 0, 0)));
+        Assert.NotNull(cutouts.Name(hit with { PageWidth = 805 }, 1, (Ink(), 0, 0)));
     }
 }
 
@@ -338,5 +847,30 @@ public class WatermarkRasterTests
     {
         Assert.Null(Raster.EditBandsEncoded(Rows(64, 100).EncodePng(), [(0, 20)], (_, _) => false, quality: 90));
         Assert.Null(Raster.EditBandsEncoded(Rows(64, 17000).EncodePng(compression: 1), [(0, 20)], (_, _) => false, quality: 90));
+    }
+
+    [Fact]
+    public void Painted_pixels_take_the_tint_of_the_page_round_them_but_not_the_colour_of_a_line()
+    {
+        const int width = 60, height = 40;
+        var (page, painted, on) = (new byte[3 * width * height], new float[3 * width * height], new bool[width * height]);
+        for (var i = 0; i < on.Length; i++)
+        {
+            var (y, x) = Math.DivRem(i, width);
+            on[i] = x is >= 10 and < 50 && y is >= 10 and < 30;
+            for (var band = 0; band < 3; band++)
+            {
+                // A black line meets the hole on the left, and the painter carried on beside it.
+                page[3 * i + band] = (byte)(x < 10 && y is >= 18 and < 22 ? 0 : 150 + 20 * band);
+                painted[3 * i + band] = on[i] ? 150 + 20 * band + (band == 1 ? 9 : -6) : 0;
+            }
+        }
+
+        WatermarkTint.Match(painted, page, on, width, height);
+
+        for (var i = 0; i < painted.Length; i++)
+        {
+            Assert.InRange(painted[i], on[i / 3] ? 150 + 20 * (i % 3) - 1 : 0, on[i / 3] ? 150 + 20 * (i % 3) + 1 : 0);
+        }
     }
 }

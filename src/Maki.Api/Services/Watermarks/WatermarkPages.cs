@@ -28,8 +28,11 @@ public sealed class WatermarkPages(
     /// <summary>WebP encoder effort for ephemeral cleaned pages: 2.3 to 2.9x faster than default 4.</summary>
     public const int WebpEffort = 2;
 
+    /// <summary>Files whose marks by themselves are held at a time: the ones being read.</summary>
+    private const int MostInks = 4;
+
     /// <summary>One file's current hits; read once per request, so its version and its cleaning agree.</summary>
-    public sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, WatermarkBox[]> Pages)
+    public sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, WatermarkHit[]> Pages)
     {
         public string Suffix => string.Create(CultureInfo.InvariantCulture, $"-w{Scanned:x}");
     }
@@ -37,6 +40,8 @@ public sealed class WatermarkPages(
     /// <summary>A cleaned page and its media type.</summary>
     public readonly record struct Cleaned(byte[] Bytes, string ContentType);
 
+    private readonly Lock _inkSync = new();
+    private readonly List<(int File, long Scanned, Task<List<WatermarkInk>> Inks)> _inks = [];
     private volatile bool _enabled;
     private volatile ConcurrentDictionary<int, FileHits> _files = new();
 
@@ -69,6 +74,7 @@ public sealed class WatermarkPages(
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var rows = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "")
+            .Select(r => new WatermarkScan { ChapterFileId = r.ChapterFileId, FileSize = r.FileSize, Hits = r.Hits, ScannedAtUtc = r.ScannedAtUtc })
             .ToListAsync(ct);
         var files = new ConcurrentDictionary<int, FileHits>();
         foreach (var row in rows)
@@ -85,6 +91,11 @@ public sealed class WatermarkPages(
     /// <summary>Takes in a row the scan just wrote.</summary>
     public void Update(WatermarkScan row)
     {
+        lock (_inkSync)
+        {
+            _inks.RemoveAll(i => i.File == row.ChapterFileId);
+        }
+
         if (row.Version == WatermarkScanWorker.Version && Parse(row) is { } hits)
         {
             _files[row.ChapterFileId] = hits;
@@ -97,36 +108,75 @@ public sealed class WatermarkPages(
 
     private static FileHits? Parse(WatermarkScan row)
     {
-        var pages = new Dictionary<int, List<WatermarkBox>>();
+        var hits = new List<WatermarkHit>();
         foreach (var entry in row.Hits.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = entry.Split(':');
-            if (parts.Length != 5
-                || !int.TryParse(parts[0], CultureInfo.InvariantCulture, out var page)
-                || !int.TryParse(parts[1], CultureInfo.InvariantCulture, out var x)
-                || !int.TryParse(parts[2], CultureInfo.InvariantCulture, out var y)
-                || !int.TryParse(parts[3], CultureInfo.InvariantCulture, out var width)
-                || !int.TryParse(parts[4], CultureInfo.InvariantCulture, out var height))
+            var n = new int[parts.Length];
+            if (parts.Length is not (5 or 8 or 11) || !Enumerable.Range(0, n.Length).All(i => int.TryParse(parts[i], CultureInfo.InvariantCulture, out n[i])))
             {
                 continue;
             }
 
-            if (!pages.TryGetValue(page, out var list))
-            {
-                pages[page] = list = [];
-            }
-
-            list.Add(new WatermarkBox(x, y, width, height));
+            var box = new WatermarkBox(n[1], n[2], n[3], n[4]);
+            hits.Add(n.Length == 5
+                ? new WatermarkHit(n[0], box)
+                : new WatermarkHit(n[0], box, n[5], n[6], n[7], Size: n.Length == 8 ? default : new WatermarkSize(n[8], n[9], n[10])));
         }
 
-        return pages.Count == 0
+        return hits.Count == 0
             ? null
-            : new FileHits(row.FileSize, new DateTimeOffset(DateTime.SpecifyKind(row.ScannedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds(),
-                pages.ToDictionary(p => p.Key, p => p.Value.ToArray()));
+            : new FileHits(row.FileSize, Seconds(row.ScannedAtUtc), hits.GroupBy(h => h.Page).ToDictionary(g => g.Key, g => g.ToArray()));
     }
 
-    public static string Format(IEnumerable<(int Page, WatermarkBox Box)> hits) =>
-        string.Join(';', hits.Select(h => string.Create(CultureInfo.InvariantCulture, $"{h.Page}:{h.Box.X}:{h.Box.Y}:{h.Box.Width}:{h.Box.Height}")));
+    private static long Seconds(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+
+    /// <summary>The hits as they are stored (<see cref="WatermarkScan.Hits"/>).</summary>
+    public static string Format(IEnumerable<WatermarkHit> hits) =>
+        string.Join(';', hits.Select(h => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{h.Page}:{h.Box.X}:{h.Box.Y}:{h.Box.Width}:{h.Box.Height}{(h.Mark < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $":{h.Mark}:{h.X}:{h.Y}"))}{(h.Size.Same ? "" : string.Create(CultureInfo.InvariantCulture, $":{h.Size.Share}:{h.Size.QuarterX}:{h.Size.QuarterY}"))}")));
+
+    /// <summary>A page's hits with the marks that are known by themselves.</summary>
+    private async Task<List<WatermarkSpot>> SpotsAsync(FileHits file, int chapterFileId, WatermarkHit[] hits)
+    {
+        var inks = Array.Exists(hits, h => h.Mark >= 0) ? await InksAsync(chapterFileId, file.Scanned) : [];
+        return [.. hits.Select(h => h.Mark >= 0 && h.Mark < inks.Count ? new WatermarkSpot(h.Box, inks[h.Mark].Resize(h.Size), h.X, h.Y) : new WatermarkSpot(h.Box))];
+    }
+
+    /// <summary>
+    /// The marks of a file by themselves, held while its pages are read. The load runs to its end whatever
+    /// happens to the request that started it, since other pages wait for it too.
+    /// </summary>
+    private Task<List<WatermarkInk>> InksAsync(int chapterFileId, long scanned)
+    {
+        lock (_inkSync)
+        {
+            var at = _inks.FindIndex(i => i.File == chapterFileId && i.Scanned == scanned && !i.Inks.IsFaulted);
+            var entry = at >= 0 ? _inks[at] : (chapterFileId, scanned, Task.Run(() => LoadInksAsync(chapterFileId, scanned)));
+            _inks.RemoveAll(i => i.File == chapterFileId);
+            _inks.Add(entry);
+            if (_inks.Count > MostInks)
+            {
+                _inks.RemoveAt(0);
+            }
+
+            return entry.Item3;
+        }
+    }
+
+    private async Task<List<WatermarkInk>> LoadInksAsync(int chapterFileId, long scanned)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var row = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
+            .Where(r => r.ChapterFileId == chapterFileId)
+            .Select(r => new { r.Inks, r.ScannedAtUtc })
+            .FirstOrDefaultAsync(CancellationToken.None);
+
+        // Scanned again since: the numbers in the hits may name other marks now.
+        return row?.Inks is { } packed && Seconds(row.ScannedAtUtc) == scanned ? WatermarkInk.Unpack(packed) : [];
+    }
 
     /// <summary>This file's hits while its pages are served cleaned, or null.</summary>
     public FileHits? Current(int chapterFileId, long fileSize) =>
@@ -152,7 +202,7 @@ public sealed class WatermarkPages(
 
     /// <summary>As above, against hits read earlier in the same request.</summary>
     public Task<Cleaned?> CleanAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct) =>
-        CleanAsync<Cleaned?>(file, chapterFileId, absIndex, page, boxes => CleanEncoded(page, boxes), ct);
+        CleanAsync<Cleaned?>(file, chapterFileId, absIndex, page, spots => CleanEncoded(page, spots), ct);
 
     /// <summary>
     /// The page decoded to an upright 3-band 8-bit sRGB <see cref="NativeRaster"/> with its marks
@@ -164,20 +214,21 @@ public sealed class WatermarkPages(
 
     /// <summary>As above, against hits read earlier in the same request.</summary>
     public Task<NativeRaster?> CleanToNativeAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct) =>
-        CleanAsync(file, chapterFileId, absIndex, page, boxes => CleanNative(page, boxes), ct);
+        CleanAsync(file, chapterFileId, absIndex, page, spots => CleanNative(page, spots), ct);
 
-    private async Task<T?> CleanAsync<T>(FileHits file, int chapterFileId, int absIndex, byte[] page, Func<WatermarkBox[], T?> clean, CancellationToken ct)
+    private async Task<T?> CleanAsync<T>(FileHits file, int chapterFileId, int absIndex, byte[] page, Func<List<WatermarkSpot>, T?> clean, CancellationToken ct)
     {
         // A page with transparency would lose it; the scan never marks one.
-        if (!file.Pages.TryGetValue(absIndex, out var boxes) || Raster.TryPageShape(page) is not { Bands: 1 or 3 } shape)
+        if (!file.Pages.TryGetValue(absIndex, out var hits) || Raster.TryPageShape(page) is not { Bands: 1 or 3 } shape)
         {
             return default;
         }
 
         try
         {
+            var spots = await SpotsAsync(file, chapterFileId, hits);
             return await ImageWorkGate.RunAsync(
-                () => Task.FromResult(clean(boxes)), ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
+                () => Task.FromResult(clean(spots)), ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -186,27 +237,28 @@ public sealed class WatermarkPages(
         }
     }
 
-    private Cleaned? CleanEncoded(byte[] page, WatermarkBox[] boxes)
+    private Cleaned? CleanEncoded(byte[] page, List<WatermarkSpot> spots)
     {
-        var bands = boxes.Select(b => (b.Y - WatermarkNet.Context, b.Bottom + WatermarkNet.Context));
-        return Raster.EditBandsEncoded(page, bands, (rows, top) => Restore(rows, top, boxes), Quality, WebpEffort) is { } cleaned
+        var bands = spots.Select(s => (s.Box.Y - WatermarkNet.Context, s.Box.Bottom + WatermarkNet.Context));
+        return Raster.EditBandsEncoded(page, bands, (rows, top) => Restore(rows, top, spots), Quality, WebpEffort) is { } cleaned
             ? new Cleaned(cleaned.Bytes, cleaned.ContentType)
             : null;
     }
 
     /// <summary>Takes out the marks that lie wholly in these rows of the page, which start at <paramref name="top"/>.</summary>
-    private bool Restore(NativeRaster rows, int top, WatermarkBox[] boxes)
+    private bool Restore(NativeRaster rows, int top, List<WatermarkSpot> spots)
     {
-        var here = boxes.Where(b => b.Y >= top && b.Bottom <= top + rows.Height).Select(b => b with { Y = b.Y - top }).ToList();
+        var here = spots.Where(s => s.Box.Y >= top && s.Box.Bottom <= top + rows.Height)
+            .Select(s => s with { Box = s.Box with { Y = s.Box.Y - top }, Y = s.Y - top }).ToList();
         return here.Count > 0 && net.Restore(rows.WritableSpan, rows.Width, rows.Height, here);
     }
 
-    private NativeRaster? CleanNative(byte[] page, WatermarkBox[] boxes)
+    private NativeRaster? CleanNative(byte[] page, List<WatermarkSpot> spots)
     {
         var raster = Raster.DecodeNative(page, out var orientation);
         try
         {
-            if (!Restore(raster, 0, boxes))
+            if (!Restore(raster, 0, spots))
             {
                 raster.Dispose();
                 return null;

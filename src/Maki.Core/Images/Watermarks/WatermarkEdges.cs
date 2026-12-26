@@ -91,6 +91,22 @@ internal sealed class WatermarkEdges
         static int Next(int x, int width) => x + Vector<float>.Count >= width ? width : Math.Min(x + Vector<float>.Count, width - Vector<float>.Count);
     }
 
+    /// <summary>
+    /// The same edges without their sign, by doubling each one's angle: a grey letter is an edge up on a dark
+    /// page and an edge down on a light one.
+    /// </summary>
+    public WatermarkEdges Unsigned()
+    {
+        var edges = new WatermarkEdges(Left, Top, Width, Height);
+        for (var i = 0; i < X.Length; i++)
+        {
+            var strength = MathF.Sqrt(Energy[i]) + 1e-6f;
+            edges.Set(i, (X[i] * X[i] - Y[i] * Y[i]) / strength, 2 * X[i] * Y[i] / strength);
+        }
+
+        return edges;
+    }
+
     private void Set(int at, float x, float y) => (X[at], Y[at], Energy[at]) = (x, y, x * x + y * y);
 
     /// <summary>The same part at half the size. <see cref="Left"/> and <see cref="Top"/> must be even.</summary>

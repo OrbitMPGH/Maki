@@ -19,11 +19,21 @@ namespace Maki.Data.Migrations
 
             // Their positions name stamps that are gone; every file is searched again.
             migrationBuilder.Sql("DELETE FROM \"WatermarkScans\";");
+
+            migrationBuilder.AddColumn<byte[]>(
+                name: "Inks",
+                table: "WatermarkScans",
+                type: "BLOB",
+                nullable: true);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropColumn(
+                name: "Inks",
+                table: "WatermarkScans");
+
             migrationBuilder.CreateTable(
                 name: "WatermarkLearnings",
                 columns: table => new

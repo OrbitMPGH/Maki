@@ -3772,6 +3772,9 @@ namespace Maki.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<byte[]>("Inks")
+                        .HasColumnType("BLOB");
+
                     b.Property<DateTime>("ScannedAtUtc")
                         .HasColumnType("TEXT");
 
