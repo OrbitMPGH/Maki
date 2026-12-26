@@ -552,52 +552,53 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
         seriesId={item.seriesId}
         title={
           <>
-            <StatusDot tone="warn" aria-hidden style={{ marginInlineEnd: 6 }} />
+            <StatusDot tone="warn" aria-hidden style={{ marginInlineEnd: 8 }} />
             {item.title}
           </>
         }
         // No library series matched this title, so there is no cover to show and no empty box either.
         coverUrl={item.seriesId != null ? item.coverUrl : undefined}
+        beside={<TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>}
         meta={[item.reason]}
         metaLines="all"
-        pills={<TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>}
-      />
-      {item.candidates.length > 0 && (
-        <Stack gap={4} mt="sm">
-          {item.candidates.map((c) => (
-            <Group key={c.id} gap="xs">
-              <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
-                <Trans>Use</Trans>
-              </Button>
-              <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
-                {c.title}
-              </Text>
-            </Group>
-          ))}
-        </Stack>
-      )}
-      <Group mt="sm" gap="xs">
-        <TextInput
-          aria-label={t`Paste series URL or id…`}
-          size="xs"
-          style={{ flex: '1 1 12rem' }}
-          placeholder={t`Paste series URL or id…`}
-          value={input}
-          onChange={(e) => setInput(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Enter' && assign(input)}
-        />
-        <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
-          <Trans>Assign</Trans>
-        </Button>
-        <Button
-          size="compact-sm"
-          variant="default"
-          loading={ignore.isPending}
-          onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}
-        >
-          <Trans>Ignore</Trans>
-        </Button>
-      </Group>
+      >
+        {item.candidates.length > 0 && (
+          <Stack gap={4} mt="xs">
+            {item.candidates.map((c) => (
+              <Group key={c.id} gap="xs">
+                <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
+                  <Trans>Use</Trans>
+                </Button>
+                <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
+                  {c.title}
+                </Text>
+              </Group>
+            ))}
+          </Stack>
+        )}
+        <Group mt="sm" gap="xs">
+          <TextInput
+            aria-label={t`Paste series URL or id…`}
+            size="xs"
+            style={{ flex: '1 1 12rem' }}
+            placeholder={t`Paste series URL or id…`}
+            value={input}
+            onChange={(e) => setInput(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === 'Enter' && assign(input)}
+          />
+          <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
+            <Trans>Assign</Trans>
+          </Button>
+          <Button
+            size="compact-sm"
+            variant="default"
+            loading={ignore.isPending}
+            onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}
+          >
+            <Trans>Ignore</Trans>
+          </Button>
+        </Group>
+      </SeriesLine>
     </Panel>
   )
 }

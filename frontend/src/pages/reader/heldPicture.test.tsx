@@ -12,12 +12,12 @@ let reader: ReturnType<typeof useHeldPicture>
 
 function Reader({ chapterId }: { chapterId: number }) {
   reader = useHeldPicture(chapterId)
-  return <div className="reader-root">{reader.held && <HeldPage picture={reader.held} rtl={false} />}</div>
+  return <div className="reader-root">{reader.held && <HeldPage picture={reader.held} />}</div>
 }
 
 const show = (chapterId: number) => act(async () => root.render(<Reader chapterId={chapterId} />))
 const held = () => host.querySelector('.reader-held')
-const line = () => host.querySelector('.reader-enhance-line')
+const next = { chapterId: 2, label: 'Ch. 2', back: false, seriesTitle: 'Lanterns', coverUrl: null }
 
 /** A reader root with one page on screen, as the chapter being left has it. */
 async function pageOnScreen() {
@@ -67,16 +67,25 @@ it('shows the picture for the chapter being opened and no other, where it was sc
   expect(held()).toBeNull()
 })
 
-it('says a slow chapter is loading with the line, and takes both away once the page can be drawn', async () => {
+it('has a chapter opening from the moment it is asked for until its page can be drawn', async () => {
   const page = await pageOnScreen()
   await show(1)
+  await act(async () => reader.open(next))
+  // A page turned in the chapter being left, while its last write is still going out.
+  await act(async () => reader.release())
+  expect(reader.opening).toEqual(next)
   await act(async () => reader.hold(2, page))
   await show(2)
-  expect(line()).toBeNull()
-  await act(() => new Promise((resolve) => setTimeout(resolve, 450)))
-  expect(line()).not.toBeNull()
+  expect([held() !== null, reader.opening]).toEqual([true, next])
   await act(async () => reader.release())
-  expect([held(), line()]).toEqual([null, null])
+  expect([held(), reader.opening]).toEqual([null, null])
+})
+
+it('forgets the chapter that was opening when another one opens', async () => {
+  await show(1)
+  await act(async () => reader.open(next))
+  await show(3)
+  expect(reader.opening).toBeNull()
 })
 
 it('has nothing to hold when no page was up', async () => {

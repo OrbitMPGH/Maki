@@ -429,11 +429,6 @@ msgstr "{0, plural, one {# minute read} other {# minutes read}}"
 msgid "{0, plural, one {# more chapter loses its file} other {# more chapters lose their file}}"
 msgstr "{0, plural, one {# more chapter loses its file} other {# more chapters lose their file}}"
 
-#. placeholder {0}: searchAll.unmonitored
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# of these series isn't monitored. Its missing chapters are searched for too.} other {# of these series aren't monitored. Their missing chapters are searched for too.}}"
-msgstr "{0, plural, one {# of these series isn't monitored. Its missing chapters are searched for too.} other {# of these series aren't monitored. Their missing chapters are searched for too.}}"
-
 #. placeholder {0}: site.pages.count
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
@@ -506,11 +501,6 @@ msgstr "{0, plural, one {# series had problems applying tags or read marks} othe
 #: src/pages/settings/PageConversionSection.tsx
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
-
-#. placeholder {0}: searchAll.nothingWanted
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# series is left out, because none of its missing chapters are wanted.} other {# series are left out, because none of their missing chapters are wanted.}}"
-msgstr "{0, plural, one {# series is left out, because none of its missing chapters are wanted.} other {# series are left out, because none of their missing chapters are wanted.}}"
 
 #. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
@@ -834,11 +824,6 @@ msgstr "{0, plural, one {Restored. # file came back unlinked, Health can import 
 #: src/pages/reader/AdaptiveDebugHud.tsx
 msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
 msgstr "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
-
-#. placeholder {0}: searchAll.chapters
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {Search for # missing chapter?} other {Search for # missing chapters?}}"
-msgstr "{0, plural, one {Search for # missing chapter?} other {Search for # missing chapters?}}"
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -2863,6 +2848,11 @@ msgstr "{ok, plural, one {Archived # series} other {Archived # series}}"
 msgid "{onDisk} on disk"
 msgstr "{onDisk} on disk"
 
+#. Under the number of open file problems
+#: src/pages/HealthPage.tsx
+msgid "{openFiles, plural, one {in # file} other {in # files}}"
+msgstr "{openFiles, plural, one {in # file} other {in # files}}"
+
 #: src/pages/ActivityPage.tsx
 msgid "{other, plural, one {# completed} other {# completed}}"
 msgstr "{other, plural, one {# completed} other {# completed}}"
@@ -3306,10 +3296,6 @@ msgstr "{scanTime}, no daily cap"
 #: src/components/series/RatingPanel.tsx
 msgid "{scoredCount} of {of} scored"
 msgstr "{scoredCount} of {of} scored"
-
-#: src/pages/LibraryPage.tsx
-msgid "{searchAllSeries, plural, one {Maki searches the sources of # series and downloads what it finds.} other {Maki searches the sources of # series and downloads what it finds.}}"
-msgstr "{searchAllSeries, plural, one {Maki searches the sources of # series and downloads what it finds.} other {Maki searches the sources of # series and downloads what it finds.}}"
 
 #: src/pages/HealthPage.tsx
 msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
@@ -7967,10 +7953,6 @@ msgstr "Chapters already downloading finish, and so do torrents already with the
 #: src/components/QueuePause.tsx
 msgid "Chapters already downloading finish. Torrents already handed to the download client keep downloading."
 msgstr "Chapters already downloading finish. Torrents already handed to the download client keep downloading."
-
-#: src/pages/LibraryPage.tsx
-msgid "Chapters already in the queue aren't added a second time."
-msgstr "Chapters already in the queue aren't added a second time."
 
 #: src/pages/LibraryPage.tsx
 msgid "Chapters already listed keep their own setting."
@@ -15246,6 +15228,7 @@ msgstr "Loading weeks"
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
+#: src/pages/reader/ChapterBanner.tsx
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -17183,6 +17166,7 @@ msgstr "Next bookmark"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Next chapter"
 msgstr "Next chapter"
@@ -20441,6 +20425,7 @@ msgstr "Preview the import of {folderName}"
 msgid "Previous bookmark"
 msgstr "Previous bookmark"
 
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Previous chapter"
 msgstr "Previous chapter"
@@ -23809,7 +23794,6 @@ msgstr "Scroll webtoon chapters"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Search"
@@ -23818,11 +23802,6 @@ msgstr "Search"
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Search {title}"
 msgstr "Search {title}"
-
-#. Button over the series with missing chapters: the number is how many chapters it searches for
-#: src/pages/LibraryPage.tsx
-msgid "Search all {searchAllText}"
-msgstr "Search all {searchAllText}"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Search by chapter number or title"

@@ -510,6 +510,10 @@ export declare function SeriesLine(props: Omit<HTMLAttributes<HTMLDivElement>, '
   /** 24, 32 or 48px of cover. */
   size?: 'sm' | 'md' | 'lg'
   title: ReactNode
+  /** A line over the title: where a match comes from. */
+  above?: ReactNode
+  /** One chip after the title. */
+  beside?: ReactNode
   titleLines?: 1 | 2
   /** Null draws the brand tile. Left out, there is no cover. */
   coverUrl?: string | null

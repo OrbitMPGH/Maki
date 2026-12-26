@@ -218,6 +218,10 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             checks = (await db.HealthChecks.AsNoTracking().OrderBy(c => c.Category).ThenBy(c => c.Id).ToListAsync(ct))
                 .Select(Rendered),
             openFindings = await db.HealthFindings.CountAsync(f => f.State == "open", ct),
+            // The rows the Files tab lists for them, counted from the problems, which are the fewer.
+            openFiles = await db.HealthFindings
+                .Where(i => i.State == "open" && db.HealthFiles.Any(f => f.Id == i.FileId && f.Version == i.Version && !f.Removed))
+                .Select(i => i.FileId).Distinct().CountAsync(ct),
             // Every path is at least "", which is what lets SQLite count in the index of files still there.
             // Without it the count reads the whole table, stored analyses included.
             files = await db.HealthFiles.CountAsync(f => !f.Removed && string.Compare(f.RelativePath, "") >= 0, ct),

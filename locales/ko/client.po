@@ -500,11 +500,6 @@ msgstr "{0, plural, other {#분 읽음}}"
 msgid "{0, plural, one {# more chapter loses its file} other {# more chapters lose their file}}"
 msgstr ""
 
-#. placeholder {0}: searchAll.unmonitored
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# of these series isn't monitored. Its missing chapters are searched for too.} other {# of these series aren't monitored. Their missing chapters are searched for too.}}"
-msgstr ""
-
 #. placeholder {0}: site.pages.count
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -590,11 +585,6 @@ msgstr "{0, plural, other {시리즈 #개에서 태그 또는 읽음 표시를 �
 #, fuzzy
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, other {자체 설정이 있는 시리즈 #개는 각 메뉴에서 설정합니다.}}"
-
-#. placeholder {0}: searchAll.nothingWanted
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# series is left out, because none of its missing chapters are wanted.} other {# series are left out, because none of their missing chapters are wanted.}}"
-msgstr ""
 
 #. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
@@ -974,11 +964,6 @@ msgstr "{0, plural, other {복원했습니다. 연결되지 않은 파일 #개�
 #, fuzzy
 msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
 msgstr "{0, plural, other {스크롤 디버그 · 방향 전환 #회}}"
-
-#. placeholder {0}: searchAll.chapters
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {Search for # missing chapter?} other {Search for # missing chapters?}}"
-msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -3441,6 +3426,11 @@ msgstr "{ok, plural, other {시리즈 #개를 보관했습니다}}"
 msgid "{onDisk} on disk"
 msgstr "디스크에 {onDisk}"
 
+#. Under the number of open file problems
+#: src/pages/HealthPage.tsx
+msgid "{openFiles, plural, one {in # file} other {in # files}}"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{other, plural, one {# completed} other {# completed}}"
@@ -3985,10 +3975,6 @@ msgstr "{scanTime}, 하루 제한 없음"
 #, fuzzy
 msgid "{scoredCount} of {of} scored"
 msgstr "{of}개 중 {scoredCount}개 평가됨"
-
-#: src/pages/LibraryPage.tsx
-msgid "{searchAllSeries, plural, one {Maki searches the sources of # series and downloads what it finds.} other {Maki searches the sources of # series and downloads what it finds.}}"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -9685,10 +9671,6 @@ msgstr "이미 다운로드 중인 챕터는 끝까지 받고, 다운로드 클�
 #, fuzzy
 msgid "Chapters already downloading finish. Torrents already handed to the download client keep downloading."
 msgstr "이미 다운로드 중인 챕터는 끝까지 받습니다. 다운로드 클라이언트에 넘어간 토렌트는 계속 받습니다."
-
-#: src/pages/LibraryPage.tsx
-msgid "Chapters already in the queue aren't added a second time."
-msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18567,6 +18549,7 @@ msgstr "주 불러오는 중"
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
+#: src/pages/reader/ChapterBanner.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "로드 중…"
@@ -20938,6 +20921,7 @@ msgstr "다음 책갈피"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
@@ -24922,6 +24906,7 @@ msgstr "{folderName}의 가져오기 미리 보기"
 msgid "Previous bookmark"
 msgstr "이전 책갈피"
 
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
@@ -29030,7 +29015,6 @@ msgstr "웹툰 챕터 스크롤"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -29041,11 +29025,6 @@ msgstr "검색"
 #, fuzzy
 msgid "Search {title}"
 msgstr "{title} 검색"
-
-#. Button over the series with missing chapters: the number is how many chapters it searches for
-#: src/pages/LibraryPage.tsx
-msgid "Search all {searchAllText}"
-msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy

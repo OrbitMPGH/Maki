@@ -602,7 +602,7 @@ export default function HealthPage() {
   // Red is kept for something broken; a page of warnings reads as a page of failures otherwise.
   const issuesTone = errors > 0 ? 'danger' : issues > 0 ? 'warn' : undefined
   const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
-  const { lastFullScan, files: fileCount = 0 } = overview.data ?? {}
+  const { lastFullScan, files: fileCount = 0, openFiles = 0 } = overview.data ?? {}
   const lastFullScanAt = lastFullScan?.status === 'completed' ? relativeTime(lastFullScan.finishedAt) : null
   const selectedCount = selected.size
   const tabSwitched = useTabSwitched(tab)
@@ -714,6 +714,10 @@ export default function HealthPage() {
             label: t`Open file problems`,
             value: overview.data?.openFindings ?? 0,
             tone: 'warn',
+            hint:
+              openFiles > 0 ? (
+                <Plural value={openFiles} one="in # file" other="in # files" comment="Under the number of open file problems" />
+              ) : undefined,
             action: t`Show files`,
             onPress: showOpenFiles,
           },

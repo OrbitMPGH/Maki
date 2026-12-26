@@ -1,18 +1,26 @@
 import '../../styles/reader.css'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-/** The next chapter's first page has this long before the thin line says it is still loading. */
-const LINE_AFTER_MS = 400
 // iOS draws nothing on a canvas past 16.7 million pixels.
 const CANVAS_MAX_PIXELS = 16_777_216
 
 export interface HeldPicture {
   /** The chapter being opened, the only one this is ever shown for. */
   chapterId: number
-  at: number
   copy: HTMLElement
   scroll: { top: number; left: number }
   ground: string
+}
+
+/** The chapter asked for and not on screen yet, as far as the chapter being left knows it. */
+export interface OpeningChapter {
+  chapterId: number
+  /** Null for one it has no name for. */
+  label: string | null
+  /** Turning back into the chapter before. */
+  back: boolean
+  seriesTitle: string
+  coverUrl: string | null
 }
 
 /**
@@ -63,6 +71,8 @@ export function takePicture(source: HTMLElement): HTMLElement {
  */
 export function useHeldPicture(chapterId: number) {
   const [held, setHeld] = useState<HeldPicture | null>(null)
+  /** From the moment another chapter is asked for until its first page can be drawn. */
+  const [opening, setOpening] = useState<OpeningChapter | null>(null)
   /** Takes the picture for `target`, just before the address changes to it. */
   const hold = useCallback((target: number, root: HTMLElement | null) => {
     const source = root?.querySelector<HTMLElement>(':scope > .reader-surface, :scope > .reader-end')
@@ -70,7 +80,6 @@ export function useHeldPicture(chapterId: number) {
       root && source
         ? {
             chapterId: target,
-            at: performance.now(),
             copy: takePicture(source),
             scroll: { top: source.scrollTop, left: source.scrollLeft },
             ground: getComputedStyle(root).backgroundColor,
@@ -78,14 +87,20 @@ export function useHeldPicture(chapterId: number) {
         : null,
     )
   }, [])
-  const release = useCallback(() => setHeld(null), [])
-  useEffect(() => setHeld((picture) => (picture && picture.chapterId !== chapterId ? null : picture)), [chapterId])
-  return { held: held?.chapterId === chapterId ? held : null, hold, release }
+  const release = useCallback(() => {
+    setHeld(null)
+    // The chapter being left still turns pages while its last write goes out, and each one calls this.
+    setOpening((next) => (next?.chapterId === chapterId ? null : next))
+  }, [chapterId])
+  useEffect(() => {
+    setHeld((picture) => (picture && picture.chapterId !== chapterId ? null : picture))
+    setOpening((next) => (next && next.chapterId !== chapterId ? null : next))
+  }, [chapterId])
+  return { held: held?.chapterId === chapterId ? held : null, hold, release, opening, open: setOpening }
 }
 
-export function HeldPage({ picture, rtl }: { picture: HeldPicture; rtl: boolean }) {
+export function HeldPage({ picture }: { picture: HeldPicture }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [late, setLate] = useState(false)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -94,18 +109,5 @@ export function HeldPage({ picture, rtl }: { picture: HeldPicture; rtl: boolean 
     picture.copy.scrollLeft = picture.scroll.left
     return () => el.replaceChildren()
   }, [picture])
-  useEffect(() => {
-    const id = window.setTimeout(() => setLate(true), Math.max(0, picture.at + LINE_AFTER_MS - performance.now()))
-    return () => window.clearTimeout(id)
-  }, [picture])
-  return (
-    <>
-      <div ref={ref} className="reader-held" style={{ background: picture.ground }} aria-hidden inert />
-      {late && (
-        <div className="reader-enhance-line reader-dark" data-phase="loading" data-rtl={rtl || undefined} aria-hidden>
-          <div className="reader-enhance-line-fill" />
-        </div>
-      )}
-    </>
-  )
+  return <div ref={ref} className="reader-held" style={{ background: picture.ground }} aria-hidden inert />
 }

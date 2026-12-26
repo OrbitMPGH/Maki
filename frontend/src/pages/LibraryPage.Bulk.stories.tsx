@@ -397,40 +397,17 @@ export const BulkMoveDialog: Story = {
   },
 }
 
-const onSearchAll = fn()
-
-/** Missing shows the series behind and offers to search for exactly those; pressed again it puts the sort back. */
-export const MissingFigureSearchesAll: Story = {
+/** Missing shows the series behind, most missing first; pressed again it puts the sort back. */
+export const MissingFigureFilters: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { sort: 'title' } }),
-  parameters: {
-    msw: [
-      http.post(api('/series/searchmissing/bulk'), async ({ request }) => {
-        const { seriesIds } = (await request.json()) as { seriesIds: number[] }
-        onSearchAll(seriesIds)
-        return HttpResponse.json({ operationId: 'op-1', total: seriesIds.length, skipped: [] }, { status: 202 })
-      }),
-      ...libraryHandlers,
-    ],
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    onSearchAll.mockClear()
+  play: async ({ canvas, userEvent }) => {
     const missing = () => canvas.findByRole('button', { name: /Missing\b.*Show series$/ })
     await userEvent.click(await missing())
     await expect(await missing()).toHaveAttribute('aria-pressed', 'true')
     await expect(await canvas.findByRole('button', { name: /^Sort by.*Most missing/ })).toBeVisible()
-    const all = await canvas.findByRole('button', { name: /^Search all \d+$/ })
-    const chapters = all.textContent?.match(/\d+/)?.[0]
-    await userEvent.click(all)
-    const dialog = await body(canvasElement).findByRole('dialog', { name: `Search for ${chapters} missing chapters?` })
-    const series = Number((await within(dialog).findByText(/searches the sources of \d+ series/)).textContent?.match(/\d+/)?.[0])
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Search' }))
-    await waitFor(() => expect(onSearchAll).toHaveBeenCalledTimes(1))
-    await expect(onSearchAll.mock.calls[0][0]).toHaveLength(series)
-    await waitFor(() => expect(body(canvasElement).queryByRole('dialog')).toBeNull())
     await userEvent.click(await missing())
     await expect(await missing()).toHaveAttribute('aria-pressed', 'false')
     await expect(await canvas.findByRole('button', { name: /^Sort by.*Title/ })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: /^Search all/ })).toBeNull()
   },
 }
 

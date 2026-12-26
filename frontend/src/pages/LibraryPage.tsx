@@ -9,7 +9,6 @@ import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specForVisit, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
 import { pressMissing, type SortChoice } from '../lib/missingFigure'
-import { searchableCount } from '../lib/chapterCounts'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
 import { onRovingKeyDown } from '../lib/rovingFocus'
@@ -136,7 +135,6 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { FigureStrip, type Figure } from '../components/ui/FigureStrip'
 import { TagChip } from '../components/ui/TagChip'
-import { ConfirmDialog, type ConfirmItem } from '../components/ui/ConfirmDialog'
 import { CountIndicator } from '../components/ui/CountIndicator'
 import { FilterMenuButton, SortControl } from '../components/ListControls'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -847,7 +845,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const shownSetting = useKeptValue(settingModal)
   const [settingValue, setSettingValue] = useState('')
   const incognitoOptions = useIncognitoOptions()
-  const [searchAllOpen, setSearchAllOpen] = useState(false)
   const [archiveModalOpen, setArchiveModalOpen] = useState(false)
   const [archiveRemoveFiles, setArchiveRemoveFiles] = useState(false)
   // Ids the recycle bin refused during a bulk archive with files; the dialog then offers to delete them for good.
@@ -2275,53 +2272,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }
   const monitoredShown = monitoredFilter === 'monitored'
 
-  // "Search all": the series on screen, less those with nothing to search for.
-  const canSearchAll = missingShown && !archivedScope && can('DownloadChapters')
-  const searchAll = useMemo(() => {
-    const shown = canSearchAll ? [...new Set(selectable)] : []
-    const wanting = shown.filter((s) => searchableCount(s) > 0)
-    return {
-      ids: wanting.map((s) => s.id),
-      chapters: wanting.reduce((n, s) => n + searchableCount(s), 0),
-      unmonitored: wanting.filter((s) => !s.monitored).length,
-      queued: wanting.some((s) => s.queuedCount + s.downloadingCount > 0),
-      nothingWanted: shown.length - wanting.length,
-    }
-  }, [canSearchAll, selectable])
-  const searchAllSeries = searchAll.ids.length
-  const searchAllText = formatNumber(searchAll.chapters)
-  const searchAllNotes: ConfirmItem[] = []
-  if (searchAll.unmonitored > 0) {
-    searchAllNotes.push({
-      effect: 'note',
-      label: (
-        <Plural
-          value={searchAll.unmonitored}
-          one="# of these series isn't monitored. Its missing chapters are searched for too."
-          other="# of these series aren't monitored. Their missing chapters are searched for too."
-        />
-      ),
-    })
-  }
-  if (searchAll.nothingWanted > 0) {
-    searchAllNotes.push({
-      effect: 'note',
-      label: (
-        <Plural
-          value={searchAll.nothingWanted}
-          one="# series is left out, because none of its missing chapters are wanted."
-          other="# series are left out, because none of their missing chapters are wanted."
-        />
-      ),
-    })
-  }
-  if (searchAll.queued) {
-    searchAllNotes.push({
-      effect: 'note',
-      label: <Trans>Chapters already in the queue aren't added a second time.</Trans>,
-    })
-  }
-
   const tagsById = useMemo(() => new Map((tags ?? []).map((tag) => [tag.id, tag])), [tags])
   const profileNames = useMemo(
     () => new Map((upgradeProfiles ?? []).map((p) => [p.id, p.name])),
@@ -3044,50 +2994,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <Trans>Save filter</Trans>
             </Button>
           )}
-          {searchAllSeries > 0 && (
-            <Button
-              className="library-search-all"
-              size="compact-sm"
-              variant="light"
-              leftSection={<IconSearch size={16} />}
-              disabled={busy !== null}
-              onClick={() => setSearchAllOpen(true)}
-            >
-              <Trans comment="Button over the series with missing chapters: the number is how many chapters it searches for">
-                Search all {searchAllText}
-              </Trans>
-            </Button>
-          )}
         </Group>
-      )}
-
-      {canSearchAll && (
-        <ConfirmDialog
-          opened={searchAllOpen}
-          onClose={() => setSearchAllOpen(false)}
-          tone="default"
-          icon={IconSearch}
-          title={
-            <Plural
-              value={searchAll.chapters}
-              one="Search for # missing chapter?"
-              other="Search for # missing chapters?"
-            />
-          }
-          description={
-            <Plural
-              value={searchAllSeries}
-              one="Maki searches the sources of # series and downloads what it finds."
-              other="Maki searches the sources of # series and downloads what it finds."
-            />
-          }
-          items={searchAllNotes}
-          confirmLabel={<Trans>Search</Trans>}
-          onConfirm={() => {
-            setSearchAllOpen(false)
-            void runBulk('Search missing', { path: '/series/searchmissing/bulk' }, searchAll.ids)
-          }}
-        />
       )}
 
       {filtersOpen && (

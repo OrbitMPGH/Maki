@@ -12,6 +12,10 @@ type SeriesLineProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
    */
   size?: ThumbSize
   title: ReactNode
+  /** A line over the title, for where a match comes from when that is the first thing to know. */
+  above?: ReactNode
+  /** One chip after the title: the tracker a match is for. */
+  beside?: ReactNode
   /** Lines the title may take. One in `sm`, otherwise two. */
   titleLines?: 1 | 2
   /** Null draws the brand tile. Left out, there is no cover at all. */
@@ -54,6 +58,8 @@ type SeriesLineProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
 export function SeriesLine({
   size = 'md',
   title,
+  above,
+  beside,
   titleLines = size === 'sm' ? 1 : 2,
   coverUrl,
   visual,
@@ -84,12 +90,30 @@ export function SeriesLine({
   const hasMeta = meta?.some((item) => item !== null && item !== undefined && item !== false && item !== '')
   const inlinePills = size === 'lg' ? null : pillRow
 
+  const heading = !pressable ? (
+    name
+  ) : onOpen ? (
+    <UnstyledButton className="series-line-link" onClick={onOpen} aria-label={openLabel}>
+      {name}
+    </UnstyledButton>
+  ) : (
+    <Link
+      to={to!}
+      className="series-line-link"
+      onClick={onFollow && ((e: MouseEvent) => onFollow(e.ctrlKey || e.metaKey || e.shiftKey))}
+      onAuxClick={onFollow && ((e: MouseEvent) => e.button === 1 && onFollow(true))}
+    >
+      {name}
+    </Link>
+  )
+
   return (
     <div
       {...rest}
       className={className ? `series-line ${className}` : 'series-line'}
       data-size={size}
       data-link={pressable || undefined}
+      data-tall={(size === 'lg' && Boolean(children)) || undefined}
     >
       {lead && <div className="series-line-lead">{lead}</div>}
       {visual ??
@@ -97,21 +121,14 @@ export function SeriesLine({
           <Thumb src={coverUrl} size={size} aria-hidden data-series-cover={seriesId ?? undefined} />
         ))}
       <div className="series-line-text">
-        {!pressable ? (
-          name
-        ) : onOpen ? (
-          <UnstyledButton className="series-line-link" onClick={onOpen} aria-label={openLabel}>
-            {name}
-          </UnstyledButton>
+        {above && <div className="series-line-above">{above}</div>}
+        {beside ? (
+          <div className="series-line-heading">
+            {heading}
+            {beside}
+          </div>
         ) : (
-          <Link
-            to={to!}
-            className="series-line-link"
-            onClick={onFollow && ((e: MouseEvent) => onFollow(e.ctrlKey || e.metaKey || e.shiftKey))}
-            onAuxClick={onFollow && ((e: MouseEvent) => e.button === 1 && onFollow(true))}
-          >
-            {name}
-          </Link>
+          heading
         )}
         {(hasMeta || keep || inlinePills) && (
           <div className="series-line-facts">

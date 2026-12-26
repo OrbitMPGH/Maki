@@ -1057,9 +1057,12 @@ strong {
   align-items: center;
   column-gap: var(--mantine-spacing-sm);
   padding: 10px;
-  border: 1px solid var(--border-strong);
+  /* The tint every other toast has from its own tone. */
+  --undo-tone: var(--brand);
+  --undo-ground: color-mix(in srgb, var(--undo-tone) 9%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--undo-tone) 32%, var(--border));
   border-radius: var(--radius-surface);
-  background: var(--surface-raised);
+  background: var(--undo-ground);
   box-shadow: var(--shadow-object);
   /* Sonner sets its own. */
   font-family: var(--mantine-font-family);
@@ -1070,14 +1073,17 @@ strong {
 /* Each cover past the first lies over the one before it. */
 .maki-undo-covers > .thumb + .thumb {
   margin-inline-start: -20px;
-  box-shadow: 0 0 0 2px var(--surface-raised);
+  box-shadow: 0 0 0 2px var(--undo-ground);
+}
+.maki-undo[data-failed] {
+  --undo-tone: var(--danger);
 }
 .maki-undo-icon {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
-  color: var(--ink-2);
+  color: var(--brand-fg);
 }
 .maki-undo[data-failed] .maki-undo-icon {
   color: var(--danger);
@@ -1101,6 +1107,10 @@ strong {
   color: var(--ink-3);
   font-size: var(--type-meta);
   overflow-wrap: anywhere;
+}
+/* The tint of the button is close to the one it lies on. */
+.maki-undo-button {
+  border-color: color-mix(in srgb, var(--undo-tone) 38%, transparent);
 }
 .maki-undo-ring {
   /* From the top, clockwise. */
@@ -2396,6 +2406,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .series-line-end {
   margin-block: auto;
 }
+/* With more lines than the cover is tall, the buttons stay by the title. */
+.series-line[data-tall] > .series-line-end {
+  margin-block: 0 auto;
+}
 .series-line-lead {
   display: flex;
   flex: none;
@@ -2403,6 +2417,23 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .series-line-text {
   flex: 1;
   min-width: 0;
+}
+.series-line-above {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+/* The title and the chip after it, which goes under a long one. */
+.series-line-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.series-line-heading > .series-line-link {
+  width: auto;
 }
 .series-line-facts {
   display: flex;
@@ -2464,10 +2495,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-meta);
   text-align: end;
 }
-/* The cover is taller than the one it replaced here, so the cell gives up the difference and as many
-   rows fit as before. */
+/* Covers need air between them, or the rows run into one strip that is hard to read. */
 :is(.surface-frame--operational .panel-table, .panel-table.ops-table) tbody td:has(> .series-line) {
-  padding-block: 3px;
+  padding-block: 8px;
 }
 .panel-table td > .series-line {
   min-width: 220px;
@@ -10476,6 +10506,13 @@ button.upscale-device:focus-visible {
     mv-fade var(--dur-medium) var(--ease-move) backwards,
     mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-banner) - var(--dur-slow)) forwards;
 }
+/* It stays while the chapter loads. Without the attribute the fade out starts its wait, and the two
+   that brought the card in are not run again. */
+.reader-chapter-banner[data-opening] {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
 
 .reader-end {
   position: absolute;
@@ -12019,6 +12056,13 @@ tr:hover .mono-value-copy {
   grid-row: 1 / span 2;
   align-self: center;
 }
+/* Over all three lines where there is a third, or it pushes the first two further apart than in the
+   cells beside it. */
+@container figure-strip (width >= 25.5rem) {
+  .figure-strip-item:has(> .figure-strip-hint) > .figure-strip-mark {
+    grid-row: 1 / span 3;
+  }
+}
 /* Two narrow columns: the graphic shrinks to the number's row so the label keeps the full width. */
 @container figure-strip (width < 25.5rem) {
   .figure-strip-item[data-mark] {
@@ -13341,12 +13385,6 @@ button.import-plan-folder-head:hover {
   margin-right: 0.125rem;
   font-size: var(--type-micro);
   color: var(--ink-4);
-}
-/* Appears with the Missing filter, at the far end of the chips. The row's scroll cue comes after it
-   and brings a gap along, which would keep it off the edge. */
-.library-search-all {
-  margin-inline: auto calc(-1 * var(--mantine-spacing-xs));
-  animation: library-bar-in var(--dur-base) var(--ease-move);
 }
 /* The Chapters filter as the Library's filter chips, one radio group, as tall as the xs controls beside it. */
 .chapter-filter-chips {
@@ -14940,7 +14978,7 @@ button.import-plan-folder-head:hover {
 }
 /* The series name shares the first text line with Result and When instead of centring on its cover. */
 .scrobble-recent-table .series-line-text {
-  margin-block: 5px 0;
+  margin-block: 0 auto;
 }
 /* A tablet panel is narrower than the three columns need. The date goes, as it does on a phone,
    rather than being cut off at the panel's edge. */

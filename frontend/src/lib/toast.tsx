@@ -339,7 +339,8 @@ function UndoToast({ shown }: { shown: UndoShown }) {
       <Button
         className="maki-undo-button"
         size="xs"
-        variant="default"
+        variant="light"
+        color={failed ? 'var(--danger)' : undefined}
         leftSection={!failed && Number.isFinite(clock.total) ? <UndoRing clock={clock} /> : undefined}
         loading={group.phase === 'undoing'}
         onClick={() => void group.undo()}

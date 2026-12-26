@@ -160,6 +160,16 @@ body.reader-open {
   animation: none !important;
   transition: none !important;
 }
+/* Over the page being left while the next chapter loads. It comes on slowly, so a chapter that opens
+   soon after hardly dims anything. */
+.reader-opening-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: mv-fade var(--dur-slow) var(--ease-move);
+}
 /* An unzoomed continuous strip has one axis and only one. Belt and braces on top of the width
    clamp below: `overflow-x` kills the scrollbar a sub-pixel-wide image would otherwise summon,
    and `touch-action` stops a slightly diagonal swipe from being read as a horizontal pan, which
@@ -672,7 +682,7 @@ body.reader-open {
   color: var(--reader-ink);
   pointer-events: none;
 }
-.reader-card:not(:has(> .reader-card-cover, > .reader-ring)) {
+.reader-card:not(:has(> .reader-banner-lead, > .reader-ring)) {
   padding-inline-start: calc(var(--rc) * 14);
 }
 .reader-card-cover {
@@ -682,6 +692,45 @@ body.reader-open {
   object-fit: cover;
   border-radius: var(--radius-control);
   box-shadow: 0 0 0 1px var(--reader-border-strong);
+}
+/* The chapter card's cover. The spinner lies over it, so the card keeps its width once the chapter
+   is up. */
+.reader-banner-lead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.reader-banner-lead:not([data-bare])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.reader-chapter-banner[data-opening] .reader-banner-lead::after {
+  opacity: 1;
+}
+.reader-banner-spinner {
+  position: absolute;
+  z-index: 1;
+  width: calc(var(--rc) * 24);
+  height: calc(var(--rc) * 24);
+  color: var(--reader-ink);
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+.reader-banner-lead[data-bare] .reader-banner-spinner {
+  position: static;
+  color: var(--brand);
+}
+:root[data-reduce-motion] .reader-banner-spinner {
+  animation: none;
+}
+/* The strip's own card below already says it. */
+.reader-root:has(.reader-next-chapter-hint[data-state='ready']) .reader-chapter-banner[data-opening] {
+  visibility: hidden;
 }
 .reader-card-text {
   display: grid;

@@ -420,7 +420,8 @@ let openNextChapter: () => void = () => {}
 
 /**
  * The last page stays while the next chapter loads, as a picture only: keys do nothing yet, nothing
- * about the old page is written to the new chapter, and a slow one gets the thin line.
+ * about the old page is written to the new chapter, and a card says that it is loading. The same card
+ * then names the chapter.
  */
 export const NextChapterKeepsThePage: Story = {
   parameters: {
@@ -473,11 +474,17 @@ export const NextChapterKeepsThePage: Story = {
     await waitFor(() => expect(held()?.querySelector('canvas')).toBeVisible())
     await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
     await userEvent.keyboard('b{ArrowLeft}{ArrowRight}{End}')
-    await waitFor(() => expect(canvasElement.querySelector('.reader-enhance-line[data-phase="loading"]')).not.toBeNull())
+    const card = () => canvasElement.querySelector<HTMLElement>('.reader-chapter-banner')
+    await waitFor(() => expect(card()).toHaveTextContent('Loading…'))
+    await expect(canvasElement.querySelector('.reader-opening-veil')).not.toBeNull()
+    const opened = card()
     openNextChapter()
     await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toBeVisible()
     await waitFor(() => expect(held()).toBeNull())
-    await expect(canvasElement.querySelector('.reader-enhance-line')).toBeNull()
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeNull()
+    await expect(card()).toBe(opened)
+    await expect(card()).toHaveTextContent('Chapter 133')
+    await expect(card()).toHaveTextContent('18 pages')
     await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
     await userEvent.keyboard('{ArrowLeft}')
     await waitFor(() => expect(nextChapterWrites).toEqual(['page 1']))

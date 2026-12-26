@@ -1183,7 +1183,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                   }
                   coverUrl={n.coverUrl ?? undefined}
                   meta={[n.author, n.language?.toUpperCase()]}
-                  pills={
+                  above={
                     <>
                       {SOURCE_ICONS[n.sourceName] && (
                         <Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />

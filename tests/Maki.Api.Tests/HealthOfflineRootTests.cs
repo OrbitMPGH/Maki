@@ -98,6 +98,25 @@ public sealed class HealthOfflineRootTests : IDisposable
         return files;
     }
 
+    [Fact]
+    public async Task Open_problems_come_with_as_many_files_as_the_list_has_for_them()
+    {
+        using (var seed = world.Db.NewContext())
+        {
+            var files = await Missing(seed, await Root(seed, temp), "Lanterns", 4);
+            seed.HealthFindings.Add(new HealthFinding { FileId = files[0].Id, Version = files[0].Version, Kind = "duplicate", State = "open" });
+            // Neither is in the list: the problem of a version since replaced, and one in a file that is gone.
+            files[1].Version = "newer";
+            files[2].Removed = true;
+            await seed.SaveChangesAsync();
+        }
+        using var db = world.Db.NewContext();
+        var overview = await Overview();
+        Assert.Equal(5, overview.GetProperty("openFindings").GetInt32());
+        Assert.Equal(2, overview.GetProperty("openFiles").GetInt32());
+        Assert.Equal(2, Body(await Controller(db).Files(state: "open")).GetProperty("total").GetInt32());
+    }
+
     private const string OfflineCheck = """{"path":"x","offline":true}""";
     private const string ReadOnlyCheck = """{"path":"x","offline":false}""";
 

@@ -251,7 +251,7 @@ export default function ReaderPage() {
   const leavingRef = useRef(false)
   const lastTransitionRef = useRef(0)
   const rootRef = useRef<HTMLDivElement>(null)
-  const { held, hold: holdPicture, release: releasePicture } = useHeldPicture(chapterId)
+  const { held, hold: holdPicture, release: releasePicture, opening, open: setOpening } = useHeldPicture(chapterId)
   const changingChapterRef = useRef(false)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -950,6 +950,9 @@ export default function ReaderPage() {
     }
   }, [])
 
+  // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
+  const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
+
   /**
    * Moves to another chapter, flushing the current position first. `complete` is passed
    * explicitly on a forward exit so leaving the last page counts as read even when the
@@ -960,6 +963,12 @@ export default function ReaderPage() {
       if (target === null || leavingRef.current) return
       leavingRef.current = true
       enterAtEndRef.current = toEnd
+      if (manifest) {
+        const back = target === manifest.previousChapterId
+        const label = [ending, manifest].find((from) => from?.nextChapterId === target)?.nextChapterLabel ?? null
+        const { seriesTitle, seriesCoverUrl: coverUrl } = manifest
+        setOpening({ chapterId: target, label, back, seriesTitle, coverUrl })
+      }
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
       // A chapter still held where it was opened (an asked page, or its end after turning back into
       // it) is left without a write, so passing through it never completes it.
@@ -1017,6 +1026,8 @@ export default function ReaderPage() {
       stripOffset,
       mode,
       holdPicture,
+      ending,
+      setOpening,
     ],
   )
 
@@ -1041,8 +1052,6 @@ export default function ReaderPage() {
     })
   }, [])
 
-  // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
-  const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
   const endNextId = ending ? ending.nextChapterId : (manifest?.nextChapterId ?? null)
 
   const reachEnd = useCallback(() => {
@@ -1703,7 +1712,31 @@ export default function ReaderPage() {
   useEffect(() => {
     if (isError || (chapterOpen && !guessing && mode === 'vertical')) releasePicture()
   }, [isError, chapterOpen, guessing, mode, releasePicture])
-  const heldPage = held && <HeldPage key="held" picture={held} rtl={prefs.direction === 'rtl'} />
+  const heldPage = held && <HeldPage key="held" picture={held} />
+  // One card from the moment the chapter is asked for: it says it is loading, then which chapter this is.
+  const banner = opening ? (
+    <ChapterBanner
+      key={`banner-${opening.chapterId}`}
+      opening
+      overPage={held !== null || opening.chapterId !== chapterId}
+      seriesTitle={opening.seriesTitle}
+      label={
+        opening.label !== null ? serverChapterLabel(opening.label) : opening.back ? t`Previous chapter` : t`Next chapter`
+      }
+      coverUrl={opening.coverUrl}
+    />
+  ) : (
+    manifest &&
+    prefs.chapterBanner && (
+      <ChapterBanner
+        key={`banner-${manifest.chapterId}`}
+        seriesTitle={manifest.seriesTitle}
+        label={serverChapterLabel(manifest.label)}
+        pageCount={shownCount}
+        coverUrl={manifest.seriesCoverUrl}
+      />
+    )
+  )
   if (!isError && (isLoading || (manifest && (resumedFor !== manifest.chapterId || guessing)))) {
     return (
       <div className="reader-root">
@@ -1712,6 +1745,7 @@ export default function ReaderPage() {
             <div className="reader-page-skeleton" aria-hidden />
           </Center>
         )}
+        {opening && banner}
       </div>
     )
   }
@@ -2007,15 +2041,7 @@ export default function ReaderPage() {
 
       {/* Not gated on `atEnd`: it self-unmounts after a couple of seconds, and toggling a gate
           would remount it (replaying the flash) every time the end-of-chapter prompt is dismissed. */}
-      {prefs.chapterBanner && (
-        <ChapterBanner
-          key={manifest.chapterId}
-          seriesTitle={manifest.seriesTitle}
-          label={serverChapterLabel(manifest.label)}
-          pageCount={shownCount}
-          coverUrl={manifest.seriesCoverUrl}
-        />
-      )}
+      {banner}
 
       <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
 

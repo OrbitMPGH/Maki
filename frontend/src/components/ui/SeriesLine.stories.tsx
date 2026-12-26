@@ -123,6 +123,37 @@ export const Large: Story = {
   },
 }
 
+/** What was found is named first, and with more lines than the cover is tall the buttons stay by the title. */
+export const LargeWithMore: Story = {
+  render: () => (
+    <Rows width={640}>
+      <SeriesLine
+        size="lg"
+        title="Lanterns Over Kasumi"
+        coverUrl={cover(1)}
+        above={pill}
+        meta={['Aya Mori', 'EN']}
+        end={<Button size="xs">Link</Button>}
+      >
+        <p style={{ margin: '4px 0 0' }}>
+          A lamplighter keeps the harbour lit for ships that stopped coming, until one of them answers. What it brings back is
+          older than the town, and it knows her name.
+        </p>
+      </SeriesLine>
+      <SeriesLine size="lg" seriesId={2} title={LONG} coverUrl={cover(2)} beside={pill} meta={['More than one title matches']} />
+      <SeriesLine size="lg" seriesId={3} title="Iron Petal Academy" beside={pill} meta={['No match found']} />
+    </Rows>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const line = canvasElement.querySelector<HTMLElement>('.series-line')!
+    const top = (el: Element) => el.getBoundingClientRect().top - line.getBoundingClientRect().top
+    await expect(top(await canvas.findByRole('button', { name: 'Link' }))).toBeLessThan(2)
+    await expect(top(line.querySelector('.series-line-above')!)).toBeLessThan(top(line.querySelector('.series-title')!))
+    // The chip is no part of the link's name.
+    await expect(canvas.getByRole('link', { name: 'Iron Petal Academy' })).toBeVisible()
+  },
+}
+
 /** A line that opens a window instead of the series page. */
 export const OpensAWindow: Story = {
   args: { seriesId: null, title: 'Under the Willow Gate', onOpen: fn(), openLabel: 'Open Under the Willow Gate in Discover' },

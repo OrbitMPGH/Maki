@@ -500,11 +500,6 @@ msgstr "{0, plural, one {# minuto de leitura} many {# minutos de leitura} other 
 msgid "{0, plural, one {# more chapter loses its file} other {# more chapters lose their file}}"
 msgstr ""
 
-#. placeholder {0}: searchAll.unmonitored
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# of these series isn't monitored. Its missing chapters are searched for too.} other {# of these series aren't monitored. Their missing chapters are searched for too.}}"
-msgstr ""
-
 #. placeholder {0}: site.pages.count
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -590,11 +585,6 @@ msgstr "{0, plural, one {# série teve problemas ao aplicar tags ou marcas de le
 #, fuzzy
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, one {# série tem configuração própria no seu menu.} many {# séries têm configuração própria nos seus menus.} other {# séries têm configuração própria nos seus menus.}}"
-
-#. placeholder {0}: searchAll.nothingWanted
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {# series is left out, because none of its missing chapters are wanted.} other {# series are left out, because none of their missing chapters are wanted.}}"
-msgstr ""
 
 #. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
@@ -974,11 +964,6 @@ msgstr "{0, plural, one {Restaurado. # arquivo voltou sem vínculo, a Integridad
 #, fuzzy
 msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
 msgstr "{0, plural, one {Depuração da rolagem · # virada} many {Depuração da rolagem · # viradas} other {Depuração da rolagem · # viradas}}"
-
-#. placeholder {0}: searchAll.chapters
-#: src/pages/LibraryPage.tsx
-msgid "{0, plural, one {Search for # missing chapter?} other {Search for # missing chapters?}}"
-msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -3441,6 +3426,11 @@ msgstr "{ok, plural, one {# série arquivada} many {# séries arquivadas} other 
 msgid "{onDisk} on disk"
 msgstr "{onDisk} no disco"
 
+#. Under the number of open file problems
+#: src/pages/HealthPage.tsx
+msgid "{openFiles, plural, one {in # file} other {in # files}}"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{other, plural, one {# completed} other {# completed}}"
@@ -3985,10 +3975,6 @@ msgstr "{scanTime}, sem limite diário"
 #, fuzzy
 msgid "{scoredCount} of {of} scored"
 msgstr "{scoredCount} de {of} avaliadas"
-
-#: src/pages/LibraryPage.tsx
-msgid "{searchAllSeries, plural, one {Maki searches the sources of # series and downloads what it finds.} other {Maki searches the sources of # series and downloads what it finds.}}"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -9685,10 +9671,6 @@ msgstr "Capítulos que já estão sendo baixados terminam, e também os torrents
 #, fuzzy
 msgid "Chapters already downloading finish. Torrents already handed to the download client keep downloading."
 msgstr "Capítulos que já estão sendo baixados terminam. Torrents já enviados ao cliente de download continuam baixando."
-
-#: src/pages/LibraryPage.tsx
-msgid "Chapters already in the queue aren't added a second time."
-msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18567,6 +18549,7 @@ msgstr "Carregando semanas"
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
+#: src/pages/reader/ChapterBanner.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "Carregando…"
@@ -20938,6 +20921,7 @@ msgstr "Próximo marcador"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
@@ -24922,6 +24906,7 @@ msgstr "Visualizar a importação de {folderName}"
 msgid "Previous bookmark"
 msgstr "Marcador anterior"
 
+#: src/pages/reader/ReaderPage.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
@@ -29030,7 +29015,6 @@ msgstr "Rolar capítulos de webtoon"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -29041,11 +29025,6 @@ msgstr "Pesquisar"
 #, fuzzy
 msgid "Search {title}"
 msgstr "Pesquisar {title}"
-
-#. Button over the series with missing chapters: the number is how many chapters it searches for
-#: src/pages/LibraryPage.tsx
-msgid "Search all {searchAllText}"
-msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
