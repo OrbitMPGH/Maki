@@ -88,6 +88,9 @@
 }
 .stats-section {
   min-width: 0;
+}
+.stats-section,
+.stats-feed-section {
   scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
 }
 .stats-section > :not(.section-header),
@@ -248,7 +251,7 @@
     margin-bottom: var(--mantine-spacing-lg);
     padding-block: 10px 0;
   }
-  .stats-layout .stats-section {
+  .stats-layout :is(.stats-section, .stats-feed-section) {
     scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
   }
 }
@@ -278,7 +281,8 @@
     max-width: 100%;
     padding-block: 4px 8px;
   }
-  .stats-section {
+  .stats-section,
+  .stats-feed-section {
     scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 6.5rem);
   }
 }

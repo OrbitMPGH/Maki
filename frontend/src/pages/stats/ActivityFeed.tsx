@@ -116,11 +116,12 @@ function collapseChurn(entries: FeedEntry[]): FeedEntry[] {
  *
  * Replaces four separate cards. They each went empty independently, so a quiet month left a row of
  * headed boxes saying nothing, and a busy one buried the order things actually happened in.
+ * `finishedOnly` starts with just the finished series, for the figure that counts them.
  */
-export function ActivityFeed({ stats }: { stats: ActivityStats }) {
+export function ActivityFeed({ stats, finishedOnly = false }: { stats: ActivityStats; finishedOnly?: boolean }) {
   const { i18n } = useLingui()
   const renderLabel = useLabel()
-  const [expanded, setExpanded] = useState(false)
+  const [view, setView] = useState<'first' | 'all' | 'finished'>(finishedOnly ? 'finished' : 'first')
   const [selectedRemoved, setSelectedRemoved] = useState<RecommendationItem | null>(null)
   const { data: rootFolders } = useRootFolders()
 
@@ -156,7 +157,12 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
     return null
   }
 
-  const shown = expanded ? entries : entries.slice(0, PAGE)
+  const shown =
+    view === 'all'
+      ? entries
+      : view === 'finished'
+        ? entries.filter((e) => e.kind === 'finished')
+        : entries.slice(0, PAGE)
 
   return (
     <Panel p="md">
@@ -198,9 +204,14 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
           )
         })}
       </div>
-      {entries.length > PAGE && (
-        <Button variant="subtle" size="compact-xs" mt="sm" onClick={() => setExpanded((v) => !v)}>
-          {expanded ? (
+      {(entries.length > PAGE || shown.length < entries.length) && (
+        <Button
+          variant="subtle"
+          size="compact-xs"
+          mt="sm"
+          onClick={() => setView(view === 'all' ? 'first' : 'all')}
+        >
+          {view === 'all' ? (
             <Trans>Show less</Trans>
           ) : (
             <Plural value={entries.length} one="Show all #" other="Show all #" />

@@ -169,7 +169,11 @@ export default function CreatorPage() {
     const score = data?.averageScore
     return [
       { label: t`Titles`, value: data?.workCount ?? '' },
-      { label: t`In library`, value: data?.inLibrary ?? '' },
+      {
+        label: t`In library`,
+        value: data?.inLibrary ?? '',
+        share: { value: data?.inLibrary ?? 0, total: data?.workCount ?? 0 },
+      },
       { label: t`Active since`, value: since != null ? String(since) : '-', zero: since == null },
       { label: t`Average score`, value: score != null ? formatFixedDecimal(score / 10, 1) : '-', zero: score == null },
     ]

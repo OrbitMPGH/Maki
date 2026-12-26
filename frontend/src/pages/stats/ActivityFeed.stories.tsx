@@ -40,6 +40,17 @@ export const LongFeed: Story = {
   },
 }
 
+/** What the Finished figure opens: as many rows as it counts, with the whole feed one press away. */
+export const FinishedOnly: Story = {
+  args: { stats: longFeed, finishedOnly: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const rows = () => canvasElement.querySelectorAll('.stats-feed-row')
+    await waitFor(() => expect(rows()).toHaveLength(longFeed.finished.length))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 30' }))
+    await waitFor(() => expect(rows()).toHaveLength(30))
+  },
+}
+
 export const OnlyAdditions: Story = {
   args: { stats: { ...rich, finished: [], removed: [], dropped: [], added: feedAdded.slice(0, 2) } },
 }

@@ -27,7 +27,7 @@ import {
 } from '../../api/libraryImport'
 import { formatBytes } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { FigureStrip } from '../ui/FigureStrip'
+import { FigureStrip, type Figure } from '../ui/FigureStrip'
 import { MetaList } from '../ui/MetaList'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -411,25 +411,38 @@ function PlanList({ plans }: { plans: ImportPlan[] }) {
   const { t } = useLingui()
   const look = plans.filter(needsLook)
   const renamed = plans.filter((p) => !p.error && p.folderAction === 'rename')
-  const [filter, setFilter] = useState<Filter>(look.length > 0 ? 'look' : 'all')
+  const firstFilter: Filter = look.length > 0 ? 'look' : 'all'
+  const [filter, setFilter] = useState<Filter>(firstFilter)
   const [query, setQuery] = useState('')
 
   const allFiles = plans.flatMap((p) => p.files ?? [])
   const errors = plans.filter((p) => p.error).length
-  const figures = [
-    { label: t`Folders`, value: plans.length - errors },
+  const importable = plans.length - errors
+  const figures: Figure[] = [
+    { label: t`Folders`, value: importable },
     { label: t`Files`, value: allFiles.length },
-    { label: t`Renamed`, value: renamed.length },
+    {
+      label: t`Renamed`,
+      value: renamed.length,
+      share: { value: renamed.length, total: importable },
+      action: t`Show folders`,
+      active: filter === 'renamed',
+      // The search would hide some of the folders the number counts.
+      onPress: () => {
+        setQuery('')
+        setFilter(filter === 'renamed' ? firstFilter : 'renamed')
+      },
+    },
     { label: t`CBZs built`, value: allFiles.filter(isBuilt).length },
     {
       label: t`Stay unlinked`,
       value: allFiles.filter((f) => f.unlinked).length,
-      tone: 'warn' as const,
+      tone: 'warn',
     },
     {
       label: t`Left out`,
       value: plans.reduce((n, p) => n + (p.skipped?.length ?? 0), 0),
-      tone: 'warn' as const,
+      tone: 'warn',
     },
     ...(errors > 0 ? [{ label: t`Can't import`, value: errors, tone: 'danger' as const }] : []),
   ]

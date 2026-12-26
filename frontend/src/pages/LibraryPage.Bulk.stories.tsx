@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent as userEventApi, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -153,7 +153,7 @@ export const UnusableLinkParamsAreIgnored: Story = {
   parameters: { router: { initialEntries: ['/library?sort=bogus&status=&tagIds=x&readMin=80&readMax=20&yearMin=abc'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
-    expect(canvas.queryByText(/ of 14$/)).toBeNull()
+    expect(canvas.queryByText(/^\d+ of 14$/)).toBeNull()
   },
 }
 
@@ -393,5 +393,68 @@ export const BulkMoveDialog: Story = {
     await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Destination root folder' }))
     await userEvent.click(await body(canvasElement).findByRole('option', { name: '/library/manhwa' }))
     await waitFor(() => expect(move).toBeEnabled())
+  },
+}
+
+const onSearchAll = fn()
+
+/** Missing shows the series behind and offers to search for exactly those; pressed again it puts the sort back. */
+export const MissingFigureSearchesAll: Story = {
+  beforeEach: () => seedLibraryPrefs({ page: { sort: 'title' } }),
+  parameters: {
+    msw: [
+      http.post(api('/series/searchmissing/bulk'), async ({ request }) => {
+        const { seriesIds } = (await request.json()) as { seriesIds: number[] }
+        onSearchAll(seriesIds)
+        return HttpResponse.json({ operationId: 'op-1', total: seriesIds.length, skipped: [] }, { status: 202 })
+      }),
+      ...libraryHandlers,
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onSearchAll.mockClear()
+    const missing = () => canvas.findByRole('button', { name: /Missing\b.*Show series$/ })
+    await userEvent.click(await missing())
+    await expect(await missing()).toHaveAttribute('aria-pressed', 'true')
+    await expect(await canvas.findByRole('button', { name: /^Sort by.*Most missing/ })).toBeVisible()
+    const all = await canvas.findByRole('button', { name: /^Search all \d+$/ })
+    const chapters = all.textContent?.match(/\d+/)?.[0]
+    await userEvent.click(all)
+    const dialog = await body(canvasElement).findByRole('dialog', { name: `Search for ${chapters} missing chapters?` })
+    const series = Number((await within(dialog).findByText(/searches the sources of \d+ series/)).textContent?.match(/\d+/)?.[0])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(onSearchAll).toHaveBeenCalledTimes(1))
+    await expect(onSearchAll.mock.calls[0][0]).toHaveLength(series)
+    await waitFor(() => expect(body(canvasElement).queryByRole('dialog')).toBeNull())
+    await userEvent.click(await missing())
+    await expect(await missing()).toHaveAttribute('aria-pressed', 'false')
+    await expect(await canvas.findByRole('button', { name: /^Sort by.*Title/ })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Search all/ })).toBeNull()
+  },
+}
+
+/** An address with filters wins over what the open page shows; one without leaves the page alone. */
+export const LinkArrivesWhileOpen: Story = {
+  beforeEach: () => seedLibraryPrefs({ page: { status: 'Hiatus' } }),
+  decorators: [
+    (Story) => (
+      <>
+        <LocationProbe />
+        <Link to="/library?monitored=monitored">Link with a filter</Link>
+        <Link to="/library">Link without</Link>
+        <Story />
+      </>
+    ),
+  ],
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const search = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent
+    const monitored = () => canvas.findByRole('button', { name: /Monitored\b.*Show series$/ })
+    await waitFor(() => expect(search()).toContain('status=Hiatus'))
+    await userEvent.click(canvas.getByRole('link', { name: 'Link with a filter' }))
+    await waitFor(async () => expect(await monitored()).toHaveAttribute('aria-pressed', 'true'))
+    await expect(search()).toBe('?monitored=monitored')
+    await userEvent.click(canvas.getByRole('link', { name: 'Link without' }))
+    await waitFor(() => expect(search()).toBe('?monitored=monitored'))
+    await expect(await monitored()).toHaveAttribute('aria-pressed', 'true')
   },
 }

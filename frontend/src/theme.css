@@ -11894,31 +11894,14 @@ tr:hover .mono-value-copy {
   inset-inline: 0;
   bottom: 0.7rem;
   grid-column: 1 / -1;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.figure-strip-share > i {
-  display: block;
-  min-width: 2px;
-  height: 100%;
-  background: color-mix(in srgb, var(--ink-hi) 55%, transparent);
-  transition: width var(--dur-slow) var(--ease-move);
 }
 @starting-style {
   .figure-strip-cue {
     opacity: 0;
   }
   /* The width is inline, which a starting style only beats as important. */
-  .figure-strip-share > i {
+  .figure-strip-share .progress-bar-fill {
     width: 0 !important;
-  }
-}
-@media (forced-colors: active) {
-  .figure-strip-share > i {
-    forced-color-adjust: none;
-    background: Highlight;
   }
 }
 /* FigureStripReveal: a strip that leaves the page while it has nothing to count. Under reduced
@@ -13093,6 +13076,12 @@ button.import-plan-folder-head:hover {
   margin-right: 0.125rem;
   font-size: var(--type-micro);
   color: var(--ink-4);
+}
+/* Appears with the Missing filter, at the far end of the chips. The row's scroll cue comes after it
+   and brings a gap along, which would keep it off the edge. */
+.library-search-all {
+  margin-inline: auto calc(-1 * var(--mantine-spacing-xs));
+  animation: library-bar-in var(--dur-base) var(--ease-move);
 }
 /* The Chapters filter as the Library's filter chips, one radio group, as tall as the xs controls beside it. */
 .chapter-filter-chips {
@@ -14460,6 +14449,26 @@ button.import-plan-folder-head:hover {
 }
 
 /* Search releases */
+/* A badge would rather cut its words than ask for room, so these keep theirs and the title column
+   gives way. A phone wraps them. */
+.release-search-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px 6px;
+}
+.release-search-size {
+  white-space: nowrap;
+}
+.release-search-pills > .mantine-Badge-root {
+  flex: none;
+  width: max-content;
+  max-width: none;
+}
+@media (max-width: 47.9375em) {
+  .release-search-pills {
+    flex-wrap: wrap;
+  }
+}
 .release-search-seeds {
   display: inline-flex;
   align-items: center;

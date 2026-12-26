@@ -47,17 +47,34 @@ function fileCount(n: number): string {
 function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
   const { t } = useLingui()
   const bytes = totals?.totalBytes ?? 0
+  const series = totals?.seriesCount ?? 0
+  const chapters = totals?.chapterCount ?? 0
+  const downloaded = totals?.downloadedChapterCount ?? 0
+  const monitored = totals?.monitoredCount ?? 0
+  const completed = totals?.completedCount ?? 0
   return (
     <FigureStrip
       loading={!totals}
       className="stats-figures"
       figures={[
-        { label: t`Series`, value: totals?.seriesCount ?? 0 },
-        { label: t`Chapters`, value: totals?.chapterCount ?? 0 },
-        { label: t`Downloaded`, value: totals?.downloadedChapterCount ?? 0 },
+        { label: t`Series`, value: series, to: '/library', action: t`Open library` },
+        { label: t`Chapters`, value: chapters },
+        { label: t`Downloaded`, value: downloaded, share: { value: downloaded, total: chapters } },
         { label: t`Disk used`, value: formatBytes(bytes), zero: bytes === 0 },
-        { label: t`Monitored`, value: totals?.monitoredCount ?? 0 },
-        { label: t`Completed`, value: totals?.completedCount ?? 0 },
+        {
+          label: t`Monitored`,
+          value: monitored,
+          to: '/library?monitored=monitored',
+          action: t`Show series`,
+          share: { value: monitored, total: series },
+        },
+        {
+          label: t`Completed`,
+          value: completed,
+          to: '/library?status=Completed',
+          action: t`Show series`,
+          share: { value: completed, total: series },
+        },
       ]}
     />
   )

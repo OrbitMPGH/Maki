@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { statsPageBase } from '../../.storybook/mocks/insights'
+import { clearTabState } from '../lib/pageState'
 import StatsPage from './StatsPage'
 
 const meta = {
   component: StatsPage,
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen', router: { initialEntries: ['/stats'] }, msw: statsPageBase() },
+  beforeEach: () => clearTabState(),
 } satisfies Meta<typeof StatsPage>
 
 export default meta

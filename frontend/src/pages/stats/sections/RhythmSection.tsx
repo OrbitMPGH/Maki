@@ -187,6 +187,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
                 label: t`Weekend share`,
                 value: rhythm.weekendShare !== null ? formatPercent(rhythm.weekendShare) : '-',
                 hint: t`of reading time`,
+                share: { value: Math.round((rhythm.weekendShare ?? 0) * 100), total: 100 },
               },
               {
                 label: t`Sittings per week`,

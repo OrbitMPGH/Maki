@@ -34,7 +34,7 @@ export const Grid: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
     // Unfiltered, the figure strip carries the total and the toolbar shows no count.
-    expect(canvas.queryByText(/ of 14$/)).toBeNull()
+    expect(canvas.queryByText(/^\d+ of 14$/)).toBeNull()
   },
 }
 
@@ -490,7 +490,7 @@ export const FilterDrawerChipAndRowAgree: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
     await userEvent.click(await within(drawer).findByRole('button', { name: 'Ongoing', pressed: false }))
-    await waitFor(() => expect(canvas.getByText(/ of 14$/)).toBeVisible())
+    await waitFor(() => expect(canvas.getByText(/^\d+ of 14$/)).toBeVisible())
     await userEvent.click(await within(drawer).findByRole('button', { name: /^Monitoring/ }))
     await userEvent.click(await within(drawer).findByRole('radio', { name: 'Unmonitored' }))
     await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Monitoring Unmonitored/ })).toHaveFocus())

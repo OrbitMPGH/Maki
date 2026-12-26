@@ -7,7 +7,9 @@ import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
 import { useKeptValue } from '../lib/useKeptValue'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
-import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
+import { paramsToSpec, specForVisit, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
+import { pressMissing, type SortChoice } from '../lib/missingFigure'
+import { searchableCount } from '../lib/chapterCounts'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
 import { onRovingKeyDown } from '../lib/rovingFocus'
@@ -131,8 +133,9 @@ import {
 } from '../components/library/libraryFilterChips'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
-import { FigureStrip } from '../components/ui/FigureStrip'
+import { FigureStrip, type Figure } from '../components/ui/FigureStrip'
 import { TagChip } from '../components/ui/TagChip'
+import { ConfirmDialog, type ConfirmItem } from '../components/ui/ConfirmDialog'
 import { CountIndicator } from '../components/ui/CountIndicator'
 import { FilterMenuButton, SortControl } from '../components/ListControls'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -622,8 +625,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { t } = useLinguiMacro()
   const notificationOptions = useSeriesNotificationOptions()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { pathname } = useLocation()
-  const router = useContext(UNSAFE_NavigationContext).navigator as unknown as { location: { pathname: string } }
+  const { pathname, key: entryKey } = useLocation()
+  const router = useContext(UNSAFE_NavigationContext).navigator as unknown as {
+    location: { pathname: string; key: string }
+  }
   // A link's view wins over the one this browser remembers, without replacing what it remembers.
   const [viewMode, setViewMode] = useState<ViewMode>(
     () => viewFromParams(searchParams, VIEW_MODES) ?? readStored(LS_VIEW, VIEW_MODES, 'grid'),
@@ -738,6 +743,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // Empty means the key's own default, so switching key never leaves a stale direction behind.
   const [sortDirOverride, setSortDirOverride] = usePageState<SortDir | ''>(`${MEM}:sort-dir`, '')
   const sortDir: SortDir = sortDirOverride || SORT_DEFAULT_DIR[sort] || 'desc'
+  // The sort the Missing figure took the place of.
+  const [sortBeforeMissing, setSortBeforeMissing] = usePageState<SortChoice | null>(`${MEM}:sort-before-missing`, null)
   const [statusFilter, setStatusFilter] = usePageState(`${MEM}:status`, 'all')
   const [typeFilter, setTypeFilter] = usePageState<string[]>(`${MEM}:types`, [])
   // Tag ids live as strings because that's what MultiSelect speaks.
@@ -791,10 +798,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [renameValue, setRenameValue] = useState('')
   // Read before usePageState's effects store anything: a tab that has never opened this view has
   // nothing remembered, which is when the default preset applies.
-  // A link's own view wins over what this tab remembered, and over the default preset.
-  const [urlSpec] = useState(() => paramsToSpec(searchParams, SCOPE_SORTS[scope]))
-  const [urlHydrated, setUrlHydrated] = useState(urlSpec === null)
-  const [freshView] = useState(() => urlSpec === null && scope === 'library' && !hasPageState(`${MEM}:sort`))
+  // A link's own view wins over the default preset.
+  const [freshView] = useState(
+    () =>
+      paramsToSpec(searchParams, SCOPE_SORTS[scope]) === null && scope === 'library' && !hasPageState(`${MEM}:sort`),
+  )
   const defaultApplied = useRef(false)
   const [filterName, setFilterName] = useState('')
   const [filtersOpen, setFiltersOpen] = usePageState(`${MEM}:filters-open`, false)
@@ -838,6 +846,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const shownSetting = useKeptValue(settingModal)
   const [settingValue, setSettingValue] = useState('')
   const incognitoOptions = useIncognitoOptions()
+  const [searchAllOpen, setSearchAllOpen] = useState(false)
   const [archiveModalOpen, setArchiveModalOpen] = useState(false)
   const [archiveRemoveFiles, setArchiveRemoveFiles] = useState(false)
   // Ids the recycle bin refused during a bulk archive with files; the dialog then offers to delete them for good.
@@ -1272,6 +1281,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   })
 
   const applySpec = (spec: LibraryFilterSpec, id: number | null) => {
+    setSortBeforeMissing(null)
     // Spread over the defaults so a preset saved by an older build (no genres, no read range)
     // still applies cleanly instead of writing undefined into the filter state.
     const merged = { ...DEFAULT_SPEC, ...spec }
@@ -1372,27 +1382,61 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (defaultFilter && !specActive && activeFilterId === null) applySpec(defaultFilter.spec, defaultFilter.id)
   }, [freshView, savedFilters])
 
+  const scopeDefaults: LibraryFilterSpec = { ...DEFAULT_SPEC, sort: defaultSort }
+  const shownParams = specToParams(currentSpec(), scopeDefaults)
+  const shownFilters = shownParams.toString()
+  if (shownView !== 'grid') shownParams.set(VIEW_PARAM, shownView)
+  const viewParams = shownParams.toString()
+
+  // This page stays in memory (KeptPages), so an address can also arrive after it was first opened.
+  const visitedEntry = useRef<string | null>(null)
+  const ownEntry = useRef<string | null>(null)
+  /** The filters each history entry showed last, for Back. */
+  const entryFilters = useRef(new Map<string, string>())
+  // Ahead of `applied` while a view an address asked for is not on screen yet: until then the old one
+  // must not be written over that address.
+  const asked = useRef(0)
+  const [applied, setApplied] = useState(0)
   useLayoutEffect(() => {
-    if (urlHydrated || urlSpec === null) return
-    applySpec({ ...DEFAULT_SPEC, ...urlSpec }, null)
-    setUrlHydrated(true)
-  }, [])
+    if (visitedEntry.current === entryKey) return
+    visitedEntry.current = entryKey
+    if (ownEntry.current === entryKey) {
+      ownEntry.current = null
+      return
+    }
+    const left = entryFilters.current.get(entryKey)
+    const next = specForVisit({
+      address: searchParams,
+      left,
+      shown: shownFilters,
+      sorts: scopeSorts,
+      defaults: scopeDefaults,
+    })
+    const linkView = left === undefined ? viewFromParams(searchParams, VIEW_MODES) : null
+    if (next === null && (linkView === null || linkView === viewMode)) return
+    if (next !== null) {
+      applySpec(next, null)
+      if (left === undefined) setOnDeviceOnly(false)
+    }
+    if (linkView !== null) setViewMode(linkView)
+    asked.current += 1
+    setApplied(asked.current)
+  }, [entryKey])
 
   // The address bar follows the view: replaced, never pushed, and only once the search box has
   // settled so typing does not rewrite it on every keystroke.
-  const viewParams = (() => {
-    const params = specToParams({ ...currentSpec(), query }, { ...DEFAULT_SPEC, sort: defaultSort })
-    if (shownView !== 'grid') params.set(VIEW_PARAM, shownView)
-    return params.toString()
-  })()
   useEffect(() => {
-    if (!urlHydrated || query !== debouncedQuery) return
+    if (applied !== asked.current) return
+    entryFilters.current.set(entryKey, shownFilters)
+    if (query !== debouncedQuery) return
     // A card clicked right after typing has already changed the address while this page is still up
     // (pageTransition.ts holds the switch back), and writing now would undo that click.
     if (router.location.pathname !== pathname) return
     if (viewParams === searchParams.toString()) return
+    entryFilters.current.delete(entryKey)
     setSearchParams(new URLSearchParams(viewParams), { replace: true })
-  }, [viewParams, urlHydrated, query, debouncedQuery, setSearchParams, router, pathname])
+    ownEntry.current = router.location.key
+  }, [viewParams, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
 
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)
@@ -1542,11 +1586,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }
 
   /**
-   * Runs an action against every selected series with a live progress notification. A function is
+   * Runs an action against every selected series, or `ids`, with a live progress notification. A function is
    * called once per series from here; a `SeriesBulkRequest` is queued on the server as one operation.
    */
-  const runBulk = async (action: string, fn: ((id: number) => Promise<unknown>) | SeriesBulkRequest) => {
-    const ids = [...selected]
+  const runBulk = async (
+    action: string,
+    fn: ((id: number) => Promise<unknown>) | SeriesBulkRequest,
+    ids: number[] = [...selected],
+  ) => {
     const total = ids.length
     // `action` is the busy-state key and stays English. What the toast shows is its label, or the
     // key itself if the table has no entry, so a missing label degrades to English rather than
@@ -2243,6 +2290,63 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setSort(value)
     setSortDirOverride('')
   }
+  const missingShown = completeness === 'behind'
+  const toggleMissing = () => {
+    const next = pressMissing({ completeness, sort, dir: sortDirOverride, before: sortBeforeMissing })
+    setCompleteness(next.completeness)
+    setSort(next.sort)
+    setSortDirOverride(next.dir)
+    setSortBeforeMissing(next.before)
+  }
+  const monitoredShown = monitoredFilter === 'monitored'
+
+  // "Search all": the series on screen, less those with nothing to search for.
+  const canSearchAll = missingShown && !archivedScope && can('DownloadChapters')
+  const searchAll = useMemo(() => {
+    const shown = canSearchAll ? [...new Set(selectable)] : []
+    const wanting = shown.filter((s) => searchableCount(s) > 0)
+    return {
+      ids: wanting.map((s) => s.id),
+      chapters: wanting.reduce((n, s) => n + searchableCount(s), 0),
+      unmonitored: wanting.filter((s) => !s.monitored).length,
+      queued: wanting.some((s) => s.queuedCount + s.downloadingCount > 0),
+      nothingWanted: shown.length - wanting.length,
+    }
+  }, [canSearchAll, selectable])
+  const searchAllSeries = searchAll.ids.length
+  const searchAllText = formatNumber(searchAll.chapters)
+  const searchAllNotes: ConfirmItem[] = []
+  if (searchAll.unmonitored > 0) {
+    searchAllNotes.push({
+      effect: 'note',
+      label: (
+        <Plural
+          value={searchAll.unmonitored}
+          one="# of these series isn't monitored. Its missing chapters are searched for too."
+          other="# of these series aren't monitored. Their missing chapters are searched for too."
+        />
+      ),
+    })
+  }
+  if (searchAll.nothingWanted > 0) {
+    searchAllNotes.push({
+      effect: 'note',
+      label: (
+        <Plural
+          value={searchAll.nothingWanted}
+          one="# series is left out, because none of its missing chapters are wanted."
+          other="# series are left out, because none of their missing chapters are wanted."
+        />
+      ),
+    })
+  }
+  if (searchAll.queued) {
+    searchAllNotes.push({
+      effect: 'note',
+      label: <Trans>Chapters already in the queue aren't added a second time.</Trans>,
+    })
+  }
+
   const tagsById = useMemo(() => new Map((tags ?? []).map((tag) => [tag.id, tag])), [tags])
   const profileNames = useMemo(
     () => new Map((upgradeProfiles ?? []).map((p) => [p.id, p.name])),
@@ -2263,10 +2367,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
     return { archivedFilesRemoved: removed, archivedFilesKept: kept }
   }, [archivedScope, series])
-  const archivedFigures = [
-    { label: t({ message: 'Archived', context: 'series' }), value: series?.length ?? 0 },
-    { label: t`Files kept`, value: archivedFilesKept, tone: 'ok' as const },
-    { label: t`Files removed`, value: archivedFilesRemoved },
+  const archivedTotal = series?.length ?? 0
+  const archivedFigures: Figure[] = [
+    { label: t({ message: 'Archived', context: 'series' }), value: archivedTotal },
+    {
+      label: t`Files kept`,
+      value: archivedFilesKept,
+      tone: 'ok',
+      share: { value: archivedFilesKept, total: archivedTotal },
+    },
+    {
+      label: t`Files removed`,
+      value: archivedFilesRemoved,
+      share: { value: archivedFilesRemoved, total: archivedTotal },
+    },
   ]
 
   // Absent while nothing is archived, so the library looks exactly as it did before archiving existed.
@@ -2493,10 +2607,42 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             className="library-index-metrics"
             figures={archivedScope ? archivedFigures : [
               { label: t`Series`, value: stats.total },
-              { label: t`Monitored`, value: stats.monitored, tip: t`Series Maki keeps checking for new chapters.` },
-              { label: t`On disk`, value: stats.downloaded, tone: 'ok' },
-              { label: t`Missing`, value: stats.missing, tone: 'warn', tip: t`Chapters you want that aren't on disk yet.` },
-              ...(stats.inQueue > 0 ? [{ label: t`In queue`, value: stats.inQueue, tone: 'info' as const }] : []),
+              {
+                label: t`Monitored`,
+                value: stats.monitored,
+                tip: t`Series Maki keeps checking for new chapters.`,
+                action: t`Show series`,
+                active: monitoredShown,
+                onPress: () => setMonitoredFilter(monitoredShown ? 'all' : 'monitored'),
+                share: { value: stats.monitored, total: stats.total },
+              },
+              {
+                label: t`On disk`,
+                value: stats.downloaded,
+                tone: 'ok',
+                share: { value: stats.downloaded, total: stats.downloaded + stats.missing },
+              },
+              {
+                label: t`Missing`,
+                value: stats.missing,
+                tone: 'warn',
+                tip: t`Chapters you want that aren't on disk yet.`,
+                action: t`Show series`,
+                active: missingShown,
+                onPress: toggleMissing,
+                share: { value: stats.missing, total: stats.downloaded + stats.missing },
+              },
+              ...(stats.inQueue > 0
+                ? [
+                    {
+                      label: t`In queue`,
+                      value: stats.inQueue,
+                      tone: 'info' as const,
+                      to: '/activity',
+                      action: t`Open queue`,
+                    },
+                  ]
+                : []),
             ]}
           />
 
@@ -2917,7 +3063,50 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <Trans>Save filter</Trans>
             </Button>
           )}
+          {searchAllSeries > 0 && (
+            <Button
+              className="library-search-all"
+              size="compact-sm"
+              variant="light"
+              leftSection={<IconSearch size={16} />}
+              disabled={busy !== null}
+              onClick={() => setSearchAllOpen(true)}
+            >
+              <Trans comment="Button over the series with missing chapters: the number is how many chapters it searches for">
+                Search all {searchAllText}
+              </Trans>
+            </Button>
+          )}
         </Group>
+      )}
+
+      {canSearchAll && (
+        <ConfirmDialog
+          opened={searchAllOpen}
+          onClose={() => setSearchAllOpen(false)}
+          tone="default"
+          icon={IconSearch}
+          title={
+            <Plural
+              value={searchAll.chapters}
+              one="Search for # missing chapter?"
+              other="Search for # missing chapters?"
+            />
+          }
+          description={
+            <Plural
+              value={searchAllSeries}
+              one="Maki searches the sources of # series and downloads what it finds."
+              other="Maki searches the sources of # series and downloads what it finds."
+            />
+          }
+          items={searchAllNotes}
+          confirmLabel={<Trans>Search</Trans>}
+          onConfirm={() => {
+            setSearchAllOpen(false)
+            void runBulk('Search missing', { path: '/series/searchmissing/bulk' }, searchAll.ids)
+          }}
+        />
       )}
 
       {filtersOpen && (

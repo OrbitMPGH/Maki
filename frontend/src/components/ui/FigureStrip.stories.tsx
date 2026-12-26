@@ -138,7 +138,7 @@ export const Filters: Story = {
   },
 }
 
-/** A neutral bar for the part of the whole. Exact: 7 of 3,763 is a sliver, not a stub. */
+/** A neutral bar for the part of the whole. Exact: 7 of 3,763 is next to nothing. */
 export const Shares: Story = {
   args: {
     figures: [
@@ -152,7 +152,7 @@ export const Shares: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Healthy')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.figure-strip-share')).toHaveLength(4)
-    await expect(canvasElement.querySelectorAll('.figure-strip-share > i')).toHaveLength(3)
+    await expect(canvasElement.querySelectorAll('.figure-strip-share .progress-bar[data-kind="share"]')).toHaveLength(4)
     // One share gives every cell the room, so the numbers stay on one line.
     const tops = [...canvasElement.querySelectorAll('.figure-strip-n')].map((n) => n.getBoundingClientRect().top)
     await expect(new Set(tops).size).toBe(1)

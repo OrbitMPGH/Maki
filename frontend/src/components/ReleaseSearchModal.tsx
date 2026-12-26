@@ -229,12 +229,12 @@ export function ReleaseSearchModal({
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm">
+                            <Text size="sm" className="release-search-size">
                               {formatBytes(size)}
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Group gap={6} wrap="nowrap">
+                            <div className="release-search-pills">
                               {direct ? (
                                 <Tooltip label={t`Maki downloads it from the source itself, without seeders.`} maw={260}>
                                   <Text size="sm" component="span" c="var(--ink-2)" tabIndex={0}>
@@ -267,7 +267,7 @@ export function ReleaseSearchModal({
                                   </Badge>
                                 </Tooltip>
                               )}
-                            </Group>
+                            </div>
                           </Table.Td>
                           <Table.Td>
                             {parsed && verdictKey && (
@@ -289,14 +289,14 @@ export function ReleaseSearchModal({
                                   </Stack>
                                 }
                               >
-                                <Group gap={4} wrap="nowrap">
+                                <div className="release-search-pills">
                                   <Badge size="sm" variant="light" color={QUALITY_TIER_COLOR[parsed.tier]}>
                                     {renderLabel(QUALITY_TIER_LABELS[parsed.tier])}
                                   </Badge>
                                   <Badge size="sm" variant="light" color={SPAN_VERDICT_COLOR[verdictKey]}>
                                     {renderLabel(SPAN_VERDICT_LABELS[verdictKey])}
                                   </Badge>
-                                </Group>
+                                </div>
                               </Tooltip>
                             )}
                           </Table.Td>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { formatNumber, formatSignedPercent } from '../../format'
 import { IconArrowRight, IconInfoCircle, IconX } from '../../lib/icons'
+import { ProgressBar } from './ProgressBar'
 import { Tooltip } from './Tooltip'
 
 interface FigureBase {
@@ -201,15 +202,14 @@ function PressCue({ action, active }: { action?: string; active?: boolean }) {
   )
 }
 
-/** How much of the whole a figure is. Exact, apart from the sliver that keeps a tiny share visible. */
+/** How much of the whole a figure is. */
 function ShareBar({ value, total: whole, loading }: { value: number; total: number; loading?: boolean }) {
   const { t } = useLingui()
-  const fraction = !loading && whole > 0 ? Math.min(1, Math.max(0, value / whole)) : 0
   const have = formatNumber(value)
   const total = formatNumber(whole)
   return (
     <span className="figure-strip-share">
-      {fraction > 0 && <i style={{ width: `${fraction * 100}%` }} />}
+      <ProgressBar kind="share" value={loading ? 0 : value} max={whole} />
       {!loading && whole > 0 && <VisuallyHidden>, {t`${have} of ${total}`}</VisuallyHidden>}
     </span>
   )

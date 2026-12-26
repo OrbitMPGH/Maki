@@ -35,7 +35,7 @@ describe('FigureStrip', () => {
     const [cell] = show([{ label: 'Series', value: 1489 }])
     expect(host.querySelector('.figure-strip')!.outerHTML).toBe(
       '<div class="figure-strip" style="--figures: 1;"><div class="figure-strip-item">' +
-        '<span class="figure-strip-n tnum">1,489</span><span class="figure-strip-l">Series</span></div></div>',
+        '<span class="figure-strip-n">1,489</span><span class="figure-strip-l">Series</span></div></div>',
     )
     expect(cell.tagName).toBe('DIV')
   })
@@ -80,8 +80,7 @@ describe('FigureStrip', () => {
   it('is plain while loading, with the bar kept but empty', () => {
     const [cell] = show([{ ...missing, to: '/library', share: { value: 0, total: 0 } }], true)
     expect(cell.tagName).toBe('DIV')
-    expect(cell.querySelector('.figure-strip-share')).not.toBeNull()
-    expect(cell.querySelector('.figure-strip-share > i')).toBeNull()
+    expect(cell.querySelector<HTMLElement>('.figure-strip-share .progress-bar-fill')!.style.width).toBe('0%')
   })
 
   it.each([
@@ -90,7 +89,7 @@ describe('FigureStrip', () => {
     [700, 599, '100%'],
   ])('draws %i of %i as %s', (value, total, width) => {
     show([{ ...missing, share: { value, total } }])
-    expect(host.querySelector<HTMLElement>('.figure-strip-share > i')!.style.width).toBe(width)
+    expect(host.querySelector<HTMLElement>('.figure-strip-share .progress-bar-fill')!.style.width).toBe(width)
   })
 
   it('draws nothing for a share of zero or of nothing', () => {
@@ -98,8 +97,8 @@ describe('FigureStrip', () => {
       { ...missing, share: { value: 0, total: 599 } },
       { ...missing, label: 'Monitored', share: { value: 3, total: 0 } },
     ])
-    expect(host.querySelectorAll('.figure-strip-share')).toHaveLength(2)
-    expect(host.querySelector('.figure-strip-share > i')).toBeNull()
+    const fills = [...host.querySelectorAll<HTMLElement>('.figure-strip-share .progress-bar-fill')]
+    expect(fills.map((fill) => fill.style.width)).toEqual(['0%', '0%'])
   })
 
   it('moves the tip from the label to the whole cell', () => {
