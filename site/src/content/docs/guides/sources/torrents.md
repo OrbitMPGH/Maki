@@ -75,13 +75,16 @@ The Volume releases card has more controls:
 - **Minimum seeders** (1 by default). Releases with fewer seeders are never grabbed or approved on
   their own, and no-seeder releases are skipped. The release search marks them, and you can still
   grab them by hand.
-- **Approve automatically** opens **Approve volume releases automatically**. Off by default, it grabs
-  a proposed digital release under the **Automatic approval size ceiling (MB)** on the same page
-  (12 GB by default) when the only reasons it waited were a missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is
-  unsure about, including a release whose language is in doubt, still waits for you. An approved
-  release only replaces files it is at least as good as, and those go to the trash.
+- **Approve volume releases automatically**, off by default, grabs a proposed digital release under
+  the **Automatic approval size limit** (12 GB by default) when the only reasons it waited were a
+  missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is unsure
+  about, including a release whose language is in doubt, still waits for you. An approved release
+  only replaces files it is at least as good as, and those go to the trash.
 
-![The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve automatically](../../../../assets/ui/settings/volume-releases.webp)
+While something is missing, the card lists it: an indexer, a download client, or the daily scan,
+which **Search for volume releases** waits for. Each has a button that sets it up or turns it on.
+
+![The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve volume releases automatically](../../../../assets/ui/settings/volume-releases.webp)
 
 ### Volume releases first
 

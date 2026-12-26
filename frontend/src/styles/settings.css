@@ -4,11 +4,66 @@
   padding: var(--mantine-spacing-lg);
 }
 .settings-rows-block + .settings-rows,
+.settings-rows + .settings-rows,
+.settings-rows-block + .settings-rows-block,
 .settings-rows + .settings-rows-block {
   border-top: 1px solid var(--hairline);
 }
 .settings-row + .settings-row {
   border-top: 1px solid var(--hairline);
+}
+/* Rows that carry one New mark together. */
+.settings-row + .settings-rows-group,
+.settings-rows-group + .settings-row {
+  border-top: 1px solid var(--hairline);
+}
+/* Setting rows on a page of the drill inside a padded card line up with the drill's own rows. */
+.settings-drill-page > .settings-rows {
+  margin-inline: -10px;
+}
+.settings-drill-page > .settings-rows > .setting-row,
+.setting-row-fields {
+  padding-inline: 10px;
+}
+.setting-row-fields {
+  padding-block: 12px;
+}
+/* Setting rows inside an open item run to the panel's edge too. */
+.settings-row-body > .settings-rows {
+  margin-inline: calc(-1 * var(--mantine-spacing-lg));
+  border-block: 1px solid var(--hairline);
+}
+/* The name of a group of setting rows, above them. */
+.settings-rows-title {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+  border-top: 1px solid var(--hairline);
+}
+/* A form's buttons on a line of their own need no blank label above them. A select puts a hidden
+   input beside itself, which is no field. */
+.settings-field-grid[data-pairs] > :nth-child(odd of :not(input)):has(> .settings-field-action) > .mantine-InputWrapper-label {
+  display: none;
+}
+/* What a card waits for: a line each, with its fix at the end. */
+.setting-waits {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  margin: 0 0 var(--mantine-spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+.setting-waits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  color: var(--ink-hi);
+}
+.setting-wait-row .setting-row-icon {
+  color: var(--warn);
+}
+.setting-wait-row[data-on] .setting-row-icon {
+  color: var(--ok);
 }
 .settings-row-head {
   display: flex;
@@ -102,30 +157,388 @@ button.settings-row-head:hover,
   .settings-row-text {
     flex-basis: calc(100% - 32px);
   }
+  /* A row that says where it stands keeps that at its end, beside the name. What the item does
+     takes the full width under both. */
+  .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) {
+    row-gap: 4px;
+  }
+  .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) > .settings-row-text {
+    display: contents;
+  }
+  .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) .settings-row-line {
+    flex: 1 1 0;
+  }
+  .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) .settings-row-summary {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .settings-row-status {
+    max-width: 50%;
+  }
+  /* The button after a field gets the line of its own that its hidden label is hidden for. */
+  .settings-field-row > .mantine-InputWrapper-root:has(> .settings-field-action) {
+    flex-basis: 100%;
+  }
   .settings-row-summary {
     white-space: normal;
   }
+}
+/* --- One setting per row (SettingRow) ----------------------------------------
+   The text is always two lines tall: the label, and a second line for the hint or for what the last
+   save said. A label with neither sits in the middle of the two and moves up when a sentence joins
+   it, so the row itself never changes height. The row is its own container: "narrow" means the row,
+   not the window. */
+.setting-row {
+  --setting-line: 1.25rem;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 56px;
+  padding: 7px var(--mantine-spacing-lg);
+  container: setting-row / inline-size;
+}
+.setting-row-icon {
+  flex-shrink: 0;
+  margin-inline-end: -4px;
+  color: var(--brand);
+}
+/* The control drops under the text when the two don't fit side by side. */
+.setting-row-text {
+  display: grid;
+  flex: 1 1 min(9.5rem, 60%);
+  grid-template: 'label' auto 'second' minmax(var(--setting-line), auto) / minmax(0, 1fr);
+  min-width: 0;
+}
+.setting-row-line {
+  display: flex;
+  grid-area: label;
+  align-items: center;
+  min-width: 0;
+  min-height: 1.375rem;
+  transition: translate var(--dur-base) var(--ease-move);
+}
+.setting-row-text[data-lone]:not([data-said]) .setting-row-line {
+  translate: 0 calc(var(--setting-line) / 2);
+}
+.setting-row-label {
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--type-body);
+  font-weight: var(--fw-regular);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+label.setting-row-label {
+  cursor: pointer;
+}
+.setting-row[data-disabled] .setting-row-label {
+  color: var(--ink-3);
+  cursor: default;
+}
+.setting-row-hint {
+  grid-area: second;
+  max-width: 68ch;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+.setting-row-text[data-said] .setting-row-hint {
+  visibility: hidden;
+}
+.setting-row-control {
+  display: flex;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.setting-row-control .mantine-SegmentedControl-root {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.setting-row-control > .mantine-InputWrapper-root {
+  width: 100%;
+}
+.setting-row-control:has(> .mantine-InputWrapper-root) {
+  flex: 1 1 100%;
+}
+.setting-row-control:has(> .mantine-NumberInput-root) {
+  flex: 0 1 7rem;
+}
+/* A select whose longest value is short is as wide as what it says. */
+.setting-row-control:has(> .setting-select-fit.mantine-InputWrapper-root) {
+  flex: 0 1 auto;
+}
+.setting-row-control > .setting-select-fit {
+  width: auto;
+}
+.setting-select-fit input {
+  field-sizing: content;
+  min-width: 8rem;
+  max-width: 100%;
+}
+.setting-row-control .mantine-Input-input {
+  text-overflow: ellipsis;
+}
+.setting-stepper-value {
+  min-width: 2.75rem;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+
+/* A value that differs from its default: a quiet dot, and Reset once the row is under the pointer. */
+.setting-row-changed {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: 8px;
+}
+.setting-row-changed:not([data-shown]) {
+  visibility: hidden;
+}
+.setting-row-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--neutral);
+}
+.setting-row-reset {
+  position: relative;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+  transition: opacity var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
+}
+.setting-row-reset:hover {
+  color: var(--ink-hi);
+}
+@media (hover: hover) {
+  .setting-row:not(:hover, :focus-within) .setting-row-reset {
+    opacity: 0;
+  }
+}
+
+/* A row that opens something: the button's hit area is the row, its value stands at the end. */
+.setting-row:has(.setting-row-open:not(:disabled)):hover {
+  background: var(--surface-hover);
+}
+.setting-row-open {
+  text-align: start;
+  text-decoration: none;
+}
+.setting-row-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.setting-row-open:focus-visible {
+  outline: none;
+}
+.setting-row-open:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.setting-row-value {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  cursor: pointer;
+}
+.setting-row[data-disabled] .setting-row-value {
+  opacity: 0.5;
+  cursor: default;
+}
+/* A long value takes a line of its own under the label, still at the row's end. */
+.setting-row-value-text {
+  min-width: 0;
+  text-align: end;
+}
+.setting-row-text:has(+ .setting-row-value) {
+  flex: 1000 1 35%;
+}
+.setting-row-chevron {
+  flex-shrink: 0;
+}
+[dir='rtl'] .setting-row-chevron {
+  scale: -1 1;
+}
+
+/* What the last save said (SaveCue). On a narrow row one line in the hint's place, in the order
+   status, sentence, action. */
+.save-cue {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-area: second;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: var(--setting-line, 1.25rem);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-regular);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.save-cue-main {
+  display: contents;
+}
+/* In a card's heading the cue may shrink, down to its button. */
+.settings-section-actions > .save-cue {
+  flex-shrink: 1;
+}
+.save-cue-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+}
+.save-cue-status[data-tone='warn'] {
+  color: var(--warn);
+}
+.save-cue-status[data-tone='quiet'] {
+  color: var(--ink-3);
+}
+.save-cue-note {
+  order: 1;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+  text-overflow: ellipsis;
+}
+.save-cue[data-phase='failed'] .save-cue-note {
+  color: var(--danger);
+}
+.save-cue-action {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  order: 2;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-2xs);
+  color: var(--brand-fg);
+  font-size: inherit;
+  font-weight: var(--fw-semibold);
+  line-height: inherit;
+}
+.save-cue-action:hover {
+  text-decoration: underline;
+}
+/* A finger's width around two small words. */
+.save-cue-action::after,
+.setting-row-reset::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
+}
+.save-cue-status,
+.save-cue-note,
+.save-cue-action {
+  animation:
+    mv-rise var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+:root[data-reduce-motion] .setting-row-line {
+  transition: none;
+}
+
+/* Very large text: the label needs the whole line, so Reset takes one only when it is there. */
+@container setting-row (max-width: 16rem) {
+  .setting-row-line {
+    flex-wrap: wrap;
+  }
+  .setting-row-changed:not([data-shown]) {
+    display: none;
+  }
+}
+
+/* Room for everything on one line: the answer stands beside the control, in a column kept free for
+   it, and only a sentence takes the hint's place. */
+@container setting-row (min-width: 46rem) {
+  .setting-row-text[data-cue] {
+    grid-template:
+      'label answer' auto
+      'second answer' minmax(var(--setting-line), auto) / minmax(0, 1fr) 12.5rem;
+    column-gap: 16px;
+  }
+  .setting-row-text[data-said='aside'] .setting-row-hint {
+    visibility: visible;
+  }
+  .setting-row-text[data-lone][data-said='aside'] .setting-row-line {
+    translate: 0 calc(var(--setting-line) / 2);
+  }
+  .setting-row-text > .save-cue {
+    display: contents;
+  }
+  .setting-row-text > .save-cue > .save-cue-note {
+    grid-area: second;
+    font-size: var(--type-meta);
+    line-height: 1.4;
+  }
+  .setting-row-text > .save-cue > .save-cue-main {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    grid-area: answer;
+    align-self: center;
+    justify-content: flex-end;
+    gap: 14px;
+  }
+  .save-cue-retry {
+    padding: 4px 10px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    color: var(--ink);
+  }
+  .save-cue-retry:hover {
+    background: var(--surface-hover);
+    text-decoration: none;
+  }
+  .setting-row-control {
+    max-width: 26rem;
+  }
+  .setting-row-control:has(> .mantine-InputWrapper-root) {
+    flex: 0 1 20rem;
+  }
+  .setting-row-control:has(> .mantine-NumberInput-root) {
+    flex-basis: 8rem;
+  }
+  .setting-row-value {
+    max-width: min(50%, 26rem);
+  }
+  /* Two channels with the events they carry, beside a name of one word. */
+  .setting-row-text:has(+ .setting-row-value .notify-summary) {
+    flex-basis: 8rem;
+  }
+  .setting-row-value:has(.notify-summary) {
+    max-width: 75%;
+  }
+  .setting-row-value-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* The New tab shows a card's new rows alone, so the line above the first one goes. */
+.new-setting-focus .setting-row:not([data-new-control] ~ [data-new-control]) {
+  border-top-color: transparent;
 }
 /* --- Users & security -------------------------------------------------------- */
 .users-count {
   color: var(--ink-3);
   font-size: var(--type-meta);
-}
-.users-switch-row {
-  margin: 0;
-  padding: 14px var(--mantine-spacing-lg);
-  border-bottom: 1px solid var(--hairline);
-}
-.users-switch-row:empty {
-  display: none;
-}
-.users-switch-row .mantine-Switch-body {
-  justify-content: space-between;
-  width: 100%;
-  gap: var(--mantine-spacing-lg);
-}
-.users-switch-row .mantine-Switch-labelWrapper {
-  flex: 1;
 }
 .users-load-error {
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
@@ -315,6 +728,9 @@ button.settings-row-head:hover,
   font-size: var(--type-meta);
   font-weight: var(--fw-regular);
 }
+.save-control-hint[data-failed] {
+  color: var(--danger);
+}
 .save-control-hint::before {
   flex-shrink: 0;
   content: '';
@@ -322,18 +738,6 @@ button.settings-row-head:hover,
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-}
-
-@media (max-width: 47.9375em) {
-  .health-filter-rail {
-    align-items: stretch;
-  }
-  .health-filter-rail > :not(.filter-bar-button) {
-    flex-basis: 100%;
-  }
-  .health-filter-rail .mantine-InputWrapper-root {
-    min-width: 0;
-  }
 }
 
 /* On a phone a card's Test sits at the start of its line, so Manage sources lines up under it

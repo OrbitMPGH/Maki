@@ -27,7 +27,7 @@ import {
   undoRestored,
   upgradeProfiles,
 } from './series/fixtures'
-import { api, daysAgo, failWith, hoursAgo } from './api'
+import { api, daysAgo, failWith, hoursAgo, NOW } from './api'
 import type { SeriesReadingStats } from '../../src/api/seriesReadingStats'
 import { catalogue, seriesLookupHandler } from './shared'
 import { notesHandlers } from './notes'
@@ -173,8 +173,12 @@ const seriesMutations: HttpHandler[] = [
     const ids = (await request.json().catch(() => [])) as number[]
     return HttpResponse.json({ deleted: ids.length, kept: 0, failed: 0, chaptersRemoved: 0 })
   }),
-  http.post(api('/reader/chapters/state'), async ({ request }) =>
-    HttpResponse.json({ updated: ((await bodyOf(request)).chapterIds as number[] | undefined)?.length ?? 0 }),
+  http.post(api('/reader/chapters/state'), async ({ request }) => {
+    const ids = ((await bodyOf(request)).chapterIds as number[] | undefined) ?? []
+    return HttpResponse.json({ updated: ids.length, before: ids.map((chapterId) => ({ chapterId, markedAt: NOW, row: null })) })
+  }),
+  http.post(api('/reader/chapters/restore'), async ({ request }) =>
+    HttpResponse.json({ restored: ((await bodyOf(request)).marks as unknown[] | undefined)?.length ?? 0 }),
   ),
   http.post(api('/reader/chapter/:id/read'), () => noContent()),
   http.post(api('/reader/chapter/:id/unread'), () => noContent()),

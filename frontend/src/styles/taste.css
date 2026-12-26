@@ -257,7 +257,7 @@ a:focus-visible > .taste-cover {
 }
 .taste-stage-col {
   position: sticky;
-  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
+  top: calc(var(--page-top-edge) + var(--mantine-spacing-md));
   display: flex;
   flex-direction: column;
   gap: 16px;

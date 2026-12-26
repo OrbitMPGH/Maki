@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryFilterSpec } from '../api/types'
-import { specForVisit, specToParams } from './libraryUrl'
+import { paramsToSpec, specForVisit, specToParams } from './libraryUrl'
 
 // Only what these addresses touch: a field without a default counts as unset.
 const defaults = { query: '', sort: 'added', sortDir: '', status: 'all', monitored: 'all', completeness: 'all' } as unknown as LibraryFilterSpec
@@ -16,6 +16,27 @@ function visit(address: string, { shown = {}, left }: { shown?: Partial<LibraryF
     defaults,
   })
 }
+
+describe('the status in an address', () => {
+  const read = (address: string) => paramsToSpec(new URLSearchParams(address), sorts)
+
+  it('repeats for several, in the order they were picked and ahead of the other filters', () => {
+    expect(addressOf({ statuses: ['Ongoing', 'Hiatus'], types: ['manhwa'] })).toBe('status=Ongoing&status=Hiatus&types=manhwa')
+    expect(read('status=Ongoing&status=Hiatus&status=Ongoing')).toEqual({ statuses: ['Ongoing', 'Hiatus'] })
+  })
+
+  it('stays as it was for one, also from a filter saved with one', () => {
+    expect(addressOf({ statuses: ['Hiatus'] })).toBe('status=Hiatus')
+    expect(addressOf({ status: 'Hiatus' })).toBe('status=Hiatus')
+    expect(read('status=Hiatus')).toEqual({ statuses: ['Hiatus'] })
+  })
+
+  it('is left out for none, and "all" asks for any status', () => {
+    expect(addressOf({ statuses: [] })).toBe('')
+    expect(read('status=')).toBeNull()
+    expect(read('status=all')).toEqual({ statuses: [] })
+  })
+})
 
 describe('specForVisit', () => {
   it('lets an address with filters win over what the page had', () => {
@@ -38,13 +59,14 @@ describe('specForVisit', () => {
   it('changes nothing when the page already shows what is asked, so a saved filter stays on', () => {
     expect(visit('status=Completed', { shown: { status: 'Completed' } })).toBeNull()
     expect(visit('sort=added&status=Completed', { shown: { status: 'Completed' } })).toBeNull()
+    expect(visit('status=Ongoing&status=Hiatus', { shown: { statuses: ['Ongoing', 'Hiatus'] } })).toBeNull()
   })
 
   it('shows on Back what the entry held, filters or not', () => {
     expect(visit('', { shown: { status: 'Completed' }, left: {} })).toEqual(defaults)
     expect(visit('status=Hiatus', { shown: { status: 'Completed' }, left: { status: 'Hiatus' } })).toEqual({
       ...defaults,
-      status: 'Hiatus',
+      statuses: ['Hiatus'],
     })
   })
 

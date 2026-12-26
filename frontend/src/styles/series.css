@@ -149,6 +149,35 @@
 .chapter-table thead th {
   position: relative;
 }
+/* "Go to ch. 41", over the last rows on screen. It takes no room in the table, and stops at its end. */
+.chapter-next-go {
+  position: sticky;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 0;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    transform var(--dur-base) var(--ease-move);
+  pointer-events: none;
+}
+.chapter-next-go[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+.chapter-next-go > .mantine-Button-root {
+  flex: none;
+  margin-bottom: 8px;
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-chip);
+}
+.chapter-next-go[data-shown] > .mantine-Button-root {
+  pointer-events: auto;
+}
 
 /* Every marker sits in a slot as wide as the widest one in the series and is
    centred in it, so "S1" and "Film + OVA" share a centre line rather than only
@@ -361,8 +390,8 @@
 }
 
 /* --- Chapter table select mode ------------------------------------------- */
-/* Rows are the selection control (no checkbox column), so they have to look
-   clickable, and shift-click must not leave the spanned labels highlighted. */
+/* The whole row is the selection control, its tick box only shows it, so the row has to
+   look clickable, and shift-click must not leave the spanned labels highlighted. */
 .chapter-row-selectable {
   cursor: pointer;
   user-select: none;
@@ -374,9 +403,6 @@
 }
 [data-theme='light'] .chapter-row-selected {
   background: color-mix(in srgb, var(--brand) 12%, transparent);
-}
-.chapter-row-selected td:first-child {
-  box-shadow: inset 3px 0 0 var(--brand);
 }
 
 /* A panel a little narrower than the default columns (a laptop with the sidebar open) drops the
@@ -441,9 +467,6 @@
   order: 2;
   flex-basis: 100%;
   height: 0;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-row-selected {
-  --chapter-accent: var(--brand);
 }
 .chapter-rows-list .chapter-table tbody td {
   display: block;

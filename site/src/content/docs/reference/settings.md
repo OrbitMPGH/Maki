@@ -12,6 +12,9 @@ Use this page to find where a control lives. Each row is one card.
 - After an upgrade, a **New** tab lists the settings added since the version you upgraded from, each
   linked to where it normally lives, and those settings carry a **New** pill on their usual tab. Both
   stay until the next upgrade, and a fresh install doesn't show them.
+- A switch or a choice saves at once and offers **Undo** beside it. Typed values wait for **Save**, and
+  so does what can delete or move files or lock you out, such as **Require HTTPS**. The card's heading
+  names what isn't saved.
 - **Admin** cards change the server. Admin cards and cards that need a permission are hidden from accounts without it.
 
 ## Account
@@ -77,7 +80,7 @@ Every card on this tab is admin only.
 
 | Card | What it holds |
 |---|---|
-| Download queue | Concurrent chapter downloads, retry attempts, the time before giving up on a chapter, and the stray chapter limit. |
+| Download queue | Chapters downloaded at once, retries, the time before giving up on a chapter, and the stray chapter limit. |
 | Smart Download | Smart Download and its unread trigger. |
 | Clean up read chapters | Automatic deletion of read chapters, with a retention period. |
 | Languages | The languages to download, and their priority. |

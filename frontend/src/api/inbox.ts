@@ -560,10 +560,11 @@ export function useInboxPrefs() {
   return useQuery(inboxPrefsQuery)
 }
 
-export function useSaveInboxPrefs() {
+export function useSaveInboxPrefs({ silent = false }: { silent?: boolean } = {}) {
   return useSaveSettingsRecord<InboxPrefs>(['inbox', 'prefs'], '/inbox/prefs', undefined, {
     optimistic: true,
     merge: (current, patch) => ({ ...current, ...patch, types: { ...current.types, ...patch.types } }),
+    meta: { silent },
   })
 }
 

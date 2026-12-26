@@ -81,6 +81,7 @@ export function CatalogueFilterBar({
   onReset,
   saved,
   count,
+  end,
   onSaveAsDefault,
   savingDefault = false,
   menu = true,
@@ -94,6 +95,8 @@ export function CatalogueFilterBar({
   saved?: ReactNode
   /** The live match count. */
   count?: ReactNode
+  /** The list's sort and view, at the end of the row after the count. On a phone they take a line of their own. */
+  end?: ReactNode
   /** Saving an untouched bar clears the stored default, so the item reads "Clear default" then. */
   onSaveAsDefault?: () => void
   savingDefault?: boolean
@@ -176,6 +179,7 @@ export function CatalogueFilterBar({
     <div
       className="filter-bar"
       data-no-count={count == null || undefined}
+      data-end={end != null || undefined}
       style={pending ? { visibility: 'hidden' } : undefined}
     >
       <div
@@ -198,6 +202,7 @@ export function CatalogueFilterBar({
       </div>
       <div className="filter-bar-end">
         {count}
+        {end}
         {saved}
         {isCustomized && (
           <Button variant="subtle" size="xs" onClick={onReset}>

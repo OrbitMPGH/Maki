@@ -16,6 +16,8 @@ const PREFS: Record<MotionPref, { key: string; on: boolean }> = {
   fastMotion: { key: 'maki-fast-motion', on: false },
 }
 
+export const motionDefault = (pref: MotionPref) => PREFS[pref].on
+
 /** How much of each duration the motion takes in fast mode. theme.css scales `--dur-*` by the same. */
 export const FAST_PACE = 0.55
 

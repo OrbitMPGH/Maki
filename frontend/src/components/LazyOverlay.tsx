@@ -20,6 +20,9 @@ export class LazyBoundary extends Component<{ children: ReactNode; onError: () =
   }
 }
 
+/** Mantine gives the focus back from a 10 ms timer that unmounting cancels, and with motion off the exit ends at once. */
+const FOCUS_RETURN_MS = 50
+
 /**
  * Mounts an overlay on its first open and keeps it mounted, so its close transition runs. Also for
  * an overlay that is not lazy but should not sit mounted while closed. `children` gets `committed`,
@@ -42,7 +45,9 @@ export function LazyOverlay({
   const [committed, setCommitted] = useState(false)
   const [failed, setFailed] = useState(false)
   const [exited, setExited] = useState(false)
-  const handleExited = useCallback(() => setExited(true), [])
+  const handleExited = useCallback(() => {
+    window.setTimeout(() => setExited(true), FOCUS_RETURN_MS)
+  }, [])
   if (!open && failed) setFailed(false)
   if (open && exited) setExited(false)
   if (!open && exited && wanted) {

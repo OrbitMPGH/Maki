@@ -22,39 +22,49 @@ export function useLanguageOptions(): { value: string; label: string }[] {
 
 /**
  * Applies a language choice: saves it, activates it, and throws away everything the server already
- * rendered in the old one.
+ * rendered in the old one. When the save fails, the previous language comes back.
  *
  * Shared by the Language card in settings and the one-off announcement modal. Every step below is
  * load-bearing and none of them is obvious, which is reason enough not to have two copies.
  *
- * Returns null while the settings are still loading, the caller's cue to stay read-only rather
- * than save a half-known record, since the UI settings are one record with one PUT.
+ * Returns null while the settings are still loading. The promise is the save's; a caller may drop
+ * it. `silent` is for one that says itself why the save failed.
  */
-export function useApplyLanguage(): ((value: string) => void) | null {
+export function useApplyLanguage({ silent = false }: { silent?: boolean } = {}):
+  | ((value: string) => Promise<unknown>)
+  | null {
   const { data: ui } = useUiSettings()
-  const save = useSaveUiSettings()
+  const { mutateAsync } = useSaveUiSettings({ silent })
   const queryClient = useQueryClient()
   const { setLocale, followBrowser } = useLanguageChoice()
 
   if (!ui) return null
 
-  return (value: string) => {
-    save.mutate({ ...ui, language: value })
+  const previous = ui.language
+  const activate = (value: string) => (value === '' ? followBrowser() : setLocale(value as LocaleCode))
+  const writeCache = (value: string) =>
+    queryClient.setQueryData(['settings', 'ui'], (old?: UiSettings) => (old ? { ...old, language: value } : old))
 
-    // Write the choice into the cache too, because the save above is not awaited and the query
-    // keeps its old value until the refetch lands. Without this, `useLanguageSync` wakes up in
-    // that window, sees the activated locale disagree with a stale `ui.language`, and puts the old
-    // language back along with its stored copy. Picking Automatic is where that hurts: the blank
-    // value that eventually arrives is ignored by design, so the undo is permanent.
-    queryClient.setQueryData(['settings', 'ui'], (old?: UiSettings) =>
-      old ? { ...old, language: value } : old,
-    )
+  return (value: string) => {
+    const saved = mutateAsync({ language: value })
+
+    // The save writes the choice into the cache too, but a moment later. Without this,
+    // `useLanguageSync` can wake up in that moment, see the activated locale disagree with a stale
+    // `ui.language`, and put the old language back along with its stored copy. Picking Automatic is
+    // where that hurts: the blank value that eventually arrives is ignored by design, so the undo
+    // is permanent.
+    writeCache(value)
 
     // Activate straight away rather than waiting for the settings query to come back, so the UI
     // changes on the click. `LanguageSync` would eventually do it, but a visible delay on a
     // language picker reads as the setting not having worked.
-    const applied = value === '' ? followBrowser() : setLocale(value as LocaleCode)
-    void applied.then(() => {
+    const applied = activate(value)
+    const kept = saved.catch(async () => {
+      writeCache(previous)
+      await activate(previous)
+    })
+    // Not before the save has landed: a refetch that overtakes it brings the old language back.
+    void Promise.allSettled([applied, kept]).then(() => {
       // Error messages, notification bodies and queue labels are all rendered server-side, so they
       // sit in the query cache in the language they were fetched in. Invalidating one key is not
       // enough; almost every payload carries some. Invalidate rather than clear: clear() tears down
@@ -63,5 +73,6 @@ export function useApplyLanguage(): ((value: string) => void) | null {
       // null into a Query nobody watched and the app stayed on screen as if signed in.
       void queryClient.invalidateQueries()
     })
+    return saved
   }
 }

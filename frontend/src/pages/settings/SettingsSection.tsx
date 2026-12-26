@@ -1,5 +1,4 @@
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -13,21 +12,15 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { IconCheck } from '../../lib/icons'
 import { Panel, type PanelProps } from '../../components/ui/Panel'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { UnsavedSettingsContext } from '../../components/settings/SaveButton'
+import { UnsavedNote, UnsavedSettingsContext } from '../../components/settings/SaveButton'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
+import { SaveCue, saveCueSays } from '../../components/settings/SaveCue'
+import type { SaveCueState } from '../../components/settings/useInstantSave'
 import { announce } from '../../lib/announce'
 import { onPageScroll } from '../../lib/pageScroll'
 import { SettingsFocusContext } from './newSettings'
 
 const SAVED_CUE_MS = 1600
-
-/** Lets nested instant-save controls inside a card flash the section's inline "Saved" cue. */
-const SettingsSavedContext = createContext<(() => void) | null>(null)
-
-export function useNotifySettingsSaved(): () => void {
-  const notify = useContext(SettingsSavedContext)
-  return useCallback(() => notify?.(), [notify])
-}
 
 /**
  * Inside a card every field reads label, input, hint. With the hint above the input, fields side by
@@ -48,7 +41,13 @@ export interface SettingsSectionProps {
   actions?: ReactNode
   /** Where the card's connection stands, as a StatusDot and a word at the end of the heading row. */
   status?: ReactNode
+  /** For a card that is one control and saves at once, such as an order or a row of tiles. Rows say it themselves. */
+  cue?: SaveCueState
   dirty?: boolean
+  /** Labels of the fields that wait for Save and have changed. The heading names them. */
+  unsaved?: string[]
+  /** Why the last Save failed, said in the heading in place of a toast. */
+  saveError?: unknown
   saving?: boolean
   saveDisabled?: boolean
   onSave?: () => void
@@ -64,6 +63,10 @@ export interface SettingsSectionProps {
  * that saves together shows Save and Discard in the heading row only while it holds unsaved edits,
  * and that row sticks under the app header until the section scrolls past, so a field at the
  * bottom of a long group is never a screen away from its Save.
+ *
+ * Only typed values wait: text, numbers, passwords, and switches that belong to a form with one. A
+ * switch, a short choice and an order save at once through `useInstantSave` and answer in their own
+ * row, so `dirty` and `onDiscard` cover the waiting fields alone.
  */
 export function SettingsSection({
   id,
@@ -71,7 +74,10 @@ export function SettingsSection({
   description,
   actions,
   status,
+  cue,
   dirty,
+  unsaved: unsavedFields,
+  saveError,
   saving,
   saveDisabled,
   onSave,
@@ -89,6 +95,7 @@ export function SettingsSection({
   const shownDescription = focus ? focus.note : description
   const unsaved = Boolean(dirty && onSave)
   const titleId = `setting-${id}-title`
+  const sectionRef = useRef<HTMLElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
   const [savedCue, setSavedCue] = useState(false)
   const savedTimerRef = useRef<number | undefined>(undefined)
@@ -120,6 +127,16 @@ export function SettingsSection({
     report?.(reportId, unsaved)
     return () => report?.(reportId, false)
   }, [report, reportId, unsaved])
+
+  /** Undo and Retry leave the heading once pressed, so focus goes back into the card. */
+  const focusControl = () =>
+    requestAnimationFrame(() => {
+      const panel = sectionRef.current?.querySelector('.panel')
+      const target =
+        panel?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        panel?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
+      target?.focus({ preventScroll: true })
+    })
 
   // Mark the sticky dirty header while pinned so it can draw a hairline and subtle shadow over scrolled fields.
   useEffect(() => {
@@ -154,15 +171,16 @@ export function SettingsSection({
   }, [unsaved])
 
   const showSaved = savedCue && !unsaved
+  const said = saveCueSays(cue)
 
   return (
-    <section className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
+    <section ref={sectionRef} className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
       <div ref={headRef} className="settings-section-head">
         <h2 id={titleId} className="settings-section-title">
           {title}
           <NewSettingPill id={id} />
         </h2>
-        {(status || shownActions || unsaved || showSaved) && (
+        {(status || said || shownActions || unsaved || showSaved) && (
           <Group gap="xs" wrap="nowrap" className="settings-section-actions">
             {showSaved && (
               <span className="settings-section-saved" aria-hidden="true">
@@ -170,13 +188,16 @@ export function SettingsSection({
                 <Trans>Saved</Trans>
               </span>
             )}
+            {cue && said && <SaveCue cue={cue} onActed={focusControl} />}
             {status && <span className="settings-section-status">{status}</span>}
             {shownActions}
             {unsaved && (
               <>
-                <span className="save-control-hint">
-                  <Trans>Unsaved</Trans>
-                </span>
+                <UnsavedNote
+                  unsaved={unsavedFields}
+                  error={saving ? undefined : saveError}
+                  fallback={<Trans>Unsaved</Trans>}
+                />
                 {onDiscard && (
                   <Button size="xs" variant="subtle" disabled={saving} onClick={onDiscard}>
                     <Trans>Discard</Trans>
@@ -196,9 +217,7 @@ export function SettingsSection({
         </div>
       )}
       <Panel {...panelProps}>
-        <SettingsSavedContext value={flashSaved}>
-          <MantineThemeProvider theme={SETTINGS_FIELDS}>{children}</MantineThemeProvider>
-        </SettingsSavedContext>
+        <MantineThemeProvider theme={SETTINGS_FIELDS}>{children}</MantineThemeProvider>
       </Panel>
     </section>
   )

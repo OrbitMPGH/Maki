@@ -4,6 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith } from '../../../.storybook/mocks/api'
 import { importListsSettings, scrobbleSettings, scrobbleStatus } from '../../../.storybook/mocks/settings/data'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
+import type { ImportListSettings, ScrobbleSettings } from '../../api/hooks'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
 
 const meta = {
@@ -21,6 +23,19 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+// Away from every default the server falls back to, so a save that drops a field is caught.
+const trackers = recordServer<ScrobbleSettings>('/settings/scrobble', {
+  ...scrobbleSettings,
+  malClientId: '7731',
+  intervalMinutes: 45,
+  planToRead: true,
+  libraryIds: '1,4',
+})
+const onTrackers = { parameters: { msw: settingsMsw(...trackers.handlers) }, beforeEach: trackers.reset }
+
+const lists = recordServer<ImportListSettings>('/settings/importlists', { enabled: false, intervalMinutes: 90 })
+const onLists = { parameters: { msw: settingsMsw(...lists.handlers) }, beforeEach: lists.reset }
 
 export const TrackersAdmin: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -40,9 +55,9 @@ export const TrackersSecretSaved: Story = {
     await expect(anilistSecret).toHaveAttribute('placeholder', 'Saved')
     // Typing and deleting again leaves the stored secret alone: nothing to save.
     await userEvent.type(anilistSecret, 'x')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('AniList is not saved')).toBeVisible()
     await userEvent.clear(anilistSecret)
-    await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
+    await waitFor(() => expect(canvas.queryByText('AniList is not saved')).toBeNull())
     await userEvent.click(canvas.getByRole('button', { name: /^MyAnimeList/ }))
     // MAL has none stored, so its field has no placeholder.
     await waitFor(() =>
@@ -90,7 +105,41 @@ export const TrackersEditShowsSave: Story = {
     const email = await canvas.findByRole('textbox', { name: 'Email' })
     await waitFor(() => expect(email).toHaveValue('rin@example.test'))
     await userEvent.type(email, '.au')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Kitsu is not saved')).toBeVisible()
+  },
+}
+
+/** Plan to read saves by itself. A tracker's typed details keep waiting, and go out with Save. */
+export const TrackersPlanToReadSavesAtOnce: Story = {
+  ...onTrackers,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Kitsu/ }))
+    const email = await canvas.findByRole('textbox', { name: 'Email' })
+    await waitFor(() => expect(email).toHaveValue('rin@example.test'))
+    await userEvent.type(email, '.au')
+    await expectSavedAtOnce(
+      { canvas, userEvent },
+      trackers,
+      () => userEvent.click(canvas.getByRole('switch', { name: 'Add unread series as plan-to-read' })),
+      { planToRead: false },
+    )
+    await expect(canvas.getByText('Kitsu is not saved')).toBeVisible()
+    const before = trackers.stored()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(trackers.sent[2]).toEqual({ ...before, kitsuEmail: 'rin@example.test.au' }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+  },
+}
+
+export const TrackersPlanToReadNotSaved: Story = {
+  ...onTrackers,
+  play: async ({ canvas, userEvent }) => {
+    const toggle = await canvas.findByRole('switch', { name: 'Add unread series as plan-to-read' })
+    await waitFor(() => expect(toggle).toBeChecked())
+    trackers.fail()
+    await userEvent.click(toggle)
+    await expect(await canvas.findByText('Not saved. The disk is full')).toBeVisible()
+    await expect(toggle).toBeChecked()
   },
 }
 
@@ -184,5 +233,22 @@ export const ImportListsDisabledInstanceWide: Story = {
   play: async ({ canvas }) => {
     const toggle = await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })
     await waitFor(() => expect(toggle).not.toBeChecked())
+  },
+}
+
+/** The switch saves by itself; the interval waits for Save. */
+export const ImportListsSave: Story = {
+  ...onLists,
+  render: () => <ImportListSettingsSection />,
+  play: async ({ canvas, userEvent }) => {
+    const interval = await canvas.findByRole('textbox', { name: 'Sync interval (minutes)' })
+    await waitFor(() => expect(interval).toHaveValue('90'))
+    await userEvent.clear(interval)
+    await userEvent.type(interval, '120')
+    const toggle = canvas.getByRole('switch', { name: 'Enable import lists for everyone' })
+    await expectSavedAtOnce({ canvas, userEvent }, lists, () => userEvent.click(toggle), { enabled: true })
+    await expect(canvas.getByText('Sync interval (minutes) is not saved')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(lists.sent[2]).toEqual({ enabled: false, intervalMinutes: 120 }))
   },
 }

@@ -218,7 +218,7 @@ function DefaultRow() {
           onCancel={() => setOpen(false)}
           onSubmit={(input) =>
             save.mutate(
-              { defaults: input.prefs, pushToKavita: settings.pushToKavita },
+              { defaults: input.prefs },
               { onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }) },
             )
           }

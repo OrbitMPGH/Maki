@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Button, Checkbox, Divider, Group, Modal, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
+import { Button, Checkbox, Modal, SegmentedControl, Switch, Text } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { SettingsSummaryRow } from './SettingsSummaryRow'
-import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { IconBell, IconDeviceMobile, IconListCheck } from '../../lib/icons'
+import { SettingRow } from './SettingRow'
+import { SettingsRows } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
+import { IconBell, IconBellRinging, IconBooks, IconDeviceMobile, IconListCheck } from '../../lib/icons'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { newControlMark, useNewSettingSet } from '../../pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
@@ -17,6 +18,7 @@ import {
   useInboxPrefs,
   useSaveInboxPrefs,
   type InboxEventType,
+  type InboxPrefs,
 } from '../../api/inbox'
 import { usePushPrefs, useSavePushPrefs } from '../../api/push'
 import { useSeriesDefaultOptions } from '../ui/seriesNotifications'
@@ -48,7 +50,6 @@ export function NotificationPrefsSection() {
   const renderLabel = useLabel()
   const { can, singleUser } = useAuth()
   const isAdmin = can('Admin')
-  const seriesDefaultOptions = useSeriesDefaultOptions()
 
   const { data: prefs } = useInboxPrefs()
   const save = useSaveInboxPrefs()
@@ -162,72 +163,39 @@ export function NotificationPrefsSection() {
     </div>
   )
 
-  const savedAt = Math.max(
-    save.isSuccess ? save.submittedAt : 0,
-    savePush.isSuccess ? savePush.submittedAt : 0,
-  )
-
   return (
-    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} savedAt={savedAt}>
-      <Switch
-        label={t`Show a popup when a notification arrives`}
-        checked={prefs.toasts}
-        onChange={(e) => save.mutate({ toasts: e.currentTarget.checked })}
-      />
-
-      <Divider my="md" />
-
-      <SettingsGroupTitle>
-        <Trans>Which series notify me</Trans>
-      </SettingsGroupTitle>
-      <Text size="xs" c="var(--ink-3)" mb="xs">
-        <Trans>Any series can be set differently from its own page.</Trans>
-      </Text>
-      <SegmentedControl
-        aria-label={t`Which series notify me`}
-        value={seriesDefaultOptions.some((o) => o.value === prefs.seriesDefault) ? prefs.seriesDefault : 'All'}
-        onChange={(seriesDefault) => save.mutate({ seriesDefault })}
-        data={seriesDefaultOptions}
-      />
-
-      <Divider my="md" />
-
-      <SettingsSummaryRow
-        id="setting-related-work-notifications"
-        {...newControlMark(newIds, ...Object.values(TYPE_ENTRIES))}
-        label={<Trans>Events</Trans>}
-        summary={
-          <Stack gap={2}>
-            <Group gap="sm" wrap="nowrap">
-              <IconBell size={16} aria-hidden className="notify-summary-icon" />
-              <span className="notify-summary-name">
-                <Trans>Bell</Trans>
+    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} panelProps={{ p: 0 }}>
+      <SettingsRows>
+        <NotificationChoices prefs={prefs} />
+        <div className="settings-rows-group" {...newControlMark(newIds, ...Object.values(TYPE_ENTRIES))}>
+          <SettingRow
+            icon={IconListCheck}
+            settingId="related-work-notifications"
+            label={t`Events`}
+            onOpen={() => setOpen(true)}
+            value={
+              <span className="notify-summary">
+                <span>
+                  <IconBell size={16} aria-hidden className="notify-summary-icon" />
+                  <Trans>Bell</Trans>{' '}
+                  <Plural value={total} one={`${bellCount} of # event`} other={`${bellCount} of # events`} />
+                </span>
+                <span>
+                  <IconDeviceMobile size={16} aria-hidden className="notify-summary-icon" />
+                  <Trans>Push</Trans>{' '}
+                  {pushedTypes.length === 0 ? (
+                    <Trans>Off</Trans>
+                  ) : pushedTypes.length <= 3 ? (
+                    formatList(pushedTypes.map((type) => renderLabel(INBOX_TYPE_LABELS[type])))
+                  ) : (
+                    <Plural value={pushedTypes.length} one="# event" other="# events" />
+                  )}
+                </span>
               </span>
-              <span>
-                <Plural value={total} one={`${bellCount} of # event`} other={`${bellCount} of # events`} />
-              </span>
-            </Group>
-            <Group gap="sm" wrap="nowrap" miw={0}>
-              <IconDeviceMobile size={16} aria-hidden className="notify-summary-icon" />
-              <span className="notify-summary-name">
-                <Trans>Push</Trans>
-              </span>
-              <Text span size="sm" lineClamp={1}>
-                {pushedTypes.length === 0 ? (
-                  <Trans>Off</Trans>
-                ) : pushedTypes.length <= 3 ? (
-                  formatList(pushedTypes.map((type) => renderLabel(INBOX_TYPE_LABELS[type])))
-                ) : (
-                  <Plural value={pushedTypes.length} one="# event" other="# events" />
-                )}
-              </Text>
-            </Group>
-          </Stack>
-        }
-        icon={IconListCheck}
-        action={<Trans>Choose events</Trans>}
-        onClick={() => setOpen(true)}
-      />
+            }
+          />
+        </div>
+      </SettingsRows>
 
       <Modal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={t`Notification events`} />}>
         <div className="notify-columns">
@@ -242,5 +210,40 @@ export function NotificationPrefsSection() {
         </ModalFooter>
       </Modal>
     </SettingsSection>
+  )
+}
+
+/** The two choices that save at once. Their own mutation, so a failure is said in the row and not in a toast too. */
+function NotificationChoices({ prefs }: { prefs: InboxPrefs }) {
+  const { t } = useLingui()
+  const { mutateAsync } = useSaveInboxPrefs({ silent: true })
+  const seriesDefaultOptions = useSeriesDefaultOptions()
+  const popup = useInstantSave({ value: prefs.toasts, save: (toasts) => mutateAsync({ toasts }) })
+  const series = useInstantSave({
+    value: prefs.seriesDefault,
+    save: (seriesDefault) => mutateAsync({ seriesDefault }),
+  })
+  return (
+    <>
+      <SettingRow
+        icon={IconBellRinging}
+        label={t`Show a popup when a notification arrives`}
+        cue={popup.cue}
+        control={<Switch checked={popup.value} onChange={(e) => popup.change(e.currentTarget.checked)} />}
+      />
+      <SettingRow
+        icon={IconBooks}
+        label={t`Which series notify me`}
+        hint={t`Any series can be set differently from its own page.`}
+        cue={series.cue}
+        control={
+          <SegmentedControl
+            value={seriesDefaultOptions.some((o) => o.value === series.value) ? series.value : 'All'}
+            onChange={series.change}
+            data={seriesDefaultOptions}
+          />
+        }
+      />
+    </>
   )
 }

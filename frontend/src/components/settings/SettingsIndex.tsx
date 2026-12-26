@@ -4,14 +4,15 @@ import { IconCheck, IconChevronDown, IconListDetails } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import type { SettingsEntry } from '../../pages/settings/registry'
+import { pageTopEdge } from '../../lib/pageEdges'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 
 /**
- * Whichever card crosses a band of the viewport from `top` px down, `bottom` short of the end. With
- * none crossing it (a gap between cards, or the page above the first), the last card to start above
- * the band's top, or else `beforeFirst`.
+ * Whichever card crosses a band of the viewport that starts `offset` px below the page's top edge and
+ * ends `bottom` short of the end. With none crossing it (a gap between cards, or the page above the
+ * first), the last card to start above the band's top, or else `beforeFirst`.
  */
-function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => string, beforeFirst: string | undefined) {
+function useActiveEntry(entries: SettingsEntry[], offset: number, bottom: (edge: number) => string, beforeFirst: string | undefined) {
   const [active, setActive] = useState(beforeFirst)
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
 
@@ -25,6 +26,8 @@ function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => str
     const elements = entries
       .map((e) => document.getElementById(`setting-${e.id}`))
       .filter((el): el is HTMLElement => el !== null)
+    const edge = elements[0] ? pageTopEdge(elements[0]) : 0
+    const top = edge + offset
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
@@ -38,7 +41,7 @@ function useActiveEntry(entries: SettingsEntry[], top: number, bottom: () => str
         const above = elements.filter((el) => el.getBoundingClientRect().top < top).at(-1)
         setActive(above ? above.id.slice('setting-'.length) : beforeFirst)
       },
-      { rootMargin: `-${top}px 0px ${bottom()} 0px` },
+      { rootMargin: `-${top}px 0px ${bottom(edge)} 0px` },
     )
     elements.forEach((el) => observer.observe(el))
     return () => observer.disconnect()
@@ -61,7 +64,7 @@ export function SettingsIndex({ entries }: { entries: SettingsEntry[] }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   // A band across the upper part of the screen: the card crossing it is the one being read.
-  const [active, setActive] = useActiveEntry(entries, 80, () => '-55%', entries[0]?.id)
+  const [active, setActive] = useActiveEntry(entries, 32, () => '-55%', entries[0]?.id)
 
   if (entries.length < 2) return null
 
@@ -95,7 +98,12 @@ export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
   // A thin line just under the header and this bar: a tall band named the card above the one being
   // read for as long as its last few lines were still on screen.
   // Above the first card the bar names none: that card's own heading is on screen just below it.
-  const [active, setActive] = useActiveEntry(entries, 130, () => `-${Math.max(0, window.innerHeight - 150)}px`, undefined)
+  const [active, setActive] = useActiveEntry(
+    entries,
+    72,
+    (edge) => `-${Math.max(0, window.innerHeight - edge - 92)}px`,
+    undefined,
+  )
 
   if (entries.length < 2) return null
   const current = entries.find((e) => e.id === active)

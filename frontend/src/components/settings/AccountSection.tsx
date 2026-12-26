@@ -304,7 +304,7 @@ function PasswordRow() {
           )
         }}
       >
-        <Group grow align="flex-start">
+        <div className="settings-field-grid" data-pairs>
           <PasswordInput
             label={t`Current`}
             autoComplete="current-password"
@@ -318,7 +318,7 @@ function PasswordRow() {
             value={next}
             onChange={(e) => setNext(e.currentTarget.value)}
           />
-        </Group>
+        </div>
         <div className="settings-row-foot">
           <span />
           <Group gap="xs">
@@ -542,7 +542,7 @@ function TwoFactorRow() {
                   </Trans>
                 </Text>
                 <MonoValue value={enrolling.sharedKey} copy wrap />
-                <Group grow align="flex-start">
+                <div className="settings-field-grid" data-pairs>
                   <TextInput
                     label={t`Code from your app`}
                     inputMode="numeric"
@@ -555,7 +555,7 @@ function TwoFactorRow() {
                     value={enablePassword}
                     onChange={(e) => setEnablePassword(e.currentTarget.value)}
                   />
-                </Group>
+                </div>
               </Stack>
             </div>
             <div className="settings-row-foot">
@@ -677,7 +677,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
               )
             }}
           >
-            <Group grow align="flex-start">
+            <div className="settings-field-grid" data-pairs>
               <TextInput
                 label={t`Name`}
                 placeholder={t`Phone reader`}
@@ -686,7 +686,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
                 data-autofocus
               />
               {mint.needsPassword && <MintPasswordField value={keyPassword} onChange={setKeyPassword} />}
-            </Group>
+            </div>
 
             {mint.signInStale && <RecentSignInNotice canSignInAgain={mint.canSignInAgain} anchor="api-keys" />}
 

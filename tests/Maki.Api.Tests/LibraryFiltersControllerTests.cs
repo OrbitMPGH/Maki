@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Maki.Api.Controllers;
 using Maki.Api.Dtos;
+using Maki.Api.Services;
 using Maki.Core.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +22,21 @@ public class LibraryFiltersControllerTests : IDisposable
         new(new TestLocalizer(), _db.NewContext(TestUser), NullLogger<LibraryFiltersController>.Instance);
 
     private static T Body<T>(IActionResult result) => (T)((OkObjectResult)result).Value!;
+
+    /// <summary>Whether a series with this status, carrying tag 3 and behind, passes the filter.</summary>
+    private static bool Matches(LibraryFilterSpec spec, string status)
+    {
+        var row = new SeriesDto(
+            Id: 1, Title: "Row", DisplayTitle: "Row", SortTitle: "row", OriginalTitle: null,
+            AltTitles: null, Status: status, Type: "manga", Overview: null, Year: 2020, Genres: [],
+            MetadataTags: [], ContentRating: "safe", TagIds: [3], Monitored: true, MonitorNewItems: "All",
+            RootFolderId: 1, FolderName: "Row", RootFolderPath: null, CoverUrl: null, TotalChapters: null,
+            TotalVolumes: null, AuthorStory: null, AuthorArt: null, Publisher: null, Rating: null, MangaBakaId: null,
+            AniListId: null, MalId: null, KitsuId: null, Links: null, NumberingClash: null,
+            Added: DateTime.UtcNow, WantedChapterCount: 10, ChapterFileCount: 5, KnownChapterCount: 10,
+            QueuedCount: 0, DownloadingCount: 0, HasAnime: false, AnimeName: null, AnimeStart: null, AnimeEnd: null);
+        return LibraryFilterEvaluator.Matches(row, spec, new LibraryFilterContext(false, "erotica", DateTime.UtcNow));
+    }
 
     [Fact]
     public async Task Create_rejects_a_blank_name()
@@ -50,7 +66,8 @@ public class LibraryFiltersControllerTests : IDisposable
             RatingState: "rated", RatingMin: 7, RatingMax: 9, CommunityRatingMin: 7.5, CommunityRatingMax: 9.5,
             YearMin: 1995, YearMax: 2005, Credits: ["Kentaro Miura"], Publishers: ["Hakusensha"],
             RootFolderIds: [2, 3], Incognito: "on", Muted: "muted", Anime: "has", NumberingClash: "clash",
-            Overrides: ["readCleanup", "pageConversion"], AddedWithinDays: 30, GroupBy: "tag");
+            Overrides: ["readCleanup", "pageConversion"], AddedWithinDays: 30, GroupBy: "tag",
+            Statuses: ["Ongoing", "Hiatus"]);
 
         var created = Body<SavedFilterDto>(
             await Controller().Create(new SaveFilterRequest("Ongoing & behind", spec), CancellationToken.None));
@@ -113,6 +130,10 @@ public class LibraryFiltersControllerTests : IDisposable
         Assert.Null(listed.Spec.Overrides);
         Assert.Null(listed.Spec.AddedWithinDays);
         Assert.Equal("none", listed.Spec.GroupBy);
+        // Null, so the one status above still decides.
+        Assert.Null(listed.Spec.Statuses);
+        Assert.True(Matches(listed.Spec, "Ongoing"));
+        Assert.False(Matches(listed.Spec, "Hiatus"));
     }
 
     [Fact]

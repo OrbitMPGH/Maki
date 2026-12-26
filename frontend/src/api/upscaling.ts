@@ -225,10 +225,58 @@ function useStateMutation<T>(fn: (input: T) => Promise<UpscalingState>) {
   })
 }
 
-export function useSaveUpscaling() {
-  return useStateMutation((settings: UpscalingSettings) =>
-    apiPut<UpscalingState>('/upscaling/settings', settings),
-  )
+/** What a save changes. `prepare` may hold only the fields that changed as well. */
+export type UpscalingPatch = Partial<Omit<UpscalingSettings, 'prepare'>> & { prepare?: Partial<PrepareAheadSettings> }
+
+function mergeUpscaling(current: UpscalingSettings, { prepare, ...patch }: UpscalingPatch): UpscalingSettings {
+  return {
+    ...current,
+    ...patch,
+    ...(prepare ? { prepare: { ...current.prepare, ...prepare } as PrepareAheadSettings } : {}),
+  }
+}
+
+const SETTINGS_PATH = '/upscaling/settings'
+
+/**
+ * `useSaveSettingsRecord` for a record that is read inside a bigger answer: a save reads it fresh,
+ * puts the change into it and sends the whole, and saves run one after the other. `optimistic` for
+ * the rows that save at once, not for the card's Save.
+ */
+export function useSaveUpscaling({ optimistic = false }: { optimistic?: boolean } = {}) {
+  const queryClient = useQueryClient()
+  const othersPending = () => queryClient.isMutating({ predicate: (m) => m.options.scope?.id === SETTINGS_PATH }) > 1
+  return useMutation({
+    scope: { id: SETTINGS_PATH },
+    meta: { silent: true },
+    mutationFn: async (patch: UpscalingPatch) => {
+      const { settings } = await api<UpscalingState>('/upscaling')
+      return apiPut<UpscalingState>(SETTINGS_PATH, mergeUpscaling(settings, patch))
+    },
+    onMutate: async (patch) => {
+      if (!optimistic) return {}
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<UpscalingState>(key)
+      queryClient.setQueryData<UpscalingState>(key, (old) =>
+        old ? { ...old, settings: mergeUpscaling(old.settings, patch) } : old,
+      )
+      return { previous }
+    },
+    onError: (_error, _patch, context) => {
+      if (!othersPending() && context?.previous) queryClient.setQueryData(key, context.previous)
+    },
+    onSuccess: (state, patch) => {
+      if (!othersPending()) queryClient.setQueryData(key, state)
+      else if (!optimistic) {
+        queryClient.setQueryData<UpscalingState>(key, (old) =>
+          old ? { ...old, settings: mergeUpscaling(old.settings, patch) } : state,
+        )
+      }
+    },
+    onSettled: () => {
+      if (!othersPending()) void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
 }
 
 export function useDownloadUpscaleModel() {

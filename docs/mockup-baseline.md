@@ -145,7 +145,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Work pages (Activity, Health, Import, Notifications, Requests, Scrobble) and Stats are 100rem wide and centred. Settings and Page conversion are 72rem, centred: wider put a setting too far from its button. Home, Library, Discover and the creator page use the full window.
 - Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
 - Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
-- One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "..." (decided).
+- One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
 - On a phone a bottom bar holds the main places with a strip for the last chapter, and dialogs and menus open as one kind of sheet (decided).
 
 **Surfaces and depth**
@@ -174,8 +174,8 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Catalogue filters stay inline and apply live; no side drawer.
 - Library's Select and the dice stay visible, never folded into "...".
 - Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
-- One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom (decided).
-- One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card (decided).
+- One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom. The toolbar stays while selecting, and the bar says how many picks a filter hides.
+- One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card, whose heading names them.
 - "Show all" opens a full list, "Show more" unfolds text or adds rows in place, "View and add" opens the window of a series you don't have. Never "See all".
 - The Home hero's bar shows only inside a chapter. The pill says "114 left" in every state, never "37 of 151 read".
 - A message about missing content under content of the same kind (reviews) is a tinted `Callout`, never plain text: it read as part of the review above.

@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Button, Group, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Button, Group, Switch, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
 import { Link } from 'react-router-dom'
 import {
   useDropFolderSettings,
@@ -10,13 +9,15 @@ import {
   useSaveDropFolderSettings,
   type DropFolderSettings,
 } from '../../api/dropFolder'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
+import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { DrillChoices, useDrillPages } from '../../components/ui/DrillPanel'
 import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { formatDateTime } from '../../format'
-import { IconClock, IconCopy, IconFolder, IconFolderSearch, IconRefresh } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
+import { IconClock, IconCopy, IconFolder, IconFolderDown, IconFolderSearch, IconRefresh } from '../../lib/icons'
 import { SettingsSection } from './SettingsSection'
 
 type Page = 'main' | 'folder' | 'interval' | 'files'
@@ -25,8 +26,8 @@ const PARENTS: Record<Page, Page> = { main: 'main', folder: 'main', interval: 'm
 
 /**
  * A folder Maki polls for comics. Whatever names exactly one library series is imported into it;
- * the rest waits in the Manual import tab. Laid out as a drill panel: the first page shows every
- * setting's current value, and each opens a page of its own.
+ * the rest waits in the Manual import tab. The rows show every setting's current value, and each
+ * opens a page of its own. All of it waits for Save: it moves files, and needs its folder first.
  */
 export function DropFolderSection() {
   const { t } = useLingui()
@@ -35,13 +36,19 @@ export function DropFolderSection() {
   const save = useSaveDropFolderSettings()
   const run = useRunDropFolder()
   const pages = useDrillPages<Page>('main', PARENTS)
-  const [draft, setDraft] = useState<DropFolderSettings | null>(null)
+  const [draft, setDraft] = useState<Partial<DropFolderSettings>>({})
   const [browsing, setBrowsing] = useState(false)
 
-  const current: DropFolderSettings = draft ??
-    saved ?? { enabled: false, path: null, intervalMinutes: 5, placement: 'copy' }
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved)
-  const patch = (p: Partial<DropFolderSettings>) => setDraft({ ...current, ...p })
+  const stored: DropFolderSettings = saved ?? { enabled: false, path: null, intervalMinutes: 5, placement: 'copy' }
+  const current = { ...stored, ...draft }
+  const unsaved = [
+    current.enabled !== stored.enabled && t`Import from a drop folder`,
+    (current.path ?? '') !== (stored.path ?? '') && t`Folder`,
+    current.intervalMinutes !== stored.intervalMinutes && t`Check every`,
+    current.placement !== stored.placement && t`Files`,
+  ].filter((name) => name !== false)
+  const dirty = unsaved.length > 0
+  const patch = (p: Partial<DropFolderSettings>) => setDraft((d) => ({ ...d, ...p }))
   const minutes = current.intervalMinutes
   const pendingCount = status?.pending.length ?? 0
   const placements = [
@@ -68,52 +75,54 @@ export function DropFolderSection() {
         </Trans>
       }
       dirty={dirty}
+      unsaved={unsaved}
       saving={save.isPending}
-      onSave={() =>
-        save.mutate(current, {
-          onSuccess: () => {
-            setDraft(null)
-            notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-          },
-        })
-      }
-      onDiscard={() => setDraft(null)}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
+      onDiscard={() => {
+        setDraft({})
+        save.reset()
+      }}
+      panelProps={{ p: 0 }}
     >
-      <Stack gap="sm">
-        <Switch
+      <SettingsRows>
+        <SettingRow
+          icon={IconFolderDown}
           label={t`Import from a drop folder`}
-          checked={current.enabled}
-          onChange={(e) => patch({ enabled: e.currentTarget.checked })}
+          disabled={!saved}
+          control={<Switch checked={current.enabled} onChange={(e) => patch({ enabled: e.currentTarget.checked })} />}
         />
-        <SettingsDrill page={pages.page} depth={pages.depth}>
-          {pages.page === 'main' && (
-            <>
-              <DrillRow
-                ref={pages.rowRef('folder')}
-                icon={IconFolder}
-                label={<Trans>Folder</Trans>}
-                value={current.path || t`Not set`}
-                onClick={() => pages.open('folder')}
-              />
-              <DrillRow
-                ref={pages.rowRef('interval')}
-                icon={IconClock}
-                label={<Trans>Check every</Trans>}
-                value={<Plural value={minutes} one="# minute" other="# minutes" />}
-                onClick={() => pages.open('interval')}
-              />
-              <DrillRow
-                ref={pages.rowRef('files')}
-                icon={IconCopy}
-                label={<Trans>Files</Trans>}
-                value={placements.find((p) => p.value === current.placement)?.label}
-                onClick={() => pages.open('files')}
-              />
-            </>
-          )}
-          {pages.page === 'folder' && (
-            <SettingsDrillPage>
-              <DrillBack ref={pages.backRef} title={<Trans>Folder</Trans>} onBack={pages.back} />
+      </SettingsRows>
+      <SettingsRowsDrill page={pages.page} depth={pages.depth}>
+        {pages.page === 'main' && (
+          <SettingsRows>
+            <SettingRow
+              ref={pages.rowRef('folder')}
+              icon={IconFolder}
+              label={<Trans>Folder</Trans>}
+              value={current.path || t`Not set`}
+              onOpen={() => pages.open('folder')}
+            />
+            <SettingRow
+              ref={pages.rowRef('interval')}
+              icon={IconClock}
+              label={<Trans>Check every</Trans>}
+              value={<Plural value={minutes} one="# minute" other="# minutes" />}
+              onOpen={() => pages.open('interval')}
+            />
+            <SettingRow
+              ref={pages.rowRef('files')}
+              icon={IconCopy}
+              label={<Trans>Files</Trans>}
+              value={placements.find((p) => p.value === current.placement)?.label}
+              onOpen={() => pages.open('files')}
+            />
+          </SettingsRows>
+        )}
+        {pages.page === 'folder' && (
+          <SettingsRowsDrillPage title={<Trans>Folder</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRowsBlock>
               <Group gap="sm" wrap="nowrap" align="flex-end">
                 <TextInput
                   style={{ flex: 1 }}
@@ -126,24 +135,30 @@ export function DropFolderSection() {
                   <Trans>Browse</Trans>
                 </Button>
               </Group>
-            </SettingsDrillPage>
-          )}
-          {pages.page === 'interval' && (
-            <SettingsDrillPage>
-              <DrillBack ref={pages.backRef} title={<Trans>Check every</Trans>} onBack={pages.back} />
-              <SettingsNumberInput
+            </SettingsRowsBlock>
+          </SettingsRowsDrillPage>
+        )}
+        {pages.page === 'interval' && (
+          <SettingsRowsDrillPage title={<Trans>Check every</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRows>
+              <SettingRow
                 label={t`Check every (minutes)`}
-                description={t`A file is only touched once its size stayed the same across two checks.`}
-                min={1}
-                max={1440}
-                value={minutes}
-                onChange={(v) => patch({ intervalMinutes: v })}
+                hint={t`A file is only touched once its size stayed the same across two checks.`}
+                control={
+                  <SettingsNumberInput
+                    min={1}
+                    max={1440}
+                    value={minutes}
+                    onChange={(v) => patch({ intervalMinutes: v })}
+                  />
+                }
               />
-            </SettingsDrillPage>
-          )}
-          {pages.page === 'files' && (
-            <SettingsDrillPage>
-              <DrillBack ref={pages.backRef} title={<Trans>Files</Trans>} onBack={pages.back} />
+            </SettingsRows>
+          </SettingsRowsDrillPage>
+        )}
+        {pages.page === 'files' && (
+          <SettingsRowsDrillPage title={<Trans>Files</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRowsBlock>
               <div className="settings-drill-choices">
                 <DrillChoices
                   label={t`Files`}
@@ -152,10 +167,12 @@ export function DropFolderSection() {
                   onPick={(v) => patch({ placement: v === 'move' ? 'move' : 'copy' })}
                 />
               </div>
-            </SettingsDrillPage>
-          )}
-        </SettingsDrill>
-        {saved?.enabled && (
+            </SettingsRowsBlock>
+          </SettingsRowsDrillPage>
+        )}
+      </SettingsRowsDrill>
+      {saved?.enabled && (
+        <SettingsRowsBlock>
           <Group justify="space-between" wrap="wrap" gap="sm">
             <Text size="sm" c={status?.lastError ? 'var(--danger)' : 'var(--ink-2)'}>
               {status?.lastError ? (
@@ -182,8 +199,8 @@ export function DropFolderSection() {
               <Trans>Check now</Trans>
             </Button>
           </Group>
-        )}
-      </Stack>
+        </SettingsRowsBlock>
+      )}
       <FolderBrowserModal
         opened={browsing}
         onClose={() => setBrowsing(false)}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Modal, Radio, Stack } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
 import { useArchivePreview } from '../../api/hooks'
+import { HiddenPicksLine } from '../ui/hiddenPicks'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 
 type Choice = 'download' | 'only'
@@ -15,6 +16,8 @@ export function RestoreSeriesDialog({
   onClose,
   seriesId = null,
   removedCount = 0,
+  total = 1,
+  hiddenCount = 0,
   onRestore,
   canDownload = true,
   loading,
@@ -28,6 +31,9 @@ export function RestoreSeriesDialog({
   seriesId?: number | null
   /** Chapters whose files were removed, summed over the selection. Only read without `seriesId`. */
   removedCount?: number
+  /** How many series a bulk restore takes, and how many of them the list doesn't show. */
+  total?: number
+  hiddenCount?: number
   onRestore: (redownload: boolean) => void
   /** DownloadChapters: without it the server refuses the download, so the button is left out. */
   canDownload?: boolean
@@ -46,11 +52,18 @@ export function RestoreSeriesDialog({
       onClose={onClose}
       title={
         <ModalHeading
-          title={<Trans context="series">Restore to the library?</Trans>}
+          title={
+            total > 1 ? (
+              <Plural value={total} one="Restore # series to the library?" other="Restore # series to the library?" />
+            ) : (
+              <Trans context="series">Restore to the library?</Trans>
+            )
+          }
         />
       }
     >
       <Stack gap="md">
+        <HiddenPicksLine count={hiddenCount} />
         {nothingWanted && (
           <ModalNote tone="info">
             <Trans>None of the removed chapters are still wanted, so nothing would be downloaded.</Trans>

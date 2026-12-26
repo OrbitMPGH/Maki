@@ -1,6 +1,7 @@
-import { keepPreviousData } from '@tanstack/react-query'
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
 import { useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
+import { useSaveSettingsRecord } from './settingsRecord'
 
 /** Status that changes on its own (background jobs), with no live event to refresh it. */
 export const STATUS_STALE_MS = 15_000
@@ -365,5 +366,28 @@ export function useHealthAction() {
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
     { meta: { silent: true }, invalidates: ['health-workspace', 'health'] },
+  )
+}
+
+const OPTIONS_KEY = ['health-workspace', '/options']
+
+/**
+ * Takes only what changed. The card says why a save failed, so no toast does. `optimistic` for the
+ * row that saves at once, not for the card's Save.
+ */
+export function useSaveHealthOptions({ optimistic = false }: { optimistic?: boolean } = {}) {
+  const queryClient = useQueryClient()
+  return useSaveSettingsRecord<HealthOptions>(
+    OPTIONS_KEY,
+    '/health/options',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['health'] })
+      // The options themselves hold what was just saved; refetching them could undo a later change.
+      void queryClient.invalidateQueries({
+        queryKey: ['health-workspace'],
+        predicate: (query) => query.queryKey[1] !== OPTIONS_KEY[1],
+      })
+    },
+    { optimistic, meta: { silent: true } },
   )
 }

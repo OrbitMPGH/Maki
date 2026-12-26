@@ -120,8 +120,13 @@ export function useEmptyRecycleBin() {
 }
 
 export function useSetRecycleBinRetention() {
-  return useApiMutation(
-    (days: number) => apiPut<void>('/recyclebin/retention', { days }),
-    { invalidates: ['recycle-bin'] },
-  )
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (days: number) => apiPut<void>('/recyclebin/retention', { days }),
+    meta: { silent: true },
+    onSuccess: (_, days) => {
+      queryClient.setQueryData<RecycleBin>(['recycle-bin'], (old) => old && { ...old, retentionDays: days })
+      invalidateKeys(queryClient, ['recycle-bin'])
+    },
+  })
 }

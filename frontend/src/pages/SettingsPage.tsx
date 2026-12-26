@@ -5,7 +5,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { Button, Skeleton, Stack, Tabs } from '@mantine/core'
+import { Skeleton, Stack, Tabs } from '@mantine/core'
+import { PageBar } from '../components/ui/PageBar'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { useAuth } from '../auth/AuthProvider'
@@ -314,21 +315,30 @@ export default function SettingsPage() {
   useWarmSettingsTabs()
 
   return (
-    <SurfaceFrame width="narrow" pageStyle="operational" className="settings-surface">
+    <SurfaceFrame width="narrow" pageStyle="operational" className="settings-surface" data-page-bar="wide">
+      <PageBar
+        title={t`Settings`}
+        tabs={tabs.map((tab) => ({ value: tab.key, label: renderLabel(tab.label) }))}
+        value={activeTab}
+        onChange={switchTab}
+        watch={tabListRef}
+      />
       <PageHeader
         compact
         title={t`Settings`}
-        actions={
-          isAdmin && (
-            <Button
-              variant="light"
-              leftSection={<IconRoute size={16} />}
-              loading={completeSetup.isPending}
-              onClick={() => completeSetup.mutate(false)}
-            >
-              <Trans>Setup guide</Trans>
-            </Button>
-          )
+        items={
+          isAdmin
+            ? [
+                {
+                  id: 'setup',
+                  label: t`Setup guide`,
+                  icon: IconRoute,
+                  variant: 'light',
+                  loading: completeSetup.isPending,
+                  onClick: () => completeSetup.mutate(false),
+                },
+              ]
+            : undefined
         }
       />
       <Tabs

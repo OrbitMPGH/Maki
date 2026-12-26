@@ -1,12 +1,14 @@
 import '../../styles/page-conversion.css'
-import { Button, Divider, Group, Select, Skeleton, Stack, Text } from '@mantine/core'
+import { Button, Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
 import { Link } from 'react-router-dom'
-import { notifications } from '../../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { SettingSelect } from '../../components/settings/SettingControls'
+import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
 import { useSettingsSummary } from '../../components/pageconversion/labels'
 import { formatBytes, formatDateTime, formatNumber } from '../../format'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -31,73 +33,74 @@ export function PageConversionSection() {
     <SettingsSection
       id="page-conversion"
       title={<Trans>Page conversion</Trans>}
+      panelProps={{ p: 0 }}
     >
-      {phase === 'pending' && <PageConversionSkeleton />}
-      {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
-      {phase === 'error' && (
-        <ListError
-          title={t`Couldn't load page conversion`}
-          error={statusQuery.error}
-          onRetry={statusQuery.refetch}
-        />
-      )}
-      {status && (
-        <Stack>
-          <Group justify="space-between" wrap="wrap" gap="sm">
-            <Stack gap={2}>
-              <SettingsGroupTitle>
-                <Trans>Current setting</Trans>
-              </SettingsGroupTitle>
-              <Text size="sm">{summarize(status.settings, status.library.ruleCount)}</Text>
-              {status.settings.format && status.settings.pngLossless && (
-                <Text size="xs" c="var(--ink-3)">
-                  <Trans>PNG pages are kept lossless.</Trans>
-                </Text>
+      <SettingsRowsBlock>
+        {phase === 'pending' && <PageConversionSkeleton />}
+        {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+        {phase === 'error' && (
+          <ListError
+            title={t`Couldn't load page conversion`}
+            error={statusQuery.error}
+            onRetry={statusQuery.refetch}
+          />
+        )}
+        {status && (
+          <Stack>
+            <Group justify="space-between" wrap="wrap" gap="sm">
+              <Stack gap={2}>
+                <SettingsGroupTitle>
+                  <Trans>Current setting</Trans>
+                </SettingsGroupTitle>
+                <Text size="sm">{summarize(status.settings, status.library.ruleCount)}</Text>
+                {status.settings.format && status.settings.pngLossless && (
+                  <Text size="xs" c="var(--ink-3)">
+                    <Trans>PNG pages are kept lossless.</Trans>
+                  </Text>
+                )}
+                {status.settings.format && status.settings.splitHeight != null && (
+                  <SplitLine height={status.settings.splitHeight} />
+                )}
+                {status.settings.format && status.library.overrideSeries > 0 && (
+                  <Text size="xs" c="var(--ink-3)">
+                    <Plural
+                      value={status.library.overrideSeries}
+                      one="# series has its own setting in its menu."
+                      other="# series have their own setting in their menus."
+                    />
+                  </Text>
+                )}
+              </Stack>
+              {status.settings.format ? (
+                <Button
+                  component={Link}
+                  to="/settings/page-conversion"
+                  variant="default"
+                  size="xs"
+                  leftSection={<IconSettings size={16} />}
+                >
+                  <Trans>Change settings</Trans>
+                </Button>
+              ) : (
+                <Button component={Link} to="/settings/page-conversion" size="xs" variant="light" leftSection={<IconSettings size={16} />}>
+                  <Trans>Set up conversion</Trans>
+                </Button>
               )}
-              {status.settings.format && status.settings.splitHeight != null && (
-                <SplitLine height={status.settings.splitHeight} />
-              )}
-              {status.settings.format && status.library.overrideSeries > 0 && (
-                <Text size="xs" c="var(--ink-3)">
-                  <Plural
-                    value={status.library.overrideSeries}
-                    one="# series has its own setting in its menu."
-                    other="# series have their own setting in their menus."
-                  />
-                </Text>
-              )}
-            </Stack>
-            {status.settings.format ? (
-              <Button
-                component={Link}
-                to="/settings/page-conversion"
-                variant="default"
-                size="xs"
-                leftSection={<IconSettings size={16} />}
-              >
-                <Trans>Change settings</Trans>
-              </Button>
-            ) : (
-              <Button component={Link} to="/settings/page-conversion" size="xs" variant="light" leftSection={<IconSettings size={16} />}>
-                <Trans>Set up conversion</Trans>
-              </Button>
+            </Group>
+
+            {status.settings.format && (
+              <>
+                <Divider />
+                <NewDownloads queued={status.library.queuedFiles} />
+              </>
             )}
-          </Group>
 
-          {status.settings.format && (
-            <>
-              <Divider />
-              <NewDownloads queued={status.library.queuedFiles} />
-            </>
-          )}
-
-          <Divider />
-          <LibraryPass status={status} />
-
-          <Divider />
-          <ParallelLimit parallel={status.parallel} />
-        </Stack>
-      )}
+            <Divider />
+            <LibraryPass status={status} />
+          </Stack>
+        )}
+      </SettingsRowsBlock>
+      {status && <ParallelLimit parallel={status.parallel} />}
     </SettingsSection>
   )
 }
@@ -247,7 +250,8 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
 
 function ParallelLimit({ parallel }: { parallel: PageConversionStatus['parallel'] }) {
   const { t } = useLingui()
-  const save = useSavePageConversionParallel()
+  const { mutateAsync } = useSavePageConversionParallel()
+  const limit = useInstantSave({ value: parallel.limit, save: (next) => mutateAsync(next) })
   const auto = parallel.default
   const data = [
     { value: 'auto', label: t`Automatic (${auto})` },
@@ -255,21 +259,20 @@ function ParallelLimit({ parallel }: { parallel: PageConversionStatus['parallel'
   ]
 
   return (
-    <Select
-      styles={{ wrapper: { maxWidth: 200 } }}
-      label={t`Pages converted at once`}
-      description={t`Applies to the library pass and to new downloads. Higher finishes sooner but uses more of the server's CPU while it runs.`}
-      data={data}
-      value={parallel.limit === null ? 'auto' : String(parallel.limit)}
-      onChange={(value) =>
-        value &&
-        save.mutate(value === 'auto' ? null : Number(value), {
-          onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }),
-        })
-      }
-      disabled={save.isPending}
-      allowDeselect={false}
-    />
+    <SettingsRows>
+      <SettingRow
+        label={t`Pages converted at once`}
+        hint={t`Applies to the library pass and to new downloads. Higher finishes sooner but uses more of the server's CPU while it runs.`}
+        cue={limit.cue}
+        control={
+          <SettingSelect
+            data={data}
+            value={limit.value === null ? 'auto' : String(limit.value)}
+            onChange={(value) => limit.change(value === 'auto' ? null : Number(value))}
+          />
+        }
+      />
+    </SettingsRows>
   )
 }
 

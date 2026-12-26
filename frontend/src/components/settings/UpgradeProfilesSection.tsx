@@ -232,9 +232,11 @@ function ProfileRow({ profile, formats }: { profile: UpgradeProfileDto; formats:
         </>
       }
       status={
-        profile.upgradesEnabled
-          ? { tone: 'ok', label: t`Upgrades on` }
-          : { tone: 'neutral', label: t`Upgrades off` }
+        !profile.upgradesEnabled
+          ? { tone: 'neutral', label: t`Upgrades off` }
+          : upgradeSettings?.enabled === false
+            ? { tone: 'warn', label: t`Waits for the daily scan` }
+            : { tone: 'ok', label: t`Upgrades on` }
       }
       summary={
         profile.description ? (
@@ -524,6 +526,7 @@ function ProfileEditor({
           allowDecimal={false}
           value={maxTierScoreDrop}
           onChange={setMaxTierScoreDrop}
+          classNames={{ wrapper: 'settings-number-field' }}
         />
       </Group>
       <Group grow align="flex-start">

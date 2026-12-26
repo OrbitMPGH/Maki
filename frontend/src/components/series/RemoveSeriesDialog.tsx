@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { hiddenPicksItem } from '../ui/hiddenPicks'
 import { Thumb } from '../ui/Thumb'
 import { useSeriesRemovalPreview } from '../../api/hooks'
 import { formatBytes, formatNumber } from '../../format'
@@ -16,6 +17,7 @@ export function RemoveSeriesDialog({
   title,
   seriesIds,
   coverUrl,
+  hidden,
   confirmLabel,
   deleteFiles,
   onDeleteFilesChange,
@@ -30,6 +32,8 @@ export function RemoveSeriesDialog({
   seriesIds: number[]
   /** The cover of the one series; left out for several. */
   coverUrl?: string | null
+  /** Titles of the picks the list doesn't show. */
+  hidden?: string[]
   /** Names what goes, such as "Remove 3 series". */
   confirmLabel?: ReactNode
   deleteFiles: boolean
@@ -70,6 +74,7 @@ export function RemoveSeriesDialog({
       onConfirm={onConfirm}
       loading={loading}
       items={[
+        ...hiddenPicksItem(hidden),
         {
           effect: 'goes',
           count: isPending ? 'counting' : data?.chapters,

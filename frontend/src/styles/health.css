@@ -1,7 +1,7 @@
 /* --- Health workspace ------------------------------------------------------ */
 /* Where a figure at the top of the page leads, clear of the pinned bar. */
 .health-figure-target {
-  scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 1rem);
+  scroll-margin-top: calc(var(--page-top-edge) + 1rem);
 }
 /* Three short facts side by side rather than a label column. */
 .health-facts {
@@ -30,6 +30,41 @@
   .health-running-actions {
     grid-column: 2 / -1;
   }
+  .figure-strip.health-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .health-figures > .figure-strip-item {
+    padding-inline: 0.75rem;
+  }
+  .health-figures .figure-strip-l {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+/* The header's end is as wide as what it holds, so two long words ran out of the window. */
+.health-checks-action {
+  row-gap: 4px;
+  max-width: calc(100vw - 2 * var(--mantine-spacing-lg));
+}
+/* A third of the narrowest phones holds the mark and the number, not the arrow as well. */
+@media (max-width: 22.5em) {
+  .health-figures .figure-strip-cue {
+    display: none;
+  }
+}
+/* On a phone, an idle server: the heading and its two readings on one line. */
+.health-running-idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.health-running-idle > svg {
+  flex: none;
+  color: var(--brand-fg);
+}
+.health-running-idle > :last-child {
+  margin-inline-start: auto;
 }
 
 /* One check: state, what it says, what you can do about it. Baseline-aligned so the badge sits on
@@ -154,8 +189,7 @@
   gap: var(--mantine-spacing-md);
 }
 
-/* The bulk bar takes the place of the filter row's own affordances while a selection is live: it
-   says how many rows an action will hit, immediately above the rows themselves. */
+/* What a filter offers for all of its files, above the rows. */
 .health-bulk-bar {
   display: flex;
   align-items: center;
@@ -163,6 +197,11 @@
   flex-wrap: wrap;
   gap: var(--mantine-spacing-sm);
   background: var(--surface-2);
+}
+
+/* Eight paths stand, the rest scroll: the window is the only place that names picks out of sight. */
+.health-delete-files {
+  max-height: 17rem;
 }
 
 /* Identical copies: which one stays is read first, by the role label leading each row, and the

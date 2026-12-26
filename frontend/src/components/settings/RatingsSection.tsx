@@ -1,64 +1,57 @@
 import { useState } from 'react'
-import { SegmentedControl, Stack, Text } from '@mantine/core'
+import { SegmentedControl } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
 import { useCategoryLabel, useRatingSettings, useSaveRatingSettings } from '../../api/ratings'
 import type { RatingPrecision } from '../../lib/rating'
-import { notifications } from '../../lib/toast'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { RatingCategoriesModal } from './RatingCategoriesModal'
-import { SettingsSummaryRow } from './SettingsSummaryRow'
-import { IconListCheck } from '../../lib/icons'
+import { SettingRow } from './SettingRow'
+import { SettingsRows } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
+import { IconListCheck, IconStar } from '../../lib/icons'
 import { formatList } from '../../format'
 
 /** How precise ratings are, and which categories the rating breakdown asks about. */
 export function RatingsSection() {
   const { t } = useLingui()
   const { settings, data } = useRatingSettings()
-  const save = useSaveRatingSettings()
+  const { mutateAsync } = useSaveRatingSettings({ silent: true })
   const label = useCategoryLabel()
   const [editing, setEditing] = useState(false)
   const enabled = settings.categories.filter((c) => c.enabled).map(label)
+  const precision = useInstantSave<RatingPrecision>({
+    value: settings.precision,
+    save: (next) => mutateAsync({ precision: next }),
+  })
 
   return (
-    <SettingsSection id="ratings" title={<Trans>Ratings</Trans>}>
-      <Stack gap="md">
-        <div>
-          <Text size="sm" fw={600} mb={6}>
-            <Trans>Rating precision</Trans>
-          </Text>
-          <SegmentedControl
-            disabled={!data}
-            aria-label={t`Rating precision`}
-            data={[
-              { value: 'whole', label: t`Whole numbers` },
-              { value: 'decimal', label: t`One decimal` },
-            ]}
-            value={settings.precision}
-            onChange={(v) =>
-              save.mutate(
-                { ...settings, precision: v as RatingPrecision },
-                { onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }) },
-              )
-            }
-          />
-          <Text size="xs" c="var(--ink-3)" mt={6}>
-            <Trans>Trackers that only take whole numbers get the rounded score.</Trans>
-          </Text>
-        </div>
-        <SettingsSummaryRow
-          label={<Trans>Breakdown categories</Trans>}
-          summary={
-            <Text size="sm" c="var(--ink-3)" truncate>
-              {enabled.length > 0 ? formatList(enabled) : t`None selected`}
-            </Text>
-          }
-          icon={IconListCheck}
-          action={<Trans>Choose categories</Trans>}
+    <SettingsSection id="ratings" title={<Trans>Ratings</Trans>} panelProps={{ p: 0 }}>
+      <SettingsRows>
+        <SettingRow
+          icon={IconStar}
+          label={t`Rating precision`}
+          hint={t`Trackers that only take whole numbers get the rounded score.`}
+          cue={precision.cue}
           disabled={!data}
-          onClick={() => setEditing(true)}
+          control={
+            <SegmentedControl
+              data={[
+                { value: 'whole', label: t`Whole numbers` },
+                { value: 'decimal', label: t`One decimal` },
+              ]}
+              value={precision.value}
+              onChange={(next) => precision.change(next as RatingPrecision)}
+            />
+          }
         />
-      </Stack>
+        <SettingRow
+          icon={IconListCheck}
+          label={t`Breakdown categories`}
+          disabled={!data}
+          value={enabled.length > 0 ? formatList(enabled) : t`None selected`}
+          onOpen={() => setEditing(true)}
+        />
+      </SettingsRows>
       <RatingCategoriesModal opened={editing} onClose={() => setEditing(false)} />
     </SettingsSection>
   )

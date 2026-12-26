@@ -21,6 +21,10 @@ public record SetSeriesTagsRequest(List<int> TagIds);
 /// </summary>
 public record LibraryFilterSpec(
     string? Query = null,
+    /// <summary>
+    /// "all" or the one status picked. All that presets saved before <see cref="Statuses"/> have; with
+    /// several picked it is "all", so a build that only reads this shows too much, not nothing.
+    /// </summary>
     string Status = "all",
     List<int>? TagIds = null,
     /// <summary>"any" (default) or "all" — whether a series must carry every listed tag.</summary>
@@ -124,7 +128,9 @@ public record LibraryFilterSpec(
     /// <summary>Only series added within this many days; null for "any time".</summary>
     int? AddedWithinDays = null,
     /// <summary>"none" | "status" | "tag" | "rootFolder" | "type": how the Library groups what it shows. Not a filter.</summary>
-    string GroupBy = "none");
+    string GroupBy = "none",
+    /// <summary>Series statuses to include. Empty or absent leaves it to <see cref="Status"/>.</summary>
+    List<string>? Statuses = null);
 
 public record SavedFilterDto(int Id, string Name, LibraryFilterSpec Spec, int SortOrder, bool IsDefault = false);
 

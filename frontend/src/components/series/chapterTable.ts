@@ -119,6 +119,14 @@ export function isSkipped(
   return chapter.number < (highWater.byLanguage.get(language) ?? -Infinity)
 }
 
+/**
+ * The chapter filters worth offering: one with nothing in it is left out, unless it is the one in
+ * use. A count that isn't known yet keeps its filter. "All" isn't one of these: it always stands.
+ */
+export function offeredFilters<T extends { value: string; count?: number }>(filters: readonly T[], inUse: string): T[] {
+  return filters.filter((f) => f.count !== 0 || f.value === inUse)
+}
+
 export type FileOrigin = { label: string; scraped: boolean; hint: string }
 
 export const CHAPTER_SORTS = ['asc', 'desc', 'releasedAsc', 'releasedDesc'] as const

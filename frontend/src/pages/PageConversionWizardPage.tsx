@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Button, Group, Menu, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconArrowLeft, IconChevronDown, IconPlus } from '../lib/icons'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   MAX_PAGE_CONVERSION_RULES,
@@ -91,11 +91,7 @@ export default function PageConversionWizardPage() {
         description={
           <Trans>Choose how each kind of file and page is stored, and look at your own pages before anything is rewritten.</Trans>
         }
-        actions={
-          <Button component={Link} to={SETTINGS_URL} variant="default" leftSection={<IconArrowLeft size={16} />}>
-            <Trans>Back to settings</Trans>
-          </Button>
-        }
+        items={[{ id: 'back', label: t`Back to settings`, icon: IconArrowLeft, to: SETTINGS_URL, phone: 'icon' }]}
       />
       {!status && statusFailed ? (
         <ListError

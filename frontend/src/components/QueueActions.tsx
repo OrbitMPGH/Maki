@@ -12,6 +12,7 @@ import {
 import { queueFailureKeyLabel } from '../api/queue'
 import type { QueueFailedAction, QueueFailureGroupDto } from '../api/types'
 import { useLabel } from '../i18n-context'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { useSourceLabel } from '../sourceLabels'
 import { OverflowButton } from './ui/OverflowButton'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
@@ -24,10 +25,11 @@ const TORRENT_SOURCE = 'torrent'
 /**
  * Activity's bulk queue actions: Retry for the Failed rows in view, and the destructive ones (Remove
  * failed, Clear queue) behind a menu so the header isn't a row of red buttons at rest. Retry and
- * Remove can narrow to one failure reason or source.
+ * Remove can narrow to one failure reason or source. A phone keeps Retry behind the menu too.
  */
 export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
   const { t } = useLingui()
+  const phone = usePhoneWidth()
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
   const { data: groups, refetch: refetchGroups } = useFailedQueueGroups()
@@ -213,7 +215,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
 
   return (
     <>
-      {retryable && (
+      {retryable && !phone && (
         <Button variant="default" leftSection={<IconRefresh size={16} />} loading={retry.isPending} onClick={openRetry}>
           <Trans>Retry failed</Trans>
         </Button>
@@ -223,6 +225,11 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
           <OverflowButton variant="default" size="input-sm" aria-label={t`More queue actions`} />
         </Menu.Target>
         <Menu.Dropdown>
+          {retryable && phone && (
+            <Menu.Item leftSection={<IconRefresh size={16} />} disabled={retry.isPending} onClick={openRetry}>
+              <Trans>Retry failed</Trans>
+            </Menu.Item>
+          )}
           {total > 0 && (
             <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setMode('remove')}>
               <Trans>Remove failed</Trans>

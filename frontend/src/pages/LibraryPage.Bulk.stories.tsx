@@ -1,9 +1,10 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent as userEventApi, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api } from '../../.storybook/mocks/api'
-import { bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
+import { archivedLibraryHandlers, bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
+import { expectPicked, pressInBar, selectionBar } from '../../.storybook/selectionBar'
 import LibraryPage from './LibraryPage'
 
 const meta = {
@@ -198,17 +199,23 @@ export const NoSavedFilters: Story = {
 }
 
 export const SelectMode: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
-    await expect(await canvas.findByText('0 selected')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Tags' })).toBeDisabled())
+    await expectPicked(canvasElement, '0 selected')
+    const bar = within(await selectionBar(canvasElement))
+    await expect(bar.getByText('Click to pick, Shift-click for a run')).toBeVisible()
+    await expect(bar.queryByRole('button', { name: 'Remove' })).toBeNull()
     await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'Snowfield Letters')
-    await expect(await canvas.findByText('2 selected')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Tags' })).toBeEnabled())
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select all' }))
-    await expect(await canvas.findByText('14 selected')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Clear all' }))
-    await expect(await canvas.findByText('0 selected')).toBeVisible()
+    await expectPicked(canvasElement, '2 selected')
+    await expect(bar.getByRole('button', { name: 'Remove' })).toBeVisible()
+    await userEvent.click(bar.getByRole('button', { name: 'All 14' }))
+    await expectPicked(canvasElement, '14 selected')
+    await expect(bar.getByRole('button', { name: 'All 14' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(bar.getByRole('button', { name: 'All 14' }))
+    await expectPicked(canvasElement, '0 selected')
+    // Done puts the focus back where the mode was started.
+    await userEvent.click(bar.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^select$/i })).toHaveFocus())
   },
 }
 
@@ -218,11 +225,11 @@ export const SelectRangeWithShift: Story = {
     await waitFor(() => expect(canvasElement.querySelectorAll('.cover-card').length).toBeGreaterThan(5))
     const cards = () => [...canvasElement.querySelectorAll<HTMLElement>('.cover-card')]
     await userEvent.click(cards()[1])
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
+    await expectPicked(canvasElement, '1 selected')
     await userEvent.keyboard('{Shift>}')
     await userEvent.click(cards()[4])
     await userEvent.keyboard('{/Shift}')
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
+    await expectPicked(canvasElement, '4 selected')
     await waitFor(() => expect(cards().slice(1, 5).every((c) => c.getAttribute('aria-checked') === 'true')).toBe(true))
     await waitFor(() => expect(cards()[0]).toHaveAttribute('aria-checked', 'false'))
   },
@@ -230,31 +237,32 @@ export const SelectRangeWithShift: Story = {
 
 export const SelectModeList: Story = {
   beforeEach: () => seedLibraryPrefs({ view: 'list' }),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Paper Moon Detective')
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
+    await expectPicked(canvasElement, '1 selected')
   },
 }
 
 export const SelectFiltered: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { status: 'Completed' } }),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent, /The Ninth Kitchen/)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select filtered' }))
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
+    await userEvent.click(within(await selectionBar(canvasElement)).getByRole('button', { name: 'All 4' }))
+    await expectPicked(canvasElement, '4 selected')
   },
 }
 
 export const ReaderSelectMode: Story = {
   parameters: { auth: 'reader' },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Lanterns Over Kasumi')
     // A reader holds none of the library permissions, so no Tags, Monitoring or Remove buttons.
-    await expect(canvas.queryByRole('button', { name: 'Tags' })).not.toBeInTheDocument()
-    await expect(canvas.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Notifications' })).toBeEnabled())
+    const bar = within(await selectionBar(canvasElement))
+    await expect(bar.queryByRole('button', { name: 'Tags' })).not.toBeInTheDocument()
+    await expect(bar.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    await expect(bar.getByRole('button', { name: 'Notifications' })).toBeVisible()
   },
 }
 
@@ -273,7 +281,7 @@ export const BulkTagDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'The Ninth Kitchen')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Tags' }))
+    await pressInBar(canvasElement, userEvent, 'Tags')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Tag 2 series' })
     await userEvent.click(await within(dialog).findByLabelText('Add'))
     await userEvent.click(await body(canvasElement).findByRole('option', { name: /^To re-read/ }))
@@ -287,7 +295,7 @@ export const BulkRemoveDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Bluefin Boys')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
+    await pressInBar(canvasElement, userEvent, 'Remove')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 1 series?' })
     await expect(await within(dialog).findByText('The series and its 120 chapters, 31 read')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('radio', { name: 'Delete' }))
@@ -299,7 +307,7 @@ export const BulkRemoveRuns: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Bluefin Boys', 'Under the Willow Gate')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
+    await pressInBar(canvasElement, userEvent, 'Remove')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 2 series?' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove 2 series' }))
     await expect(await body(canvasElement).findByText(/Remove: 2\/2 succeeded/)).toBeVisible()
@@ -310,7 +318,7 @@ export const BulkMonitoringDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Clockwork Tea House')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Monitoring' }))
+    await pressInBar(canvasElement, userEvent, 'Monitoring')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set monitoring for 1 series' })
     await userEvent.click(await within(dialog).findByText('Smart'))
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Apply' }))
@@ -322,7 +330,7 @@ export const BulkSearchMissing: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Iron Petal Academy', 'Ashen Crown Regression')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Search missing' }))
+    await pressInBar(canvasElement, userEvent, 'Search missing')
     await expect(await body(canvasElement).findByText(/Search missing: 2\/2 succeeded/)).toBeVisible()
   },
 }
@@ -337,21 +345,16 @@ export const BulkSearchMissingPartlyFails: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Iron Petal Academy', 'Ashen Crown Regression')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Search missing' }))
+    await pressInBar(canvasElement, userEvent, 'Search missing')
     await expect(await body(canvasElement).findByText(/Search missing: 1\/2 succeeded, first error/)).toBeVisible()
   },
-}
-
-async function openMoreAction(canvas: Canvas, canvasElement: HTMLElement, userEvent: UserEvent, item: string) {
-  await userEvent.click(await canvas.findByRole('button', { name: /^more$/i }))
-  await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: item }))
 }
 
 export const BulkAutoMatchDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Bluefin Boys', 'Grave Robber of the Seventh Hall', 'Neon Shrine Maiden')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Auto-match')
+    await pressInBar(canvasElement, userEvent, 'Auto-match')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Auto-match sources for 3 series' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Auto-match' }))
     await expect(await body(canvasElement).findByText('Auto-matching 3 series in the background.')).toBeVisible()
@@ -362,7 +365,7 @@ export const BulkQualityProfileDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Snowfield Letters')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Quality profile')
+    await pressInBar(canvasElement, userEvent, 'Quality profile')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set quality profile for 1 series' })
     const official = await within(dialog).findByRole('radio', { name: /^Official first/ })
     await expect(within(official).getByText(/Prefers official and volume releases/)).toBeVisible()
@@ -377,7 +380,7 @@ export const BulkNotificationsDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Snowfield Letters', 'Summer at Shiokaze Station')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Notifications')
+    await pressInBar(canvasElement, userEvent, 'Notifications')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Set notifications for 2 series' })
     await expect(await within(dialog).findByRole('radiogroup', { name: 'Notifications' })).toBeVisible()
   },
@@ -387,13 +390,150 @@ export const BulkMoveDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await enterSelectMode(canvas, userEvent)
     await pick(canvas, userEvent, 'Iron Petal Academy')
-    await openMoreAction(canvas, canvasElement, userEvent, 'Move')
+    await pressInBar(canvasElement, userEvent, 'Move')
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Move 1 series' })
     const move = await within(dialog).findByRole('button', { name: 'Move' })
     await waitFor(() => expect(move).toBeDisabled())
     await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Destination root folder' }))
     await userEvent.click(await body(canvasElement).findByRole('option', { name: '/library/manhwa' }))
     await waitFor(() => expect(move).toBeEnabled())
+  },
+}
+
+const search = (canvas: Canvas) => canvas.findByRole('textbox', { name: 'Filter library…' })
+const onRemoveSeries = fn()
+
+/** A search hides picks and drops none: the bar counts them, the window names them, and Remove takes all. */
+export const HiddenPicksAreNamedAndRemoved: Story = {
+  parameters: {
+    msw: [
+      http.delete(api('/series/:id'), ({ params }) => {
+        onRemoveSeries(Number(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+      ...libraryHandlers,
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onRemoveSeries.mockClear()
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'The Ninth Kitchen', 'Iron Petal Academy')
+    await userEvent.type(await search(canvas), 'Lanterns Over Kasumi')
+    await expectPicked(canvasElement, '3 selected, 2 hidden')
+
+    // The picks alone, then the list as the search left it.
+    const bar = within(await selectionBar(canvasElement))
+    await userEvent.click(bar.getByRole('button', { name: '2 hidden' }))
+    await expect(await canvas.findByRole('checkbox', { name: /The Ninth Kitchen/ })).toBeVisible()
+    await expect(canvas.queryByRole('checkbox', { name: /Snowfield Letters/ })).toBeNull()
+    await userEvent.click(bar.getByRole('button', { name: '2 hidden' }))
+    await waitFor(() => expect(canvas.queryByRole('checkbox', { name: /The Ninth Kitchen/ })).toBeNull())
+
+    await pressInBar(canvasElement, userEvent, 'Remove')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 3 series?' })
+    await expect(within(dialog).getByText('2 of them are hidden by the filter')).toBeVisible()
+    await expect(within(dialog).getByText('The Ninth Kitchen, Iron Petal Academy')).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove 3 series' }))
+    await expect(await body(canvasElement).findByText(/Remove: 3\/3 succeeded/)).toBeVisible()
+    await expect(onRemoveSeries.mock.calls.map(([id]) => id as number).sort()).toEqual([1, 2, 3])
+  },
+}
+
+/** "All" under a search adds what the search shows, and nothing else. */
+export const AllUnderASearchKeepsHiddenPicks: Story = {
+  parameters: BulkTagDialog.parameters,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onBulkTag.mockClear()
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Bluefin Boys')
+    await userEvent.type(await search(canvas), 'Lanterns Over Kasumi')
+    await expectPicked(canvasElement, '1 selected, 1 hidden')
+    await userEvent.click(within(await selectionBar(canvasElement)).getByRole('button', { name: 'All 1' }))
+    await expectPicked(canvasElement, '2 selected, 1 hidden')
+    await pressInBar(canvasElement, userEvent, 'Tags')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Tag 2 series' })
+    await expect(within(dialog).getByText('1 of them is hidden by the filter')).toBeVisible()
+    await userEvent.click(await within(dialog).findByLabelText('Add'))
+    await userEvent.click(await body(canvasElement).findByRole('option', { name: /^To re-read/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(onBulkTag).toHaveBeenCalledWith({ seriesIds: [8, 1], add: [2], remove: [] }))
+  },
+}
+
+/** Escape in the search is about the search. Anywhere else it ends the mode. */
+export const EscapeClearsTheSearchFirst: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Bluefin Boys')
+    const field = await search(canvas)
+    await userEvent.type(field, 'Lanterns')
+    await expectPicked(canvasElement, '1 selected, 1 hidden')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(field).toHaveValue(''))
+    await expectPicked(canvasElement, '1 selected')
+    field.blur()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body(canvasElement).queryByRole('toolbar', { name: 'Selected series' })).toBeNull())
+  },
+}
+
+const onArchive = fn()
+
+/** After a refusal only the refused series is still picked, so a second try is about that one. */
+export const ArchiveKeepsTheRefusedPicked: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/series/archive/bulk'), async ({ request }) => {
+        const { seriesIds } = (await request.json()) as { seriesIds: number[] }
+        onArchive(seriesIds)
+        return HttpResponse.json({
+          results: seriesIds.map((seriesId) =>
+            seriesId === 3
+              ? { seriesId, ok: false, code: 'error.series.busy', error: 'A download is running', permanentDeleteAvailable: false }
+              : { seriesId, ok: true, code: null, error: null, permanentDeleteAvailable: false },
+          ),
+        })
+      }),
+      ...libraryHandlers,
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onArchive.mockClear()
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'The Ninth Kitchen', 'Iron Petal Academy')
+    await pressInBar(canvasElement, userEvent, 'Archive')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: /^Archive 3 series\?$/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
+    await expect(await body(canvasElement).findByText(/Archive: 2\/3 succeeded, first error: A download is running/)).toBeVisible()
+    await expect(onArchive).toHaveBeenCalledWith([1, 2, 3])
+    await expectPicked(canvasElement, '1 selected')
+  },
+}
+
+function BothViews() {
+  const navigate = useNavigate()
+  const scope = useLocation().pathname.endsWith('/archived') ? 'archived' : 'library'
+  return (
+    <>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Browser back
+      </button>
+      <LibraryPage scope={scope} />
+    </>
+  )
+}
+
+/** Archived is another list: going there ends the mode, and nothing picked comes along. */
+export const ArchivedEndsTheSelection: Story = {
+  parameters: { router: { initialEntries: ['/library/archived', '/library'] }, msw: archivedLibraryHandlers },
+  render: () => <BothViews />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'Bluefin Boys')
+    await expectPicked(canvasElement, '2 selected')
+    await userEvent.click(canvas.getByRole('button', { name: 'Browser back' }))
+    await expect(await canvas.findByRole('link', { name: /Paper Moon Detective/ })).toBeVisible()
+    await waitFor(() => expect(body(canvasElement).queryByRole('toolbar', { name: 'Selected series' })).toBeNull())
   },
 }
 

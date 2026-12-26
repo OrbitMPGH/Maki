@@ -421,6 +421,7 @@ export function useSetUserMode() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (singleUser: boolean) => apiPut<UserMode>('/settings/usermode', { singleUser }),
+    meta: { silent: true },
     onSuccess: (mode) => {
       qc.setQueryData(USER_MODE_KEY, mode)
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
@@ -438,6 +439,7 @@ export function useSetLoginNames() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (visible: boolean) => apiPut<{ visible: boolean }>('/settings/loginnames', { visible }),
+    meta: { silent: true },
     onSuccess: (setting) => {
       qc.setQueryData(LOGIN_NAMES_KEY, setting)
       invalidateKeys(qc, [ME_QUERY_KEY, 'notes'])
@@ -508,8 +510,11 @@ export function useSecuritySettings() {
   return useApiQuery<SecuritySettings>(['settings', 'security'], '/settings/security')
 }
 
+/** Both cards on this record say in their heading why a save failed. */
 export function useSaveSecuritySettings() {
-  return useSaveSettingsRecord<SecuritySettings>(['settings', 'security'], '/settings/security')
+  return useSaveSettingsRecord<SecuritySettings>(['settings', 'security'], '/settings/security', undefined, {
+    meta: { silent: true },
+  })
 }
 
 export interface SignInPageSettings {
@@ -522,7 +527,10 @@ export function useSignInPageSettings() {
 }
 
 export function useSaveSignInPageSettings() {
-  return useSaveSettingsRecord<SignInPageSettings>(['settings', 'signin'], '/settings/signin')
+  return useSaveSettingsRecord<SignInPageSettings>(['settings', 'signin'], '/settings/signin', undefined, {
+    optimistic: true,
+    meta: { silent: true },
+  })
 }
 
 export interface OidcSettings {
@@ -550,6 +558,6 @@ export function useOidcSettings() {
 export function useSaveOidcSettings() {
   return useApiMutation(
     (body: OidcSettings) => apiPut<OidcSettings>('/settings/oidc', body),
-    { invalidates: [['settings', 'oidc']] },
+    { meta: { silent: true }, invalidates: [['settings', 'oidc']] },
   )
 }

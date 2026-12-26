@@ -13,6 +13,9 @@ import {
   sources,
   upgradeSettings,
 } from '../../../.storybook/mocks/settings/data'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
+import type { DownloadSettings, ReadFileCleanupSettings } from '../../api/hooks'
+import type { UpgradeSettings } from '../../api/upgrades'
 import {
   DownloadClientCard,
   DownloadQueueSection,
@@ -54,62 +57,145 @@ async function openRow(canvas: Canvas, userEvent: User, row: RegExp) {
   await canvas.findByRole('button', { name: /^Back/ })
 }
 
+// Away from every default the server falls back to, so a save that drops a field is caught.
+const queue = recordServer<DownloadSettings>('/settings/download', {
+  concurrentChapters: 3,
+  retryEnabled: true,
+  retryMaxAttempts: 7,
+  smartDownloadChaptersLeft: 4,
+  smartDownloadChapters: 12,
+  itemTimeoutMinutes: 45,
+  useHardlinks: false,
+  bulkHoldThreshold: 9,
+  strayChapterLimit: 33,
+  sourceOrder: 'quality',
+  scoutOnMatch: true,
+  adaptiveRefresh: false,
+  removeCompleted: 'afterseeding',
+  removeData: false,
+  volumeFirst: true,
+  sourceDiscovery: false,
+  volumeSubstitution: true,
+})
+const onQueue = { parameters: { msw: settingsMsw(...queue.handlers) }, beforeEach: queue.reset }
+
+const cleanup = recordServer<ReadFileCleanupSettings>('/settings/readcleanup', { enabled: false, days: 21, keepLast: false })
+const onCleanup = { parameters: { msw: settingsMsw(...cleanup.handlers) }, beforeEach: cleanup.reset }
+
+const scan = recordServer<UpgradeSettings>('/settings/upgrades', {
+  enabled: true,
+  defaultProfileId: 2,
+  scanHour: 6,
+  maxPerDay: 40,
+  maxProbesPerRun: 80,
+  quietPeriodDays: 3,
+  trashRetentionDays: 30,
+  scanIncognito: false,
+  volumeSearch: true,
+  torrentAutoGrabMaxBytes: 800 * 1024 * 1024,
+  volumeMissingTolerance: 5,
+  volumeSearchesPerRun: 20,
+  proposalExpiryDays: 60,
+  autoApprove: true,
+  autoApproveMaxBytes: 4096 * 1024 * 1024,
+  missingSearch: false,
+  torrentMinSeeders: 4,
+  unreadOnly: true,
+})
+const onScan = { parameters: { msw: settingsMsw(...scan.handlers) }, beforeEach: scan.reset }
+
 export const DownloadQueueEditShowsSave: Story = {
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
+    await waitFor(() => expect(field).toHaveValue('5'))
     await userEvent.clear(field)
-    await userEvent.type(field, '4')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await userEvent.type(field, '8')
+    await expect(await canvas.findByText('Auto-queue limit is not saved')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Discard' }))
-    await waitFor(() => expect(field).toHaveValue('2'))
-    await expect(canvas.queryByText('Unsaved')).toBeNull()
+    await waitFor(() => expect(field).toHaveValue('5'))
+    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
   },
 }
 
-const onDownloadSave = fn()
-
+/** Typed numbers wait, and Save sends them in the record as the server has it. */
 export const DownloadQueueSave: Story = {
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/download'), async ({ request }) => {
-        const body = await request.json()
-        onDownloadSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onDownloadSave.mockClear(),
+  ...onQueue,
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
+    await waitFor(() => expect(field).toHaveValue('9'))
     await userEvent.clear(field)
-    await userEvent.type(field, '3')
+    await userEvent.type(field, '15')
+    const before = queue.stored()
+    await expect(queue.sent).toHaveLength(0)
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await expect(await within(document.body).findByText('Saved')).toBeVisible()
-    // The edited field goes out and every other setting rides along unchanged.
-    await waitFor(() => expect(onDownloadSave).toHaveBeenCalledWith({ ...downloadSettings, concurrentChapters: 3 }))
+    await waitFor(() => expect(queue.sent).toEqual([{ ...before, bulkHoldThreshold: 15 }]))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
   },
 }
 
-export const DownloadQueueSaveRejected: Story = {
-  parameters: { msw: settingsMsw(http.put(api('/settings/download'), () => failWith(400, 'Concurrent downloads must be between 1 and 8.'))) },
+/** A switch that saves at once leaves a number still being typed alone, and does not send it. */
+export const DownloadQueueSwitchLeavesTypedNumber: Story = {
+  ...onQueue,
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
+    await waitFor(() => expect(field).toHaveValue('9'))
     await userEvent.clear(field)
-    await userEvent.type(field, '3')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    // The edit stays unsaved when the server refuses it.
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(within(document.body).queryByText('Saved')).toBeNull()
+    await userEvent.type(field, '15')
+    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+    const quiet = await canvas.findByRole('switch', { name: 'Check quiet series less often' })
+    await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(quiet), { adaptiveRefresh: true })
+    await expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Up to 15/ })).toBeVisible()
+    await expect(canvas.getByText('Auto-queue limit is not saved')).toBeVisible()
+  },
+}
+
+/** Several presses on the stepper are one save. */
+export const DownloadQueueChaptersAtOnce: Story = {
+  ...onQueue,
+  play: async ({ canvas, userEvent }) => {
+    const chapters = within(await canvas.findByRole('group', { name: 'Chapters at once' }))
+    const more = chapters.getByRole('button', { name: 'Increase' })
+    await waitFor(() => expect(more).toBeEnabled())
+    await expectSavedAtOnce(
+      { canvas, userEvent },
+      queue,
+      async () => {
+        await userEvent.click(more)
+        await userEvent.click(more)
+      },
+      { concurrentChapters: 5 },
+    )
+  },
+}
+
+/** Retries at 0 switches retrying off and keeps the stored number. */
+export const DownloadQueueRetriesOff: Story = {
+  ...onQueue,
+  play: async ({ canvas, userEvent }) => {
+    const retries = within(await canvas.findByRole('group', { name: 'Retries' }))
+    const fewer = retries.getByRole('button', { name: 'Decrease' })
+    await waitFor(() => expect(fewer).toBeEnabled())
+    const before = queue.stored()
+    for (let i = 0; i < 7; i++) await userEvent.click(fewer)
+    await expect(retries.getByText('Off')).toBeVisible()
+    await waitFor(() => expect(queue.sent).toEqual([{ ...before, retryEnabled: false }]))
+  },
+}
+
+export const DownloadQueueSwitchNotSaved: Story = {
+  ...onQueue,
+  play: async ({ canvas, userEvent }) => {
+    const quiet = await canvas.findByRole('switch', { name: 'Check quiet series less often' })
+    await waitFor(() => expect(quiet).toBeEnabled())
+    queue.fail()
+    await userEvent.click(quiet)
+    await expect(await canvas.findByText('Not saved. The disk is full')).toBeVisible()
+    await expect(quiet).not.toBeChecked()
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(queue.stored().adaptiveRefresh).toBe(true))
   },
 }
 
@@ -117,31 +203,28 @@ export const DownloadQueueRangeErrorOnField: Story = {
   parameters: {
     msw: settingsMsw(
       http.put(api('/settings/download'), () =>
-        failWith(400, 'Concurrent downloads must be between 1 and 8.', 'error.settings.concurrentDownloadsRange'),
+        failWith(400, 'The auto-queue limit must be between 0 and 1000.', 'error.settings.bulkHoldRange'),
       ),
     ),
   },
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Chapters at once/)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await openRow(canvas, userEvent, /^Auto-queue limit/)
+    const field = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
+    await waitFor(() => expect(field).toHaveValue('5'))
     await userEvent.clear(field)
-    await userEvent.type(field, '3')
+    await userEvent.type(field, '8')
     // Saved from the first page, the refusal opens the field's page and shows under the field.
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+    const refused = await canvas.findByRole('textbox', { name: 'Auto-queue limit' })
     await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
-    await expect(canvas.getByText('Concurrent downloads must be between 1 and 8.')).toBeVisible()
-    // Shown on the field only: no toast repeats it.
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    await expect(within(document.body).getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
+    await expect(canvas.getByText('The auto-queue limit must be between 0 and 1000.')).toBeVisible()
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Not saved.')
     // Discard puts the saved value back and clears the error, which stays gone when the same value is typed again.
     await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
     await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
     await userEvent.clear(refused)
-    await userEvent.type(refused, '3')
+    await userEvent.type(refused, '8')
     await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
   },
 }
@@ -191,21 +274,51 @@ export const ReadFileCleanupOn: Story = {
   play: async ({ canvas }) => {
     const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
     await waitFor(() => expect(toggle).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Days after reading.*14 days/ })).toBeVisible())
+    await expect(canvas.getByRole('textbox', { name: 'Days after reading' })).toHaveValue('14')
   },
 }
 
-export const LanguagesToggleMarksUnsaved: Story = {
-  render: () => <SourceLanguageSection />,
+/** Turning it on deletes files, so nothing is sent before Save. */
+export const ReadFileCleanupWaitsForSave: Story = {
+  ...onCleanup,
+  render: () => <ReadFileCleanupSection />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add French' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Remove French' })).toBeVisible()
+    const toggle = await canvas.findByRole('switch', { name: 'Delete read chapters for every series' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await userEvent.click(toggle)
+    await expect(await canvas.findByText('Delete read chapters for every series is not saved')).toBeVisible()
+    // Another switch in the card saves without it.
+    await expectSavedAtOnce(
+      { canvas, userEvent },
+      cleanup,
+      () => userEvent.click(canvas.getByRole('switch', { name: "Keep each reader's last read chapter" })),
+      { keepLast: true },
+    )
+    await expect(cleanup.stored().enabled).toBe(false)
+    await expect(toggle).toBeChecked()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(cleanup.stored()).toEqual({ enabled: true, days: 21, keepLast: false }))
+  },
+}
+
+const languages = recordServer('/settings/sources/languages', sourceLanguages)
+
+export const LanguagesSaveAtOnce: Story = {
+  render: () => <SourceLanguageSection />,
+  parameters: { msw: settingsMsw(...languages.handlers) },
+  beforeEach: languages.reset,
+  play: async ({ canvas, userEvent }) => {
+    const add = await canvas.findByRole('button', { name: 'Add French' })
+    await expectSavedAtOnce({ canvas, userEvent }, languages, () => userEvent.click(add), {
+      order: ['en', 'es', 'pt-br', 'ja', 'fr', 'de'],
+      disabled: ['de'],
+    })
+    await expect(await canvas.findByRole('button', { name: 'Add French' })).toBeVisible()
   },
 }
 
 /** A saved set with every language off says so until one is added back. */
-export const LanguagesNoneEnabledBlocksSave: Story = {
+export const LanguagesNoneEnabled: Story = {
   render: () => <SourceLanguageSection />,
   parameters: {
     msw: settingsMsw(
@@ -218,7 +331,6 @@ export const LanguagesNoneEnabledBlocksSave: Story = {
     await expect(await canvas.findByText('At least one language must stay enabled.')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Add French' }))
     await waitFor(() => expect(canvas.queryByText('At least one language must stay enabled.')).toBeNull())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
   },
 }
 
@@ -273,12 +385,26 @@ export const SourcesWithMadokami: Story = {
   },
 }
 
-export const SourcesPickByQuality: Story = {
+export const SourcesSaveAtOnce: Story = {
+  ...onQueue,
   render: () => <SourcePrioritySection />,
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByText(/of 8 sources enabled/)
-    await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    const manual = await canvas.findByRole('radio', { name: 'Your priority order' })
+    await waitFor(() => expect(manual).toBeEnabled())
+    await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(manual), { sourceOrder: 'manual' })
+  },
+}
+
+export const SourcesSwitchNotSaved: Story = {
+  ...onQueue,
+  render: () => <SourcePrioritySection />,
+  play: async ({ canvas, userEvent }) => {
+    const discovery = await canvas.findByRole('switch', { name: 'Look for new sources' })
+    await waitFor(() => expect(discovery).toBeEnabled())
+    queue.fail()
+    await userEvent.click(discovery)
+    await expect(await canvas.findByText('Not saved. The disk is full')).toBeVisible()
+    await expect(discovery).not.toBeChecked()
   },
 }
 
@@ -432,7 +558,7 @@ export const UpgradeScan: Story = {
   play: async ({ canvas }) => {
     const toggle = await canvas.findByRole('switch', { name: /^Run the daily scan/ })
     await waitFor(() => expect(toggle).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Default profile.*Balanced/ })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Default profile' })).toHaveValue('Balanced'))
   },
 }
 
@@ -456,28 +582,39 @@ export const UpgradeScanNow: Story = {
   },
 }
 
-const onReadChaptersSave = fn()
-
 export const UpgradeScanSkipReadChapters: Story = {
+  ...onScan,
   render: () => <UpgradeScanSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/upgrades'), async ({ request }) => {
-        const body = await request.json()
-        onReadChaptersSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onReadChaptersSave.mockClear(),
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Scanned/ })).toBeVisible())
-    await openRow(canvas, userEvent, /^Read chapters/)
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Skipped/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: /^Back/ }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Skipped/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(onReadChaptersSave).toHaveBeenCalledWith(expect.objectContaining({ unreadOnly: true })))
+    const read = await canvas.findByRole('combobox', { name: 'Read chapters' })
+    await waitFor(() => expect(read).toHaveValue('Skipped'))
+    await expectSavedAtOnce(
+      { canvas, userEvent },
+      scan,
+      async () => {
+        await userEvent.click(read)
+        await userEvent.click(await within(document.body).findByRole('option', { name: 'Scanned' }))
+      },
+      { unreadOnly: false },
+    )
+  },
+}
+
+export const UpgradeScanNoDefaultProfile: Story = {
+  ...onScan,
+  render: () => <UpgradeScanSection />,
+  play: async ({ canvas, userEvent }) => {
+    const profile = await canvas.findByRole('combobox', { name: 'Default profile' })
+    await waitFor(() => expect(profile).toBeEnabled())
+    await expectSavedAtOnce(
+      { canvas, userEvent },
+      scan,
+      async () => {
+        await userEvent.click(profile)
+        await userEvent.click(await within(document.body).findByRole('option', { name: 'None' }))
+      },
+      { defaultProfileId: null },
+    )
   },
 }
 
@@ -488,54 +625,98 @@ export const VolumeReleasesMissingSearchWithVolumeSearchOff: Story = {
   },
   play: async ({ canvas }) => {
     const missing = await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ })
-    await waitFor(() => expect(missing).toBeChecked())
-    await expect(missing).toBeEnabled()
+    await waitFor(() => expect(missing).toBeEnabled())
+    await expect(missing).toBeChecked()
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders/ })).toBeEnabled())
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-grab size limit/ })).toBeDisabled())
+    await expect(canvas.getByRole('switch', { name: 'Approve volume releases automatically' })).toBeDisabled()
+    await expect(canvas.getAllByText('Needs Search for volume releases.').length).toBeGreaterThan(1)
   },
 }
 
-/** Turning volume search off with one of its pages open locks that page's fields too. */
-export const VolumeReleasesSearchOffLocksOpenPage: Story = {
+export const VolumeReleasesSaveAtOnce: Story = {
+  ...onScan,
   render: () => <VolumeReleasesSection />,
   play: async ({ canvas, userEvent }) => {
-    await openRow(canvas, userEvent, /^Search limits/)
-    const perRun = await canvas.findByRole('textbox', { name: 'Volume searches per run' })
-    await waitFor(() => expect(perRun).toBeEnabled())
-    await userEvent.click(canvas.getByRole('switch', { name: /^Search for volume releases/ }))
-    await waitFor(() => expect(perRun).toBeDisabled())
+    const approve = await canvas.findByRole('switch', { name: 'Approve volume releases automatically' })
+    await waitFor(() => expect(approve).toBeEnabled())
+    await expectSavedAtOnce({ canvas, userEvent }, scan, () => userEvent.click(approve), { autoApprove: false })
   },
 }
 
-const onUpgradeSave = fn()
-
-export const VolumeReleasesSaveMinimumSeeders: Story = {
+/** Shown in MB, stored in bytes. */
+export const VolumeReleasesSaveNumbers: Story = {
+  ...onScan,
   render: () => <VolumeReleasesSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/upgrades'), async ({ request }) => {
-        const body = await request.json()
-        onUpgradeSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onUpgradeSave.mockClear(),
   play: async ({ canvas, userEvent }) => {
     await openRow(canvas, userEvent, /^Minimum seeders/)
-    const field = await canvas.findByRole('textbox', { name: 'Minimum seeders' })
-    await waitFor(() => expect(field).toHaveValue('1'))
-    await userEvent.clear(field)
-    await userEvent.type(field, '5')
+    const seeders = await canvas.findByRole('textbox', { name: 'Minimum seeders' })
+    await waitFor(() => expect(seeders).toHaveValue('4'))
+    await userEvent.clear(seeders)
+    await userEvent.type(seeders, '5')
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Minimum seeders.*5/ })).toBeVisible())
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Search releases for chapters no source has/ }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
+    await openRow(canvas, userEvent, /^Auto-grab size limit/)
+    const size = await canvas.findByRole('textbox', { name: 'Auto-grab size limit' })
+    await waitFor(() => expect(size).toHaveValue('800 MB'))
+    await userEvent.clear(size)
+    await userEvent.type(size, '600')
+    await expect(await canvas.findByText('2 changes are not saved')).toBeVisible()
+    const before = scan.stored()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(onUpgradeSave).toHaveBeenCalledWith(
-        expect.objectContaining({ torrentMinSeeders: 5, missingSearch: false }),
-      ),
+      expect(scan.sent).toEqual([
+        { ...before, torrentMinSeeders: 5, torrentAutoGrabMaxBytes: 600 * 1024 * 1024 },
+      ]),
     )
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+  },
+}
+
+const noIndexer = http.get(api('/settings/indexer'), () => HttpResponse.json({ ...indexerProwlarr, url: null, apiKey: null }))
+const noClient = http.get(api('/settings/downloadclient'), () =>
+  HttpResponse.json({ kind: null, url: null, username: null, password: null, label: null, pathMapFrom: null, pathMapTo: null }),
+)
+const scanOff = recordServer<UpgradeSettings>('/settings/upgrades', { ...scan.stored(), enabled: false })
+
+export const VolumeReleasesWaitsForThree: Story = {
+  render: () => <VolumeReleasesSection />,
+  parameters: { msw: settingsMsw(noIndexer, noClient, ...scanOff.handlers) },
+  beforeEach: scanOff.reset,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Waiting for 3 things')).toBeVisible()
+    await expect(canvas.getByText('No indexer')).toBeVisible()
+    await expect(canvas.getByText('No download client')).toBeVisible()
+    const [indexer, client] = canvas.getAllByRole('link', { name: 'Set up' })
+    await expect(indexer).toHaveAttribute('href', '/settings?tab=downloads&s=indexer')
+    await expect(client).toHaveAttribute('href', '/settings?tab=downloads&s=downloadclient')
+    await expect(canvas.getByText('The daily scan is off')).toBeVisible()
+    await expect(canvas.getByText(/^Linked sources that host volumes/)).toBeVisible()
+  },
+}
+
+/** Its own line turns the scan on, and answers there. */
+export const VolumeReleasesTurnsTheScanOn: Story = {
+  render: () => <VolumeReleasesSection />,
+  parameters: { msw: settingsMsw(...scanOff.handlers) },
+  beforeEach: scanOff.reset,
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('Waiting for 1 thing')).toBeVisible()
+    await expect(canvas.queryByText(/^Linked sources that host volumes/)).toBeNull()
+    const turnOn = canvas.getByRole('button', { name: 'Turn on the daily scan' })
+    await expectSavedAtOnce({ canvas, userEvent }, scanOff, () => userEvent.click(turnOn), { enabled: true })
+    await expect(await canvas.findByText('The daily scan is off')).toBeVisible()
+  },
+}
+
+export const VolumeReleasesWaitsForNothing: Story = {
+  ...onScan,
+  render: () => <VolumeReleasesSection />,
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole('switch', { name: 'Search for volume releases' })).toBeEnabled())
+    await expect(canvas.queryByText(/^Waiting for/)).toBeNull()
+    await expect(canvas.queryByRole('link', { name: 'Set up' })).toBeNull()
+    await expect(canvas.queryByText('The daily scan is off')).toBeNull()
   },
 }
 
@@ -640,9 +821,44 @@ export const DownloadClientSeedTargetSaves: Story = {
     await waitFor(() => expect(ratio).toHaveValue('2'))
     await userEvent.clear(ratio)
     await userEvent.type(ratio, '1.5')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Seed ratio is not saved')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onLifecycleSave).toHaveBeenCalledWith({ stallHours: 1, seedRatio: 1.5, seedMinutes: 4320 }))
+  },
+}
+
+/** The switches on this page save at once, each beside itself. */
+export const DownloadClientSwitchesSaveAtOnce: Story = {
+  ...onQueue,
+  render: () => <DownloadClientCard />,
+  play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^Finished torrents/)
+    const remove = await canvas.findByRole('switch', { name: 'Remove torrents from the download client after import' })
+    await waitFor(() => expect(remove).toBeChecked())
+    await expectSavedAtOnce({ canvas, userEvent }, queue, () => userEvent.click(remove), { removeCompleted: 'never' })
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'After seeding' })).toBeChecked())
+  },
+}
+
+/** Two rows, one stored value: only the newest change can be undone, so removal stays off. */
+export const DownloadClientOneUndoForRemoval: Story = {
+  ...onQueue,
+  render: () => <DownloadClientCard />,
+  play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^Finished torrents/)
+    const remove = await canvas.findByRole('switch', { name: 'Remove torrents from the download client after import' })
+    await waitFor(() => expect(remove).toBeChecked())
+    await userEvent.click(canvas.getByRole('radio', { name: 'Right after import' }))
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('afterimport'))
+    await userEvent.hover(await canvas.findByRole('button', { name: 'Undo' }))
+    await userEvent.click(remove)
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('never'))
+    // Gone at once, not only when its two seconds are over.
+    const when = canvas.getByRole('radio', { name: 'After seeding' }).closest<HTMLElement>('.setting-row')!
+    await expect(within(when).queryByRole('button', { name: 'Undo' })).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('afterimport'))
+    await waitFor(() => expect(remove).toBeChecked())
   },
 }
 

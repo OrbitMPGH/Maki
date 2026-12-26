@@ -3,7 +3,10 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
 import { mintSsoFresh, mintSsoStale, opdsOff, opdsOn, readerSettings } from '../../../.storybook/mocks/settings/data'
+import type { OpdsSettings } from '../../api/hooks'
+import type { ReaderSettings } from '../../api/reader'
 import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from './ReadingCards'
 
 const meta = {
@@ -30,6 +33,26 @@ export const KavitaSyncConnected: Story = {
     await expect(await canvas.findByText('Connected to Kavita.')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch', { name: /^Send read marks to Kavita/ })).toBeChecked())
     await expect(await canvas.findByText(/912 chapters marked read across 38 series/)).toBeVisible()
+  },
+}
+
+const readerRecord = recordServer<ReaderSettings>('/settings/reader', {
+  ...readerSettings,
+  defaults: { ...readerSettings.defaults, mode: 'vertical', pageGap: 12 },
+})
+
+/** Both switches write the record that holds the reader's own settings, so those go along unchanged. */
+export const KavitaSyncSavesAtOnce: Story = {
+  parameters: { msw: settingsMsw(...readerRecord.handlers) },
+  beforeEach: readerRecord.reset,
+  play: async ({ canvas, userEvent }) => {
+    const push = await canvas.findByRole('switch', { name: 'Send read marks to Kavita' })
+    await waitFor(() => expect(push).toBeEnabled())
+    await expectSavedAtOnce({ canvas, userEvent }, readerRecord, () => userEvent.click(push), { pushToKavita: false })
+    await userEvent.click(canvas.getByRole('switch', { name: 'Take read marks from Kavita as they happen' }))
+    await waitFor(() => expect(readerRecord.stored().pullFromKavita).toBe(false))
+    await expect(readerRecord.stored().pushToKavita).toBe(true)
+    await expect(readerRecord.stored().defaults.pageGap).toBe(12)
   },
 }
 
@@ -116,6 +139,33 @@ export const OpdsEnabled: Story = {
     await expect(await canvas.findByText('a91f3c…')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Regenerate' })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch', { name: /^Track reading progress from OPDS/ })).toBeChecked())
+  },
+}
+
+const opds = recordServer<OpdsSettings>('/settings/opds', { ...opdsOn, komga: true }, (body, stored) => ({
+  ...stored,
+  enabled: body.enabled,
+  trackProgress: body.trackProgress,
+  komga: body.komga,
+}))
+
+export const OpdsSavesAtOnce: Story = {
+  render: () => <OpdsSection />,
+  parameters: { msw: settingsMsw(...opds.handlers) },
+  beforeEach: opds.reset,
+  play: async ({ canvas, userEvent }) => {
+    const catalogue = await canvas.findByRole('switch', { name: 'Enable the OPDS catalogue' })
+    await waitFor(() => expect(catalogue).toBeChecked())
+    await userEvent.click(catalogue)
+    await waitFor(() => expect(opds.sent).toEqual([{ enabled: false, trackProgress: true, komga: true }]))
+    const komga = canvas.getByRole('switch', { name: 'Komga-compatible API' })
+    await waitFor(() => expect(komga).toBeDisabled())
+    // Off because of the catalogue, but its own choice is kept.
+    await expect(komga).toBeChecked()
+    await expect(canvas.getAllByText('Turn on the OPDS catalogue first.')).toHaveLength(2)
+    // The token is there already, so turning it back on asks for nothing.
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(opds.sent[1]).toEqual({ enabled: true, trackProgress: true, komga: true }))
   },
 }
 

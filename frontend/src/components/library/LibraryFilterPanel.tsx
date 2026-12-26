@@ -198,7 +198,7 @@ export function LibraryFilterPanel({
     />
   )
 
-  const statusChips = withPicked(options.statuses, v.status === 'all' ? [] : [v.status])
+  const statusChips = withPicked(options.statuses, v.status)
   const typeChips = withPicked(options.types, v.types)
   const topGenres = options.genres.slice(0, TOP_GENRES)
   const genreChips = withPicked(
@@ -250,7 +250,7 @@ export function LibraryFilterPanel({
               <DrillGroup heading={t`Status`}>
                 <TagChips className="library-filter-chips">
                   {statusChips.map((o) => (
-                    <TagChip key={o.value} active={v.status === o.value} onClick={() => set.status(v.status === o.value ? 'all' : o.value)}>
+                    <TagChip key={o.value} active={v.status.includes(o.value)} onClick={() => set.status(toggle(v.status, o.value))}>
                       {o.label}
                     </TagChip>
                   ))}

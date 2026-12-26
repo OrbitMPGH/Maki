@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, waitFor, within } from 'storybook/test'
 import { http } from 'msw'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
@@ -186,5 +186,75 @@ export const ClearAll: Story = {
     })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear all' }))
     await expect(await canvas.findByText('No notifications yet')).toBeVisible()
+  },
+}
+
+const phone = { viewport: { value: 'mobile2', isRotated: false } }
+
+/** On a phone Unread is a filter of its own, on top of a category. */
+export const PhoneFilters: Story = {
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText('New chapters: Lanterns Over Kasumi')
+    const chips = within(await canvas.findByRole('group', { name: 'Filter notifications' }))
+    await expect(chips.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(chips.getByRole('button', { name: 'Progress' }))
+    await waitFor(() => expect(canvas.queryByText('New chapters: Lanterns Over Kasumi')).toBeNull())
+    await expect(await canvas.findByText('You reached level 12')).toBeVisible()
+    await userEvent.click(chips.getByRole('button', { name: /^Unread/ }))
+    await waitFor(() => expect(canvas.queryByText('You reached level 12')).toBeNull())
+    await expect(await canvas.findByText('Achievement unlocked: Night Owl')).toBeVisible()
+    await userEvent.click(chips.getByRole('button', { name: 'All' }))
+    await expect(await canvas.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible()
+    await expect(chips.getByRole('button', { name: /^Unread/ })).toHaveAttribute('aria-pressed', 'false')
+  },
+}
+
+/** Dismissing through the row's menu. The last one of a day takes its heading along, and Undo brings both back. */
+export const PhoneDismissLastOfADay: Story = {
+  globals: phone,
+  beforeEach: withInbox([...inboxItems.slice(0, 2), ...inboxItems.filter((i) => i.id === 110)]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const title = `${inboxItems.find((i) => i.id === 110)!.title}`
+    await canvas.findByText(title)
+    await expect(canvas.getAllByRole('heading', { level: 2 })).toHaveLength(2)
+    await expect(canvas.queryByRole('button', { name: 'Dismiss notification' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: `More actions for ${title}` }))
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Dismiss' }))
+    await waitFor(() => expect(canvas.queryByText(title)).toBeNull())
+    await waitFor(() => expect(canvas.getAllByRole('heading', { level: 2 })).toHaveLength(1))
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await expect(await canvas.findByText(title)).toBeVisible()
+    await expect(canvas.getAllByRole('heading', { level: 2 })).toHaveLength(2)
+  },
+}
+
+/** The same with a finger: past 40% of the row it goes, short of that it comes back. */
+export const PhoneSwipe: Story = {
+  globals: phone,
+  play: async ({ canvas }) => {
+    const title = 'New chapters: Lanterns Over Kasumi'
+    const row = (await canvas.findByText(title)).closest<HTMLElement>('.inbox-record')!
+    row.setPointerCapture = () => {}
+    const box = row.getBoundingClientRect()
+    const y = box.top + box.height / 2
+    const swipe = async (distance: number) => {
+      const at = (type: string, x: number) =>
+        fireEvent(row, new PointerEvent(type, { pointerType: 'touch', isPrimary: true, pointerId: 7, bubbles: true, clientX: x, clientY: y }))
+      const from = box.right - 40
+      await at('pointerdown', from)
+      await at('pointermove', from - 14)
+      await at('pointermove', from - distance)
+      // Held still before it lets go, so this is a drag and not a flick.
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await at('pointermove', from - distance)
+      await at('pointerup', from - distance)
+    }
+    await swipe(80)
+    await waitFor(() => expect(row).not.toHaveAttribute('data-swiping'))
+    await expect(canvas.getByText(title)).toBeVisible()
+    await swipe(box.width * 0.6)
+    await waitFor(() => expect(canvas.queryByText(title)).toBeNull())
   },
 }

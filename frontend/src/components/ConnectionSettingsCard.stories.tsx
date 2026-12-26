@@ -41,7 +41,7 @@ export const EditDiscardAndSave: Story = {
     const url = await canvas.findByRole('textbox', { name: 'URL' })
     await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
     await userEvent.type(url, '/v1')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('URL is not saved')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Discard' }))
     await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
     await userEvent.type(url, '/v1')

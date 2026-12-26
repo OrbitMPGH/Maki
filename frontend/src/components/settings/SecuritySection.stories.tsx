@@ -3,6 +3,7 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSaveAndUndo, storedRecord } from '../../../.storybook/mocks/settings/record'
 import { hostDesktop, oidcSettings, securitySettings } from '../../../.storybook/mocks/settings/data'
 import { NetworkSection, OidcSection, SecuritySection, SignInPageSection } from './SecuritySection'
 
@@ -21,6 +22,16 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+const security = storedRecord('/settings/security', {
+  requireHttps: false,
+  trustedProxies: '10.4.0.0/16',
+  lockoutMaxAttempts: 11,
+  lockoutMinutes: 42,
+  sessionDays: 77,
+})
+const signInPage = storedRecord('/settings/signin', { coverMosaic: false })
+const oidc = storedRecord('/settings/oidc', { ...oidcSettings, autoProvision: false, clientId: 'maki-at-home' })
 
 async function dialogOf(canvasElement: HTMLElement) {
   const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -43,7 +54,7 @@ export const SignInPolicyEditSaveDiscard: Story = {
     await waitFor(() => expect(attempts).toHaveValue('5'))
     await userEvent.clear(attempts)
     await userEvent.type(attempts, '8')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Failed sign-ins before lockout is not saved')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Discard' }))
     await waitFor(() => expect(attempts).toHaveValue('5'))
   },
@@ -93,7 +104,25 @@ export const NetworkEditShowsSave: Story = {
     const proxies = await canvas.findByRole('textbox', { name: /^Trusted proxies/ })
     await waitFor(() => expect(proxies).toHaveValue('172.18.0.0/16'))
     await userEvent.type(proxies, ', 10.0.0.5')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Trusted proxies is not saved')).toBeVisible()
+  },
+}
+
+/** A wrong value here locks people out, so nothing on this card goes out before Save. */
+export const NetworkWaitsForSave: Story = {
+  render: () => <NetworkSection />,
+  parameters: { msw: settingsMsw(...security.handlers) },
+  beforeEach: () => security.reset(),
+  play: async ({ canvas, userEvent }) => {
+    const https = await canvas.findByRole('switch', { name: 'Require HTTPS' })
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: /^Trusted proxies/ })).toHaveValue('10.4.0.0/16'))
+    await userEvent.click(https)
+    await expect(https).toBeChecked()
+    await expect(await canvas.findByText('Require HTTPS is not saved')).toBeVisible()
+    await expect(security.sent).toEqual([])
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(security.sent).toEqual([{ ...security.seed, requireHttps: true }]))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
   },
 }
 
@@ -105,27 +134,44 @@ export const NetworkDockerHasNoAccessSwitch: Story = {
   },
 }
 
+const onNetworkAccess = fn()
+
 export const NetworkDesktopAllowOtherDevices: Story = {
   render: () => <NetworkSection />,
-  parameters: { msw: settingsMsw(http.get(api('/system/host'), () => HttpResponse.json(hostDesktop))) },
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/system/host'), () => HttpResponse.json(hostDesktop)),
+      http.put(api('/system/host/network'), async ({ request }) => {
+        const body = (await request.json()) as { allowNetwork: boolean }
+        onNetworkAccess(body)
+        return HttpResponse.json({ ...hostDesktop, configuredBindAddress: '*', configuredNetworkAccess: body.allowNetwork })
+      }),
+    ),
+  },
+  beforeEach: () => onNetworkAccess.mockClear(),
   play: async ({ canvas, userEvent }) => {
     const toggle = await canvas.findByRole('switch', { name: /^Allow other devices on your network/ })
     await waitFor(() => expect(toggle).not.toBeChecked())
     await userEvent.click(toggle)
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Allow other devices on your network is not saved')).toBeVisible()
+    await expect(onNetworkAccess).not.toHaveBeenCalled()
     await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onNetworkAccess).toHaveBeenCalledWith({ allowNetwork: true }))
     await expect(await canvas.findByText('Network access changes after Maki restarts.')).toBeVisible()
+    await expect(canvas.getByText('Waits for a restart')).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Restart now' })).toBeVisible()
   },
 }
 
 export const SignInPageTurnOnCovers: Story = {
   render: () => <SignInPageSection />,
+  parameters: { msw: settingsMsw(...signInPage.handlers) },
+  beforeEach: () => signInPage.reset(),
   play: async ({ canvas, userEvent }) => {
     const toggle = await canvas.findByRole('switch', { name: /^Show covers from the library/ })
     await waitFor(() => expect(toggle).not.toBeChecked())
     await userEvent.click(toggle)
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expectSaveAndUndo(signInPage, { coverMosaic: true }, canvas, userEvent)
   },
 }
 
@@ -201,8 +247,26 @@ export const SingleSignOnNotConfigured: Story = {
   },
 }
 
+/** Single sign-on can lock people out, so its switches wait for Save like its fields do. */
+export const SingleSignOnWaitsForSave: Story = {
+  render: () => <OidcSection />,
+  parameters: { msw: settingsMsw(...oidc.handlers) },
+  beforeEach: () => oidc.reset(),
+  play: async ({ canvas, userEvent }) => {
+    await openProvider(canvas, userEvent)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Client ID' })).toHaveValue('maki-at-home'))
+    await userEvent.click(canvas.getByRole('switch', { name: /^Require single sign-on/ }))
+    await expect(await canvas.findByText('Require single sign-on is not saved')).toBeVisible()
+    await expect(oidc.sent).toEqual([])
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(oidc.sent).toEqual([{ ...oidc.seed, oidcOnly: true }]))
+  },
+}
+
 export const SingleSignOnIssuerChangeAsksFirst: Story = {
   render: () => <OidcSection />,
+  parameters: { msw: settingsMsw(...oidc.handlers) },
+  beforeEach: () => oidc.reset(),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await openProvider(canvas, userEvent)
     const issuer = await canvas.findByRole('textbox', { name: 'Issuer URL' })
@@ -212,32 +276,23 @@ export const SingleSignOnIssuerChangeAsksFirst: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByRole('button', { name: 'Save anyway' })).toBeVisible()
+    await expect(oidc.sent).toEqual([])
     await userEvent.click(await dialog.findByRole('button', { name: 'Save anyway' }))
-    await expect(await within(document.body).findByText('Single sign-on saved. Restart Maki to apply it.')).toBeVisible()
+    await waitFor(() => expect(oidc.sent).toEqual([{ ...oidc.seed, authority: 'https://login.other.test/' }]))
   },
 }
 
-const onOidcSave = fn()
-
 export const SingleSignOnSaveWithoutIssuerChange: Story = {
   render: () => <OidcSection />,
-  parameters: {
-    msw: settingsMsw(
-      http.put(api('/settings/oidc'), async ({ request }) => {
-        const body = await request.json()
-        onOidcSave(body)
-        return HttpResponse.json(body)
-      }),
-    ),
-  },
-  beforeEach: () => onOidcSave.mockClear(),
+  parameters: { msw: settingsMsw(...oidc.handlers) },
+  beforeEach: () => oidc.reset(),
   play: async ({ canvas, userEvent }) => {
     await openProvider(canvas, userEvent)
     const name = await canvas.findByRole('textbox', { name: 'Button label' })
     await waitFor(() => expect(name).toHaveValue('Authentik'))
     await userEvent.type(name, ' SSO')
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
-    await expect(await within(document.body).findByText('Single sign-on saved. Restart Maki to apply it.')).toBeVisible()
-    await waitFor(() => expect(onOidcSave).toHaveBeenCalledWith({ ...oidcSettings, displayName: 'Authentik SSO' }))
+    await waitFor(() => expect(oidc.sent).toEqual([{ ...oidc.seed, displayName: 'Authentik SSO' }]))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
   },
 }

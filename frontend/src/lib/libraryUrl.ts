@@ -1,11 +1,13 @@
 import type { LibraryFilterSpec } from '../api/types'
+import { statusesOf } from './statusFilter'
 
 type Key = keyof LibraryFilterSpec
 
 type Field =
   | { key: Key; param?: string; kind: 'text' }
   | { key: Key; kind: 'enum'; values: readonly string[] }
-  | { key: Key; kind: 'list'; values?: readonly string[] }
+  /** `none` is the value that asks for no filter, as `all` does for an enum. */
+  | { key: Key; param?: string; kind: 'list'; values?: readonly string[]; none?: string }
   | { key: Key; kind: 'ids' }
   | { key: Key; kind: 'flag' }
   | { key: Key; kind: 'int'; min: number; max: number }
@@ -17,7 +19,7 @@ const FIELDS: Field[] = [
   { key: 'query', param: 'q', kind: 'text' },
   { key: 'sort', kind: 'text' },
   { key: 'sortDir', kind: 'enum', values: ['asc', 'desc'] },
-  { key: 'status', kind: 'text' },
+  { key: 'statuses', param: 'status', kind: 'list', none: 'all' },
   { key: 'types', kind: 'list' },
   { key: 'tagIds', kind: 'ids' },
   { key: 'tagMatch', kind: 'enum', values: ANY_ALL },
@@ -71,7 +73,9 @@ const WINDOWS: [Key, Key][] = [
   ['yearMin', 'yearMax'],
 ]
 
-const paramOf = (f: Field) => (f.kind === 'text' && f.param) || f.key
+const paramOf = (f: Field) => ('param' in f && f.param) || f.key
+
+const valueOf = (spec: LibraryFilterSpec, key: Key) => (key === 'statuses' ? statusesOf(spec) : spec[key])
 
 /** The values a field carries as strings, empty for "unset", so a value and its default compare. */
 function texts(value: unknown): string[] {
@@ -88,8 +92,8 @@ function texts(value: unknown): string[] {
 export function specToParams(spec: LibraryFilterSpec, defaults: LibraryFilterSpec): URLSearchParams {
   const params = new URLSearchParams()
   for (const f of FIELDS) {
-    const value = texts(spec[f.key])
-    const base = texts(defaults[f.key])
+    const value = texts(valueOf(spec, f.key))
+    const base = texts(valueOf(defaults, f.key))
     if (value.length === base.length && value.every((v, i) => v === base[i])) continue
     const name = paramOf(f)
     if (f.kind === 'flag') params.append(name, '1')
@@ -117,8 +121,8 @@ export function paramsToSpec(params: URLSearchParams, sorts: readonly string[]):
         if (f.values.includes(first)) out[f.key] = first
         break
       case 'list': {
-        const values = [...new Set(f.values ? raw.filter((v) => f.values!.includes(v)) : raw)]
-        if (values.length > 0) out[f.key] = values
+        const values = [...new Set(raw.filter((v) => v !== f.none && (!f.values || f.values.includes(v))))]
+        if (values.length > 0 || (f.none !== undefined && raw.includes(f.none))) out[f.key] = values
         break
       }
       case 'ids': {

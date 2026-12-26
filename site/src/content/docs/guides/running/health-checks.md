@@ -70,7 +70,8 @@ For files:
   by reason, such as a file that moved, an identical copy, or a name Maki can't place.
 - A damaged file has **Get a new copy**, and a size mismatch has **Update the record**.
 - Mark a finding with **Ignore** or **Acknowledge** once you have decided what it means.
-- Bulk actions report which files failed.
+- Selected files stay selected across filters, searches and pages. Bulk actions report which files
+  failed, and those stay selected.
 
 ### Missing files that moved
 

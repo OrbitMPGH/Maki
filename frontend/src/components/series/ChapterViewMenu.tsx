@@ -1,4 +1,5 @@
-import { ActionIcon, Button, Checkbox, Group, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
+import type { ReactNode } from 'react'
+import { ActionIcon, Button, Checkbox, Group, Menu, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconColumns } from '../../lib/icons'
 import { HIDABLE_CHAPTER_COLUMNS, type HidableChapterColumn } from './chapterTable'
@@ -24,21 +25,69 @@ type ChapterViewMenuProps = {
   grouping: GroupingControl
 }
 
-/** Sort key, volume grouping and column picker for the chapter table. Stays open while options are changed. */
-export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, grouping }: ChapterViewMenuProps) {
+function useColumnLabels(): Record<HidableChapterColumn, string> {
   const { t } = useLingui()
-  const columnLabels: Record<HidableChapterColumn, string> = {
+  return {
     title: t`Title`,
     released: t`Released`,
     source: t`Source`,
     status: t`Status`,
   }
+}
+
+/** The same choices as items of the toolbar's "..." menu, where a phone keeps them. `children` follow the sort keys. */
+export function ChapterViewMenuItems({
+  sortKey,
+  onSortKey,
+  hidden,
+  onToggleColumn,
+  grouping,
+  children,
+}: ChapterViewMenuProps & { children?: ReactNode }) {
+  const columnLabels = useColumnLabels()
+  return (
+      <>
+        <Menu.Label><Trans>Sort by</Trans></Menu.Label>
+        <Menu.RadioGroup value={sortKey} onChange={(value) => onSortKey(value === 'released' ? 'released' : 'number')}>
+          <Menu.RadioItem value="number" closeMenuOnClick><Trans>Chapter number</Trans></Menu.RadioItem>
+          <Menu.RadioItem value="released" closeMenuOnClick><Trans>Release date</Trans></Menu.RadioItem>
+        </Menu.RadioGroup>
+        {children}
+        <Menu.Divider />
+        <Menu.CheckboxItem
+            checked={grouping.checked}
+            disabled={grouping.blockedBy !== null}
+            onChange={grouping.onChange}
+        >
+          <Trans>Group by volume</Trans>
+        </Menu.CheckboxItem>
+        {grouping.active && (
+            <>
+              <Menu.Item onClick={grouping.onCollapseAll}><Trans>Collapse all</Trans></Menu.Item>
+              <Menu.Item onClick={grouping.onExpandAll}><Trans>Expand all</Trans></Menu.Item>
+            </>
+        )}
+        <Menu.Divider />
+        <Menu.Label><Trans>Columns</Trans></Menu.Label>
+        {HIDABLE_CHAPTER_COLUMNS.map((column) => (
+            <Menu.CheckboxItem key={column} checked={!hidden.has(column)} onChange={() => onToggleColumn(column)}>
+              {columnLabels[column]}
+            </Menu.CheckboxItem>
+        ))}
+      </>
+  )
+}
+
+/** Sort key, volume grouping and column picker for the chapter table. Stays open while options are changed. */
+export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, grouping }: ChapterViewMenuProps) {
+  const { t } = useLingui()
+  const columnLabels = useColumnLabels()
   const { blockedBy } = grouping
 
   return (
       <Popover position="bottom-end" shadow="md" withinPortal trapFocus returnFocus>
         <Popover.Target>
-          <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}>
+          <ActionIcon size="input-sm" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}>
             <IconColumns size={16} />
           </ActionIcon>
         </Popover.Target>

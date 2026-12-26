@@ -32,6 +32,7 @@ export function usePushPrefs(enabled = true) {
 export function useSavePushPrefs() {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: { id: '/push/prefs' },
     mutationFn: (types: InboxEventType[]) => apiPut<PushPrefs>('/push/prefs', { types }),
     onSuccess: (prefs) => queryClient.setQueryData(['push', 'prefs'], prefs),
   })

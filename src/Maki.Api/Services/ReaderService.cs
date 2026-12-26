@@ -1024,7 +1024,9 @@ public class ReaderService(
     /// resume position inside it.
     /// </para>
     /// </summary>
-    public async Task<int> MarkWatchedAsync(IReadOnlyList<int> chapterIds, CancellationToken ct)
+    /// <param name="before">Takes what each changed row held, for <see cref="RestoreMarksAsync"/>.</param>
+    public async Task<int> MarkWatchedAsync(IReadOnlyList<int> chapterIds, CancellationToken ct,
+        List<ReadMark>? before = null)
     {
         if (chapterIds.Count == 0)
         {
@@ -1058,9 +1060,12 @@ public class ReaderService(
                 {
                     continue;
                 }
+
+                before?.Add(ReadMark.Of(chapter.Id, now, row));
             }
             else
             {
+                before?.Add(ReadMark.Of(chapter.Id, now, null));
                 row = new ChapterProgress
                 {
                     SeriesId = chapter.SeriesId,
@@ -1123,7 +1128,9 @@ public class ReaderService(
     /// from the archive slice otherwise. A chapter with neither is skipped, like the reader would.
     /// </para>
     /// </summary>
-    public async Task<int> MarkReadAsync(IReadOnlyList<int> chapterIds, CancellationToken ct)
+    /// <param name="before">Takes what each changed row held, for <see cref="RestoreMarksAsync"/>.</param>
+    public async Task<int> MarkReadAsync(IReadOnlyList<int> chapterIds, CancellationToken ct,
+        List<ReadMark>? before = null)
     {
         if (chapterIds.Count == 0)
         {
@@ -1183,6 +1190,7 @@ public class ReaderService(
                 continue;
             }
 
+            before?.Add(ReadMark.Of(chapter.Id, now, row));
             if (row is null)
             {
                 row = new ChapterProgress
@@ -1289,7 +1297,9 @@ public class ReaderService(
     /// <see cref="ClearProgressAsync(int, CancellationToken)"/> over a set, in one tracked batch and
     /// one commit. Tracked for the same reason the single version is.
     /// </summary>
-    public async Task ClearProgressAsync(IReadOnlyList<int> chapterIds, CancellationToken ct)
+    /// <param name="before">Takes what each changed row held, for <see cref="RestoreMarksAsync"/>.</param>
+    public async Task ClearProgressAsync(IReadOnlyList<int> chapterIds, CancellationToken ct,
+        List<ReadMark>? before = null)
     {
         var rows = await db.ChapterProgress.Where(p => chapterIds.Contains(p.ChapterId)).ToListAsync(ct);
         if (rows.Count == 0)
@@ -1300,6 +1310,7 @@ public class ReaderService(
         var now = DateTime.UtcNow;
         foreach (var row in rows)
         {
+            before?.Add(ReadMark.Of(row.ChapterId, now, row));
             row.Completed = false;
             row.BulkMarked = false;
             row.Watched = false;
@@ -1310,6 +1321,69 @@ public class ReaderService(
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Puts back what a bulk mark changed: the row as it was, or no row where there was none. A row
+    /// written since, by reading the chapter for example, is left alone. So is one finished by a write
+    /// made offline before the mark and sent after it, which keeps <see cref="ChapterProgress.UpdatedAt"/>
+    /// as it was; time read that way stays when the rest is put back.
+    /// <para>
+    /// Not a read, so no event and no status change. The forward-only mark
+    /// (<see cref="ReadingState"/>) and what trackers and Kavita were told stay, as with mark-unread.
+    /// </para>
+    /// </summary>
+    /// <returns>How many chapters were put back.</returns>
+    public async Task<int> RestoreMarksAsync(IReadOnlyList<ReadMark> marks, CancellationToken ct)
+    {
+        var ids = marks.Select(m => m.ChapterId).ToList();
+        // One write transaction, so a save landing in between can't be written over.
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        var rows = await db.ChapterProgress
+            .Where(p => ids.Contains(p.ChapterId) && db.Chapters.Any(c => c.Id == p.ChapterId))
+            .ToDictionaryAsync(p => p.ChapterId, ct);
+
+        var restored = 0;
+        foreach (var mark in marks)
+        {
+            // Completed, but neither ticked off in bulk nor watched: no mark leaves a row like that,
+            // only finishing the chapter does.
+            if (!rows.TryGetValue(mark.ChapterId, out var row) || row.UpdatedAt.Ticks != mark.MarkedAt.Ticks ||
+                row is { Completed: true, BulkMarked: false, Watched: false })
+            {
+                continue;
+            }
+
+            if (mark.Row is null && row.ReadSeconds == 0)
+            {
+                db.ChapterProgress.Remove(row);
+            }
+            else
+            {
+                var was = mark.Row ?? new ReadMark.State(0, 0, row.PageCount, Completed: false, External: false,
+                    Watched: false, BulkMarked: false, CompletedAt: null, UnreadAt: null, mark.MarkedAt);
+                row.PageIndex = Math.Max(0, was.PageIndex);
+                row.PageOffset = Math.Clamp(was.PageOffset, 0, 1);
+                row.PageCount = Math.Max(0, was.PageCount);
+                row.Completed = was.Completed;
+                row.External = was.External;
+                row.Watched = was.Watched;
+                row.BulkMarked = was.BulkMarked;
+                row.CompletedAt = was.CompletedAt;
+                row.UnreadAt = was.UnreadAt;
+                row.UpdatedAt = was.UpdatedAt;
+            }
+
+            restored++;
+        }
+
+        using (db.MovingReads())
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return restored;
     }
 
     // The completion is already committed by the time this runs, so a failure here (the progress

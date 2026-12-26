@@ -102,12 +102,15 @@ title filter tolerates typos, and shows the closest titles when nothing matches 
 - **Saved filters** can be renamed, reordered, and one can be the view the Library opens with. The
   search, sort, filters, grouping and view also live in the address bar, so a view can be bookmarked
   or sent to someone.
-- **Select mode** works on a range with shift-click. Bulk actions: refresh, rescan files, metadata,
-  search missing, monitoring, move, rename files, mark read or unread, reading status, incognito,
-  clean up read files and page conversion. They run on the server as one job, keep going if you
-  close the tab, and can be stopped.
+- **Select mode** works on a range with shift-click, and a bar at the bottom holds the actions:
+  refresh, rescan files, metadata, search missing, monitoring, move, rename files, mark read or
+  unread, reading status, incognito, clean up read files and page conversion. They run on the server
+  as one job, keep going if you close the tab, and can be stopped.
+- **Selected series stay selected** while you search, filter or group. The bar says how many of them
+  are hidden, such as "5 selected, 2 hidden", and an action takes the hidden ones too. Click
+  **2 hidden** to see only what is selected.
 
-![Library in select mode with a bar showing the selected count, Select all, and Search missing, Monitoring, Tags, Refresh, More, Archive, Remove and Done actions above the cover grid](../../../assets/ui/library/select.webp)
+![Library in select mode with a bar at the bottom showing the selected count, All, Search missing, Monitoring, Tags, Refresh, a menu with the rest, Archive and Remove](../../../assets/ui/library/select.webp)
 
 Per-series incognito has two levels: **No scrobble** keeps a title out of trackers, and **Full** keeps it
 out of trackers and Stats. Neither hides it from the library.

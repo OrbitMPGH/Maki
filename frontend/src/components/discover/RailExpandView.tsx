@@ -253,10 +253,7 @@ export function RailExpandView({
         <IconArrowLeft size={16} />
         <Trans>Discover</Trans>
       </Text>
-      <PageHeader
-        title={<span id={headingId}>{rail.title}</span>}
-        actions={<ViewPrefsControls prefs={prefs} />}
-      />
+      <PageHeader title={<span id={headingId}>{rail.title}</span>} />
 
       <div ref={barRef} className="rail-expand-bar">
         {groupTabs.length > 0 && (
@@ -289,6 +286,7 @@ export function RailExpandView({
               <FilterMatchCount filters={catalogue.build()} feed={rail.feed} genre={rail.genre} />
             ) : undefined
           }
+          end={<ViewPrefsControls prefs={prefs} />}
           saved={
             <PresetMenu
               compact

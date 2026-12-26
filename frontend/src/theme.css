@@ -180,6 +180,7 @@
   --on-art-button: rgba(6, 7, 11, 0.62);
   --on-art-button-hover: rgba(6, 7, 11, 0.85);
   --z-sticky: 20;
+  --z-page-bar: 21;
   --z-nav-scrim: 99;
   --z-float: 100;
   --z-tip: 300;
@@ -372,17 +373,79 @@ html[dir='rtl'] {
 }
 /* One title row on every page: 44px, the tallest header control, with the title and the actions
    centred in it. Bottom-aligning to the actions put Library, Discover and Health titles at three
-   heights. A description takes back the row's slack, so it stays close under the title. */
+   heights. A description takes back the row's slack, so it stays close under the title. The padding is
+   that slack again: nothing on one line, and what keeps a title of two lines off its description. */
 .page-header-title > .mantine-Title-root {
   display: flex;
   align-items: center;
   min-height: 44px;
+  padding-block: calc((44px - var(--type-page-title)) / 2);
 }
 .page-header-title > .mantine-Title-root + * {
   margin-top: calc((var(--type-page-title) - 44px) / 2);
 }
 .page-header-actions {
   min-height: 44px;
+}
+/* A phone keeps the title and what the page offers on one row, whatever the page. A long title wraps
+   beside the actions, and a description runs the full width below both. */
+@media (max-width: 47.9375em) {
+  .page-header {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+  .page-header-title {
+    display: contents;
+  }
+  .page-header-title > .mantine-Title-root {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  .page-header-title > .mantine-Title-root + * {
+    grid-column: 1 / -1;
+  }
+  .page-header-actions {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+  }
+  .page-header-actions[data-one-row] {
+    flex-wrap: nowrap;
+  }
+  .page-header-actions[data-one-row] > * {
+    flex: none;
+  }
+  /* Too wide for one row (PageHeader measures it): the main action keeps its icon alone, and a title
+     that still doesn't fit breaks. */
+  .page-header[data-tight] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+  .page-header[data-tight] > .page-header-actions {
+    gap: 6px;
+  }
+  .page-header[data-tight] .mantine-Title-root {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .page-header[data-tight] .page-header-primary .mantine-Button-label {
+    display: none;
+  }
+  .page-header[data-tight] .page-header-primary .mantine-Button-section {
+    margin-inline: 0;
+  }
+  /* 44px to hit, drawn at the height of the button beside it. */
+  .page-header-actions .mantine-ActionIcon-root {
+    position: relative;
+    overflow: visible;
+  }
+  .page-header-actions .mantine-ActionIcon-root::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
 }
 
 .cover-title,
@@ -1304,6 +1367,37 @@ body::selection { background: var(--brand-glow); }
    is the offset Mantine would have used. */
 .mantine-AppShell-root {
   --app-shell-header-offset: calc(var(--app-shell-header-height, 0rem) + var(--safe-top));
+  --page-bar-h: 48px;
+  --page-top-edge: var(--app-shell-header-offset);
+}
+/* What stands at the top of a page: the app header, and the page bar on a page that has one. Everything
+   pinned in a page, and every place a page scrolls to, reads this. It belongs to the page and stays the
+   same while scrolling, whether the bar shows or not. Registered so that script reads pixels
+   (pageTopEdge in lib/pageEdges.ts). */
+@property --page-top-edge {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.surface-frame[data-page-bar] {
+  --page-top-edge: calc(var(--app-shell-header-offset, 0px) + var(--page-bar-h, 48px));
+}
+@media (max-width: 47.9375em) {
+  .surface-frame[data-page-bar='wide'] {
+    --page-top-edge: var(--app-shell-header-offset, 0px);
+  }
+}
+/* What covers the bottom of the window, from its edge and with the safe area in it, or 0
+   (useBottomEdge in lib/pageEdges.ts). It doesn't inherit, or each change would restyle everything
+   below it, so it only means something on the elements BOTTOM_EDGE_READERS lists. */
+@property --page-bottom-edge {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* For anything else that floats at the bottom of a page. */
+.above-bottom-edge {
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--page-bottom-edge)) + 16px);
 }
 /* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
    by everything, each change would restyle every element on the page; only the shell's parts read it. */
@@ -1349,7 +1443,8 @@ body,
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
    back --page-gutter-start/-end rather than the shell padding. */
-.mantine-AppShell-main {
+.mantine-AppShell-main,
+.selection-bar-dock {
   --page-gutter-start: var(--app-shell-padding);
   --page-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem));
   /* The gutters of one --content-wide column, centred in what the sidebar leaves: the series page
@@ -1359,12 +1454,14 @@ body,
   --column-room: calc(100vw - var(--app-shell-navbar-offset, 0rem) - var(--content-wide));
   --column-gutter-end: max(var(--app-shell-padding), min((100vw - 75rem) * 0.15, 10rem), var(--column-room) / 2);
   --column-gutter-start: max(var(--app-shell-padding), var(--column-room) - var(--column-gutter-end));
+}
+.mantine-AppShell-main {
   padding-inline-start: max(
     calc(var(--app-shell-navbar-offset, 0rem) + var(--page-gutter-start)),
     calc(env(safe-area-inset-left, 0px) + var(--page-gutter-start))
   );
   padding-inline-end: calc(var(--page-gutter-end) + env(safe-area-inset-right, 0px));
-  padding-bottom: calc(var(--app-shell-padding) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--app-shell-padding) + max(env(safe-area-inset-bottom, 0px), var(--page-bottom-edge)));
 }
 /* With the sidebar folded into the top bar nothing sits on the left, so the gutter goes both sides. */
 .nav-collapsed .mantine-AppShell-main {
@@ -2195,7 +2292,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   align-items: flex-end;
   gap: 4px;
 }
-.inbox-record > .inbox-row {
+.swipe-row-front > .inbox-row {
   flex: 1;
   padding: 12px var(--mantine-spacing-md);
 }
@@ -2219,6 +2316,60 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     margin-block: 0;
     margin-inline-start: 44px;
   }
+  /* The page's rows keep the time at the end of the title's line, with the row's menu after it. */
+  .swipe-row-front > .series-line.inbox-row {
+    flex-wrap: nowrap;
+    padding-inline-end: 0;
+  }
+  .swipe-row-front > .inbox-row > .series-line-end {
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    margin: 1px 0 auto;
+  }
+  .inbox-more {
+    position: relative;
+    flex: none;
+    overflow: visible;
+    margin: 4px 6px 0 2px;
+  }
+  .inbox-more::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
+/* A row that a finger takes toward the start edge (components/ui/SwipeRow.tsx). It has a ground of its
+   own only while it moves, or a tint of the row's would not show through. */
+.swipe-row {
+  position: relative;
+  touch-action: pan-y;
+}
+.swipe-row-front {
+  display: flex;
+  align-items: stretch;
+}
+.swipe-row[data-swiping] {
+  overflow: hidden;
+  user-select: none;
+}
+.swipe-row[data-swiping] > .swipe-row-front {
+  position: relative;
+  background: var(--surface);
+}
+.swipe-row-behind {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-inline: var(--mantine-spacing-md);
+  background: linear-gradient(var(--danger-soft), var(--danger-soft)) var(--surface);
+  color: var(--danger-fg);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
 }
 .activity-settled {
   animation:
@@ -2690,12 +2841,6 @@ body.column-resizing * {
 :root[data-reduce-motion] .settings-flash {
   animation: none;
   box-shadow: 0 0 0 2px var(--brand);
-}
-/* A single control the palette can land on inside a card: room around it so the flash outline
-   does not sit on the switch's own edge. */
-.settings-inline-target {
-  margin: -6px -8px var(--mantine-spacing-md);
-  padding: 6px 8px;
 }
 /* Sentence case, so a rule after the label does the work the capitals did: it marks where each
    section starts. */
@@ -7345,6 +7490,19 @@ button.tag-chip.site-chip:hover {
 .filter-bar[data-no-count] .filter-bar-row {
   flex-basis: 0;
 }
+/* Sort and view at the end leave a phone's filters no room, so there they get a line of their own. */
+@media (max-width: 47.9375em) {
+  .filter-bar[data-end] {
+    flex-wrap: wrap;
+  }
+  .filter-bar[data-end] .filter-bar-row {
+    flex-basis: 100%;
+  }
+  .filter-bar[data-end] .filter-bar-end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 /* A long value ellipsizes inside the row instead of running under the end icons. */
 .filter-bar-row > .filter-bar-button {
   max-width: 100%;
@@ -8304,20 +8462,20 @@ button.tag-chip.site-chip:hover {
    far end also gets a chevron: a sticky `::after` painted in the ink, and a matching chevron layer in
    the mask that lets it through the faded edge. Both are drawn without a background, so the strip
    works on any ground. The bottom 1px layer keeps a rail's hairline from fading with the labels. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips) {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
   --strip-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E");
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips):is([data-fade-start], [data-fade-end]) {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip):is([data-fade-start], [data-fade-end]) {
   --fade-start: 0px;
   --fade-end: 0px;
   mask:
     linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%),
     linear-gradient(#000, #000) bottom / 100% 1px no-repeat;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips)[data-fade-start] {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-start] {
   --fade-start: 2rem;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips)[data-fade-end] {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
   --fade-end: 3.5rem;
   mask:
     linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent calc(100% - 1.25rem)),
@@ -8327,7 +8485,7 @@ button.tag-chip.site-chip:hover {
 /* On a phone the last tab is often half on screen, and a short fade still left "Sh" readable as a
    cut word. A longer fade that is mostly gone by its middle and clear before the chevron. */
 @media (max-width: 47.9375em) {
-  :is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips)[data-fade-end] {
+  :is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
     --fade-end: 5rem;
     mask:
       linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), rgb(0 0 0 / 0.25) calc(100% - 3.25rem), transparent calc(100% - 1.75rem)),
@@ -8337,7 +8495,7 @@ button.tag-chip.site-chip:hover {
 }
 /* Always present so showing it never changes the scroll width; it takes no room (the negative margin
    cancels its width) and only shows once the strip overflows. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips)::after {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)::after {
   content: '';
   position: sticky;
   inset-inline-end: 0;
@@ -8350,7 +8508,7 @@ button.tag-chip.site-chip:hover {
   visibility: hidden;
   pointer-events: none;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips)[data-fade-end]::after {
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end]::after {
   visibility: visible;
 }
 /* A tab's label sits above its underline padding; centre the chevron on the label, not the row. */
@@ -9674,31 +9832,25 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   flex: 1 1 16rem;
   min-width: 0;
 }
-/* SettingsSummaryRow: label and summary on the left, the button that opens the modal on the right. */
-.settings-summary-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-.settings-summary-row + .settings-summary-row {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
-}
-.settings-summary-action {
-  flex-shrink: 0;
-}
 /* The Notifications card's summary of what each channel delivers, and its event table in two columns. */
 .notify-summary-icon {
   flex-shrink: 0;
+  margin-top: 1px;
   min-width: 16px;
   color: var(--brand);
 }
-.notify-summary-name {
-  flex-shrink: 0;
-  min-width: 3rem;
+.notify-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 16px;
+  white-space: normal;
+}
+.notify-summary > span {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: start;
 }
 .notify-columns {
   display: grid;
@@ -10826,10 +10978,10 @@ button.upscale-device:focus-visible {
   :is(
     .mv-fade, .mv-fade-out, .mv-rise, .mv-open, .mv-step,
     .delayed-fallback, .activity-settled, .auth-panel, .auth-brand-mark > .brand-mood, .confirm-item-label [data-counted],
-    .cpop, .dstrip-wrap .pg, .dstrip-wrap .lp-win, .error-message-detail, .library-selection-bar, .lpe-nav,
+    .cpop, .dstrip-wrap .pg, .dstrip-wrap .lp-win, .error-message-detail, .lpe-nav,
     .notes-dropdown-fixed, .notes-strip-add, .reader-end, .reader-end-body, .reader-enhance-line, .reader-enhance-status,
     .reader-next-chapter-hint, .reader-page-badge, .reader-page, .reader-recap-skip, .reader-region, .reader-scrub-preview,
-    .reader-shortcuts, .rewind-overlay, .series-hero-art-entering, .settings-section-saved, .setup-stage-inner,
+    .reader-shortcuts, .rewind-overlay, .selection-bar, .series-hero-art-entering, .settings-section-saved, .setup-stage-inner,
     .tip-body, .weekly-info > *
   ) {
   animation-duration: var(--dur-medium) !important;
@@ -11980,7 +12132,7 @@ tr:hover .mono-value-copy {
 /* Under three 8.5rem tracks the strip is two columns, so an odd last figure takes the whole row
    instead of leaving an empty cell beside it. */
 @container figure-strip (width < 25.5rem) {
-  .figure-strip:not(.import-plan-figures, .auth-gate-figures) > .figure-strip-item:last-child:nth-child(odd) {
+  .figure-strip:not(.import-plan-figures, .auth-gate-figures, .health-figures) > .figure-strip-item:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
@@ -12579,27 +12731,6 @@ button.import-plan-folder-head:hover {
 
 /* --- Operational page chrome (ported from redesignv2) --- */
 
-.health-filter-rail {
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  padding-block-end: 0.75rem;
-  border-block-end: 1px solid var(--line-soft);
-}
-.health-filter-rail > * {
-  min-width: 0;
-  flex: 1 1 12rem;
-}
-.health-filter-rail .mantine-InputWrapper-root {
-  min-width: 12rem;
-}
-.health-filter-rail > .filter-bar-button {
-  flex: none;
-  align-self: center;
-}
-.health-filter-rail > .health-finding-chips {
-  flex-basis: 100%;
-}
-
 .settings-content {
   width: 100%;
 }
@@ -12617,7 +12748,7 @@ button.import-plan-folder-head:hover {
 }
 .settings-section[data-dirty] .settings-section-head {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: 3;
   background: var(--app-bg);
 }
@@ -12665,7 +12796,33 @@ button.import-plan-folder-head:hover {
   letter-spacing: -0.02em;
 }
 .settings-section-actions {
+  min-width: 0;
   margin-left: auto;
+}
+.settings-section-actions > .save-control-hint {
+  min-width: 0;
+}
+.settings-section-actions > .mantine-Button-root {
+  flex-shrink: 0;
+}
+/* On a phone the sentence beside Save takes a line of its own under the title. The heading grows upwards
+   by that line, so the field being typed in stays where it is. */
+@media (max-width: 47.9375em) {
+  .settings-section[data-dirty] .settings-section-head {
+    margin-top: -1.25rem;
+    padding-block: 0 1.25rem;
+  }
+  .settings-section-actions > .save-control-hint {
+    position: absolute;
+    bottom: 4px;
+    inset-inline: 0;
+    line-height: 1.2;
+  }
+  .settings-section-actions > .save-control-hint > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 .settings-section-status {
   display: inline-flex;
@@ -12722,7 +12879,7 @@ button.import-plan-folder-head:hover {
 }
 .settings-index {
   position: sticky;
-  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
+  top: calc(var(--page-top-edge) + var(--mantine-spacing-md));
   display: grid;
 }
 .settings-index-link {
@@ -12747,7 +12904,7 @@ button.import-plan-folder-head:hover {
   display: none;
 }
 .settings-entry {
-  scroll-margin-top: 80px;
+  scroll-margin-top: calc(var(--page-top-edge) + 22px);
 }
 @media (max-width: 74.9375em) {
   .settings-layout {
@@ -12762,7 +12919,7 @@ button.import-plan-folder-head:hover {
   }
   .settings-jump {
     position: sticky;
-    top: var(--app-shell-header-offset, 0px);
+    top: var(--page-top-edge);
     z-index: 4;
     display: flex;
     align-items: center;
@@ -12771,10 +12928,10 @@ button.import-plan-folder-head:hover {
     border-bottom: 1px solid var(--hairline);
   }
   .settings-layout:has(> .settings-jump) .settings-section[data-dirty] .settings-section-head {
-    top: calc(var(--app-shell-header-offset, 0px) + var(--settings-jump-h));
+    top: calc(var(--page-top-edge) + var(--settings-jump-h));
   }
   .settings-layout:has(> .settings-jump) .settings-entry {
-    scroll-margin-top: calc(var(--app-shell-header-offset, 0px) + var(--settings-jump-h) + 16px);
+    scroll-margin-top: calc(var(--page-top-edge) + var(--settings-jump-h) + 16px);
   }
 }
 .settings-jump-button {
@@ -13078,7 +13235,7 @@ button.import-plan-folder-head:hover {
   /* Pins under the app header while the grid scrolls. The strip slides away under the header so only
      the toolbar stays; its height is measured into --library-strip-h. */
   position: sticky;
-  top: calc(var(--app-shell-header-offset, 58px) - var(--library-strip-h, 0px));
+  top: calc(var(--page-top-edge) - var(--library-strip-h, 0px));
   z-index: var(--z-sticky);
 }
 /* Pinned, the toolbar ends in a hairline and a short shadow on its opaque ground, with square
@@ -13111,31 +13268,6 @@ button.import-plan-folder-head:hover {
   padding: 0.875rem 1.125rem;
   min-height: 4rem;
   justify-content: center;
-}
-.library-toolbar-row {
-  align-items: center;
-}
-.library-toolbar-row .library-search {
-  flex: 1 1 15rem;
-  min-width: min(14rem, 100%);
-}
-.library-toolbar-row > .tnum {
-  flex: none;
-  margin-inline: 0.25rem 0;
-  font-size: var(--type-meta);
-  color: var(--ink-4);
-  white-space: nowrap;
-}
-.library-view-controls {
-  flex: none;
-  margin-inline-start: auto;
-}
-/* A laptop with the sidebar open: a lower search floor keeps the toolbar on one row. */
-@media (min-width: 48em) and (max-width: 71.9375em) {
-  .library-toolbar-row .library-search {
-    flex-basis: 8rem;
-    min-width: 8rem;
-  }
 }
 /* The catalogue search field: one bordered box holding the input, clear and the Smart / Title
    selector. The box grows downward with the text; the selector keeps its place and 30px height. */
@@ -13267,6 +13399,13 @@ button.import-plan-folder-head:hover {
   align-items: center;
   margin-bottom: var(--mantine-spacing-sm);
 }
+/* What there is to say about the results: matches, what was ranked lower or read differently. */
+.catalogue-results-line {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.catalogue-results-line:empty {
+  display: none;
+}
 .catalogue-results-count,
 .catalogue-ranked-lower {
   display: inline-flex;
@@ -13338,6 +13477,9 @@ button.import-plan-folder-head:hover {
   width: 100%;
   margin-bottom: var(--mantine-spacing-md);
 }
+.library-scope-switch[inert] {
+  opacity: 0.5;
+}
 .library-scope-option {
   display: inline-flex;
   align-items: center;
@@ -13374,10 +13516,6 @@ button.import-plan-folder-head:hover {
   margin: 0 0 var(--mantine-spacing-lg);
   transition: opacity var(--dur-fast) var(--ease-move);
 }
-.library-saved-filters[data-select-muted] {
-  opacity: 0.45;
-  pointer-events: none;
-}
 .library-saved-label {
   display: inline-flex;
   align-items: center;
@@ -13386,55 +13524,10 @@ button.import-plan-folder-head:hover {
   font-size: var(--type-micro);
   color: var(--ink-4);
 }
-/* The Chapters filter as the Library's filter chips, one radio group, as tall as the xs controls beside it. */
-.chapter-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.chapter-filter-chips > .tag-chip {
-  min-height: 1.875rem;
-  padding-block: 0;
-}
-/* In the Chapters heading, left of Select. The heading's rule gives way first, then the search
-   shrinks, so a narrow panel or a long Select label never squeezes the title. */
-.series-detail-chapter-toolbar .section-header-end,
-.series-detail-chapter-toolbar .section-header-action,
-.series-detail-chapter-toolbar .section-header-action > .mantine-Group-root {
-  flex-shrink: 1;
-  min-width: 0;
-}
-.series-detail-chapter-toolbar .chapter-search {
-  width: 20rem;
-  flex: 0 1 auto;
-  min-width: 9rem;
-}
-.series-detail-chapter-toolbar .section-header-action .mantine-Button-root {
-  flex-shrink: 0;
-}
-.series-detail-chapter-toolbar .section-header-lead {
-  flex-shrink: 0;
-}
-.library-selection-bar {
-  padding: 0.875rem 1.125rem;
-  min-height: 4rem;
-  --from: -1;
-  animation:
-    mv-rise var(--dur-medium) var(--ease) backwards,
-    mv-fade var(--dur-medium) var(--ease-move) backwards;
-}
-.library-selection-actions .mantine-Button-root {
-  padding-inline: 10px;
-}
-/* Remove is the one action that cannot be taken back, so a rule keeps it out of the run of the rest. */
-.library-bulk-divider {
-  align-self: stretch;
-  margin-inline: 4px;
-}
-@media (min-width: 48em) {
-  .library-bulk-more-phone {
-    display: none;
-  }
+/* The heading and the counts scroll away, the toolbar under them stays pinned; the three stand closer
+   together than the parts of the tab. */
+.series-detail-chapter-intro {
+  margin-bottom: calc(var(--mantine-spacing-sm) - var(--mantine-spacing-lg));
 }
 /* The filter drawer (LibraryFilterPanel): the drill pages scroll between the drawer's header and a
    footer that stays put, and each page's back header sticks to the top while its list scrolls. */
@@ -13493,46 +13586,21 @@ button.import-plan-folder-head:hover {
      toolbar rather than a card floating over the covers. */
   .mantine-Paper-root.library-index {
     position: sticky;
-    top: var(--app-shell-header-offset, 58px);
+    top: var(--page-top-edge);
     z-index: var(--z-sticky);
     margin-inline: calc(-1 * var(--mantine-spacing-lg));
     border-width: 0 0 1px;
     border-radius: 0;
     box-shadow: var(--shadow-stuck);
   }
-  .library-toolbar,
-  .library-selection-bar {
+  .library-toolbar {
     padding: 0.625rem var(--mantine-spacing-lg);
   }
   .library-toolbar {
     gap: 0.5rem;
   }
-  /* The title shares its row with Select and Add series, so the first covers start higher on a phone. */
-  .library-page-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  /* Select keeps only its icon here, or the title runs under it at 375px. */
-  .library-select-button .mantine-Button-label {
-    display: none;
-  }
-  .library-select-button .mantine-Button-section {
-    margin-inline-end: 0;
-  }
-  /* One row: search, the filter button, the dice and the menu. Sort, view and density live in the
-     menu here, so the first cover starts right under the bar. */
-  .library-toolbar-row {
-    flex-wrap: nowrap;
-    gap: 0.5rem;
-  }
-  .library-toolbar-row .library-search {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .library-sort-control,
-  .library-group-by,
-  .library-toolbar-row > .tnum {
+  /* The strip above already counts the library, so the bar stays one line and the first cover high. */
+  .library-toolbar .list-toolbar-below {
     display: none;
   }
   /* One line that scrolls sideways, and gone entirely when it would hold only the tag gear: the
@@ -13544,15 +13612,6 @@ button.import-plan-folder-head:hover {
   }
   .library-saved-filters > * {
     flex-shrink: 0;
-  }
-}
-/* Below 360px the add button goes the same way, or the title runs under both. */
-@media (max-width: 22.5em) {
-  .library-add-button .mantine-Button-label {
-    display: none;
-  }
-  .library-add-button .mantine-Button-section {
-    margin-inline-end: 0;
   }
 }
 
@@ -13603,7 +13662,7 @@ button.import-plan-folder-head:hover {
   border-bottom: 1px solid var(--border);
 }
 /* The tab row already spaces the panel, so a header that opens a tab takes no rail-scale margin. */
-.series-detail-chapter-toolbar > .section-header {
+.series-detail-chapter-intro > .section-header {
   margin-block: 0;
 }
 .series-detail-files > div > .section-header:first-child {
@@ -13613,66 +13672,15 @@ button.import-plan-folder-head:hover {
 .series-detail-synopsis h3.panel-title {
   font-size: var(--type-body);
 }
-/* Sized to its longest option in the active language ("100 / page", "100 / Seite"). The wrapper takes
-   the field's font size so `ch` measures the text the field shows; the 44px is the field's start
-   padding plus the chevron's section. */
-.page-size-select {
-  flex-shrink: 0;
-  width: calc(var(--label-ch, 10) * 1ch + 44px);
-  font-size: var(--mantine-font-size-xs);
-}
-@media (pointer: coarse) {
-  .page-size-select {
-    font-size: 1rem;
-  }
-}
-/* Long chapter lists: the toolbar, search and, in select mode, the selection actions stay pinned to
-   the top so filtering and picking rows far down never means scrolling back up. The app header is
-   only there on phones; everywhere else the variable is 0. */
+/* Long chapter lists: the toolbar stays pinned to the top so filtering far down never means
+   scrolling back up. The app header is only there on phones; everywhere else the variable is 0. */
 .series-detail-chapter-head[data-sticky] {
   position: sticky;
-  top: var(--app-shell-header-offset, 0px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   padding-block: 12px;
   margin-block: -12px;
   background: var(--app-bg);
-}
-.series-detail-chapter-selection-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition:
-    grid-template-rows var(--dur-slide) var(--ease-move),
-    opacity var(--dur-base) var(--ease-move),
-    transform var(--dur-slide) var(--ease);
-}
-.series-detail-chapter-selection-wrap[data-open] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transform: none;
-}
-.series-detail-chapter-selection-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-.series-detail-chapter-selection {
-  padding: 8px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-surface);
-  background: var(--surface-raised);
-}
-/* Wrapped, the actions stack four rows deep on a phone and the pinned bar eats a third of the
-   screen. One line that scrolls sideways instead, like the library's selection bar. */
-@media (max-width: 47.9375em) {
-  .series-detail-chapter-selection > .mantine-Group-root > .mantine-Group-root:last-child {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .series-detail-chapter-selection > .mantine-Group-root > .mantine-Group-root:last-child > * {
-    flex-shrink: 0;
-  }
 }
 .series-detail-chapter-table {
   overflow: clip;
@@ -13912,9 +13920,8 @@ button.import-plan-folder-head:hover {
   margin-inline-start: auto;
   padding-bottom: 12px;
 }
-.page-header-actions .notifications-unread-switch {
-  margin-inline-start: 0;
-  padding-bottom: 0;
+.notifications-surface .tab-panel-stage {
+  scroll-margin-top: calc(var(--page-top-edge) + 6px);
 }
 .notifications-feed {
   overflow: hidden;
@@ -13970,16 +13977,25 @@ button.import-plan-folder-head:hover {
   transition: none;
 }
 
-@media (max-width: 47.9375em) {
-  .notifications-filter-rail {
-    align-items: flex-start;
-  }
-  .notifications-filter-controls {
-    flex-basis: 100%;
-  }
-  .notifications-unread-switch {
-    margin-inline-start: 0;
-  }
+/* A phone's one line of filters, which scrolls sideways out to both edges of the window. */
+.chip-strip {
+  display: flex;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--mantine-spacing-lg));
+  padding: 6px var(--mantine-spacing-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chip-strip::-webkit-scrollbar {
+  display: none;
+}
+.chip-strip > .tag-chip {
+  position: relative;
+  flex: none;
+  padding-block: 6px;
+}
+.notifications-chips {
+  margin-block: -6px 10px;
 }
 
 
@@ -16729,7 +16745,7 @@ button.import-plan-folder-head:hover {
    shrink between views is a set of transform and clip animations, never a layout per frame. */
 .layout-edit-bar {
   position: sticky;
-  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm));
+  top: calc(var(--page-top-edge) + var(--mantine-spacing-sm));
   z-index: 40;
   display: flex;
   align-items: center;
@@ -17192,7 +17208,7 @@ html[data-layout-no-anim] .layout-drop-slot {
       ) /
       2
   );
-  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
+  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px), calc(var(--page-bottom-edge) + 12px));
   transform: translateX(-50%);
   display: flex;
   align-items: center;

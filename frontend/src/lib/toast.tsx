@@ -412,8 +412,8 @@ export function AppToaster() {
             duration={TOAST_DURATION}
             visibleToasts={4}
             gap={10}
-            offset={16}
-            mobileOffset={{ top: 12, right: 12, bottom: 'var(--toast-bottom)', left: 12 }}
+            offset={{ top: 16, right: 16, bottom: 'calc(16px + var(--page-bottom-edge))', left: 16 }}
+            mobileOffset={{ top: 12, right: 12, bottom: 'calc(var(--toast-bottom) + var(--page-bottom-edge))', left: 12 }}
             containerAriaLabel={t`Notifications`}
             className="maki-toaster"
             style={{ '--width': '440px' } as CSSProperties}

@@ -15,6 +15,9 @@ import {
 } from '@mantine/core'
 import { IconRefresh } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { useOpdsSettings, useRotateOpdsToken, useSaveOpdsSettings } from '../../api/hooks'
@@ -23,6 +26,7 @@ import {
   useReaderSettings,
   useReaderUsed,
   useSaveReaderSettings,
+  type KavitaLiveStatus,
 } from '../../api/reader'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MonoValue } from '../../components/ui/MonoValue'
@@ -36,9 +40,13 @@ import { Callout } from '../../components/ui/Callout'
 export function KavitaSyncSection() {
   const { t } = useLingui()
   const { data: settings } = useReaderSettings()
-  const save = useSaveReaderSettings()
+  const { mutateAsync } = useSaveReaderSettings({ silent: true })
   const { me } = useAuth()
   const { data: readerUsed } = useReaderUsed()
+  const push = useInstantSave({
+    value: settings?.pushToKavita ?? false,
+    save: (pushToKavita) => mutateAsync({ pushToKavita }),
+  })
 
   // Push-back and the read-status import are only meaningful for the account Kavita is bound to:
   // pushing somebody else's read would land the echo in a different high-water row and count every
@@ -52,32 +60,23 @@ export function KavitaSyncSection() {
       id="kavita-sync"
       title={<Trans>Kavita read sync</Trans>}
       description={<Trans>Only for series matched to a Kavita series.</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <Stack gap="md">
-        <div>
-          <Switch
-            label={t`Send read marks to Kavita`}
-            checked={settings?.pushToKavita ?? false}
-            disabled={!ownsKavita || !settings}
-            onChange={(e) =>
-              settings &&
-              save.mutate(
-                { defaults: settings.defaults, pushToKavita: e.currentTarget.checked },
-                { onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }) },
-              )
-            }
-          />
-          {ownsKavita ? null : (
-            <Text size="xs" c="var(--ink-3)" mt={4}>
-              <Trans>Kavita's reading belongs to another Maki account.</Trans>
-            </Text>
-          )}
-        </div>
+      <SettingsRows>
+        <SettingRow
+          label={t`Send read marks to Kavita`}
+          cue={push.cue}
+          disabled={!settings || (!ownsKavita && t`Kavita's reading belongs to another Maki account.`)}
+          control={<Switch checked={push.value} onChange={(e) => push.change(e.currentTarget.checked)} />}
+        />
+        {ownsKavita ? <KavitaLiveReadRow /> : null}
+      </SettingsRows>
 
-        {ownsKavita ? <KavitaLiveReadControl /> : null}
-
-        {ownsKavita ? <KavitaReadImportControl /> : null}
-      </Stack>
+      {ownsKavita ? (
+        <SettingsRowsBlock>
+          <KavitaReadImportControl />
+        </SettingsRowsBlock>
+      ) : null}
     </SettingsSection>
   )
 }
@@ -86,11 +85,15 @@ export function KavitaSyncSection() {
  * Live pull from Kavita. Kavita only pushes progress events to admins, so a non-admin API key is
  * the one failure worth explaining; everything else falls back to the regular sync anyway.
  */
-function KavitaLiveReadControl() {
+function KavitaLiveReadRow() {
   const { t } = useLingui()
   const { data: settings } = useReaderSettings()
-  const save = useSaveReaderSettings()
+  const { mutateAsync } = useSaveReaderSettings({ silent: true })
   const queryClient = useQueryClient()
+  const pull = useInstantSave({
+    value: settings?.pullFromKavita ?? false,
+    save: (pullFromKavita) => mutateAsync({ pullFromKavita }),
+  })
   const enabled = settings?.pullFromKavita ?? false
   const status = settings?.kavitaLive
 
@@ -110,47 +113,36 @@ function KavitaLiveReadControl() {
   }, [settling, queryClient])
 
   return (
-    <div>
-      <Switch
-        label={t`Take read marks from Kavita as they happen`}
-        checked={enabled}
-        disabled={!settings}
-        onChange={(e) =>
-          settings &&
-          save.mutate(
-            {
-              defaults: settings.defaults,
-              pushToKavita: settings.pushToKavita,
-              pullFromKavita: e.currentTarget.checked,
-            },
-            { onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }) },
-          )
-        }
-      />
-      {enabled && status === 'Connected' && (
-        <Text size="xs" c="var(--ok)" mt={4}>
-          <Trans>Connected to Kavita.</Trans>
-        </Text>
+    <SettingRow
+      label={t`Take read marks from Kavita as they happen`}
+      hint={enabled && status ? <KavitaLiveStatusText status={status} /> : undefined}
+      cue={pull.cue}
+      disabled={!settings}
+      control={<Switch checked={pull.value} onChange={(e) => pull.change(e.currentTarget.checked)} />}
+    />
+  )
+}
+
+function KavitaLiveStatusText({ status }: { status: KavitaLiveStatus }) {
+  if (status === 'Connected') {
+    return (
+      <Text span inherit c="var(--ok)">
+        <Trans>Connected to Kavita.</Trans>
+      </Text>
+    )
+  }
+  if (status === 'Connecting' || status === 'Off') return <Trans>Connecting to Kavita…</Trans>
+  return (
+    <Text span inherit c="var(--danger)">
+      {status === 'NotAdmin' ? (
+        <Trans>
+          Kavita only sends reading updates to admin accounts. Use an API key from a Kavita admin
+          under Integrations.
+        </Trans>
+      ) : (
+        <Trans>Can't reach Kavita right now. Maki keeps retrying, and the scrobble sync still catches up.</Trans>
       )}
-      {enabled && (status === 'Connecting' || status === 'Off') && (
-        <Text size="xs" c="var(--ink-3)" mt={4}>
-          <Trans>Connecting to Kavita…</Trans>
-        </Text>
-      )}
-      {enabled && status === 'NotAdmin' && (
-        <Text size="xs" c="var(--danger)" mt={4}>
-          <Trans>
-            Kavita only sends reading updates to admin accounts. Use an API key from a Kavita admin
-            under Integrations.
-          </Trans>
-        </Text>
-      )}
-      {enabled && status === 'Unreachable' && (
-        <Text size="xs" c="var(--danger)" mt={4}>
-          <Trans>Can't reach Kavita right now. Maki keeps retrying, and the scrobble sync still catches up.</Trans>
-        </Text>
-      )}
-    </div>
+    </Text>
   )
 }
 
@@ -161,7 +153,9 @@ function KavitaLiveReadControl() {
 export function OpdsSection() {
   const { t } = useLingui()
   const { data: opds } = useOpdsSettings()
-  const save = useSaveOpdsSettings()
+  // The modal's save, which can be refused for its password and then says so in a toast.
+  const enableFirst = useSaveOpdsSettings()
+  const { mutateAsync } = useSaveOpdsSettings({ silent: true })
   const rotate = useRotateOpdsToken()
   const [rotateModalOpen, setRotateModalOpen] = useState(false)
   const [enableModalOpen, setEnableModalOpen] = useState(false)
@@ -174,8 +168,13 @@ export function OpdsSection() {
   const [revealedPath, setRevealedPath] = useState<string | null>(null)
 
   const enabled = opds?.enabled ?? false
-  const trackProgress = opds?.trackProgress ?? true
-  const komga = opds?.komga ?? false
+  const catalogue = useInstantSave({ value: enabled, save: (next) => mutateAsync({ enabled: next }) })
+  const trackProgress = useInstantSave({
+    value: opds?.trackProgress ?? true,
+    save: (next) => mutateAsync({ trackProgress: next }),
+  })
+  const komga = useInstantSave({ value: opds?.komga ?? false, save: (next) => mutateAsync({ komga: next }) })
+  const off = !opds || (!enabled && t`Turn on the OPDS catalogue first.`)
   // The server emits a relative path on purpose (it can't know the host behind a reverse proxy),
   // so the address the user actually pastes is assembled here.
   const feedUrl = revealedPath ? `${window.location.origin}${revealedPath}` : null
@@ -189,22 +188,6 @@ export function OpdsSection() {
     setPassword('')
   }
 
-  const saveWith = (
-    patch: Partial<{ enabled: boolean; trackProgress: boolean; komga: boolean }>,
-    confirmPassword?: string,
-  ) =>
-    save.mutate(
-      { enabled, trackProgress, ...patch, password: confirmPassword || undefined },
-      {
-        onSuccess: (result) => {
-          // Enabling for the first time mints the token, so this is the one save that reveals a URL.
-          if (result.feedUrl) setRevealedPath(result.feedUrl)
-          closePasswordModals()
-          notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-        },
-      },
-    )
-
   return (
     <SettingsSection
       id="opds"
@@ -212,113 +195,112 @@ export function OpdsSection() {
       description={
         <Trans>For reading apps like Panels, KOReader and Mihon.</Trans>
       }
+      panelProps={{ p: 0 }}
     >
-      <Stack gap="md">
-        <div>
-          <Switch
-            label={t`Enable the OPDS catalogue`}
-            checked={enabled}
-            onChange={(e) => {
-              const next = e.currentTarget.checked
-              if (next && !opds?.hasToken) setEnableModalOpen(true)
-              else saveWith({ enabled: next })
-            }}
-          />
-          <Text size="xs" c="var(--ink-3)" mt={4}>
-            <Trans>Anyone with the feed URL can read everything your account can.</Trans>
-          </Text>
-        </div>
+      <SettingsRows>
+        <SettingRow
+          label={t`Enable the OPDS catalogue`}
+          hint={t`Anyone with the feed URL can read everything your account can.`}
+          cue={catalogue.cue}
+          disabled={!opds}
+          control={
+            <Switch
+              checked={catalogue.value}
+              onChange={(e) => {
+                // The first time asks for the password and makes the token.
+                if (e.currentTarget.checked && !opds?.hasToken) setEnableModalOpen(true)
+                else catalogue.change(e.currentTarget.checked)
+              }}
+            />
+          }
+        />
+      </SettingsRows>
 
-        {enabled && (
-          <div>
-            <SettingsGroupTitle mb={4}>
-              <Trans>Feed URL</Trans>
-            </SettingsGroupTitle>
-            {feedUrl ? (
-              <>
-                <MonoValue value={feedUrl} copy wrap />
-                <Callout tone="warn" role="alert" mt="xs">
-                  <Trans>
-                    Copy this now. It can't be shown again; if you lose it, regenerate.
-                  </Trans>
-                </Callout>
-                <Text size="xs" c="var(--ink-3)" mt={4}>
-                  <Trans>From outside your network, replace the host with the address you use there.</Trans>
-                </Text>
-              </>
-            ) : (
+      {enabled && (
+        <SettingsRowsBlock>
+          <SettingsGroupTitle mb={4}>
+            <Trans>Feed URL</Trans>
+          </SettingsGroupTitle>
+          {feedUrl ? (
+            <>
+              <MonoValue value={feedUrl} copy wrap />
+              <Callout tone="warn" role="alert" mt="xs">
+                <Trans>
+                  Copy this now. It can't be shown again; if you lose it, regenerate.
+                </Trans>
+              </Callout>
+              <Text size="xs" c="var(--ink-3)" mt={4}>
+                <Trans>From outside your network, replace the host with the address you use there.</Trans>
+              </Text>
+            </>
+          ) : (
+            <Group gap="xs" wrap="nowrap">
+              <Code>{opds?.tokenPrefix ? `${opds.tokenPrefix}…` : t`none yet`}</Code>
+              <Button
+                size="compact-xs"
+                variant="light"
+                color="var(--danger)"
+                leftSection={<IconRefresh size={16} />}
+                onClick={() => setRotateModalOpen(true)}
+              >
+                <Trans>Regenerate</Trans>
+              </Button>
+            </Group>
+          )}
+        </SettingsRowsBlock>
+      )}
+
+      <SettingsRows>
+        <SettingRow
+          label={t`Track reading progress from OPDS`}
+          hint={t`Turn it off if an app reports progress you didn't make.`}
+          cue={trackProgress.cue}
+          disabled={off}
+          control={
+            <Switch checked={trackProgress.value} onChange={(e) => trackProgress.change(e.currentTarget.checked)} />
+          }
+        />
+        <SettingRow
+          label={t`Komga-compatible API`}
+          hint={t`For apps that only connect to Komga, like Tachimanga.`}
+          cue={komga.cue}
+          disabled={off}
+          control={<Switch checked={komga.value} onChange={(e) => komga.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
+
+      {enabled && komga.value && (
+        <SettingsRowsBlock>
+          <Stack gap={6}>
+            <Group gap="xs" wrap="nowrap">
+              <SettingsGroupTitle>
+                <Trans>Server address</Trans>
+              </SettingsGroupTitle>
+              <MonoValue value={komgaAddress} copy wrap />
+            </Group>
+            {token && (
               <Group gap="xs" wrap="nowrap">
-                <Code>{opds?.tokenPrefix ? `${opds.tokenPrefix}…` : t`none yet`}</Code>
-                <Button
-                  size="compact-xs"
-                  variant="light"
-                  color="var(--danger)"
-                  leftSection={<IconRefresh size={16} />}
-                  onClick={() => setRotateModalOpen(true)}
-                >
-                  <Trans>Regenerate</Trans>
-                </Button>
+                <SettingsGroupTitle>
+                  <Trans>API key</Trans>
+                </SettingsGroupTitle>
+                <MonoValue value={token} copy wrap />
               </Group>
             )}
-          </div>
-        )}
-
-        {enabled && (
-          <div>
-            <Switch
-              label={t`Track reading progress from OPDS`}
-              checked={trackProgress}
-              onChange={(e) => saveWith({ trackProgress: e.currentTarget.checked })}
-            />
-            <Text size="xs" c="var(--ink-3)" mt={4}>
-              <Trans>Turn it off if an app reports progress you didn't make.</Trans>
+            <Text size="xs" c="var(--ink-3)">
+              {token ? (
+                <Trans>
+                  Enter the API key in the app, or any username with the API key as the password.
+                </Trans>
+              ) : (
+                <Trans>
+                  The API key is the last part of your feed URL, after /opds/. Enter it in the app,
+                  or use any username with the API key as the password.
+                </Trans>
+              )}
             </Text>
-          </div>
-        )}
-
-        {enabled && (
-          <div>
-            <Switch
-              label={t`Komga-compatible API`}
-              checked={komga}
-              onChange={(e) => saveWith({ komga: e.currentTarget.checked })}
-            />
-            <Text size="xs" c="var(--ink-3)" mt={4}>
-              <Trans>For apps that only connect to Komga, like Tachimanga.</Trans>
-            </Text>
-            {komga && (
-              <Stack gap={6} mt="xs">
-                <Group gap="xs" wrap="nowrap">
-                  <SettingsGroupTitle>
-                    <Trans>Server address</Trans>
-                  </SettingsGroupTitle>
-                  <MonoValue value={komgaAddress} copy wrap />
-                </Group>
-                {token && (
-                  <Group gap="xs" wrap="nowrap">
-                    <SettingsGroupTitle>
-                      <Trans>API key</Trans>
-                    </SettingsGroupTitle>
-                    <MonoValue value={token} copy wrap />
-                  </Group>
-                )}
-                <Text size="xs" c="var(--ink-3)">
-                  {token ? (
-                    <Trans>
-                      Enter the API key in the app, or any username with the API key as the password.
-                    </Trans>
-                  ) : (
-                    <Trans>
-                      The API key is the last part of your feed URL, after /opds/. Enter it in the app,
-                      or use any username with the API key as the password.
-                    </Trans>
-                  )}
-                </Text>
-              </Stack>
-            )}
-          </div>
-        )}
-      </Stack>
+          </Stack>
+        </SettingsRowsBlock>
+      )}
 
       <Modal
         opened={enableModalOpen}
@@ -334,7 +316,16 @@ export function OpdsSection() {
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
             if (!mint.ready(password)) return
-            saveWith({ enabled: true }, password)
+            enableFirst.mutate(
+              { enabled: true, password: password || undefined },
+              {
+                onSuccess: (result) => {
+                  // The one save that makes the token, so the one that reveals the URL.
+                  if (result.feedUrl) setRevealedPath(result.feedUrl)
+                  closePasswordModals()
+                },
+              },
+            )
           }}
         >
           {mint.needsPassword && <MintPasswordField value={password} onChange={setPassword} />}
@@ -343,7 +334,7 @@ export function OpdsSection() {
             <Button variant="default" onClick={closePasswordModals}>
               <Trans>Cancel</Trans>
             </Button>
-            <Button type="submit" loading={save.isPending} disabled={!mint.ready(password)}>
+            <Button type="submit" loading={enableFirst.isPending} disabled={!mint.ready(password)}>
               <Trans>Enable</Trans>
             </Button>
           </ModalFooter>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Button, Group, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Button, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { IndexerBackend } from '../../api/hooks'
 import { SaveButton } from './SaveButton'
@@ -20,14 +20,13 @@ export function IndexerFieldRow({
   const placeholder = INDEXER_BACKENDS.find((b) => b.value === form.selected)?.placeholder
   return (
     <Stack gap="xs">
-      <Group align="flex-end" wrap="wrap" className="settings-field-row">
+      <div className="settings-field-grid" data-pairs>
         <Select
           label={t`Indexer`}
           data={INDEXER_BACKENDS.map(({ value, label }) => ({ value, label }))}
           value={form.selected ?? null}
           allowDeselect={false}
           onChange={(v) => v && form.choose(v as IndexerBackend)}
-          style={{ flex: 1, minWidth: 180 }}
         />
         <TextInput
           autoComplete="off"
@@ -36,7 +35,6 @@ export function IndexerFieldRow({
           value={form.url}
           disabled={!form.loaded}
           onChange={(e) => form.setUrl(e.currentTarget.value)}
-          style={{ flex: 1, minWidth: 180 }}
         />
         <PasswordInput
           autoComplete="new-password"
@@ -44,7 +42,6 @@ export function IndexerFieldRow({
           value={form.apiKey}
           disabled={!form.loaded}
           onChange={(e) => form.setApiKey(e.currentTarget.value)}
-          style={{ flex: 1, minWidth: 180 }}
         />
         <FieldAction>
           <Button variant="default" loading={form.testing} disabled={!form.loaded} onClick={form.test}>
@@ -52,7 +49,7 @@ export function IndexerFieldRow({
           </Button>
           {children}
         </FieldAction>
-      </Group>
+      </div>
       {status}
       <Text size="sm" c="var(--ink-3)">
         <Trans>

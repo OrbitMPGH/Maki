@@ -55,6 +55,18 @@ export const KeyboardGrid: Story = {
   },
 }
 
+/** On a phone all 24 hours are on screen, and a day's row says its hours. */
+export const Phone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement }) => {
+    const grid = await canvas.findByRole('grid')
+    await expect(grid.scrollWidth).toBeLessThanOrEqual(canvasElement.querySelector('.stats-matrix-scroll')!.clientWidth)
+    const saturday = within(grid).getAllByRole('row')[6]
+    await expect(saturday.getAttribute('data-tip')).toMatch(/^Saturday: .*min/)
+    await expect(within(saturday).getAllByRole('gridcell')[0]).not.toHaveAttribute('data-tip')
+  },
+}
+
 /** One late-night Saturday sitting and nothing else. */
 export const SingleSitting: Story = {
   args: { secondsByWeekdayHour: Array.from({ length: 168 }, (_, i) => (i === 5 * 24 + 23 ? 5400 : 0)) },

@@ -3,6 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, hoursAgo, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSaveAndUndo, storedRecord } from '../../../.storybook/mocks/settings/record'
 import {
   backupSettings,
   imageCache,
@@ -28,6 +29,20 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+const backup = storedRecord('/settings/backup', { retention: 9, scheduled: false })
+const updates = storedRecord('/settings/updates', { checkForUpdates: false })
+const health = storedRecord('/health/options', {
+  automaticScanning: false,
+  scanHour: 22,
+  timeZone: 'Asia/Tokyo',
+  scanWorkers: 6,
+  warningPercent: 17,
+  errorPercent: 8,
+  warningGiB: 33,
+  errorGiB: 11,
+  backupDays: 21,
+})
 
 async function dialogOf(canvasElement: HTMLElement) {
   const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -147,12 +162,29 @@ export const ScheduleOff: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/settings/backup'), () => HttpResponse.json({ ...backupSettings, scheduled: false }))),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const toggle = await canvas.findByRole('switch', { name: /^Back up on a schedule/ })
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Backups to keep' })).toHaveValue('7'))
     await waitFor(() => expect(toggle).not.toBeChecked())
-    await userEvent.click(toggle)
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+  },
+}
+
+/** The switch saves without the number that is typed and not saved, and leaves it in its field. */
+export const ScheduleSavesAtOnce: Story = {
+  parameters: { msw: settingsMsw(...backup.handlers) },
+  beforeEach: () => backup.reset(),
+  play: async ({ canvas, userEvent }) => {
+    const keep = await canvas.findByRole('textbox', { name: 'Backups to keep' })
+    await waitFor(() => expect(keep).toHaveValue('9'))
+    await userEvent.clear(keep)
+    await userEvent.type(keep, '4')
+    await expect(await canvas.findByText('Backups to keep is not saved')).toBeVisible()
+    await userEvent.click(canvas.getByRole('switch', { name: 'Back up on a schedule' }))
+    await expectSaveAndUndo(backup, { scheduled: true }, canvas, userEvent)
+    await expect(keep).toHaveValue('4')
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(backup.sent[2]).toEqual({ ...backup.seed, retention: 4 }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
   },
 }
 
@@ -218,7 +250,8 @@ export const DevBuild: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Unofficial build, update checks are skipped.')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Check now' })).toBeDisabled())
+    await expect(canvas.getByRole('switch', { name: 'Check for updates' })).toBeDisabled()
+    await expect(canvas.queryByRole('button', { name: 'Check now' })).toBeNull()
   },
 }
 
@@ -233,6 +266,19 @@ export const NeverChecked: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Not checked yet')).toBeVisible()
     const toggle = await canvas.findByRole('switch', { name: /^Check for updates/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
+  },
+}
+
+export const CheckForUpdatesSavesAtOnce: Story = {
+  render: () => <UpdatesSection />,
+  parameters: { msw: settingsMsw(...updates.handlers) },
+  beforeEach: () => updates.reset(),
+  play: async ({ canvas, userEvent }) => {
+    const toggle = await canvas.findByRole('switch', { name: 'Check for updates' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await userEvent.click(toggle)
+    await expectSaveAndUndo(updates, { checkForUpdates: true }, canvas, userEvent)
     await waitFor(() => expect(toggle).not.toBeChecked())
   },
 }
@@ -340,6 +386,16 @@ export const LibraryHealth: Story = {
   },
 }
 
+/** The rows stand, unusable, until their values are there. */
+export const LibraryHealthLoading: Story = {
+  render: () => <HealthSettingsSection />,
+  parameters: { msw: settingsMsw(http.get(api('/health/options'), neverResolve)) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('switch', { name: 'Analyze new files and run daily reconciliation' })).toBeDisabled()
+    await expect(canvas.getByRole('button', { name: /^Low disk/ })).toBeDisabled()
+  },
+}
+
 export const LibraryHealthEditShowsSave: Story = {
   render: () => (
     <AfterSignIn>
@@ -352,9 +408,32 @@ export const LibraryHealthEditShowsSave: Story = {
     await userEvent.clear(hour)
     await userEvent.type(hour, '5')
     await userEvent.tab()
-    const save = await canvas.findByRole('button', { name: 'Save' })
-    await userEvent.click(save)
-    await expect(await within(document.body).findByText('Saved')).toBeVisible()
+    await expect(await canvas.findByText('Daily scan hour is not saved')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+  },
+}
+
+/** The switch saves without the hour that is typed and not saved. Save then sends the hour alone. */
+export const LibraryHealthScanningSavesAtOnce: Story = {
+  render: () => (
+    <AfterSignIn>
+      <HealthSettingsSection />
+    </AfterSignIn>
+  ),
+  parameters: { msw: settingsMsw(...health.handlers) },
+  beforeEach: () => health.reset(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Daily scan/ }))
+    const hour = await canvas.findByLabelText('Daily scan hour')
+    await expect(hour).toHaveValue('22')
+    await userEvent.clear(hour)
+    await userEvent.type(hour, '5')
+    await userEvent.tab()
+    await userEvent.click(canvas.getByRole('switch', { name: 'Analyze new files and run daily reconciliation' }))
+    await expectSaveAndUndo(health, { automaticScanning: true }, canvas, userEvent)
+    await expect(canvas.getByText('Daily scan hour is not saved')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(health.sent[2]).toEqual({ ...health.seed, scanHour: 5 }))
   },
 }

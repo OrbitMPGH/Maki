@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Modal, Select, Skeleton, Stack, Switch, Text } from '@mantine/core'
-import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconTrash } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
+import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconServer, IconTrash } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { SETTINGS_TARGET_EVENT, SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
+import { SETTINGS_TARGET_EVENT } from '../../components/settings/SettingsDrill'
+import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { SettingSelect } from '../../components/settings/SettingControls'
+import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
+import { useDrillPages } from '../../components/ui/DrillPanel'
+import { Panel } from '../../components/ui/Panel'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { formatBytes, formatDecimal, formatList, formatNumber } from '../../format'
@@ -33,7 +37,7 @@ import {
   type UpscaleEngineState,
   type UpscaleGpu,
   type UpscaleGpuKind,
-  type UpscalingSettings,
+  type UpscalingPatch,
 } from '../../api/upscaling'
 import { MetaList } from '../../components/ui/MetaList'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -56,15 +60,10 @@ const PREPARE_DEFAULTS: PrepareAheadSettings = { enabled: false, days: 14, serie
 /** The Advanced modal's controls: a deep link to one of them opens the modal. */
 const ADVANCED_TARGETS = ['upscaling-device', 'upscaling-cpu-engine', 'upscaling-jpeg-xl']
 
-const samePrepare = (a?: PrepareAheadSettings, b?: PrepareAheadSettings) =>
-  (a === undefined && b === undefined) ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.enabled === b.enabled &&
-    a.days === b.days &&
-    a.series === b.series &&
-    a.chapters === b.chapters &&
-    a.mb === b.mb)
+/** What waits for Save: a save of these downloads models, fetches a runtime, stops a measurement or empties the cache. */
+type Draft = Pick<UpscalingPatch, 'models' | 'threads' | 'cacheMb' | 'device' | 'cpuEngine'> & {
+  prepare?: Partial<Omit<PrepareAheadSettings, 'enabled'>>
+}
 
 type Page = 'main' | 'cache' | 'prepare'
 const PARENTS: Record<Page, Page> = { main: 'main', cache: 'main', prepare: 'main' }
@@ -72,8 +71,8 @@ const PARENTS: Record<Page, Page> = { main: 'main', cache: 'main', prepare: 'mai
 /**
  * Server-side page upscaling: which ONNX models readers may use, and how much CPU and disk they get. Turning it on
  * the first time opens the setup wizard; after that a summary of what setup chose leads the card, with the device,
- * engine, threads and JPEG XL in an Advanced modal. The models open in a modal; the page cache and prepare-ahead are
- * drill rows.
+ * engine, threads and JPEG XL in an Advanced modal. The models open in a modal; the page cache and prepare-ahead open
+ * pages. The three switches save at once, everything else with the card.
  */
 export function UpscalingSection() {
   const { t } = useLingui()
@@ -83,7 +82,8 @@ export function UpscalingSection() {
   const state = stateQuery.data
   const phase = listState(stateQuery)
   const save = useSaveUpscaling()
-  const [draft, setDraft] = useState<UpscalingSettings | null>(null)
+  const { mutateAsync } = useSaveUpscaling({ optimistic: true })
+  const [draft, setDraft] = useState<Draft>({})
   const [modelsOpen, setModelsOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const pages = useDrillPages<Page>('main', PARENTS)
@@ -97,21 +97,30 @@ export function UpscalingSection() {
   }, [])
 
   const saved = state?.settings
-  const current = draft ?? saved
-  const dirty =
-    draft !== null &&
-    saved !== undefined &&
-    (draft.enabled !== saved.enabled ||
-      draft.threads !== saved.threads ||
-      draft.cacheMb !== saved.cacheMb ||
-      draft.jpegXl !== saved.jpegXl ||
-      draft.device !== saved.device ||
-      draft.cpuEngine !== saved.cpuEngine ||
-      !samePrepare(draft.prepare, saved.prepare) ||
-      !sameModels(draft.models, saved.models))
-  const update = (changes: Partial<UpscalingSettings>) => {
-    if (current) setDraft({ ...current, ...changes })
-  }
+  const current = saved && { ...saved, ...draft, prepare: { ...(saved.prepare ?? PREPARE_DEFAULTS), ...draft.prepare } }
+  const storedPrepare = saved?.prepare ?? PREPARE_DEFAULTS
+  const unsaved =
+    saved && current
+      ? [
+          !sameModels(current.models, saved.models) && t`Models readers can pick`,
+          current.cacheMb !== saved.cacheMb && t`Cache size (MB)`,
+          current.prepare.days !== storedPrepare.days && t`Read within (days)`,
+          current.prepare.series !== storedPrepare.series && t`Series per reader`,
+          current.prepare.chapters !== storedPrepare.chapters && t`Chapters per series`,
+          current.prepare.mb !== storedPrepare.mb && t`Space (MB)`,
+          current.device !== saved.device && t`Runs on`,
+          current.cpuEngine !== saved.cpuEngine && t`CPU engine`,
+          current.threads !== saved.threads && t`Threads per page`,
+        ].filter((name) => name !== false)
+      : []
+  const dirty = unsaved.length > 0
+  const update = (changes: Draft) => setDraft((d) => ({ ...d, ...changes }))
+  const enabled = useInstantSave({ value: saved?.enabled ?? false, save: (on) => mutateAsync({ enabled: on }) })
+  const prepareAhead = useInstantSave({
+    value: storedPrepare.enabled,
+    save: (on) => mutateAsync({ prepare: { enabled: on } }),
+  })
+  const jpegXl = useInstantSave({ value: saved?.jpegXl !== false, save: (on) => mutateAsync({ jpegXl: on }) })
   const engine = state?.engine
   // With no GPU, Runs on would offer nothing and is not drawn, so the New tab must not point at it.
   const showDevice = !!engine?.openVino && engine.gpus.length > 0
@@ -120,8 +129,6 @@ export function UpscalingSection() {
   // Setup, prepare ahead, Advanced and the models only appear once upscaling is on, so until then the New tab shows the switch.
   const offMark = useNewControlMark('upscaling-setup', 'prepare-ahead', 'upscaling-jpeg-xl', ...engineIds, ...Object.values(NEW_MODELS))
   const setupMark = useNewControlMark('upscaling-setup', 'upscaling-jpeg-xl', ...engineIds)
-  const deviceMark = useNewControlMark('upscaling-device')
-  const cpuEngineMark = useNewControlMark('upscaling-cpu-engine')
   const prepareMark = useNewControlMark('prepare-ahead')
   const modelsMark = useNewControlMark(...Object.values(NEW_MODELS))
   const setupDone = state?.setup?.state === 'done'
@@ -135,8 +142,6 @@ export function UpscalingSection() {
     return info ? label(info.label) : id
   }
   const ticked = current ? (state?.catalog ?? []).filter((m) => current.models.includes(m.id)) : []
-  const jpegXlOn = current?.jpegXl !== false && saved?.jpegXlAvailable !== false
-  const prepare = current?.prepare ?? PREPARE_DEFAULTS
   const prepared = saved?.prepare?.enabled ? state?.prepared : undefined
 
   return (
@@ -145,100 +150,103 @@ export function UpscalingSection() {
       title={<Trans>Server upscaling</Trans>}
       description={<Trans>Sharpens soft pages in the reader with models that run on this server.</Trans>}
       dirty={dirty}
+      unsaved={unsaved}
       saving={save.isPending}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
       // The server refuses an empty model list (error.upscaling.noModel).
-      saveDisabled={draft !== null && draft.models.length === 0}
-      onSave={() => {
-        if (!draft) return
-        save.mutate(draft, {
-          onSuccess: () => {
-            setDraft(null)
-            notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-          },
-        })
+      saveDisabled={current?.models.length === 0}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
+      onDiscard={() => {
+        setDraft({})
+        save.reset()
       }}
-      onDiscard={() => setDraft(null)}
+      panelProps={{ p: 0 }}
     >
-      {phase === 'pending' && (
-        <Stack className="delayed-fallback" aria-busy>
-          <Group gap="sm" wrap="nowrap" align="flex-start">
-            <Skeleton h={20} w={36} radius="xl" />
-            <Stack gap={6} style={{ flex: 1 }}>
-              <Skeleton h={12} w={180} radius="sm" />
-              <Skeleton h={10} w="70%" radius="sm" />
+      {phase !== 'ready' && (
+        <SettingsRowsBlock>
+          {phase === 'pending' && (
+            <Stack className="delayed-fallback" aria-busy>
+              <Group gap="sm" wrap="nowrap" align="flex-start">
+                <Skeleton h={20} w={36} radius="xl" />
+                <Stack gap={6} style={{ flex: 1 }}>
+                  <Skeleton h={12} w={180} radius="sm" />
+                  <Skeleton h={10} w="70%" radius="sm" />
+                </Stack>
+              </Group>
+              <SkeletonRows rows={3} height={44} />
             </Stack>
-          </Group>
-          <SkeletonRows rows={3} height={44} />
-        </Stack>
-      )}
-      {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
-      {phase === 'error' && (
-        <ListError
-          title={t`Couldn't load the upscaling settings`}
-          error={stateQuery.error}
-          onRetry={stateQuery.refetch}
-        />
+          )}
+          {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+          {phase === 'error' && (
+            <ListError
+              title={t`Couldn't load the upscaling settings`}
+              error={stateQuery.error}
+              onRetry={stateQuery.refetch}
+            />
+          )}
+        </SettingsRowsBlock>
       )}
       {current && state && (
-        <Stack>
-          <div {...(current.enabled ? {} : offMark)}>
-            <Switch
-              label={t`Enable server upscaling`}
-              description={
-                current.enabled || setupDone || !state.setup
-                  ? t`Upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on.`
-                  : t`Turning this on opens a short setup that finds the fastest way to upscale on this server. Nothing runs until a reader turns Enhance on.`
-              }
-              checked={current.enabled}
-              onChange={(e) => {
-                const on = e.currentTarget.checked
-                // The first time, setup turns it on; closing setup leaves it off.
-                if (on && state.setup && !setupDone && !saved?.enabled) setWizard({ opened: true, rerun: false })
-                else update({ enabled: on })
-              }}
-            />
-          </div>
+        <>
+          <SettingsRows>
+            <div {...(enabled.value ? {} : offMark)}>
+              <SettingRow
+                icon={IconServer}
+                label={t`Enable server upscaling`}
+                hint={
+                  enabled.value || setupDone || !state.setup
+                    ? t`Upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on.`
+                    : t`Turning this on opens a short setup that finds the fastest way to upscale on this server. Nothing runs until a reader turns Enhance on.`
+                }
+                cue={enabled.cue}
+                control={
+                  <Switch
+                    checked={enabled.value}
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked
+                      // The first time, setup turns it on; closing setup leaves it off.
+                      if (on && state.setup && !setupDone) setWizard({ opened: true, rerun: false })
+                      else enabled.change(on)
+                    }}
+                  />
+                }
+              />
+            </div>
+          </SettingsRows>
 
-          {current.enabled && (
+          {enabled.value && (
             <>
-              <Divider />
               {state.setup && (
-                <UpscalingSetupSummary
-                  state={state}
-                  onRunSetup={runSetup}
-                  onAdvanced={() => setAdvancedOpen(true)}
-                  markProps={setupMark}
-                />
+                <SettingsRowsBlock>
+                  <UpscalingSetupSummary
+                    state={state}
+                    onRunSetup={runSetup}
+                    onAdvanced={() => setAdvancedOpen(true)}
+                    markProps={setupMark}
+                  />
+                </SettingsRowsBlock>
               )}
-              <Group justify="space-between" wrap="wrap" gap="md" {...modelsMark}>
-                <Stack gap={2} className="settings-summary">
-                  <SettingsGroupTitle>
-                    <Trans>Models readers can pick</Trans>
-                  </SettingsGroupTitle>
-                  <Text size="sm" c="var(--ink-3)">
-                    {ticked.length > 0 ? formatList(ticked.map((m) => nameOf(m.id))) : <Trans>None ticked</Trans>}
-                  </Text>
-                </Stack>
-                <Button
-                  variant="default"
-                  size="sm"
-                  leftSection={<IconPackage size={16} />}
-                  onClick={() => setModelsOpen(true)}
-                  style={{ flexShrink: 0 }}
-                >
-                  <Trans>Manage models</Trans>
-                </Button>
-              </Group>
+              <SettingsRows>
+                <div {...modelsMark}>
+                  <SettingRow
+                    icon={IconPackage}
+                    label={<Trans>Models readers can pick</Trans>}
+                    value={ticked.length > 0 ? formatList(ticked.map((m) => nameOf(m.id))) : <Trans>None ticked</Trans>}
+                    onOpen={() => setModelsOpen(true)}
+                  />
+                </div>
+              </SettingsRows>
 
-              <SettingsDrill
+              <SettingsRowsDrill
                 page={pages.page}
                 depth={pages.depth}
                 targets={['prepare-ahead', ...ADVANCED_TARGETS]}
                 onTarget={pages.reset}
               >
                 {pages.page === 'main' && (
-                  <>
-                    <DrillRow
+                  <SettingsRows>
+                    <SettingRow
                       ref={pages.rowRef('cache')}
                       icon={IconDatabase}
                       label={<Trans>Page cache</Trans>}
@@ -249,23 +257,16 @@ export function UpscalingSection() {
                           limitMb={saved?.cacheMb ?? current.cacheMb}
                         />
                       }
-                      onClick={() => pages.open('cache')}
+                      onOpen={() => pages.open('cache')}
                     />
                     {saved?.prepare && (
-                      <DrillRow
+                      <SettingRow
                         ref={pages.rowRef('prepare')}
-                        id="setting-prepare-ahead"
-                        {...prepareMark}
+                        settingId="prepare-ahead"
                         icon={IconClockPlay}
-                        label={
-                          <>
-                            <Trans>Prepare ahead</Trans>
-                            <NewSettingPill id="prepare-ahead" />
-                          </>
-                        }
-                        active={prepare.enabled}
+                        label={<Trans>Prepare ahead</Trans>}
                         value={
-                          !prepare.enabled ? (
+                          !prepareAhead.value ? (
                             <Trans>Off</Trans>
                           ) : prepared ? (
                             <Plural value={prepared.chapters} one="On, # chapter held" other="On, # chapters held" />
@@ -273,50 +274,82 @@ export function UpscalingSection() {
                             <Trans>On</Trans>
                           )
                         }
-                        onClick={() => pages.open('prepare')}
+                        onOpen={() => pages.open('prepare')}
                       />
                     )}
-                  </>
+                  </SettingsRows>
                 )}
                 {pages.page === 'cache' && (
-                  <SettingsDrillPage>
-                    <DrillBack ref={pages.backRef} title={<Trans>Page cache</Trans>} onBack={pages.back} />
-                    <SettingsNumberInput
-                      label={t`Cache size (MB)`}
-                      description={t`The oldest pages are dropped past this.`}
-                      min={128}
-                      value={current.cacheMb}
-                      onChange={(cacheMb) => update({ cacheMb })}
-                    />
-                    <CacheUsage
-                      bytes={state.cache.bytes - (state.prepared?.bytes ?? 0)}
-                      files={state.cache.files}
-                      limitMb={saved?.cacheMb ?? current.cacheMb}
-                    />
-                  </SettingsDrillPage>
+                  <SettingsRowsDrillPage title={<Trans>Page cache</Trans>} backRef={pages.backRef} onBack={pages.back}>
+                    <SettingsRows>
+                      <SettingRow
+                        label={t`Cache size (MB)`}
+                        hint={t`The oldest pages are dropped past this.`}
+                        control={
+                          <SettingsNumberInput min={128} value={current.cacheMb} onChange={(cacheMb) => update({ cacheMb })} />
+                        }
+                      />
+                    </SettingsRows>
+                    <SettingsRowsBlock>
+                      <CacheUsage
+                        bytes={state.cache.bytes - (state.prepared?.bytes ?? 0)}
+                        files={state.cache.files}
+                        limitMb={saved?.cacheMb ?? current.cacheMb}
+                      />
+                    </SettingsRowsBlock>
+                  </SettingsRowsDrillPage>
                 )}
                 {pages.page === 'prepare' && (
-                  <SettingsDrillPage {...prepareMark}>
-                    <DrillBack ref={pages.backRef} title={<Trans>Prepare ahead</Trans>} onBack={pages.back} />
-                    <PrepareAhead value={prepare} onChange={(next) => update({ prepare: next })} prepared={prepared} />
-                  </SettingsDrillPage>
+                  <SettingsRowsDrillPage
+                    title={<Trans>Prepare ahead</Trans>}
+                    backRef={pages.backRef}
+                    onBack={pages.back}
+                    {...prepareMark}
+                  >
+                    <SettingsRows>
+                      <SettingRow
+                        label={
+                          <>
+                            {t`Prepare chapters ahead`}
+                            <NewSettingPill id="prepare-ahead" />
+                          </>
+                        }
+                        hint={t`Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out.`}
+                        cue={prepareAhead.cue}
+                        control={
+                          <Switch checked={prepareAhead.value} onChange={(e) => prepareAhead.change(e.currentTarget.checked)} />
+                        }
+                      />
+                    </SettingsRows>
+                    {prepareAhead.value && (
+                      <SettingsRowsBlock>
+                        <PrepareLimits
+                          value={current.prepare}
+                          onChange={(changes) => update({ prepare: { ...draft.prepare, ...changes } })}
+                          prepared={prepared}
+                        />
+                      </SettingsRowsBlock>
+                    )}
+                  </SettingsRowsDrillPage>
                 )}
-              </SettingsDrill>
+              </SettingsRowsDrill>
             </>
           )}
 
-          {!current.enabled && (
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>
-                The models are third-party files under their own licences. The non-commercial ones bind anyone who
-                receives them.
-              </Trans>{' '}
-              <Anchor href={NOTICES_URL} target="_blank" rel="noreferrer" size="sm">
-                <Trans>Third-party notices</Trans>
-              </Anchor>
-            </Text>
+          {!enabled.value && (
+            <SettingsRowsBlock>
+              <Text size="sm" c="var(--ink-3)">
+                <Trans>
+                  The models are third-party files under their own licences. The non-commercial ones bind anyone who
+                  receives them.
+                </Trans>{' '}
+                <Anchor href={NOTICES_URL} target="_blank" rel="noreferrer" size="sm">
+                  <Trans>Third-party notices</Trans>
+                </Anchor>
+              </Text>
+            </SettingsRowsBlock>
           )}
-        </Stack>
+        </>
       )}
 
       {current && state && (
@@ -332,19 +365,17 @@ export function UpscalingSection() {
             />
           }
         >
-          <Stack gap="md">
-            {showDevice && engine && (
-              <div id="setting-upscaling-device" {...deviceMark}>
+          <Panel p={0}>
+            <SettingsRows>
+              {showDevice && engine && (
                 <RunsOn
                   engine={engine}
                   value={current.device ?? 'auto'}
                   saved={saved?.device ?? 'auto'}
                   onChange={(device) => update({ device })}
                 />
-              </div>
-            )}
-            {showCpuEngine && engine && (
-              <div id="setting-upscaling-cpu-engine" {...cpuEngineMark}>
+              )}
+              {showCpuEngine && engine && (
                 <CpuEngine
                   engine={engine}
                   value={current.cpuEngine ?? 'auto'}
@@ -352,34 +383,36 @@ export function UpscalingSection() {
                   onChange={(cpuEngine) => update({ cpuEngine })}
                   nameOf={nameOf}
                 />
-              </div>
-            )}
-            <SettingsNumberInput
-              label={t`Threads per page`}
-              min={1}
-              max={current.maxThreads ?? saved?.maxThreads}
-              value={current.threads}
-              onChange={(threads) => update({ threads })}
-            />
-            <div id="setting-upscaling-jpeg-xl">
-              <Switch
-                label={
-                  <>
-                    {t`JPEG XL for colour pages`}
-                    <NewSettingPill id="upscaling-jpeg-xl" />
-                  </>
+              )}
+              <SettingRow
+                label={t`Threads per page`}
+                control={
+                  <SettingsNumberInput
+                    min={1}
+                    max={saved?.maxThreads}
+                    value={current.threads}
+                    onChange={(threads) => update({ threads })}
+                  />
                 }
-                description={
-                  saved?.jpegXlAvailable === false
-                    ? t`Not available: this build of Maki has no JPEG XL library, so colour pages are WebP.`
-                    : t`Smaller files and smooth dark gradients where WebP shows blocks. Browsers that can't show JPEG XL, such as Edge, get WebP. Grey pages are always WebP.`
-                }
-                disabled={saved?.jpegXlAvailable === false}
-                checked={jpegXlOn}
-                onChange={(e) => update({ jpegXl: e.currentTarget.checked })}
               />
-            </div>
-          </Stack>
+              <SettingRow
+                settingId="upscaling-jpeg-xl"
+                label={t`JPEG XL for colour pages`}
+                hint={t`Smaller files and smooth dark gradients where WebP shows blocks. Browsers that can't show JPEG XL, such as Edge, get WebP. Grey pages are always WebP.`}
+                cue={jpegXl.cue}
+                disabled={
+                  saved?.jpegXlAvailable === false &&
+                  t`Not available: this build of Maki has no JPEG XL library, so colour pages are WebP.`
+                }
+                control={
+                  <Switch
+                    checked={jpegXl.value && saved?.jpegXlAvailable !== false}
+                    onChange={(e) => jpegXl.change(e.currentTarget.checked)}
+                  />
+                }
+              />
+            </SettingsRows>
+          </Panel>
           <ModalFooter status={dirty ? <Trans>Save the card to apply your changes.</Trans> : undefined}>
             {state.setup && (
               <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={runSetup}>
@@ -399,11 +432,15 @@ export function UpscalingSection() {
           rerun={wizard.rerun}
           state={state}
           onClose={() => setWizard((w) => ({ ...w, opened: false }))}
-          onFinished={(saved) => {
+          onFinished={() => {
             // Setup saved these; anything else edited on the card stays a draft.
-            setDraft((d) =>
-              d ? { ...d, enabled: saved.enabled, device: saved.device, cpuEngine: saved.cpuEngine, models: saved.models } : null,
-            )
+            setDraft((d) => {
+              const rest = { ...d }
+              delete rest.device
+              delete rest.cpuEngine
+              delete rest.models
+              return rest
+            })
             setWizard((w) => ({ ...w, opened: false }))
           }}
         />
@@ -563,19 +600,11 @@ function RunsOn({
   }
 
   return (
-    <Select
-      label={
-        <>
-          {t`Runs on`}
-          <NewSettingPill id="upscaling-device" />
-        </>
-      }
-      description={description}
-      styles={{ wrapper: { maxWidth: 260 } }}
-      data={data}
-      value={value}
-      onChange={(next) => next && onChange(next as UpscaleDevice)}
-      allowDeselect={false}
+    <SettingRow
+      settingId="upscaling-device"
+      label={t`Runs on`}
+      hint={description}
+      control={<SettingSelect data={data} value={value} onChange={(next) => onChange(next as UpscaleDevice)} />}
     />
   )
 }
@@ -600,9 +629,7 @@ function CpuEngine({
   const measuring = engine.calibration === 'running' || engine.calibration === 'due'
   const measured = engine.models.filter((m) => m.measured !== null && m.engine !== 'openvino-gpu')
   let description: string | undefined
-  if (forced) {
-    description = t`Set by MAKI_UPSCALE_ENGINE.`
-  } else if (measuring) {
+  if (measuring) {
     description = t`Measuring which engine is faster on this server.`
   } else if (value === 'auto' && saved === 'auto' && measured.length > 0) {
     // The measured winner and the models it runs, one sentence per engine.
@@ -621,42 +648,36 @@ function CpuEngine({
   }
 
   return (
-    <Select
-      label={
-        <>
-          {t`CPU engine`}
-          <NewSettingPill id="upscaling-cpu-engine" />
-        </>
-      }
-      description={description}
-      styles={{ wrapper: { maxWidth: 260 } }}
-      data={[
-        { value: 'auto', label: t`Automatic` },
-        { value: 'onnxruntime', label: 'ONNX Runtime' },
-        { value: 'openvino', label: 'OpenVINO' },
-      ]}
-      value={forced ? engine.forced : value}
-      disabled={forced}
-      onChange={(next) => next && onChange(next as UpscaleCpuEngine)}
-      allowDeselect={false}
-      inputContainer={(input) =>
-        value === 'auto' && !forced ? (
-          <Group gap="xs" wrap="nowrap">
-            <div style={{ flex: '0 1 260px', minWidth: 0 }}>{input}</div>
+    <SettingRow
+      settingId="upscaling-cpu-engine"
+      label={t`CPU engine`}
+      hint={
+        value === 'auto' ? (
+          <>
+            {description}{' '}
             <Button
               variant="subtle"
-              size="xs"
+              size="compact-xs"
               loading={recalibrate.isPending}
               disabled={measuring}
               onClick={() => recalibrate.mutate(undefined)}
-              style={{ flexShrink: 0 }}
             >
               <Trans>Measure again</Trans>
             </Button>
-          </Group>
-        ) : (
-          input
-        )
+          </>
+        ) : undefined
+      }
+      disabled={forced && t`Set by MAKI_UPSCALE_ENGINE.`}
+      control={
+        <SettingSelect
+          data={[
+            { value: 'auto', label: t`Automatic` },
+            { value: 'onnxruntime', label: 'ONNX Runtime' },
+            { value: 'openvino', label: 'OpenVINO' },
+          ]}
+          value={forced ? engine.forced : value}
+          onChange={(next) => onChange(next as UpscaleCpuEngine)}
+        />
       }
     />
   )
@@ -864,69 +885,53 @@ function Rating({ label, value, word }: { label: string; value: ModelRating; wor
   )
 }
 
-function PrepareAhead({
+function PrepareLimits({
   value,
   onChange,
   prepared,
 }: {
   value: PrepareAheadSettings
-  onChange: (value: PrepareAheadSettings) => void
+  onChange: (changes: Partial<Omit<PrepareAheadSettings, 'enabled'>>) => void
   prepared?: PreparedState
 }) {
   const { t } = useLingui()
-  const set = (changes: Partial<PrepareAheadSettings>) => onChange({ ...value, ...changes })
   return (
-    <>
-      <Switch
-        label={
-          <>
-            {t`Prepare chapters ahead`}
-            <NewSettingPill id="prepare-ahead" />
-          </>
-        }
-        description={t`Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out.`}
-        checked={value.enabled}
-        onChange={(e) => set({ enabled: e.currentTarget.checked })}
-      />
-      {value.enabled && (
-        <>
-          <div className="settings-field-grid">
-            <SettingsNumberInput
-              label={t`Read within (days)`}
-              description={t`Series read longer ago are left alone.`}
-              min={1}
-              max={365}
-              value={value.days}
-              onChange={(days) => set({ days })}
-            />
-            <SettingsNumberInput
-              label={t`Series per reader`}
-              description={t`The most recently read ones go first.`}
-              min={1}
-              max={100}
-              value={value.series}
-              onChange={(series) => set({ series })}
-            />
-            <SettingsNumberInput
-              label={t`Chapters per series`}
-              description={t`From the chapter you would open next.`}
-              min={1}
-              max={3}
-              value={value.chapters}
-              onChange={(chapters) => set({ chapters })}
-            />
-            <SettingsNumberInput
-              label={t`Space (MB)`}
-              description={t`Prepared pages are kept until read, apart from the cache size.`}
-              min={256}
-              value={value.mb}
-              onChange={(mb) => set({ mb })}
-            />
-          </div>
-          {prepared && <PreparedUsage prepared={prepared} limitMb={value.mb} />}
-        </>
-      )}
-    </>
+    <Stack gap="md">
+      <div className="settings-field-grid" data-pairs>
+        <SettingsNumberInput
+          label={t`Read within (days)`}
+          description={t`Series read longer ago are left alone.`}
+          min={1}
+          max={365}
+          value={value.days}
+          onChange={(days) => onChange({ days })}
+        />
+        <SettingsNumberInput
+          label={t`Series per reader`}
+          description={t`The most recently read ones go first.`}
+          min={1}
+          max={100}
+          value={value.series}
+          onChange={(series) => onChange({ series })}
+        />
+        <SettingsNumberInput
+          label={t`Chapters per series`}
+          description={t`From the chapter you would open next.`}
+          min={1}
+          max={3}
+          value={value.chapters}
+          onChange={(chapters) => onChange({ chapters })}
+        />
+        <SettingsNumberInput
+          label={t`Space (MB)`}
+          description={t`Prepared pages are kept until read, apart from the cache size.`}
+          min={256}
+          value={value.mb}
+          onChange={(mb) => onChange({ mb })}
+        />
+      </div>
+      {prepared && <PreparedUsage prepared={prepared} limitMb={value.mb} />}
+    </Stack>
   )
 }
 

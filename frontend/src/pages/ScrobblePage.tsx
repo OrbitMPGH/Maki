@@ -645,31 +645,28 @@ export default function ScrobblePage() {
           never lowered.
         </Trans>
       }
-      actions={
-        <>
-          {/* Up here rather than after the tracker chips, where it trailed whichever row they
-              wrapped to. */}
-          {isAdmin && (
-            <Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings size={16} />}>
-              <Trans>Set up trackers</Trans>
-            </Button>
-          )}
-          {canSync && (
-            <Button
-              leftSection={<IconRefresh size={16} />}
-              loading={syncNow.isPending || data?.running}
-              disabled={!data}
-              onClick={() =>
-                syncNow.mutate(undefined, {
-                  onSuccess: (r) => notifications.show({ message: r.message }),
-                })
-              }
-            >
-              <Trans>Sync now</Trans>
-            </Button>
-          )}
-        </>
-      }
+      items={[
+        ...(isAdmin
+          ? [{ id: 'trackers', label: t`Set up trackers`, icon: IconSettings, to: TRACKER_SETTINGS }]
+          : []),
+        ...(canSync
+          ? [
+              {
+                id: 'sync',
+                label: t`Sync now`,
+                icon: IconRefresh,
+                primary: true,
+                phone: 'button' as const,
+                loading: syncNow.isPending || data?.running,
+                disabled: !data,
+                onClick: () =>
+                  syncNow.mutate(undefined, {
+                    onSuccess: (r) => notifications.show({ message: r.message }),
+                  }),
+              },
+            ]
+          : []),
+      ]}
     />
   )
 

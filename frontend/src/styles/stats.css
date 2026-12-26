@@ -72,7 +72,7 @@
 }
 .stats-section,
 .stats-feed-section {
-  scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
+  scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
 }
 .stats-section > :not(.section-header),
 .stats-windowed-panel {
@@ -106,19 +106,35 @@
 .stats-section > :not(.section-header) .section-header-title {
   font-size: var(--type-section);
 }
-/* A phone gives the reader picker the row's spare width, so it and Rewind reach the gutter. */
-@media (max-width: 36em) {
-  .stats-page-header .page-header-actions {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
+/* A phone opens on Reading right under the links that name it, so its heading is only said aloud. */
+@media (max-width: 47.9375em) {
+  #stats-reading > .section-header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .stats-page-header .page-header-actions > .mantine-Select-root {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .stats-page-header .page-header-actions > .mantine-Button-root {
-    flex-shrink: 0;
-  }
+}
+/* The window picker in a phone's header (RangeMenu). A long name gives way to the period. */
+.stats-range-button {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.stats-range-button[data-pending] {
+  opacity: 0.78;
+}
+.stats-range-button .mantine-Button-label {
+  gap: 6px;
+}
+.stats-range-reader {
+  overflow: hidden;
+  max-width: 6rem;
+  text-overflow: ellipsis;
+}
+.stats-range-menu {
+  max-height: min(70dvh, 26rem);
+  overflow-y: auto;
 }
 
 /* Scrolls sideways on a phone rather than pushing the page wider; `min-width: 0` overrides a flex item's content-sized default minimum. */
@@ -135,29 +151,10 @@
 .stats-range::-webkit-scrollbar {
   display: none;
 }
-/* RangeControl gives each preset a full and a short label. Six full ones need about 470px, so a phone
-   shows the short ones ("30d", "Month") and the row fits instead of scrolling a word in half. */
-.stats-range-short {
-  display: none;
-}
-@media (max-width: 36em) {
-  .stats-range-full {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .stats-range-short {
-    display: inline;
-  }
-}
 /* The ground bleeds to the shell's padding so content never shows beside it while pinned, but the
    hairline is drawn on the content column, where every other page's tab rule sits. Solid
    background rather than a blur: content scrolls under it on every frame. */
-.stats-rail,
-.stats-rail-bar {
+.stats-rail {
   --stats-rail-ground:
     linear-gradient(var(--hairline), var(--hairline)) center bottom / calc(100% - 2 * var(--mantine-spacing-lg)) 1px
       no-repeat border-box,
@@ -165,7 +162,7 @@
 }
 .stats-rail {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
@@ -184,12 +181,10 @@
 /* Pinned, the bar casts a short shadow under its rule (StatsRail sets data-stuck, like the Library
    toolbar), and the ground fades out below it, so a heading scrolling under it meets an edge
    instead of looking sliced. The shadow alone barely shows on a dark ground. */
-.stats-rail[data-stuck],
-.stats-rail-bar[data-stuck] {
+.stats-rail[data-stuck] {
   box-shadow: var(--shadow-stuck);
 }
-.stats-rail[data-stuck]::after,
-.stats-rail-bar[data-stuck]::after {
+.stats-rail[data-stuck]::after {
   content: '';
   position: absolute;
   inset-inline: 0;
@@ -213,34 +208,11 @@
     gap: 24px;
   }
 }
-/* A phone pins only the links. The rail stops being a box, so the bar is pinned against the page
-   and the window picker under it scrolls away with the content. */
-@media (max-width: 36em) {
-  .stats-rail {
-    display: contents;
-  }
-  .stats-rail-bar {
-    position: sticky;
-    top: var(--app-shell-header-offset, 58px);
-    z-index: var(--z-sticky);
-    margin-inline: calc(-1 * var(--mantine-spacing-lg));
-    padding-inline: var(--mantine-spacing-lg);
-    background: var(--stats-rail-ground);
-    border-bottom: 1px solid transparent;
-  }
-  .stats-rail .stats-rail-end {
-    margin-bottom: var(--mantine-spacing-lg);
-    padding-block: 10px 0;
-  }
-  .stats-layout :is(.stats-section, .stats-feed-section) {
-    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
-  }
-}
 .stats-rail-links::-webkit-scrollbar {
   display: none;
 }
-/* The window picker rides the strip so the period can change while scrolled down. On a phone it
-   drops to its own line under the links. */
+/* The window picker rides the strip so the period can change while scrolled down. On a tablet it
+   drops to its own line under the links; a phone has it in the page's header instead. */
 .stats-rail-end {
   display: flex;
   flex: 0 0 auto;
@@ -264,7 +236,13 @@
   }
   .stats-section,
   .stats-feed-section {
-    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 6.5rem);
+    scroll-margin-top: calc(var(--page-top-edge) + 6.5rem);
+  }
+}
+@media (max-width: 47.9375em) {
+  .stats-section,
+  .stats-feed-section {
+    scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
   }
 }
 .stats-rail-link {
@@ -630,6 +608,25 @@
 .stats-matrix-cell:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+/* The whole day on a phone's width. A row is a box here, and answers a press as one (HourMatrix). */
+@media (max-width: 36em) {
+  .stats-matrix {
+    grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+    gap: 3px 1px;
+    min-width: 0;
+    padding-inline-end: 0;
+  }
+  .stats-matrix-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+  }
+  .stats-matrix-cell {
+    height: 1.5rem;
+    aspect-ratio: auto;
+  }
 }
 
 /* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */

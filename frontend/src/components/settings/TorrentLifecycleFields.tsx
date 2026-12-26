@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { Box, Button, Divider, Group, NumberInput, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
+import { Box, Button, Divider, NumberInput, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconBan, IconClock, IconLink } from '../../lib/icons'
 import { SettingsDrill, SettingsDrillPage } from './SettingsDrill'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { notifications } from '../../lib/toast'
-import { savedToast } from '../../pages/settings/sharedRecord'
 import { SettingsHelp } from './SettingsHelp'
 import { SettingsNumberInput } from './SettingsNumberInput'
+import { SettingRow } from './SettingRow'
+import { SettingsRows } from './SettingsRow'
+import { useInstantSave, type SaveCueState } from './useInstantSave'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 import { targetOf, type TorrentLifecycleForm } from './useTorrentLifecycleForm'
 import { NewSettingPill } from './NewSettingPill'
@@ -36,31 +38,13 @@ function useClientName() {
   return { kind, name: kinds?.find((k) => k.kind === kind)?.name ?? kind }
 }
 
-/** A short elbow joining a nested setting to the switch it depends on. */
-function Elbow() {
-  return (
-    <Box
-      aria-hidden
-      w={10}
-      h={22}
-      ml={18}
-      style={{
-        flexShrink: 0,
-        borderInlineStart: '2px solid var(--border-strong)',
-        borderBottom: '2px solid var(--border-strong)',
-        borderEndStartRadius: 'var(--mantine-radius-xs)',
-      }}
-    />
-  )
-}
-
 function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifecycleForm; clientName: string; clientKind: string }) {
   const { t } = useLingui()
   const importLimits = useImportSeedLimits()
   const noTargets = targetOf(form.seedRatio) === null && targetOf(form.seedMinutes) === null
 
   return (
-    <Stack gap={6} ml={36} mt="sm">
+    <Stack gap={6} className="setting-row-fields">
       <SettingsHelp>
         <Trans>Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target.</Trans>
       </SettingsHelp>
@@ -121,18 +105,21 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
   )
 }
 
+/** For the row that was not used. */
+const NO_CUE: SaveCueState = { phase: 'idle', hold: () => {}, release: () => {} }
+
 type LifecyclePage = 'main' | 'finished' | 'stalled'
 const LIFECYCLE_PARENTS: Record<LifecyclePage, LifecyclePage> = { main: 'main', finished: 'main', stalled: 'main' }
 
 /**
  * The finished and stalled torrent settings inside the download client card, as drill rows. The
- * switches save on change with the download settings record; the seed targets and the stall limit
+ * switches save at once with the download settings record; the seed targets and the stall limit
  * save with the card.
  */
 export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm }) {
   const { t } = useLingui()
   const { data: settings } = useDownloadSettings()
-  const save = useSaveDownloadSettings()
+  const { mutateAsync } = useSaveDownloadSettings({ atOnce: true })
   const client = useClientName()
   const [declinedOpen, setDeclinedOpen] = useState(false)
   const declined = useDeclinedReleases()
@@ -141,21 +128,26 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
   // The mode the switch turns back on with: the one last chosen here, else the saved one.
   const [chosenMode, setLastMode] = useState<TorrentRemovalMode | null>(null)
   const pages = useDrillPages<LifecyclePage>('main', LIFECYCLE_PARENTS)
-  const pending = save.isPending ? save.variables : undefined
-  const useHardlinks = pending?.useHardlinks ?? settings?.useHardlinks ?? true
-  const mode: TorrentRemovalMode = pending?.removeCompleted ?? settings?.removeCompleted ?? 'never'
+  const savedMode = settings?.removeCompleted ?? 'never'
+  const hardlinks = useInstantSave({
+    value: settings?.useHardlinks ?? true,
+    save: (useHardlinks) => mutateAsync({ useHardlinks }),
+  })
+  // The switch and the choice write the same field, so they share one save and one Undo: with one
+  // each, the older Undo would turn removal back on. The row that was used answers.
+  const removal = useInstantSave({ value: savedMode, save: (removeCompleted) => mutateAsync({ removeCompleted }) })
+  const [answering, setAnswering] = useState<'switch' | 'when'>('switch')
+  const removeData = useInstantSave({
+    value: settings?.removeData ?? true,
+    save: (data) => mutateAsync({ removeData: data }),
+  })
+  const mode = removal.value
   const removing = mode !== 'never'
-  const removeData = pending?.removeData ?? settings?.removeData ?? true
-  const savedMode = settings?.removeCompleted
-  const lastMode: TorrentRemovalMode = chosenMode ?? (savedMode && savedMode !== 'never' ? savedMode : 'afterimport')
-
-  const setMode = (next: TorrentRemovalMode) => {
-    setLastMode(next !== 'never' ? next : mode !== 'never' ? mode : lastMode)
-    save.mutate({ removeCompleted: next }, { onSuccess: savedToast })
-  }
+  const lastMode: TorrentRemovalMode = chosenMode ?? (savedMode !== 'never' ? savedMode : 'afterimport')
+  const notRemoving = !settings || (!removing && t`Only when torrents are removed after import.`)
 
   const finishedSummary = () => {
-    if (useHardlinks) {
+    if (hardlinks.value) {
       if (mode === 'afterseeding') return t`Hardlinked, removed after seeding`
       if (mode === 'afterimport') return t`Hardlinked, removed after import`
       return t`Hardlinked, kept in the client`
@@ -229,56 +221,69 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
           {pages.page === 'finished' && (
             <SettingsDrillPage {...removalMark}>
               <DrillBack ref={pages.backRef} title={<Trans>Finished torrents</Trans>} onBack={pages.back} />
-              <Stack gap={0}>
-                <SettingsHelp mb="xs">
-                  <Trans>Needs the download folder and library on one filesystem, otherwise Maki copies.</Trans>
-                </SettingsHelp>
-                <Switch
+              <SettingsRows>
+                <SettingRow
                   label={t`Hardlink imported torrents when possible`}
-                  checked={useHardlinks}
+                  hint={t`Needs the download folder and library on one filesystem, otherwise Maki copies.`}
+                  cue={hardlinks.cue}
                   disabled={!settings}
-                  onChange={(e) => {
-                    save.mutate({ useHardlinks: e.currentTarget.checked }, { onSuccess: savedToast })
-                  }}
+                  control={
+                    <Switch checked={hardlinks.value} onChange={(e) => hardlinks.change(e.currentTarget.checked)} />
+                  }
                 />
-                <Switch
-                  mt="md"
+                <SettingRow
                   label={t`Remove torrents from the download client after import`}
-                  checked={removing}
+                  cue={answering === 'switch' ? removal.cue : NO_CUE}
                   disabled={!settings}
-                  onChange={(e) => setMode(e.currentTarget.checked ? lastMode : 'never')}
+                  control={
+                    <Switch
+                      checked={removing}
+                      onChange={(e) => {
+                        if (removing) setLastMode(mode)
+                        setAnswering('switch')
+                        removal.change(e.currentTarget.checked ? lastMode : 'never')
+                      }}
+                    />
+                  }
                 />
-                <Group gap={8} wrap="nowrap" align="flex-start" mt={10}>
-                  <Elbow />
-                  <SegmentedControl
-                    size="xs"
-                    aria-label={t`When to remove`}
-                    disabled={!settings || !removing}
-                    value={removing ? mode : lastMode}
-                    onChange={(value) => setMode(value as TorrentRemovalMode)}
-                    data={[
-                      { value: 'afterimport', label: t`Right after import` },
-                      { value: 'afterseeding', label: t`After seeding` },
-                    ]}
-                  />
-                  <NewSettingPill id="remove-after-seeding" />
-                </Group>
+                <SettingRow
+                  label={
+                    <>
+                      {t`When to remove`}
+                      <NewSettingPill id="remove-after-seeding" />
+                    </>
+                  }
+                  cue={answering === 'when' ? removal.cue : NO_CUE}
+                  disabled={notRemoving}
+                  control={
+                    <SegmentedControl
+                      value={removing ? mode : lastMode}
+                      onChange={(value) => {
+                        setLastMode(value as TorrentRemovalMode)
+                        setAnswering('when')
+                        removal.change(value as TorrentRemovalMode)
+                      }}
+                      data={[
+                        { value: 'afterimport', label: t`Right after import` },
+                        { value: 'afterseeding', label: t`After seeding` },
+                      ]}
+                    />
+                  }
+                />
                 {removing && mode === 'afterseeding' && (
-                  <SeedTargetFields form={form} clientName={client.name} clientKind={client.kind} />
+                  <div className="settings-row">
+                    <SeedTargetFields form={form} clientName={client.name} clientKind={client.kind} />
+                  </div>
                 )}
-                <Group gap={8} wrap="nowrap" align="flex-start">
-                  <Elbow />
-                  <Switch
-                    mt={10}
-                    label={t`Also delete the downloaded files`}
-                    checked={removeData}
-                    disabled={!settings || !removing}
-                    onChange={(e) => {
-                      save.mutate({ removeData: e.currentTarget.checked }, { onSuccess: savedToast })
-                    }}
-                  />
-                </Group>
-              </Stack>
+                <SettingRow
+                  label={t`Also delete the downloaded files`}
+                  cue={removeData.cue}
+                  disabled={notRemoving}
+                  control={
+                    <Switch checked={removeData.value} onChange={(e) => removeData.change(e.currentTarget.checked)} />
+                  }
+                />
+              </SettingsRows>
             </SettingsDrillPage>
           )}
           {pages.page === 'stalled' && (

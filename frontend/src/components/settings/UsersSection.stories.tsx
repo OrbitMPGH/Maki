@@ -3,6 +3,7 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSaveAndUndo, storedRecord } from '../../../.storybook/mocks/settings/record'
 import { users } from '../../../.storybook/mocks/settings/data'
 import { UsersSection } from './UsersSection'
 
@@ -21,6 +22,9 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+const loginNames = storedRecord('/settings/loginnames', { visible: true })
+const onUserMode = fn()
 
 async function dialogOf(canvasElement: HTMLElement) {
   const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -86,14 +90,37 @@ export const SingleUserModeLocked: Story = {
 
 export const SingleUserModeSwitchedOn: Story = {
   parameters: {
-    msw: settingsMsw(http.get(api('/settings/usermode'), () => HttpResponse.json({ singleUser: false, available: true }))),
+    msw: settingsMsw(
+      http.get(api('/settings/usermode'), () => HttpResponse.json({ singleUser: false, available: true })),
+      http.put(api('/settings/usermode'), async ({ request }) => {
+        const body = (await request.json()) as { singleUser: boolean }
+        onUserMode(body)
+        return HttpResponse.json({ ...body, available: true })
+      }),
+    ),
   },
+  beforeEach: () => onUserMode.mockClear(),
   play: async ({ canvas, userEvent }) => {
     const mode = await canvas.findByRole('switch', { name: /^Single-user mode/ })
     await waitFor(() => expect(mode).toBeEnabled())
     await expect(mode).not.toBeChecked()
     await userEvent.click(mode)
     await waitFor(() => expect(mode).toBeChecked())
+    await waitFor(() => expect(onUserMode).toHaveBeenLastCalledWith({ singleUser: true }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(onUserMode).toHaveBeenLastCalledWith({ singleUser: false }))
+    await waitFor(() => expect(mode).not.toBeChecked())
+  },
+}
+
+export const LoginNamesSaveAtOnce: Story = {
+  parameters: { msw: settingsMsw(...loginNames.handlers) },
+  beforeEach: () => loginNames.reset(),
+  play: async ({ canvas, userEvent }) => {
+    const names = await canvas.findByRole('switch', { name: 'Show login names to everyone' })
+    await waitFor(() => expect(names).toBeChecked())
+    await userEvent.click(names)
+    await expectSaveAndUndo(loginNames, { visible: false }, canvas, userEvent)
   },
 }
 

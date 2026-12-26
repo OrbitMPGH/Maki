@@ -59,6 +59,9 @@ public record SeriesPageWidthRequest(int? Width);
 /// </summary>
 public record SetChaptersStateRequest(int[] ChapterIds, string State);
 
+/// <summary>The <c>before</c> of a bulk read-state change, sent back to undo it.</summary>
+public record RestoreChaptersStateRequest(ReadMark[] Marks);
+
 /// <summary>
 /// Pages of a chapter to upscale on the server, current page first, plus the first pages of the
 /// next chapter once the window runs past the last page. <c>WholeChapter</c> lifts the cap to
@@ -1065,23 +1068,41 @@ public class ReaderController(
             .Where(c => ids.Contains(c.Id))
             .Select(c => c.Id)
             .ToListAsync(ct);
-        if (visible.Count == 0)
+        var before = new List<ReadMark>();
+        var updated = visible.Count;
+        if (visible.Count > 0)
         {
-            return Ok(new { updated = 0 });
+            switch (state)
+            {
+                case "watched":
+                    updated = await reader.MarkWatchedAsync(visible, ct, before);
+                    break;
+                case "unread":
+                    await reader.ClearProgressAsync(visible, ct, before);
+                    break;
+                default:
+                    updated = await reader.MarkReadAsync(visible, ct, before);
+                    break;
+            }
         }
 
-        if (state == "watched")
+        return Ok(new { updated, before });
+    }
+
+    /// <summary>
+    /// Undoes a bulk read-state change with the <c>before</c> it answered with. A chapter outside the
+    /// caller's root folders drops out, and one read since keeps what it has now.
+    /// </summary>
+    [HttpPost("chapters/restore")]
+    public async Task<IActionResult> RestoreChaptersState(RestoreChaptersStateRequest req, CancellationToken ct)
+    {
+        var marks = (req.Marks ?? []).DistinctBy(m => m.ChapterId).ToArray();
+        if (marks.Length > MaxBulkChapters)
         {
-            return Ok(new { updated = await reader.MarkWatchedAsync(visible, ct) });
+            return this.Fail(localizer, "error.reader.tooManyChapters", new { max = MaxBulkChapters });
         }
 
-        if (state == "unread")
-        {
-            await reader.ClearProgressAsync(visible, ct);
-            return Ok(new { updated = visible.Count });
-        }
-
-        return Ok(new { updated = await reader.MarkReadAsync(visible, ct) });
+        return Ok(new { restored = await reader.RestoreMarksAsync(marks, ct) });
     }
 
     public record SetSeriesStateRequest(string State);

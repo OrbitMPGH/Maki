@@ -350,7 +350,7 @@ button.page-back-link {
    reach however far the list runs. */
 .rail-expand-bar {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   margin: 0 calc(-1 * var(--mantine-spacing-md)) var(--mantine-spacing-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
