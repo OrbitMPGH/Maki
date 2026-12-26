@@ -2,6 +2,7 @@
 using Maki.Api.Auth;
 using Maki.Api.Localization;
 using Maki.Api.Services;
+using Maki.Api.Services.NeedsYou;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Http;
@@ -368,6 +369,9 @@ public class SearchController(
         var repositories = await repositoryStore.ReadAsync(ct);
         // Every signed-in user reads this list, and a private repository's URL can carry a token.
         var isAdmin = currentUser.Has(MakiPermission.Admin);
+        // What only Settings shows, so nobody else's list pays for it.
+        var seriesCounts = isAdmin ? await SeriesPerSourceAsync(db, ct) : null;
+        var notAnswering = isAdmin ? await NotAnsweringAsync(db, disabled, ct) : null;
         object? OriginOf(CustomSource custom)
         {
             if (custom.Definition.Origin is not { } origin)
@@ -443,8 +447,52 @@ public class SearchController(
             DefaultEnabled = SourceAvailability.DefaultsOn(s, instanceLanguage, loggedIn.Contains(s.Name)),
             // Position in the order a fresh install uses, so "Reset to defaults" restores it.
             DefaultRank = defaultRank[s.Name],
-            Quality = QualityOf(s.Name, library)
+            Quality = QualityOf(s.Name, library),
+            SeriesCount = seriesCounts is null ? (int?)null : seriesCounts.GetValueOrDefault(s.Name),
+            NotAnswering = notAnswering?.Contains(s.Name)
         }));
+    }
+
+    /// <summary>How many series have each source linked and switched on.</summary>
+    private static async Task<Dictionary<string, int>> SeriesPerSourceAsync(MakiDbContext db, CancellationToken ct) =>
+        (await db.SourceMappings.AsNoTracking().Where(m => m.Enabled)
+            .GroupBy(m => m.SourceName)
+            .Select(g => new { Source = g.Key, Series = g.Count() })
+            .ToListAsync(ct))
+        .GroupBy(c => c.Source, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.Sum(c => c.Series), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Sources whose linked series have not listed for a day, by the rule of <see cref="SourceFailingCollector"/>,
+    /// except that hiding the problem on the Health page doesn't make the source answer again.
+    /// </summary>
+    private static async Task<HashSet<string>> NotAnsweringAsync(
+        MakiDbContext db, IReadOnlyCollection<string> disabled, CancellationToken ct)
+    {
+        const string sourcePrefix = "legacy:source:";
+        const string mappingPrefix = "legacy:mapping:";
+        var before = DateTime.UtcNow - SourceFailingCollector.Patience;
+        var checks = (await db.HealthChecks.AsNoTracking()
+                .Where(c => (c.Id.StartsWith(sourcePrefix) || c.Id.StartsWith(mappingPrefix)) && c.ChangedAt <= before &&
+                            (c.Status == "warning" || c.Status == "error" || c.Status == "unavailable"))
+                .Select(c => c.Id)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (checks.Count == 0)
+        {
+            return [];
+        }
+
+        var failing = await db.Series.AsNoTracking().Active()
+            .SelectMany(s => s.SourceMappings)
+            .Where(m => m.Enabled && m.LastError != null)
+            .Select(m => new { m.Id, m.SourceName })
+            .ToListAsync(ct);
+        return failing
+            .Where(m => checks.Contains(sourcePrefix + m.SourceName) || checks.Contains($"{mappingPrefix}{m.Id}"))
+            .Select(m => m.SourceName)
+            .Where(name => !disabled.Contains(name, StringComparer.OrdinalIgnoreCase))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <param name="Basis">"library" when this instance's own samples decide it, "baseline" for <see cref="SourceQualityBaseline"/>.</param>
