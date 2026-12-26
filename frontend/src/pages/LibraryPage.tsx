@@ -2304,14 +2304,27 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     </div>
   )
 
-  const renderItems = (items: SeriesDto[], innerRef: (el: HTMLDivElement | null) => void, last: boolean) => {
+  // Each group's header row in the table, and the row count at the end. Row 1 holds the column names.
+  const groupRows = [2]
+  for (const group of groups ?? []) {
+    groupRows.push(groupRows[groupRows.length - 1] + 1 + (collapsedGroups.isCollapsed(group.key) ? 0 : group.items.length))
+  }
+  const tableRowCount = groups == null ? visible.length + 1 : groupRows[groupRows.length - 1] - 1
+
+  const renderItems = (
+    items: SeriesDto[],
+    innerRef: (el: HTMLDivElement | null) => void,
+    last: boolean,
+    firstRow: number,
+  ) => {
     if (shownView === 'table') {
       return (
         <LazyLibraryTableBody innerRef={innerRef}>
-          {items.map((s) => (
+          {items.map((s, i) => (
             <LazyLibraryTableRow
               key={s.id}
               series={s}
+              rowIndex={firstRow + i}
               columns={tableColumns}
               selectMode={selectMode}
               selected={selected.has(s.id)}
@@ -2406,7 +2419,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const itemsBody =
     groups == null ? (
       <WindowedItems items={visible} enabled={windowOn} inView={inView}>
-        {(slice, innerRef) => renderItems(slice, innerRef, true)}
+        {(slice, innerRef, start) => renderItems(slice, innerRef, true, 2 + start)}
       </WindowedItems>
     ) : (
       <div className="library-groups" data-view={shownView}>
@@ -2419,10 +2432,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 collapsed={folded}
                 onToggle={() => collapsedGroups.toggle(group.key)}
                 asRow={shownView === 'table'}
+                rowIndex={groupRows[i]}
               />
               {!folded && (
                 <WindowedItems items={group.items} enabled={windowOn} inView={inView}>
-                  {(slice, innerRef) => renderItems(slice, innerRef, i === groups.length - 1)}
+                  {(slice, innerRef, start) =>
+                    renderItems(slice, innerRef, i === groups.length - 1, groupRows[i] + 1 + start)
+                  }
                 </WindowedItems>
               )}
             </Fragment>
@@ -3808,7 +3824,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         {visible.length > 0 && shownView === 'table' && (
           <SectionErrorBoundary>
             <Suspense fallback={<TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />}>
-              <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode}>
+              <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode} rowCount={tableRowCount}>
                 <LazyLibraryTableHeader
                   columns={tableColumns}
                   selectMode={selectMode}

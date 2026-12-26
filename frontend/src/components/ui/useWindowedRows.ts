@@ -6,8 +6,8 @@ import { webkit } from '../../lib/webkit'
 /**
  * Row windowing for the library's grid and list views.
  *
- * `.cover-card` / `.series-row` already carry `content-visibility: auto`, which is what keeps
- * *painting* a big library cheap: the browser skips layout and paint for anything off screen.
+ * `.cover-card` / `.series-row` already carry `content-visibility: auto` outside Safari, which is what
+ * keeps *painting* a big library cheap: the browser skips layout and paint for anything off screen.
  * What that can't skip is React: every card is still a component instance and ~18 DOM nodes, so a
  * 2,000-series library commits ~36,000 nodes on the first render of the page and holds them for
  * as long as it is mounted. This hook is the other half: it keeps the off-screen rows out of the
@@ -15,11 +15,12 @@ import { webkit } from '../../lib/webkit'
  *
  * The trade is real and is why this is thresholded rather than always on: with rows unmounted,
  * the browser's own Ctrl+F can only find what is currently rendered. Below
- * {@link WINDOW_MIN_ITEMS} nothing is windowed, so the common library keeps find-in-page working
- * exactly as before; above it the page's own filter box is the practical way to find a series
- * anyway, and mount cost is the thing that actually hurts.
+ * {@link WINDOW_MIN_ITEMS} nothing is windowed, so find-in-page reaches everything; above it the
+ * page's own filter box is the practical way to find a series anyway, and mount cost is the thing that
+ * actually hurts.
  *
- * Measured, not configured: the row height comes from the first rendered child and the column
+ * Measured, not configured: the row height comes from the first rendered child (in a single column,
+ * from each row that has been mounted, since those differ in height) and the column
  * count from the container's resolved `grid-template-columns`, so Mantine's responsive `cols`
  * breakpoints and the three density presets need no duplicate table here. Everything the hook
  * measures is a function of layout only, never of the range it produces, which is what keeps the
@@ -86,7 +87,17 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [metrics, setMetrics] = useState<Metrics>(UNMEASURED)
-  const [rows, setRows] = useState<[number, number]>([0, 0])
+  // Null until the first range is worked out. What is mounted stays until then, or turning windowing on
+  // would drop every row but the first for one commit: focus lost, covers fading in again.
+  const [rows, setRows] = useState<[number, number] | null>(null)
+  const [mountedBefore, setMountedBefore] = useState(0)
+  if (!enabled && (mountedBefore !== count || rows)) {
+    setMountedBefore(count)
+    setRows(null)
+  }
+  // Heights of single-column rows by index, as they were when they left. A spacer that is off by a few
+  // pixels moves what is on screen, and scroll anchoring does not correct for changed padding.
+  const [heights] = useState(() => new Map<number, number>())
   // The row holding keyboard focus stays mounted, or scrolling away would drop focus to the body.
   const [focusedRow, setFocusedRow] = useState<number | null>(null)
   const sliceStart = useRef(0)
@@ -112,15 +123,16 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
     // depend on the range (engine cards vary per row, unlaid-out ones report their placeholder),
     // which fed back through the layout effect until React aborted with error #185.
     const layoutKey = `${grid.clientWidth}|${nextPerRow}`
+    const sameLayout = measuredFor.current === layoutKey
+    if (!sameLayout) heights.clear()
+    measuredFor.current = layoutKey
     setMetrics((prev) => {
-      const rowHeight =
-        prev.rowHeight > 0 && measuredFor.current === layoutKey ? prev.rowHeight : laidOutHeight(grid)
-      measuredFor.current = layoutKey
+      const rowHeight = prev.rowHeight > 0 && sameLayout ? prev.rowHeight : laidOutHeight(grid)
       return prev.perRow === nextPerRow && prev.rowHeight === rowHeight && prev.gap === gap
         ? prev
         : { perRow: nextPerRow, rowHeight, gap }
     })
-  }, [container])
+  }, [container, heights])
 
   /** Picks the row range covering the viewport plus overscan. */
   const recompute = useCallback(
@@ -134,26 +146,50 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
       const currentScrollTop = pageScrollTop()
       const scrollTop = overrideScrollTop ?? pendingScrollRestore() ?? currentScrollTop
       const top = wrapper.getBoundingClientRect().top + currentScrollTop
+      if (metrics.perRow === 1 && container) {
+        for (const [i, child] of Array.from(container.children).entries()) {
+          heights.set(sliceStart.current + i, child.getBoundingClientRect().height)
+        }
+      }
       const first = Math.min(
-        Math.max(0, Math.floor((scrollTop - top) / stride) - OVERSCAN_ROWS),
+        Math.max(0, rowAt(scrollTop - top, lastIndex, metrics, heights) - OVERSCAN_ROWS),
         lastIndex,
       )
       const last = Math.min(
         Math.max(
           first,
-          Math.ceil((scrollTop + pageViewportHeight() - top) / stride) + OVERSCAN_ROWS,
+          rowAt(scrollTop + pageViewportHeight() - top, lastIndex, metrics, heights) + 1 + OVERSCAN_ROWS,
         ),
         lastIndex,
       )
-      setRows((prev) => (prev[0] === first && prev[1] === last ? prev : [first, last]))
+      setRows((prev) => (prev?.[0] === first && prev[1] === last ? prev : [first, last]))
     },
-    [count, metrics, wrapper],
+    [count, metrics, wrapper, container, heights],
   )
+
+  const result = windowFor(count, enabled, metrics, rows, focusedRow, Math.max(initialItems, mountedBefore), heights)
+
+  // Ahead of the effect below, which reads both to tell which rows are mounted.
+  useLayoutEffect(() => {
+    sliceStart.current = result.start
+    perRow.current = metrics.perRow
+  })
 
   useLayoutEffect(() => {
     if (!enabled || !wrapper || !container) return
 
+    const focusedItem = (target: EventTarget | Element | null) => {
+      // Keyboard focus only: a clicked card would otherwise keep every row up to the viewport mounted.
+      if (!(target instanceof Element) || !container.contains(target) || !focusVisible(target)) return
+      let item: Node | null = target
+      while (item && item.parentNode !== container) item = item.parentNode
+      const index = item ? Array.prototype.indexOf.call(container.children, item) : -1
+      if (index >= 0) setFocusedRow(Math.floor((sliceStart.current + index) / perRow.current))
+    }
+
     measure()
+    // Focus may have arrived before windowing did.
+    if (metrics.rowHeight > 0) focusedItem(document.activeElement)
     recompute()
 
     // Coalesce to one recompute per frame: a scroll fires far more often than it can paint.
@@ -176,14 +212,7 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
     const unlistenRestore = onScrollRestored((restoredTop) => {
       recompute(restoredTop)
     })
-    const onFocusIn = (event: FocusEvent) => {
-      // Keyboard focus only: a clicked card would otherwise keep every row up to the viewport mounted.
-      if (!(event.target instanceof Element) || !focusVisible(event.target)) return
-      let item: Node | null = event.target
-      while (item && item.parentNode !== container) item = item.parentNode
-      const index = item ? Array.prototype.indexOf.call(container.children, item) : -1
-      if (index >= 0) setFocusedRow(Math.floor((sliceStart.current + index) / perRow.current))
-    }
+    const onFocusIn = (event: FocusEvent) => focusedItem(event.target)
     const onFocusOut = (event: FocusEvent) => {
       if (!(event.relatedTarget instanceof Node) || !container.contains(event.relatedTarget)) setFocusedRow(null)
     }
@@ -210,17 +239,28 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
       container.removeEventListener('focusin', onFocusIn)
       container.removeEventListener('focusout', onFocusOut)
     }
-  }, [enabled, wrapper, container, measure, recompute])
+  }, [enabled, wrapper, container, metrics, measure, recompute])
 
-  const refs = { outerRef: setWrapper, innerRef: setContainer }
-  const result = windowFor(count, enabled, metrics, rows, focusedRow, initialItems)
+  return { outerRef: setWrapper, innerRef: setContainer, ...result }
+}
 
-  useLayoutEffect(() => {
-    sliceStart.current = result.start
-    perRow.current = metrics.perRow
-  })
+/** Where a row starts, from the top of row 0. */
+function rowTop(row: number, { perRow, rowHeight, gap }: Metrics, heights: ReadonlyMap<number, number>): number {
+  if (perRow > 1) return row * (rowHeight + gap)
+  let top = 0
+  for (let i = 0; i < row; i++) top += (heights.get(i) ?? rowHeight) + gap
+  return top
+}
 
-  return { ...refs, ...result }
+/** The row at a distance from the top of row 0. */
+function rowAt(y: number, lastIndex: number, metrics: Metrics, heights: ReadonlyMap<number, number>): number {
+  if (metrics.perRow > 1) return Math.floor(y / (metrics.rowHeight + metrics.gap))
+  let bottom = 0
+  for (let i = 0; i <= lastIndex; i++) {
+    bottom += (heights.get(i) ?? metrics.rowHeight) + metrics.gap
+    if (bottom > y) return i
+  }
+  return lastIndex
 }
 
 /** Height of the first child the browser has laid out, skipping content-visibility placeholders. */
@@ -245,9 +285,10 @@ function windowFor(
   count: number,
   enabled: boolean,
   metrics: Metrics,
-  rows: [number, number],
+  rows: [number, number] | null,
   focusedRow: number | null,
   initialItems: number,
+  heights: ReadonlyMap<number, number>,
 ): Omit<WindowedRows, 'outerRef' | 'innerRef'> {
   if (!enabled) {
     return { start: 0, end: count, padTop: 0, padBottom: 0 }
@@ -262,8 +303,8 @@ function windowFor(
   const lastIndex = Math.max(0, Math.ceil(count / metrics.perRow) - 1)
   // Clamped here as well as in `recompute`: a filter that shrinks the list re-renders with the
   // previous range still in state, and an unclamped `start` past the end would render nothing.
-  let lastRow = Math.min(rows[1], lastIndex)
-  let firstRow = Math.min(rows[0], lastRow)
+  let lastRow = Math.min(rows ? rows[1] : Math.ceil(initialItems / metrics.perRow) - 1, lastIndex)
+  let firstRow = Math.min(rows ? rows[0] : 0, lastRow)
   if (focusedRow !== null && focusedRow <= lastIndex) {
     firstRow = Math.min(firstRow, focusedRow)
     lastRow = Math.max(lastRow, focusedRow)
@@ -271,9 +312,12 @@ function windowFor(
   return {
     start: firstRow * metrics.perRow,
     end: Math.min(count, (lastRow + 1) * metrics.perRow),
-    padTop: firstRow * stride,
+    padTop: rowTop(firstRow, metrics, heights),
     // One stride per hidden row below: the grid renders no gap after the last visible row, so
     // each skipped row owes its own gap as well as its height.
-    padBottom: Math.max(0, (lastIndex - lastRow) * stride),
+    padBottom: Math.max(
+      0,
+      rowTop(lastIndex + 1, metrics, heights) - rowTop(lastRow + 1, metrics, heights),
+    ),
   }
 }

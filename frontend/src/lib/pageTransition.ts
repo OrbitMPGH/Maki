@@ -454,8 +454,6 @@ async function reveal(
   if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
 }
 
-let landings = 0
-
 /**
  * Hides the cover the flight will land on while the held copy waits, so the new page doesn't show
  * the same cover twice before the flight hides its target. The page that holds it may not have
@@ -466,11 +464,10 @@ let landings = 0
 function hideLanding(opening: string | null, leaving: string | null): () => void {
   const root = document.documentElement
   if (opening) {
-    const mine = String(++landings)
-    root.dataset.coverLanding = mine
+    root.dataset.coverLanding = ''
     const show = () => {
       window.clearTimeout(timer)
-      if (root.dataset.coverLanding === mine) delete root.dataset.coverLanding
+      delete root.dataset.coverLanding
     }
     const timer = window.setTimeout(show, 1500)
     return show
@@ -498,9 +495,13 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
   return show
 }
 
+/** Removes the held cover, while there is one. */
+let releaseHeld: ((fade: boolean) => void) | null = null
+
 /**
  * Without a view transition the old page is gone the moment the route changes, so a copy of the cover
- * stays where it was until the new page has somewhere for it to fly. Returns its removal.
+ * stays where it was until the new page has somewhere for it to fly. Returns its removal, which the
+ * next page change calls if this one never got that far.
  */
 function holdCover(
   snapshot: CoverSnapshot,
@@ -523,12 +524,16 @@ function holdCover(
   })
   document.body.append(held)
   const showLanding = hideLanding(opening, leaving)
-  return (fade) => {
+  const release = (fade: boolean) => {
+    if (releaseHeld !== release) return
+    releaseHeld = null
     showLanding()
     if (!fade) return held.remove()
     const removeHeld = () => held.remove()
     held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(removeHeld, removeHeld)
   }
+  releaseHeld = release
+  return release
 }
 
 const listen = appHistory.listen
@@ -550,6 +555,7 @@ appHistory.listen = (listener) =>
       listener(update)
       return
     }
+    releaseHeld?.(true)
     const opening = seriesId(to)
     const leaving = seriesId(from)
     const morph = motionEnabled('coverMorph')

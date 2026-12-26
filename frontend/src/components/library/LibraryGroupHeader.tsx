@@ -16,12 +16,14 @@ export function LibraryGroupHeader({
   collapsed,
   onToggle,
   asRow,
+  rowIndex,
 }: {
   group: LibraryGroup
   collapsed: boolean
   onToggle: () => void
   /** Inside the table, the header is a row of its own. */
   asRow?: boolean
+  rowIndex?: number
 }) {
   const renderLabel = useLabel()
   const count = group.items.length
@@ -48,7 +50,7 @@ export function LibraryGroupHeader({
     </button>
   )
   return asRow ? (
-    <div role="row" className="library-group library-group-row">
+    <div role="row" aria-rowindex={rowIndex} className="library-group library-group-row">
       <div role="cell">{button}</div>
     </div>
   ) : (
@@ -77,7 +79,8 @@ export function WindowedItems<T>({
   enabled: boolean
   /** How many items fill the window, so none of those wait for the second batch. */
   inView?: number
-  children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void) => ReactNode
+  /** `start` is the slice's place in `items`. */
+  children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void, start: number) => ReactNode
 }) {
   const windowed = useWindowedRows(items.length, enabled, inView || undefined)
   const initial = Math.max(INITIAL_UNWINDOWED_ITEMS, inView)
@@ -100,7 +103,7 @@ export function WindowedItems<T>({
       : items.slice(0, initial)
   return (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      {children(slice, windowed.innerRef)}
+      {children(slice, windowed.innerRef, enabled ? windowed.start : 0)}
     </div>
   )
 }
