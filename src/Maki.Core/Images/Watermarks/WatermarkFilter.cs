@@ -11,10 +11,11 @@ public readonly record struct WatermarkSeen(int Page, int PageWidth, int PageHei
 public static class WatermarkFilter
 {
     /// <summary>What a find's own score and the support from other pages must reach together.</summary>
-    private const float Needed = 0.9f;
+    private const float Needed = 0.95f;
 
-    /// <summary>What one other page can add at most, and all of them together.</summary>
-    private const float PageSupport = 0.2f;
+    /// <summary>What one other page can add at most, by the same look and by the same place, and all of them together.</summary>
+    private const float LookSupport = 0.35f;
+    private const float PlaceSupport = 0.2f;
     private const float MaxSupport = 0.6f;
 
     /// <summary>Looks that correlate less than this are different marks.</summary>
@@ -56,7 +57,7 @@ public static class WatermarkFilter
             if (other.Page != find.Page)
             {
                 var voice = Math.Clamp((other.Score - VoiceFrom) / (VoiceFull - VoiceFrom), 0, 1);
-                best = Math.Max(best, voice * Alike(find, other) * PageSupport);
+                best = Math.Max(best, voice * Alike(find, other));
             }
         }
 
@@ -73,18 +74,14 @@ public static class WatermarkFilter
             return 0;
         }
 
-        if (wide < 0.08f && tall < 0.2f && Math.Abs(a.Left - b.Left) < 0.012f)
-        {
-            return 1;
-        }
-
+        var place = wide < 0.08f && tall < 0.2f && Math.Abs(a.Left - b.Left) < 0.012f ? PlaceSupport : 0;
         var same = 0f;
         for (var i = 0; i < a.Look.Length; i++)
         {
             same += a.Look[i] * b.Look[i];
         }
 
-        return Math.Clamp((same - LookFloor) / (1 - LookFloor), 0, 1);
+        return Math.Max(place, Math.Clamp((same - LookFloor) / (1 - LookFloor), 0, 1) * LookSupport);
     }
 
     /// <summary>Place and size in page widths (half of a two-page spread), and the look centred at unit length.</summary>

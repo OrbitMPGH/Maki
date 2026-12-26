@@ -229,6 +229,22 @@ public class WatermarkCopiesTests
     }
 
     [Fact]
+    public void The_box_covers_what_most_finds_cover_though_the_stamp_lacks_it()
+    {
+        (int X, int Y)[] at = [(60, 100), (400, 300), (210, 640), (500, 80), (333, 501)];
+        List<byte[]> pages = [.. at.Select((p, i) => Page(i + 10, p))];
+        var found = Search(pages, [.. at.Take(4).Select((p, i) => Longer(Seen(i, pages[i], p.X, p.Y), i == 0 ? 0 : 50))]);
+        Assert.Equal([0, 1, 2, 3, 4], found.Select(f => f.Page).Order());
+        Assert.All(found, f => Assert.InRange(f.Box.Right, at[f.Page].X + MarkWidth + 46, at[f.Page].X + MarkWidth + 54));
+
+        static WatermarkSeen Longer(WatermarkSeen seen, int by)
+        {
+            var box = seen.Find.Box with { Width = MarkWidth + by };
+            return seen with { Find = seen.Find with { Box = box, Whole = box } };
+        }
+    }
+
+    [Fact]
     public void Finds_that_show_different_things_teach_nothing()
     {
         List<WatermarkSeen> seen = [.. Enumerable.Range(0, 5).Select(i => Seen(i, Page(i + 10), 100 + 40 * i, 200))];

@@ -2,10 +2,10 @@ namespace Maki.Core.Images.Watermarks;
 
 /// <summary>
 /// The second look at a chapter file. A site puts the same mark on many pages, and the detector misses it
-/// where the art is busy or the page's edge cuts it. So each mark <see cref="WatermarkFilter"/> kept on
-/// three pages or more gets a stamp, the edges all its copies share, and every page is searched for that
-/// stamp. How much agreement counts is set by the file itself: a mirrored stamp is on no page, so the best
-/// a mirrored one reaches anywhere in the file is what chance can do.
+/// where the art is busy or the page's edge cuts it. So each mark that is on three pages or more gets a
+/// stamp, the edges all its copies share, and every page is searched for that stamp. How much agreement
+/// counts is set by the file itself: a mirrored stamp is on no page, so the best a mirrored one reaches
+/// anywhere in the file is what chance can do.
 /// </summary>
 public sealed class WatermarkCopies
 {
@@ -18,8 +18,14 @@ public sealed class WatermarkCopies
     /// <summary>Copies a stamp is made from at most.</summary>
     private const int MaxCopies = 40;
 
-    /// <summary>Starts tried in one file at most.</summary>
+    /// <summary>Starts tried in one file at most, from kept finds and again from the others.</summary>
     private const int MaxTries = 12;
+
+    /// <summary>
+    /// A find that was not kept can start a stamp too, from this score. It only counts when the mark is in
+    /// one place on more than <see cref="MinPages"/> pages: the same picture twice in the art is not.
+    /// </summary>
+    private const float UnsureStart = 0.4f;
 
     /// <summary>The least agreement that counts, whatever the mirrored stamps reached.</summary>
     private const float MinScore = 0.3f;
@@ -55,10 +61,13 @@ public sealed class WatermarkCopies
         public Bounds Move(int x, int y) => new(Left + x, Top + y, Right + x, Bottom + y);
     }
 
-    private sealed class Mark(WatermarkStamp stamp, WatermarkStamp[] mirrors, int? x, int? fromTop, int? fromBottom)
+    private sealed class Mark(WatermarkStamp stamp, WatermarkStamp[] mirrors, Bounds box, int? x, int? fromTop, int? fromBottom)
     {
         public WatermarkStamp Stamp => stamp;
         public WatermarkStamp[] Mirrors => mirrors;
+
+        /// <summary>What to take out round a copy, from the stamp's corner.</summary>
+        public Bounds Box => box;
 
         /// <summary>Where the mark always is, when it is always there: its column, and its row from the top or the bottom.</summary>
         public int? X => x;
@@ -87,29 +96,37 @@ public sealed class WatermarkCopies
             .ThenByDescending(s => s.Find.Box.Score)
             .ToList();
         var small = left.ToDictionary(s => s.Find.Patch!, s => Smaller(Edges(s)));
-        for (var tries = 0; tries < MaxTries && left.Count > 0 && sure.Contains((left[0].Page, left[0].Find.Box)); tries++)
+        var (sureTries, unsureTries) = (0, 0);
+        while (left.Select(s => s.Page).Distinct().Count() >= MinPages)
         {
-            if (left.Select(s => s.Page).Distinct().Count() < MinPages)
+            var start = left[0];
+            var known = sure.Contains((start.Page, start.Find.Box));
+            if (known ? sureTries++ >= MaxTries : start.Find.Box.Score < UnsureStart || unsureTries++ >= MaxTries)
             {
                 break;
             }
 
-            var start = left[0];
             left.RemoveAt(0);
             if (Group(start, [start, .. left], small) is not { } group)
             {
                 continue;
             }
 
-            left.RemoveAll(s => group.Members.Contains((s.Page, s.Find.Box)));
-            copies._marks.Add(MarkOf(group.Stamp, group.Places, seen));
+            var members = group.Copies.Select(c => (c.Find.Page, c.Find.Find.Box)).ToHashSet();
+            left.RemoveAll(s => members.Contains((s.Page, s.Find.Box)));
+            var mark = MarkOf(group.Stamp, group.Copies, seen);
+            if (known || mark.Placed)
+            {
+                copies._marks.Add(mark);
+            }
         }
 
         return copies;
     }
 
-    private static Mark MarkOf(WatermarkStamp stamp, List<Place> places, IReadOnlyList<WatermarkSeen> seen)
+    private static Mark MarkOf(WatermarkStamp stamp, List<(WatermarkSeen Find, Place At)> copies, IReadOnlyList<WatermarkSeen> seen)
     {
+        var places = copies.ConvertAll(c => c.At);
         var heights = seen.GroupBy(s => s.Page).ToDictionary(g => g.Key, g => Working(g.First().PageHeight, Scale(g.First().PageWidth, g.First().PageHeight)));
         var x = Usual(places.ConvertAll(p => p.X));
         int? top = null, bottom = null;
@@ -119,12 +136,21 @@ public sealed class WatermarkCopies
             bottom = top is null ? Usual(places.ConvertAll(p => heights[p.Page] - p.Y)) : null;
         }
 
-        return new Mark(stamp, [stamp.Mirror(upDown: false), stamp.Mirror(upDown: true)], x, top, bottom);
+        // A mark's faint parts can be missing from the stamp, so what the finds usually cover counts too.
+        var finds = copies.ConvertAll(c => InWorkingPixels(c.Find, c.Find.Find.Box).Move(-c.At.X, -c.At.Y));
+        var box = new Bounds(
+            Math.Min(Rim, Middle(finds.ConvertAll(f => f.Left))),
+            Math.Min(Rim, Middle(finds.ConvertAll(f => f.Top))),
+            Math.Max(stamp.Width - Rim, Middle(finds.ConvertAll(f => f.Right))),
+            Math.Max(stamp.Height - Rim, Middle(finds.ConvertAll(f => f.Bottom))));
+        return new Mark(stamp, [stamp.Mirror(upDown: false), stamp.Mirror(upDown: true)], box, x, top, bottom);
+
+        static int Middle(List<int> values) => values.Order().ElementAt(values.Count / 2);
 
         // The median, when four in five lie within three pixels of it.
         static int? Usual(List<int> values)
         {
-            var middle = values.Order().ElementAt(values.Count / 2);
+            var middle = Middle(values);
             return values.Count(v => Math.Abs(v - middle) <= 3) > 0.8 * values.Count ? middle : null;
         }
     }
@@ -135,24 +161,23 @@ public sealed class WatermarkCopies
     private static int Working(int length, double scale) => (int)Math.Round(length * scale);
 
     /// <summary>The finds that show the same mark as <paramref name="start"/>, and the stamp of it.</summary>
-    private static (WatermarkStamp Stamp, List<Place> Places, HashSet<(int, WatermarkBox)> Members)? Group(
+    private static (WatermarkStamp Stamp, List<(WatermarkSeen Find, Place At)> Copies)? Group(
         WatermarkSeen start, List<WatermarkSeen> finds, Dictionary<WatermarkPatch, WatermarkEdges[]> small)
     {
-        var first = InWorkingPixels(start);
+        var first = InWorkingPixels(start, start.Find.Whole);
         var (padX, padY) = (Math.Max(12, (first.Right - first.Left) / 5), Math.Max(12, (first.Bottom - first.Top) / 4));
         var (width, height) = (first.Right - first.Left + 2 * padX, first.Bottom - first.Top + 2 * padY);
         var core = new Bounds(padX, padY, width - padX, height - padY);
         var stamp = Cut(Edges(start), first.Left - padX, first.Top - padY, width, height);
-        List<Place> places = [];
-        HashSet<(int, WatermarkBox)> members = [];
+        List<(WatermarkSeen Find, Place At)> copies = [];
         for (var pass = 0; pass < 2; pass++)
         {
             var stamps = Levels(stamp);
             var floor = pass == 0 ? 0.3f : 0.35f;
-            var copies = new List<(WatermarkSeen Find, Place At)>();
+            copies = [];
             foreach (var find in finds)
             {
-                var box = InWorkingPixels(find);
+                var box = InWorkingPixels(find, find.Find.Whole);
                 var (x, y) = ((box.Left + box.Right - stamp.Width) / 2, (box.Top + box.Bottom - stamp.Height) / 2);
                 var reachX = Math.Max(16, Math.Abs(box.Right - box.Left - stamp.Width) / 2 + 12);
                 var reachY = Math.Max(16, Math.Abs(box.Bottom - box.Top - stamp.Height) / 2 + 12);
@@ -176,17 +201,16 @@ public sealed class WatermarkCopies
                 return null;
             }
 
-            (stamp, places, core) = fit;
-            members = copies.Select(c => (c.Find.Page, c.Find.Find.Box)).ToHashSet();
+            (stamp, core) = (fit.Stamp, fit.Core);
+            copies = copies.Zip(fit.Places, (copy, at) => (copy.Find, at)).ToList();
         }
 
-        return (stamp, places, members);
+        return (stamp, copies);
     }
 
-    private static Bounds InWorkingPixels(WatermarkSeen seen)
+    private static Bounds InWorkingPixels(WatermarkSeen seen, WatermarkBox box)
     {
         var scale = Scale(seen.PageWidth, seen.PageHeight);
-        var box = seen.Find.Whole;
         return new Bounds(Working(box.X, scale), Working(box.Y, scale), Working(box.Right, scale), Working(box.Bottom, scale));
     }
 
@@ -493,9 +517,8 @@ public sealed class WatermarkCopies
             return full.Best(page[0], x0, x1, y0, y1, count, 0.12f, Math.Max(1, full.Width / 2), Math.Max(1, full.Height / 2));
         }
 
-        var places = stamp[level].Best(
-            page[level], x0 >> level, -(-x1 >> level), y0 >> level, -(-y1 >> level), 32, 0.08f,
-            Math.Max(1, full.Width >> (level + 2)), Math.Max(1, full.Height >> (level + 2)));
+        // Close places stay apart here: at this size lettering can fit a few pixels beside itself better than on itself.
+        var places = stamp[level].Best(page[level], x0 >> level, -(-x1 >> level), y0 >> level, -(-y1 >> level), 48, 0.08f, 2, 2);
         while (--level >= 0)
         {
             var next = new List<WatermarkMatch>();
@@ -626,9 +649,9 @@ public sealed class WatermarkCopies
             foreach (var (page, at) in hits)
             {
                 var scale = Scale(page.Width, page.Height);
-                var (left, top) = (Math.Max(0, (int)((at.X + Rim) / scale)), Math.Max(0, (int)((at.Y + Rim) / scale)));
-                var right = Math.Min(page.Width, (int)((at.X + mark.Stamp.Width - Rim) / scale));
-                var bottom = Math.Min(page.Height, (int)((at.Y + mark.Stamp.Height - Rim) / scale));
+                var box = mark.Box.Move(at.X, at.Y);
+                var (left, top) = (Math.Max(0, (int)(box.Left / scale)), Math.Max(0, (int)(box.Top / scale)));
+                var (right, bottom) = (Math.Min(page.Width, (int)(box.Right / scale)), Math.Min(page.Height, (int)(box.Bottom / scale)));
                 if (right - left > 4 && bottom - top > 3)
                 {
                     found.Add((page.Index, new WatermarkBox(left, top, right - left, bottom - top, at.Score)));
