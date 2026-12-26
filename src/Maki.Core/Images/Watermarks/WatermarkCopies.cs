@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Maki.Core.Images.Watermarks;
 
 /// <summary>
@@ -86,6 +88,10 @@ public sealed class WatermarkCopies
         public WatermarkStamp Stamp => stamp;
         public WatermarkStamp[] Mirrors => mirrors;
 
+        /// <summary>The stamp and each mirrored one at every size it is searched at, kept from page to page with what the search works out of them.</summary>
+        public WatermarkStamp[] Sizes { get; } = Levels(stamp);
+        public WatermarkStamp[][] MirrorSizes { get; } = [.. mirrors.Select(Levels)];
+
         /// <summary>What to take out round a copy, from the stamp's corner.</summary>
         public Bounds Box => box;
 
@@ -115,7 +121,11 @@ public sealed class WatermarkCopies
             .OrderByDescending(s => sure.Contains((s.Page, s.Find.Box)))
             .ThenByDescending(s => s.Find.Box.Score)
             .ToList();
-        var small = left.ToDictionary(s => s.Find.Patch!, s => Smaller(Edges(s)));
+        var small = left.ToDictionary(s => s.Find.Patch!, s =>
+        {
+            using var edges = Edges(s);
+            return Smaller(edges);
+        });
         var (sureTries, unsureTries) = (0, 0);
         while (left.Select(s => s.Page).Distinct().Count() >= MinPages)
         {
@@ -188,7 +198,12 @@ public sealed class WatermarkCopies
         var (padX, padY) = (Math.Max(12, (first.Right - first.Left) / 5), Math.Max(12, (first.Bottom - first.Top) / 4));
         var (width, height) = (first.Right - first.Left + 2 * padX, first.Bottom - first.Top + 2 * padY);
         var core = new Bounds(padX, padY, width - padX, height - padY);
-        var stamp = Cut(Edges(start), first.Left - padX, first.Top - padY, width, height);
+        WatermarkStamp stamp;
+        using (var edges = Edges(start))
+        {
+            stamp = Cut(edges, first.Left - padX, first.Top - padY, width, height);
+        }
+
         List<(WatermarkSeen Find, Place At)> copies = [];
         for (var pass = 0; pass < 2; pass++)
         {
@@ -208,7 +223,8 @@ public sealed class WatermarkCopies
                     continue;
                 }
 
-                var best = Search([Edges(find)], [stamp], 2 * near.X - 2, 2 * near.X + 2, 2 * near.Y - 2, 2 * near.Y + 2, 1);
+                using var edges = Edges(find);
+                var best = Search([edges], [stamp], 2 * near.X - 2, 2 * near.X + 2, 2 * near.Y - 2, 2 * near.Y + 2, 1);
                 if (best.Count > 0 && best[0].Score > floor)
                 {
                     copies.Add((find, new Place(find.Page, best[0].X, best[0].Y)));
@@ -234,10 +250,11 @@ public sealed class WatermarkCopies
         return new Bounds(Working(box.X, scale), Working(box.Y, scale), Working(box.Right, scale), Working(box.Bottom, scale));
     }
 
+    /// <summary>The edges round a find, in borrowed memory.</summary>
     private static WatermarkEdges Edges(WatermarkSeen seen)
     {
         var patch = seen.Find.Patch!;
-        return WatermarkEdges.Of(patch.Grey, patch.Left, patch.Top, patch.Width, patch.Height);
+        return WatermarkEdges.Of(patch.Grey, patch.Left, patch.Top, patch.Width, patch.Height, ArrayPool<float>.Shared);
     }
 
     /// <summary>The edges at half and quarter size.</summary>
@@ -530,19 +547,25 @@ public sealed class WatermarkCopies
     /// </summary>
     private static List<WatermarkMatch> Search(WatermarkEdges[] page, WatermarkStamp[] stamp, int x0, int x1, int y0, int y1, int count)
     {
-        var full = stamp[0];
         var level = Math.Min(page.Length, stamp.Length) - 1;
-        if (level == 0)
-        {
-            return full.Best(page[0], x0, x1, y0, y1, count, 0.12f, Math.Max(1, full.Width / 2), Math.Max(1, full.Height / 2));
-        }
+        return level == 0
+            ? stamp[0].Best(page[0], x0, x1, y0, y1, count, 0.12f, Math.Max(1, stamp[0].Width / 2), Math.Max(1, stamp[0].Height / 2))
+            : Search(page[1..], (at, reach) => stamp[0].Best(page[0], at.X - reach, at.X + reach, at.Y - reach, at.Y + reach, 1, 0.01f, 9, 9), stamp, x0, x1, y0, y1, count);
+    }
+
+    /// <summary>The same with <paramref name="smaller"/> from half size on, and <paramref name="near"/> for the best place at full size round another.</summary>
+    private static List<WatermarkMatch> Search(
+        WatermarkEdges[] smaller, Func<(int X, int Y), int, List<WatermarkMatch>> near, WatermarkStamp[] stamp, int x0, int x1, int y0, int y1, int count)
+    {
+        var full = stamp[0];
+        var level = Math.Min(smaller.Length + 1, stamp.Length) - 1;
 
         // Close places stay apart here: at this size lettering can fit a few pixels beside itself better than on itself.
-        var places = stamp[level].Best(page[level], x0 >> level, -(-x1 >> level), y0 >> level, -(-y1 >> level), 48, 0.08f, 2, 2);
+        var places = stamp[level].Best(smaller[level - 1], x0 >> level, -(-x1 >> level), y0 >> level, -(-y1 >> level), 48, 0.08f, 2, 2);
         while (--level >= 0)
         {
             var next = new List<WatermarkMatch>();
-            foreach (var place in places.SelectMany(p => stamp[level].Best(page[level], 2 * p.X - 2, 2 * p.X + 2, 2 * p.Y - 2, 2 * p.Y + 2, 1, 0.01f, 9, 9)).OrderByDescending(p => p.Score))
+            foreach (var place in places.SelectMany(Closer).OrderByDescending(p => p.Score))
             {
                 if (next.Count < (level > 0 ? Math.Max(count, 8) : count)
                     && !next.Exists(o => Math.Abs(o.X - place.X) <= full.Width >> (level + 1) && Math.Abs(o.Y - place.Y) <= full.Height >> (level + 1)))
@@ -555,63 +578,83 @@ public sealed class WatermarkCopies
         }
 
         return places;
+
+        List<WatermarkMatch> Closer(WatermarkMatch p) => level == 0
+            ? near((2 * p.X, 2 * p.Y), 2)
+            : stamp[level].Best(smaller[level - 1], 2 * p.X - 2, 2 * p.X + 2, 2 * p.Y - 2, 2 * p.Y + 2, 1, 0.01f, 9, 9);
     }
 
     /// <summary>
     /// Searches one page for every stamp. <paramref name="grey"/> is the page at the working size. A tall
-    /// strip is searched in slabs that share the height of the largest stamp, since the edges take twenty
-    /// times the memory of the page.
+    /// strip is searched in slabs that share the height of the largest stamp, since the edges take several
+    /// times the memory of the page. That comes from <paramref name="room"/>, for the next page to use again. Pages may
+    /// come in any order, one at a time.
     /// </summary>
-    public void Look(int page, ReadOnlySpan<byte> grey, int width, int height, int pageWidth, int pageHeight)
+    public void Look(int page, byte[] grey, int width, int height, int pageWidth, int pageHeight, ArrayPool<float> room)
     {
         var shared = (_marks.Max(m => m.Stamp.Height) + 7) & ~3;
         for (var top = 0; ; top += SlabHeight)
         {
-            var rows = Math.Min(SlabHeight + shared, height - top);
-            var last = top + rows == height;
-            var edges = WatermarkEdges.Of(grey.Slice(top * width, rows * width), 0, top, width, rows);
-            WatermarkEdges[] levels = [edges, .. Smaller(edges)];
+            var slab = new Slab(grey, width, height, top, Math.Min(SlabHeight + shared, height - top), room);
+            using var half = WatermarkEdges.HalfOf(slab.Rows, top, width, slab.Height, room);
+            using var quarter = half.Half(room);
+            half.Prepare(room);
+            quarter.Prepare(room);
             foreach (var mark in _marks)
             {
-                Look(mark, new Sheet(page, pageWidth, pageHeight), grey, levels, height, top == 0, last);
+                Look(mark, new Sheet(page, pageWidth, pageHeight), slab, [half, quarter]);
             }
 
-            if (last)
+            if (slab.Last)
             {
                 return;
             }
         }
     }
 
-    private static void Look(Mark mark, Sheet page, ReadOnlySpan<byte> grey, WatermarkEdges[] slab, int height, bool first, bool last)
+    /// <summary>Some rows of a page in grey, whose edges at full size are worked out only where a stamp is compared with them.</summary>
+    private sealed record Slab(byte[] Grey, int Width, int PageHeight, int Top, int Height, ArrayPool<float> Room)
     {
-        var edges = slab[0];
+        public bool Last => Top + Height == PageHeight;
+        public ReadOnlySpan<byte> Rows => Grey.AsSpan(Top * Width, Height * Width);
+
+        /// <summary>The best places of a stamp with its corner between two others.</summary>
+        public List<WatermarkMatch> Best(WatermarkStamp stamp, int x0, int x1, int y0, int y1, float floor, int apartX, int apartY)
+        {
+            using var edges = WatermarkEdges.Near(Rows, Top, Width, Height, x0, y0, x1 + stamp.Width, y1 + stamp.Height, Room);
+            return stamp.Best(edges, x0, x1, y0, y1, 1, floor, apartX, apartY);
+        }
+    }
+
+    private static void Look(Mark mark, Sheet page, Slab slab, WatermarkEdges[] smaller)
+    {
+        var (width, height) = (slab.Width, slab.PageHeight);
         var (w, h) = (mark.Stamp.Width, mark.Stamp.Height);
-        var (x0, x1) = mark.X is { } x ? (x - 4, x + 4) : (-w / 2, edges.Width - w / 2);
+        var (x0, x1) = mark.X is { } x ? (x - 4, x + 4) : (-w / 2, width - w / 2);
 
         // The page's edge may cut a mark; at a slab's edge the next slab has all of it.
-        var y0 = first ? -(int)(h * 0.8) : edges.Top;
-        var y1 = last ? height - (int)(h * 0.2) : edges.Top + SlabHeight - 1;
+        var y0 = slab.Top == 0 ? -(int)(h * 0.8) : slab.Top;
+        var y1 = slab.Last ? height - (int)(h * 0.2) : slab.Top + SlabHeight - 1;
         if (y1 <= y0 || x1 < x0)
         {
             return;
         }
 
-        foreach (var hit in Search(slab, Levels(mark.Stamp), x0, x1, y0, y1, 12))
+        foreach (var hit in Whole(mark.Sizes, 12))
         {
-            mark.Hits.Add(new Copy(page, hit, Shade(grey, edges.Width, height, mark.Box.Move(hit.X, hit.Y))));
+            mark.Hits.Add(new Copy(page, hit, Shade(slab.Grey, width, height, mark.Box.Move(hit.X, hit.Y))));
         }
 
-        foreach (var mirror in mark.Mirrors)
+        foreach (var mirror in mark.MirrorSizes)
         {
-            mark.Chance.Add(Search(slab, Levels(mirror), x0, x1, y0, y1, 1).Select(m => m.Score).FirstOrDefault());
+            mark.Chance.Add(Whole(mirror, 1).Select(m => m.Score).FirstOrDefault());
         }
 
         if (mark.Placed && (mark.FromTop ?? height - mark.FromBottom!.Value) is var y && y >= y0 && y <= y1)
         {
-            foreach (var hit in Search([edges], [mark.Stamp], x0, x1, y - 3, y + 3, 1))
+            foreach (var hit in InPlace(mark.Stamp, y))
             {
-                mark.InPlace.Add(new Copy(page, hit, Shade(grey, edges.Width, height, mark.Box.Move(hit.X, hit.Y))));
+                mark.InPlace.Add(new Copy(page, hit, Shade(slab.Grey, width, height, mark.Box.Move(hit.X, hit.Y))));
             }
 
             // The mirrored stamps beside the place as well, or a short file has too few of them to go by.
@@ -619,10 +662,15 @@ public sealed class WatermarkCopies
             {
                 foreach (var beside in (ReadOnlySpan<int>)[0, -h, h])
                 {
-                    mark.ChanceInPlace.Add(Search([edges], [mirror], x0, x1, y + beside - 3, y + beside + 3, 1).Select(m => m.Score).FirstOrDefault());
+                    mark.ChanceInPlace.Add(InPlace(mirror, y + beside).Select(m => m.Score).FirstOrDefault());
                 }
             }
         }
+
+        List<WatermarkMatch> Whole(WatermarkStamp[] stamp, int count) => Search(
+            smaller, (at, reach) => slab.Best(stamp[0], at.X - reach, at.X + reach, at.Y - reach, at.Y + reach, 0.01f, 9, 9), stamp, x0, x1, y0, y1, count);
+
+        List<WatermarkMatch> InPlace(WatermarkStamp stamp, int at) => slab.Best(stamp, x0, x1, at - 3, at + 3, 0.12f, Math.Max(1, w / 2), Math.Max(1, h / 2));
     }
 
     private static int Shade(ReadOnlySpan<byte> grey, int width, int height, Bounds box)
@@ -668,9 +716,14 @@ public sealed class WatermarkCopies
     private static double Shared(WatermarkBox a, WatermarkBox b) =>
         (double)Math.Max(0, Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X)) * Math.Max(0, Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y));
 
-    /// <summary>Every place in the file that agrees with a stamp better than chance can.</summary>
+    /// <summary>Every place in the file that agrees with a stamp better than chance can. The search is over with this.</summary>
     public List<WatermarkHit> Found()
     {
+        foreach (var stamp in _marks.SelectMany(m => m.MirrorSizes.Append(m.Sizes)).SelectMany(s => s))
+        {
+            stamp.Dispose();
+        }
+
         var found = new List<WatermarkHit>();
         for (var number = 0; number < _marks.Count; number++)
         {
@@ -681,11 +734,11 @@ public sealed class WatermarkCopies
                 continue;
             }
 
-            var hits = mark.Hits.Where(h => h.At.Score >= Math.Max(MinScore, chance[^1])).ToList();
+            var hits = mark.Hits.Where(h => h.At.Score >= Math.Max(MinScore, chance[^1])).OrderBy(h => h.Page.Index).ToList();
             if (mark.ChanceInPlace.Count > 0)
             {
                 var bar = Math.Max(MinScoreInPlace, InPlaceMargin * mark.ChanceInPlace.Max());
-                hits.AddRange(mark.InPlace.Where(p => p.At.Score >= bar && !hits.Exists(
+                hits.AddRange(mark.InPlace.OrderBy(p => p.Page.Index).Where(p => p.At.Score >= bar && !hits.Exists(
                     h => h.Page == p.Page && Math.Abs(h.At.X - p.At.X) < 9 && Math.Abs(h.At.Y - p.At.Y) < 9)));
             }
 

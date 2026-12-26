@@ -27,6 +27,13 @@ public sealed record WatermarkPatch(int Left, int Top, int Width, int Height, by
     public static byte[] Shades(NativeRaster page, int left, int top, int width, int height)
     {
         var grey = new byte[width * height];
+        Shades(page, left, top, width, height, grey);
+        return grey;
+    }
+
+    /// <summary>The same into <paramref name="grey"/>.</summary>
+    public static void Shades(NativeRaster page, int left, int top, int width, int height, Span<byte> grey)
+    {
         for (var y = 0; y < height; y++)
         {
             var row = page.Row(top + y).Slice(left * 3, width * 3);
@@ -35,8 +42,6 @@ public sealed record WatermarkPatch(int Left, int Top, int Width, int Height, by
                 grey[y * width + x] = (byte)((row[x * 3] * 299 + row[x * 3 + 1] * 587 + row[x * 3 + 2] * 114 + 500) / 1000);
             }
         }
-
-        return grey;
     }
 }
 

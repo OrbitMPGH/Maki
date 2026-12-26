@@ -39,7 +39,11 @@ public sealed class WatermarkScanWorker(
     /// <summary>Memory for the surroundings of one file's finds. Finds past it are still found, but teach nothing.</summary>
     private const long MaxPatchBytes = 32 << 20;
 
+    /// <summary>Two pages in a row are worked on together up to this size.</summary>
+    private const long MaxAheadPixels = 10_000_000;
+
     internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan NetworkQuiet = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan IdleFallback = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
@@ -217,7 +221,12 @@ public sealed class WatermarkScanWorker(
             return;
         }
 
-        using var collect = new DeferredCollect();
+        // The networks go with the rest of a scan's memory, unless a reader has pages cleaned.
+        using var collect = new DeferredCollect(() =>
+        {
+            net.ReleaseIfIdle(NetworkQuiet);
+            NativeHeap.CollectAndTrim();
+        }, NetworkQuiet);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -433,20 +442,33 @@ public sealed class WatermarkScanWorker(
     {
         var seen = new List<WatermarkSeen>();
         long patches = 0;
-        await EachPageAsync(slice, async (page, bytes, width, height) =>
-        {
-            foreach (var find in await net.FindAsync(bytes, width, height, ct))
+        await PagesAheadAsync(
+            slice,
+            async (page, bytes, width, height) =>
+                (await net.FindAsync(bytes, width, height, ct)).ConvertAll(f => new WatermarkSeen(page, width, height, f)),
+            finds =>
             {
-                patches += find.Patch?.Grey.Length ?? 0;
-                seen.Add(new WatermarkSeen(page, width, height, patches > MaxPatchBytes ? find with { Patch = null } : find));
-            }
-        }, ct);
+                foreach (var find in finds)
+                {
+                    patches += find.Find.Patch?.Grey.Length ?? 0;
+                    seen.Add(patches > MaxPatchBytes ? find with { Find = find.Find with { Patch = null } } : find);
+                }
+            },
+            ct);
         var kept = WatermarkFilter.Keep(seen);
         var copies = WatermarkCopies.Learn(seen, kept);
         if (copies.Any)
         {
             seen.Clear();
-            await EachPageAsync(slice, (page, bytes, width, height) => net.LookAgainAsync(copies, page, bytes, width, height, ct), ct);
+            await PagesAheadAsync(
+                slice,
+                async (page, bytes, width, height) =>
+                {
+                    await net.LookAgainAsync(copies, page, bytes, width, height, ct);
+                    return true;
+                },
+                _ => { },
+                ct);
         }
 
         return WatermarkCopies.Merge(kept, copies.Found());
@@ -518,24 +540,94 @@ public sealed class WatermarkScanWorker(
                 continue;
             }
 
-            await QuietAsync(ct);
-            // A read failure throws, so the file is not saved as searched; the series is tried again later.
-            if (await ReadAsync(slice, i, ct) is not { } bytes
-                || Raster.TryPageShape(bytes) is not { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape
-                || (long)shape.Width * shape.Height > ArchiveHealthAnalyzer.MaxPixels)
+            if (await OpenAsync(slice, i, ct) is var (bytes, width, height))
             {
-                continue;
+                try
+                {
+                    await look(i, bytes, width, height);
+                }
+                catch (VipsException e)
+                {
+                    logger.LogDebug(e, "Could not decode page {Page} of {Archive}", i, slice.ArchivePath);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Goes over every page with the next one on its way: that is read and decoded while a network or a search works on
+    /// this one. A tall strip has the memory to itself. What comes of the pages is taken in their order.
+    /// </summary>
+    private async Task PagesAheadAsync<T>(ReaderService.ChapterSlice slice, Func<int, byte[], int, int, Task<T>> look, Action<T> take, CancellationToken ct)
+    {
+        Task<(bool, T?)>? before = null;
+        var pixels = 0L;
+        try
+        {
+            for (var i = 0; i < slice.Pages.Count; i++)
+            {
+                if (await OpenAsync(slice, i, ct) is not var (bytes, width, height))
+                {
+                    continue;
+                }
+
+                var (page, size) = (i, (long)width * height);
+                if (pixels + size > MaxAheadPixels)
+                {
+                    (before, var alone) = (null, before);
+                    await TakeAsync(alone);
+                }
+
+                (before, var last) = (Task.Run(() => LookAsync(page, bytes, width, height), ct), before);
+                pixels = size;
+                await TakeAsync(last);
             }
 
+            (before, var end) = (null, before);
+            await TakeAsync(end);
+        }
+        finally
+        {
+            // Stopped on the way: the page that is still out ends before its file is let go.
+            if (before is not null)
+            {
+                await ((Task)before).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+
+        async Task<(bool, T?)> LookAsync(int page, byte[] bytes, int width, int height)
+        {
             try
             {
-                await look(i, bytes, shape.Width, shape.Height);
+                return (true, await look(page, bytes, width, height));
             }
             catch (VipsException e)
             {
-                logger.LogDebug(e, "Could not decode page {Page} of {Archive}", i, slice.ArchivePath);
+                logger.LogDebug(e, "Could not decode page {Page} of {Archive}", page, slice.ArchivePath);
+                return (false, default);
             }
         }
+
+        async Task TakeAsync(Task<(bool, T?)>? done)
+        {
+            if (done is not null && await done is (true, { } found))
+            {
+                take(found);
+            }
+        }
+    }
+
+    /// <summary>A page's bytes and size once nothing more urgent runs, null for one that is not searched.</summary>
+    private async Task<(byte[] Bytes, int Width, int Height)?> OpenAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct)
+    {
+        await QuietAsync(ct);
+
+        // A read failure throws, so the file is not saved as searched; the series is tried again later.
+        return await ReadAsync(slice, index, ct) is { } bytes
+            && Raster.TryPageShape(bytes) is { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape
+            && (long)shape.Width * shape.Height <= ArchiveHealthAnalyzer.MaxPixels
+                ? (bytes, shape.Width, shape.Height)
+                : null;
     }
 
     /// <summary>

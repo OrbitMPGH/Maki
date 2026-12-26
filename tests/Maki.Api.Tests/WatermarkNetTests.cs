@@ -35,6 +35,12 @@ public class WatermarkNetTests
         for (var i = 0; i < pages.Count; i++)
         {
             await net.LookAgainAsync(copies, i, pages[i], W, H, default);
+            if (i == 1)
+            {
+                // What a search keeps between pages can go at any time.
+                Assert.True(net.ReleaseIfIdle(TimeSpan.Zero));
+                Assert.False(net.ReleaseIfIdle(TimeSpan.Zero));
+            }
         }
 
         var marks = WatermarkCopies.Merge(kept, copies.Found()).OrderBy(m => m.Page).ToList();

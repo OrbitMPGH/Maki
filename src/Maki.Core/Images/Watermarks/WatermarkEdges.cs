@@ -9,33 +9,63 @@ namespace Maki.Core.Images.Watermarks;
 /// its own strength plus <see cref="Soft"/> levels, so a strong art line counts little more than the edge of
 /// a faint mark. <see cref="Left"/> and <see cref="Top"/> say where the part lies on the page.
 /// </summary>
-internal sealed class WatermarkEdges
+internal sealed class WatermarkEdges : IDisposable
 {
     private const float Soft = 8f;
+
+    /// <summary>How far an edge looks round its pixel, and the least width there is a vector for.</summary>
+    private const int Border = 2;
+    private const int LeastWidth = 16;
 
     public int Left { get; }
     public int Top { get; }
     public int Width { get; }
     public int Height { get; }
-    public float[] X { get; }
-    public float[] Y { get; }
+    public float[] X { get; private set; }
+    public float[] Y { get; private set; }
 
     /// <summary>X² + Y² of each pixel.</summary>
-    public float[] Energy { get; }
+    public float[] Energy { get; private set; }
 
-    private WatermarkEdges(int left, int top, int width, int height)
+    /// <summary>Set while whole searches of this part go by its frequencies (<see cref="Prepare"/>).</summary>
+    public WatermarkWaves? Waves { get; private set; }
+
+    /// <summary>
+    /// For a part that is searched whole, for several stamps. Its frequencies take ten times the memory of its edges, so
+    /// they go with <see cref="Dispose"/>, before the next part.
+    /// </summary>
+    public void Prepare(ArrayPool<float> room) => Waves ??= new WatermarkWaves(this, room);
+
+    public void Dispose()
     {
-        (Left, Top, Width, Height) = (left, top, width, height);
-        (X, Y, Energy) = (new float[width * height], new float[width * height], new float[width * height]);
+        Waves?.Dispose();
+        Waves = null;
+        if (_room is not null)
+        {
+            _room.Return(X);
+            _room.Return(Y);
+            _room.Return(Energy);
+            (X, Y, Energy, _room) = ([], [], [], null);
+        }
+    }
+
+    /// <summary>Set when the planes above are borrowed. They can be longer than the part then, and go back with <see cref="Dispose"/>.</summary>
+    private ArrayPool<float>? _room;
+
+    private WatermarkEdges(int left, int top, int width, int height, ArrayPool<float>? room = null)
+    {
+        (Left, Top, Width, Height, _room) = (left, top, width, height, room);
+        var size = width * height;
+        (X, Y, Energy) = room is null ? (new float[size], new float[size], new float[size]) : (room.Rent(size), room.Rent(size), room.Rent(size));
     }
 
     /// <summary>The part must be at least a vector wide (16 pixels on the widest hardware).</summary>
-    public static WatermarkEdges Of(ReadOnlySpan<byte> grey, int left, int top, int width, int height)
+    public static WatermarkEdges Of(ReadOnlySpan<byte> grey, int left, int top, int width, int height, ArrayPool<float>? room = null)
     {
         // A light blur (1 2 1 both ways) keeps compression noise out of the directions. Rows carry one more
         // pixel on each side, a copy of their last.
         var stride = width + 2;
-        var across = new float[stride * height];
+        var across = room?.Rent(stride * height) ?? new float[stride * height];
         var line = new float[stride];
         for (var y = 0; y < height; y++)
         {
@@ -53,7 +83,7 @@ internal sealed class WatermarkEdges
             }
         }
 
-        var soft = new float[across.Length];
+        var soft = room?.Rent(stride * height) ?? new float[stride * height];
         for (var y = 0; y < height; y++)
         {
             var (above, here, below) = (Math.Max(0, y - 1) * stride + 1, y * stride + 1, Math.Min(height - 1, y + 1) * stride + 1);
@@ -66,7 +96,8 @@ internal sealed class WatermarkEdges
             (into[0], into[^1]) = (into[1], into[^2]);
         }
 
-        var edges = new WatermarkEdges(left, top, width, height);
+        room?.Return(across);
+        var edges = new WatermarkEdges(left, top, width, height, room);
         for (var y = 0; y < height; y++)
         {
             var (above, here, below) = (Math.Max(0, y - 1) * stride + 1, y * stride + 1, Math.Min(height - 1, y + 1) * stride + 1);
@@ -84,6 +115,7 @@ internal sealed class WatermarkEdges
             }
         }
 
+        room?.Return(soft);
         return edges;
 
         static Vector<float> Load(float[] from, int at) => new(from, at);
@@ -111,22 +143,65 @@ internal sealed class WatermarkEdges
     private void Set(int at, float x, float y) => (X[at], Y[at], Energy[at]) = (x, y, x * x + y * y);
 
     /// <summary>The same part at half the size. <see cref="Left"/> and <see cref="Top"/> must be even.</summary>
-    public WatermarkEdges Half()
+    public WatermarkEdges Half(ArrayPool<float>? room = null)
     {
-        var half = new WatermarkEdges(Left / 2, Top / 2, Width / 2, Height / 2);
-        for (var y = 0; y < half.Height; y++)
+        var half = new WatermarkEdges(Left / 2, Top / 2, Width / 2, Height / 2, room);
+        Halve(0, half, 0, half.Height);
+        return half;
+    }
+
+    /// <summary>
+    /// What <see cref="Half"/> of <see cref="Of"/> gives, for a part of whole rows. The edges at full size take twelve times
+    /// the memory of the page, so they exist for a few rows at a time only.
+    /// </summary>
+    public static WatermarkEdges HalfOf(ReadOnlySpan<byte> grey, int top, int width, int height, ArrayPool<float> room)
+    {
+        const int band = 64;
+        var half = new WatermarkEdges(0, top / 2, width / 2, height / 2, room);
+        for (var row = 0; row < half.Height; row += band / 2)
+        {
+            var (from, to) = (Math.Max(0, 2 * row - Border), Math.Min(height, 2 * row + band + Border));
+            using var edges = Of(grey[(from * width)..(to * width)], 0, from, width, to - from, room);
+            edges.Halve(2 * row - from, half, row, Math.Min(band / 2, half.Height - row));
+        }
+
+        return half;
+    }
+
+    private void Halve(int first, WatermarkEdges half, int into, int rows)
+    {
+        for (var y = 0; y < rows; y++)
         {
             for (var x = 0; x < half.Width; x++)
             {
-                var at = 2 * y * Width + 2 * x;
+                var at = (first + 2 * y) * Width + 2 * x;
                 half.Set(
-                    y * half.Width + x,
+                    (into + y) * half.Width + x,
                     (X[at] + X[at + 1] + X[at + Width] + X[at + Width + 1]) / 4,
                     (Y[at] + Y[at + 1] + Y[at + Width] + Y[at + Width + 1]) / 4);
             }
         }
+    }
 
-        return half;
+    /// <summary>
+    /// The edges of a part of whole rows between two corners and a little round them, the same there as in <see cref="Of"/>
+    /// all of it.
+    /// </summary>
+    public static WatermarkEdges Near(ReadOnlySpan<byte> grey, int top, int width, int height, int x0, int y0, int x1, int y1, ArrayPool<float> room)
+    {
+        var left = Math.Clamp(x0 - Border, 0, Math.Max(0, width - LeastWidth));
+        var right = Math.Clamp(x1 + Border, Math.Min(width, left + LeastWidth), width);
+        var above = Math.Clamp(y0 - top - Border, 0, height - 1);
+        var below = Math.Clamp(y1 - top + Border, above + 1, height);
+        var part = ArrayPool<byte>.Shared.Rent((right - left) * (below - above));
+        for (var row = above; row < below; row++)
+        {
+            grey.Slice(row * width + left, right - left).CopyTo(part.AsSpan((row - above) * (right - left)));
+        }
+
+        var edges = Of(part, left, top + above, right - left, below - above, room);
+        ArrayPool<byte>.Shared.Return(part);
+        return edges;
     }
 }
 
@@ -134,7 +209,7 @@ internal sealed class WatermarkEdges
 internal readonly record struct WatermarkMatch(float Score, float Share, int X, int Y);
 
 /// <summary>The edges every copy of a mark has in common; zero where the copies differ or have no edge.</summary>
-internal sealed class WatermarkStamp
+internal sealed class WatermarkStamp : IDisposable
 {
     /// <summary>From this many offsets in a row on, a search first sums up the page's rows.</summary>
     private const int Wide = 32;
@@ -236,10 +311,27 @@ internal sealed class WatermarkStamp
         share <= 0.2f ? 0 : product / MathF.Sqrt(Math.Max(energy, 1e-3f) * Math.Max(share * _sums[^1], 1e-3f)) * MathF.Min(1, MathF.Sqrt(share / 0.6f));
 
     /// <summary>The agreement at every offset from (x0, y0) to (x1, y1), both included.</summary>
-    private float[] Scores(WatermarkEdges page, int x0, int x1, int y0, int y1)
+    private void Score(WatermarkEdges page, int x0, int x1, int y0, int y1, Span<float> scores)
     {
         var (columns, rows) = (x1 - x0 + 1, y1 - y0 + 1);
-        var scores = new float[columns * rows];
+
+        // Offsets that have the whole stamp on the page share their weight.
+        var (from, to) = (Math.Clamp(page.Left - x0, 0, columns), Math.Clamp(page.Left + page.Width - Width - x0 + 1, 0, columns));
+        if (page.Waves is { } waves && columns >= Wide && x0 > page.Left - Width && x1 <= page.Left + page.Width && y0 > page.Top - Height && y1 < page.Top + page.Height
+            && waves.Pays(this, _on.Length, x0, columns, rows))
+        {
+            var strength = waves.Room.Rent(scores.Length);
+            waves.Products(this, x0, y0, columns, rows, scores, strength);
+            for (var row = 0; row < rows; row++)
+            {
+                var part = scores.Slice(row * columns, columns);
+                WeighRow(row, part, strength.AsSpan(row * columns, columns), part);
+            }
+
+            waves.Room.Return(strength);
+            return;
+        }
+
         var wide = columns >= Wide;
         var step = Vector<float>.Count * (wide ? Block : 1);
         var lanes = (columns + step - 1) / step * step;
@@ -305,8 +397,6 @@ internal sealed class WatermarkStamp
             (pixelsTo[line], runsTo[line]) = (Math.Max(pixelsTo[line], pixelsTo[line - 1]), Math.Max(runsTo[line], runsTo[line - 1]));
         }
 
-        // Offsets that have the whole stamp on the page share their weight.
-        var (from, to) = (Math.Clamp(page.Left - x0, 0, columns), Math.Clamp(page.Left + page.Width - Width - x0 + 1, 0, columns));
         for (var row = 0; row < rows; row++)
         {
             var first = inside ? (y0 + row - page.Top) * width + x0 - page.Left : row * width;
@@ -322,19 +412,7 @@ internal sealed class WatermarkStamp
                 Both(x, y, all, first, pixels.AsSpan(part), on.AsSpan(part), width, product, energy);
             }
 
-            var into = scores.AsSpan(row * columns, columns);
-            var whole = y0 + row >= page.Top && y0 + row + Height <= page.Top + page.Height && to > from;
-            for (var column = 0; column < columns; column++)
-            {
-                if (whole && column == from)
-                {
-                    Weigh(product.AsSpan(from..to), energy.AsSpan(from..to), into[from..to]);
-                    column = to - 1;
-                    continue;
-                }
-
-                into[column] = Weigh(product[column], energy[column], Share(page, x0 + column, y0 + row));
-            }
+            WeighRow(row, product, energy, scores.Slice(row * columns, columns));
         }
 
         ArrayPool<int>.Shared.Return(on);
@@ -344,7 +422,59 @@ internal sealed class WatermarkStamp
             ArrayPool<float>.Shared.Return(room);
         }
 
-        return scores;
+        void WeighRow(int row, ReadOnlySpan<float> product, ReadOnlySpan<float> energy, Span<float> into)
+        {
+            var whole = y0 + row >= page.Top && y0 + row + Height <= page.Top + page.Height && to > from;
+            for (var column = 0; column < columns; column++)
+            {
+                if (whole && column == from)
+                {
+                    Weigh(product[from..to], energy[from..to], into[from..to]);
+                    column = to - 1;
+                    continue;
+                }
+
+                into[column] = Weigh(product[column], energy[column], Share(page, x0 + column, y0 + row));
+            }
+        }
+    }
+
+    private (WatermarkPlane Edges, WatermarkPlane Mask)? _waves;
+
+    /// <summary>
+    /// The stamp's frequencies, and those of where it has edges, for blocks of one size. To <paramref name="keep"/> them
+    /// is for the next page, until another size is asked for or <see cref="Dispose"/>. Otherwise they are the caller's.
+    /// </summary>
+    public (WatermarkPlane Edges, WatermarkPlane Mask) Waves(int width, int height, ArrayPool<float> room, bool keep)
+    {
+        if (_waves is { } known && (known.Edges.Width, known.Edges.Height) == (width, height))
+        {
+            return known;
+        }
+
+        var (edges, mask) = (new WatermarkPlane(width, height, room).Cleared(), new WatermarkPlane(width, height, room).Cleared());
+        foreach (var (row, column, x, y) in _on)
+        {
+            var at = row * width + column;
+            (edges.Re[at], edges.Im[at], mask.Re[at]) = (x, y, 1);
+        }
+
+        edges.Forward(Width);
+        mask.Forward(Width);
+        if (keep)
+        {
+            Dispose();
+            _waves = (edges, mask);
+        }
+
+        return (edges, mask);
+    }
+
+    public void Dispose()
+    {
+        _waves?.Edges.Dispose();
+        _waves?.Mask.Dispose();
+        _waves = null;
     }
 
     /// <summary><see cref="Weigh(float, float, float)"/> for offsets with the whole stamp on the page.</summary>
@@ -491,9 +621,10 @@ internal sealed class WatermarkStamp
     /// <summary>The best offsets in a range, best first, with none within <paramref name="apartX"/> and <paramref name="apartY"/> of a better one.</summary>
     public List<WatermarkMatch> Best(WatermarkEdges page, int x0, int x1, int y0, int y1, int count, float floor, int apartX, int apartY)
     {
-        var scores = Scores(page, x0, x1, y0, y1);
-        var columns = x1 - x0 + 1;
-        var rows = y1 - y0 + 1;
+        var (columns, rows) = (x1 - x0 + 1, y1 - y0 + 1);
+        var room = page.Waves?.Room ?? ArrayPool<float>.Shared;
+        var scores = room.Rent(columns * rows);
+        Score(page, x0, x1, y0, y1, scores.AsSpan(0, columns * rows));
         var found = new List<WatermarkMatch>();
         var most = new float[rows];
         for (var y = 0; y < rows; y++)
@@ -520,6 +651,7 @@ internal sealed class WatermarkStamp
             }
         }
 
+        room.Return(scores);
         return found;
     }
 

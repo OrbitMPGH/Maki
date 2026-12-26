@@ -22,9 +22,13 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
     /// <summary>What the last page was cleaned of.</summary>
     public IReadOnlyList<WatermarkSpot> Spots { get; private set; } = [];
 
-    public Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct)
+    /// <summary>What a page waits for before it is searched, by how many came before it.</summary>
+    public Func<int, Task>? Hold { get; set; }
+
+    public async Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct)
     {
-        Interlocked.Increment(ref Pages);
+        var number = Interlocked.Increment(ref Pages);
+        await (Hold?.Invoke(number) ?? Task.CompletedTask);
         using var raster = Raster.DecodeNative(page);
         int left = raster.Width, top = raster.Height, right = 0, bottom = 0;
         for (var y = 0; y < raster.Height; y++)
@@ -38,14 +42,16 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
             }
         }
 
-        return Task.FromResult<List<WatermarkFind>>(right == 0
+        return right == 0
             ? []
-            : [new WatermarkFind(new WatermarkBox(left, top, right - left, bottom - top, 0.97f), new WatermarkBox(left, top, right - left, bottom - top), new byte[WatermarkMap.LookWidth * WatermarkMap.LookHeight])]);
+            : [new WatermarkFind(new WatermarkBox(left, top, right - left, bottom - top, 0.97f), new WatermarkBox(left, top, right - left, bottom - top), new byte[WatermarkMap.LookWidth * WatermarkMap.LookHeight])];
     }
 
     public Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct) => Task.CompletedTask;
 
     public float Sure(NativeRaster page, WatermarkBox find) => 1;
+
+    public bool ReleaseIfIdle(TimeSpan idleFor) => false;
 
     public (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct) => null;
 
@@ -437,6 +443,61 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
 
             await worker.ScanSeriesAsync(seriesId, default);
             Assert.Equal(12, _net.Pages);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Pages_that_overtake_each_other_are_stored_in_their_order()
+    {
+        var (seriesId, root, _) = Library(chapters: 1, pagesEach: 6);
+        try
+        {
+            _net.Hold = number => Task.Delay(number % 2 * 60);
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            Assert.Equal(string.Join(';', new[] { 0, 1, 3, 4 }.Select(p => $"{p}:310:45:40:10")), db.WatermarkScans.Single().Hits);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_stopped_pass_ends_after_the_pages_it_has_out_and_stores_nothing()
+    {
+        var (seriesId, root, _) = Library(chapters: 1, pagesEach: 6);
+        try
+        {
+            using var gate = new SemaphoreSlim(0);
+            _net.Hold = _ => gate.WaitAsync();
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            var scan = worker.ScanSeriesAsync(seriesId, default);
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (Volatile.Read(ref _net.Pages) < 2 && DateTime.UtcNow < until)
+            {
+                await Task.Delay(25);
+            }
+
+            Assert.Equal(2, _net.Pages);
+            await worker.SetEnabledAsync(false, default);
+            gate.Release();
+            await Task.Delay(300);
+            Assert.False(scan.IsCompleted);
+
+            gate.Release();
+            await scan.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal(2, _net.Pages);
+            using var db = _db.NewContext();
+            Assert.Empty(db.WatermarkScans.ToList());
         }
         finally
         {

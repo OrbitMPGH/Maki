@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Core.Images;
 using Maki.Core.Images.Watermarks;
 using Maki.Metadata.Embedding;
@@ -34,6 +35,9 @@ public interface IWatermarkNet
 
     /// <summary>Takes the marks out of an RGB image, in place. False when nothing was changed.</summary>
     bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots);
+
+    /// <summary>Unloads each network nothing has used for <paramref name="idleFor"/>, and the memory of the search. True when something went.</summary>
+    bool ReleaseIfIdle(TimeSpan idleFor);
 }
 
 /// <summary>
@@ -152,8 +156,23 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int Flat = 10;
     private const int Reach = 9;
 
+    // One page at a time each, so the next one can be decoded meanwhile without more than that in memory.
     private readonly SemaphoreSlim _finding = new(1, 1);
-    private readonly Model _detector = new(Path.Combine(folder, DetectorFile), threads: 1, logger);
+    private readonly SemaphoreSlim _looking = new(1, 1);
+
+    /// <summary>
+    /// Most of a scan's time goes here, and it holds while someone reads. Two threads need 5% more processor time than
+    /// one, four need 14% more and end a scan hardly sooner, since pages are not decoded that fast.
+    /// </summary>
+    private readonly Model _detector = new(Path.Combine(folder, DetectorFile), Math.Clamp(Environment.ProcessorCount / 2, 1, 2), logger);
+
+    /// <summary>What the search of a page leaves for the next one. The shared pool would keep a set for every thread a page happened to run on.</summary>
+    private ArrayPool<float> _room = NewRoom();
+
+    /// <summary>The detector's input and the searched page in grey, used again for every page: as garbage they pile up faster than they are collected.</summary>
+    private byte[] _input = [];
+    private byte[] _grey = [];
+    private long? _looked;
 
     private readonly Model _judge = new(Path.Combine(folder, JudgeFile), Math.Min(4, Environment.ProcessorCount), logger);
     private readonly Model _learner = new(Path.Combine(folder, LearnerFile), Math.Min(4, Environment.ProcessorCount), logger);
@@ -171,6 +190,12 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     public async Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct)
     {
+        if (_detector.Failed)
+        {
+            return [];
+        }
+
+        using var scaled = await ScaledAsync(page, width, height, ct);
         await _finding.WaitAsync(ct);
         try
         {
@@ -180,9 +205,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 return [];
             }
 
-            using var scaled = await ScaledAsync(page, width, height, ct);
             var scale = WatermarkCopies.Scale(width, height);
-            return Find(use.Session, scaled, scale, width, height, ct)
+            return Find(use.Session, scaled, scale, width, height, ref _input, ct)
                 .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
         }
         finally
@@ -194,7 +218,19 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     public async Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct)
     {
         using var scaled = await ScaledAsync(page, width, height, ct);
-        copies.Look(index, WatermarkPatch.Shades(scaled, 0, 0, scaled.Width, scaled.Height), scaled.Width, scaled.Height, width, height);
+        await _looking.WaitAsync(ct);
+        try
+        {
+            var (w, h) = (scaled.Width, scaled.Height);
+            WatermarkPatch.Shades(scaled, 0, 0, w, h, Sized(ref _grey, w * h));
+            scaled.Dispose();
+            copies.Look(index, _grey, w, h, width, height, _room);
+        }
+        finally
+        {
+            _looked = Environment.TickCount64;
+            _looking.Release();
+        }
     }
 
     public float Sure(NativeRaster page, WatermarkBox find)
@@ -255,6 +291,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         int On(int pixel, int limit) => Math.Clamp((int)Math.Round(pixel * scale), 0, limit);
     }
 
+    private static byte[] Sized(ref byte[] buffer, int size) => buffer.Length >= size ? buffer : buffer = new byte[size];
+
     /// <summary>The page at the detector's working size.</summary>
     private static Task<NativeRaster> ScaledAsync(byte[] page, int width, int height, CancellationToken ct)
     {
@@ -265,21 +303,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), ImageWorkGate.Weigh(width, height), ct);
     }
 
-    private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, CancellationToken ct)
+    private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, ref byte[] input, CancellationToken ct)
     {
-        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ct);
+        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ref input, ct);
         return WatermarkMap.Finds(map, ink, mapWidth, mapHeight, Floor, Cell / scale, width, height);
     }
 
     /// <summary>The detector's two maps of a page at its working size: how likely each cell is part of a mark, and of its ink.</summary>
-    private static (float[] Map, float[] Ink, int Width, int Height) Maps(InferenceSession session, NativeRaster page, CancellationToken ct)
+    private static (float[] Map, float[] Ink, int Width, int Height) Maps(InferenceSession session, NativeRaster page, ref byte[] input, CancellationToken ct)
     {
         var padded = RoundUp(page.Width, DetectorStep);
         var rows = RoundUp(page.Height, DetectorStep);
         var (mapWidth, mapHeight) = (padded / Cell, rows / Cell);
         var map = new float[mapWidth * mapHeight];
         var ink = new float[map.Length];
-        var input = new byte[3 * padded * Math.Min(TileHeight, rows)];
+        Sized(ref input, 3 * padded * Math.Min(TileHeight, rows));
         for (var top = 0; ; top += TileHeight - TileOverlap)
         {
             ct.ThrowIfCancellationRequested();
@@ -613,7 +651,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         using var scaled = Raster.CutScaledNative(
             rgb, width, region.Left, region.Top, region.Right, region.Bottom,
             Math.Max(DetectorStep, (int)Math.Round(w * scale)), Math.Max(DetectorStep, (int)Math.Round(h * scale)));
-        var finds = Find(use.Session, scaled, scale, w, h, CancellationToken.None);
+        byte[] input = [];
+        var finds = Find(use.Session, scaled, scale, w, h, ref input, CancellationToken.None);
         return region.Spots.Select(s => s.Box).Where(b => finds.Exists(f => Inside(f.Box, b)));
 
         // Half of the find on the mark: art beside it can look like one too.
@@ -1127,9 +1166,33 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     private static int RoundUp(int value, int step) => (value + step - 1) / step * step;
 
-    /// <summary>Unloads each network nothing has used for <paramref name="idleFor"/>. True when one went.</summary>
-    public bool ReleaseIfIdle(TimeSpan idleFor) =>
-        _detector.ReleaseIfIdle(idleFor) | _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+    public bool ReleaseIfIdle(TimeSpan idleFor)
+    {
+        var released = false;
+        if (_looking.Wait(0))
+        {
+            if (_looked is { } at && Environment.TickCount64 - at >= idleFor.TotalMilliseconds)
+            {
+                (_room, _grey, _looked, released) = (NewRoom(), [], null, true);
+            }
+
+            _looking.Release();
+        }
+
+        if (_finding.Wait(0))
+        {
+            if (_detector.ReleaseIfIdle(idleFor))
+            {
+                (_input, released) = ([], true);
+            }
+
+            _finding.Release();
+        }
+
+        return released | _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+    }
+
+    private static ArrayPool<float> NewRoom() => ArrayPool<float>.Create(1 << 23, 24);
 
     public void Dispose()
     {
