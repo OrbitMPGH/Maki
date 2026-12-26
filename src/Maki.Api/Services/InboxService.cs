@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Core.Configuration;
@@ -194,12 +195,15 @@ public class InboxService(
         var prefRows = await db.UserSettings
             .AsNoTracking()
             .Where(s => recipients.Contains(s.UserId) &&
-                        (s.Key == SettingKeys.NotificationsInbox || s.Key == SettingKeys.NotificationsPush))
+                        (s.Key == SettingKeys.NotificationsInbox || s.Key == SettingKeys.NotificationsPush ||
+                         s.Key == SettingKeys.UiTitleLanguage))
             .Select(s => new { s.UserId, s.Key, s.Value })
             .ToListAsync(ct);
         var prefsByUser = prefRows.Where(s => s.Key == SettingKeys.NotificationsInbox)
             .ToDictionary(s => s.UserId, s => s.Value);
         var pushByUser = prefRows.Where(s => s.Key == SettingKeys.NotificationsPush)
+            .ToDictionary(s => s.UserId, s => s.Value);
+        var titleLanguageByUser = prefRows.Where(s => s.Key == SettingKeys.UiTitleLanguage)
             .ToDictionary(s => s.UserId, s => s.Value);
 
         var specByUser = recipients.ToDictionary(
@@ -229,10 +233,16 @@ public class InboxService(
         // Not a translation: it is what a reader sees if a key ever leaves the catalogue, and it
         // keeps every row readable in logs and in an admin's database without a render step.
         var renderer = scope.ServiceProvider.GetRequiredService<InboxRenderer>();
-        var seriesTitle = message.SeriesId is { } sid
+        var series = message.SeriesId is { } sid
             ? await db.Series.AsNoTracking()
-                .Where(x => x.Id == sid).Select(x => x.Title).FirstOrDefaultAsync(ct)
+                .Where(x => x.Id == sid)
+                .Select(x => new
+                {
+                    x.Id, x.Title, x.OriginalTitle, x.AltTitles, x.CoverPath, x.LastMetadataRefresh, x.RootFolderId,
+                })
+                .FirstOrDefaultAsync(ct)
             : null;
+        var seriesTitle = series?.Title;
         var paramsJson = InboxRenderer.Serialize(message.Params);
         var (englishTitle, englishBody) = renderer.Render(
             SupportedLanguages.Default, message.Key, paramsJson,
@@ -333,6 +343,12 @@ public class InboxService(
                 rendered.RemoveAll(r => !live.Contains(r.Row.Id));
             }
 
+            // Only an audience resolved against the series' own folder is known to see it. Asking for
+            // anyone else would be a query each, and the toast then shows the title and body alone.
+            var visible = series is not null && audience.Kind == InboxAudienceKind.SeriesTrackers
+                && audience.RootFolderId == series.RootFolderId;
+            var toRead = visible ? await ToReadAsync(db, message, wanted, ct) : [];
+
             foreach (var (row, title, body) in rendered)
             {
                 var unread = unreadByUser.GetValueOrDefault(row.UserId, 1);
@@ -343,8 +359,22 @@ public class InboxService(
                         audience.Kind == InboxAudienceKind.User ? pushDevices : null));
                 }
 
-                await events.InboxNotification(
-                    row.UserId, InboxNotificationPush.From(row, unread) with { Title = title, Body = body });
+                var payload = InboxNotificationPush.From(row, unread) with { Title = title, Body = body };
+                if (visible)
+                {
+                    var ownTitle = SeriesDto.DisplayTitleFor(
+                        series!.Title, series.OriginalTitle, series.AltTitles, titleLanguageByUser.GetValueOrDefault(row.UserId));
+                    payload = payload with
+                    {
+                        CoverUrl = SeriesDto.CoverUrlFor(series.Id, series.CoverPath, series.LastMetadataRefresh),
+                        SeriesTitle = ownTitle,
+                        News = renderer.RenderNews(
+                            await locales.ResolveAsync(row.UserId, ct), row.MessageKey, row.ParamsJson, ownTitle),
+                        ReadChapterId = toRead.TryGetValue(row.UserId, out var chapterId) ? chapterId : null,
+                    };
+                }
+
+                await events.InboxNotification(row.UserId, payload);
             }
         }
         catch (Exception ex)
@@ -353,6 +383,32 @@ public class InboxService(
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The chapter the toast's Read opens, by recipient: the same rule as the feed's, for one event and
+    /// everyone who gets it in at most two queries.
+    /// </summary>
+    private static async Task<Dictionary<int, int>> ToReadAsync(
+        MakiDbContext db, InboxMessage message, List<int> recipients, CancellationToken ct)
+    {
+        if (message.Key == InboxEventTypes.ChaptersDownloadedKey && message.SeriesId is { } seriesId)
+        {
+            var next = await new ContinueReadingService(db).NextIdsForAsync([seriesId], recipients, ct);
+            return next.ToDictionary(n => n.Key.UserId, n => n.Value);
+        }
+
+        if (message.Key != InboxEventTypes.ChapterDownloadedKey || message.ChapterId is not { } chapterId
+            || !await db.Chapters.AnyAsync(c => c.Id == chapterId && c.ChapterFileId != null, ct))
+        {
+            return [];
+        }
+
+        var finished = await db.ChapterProgress
+            .Where(p => p.ChapterId == chapterId && p.Completed && recipients.Contains(p.UserId))
+            .Select(p => p.UserId)
+            .ToListAsync(ct);
+        return recipients.Except(finished).ToDictionary(userId => userId, _ => chapterId);
     }
 
     /// <summary>
@@ -519,7 +575,8 @@ public class InboxService(
 
 /// <summary>
 /// What a client receives over SignalR: the row it would have got from the REST feed, plus the
-/// recipient's new unread count so the badge doesn't need a second round trip to update.
+/// recipient's new unread count so the badge doesn't need a second round trip to update. The last four
+/// are null when it is not known without a query per recipient whether they may see the series.
 /// </summary>
 public record InboxNotificationPush(
     int Id,
@@ -533,7 +590,11 @@ public record InboxNotificationPush(
     DateTime CreatedAt,
     int Unread,
     int RepeatCount = 1,
-    string? Stack = null)
+    string? Stack = null,
+    string? CoverUrl = null,
+    string? SeriesTitle = null,
+    string? News = null,
+    int? ReadChapterId = null)
 {
     public static InboxNotificationPush From(UserNotification row, int unread) => new(
         row.Id,

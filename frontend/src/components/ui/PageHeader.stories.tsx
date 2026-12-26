@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, within } from 'storybook/test'
-import { Button, Menu } from '@mantine/core'
+import { Button } from '@mantine/core'
 import {
   IconBell,
   IconChecks,
@@ -14,6 +14,7 @@ import {
   IconTrash,
 } from '../../lib/icons'
 import { PageHeader, type HeaderAction } from './PageHeader'
+import { Menu } from './Menu'
 
 const meta = {
   component: PageHeader,

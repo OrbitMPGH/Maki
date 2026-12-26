@@ -609,6 +609,8 @@ export interface QueueFailureGroupDto {
   count: number
   /** How many are whole releases, which a remove can block. */
   releases?: number
+  /** Their ids added up, which with the count tells whether these are still the same rows. */
+  idSum?: number
 }
 
 /** `until` is when the pause lifts by itself (UTC), or null for "until somebody resumes". */
@@ -652,6 +654,8 @@ export interface QueueFailedAction {
   source?: string
   /** Remove only: also stop the volume search grabbing the removed releases again. */
   blockReleases?: boolean
+  /** Remove only: what was asked about. The server removes nothing when other rows match by now. */
+  expected?: { count: number; idSum: number }
 }
 
 /** An existing library file a downloaded file would leave backing nothing. */

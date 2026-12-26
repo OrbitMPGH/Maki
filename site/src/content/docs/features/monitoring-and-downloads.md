@@ -169,8 +169,8 @@ Manual library import converts files the same way and leaves your originals in p
 ## Activity queue
 
 Updates live over SignalR with per-page progress. You can retry or remove items and review downloads
-that need a decision, for example an import that would replace existing chapter files. New chapters
-download ahead of big backlogs, one series can be paused on its own, a drive running low on space
+that need a decision, for example an import that would replace existing chapter files. Failed downloads
+stand together by cause with the step that helps. New chapters download ahead of big backlogs, one series can be paused on its own, a drive running low on space
 holds the downloads for that root folder, and the queue shows roughly how long it has left. See
 [Activity, Wanted and the queue](/Maki/guides/getting-started/activity-and-queue/).
 

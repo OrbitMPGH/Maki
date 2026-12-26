@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { ActionIcon, CloseButton, Popover, Text, UnstyledButton } from '@mantine/core'
 import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
 import { pacedMs } from '../lib/motion'
+import { useBottomEdgeReader } from '../lib/pageEdges'
 import { fadeInImage } from '../lib/useImageReveal'
 import { Tooltip } from './ui/Tooltip'
 
@@ -37,6 +38,17 @@ function flipSequence(pool: LuckyCandidate[], winner: LuckyCandidate): LuckyCand
   }
   faces.push(winner)
   return faces
+}
+
+/** The dice at the bottom of the page. */
+function Pill({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useBottomEdgeReader(ref)
+  return (
+    <div ref={ref} className="lucky-pill" role="group">
+      {children}
+    </div>
+  )
 }
 
 export function LuckyButton({
@@ -131,7 +143,7 @@ export function LuckyButton({
 
   if (variant === 'pill') {
     return (
-      <div className="lucky-pill" role="group">
+      <Pill>
         <Popover opened={face !== null} position="top" withArrow offset={12} trapFocus={false}>
           <Popover.Target>
             <UnstyledButton className="lucky-pill-roll" onClick={roll} disabled={empty} aria-label={t`Roll again`}>
@@ -144,7 +156,7 @@ export function LuckyButton({
           {dropdown}
         </Popover>
         <CloseButton size="sm" radius="xl" aria-label={t`Close`} onClick={onDismiss} />
-      </div>
+      </Pill>
     )
   }
 

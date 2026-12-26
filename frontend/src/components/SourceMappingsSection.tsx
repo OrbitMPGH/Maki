@@ -7,8 +7,6 @@ import {
   Group,
   Image,
   Loader,
-  Menu,
-  Modal,
   MultiSelect,
   Popover,
   Select,
@@ -84,6 +82,8 @@ import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime, formatRecentDate } from '../format'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
+import { Menu } from './ui/Menu'
+import { Modal } from './ui/Modal'
 import { ConfirmDialog, type ConfirmItem } from './ui/ConfirmDialog'
 import { BinNote } from './BinNote'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
@@ -647,7 +647,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               </Button>
             </Box>
           </HoverTooltip>
-          <Menu position="bottom-end" width={280} withinPortal>
+          <Menu position="bottom-end" width={280} withinPortal sheetTitle={t`Sources`}>
             <Menu.Target>
               <ActionIcon variant="default" size={30} aria-label={t`More source actions`}>
                 {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDotsVertical size={19} />}

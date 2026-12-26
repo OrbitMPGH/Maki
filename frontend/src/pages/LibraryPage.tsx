@@ -1,9 +1,11 @@
 import { addShown, allShownPicked, dropGone, hiddenPicks, removeShown } from '../lib/selection'
 import { HiddenPicksLine } from '../components/ui/hiddenPicks'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import { Thumb } from '../components/ui/Thumb'
 import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { errorText } from '../api/errorText'
-import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, type RefObject, Suspense, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
 import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
 import { useKeptValue } from '../lib/useKeptValue'
@@ -12,13 +14,44 @@ import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specForVisit, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
 import { statusesOf, statusFields } from '../lib/statusFilter'
 import { pressMissing, type SortChoice } from '../lib/missingFigure'
+import {
+  chapterCount,
+  creditsOf,
+  DEFAULT_PROFILE_FILTER,
+  DEFAULT_SPEC,
+  filterLibrary,
+  tallySeries,
+} from '../lib/libraryFilter'
+import {
+  ALL,
+  countSaved,
+  firstShelf,
+  goToShelf,
+  openSavedFilter,
+  openShelf,
+  orderOf,
+  ownOrder,
+  readLastShelf,
+  readShelfOrders,
+  sameSpec,
+  shelfKey,
+  shownSpec,
+  shownStatuses,
+  tallyStatuses,
+  writeLastShelf,
+  writeShelfOrder,
+  type Shelf,
+  type ShelfView,
+  type ShownSpecOptions,
+} from '../lib/libraryShelves'
+import { slideTo } from '../lib/slideTo'
+import { activeSeries } from '../lib/series'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
-import { onRovingKeyDown } from '../lib/rovingFocus'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
-import { ActionIcon, Button, Checkbox, Group, Menu, Modal, MultiSelect, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, MultiSelect, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import {
   IconArchive,
   IconArchiveOff,
@@ -46,13 +79,11 @@ import {
   IconTable,
   IconListTree,
   IconBell,
-  IconChevronLeft,
   IconChevronRight,
   IconColumns,
   IconArrowUp,
   IconArrowDown,
   IconDotsVertical,
-  IconStar,
   IconTag,
   IconTrash,
   IconTrashX,
@@ -60,7 +91,6 @@ import {
   IconX,
   type Icon,
 } from '../lib/icons'
-import { OverflowButton } from '../components/ui/OverflowButton'
 import { useIncognitoOptions } from '../components/ui/incognito'
 import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
 import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
@@ -91,10 +121,10 @@ import {
   useReorderSavedFilters,
   useSetDefaultSavedFilter,
   useDeleteSeries,
-  useLibraryStats,
   useRemoveArchivedFiles,
   useRestoreSeries,
   useRootFolders,
+  SAVED_FILTERS_KEY,
   useSavedFilters,
   useSaveFilter,
   useRestoreSavedFilter,
@@ -145,6 +175,8 @@ import { isUnfinished } from '../lib/lucky'
 import { WINDOW_MIN_ITEMS } from '../components/ui/useWindowedRows'
 import { ArchivedSeriesCard, type ArchivedCardAction } from '../components/series/ArchivedSeriesCard'
 import { ArchivedList } from '../components/library/ArchivedList'
+import { LibraryShelves } from '../components/library/LibraryShelves'
+import { openShelfMenu } from '../components/library/shelfRow'
 
 const LazyLibraryFilterPanel = retryableLazy(() =>
   import('../components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })),
@@ -207,7 +239,6 @@ import {
 import {
   READING_STATUSES,
   readingStatusVisual,
-  seriesProgressVisual,
   seriesStatusVisual,
   type ReadingStatus,
 } from '../components/ui/status'
@@ -372,26 +403,12 @@ function unreadCount(s: SeriesDto): number {
   return Math.max(0, s.chapterFileCount - (s.readChapterCount ?? 0))
 }
 
-/** Every name credited for story or art, split the way the series page splits them. */
-function creditsOf(s: SeriesDto): string[] {
-  const names = new Set<string>()
-  for (const credit of [s.authorStory, s.authorArt]) {
-    for (const name of (credit ?? '').split(',')) {
-      const trimmed = name.trim()
-      if (trimmed !== '') names.add(trimmed)
-    }
-  }
-  return [...names]
-}
-
 const OVERRIDE_VALUES = ['readCleanup', 'pageConversion'] as const
 
 const OVERRIDE_LABELS: Record<string, MessageDescriptor> = {
   readCleanup: msg`Read file cleanup`,
   pageConversion: msg`Page conversion`,
 }
-
-const DAY_MS = 86_400_000
 
 function authorOf(s: SeriesDto): string | null {
   const name = (s.authorStory || s.authorArt || '').trim()
@@ -424,29 +441,6 @@ function titleSortKey(s: SeriesDto): string {
 }
 
 /**
- * The percentage the cover's read ring shows, so the filter agrees with it. A series with no read
- * progress counts as 0% rather than being dropped: the whole library would otherwise vanish the
- * moment the slider left 0.
- */
-function readPercent(s: SeriesDto, readTracking: boolean): number {
-  return Math.round(seriesProgressVisual(s, readTracking).readPct ?? 0)
-}
-
-/**
- * The number the chapter-count filter compares against: what's on disk, or the same total the
- * cards show (wanted chapters, falling back to every known chapter when nothing is wanted).
- */
-function chapterCount(s: SeriesDto, mode: string): number {
-  return mode === 'total' ? s.wantedChapterCount || s.knownChapterCount || 0 : s.chapterFileCount
-}
-
-/** `any` = OR (carries at least one), `all` = AND (carries every one). */
-function matches<T>(wanted: T[], has: T[] | undefined, mode: string): boolean {
-  const owned = has ?? []
-  return mode === 'all' ? wanted.every((w) => owned.includes(w)) : wanted.some((w) => owned.includes(w))
-}
-
-/**
  * Values present across the library, most-used first, as MultiSelect options with counts. `label`
  * renames a value for display only — source keys ("mangadex") get their registry display name, but
  * the option value stays the key the series carries.
@@ -465,63 +459,16 @@ function facetOptions(
     .map(([value, count]) => ({ value, name: label(value), label: `${label(value)} (${count})` }))
 }
 
-const DEFAULT_SPEC: LibraryFilterSpec = {
-  query: '',
-  status: 'all',
-  statuses: [],
-  types: [],
-  tagIds: [],
-  tagMatch: 'any',
-  monitored: 'all',
-  completeness: 'all',
-  sort: 'added',
-  sortDir: '',
-  excludeTagIds: [],
-  excludeGenres: [],
-  untaggedOnly: false,
-  genres: [],
-  genreMatch: 'any',
-  metadataTags: [],
-  metadataTagMatch: 'any',
-  readMin: 0,
-  readMax: 100,
-  chapterMin: null,
-  chapterMax: null,
-  chapterMode: 'downloaded',
-  contentRatings: [],
-  sources: [],
-  sourceMatch: 'any',
-  sourceState: 'all',
-  fileSources: [],
-  fileSourceMatch: 'any',
-  qualityProfile: 'all',
-  ratingState: 'all',
-  ratingMin: 1,
-  ratingMax: 10,
-  communityRatingMin: 0,
-  communityRatingMax: 10,
-  readingStatuses: [],
-  yearMin: null,
-  yearMax: null,
-  credits: [],
-  publishers: [],
-  rootFolderIds: [],
-  incognito: 'all',
-  muted: 'all',
-  anime: 'all',
-  numberingClash: 'all',
-  overrides: [],
-  addedWithinDays: null,
-  groupBy: 'none',
-}
-
 const NO_STATUSES: string[] = []
 
 /** The areas the active filters are counted in; their sum is what the Filters button badges. */
 type FilterGroup = 'series' | 'tags' | 'ratings' | 'monitoring'
 
-/** Quality profile filter value for series with no pin of their own. */
-const DEFAULT_PROFILE_FILTER = 'default'
+const STEADY_FILTERS = new Set([
+  'chapterMin', 'chapterMax', 'yearMin', 'yearMax', 'addedWithin', 'ratingRange', 'communityRange', 'readRange',
+])
+
+const titlesToSearch = (s: SeriesDto) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]
 
 const SOURCE_STATE_VALUES = ['all', 'none', 'hasDisabled', 'noneEnabled', 'hasEnabled'] as const
 
@@ -531,24 +478,6 @@ const SOURCE_STATE_LABELS: Record<string, MessageDescriptor> = {
   hasDisabled: msg`Has a disabled source`,
   noneEnabled: msg`Linked, but nothing enabled`,
   hasEnabled: msg`At least one enabled`,
-}
-
-/** True when the series matches one of {@link SOURCE_STATE_VALUES}. `all` is filtered out before this. */
-function matchesSourceState(s: SeriesDto, state: string): boolean {
-  const linked = s.sources ?? []
-  const enabled = s.enabledSources ?? []
-  switch (state) {
-    case 'none':
-      return linked.length === 0
-    case 'hasDisabled':
-      return linked.length > enabled.length
-    case 'noneEnabled':
-      return linked.length > 0 && enabled.length === 0
-    case 'hasEnabled':
-      return enabled.length > 0
-    default:
-      return true
-  }
 }
 
 const CHAPTER_MODE_VALUES = ['downloaded', 'total'] as const
@@ -617,10 +546,24 @@ const MATCH_MODE_LABELS: Record<string, MessageDescriptor> = {
 // Keyed by scope: the two routes render the same component in the same place, and selection, open
 // dialogs and the filter state must not carry from one view into the other.
 export default function LibraryPage({ scope = 'library' }: { scope?: LibraryScope }) {
-  return <LibraryBody key={scope} scope={scope} />
+  const entryStates = useRef<EntryStates>(new Map())
+  const nextShelf = useRef<Shelf | null>(null)
+  return <LibraryBody key={scope} scope={scope} entryStates={entryStates} nextShelf={nextShelf} />
 }
 
-function LibraryBody({ scope }: { scope: LibraryScope }) {
+/** What each history entry showed last, for Back: the filters, the view and the saved filter that was open. */
+type EntryStates = Map<string, { filters: string; view: ViewMode; savedId: number | null }>
+
+function LibraryBody({
+  scope,
+  entryStates,
+  nextShelf,
+}: {
+  scope: LibraryScope
+  entryStates: RefObject<EntryStates>
+  /** A shelf pressed in the Archived view, for the Library to open once it is there. */
+  nextShelf: RefObject<Shelf | null>
+}) {
   const archivedScope = scope === 'archived'
   const MEM = MEM_BY_SCOPE[scope]
   const renderLabel = useLabel()
@@ -639,6 +582,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // The table has no room for the archived view's restore and delete actions, so it shows the list.
   const shownView: ViewMode = archivedScope && viewMode === 'table' ? 'list' : viewMode
   const contentRef = useRef<HTMLDivElement>(null)
+  const slide = (change: () => void) => slideTo(contentRef.current, change)
   const viewAnchorRef = useRef<{ seriesId: number; offset: number } | null>(null)
   const captureViewAnchor = () => {
     if (pageScrollTop() <= 8) {
@@ -689,16 +633,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     () => allSeries?.filter((s) => (s.archivedAt != null) === archivedScope),
     [allSeries, archivedScope],
   )
-  const archivedCount = useMemo(
-    () => (allSeries ?? []).reduce((n, s) => (s.archivedAt != null ? n + 1 : n), 0),
-    [allSeries],
-  )
+  // The shelves count the active library in both views.
+  const active = useMemo(() => (allSeries ? activeSeries(allSeries) : undefined), [allSeries])
+  const archivedCount = (allSeries?.length ?? 0) - (active?.length ?? 0)
   const { me, can } = useAuth()
   const { data: rootFolders } = useRootFolders()
   const { data: tags } = useTags(!libraryBundlePending)
-  const { data: savedFilters } = useSavedFilters(!libraryBundlePending)
-  // Saved filters are presets for the library; the Archived view leaves them out.
-  const shownSavedFilters = archivedScope ? [] : (savedFilters ?? [])
+  const { data: savedFilters, isError: savedFiltersFailed } = useSavedFilters(!libraryBundlePending)
   const sourceLabel = useSourceLabel(!libraryBundlePending)
   const saveFilter = useSaveFilter()
   const deleteSavedFilter = useDeleteSavedFilter()
@@ -712,7 +653,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { data: upgradeProfiles } = useUpgradeProfiles(!libraryBundlePending)
   const autoMatch = useAutoMatchSources()
   const readTracking = useReadTracking()
-  const stats = useLibraryStats(!libraryBundlePending)
   const bulkArchive = useBulkArchiveSeries()
   const restoreSeries = useRestoreSeries()
   const removeArchivedFiles = useRemoveArchivedFiles()
@@ -737,7 +677,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [query, setQuery] = usePageState(`${MEM}:query`, '')
   // Re-filtering (and re-sorting) a few thousand series on every keystroke is what made typing
   // in here feel sticky: the input itself stays instant, the grid catches up a frame later.
-  const [debouncedQuery] = useDebouncedValue(query, 200)
+  const [typedQuery] = useDebouncedValue(query, 200)
+  // A search that comes with a shelf was not typed, and applies at once with the rest of it.
+  const [appliedQuery, setAppliedQuery] = useState<string | null>(null)
+  const debouncedQuery = appliedQuery === query ? query : typedQuery
   const scopeSorts = SCOPE_SORTS[scope]
   const defaultSort = scopeSorts[0]
   const [storedSort, setSort] = usePageState(`${MEM}:sort`, defaultSort)
@@ -746,6 +689,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // Empty means the key's own default, so switching key never leaves a stale direction behind.
   const [sortDirOverride, setSortDirOverride] = usePageState<SortDir | ''>(`${MEM}:sort-dir`, '')
   const sortDir: SortDir = sortDirOverride || SORT_DEFAULT_DIR[sort] || 'desc'
+  // The order last chosen on All, for when it is opened again.
+  const [allOrder, setAllOrder] = usePageState<SortChoice | null>(`${MEM}:all-order`, null)
   // The sort the Missing figure took the place of.
   const [sortBeforeMissing, setSortBeforeMissing] = usePageState<SortChoice | null>(`${MEM}:sort-before-missing`, null)
   // A tab may still remember the single status of an earlier version.
@@ -805,13 +750,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [renameTarget, setRenameTarget] = useState<SavedFilterDto | null>(null)
   const [renameValue, setRenameValue] = useState('')
   // Read before usePageState's effects store anything: a tab that has never opened this view has
-  // nothing remembered, which is when the default preset applies.
-  // A link's own view wins over the default preset.
+  // nothing remembered, which is when the shelf to open is chosen (lib/libraryShelves.ts).
   const [freshView] = useState(
     () =>
-      paramsToSpec(searchParams, SCOPE_SORTS[scope]) === null && scope === 'library' && !hasPageState(`${MEM}:sort`),
+      paramsToSpec(searchParams, SCOPE_SORTS[scope]) === null &&
+      scope === 'library' &&
+      nextShelf.current === null &&
+      !hasPageState(`${MEM}:sort`),
   )
-  const defaultApplied = useRef(false)
+  const firstShelfOpened = useRef(false)
   const [filterName, setFilterName] = useState('')
   const [filtersOpen, setFiltersOpen] = usePageState(`${MEM}:filters-open`, false)
   // Local to this device, so it is not part of a saved filter.
@@ -871,115 +818,67 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const titlesOf = useMemo(
     () =>
       hasQuery
-        ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])])
+        ? titleIndex(series ?? [], titlesToSearch)
         : null,
     [series, hasQuery],
   )
 
-  // Home rails built from a saved filter run this same chain on the server
-  // (src/Maki.Api/Services/LibraryFilterEvaluator.cs). Change one, change the other.
+  // Every filter as a spec, without search, order and grouping, so typing and sorting leave it as it is.
+  const filterSpec = useMemo<LibraryFilterSpec>(() => ({
+    ...DEFAULT_SPEC,
+    ...statusFields(statusFilter),
+    types: typeFilter,
+    tagIds: untaggedOnly ? [] : tagFilter.map(Number),
+    tagMatch,
+    monitored: monitoredFilter,
+    completeness,
+    genres: genreFilter,
+    excludeTagIds: untaggedOnly ? [] : excludeTagFilter.map(Number),
+    excludeGenres: excludeGenreFilter,
+    untaggedOnly,
+    genreMatch,
+    metadataTags: metaTagFilter,
+    metadataTagMatch: metaTagMatch,
+    readMin: readRange[0],
+    readMax: readRange[1],
+    chapterMin,
+    chapterMax,
+    chapterMode,
+    contentRatings: contentRatingFilter,
+    readingStatuses: readingStatusFilter,
+    sources: sourceFilter,
+    sourceMatch,
+    sourceState,
+    fileSources: fileSourceFilter,
+    fileSourceMatch,
+    qualityProfile: qualityProfileFilter,
+    ratingState,
+    ratingMin: ratingRange[0],
+    ratingMax: ratingRange[1],
+    communityRatingMin: communityRange[0],
+    communityRatingMax: communityRange[1],
+    yearMin,
+    yearMax,
+    credits: creditFilter,
+    publishers: publisherFilter,
+    rootFolderIds: rootFolderFilter.map(Number),
+    incognito: incognitoFilter,
+    muted: mutedFilter,
+    anime: animeFilter,
+    numberingClash: clashFilter,
+    overrides: overrideFilter,
+    addedWithinDays: addedWithin,
+  }), [
+    statusFilter, typeFilter, untaggedOnly, tagFilter, tagMatch, excludeTagFilter, genreFilter, genreMatch,
+    excludeGenreFilter, metaTagFilter, metaTagMatch, monitoredFilter, completeness, readRange, chapterMin, chapterMax,
+    chapterMode, contentRatingFilter, readingStatusFilter, sourceFilter, sourceMatch, sourceState, fileSourceFilter,
+    fileSourceMatch, qualityProfileFilter, ratingState, ratingRange, communityRange, yearMin, yearMax, creditFilter,
+    publisherFilter, rootFolderFilter, incognitoFilter, mutedFilter, animeFilter, clashFilter, overrideFilter, addedWithin,
+  ])
+  const currentSpec = (): LibraryFilterSpec => ({ ...filterSpec, query, sort, sortDir: sortDirOverride, groupBy })
+
   const filtered = useMemo(() => {
-    let list = [...(series ?? [])]
-    if (onDevice) list = list.filter((s) => offlineSeries.has(s.id))
-    if (statusFilter.length > 0) list = list.filter((s) => statusFilter.includes(s.status))
-    if (typeFilter.length > 0) list = list.filter((s) => s.type != null && typeFilter.includes(s.type))
-    if (readingStatusFilter.length > 0) list = list.filter((s) => readingStatusFilter.includes(s.readingStatus))
-    if (untaggedOnly) {
-      list = list.filter((s) => (s.tagIds ?? []).length === 0)
-    } else {
-      if (tagFilter.length > 0) {
-        const wanted = tagFilter.map(Number)
-        list = list.filter((s) => matches(wanted, s.tagIds, tagMatch))
-      }
-      if (excludeTagFilter.length > 0) {
-        const unwanted = excludeTagFilter.map(Number)
-        list = list.filter((s) => !unwanted.some((id) => (s.tagIds ?? []).includes(id)))
-      }
-    }
-    if (genreFilter.length > 0) {
-      list = list.filter((s) => matches(genreFilter, s.genres, genreMatch))
-    }
-    if (excludeGenreFilter.length > 0) {
-      list = list.filter((s) => !excludeGenreFilter.some((g) => (s.genres ?? []).includes(g)))
-    }
-    if (metaTagFilter.length > 0) {
-      list = list.filter((s) => matches(metaTagFilter, s.metadataTags, metaTagMatch))
-    }
-    if (contentRatingFilter.length > 0) {
-      // A series not yet refreshed since the column was added has no rating to check against —
-      // excluded rather than assumed safe, since this filter exists to gate content.
-      list = list.filter((s) => s.contentRating != null && contentRatingFilter.includes(s.contentRating))
-    }
-    if (ratingState === 'unrated') {
-      list = list.filter((s) => shownRating(s) == null)
-    } else if (ratingState === 'rated') {
-      list = list.filter((s) => {
-        const rating = shownRating(s)
-        return rating != null && rating >= ratingRange[0] && rating <= ratingRange[1]
-      })
-    }
-    if (communityRange[0] > 0 || communityRange[1] < 10) {
-      list = list.filter(
-        (s) => s.communityRating != null && s.communityRating >= communityRange[0] && s.communityRating <= communityRange[1],
-      )
-    }
-    if (monitoredFilter !== 'all') {
-      list = list.filter((s) => s.monitored === (monitoredFilter === 'monitored'))
-    }
-    if (qualityProfileFilter !== 'all') {
-      list = list.filter((s) =>
-        qualityProfileFilter === DEFAULT_PROFILE_FILTER
-          ? s.upgradeProfileId == null
-          : String(s.upgradeProfileId) === qualityProfileFilter,
-      )
-    }
-    if (completeness !== 'all') {
-      list = list.filter((s) => (completeness === 'behind' ? missingCount(s) > 0 : missingCount(s) <= 0))
-    }
-    if (yearMin != null || yearMax != null) {
-      list = list.filter(
-        (s) => s.year != null && (yearMin == null || s.year >= yearMin) && (yearMax == null || s.year <= yearMax),
-      )
-    }
-    if (creditFilter.length > 0) list = list.filter((s) => creditsOf(s).some((name) => creditFilter.includes(name)))
-    if (publisherFilter.length > 0) {
-      list = list.filter((s) => s.publisher != null && publisherFilter.includes(s.publisher))
-    }
-    if (rootFolderFilter.length > 0) list = list.filter((s) => rootFolderFilter.includes(String(s.rootFolderId)))
-    if (incognitoFilter !== 'all') list = list.filter((s) => (s.incognito !== 'Off') === (incognitoFilter === 'on'))
-    if (mutedFilter !== 'all') list = list.filter((s) => (s.notificationMode === 'Muted') === (mutedFilter === 'muted'))
-    if (animeFilter !== 'all') list = list.filter((s) => s.hasAnime === (animeFilter === 'has'))
-    if (clashFilter !== 'all') list = list.filter((s) => (s.numberingClash != null) === (clashFilter === 'clash'))
-    if (overrideFilter.length > 0) {
-      list = list.filter(
-        (s) =>
-          (overrideFilter.includes('readCleanup') && s.readFileCleanup !== 'Default') ||
-          (overrideFilter.includes('pageConversion') && s.pageConversion !== 'Default'),
-      )
-    }
-    if (addedWithin != null) {
-      const cutoff = Date.now() - addedWithin * DAY_MS
-      list = list.filter((s) => (toTime(s.added) ?? 0) >= cutoff)
-    }
-    if (sourceState !== 'all') list = list.filter((s) => matchesSourceState(s, sourceState))
-    if (sourceFilter.length > 0) {
-      list = list.filter((s) => matches(sourceFilter, s.sources, sourceMatch))
-    }
-    if (fileSourceFilter.length > 0) {
-      list = list.filter((s) => matches(fileSourceFilter, s.fileSources, fileSourceMatch))
-    }
-    if (chapterMin != null || chapterMax != null) {
-      list = list.filter((s) => {
-        const n = chapterCount(s, chapterMode)
-        return (chapterMin == null || n >= chapterMin) && (chapterMax == null || n <= chapterMax)
-      })
-    }
-    if (readRange[0] > 0 || readRange[1] < 100) {
-      list = list.filter((s) => {
-        const pct = readPercent(s, readTracking)
-        return pct >= readRange[0] && pct <= readRange[1]
-      })
-    }
+    let list = filterLibrary(series ?? [], filterSpec, { readTracking, onDevice: onDevice ? offlineSeries : null })
     sortSeriesList(list, sort, sortDir)
     // After the other filters, so a typo fallback only kicks in when nothing in the filtered view matches.
     if (titlesOf) list = fuzzyFilter(list, debouncedQuery, titlesOf)
@@ -989,13 +888,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
     return list
   }, [
-    series, titlesOf, debouncedQuery, statusFilter, typeFilter, tagFilter, tagMatch, genreFilter, genreMatch,
-    excludeTagFilter, excludeGenreFilter, untaggedOnly,
-    metaTagFilter, metaTagMatch, monitoredFilter, completeness, readRange, readTracking, sort, sortDir, contentRatingFilter, readingStatusFilter,
-    sourceFilter, sourceMatch, sourceState, fileSourceFilter, fileSourceMatch,
-    chapterMin, chapterMax, chapterMode, qualityProfileFilter, ratingState, ratingRange, communityRange,
-    yearMin, yearMax, creditFilter, publisherFilter, rootFolderFilter, incognitoFilter, mutedFilter, animeFilter,
-    clashFilter, overrideFilter, addedWithin,
+    series, filterSpec, readTracking, sort, sortDir, titlesOf, debouncedQuery,
     onDevice, offlineSeries, isOffline, availableOffline,
   ])
 
@@ -1223,6 +1116,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     muted: setMutedFilter,
     overrides: setOverrideFilter,
   }
+  // For the panel. A window dragged or typed changes the list many times over, so those don't slide.
+  const slidingSetters = Object.fromEntries(
+    Object.entries(filterSetters).map(([key, set]) => [
+      key,
+      STEADY_FILTERS.has(key) ? set : (value: never) => slide(() => (set as (value: never) => void)(value)),
+    ]),
+  ) as unknown as LibraryFilterSetters
   const filterOptions: LibraryFilterOptions = {
     statuses: statusOptions
       .filter((s) => s !== 'all')
@@ -1250,61 +1150,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     matchModes: matchModeOptions,
   }
 
-  const currentSpec = (): LibraryFilterSpec => ({
-    query,
-    ...statusFields(statusFilter),
-    types: typeFilter,
-    tagIds: untaggedOnly ? [] : tagFilter.map(Number),
-    tagMatch,
-    monitored: monitoredFilter,
-    completeness,
-    sort,
-    sortDir: sortDirOverride,
-    genres: genreFilter,
-    excludeTagIds: untaggedOnly ? [] : excludeTagFilter.map(Number),
-    excludeGenres: excludeGenreFilter,
-    untaggedOnly,
-    genreMatch,
-    metadataTags: metaTagFilter,
-    metadataTagMatch: metaTagMatch,
-    readMin: readRange[0],
-    readMax: readRange[1],
-    chapterMin,
-    chapterMax,
-    chapterMode,
-    contentRatings: contentRatingFilter,
-    readingStatuses: readingStatusFilter,
-    sources: sourceFilter,
-    sourceMatch,
-    sourceState,
-    fileSources: fileSourceFilter,
-    fileSourceMatch,
-    qualityProfile: qualityProfileFilter,
-    ratingState,
-    ratingMin: ratingRange[0],
-    ratingMax: ratingRange[1],
-    communityRatingMin: communityRange[0],
-    communityRatingMax: communityRange[1],
-    yearMin,
-    yearMax,
-    credits: creditFilter,
-    publishers: publisherFilter,
-    rootFolderIds: rootFolderFilter.map(Number),
-    incognito: incognitoFilter,
-    muted: mutedFilter,
-    anime: animeFilter,
-    numberingClash: clashFilter,
-    overrides: overrideFilter,
-    addedWithinDays: addedWithin,
-    groupBy,
-  })
-
   const applySpec = (spec: LibraryFilterSpec, id: number | null) => {
     setSortBeforeMissing(null)
     // Spread over the defaults so a preset saved by an older build (no genres, no read range)
     // still applies cleanly instead of writing undefined into the filter state.
     const merged = { ...DEFAULT_SPEC, ...spec }
     setQuery(merged.query ?? '')
+    setAppliedQuery(merged.query ?? '')
     setStatusFilter(statusesOf(merged))
     setTypeFilter(merged.types ?? [])
     setTagFilter((merged.tagIds ?? []).map(String))
@@ -1390,16 +1242,138 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       (overrideFilter.length > 0 ? 1 : 0),
   }
   const activeFilterCount = Object.values(groupCounts).reduce((a, b) => a + b, 0)
-  const activeChips = useActiveFilterChips(filterValues, filterSetters, filterOptions)
   const specActive = query.trim() !== '' || activeFilterCount > 0
 
-  const defaultFilter = (savedFilters ?? []).find((f) => f.isDefault)
-  useEffect(() => {
-    if (!freshView || defaultApplied.current || savedFilters == null) return
-    defaultApplied.current = true
-    // Anything the user already did while the presets loaded wins over the default.
-    if (defaultFilter && !specActive && activeFilterId === null) applySpec(defaultFilter.spec, defaultFilter.id)
-  }, [freshView, savedFilters])
+  const shelf = openShelf({
+    archived: archivedScope,
+    savedId: activeFilterId,
+    saved: savedFilters,
+    readingStatuses: readingStatusFilter,
+  })
+  const openFilter = shelf.kind === 'saved' ? savedFilters?.find((f) => f.id === shelf.id) : undefined
+  const onStatusShelf = shelf.kind === 'status'
+  // The shelf's own status is named by its tab, so it is no chip and nothing Clear takes off.
+  const chipFilterCount = activeFilterCount - (onStatusShelf ? 1 : 0)
+  const chipsActive = query.trim() !== '' || chipFilterCount > 0
+  const activeChips = useActiveFilterChips(
+    onStatusShelf ? { ...filterValues, readingStatuses: NO_STATUSES } : filterValues,
+    filterSetters,
+    filterOptions,
+  )
+
+  const statusTally = useMemo(() => tallyStatuses(active ?? []), [active])
+  const shownSpecOptions = useMemo<ShownSpecOptions>(
+    () => ({
+      allowedRatings: allowedContentRatings(me?.maxContentRating),
+      tagIds: tags && new Set(tags.map((tag) => tag.id)),
+      sorts: SCOPE_SORTS.library,
+      defaultDirs: SORT_DEFAULT_DIR,
+      groups: GROUP_BY_VALUES,
+    }),
+    [me?.maxContentRating, tags],
+  )
+  const toCount = useMemo(
+    () => (active && savedFilters?.length && !isOffline ? { active, savedFilters, shownSpecOptions, readTracking } : null),
+    [active, savedFilters, shownSpecOptions, readTracking, isOffline],
+  )
+  // After the first frame, and again only when the series or the filters change.
+  const counted = useDeferredValue(toCount, null)
+  const savedCounts = useMemo(
+    () =>
+      counted
+        ? countSaved(counted.active, counted.savedFilters, counted.shownSpecOptions, {
+            readTracking: counted.readTracking,
+            onDevice: null,
+          })
+        : undefined,
+    [counted],
+  )
+  const shelfChanged = openFilter !== undefined && !sameSpec(currentSpec(), openFilter.spec, shownSpecOptions)
+
+  /** The shelf's series without what is filtered on top of it, which is what the figures count. */
+  const shelfSeries = useMemo(() => {
+    if (archivedScope || !active) return []
+    if (openFilter) {
+      const list = filterLibrary(active, shownSpec(openFilter.spec, shownSpecOptions), { readTracking, onDevice: null })
+      const text = openFilter.spec.query ?? ''
+      return text.trim() === '' ? list : fuzzyFilter(list, text, titleIndex(active, titlesToSearch))
+    }
+    return shelf.kind === 'status' ? active.filter((s) => s.readingStatus === shelf.status) : active
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archivedScope, active, openFilter, shownSpecOptions, readTracking, shelfKey(shelf)])
+  const stats = useMemo(() => tallySeries(shelfSeries), [shelfSeries])
+  const inQueue = useMemo(() => (active ?? []).reduce((n, s) => n + s.queuedCount + s.downloadingCount, 0), [active])
+
+  // A press on a shelf adds a history entry, so Back finds the one before it as it was left, unsaved
+  // changes to a saved filter included.
+  const pushNext = useRef(false)
+  const defaultOrder: SortChoice = { sort: defaultSort, dir: '' }
+  const shelfView = (): ShelfView => ({ spec: currentSpec(), savedId: activeFilterId, before: sortBeforeMissing })
+  const showView = (next: ShelfView) => {
+    applySpec(next.spec, next.savedId)
+    setSortBeforeMissing(next.before)
+  }
+  /** The view after a press on this shelf, or null when it is the open one. */
+  const viewOn = (to: Shelf): ShelfView | null => {
+    if (to.kind === 'archived') return null
+    // All is also open while several statuses are chosen, and pressing it then takes them off.
+    if (shelfKey(to) === shelfKey(shelf) && !(to.kind === 'all' && readingStatusFilter.length > 0)) return null
+    if (to.kind === 'saved') {
+      const filter = savedFilters?.find((f) => f.id === to.id)
+      return filter ? openSavedFilter(filter) : null
+    }
+    return goToShelf(shelfView(), shelf, to, orderOf(to, readShelfOrders(scopeSorts), allOrder ?? defaultOrder))
+  }
+  const openOn = (to: Shelf): boolean => {
+    const next = viewOn(to)
+    if (!next) return false
+    showView(next)
+    return true
+  }
+  const pressShelf = (to: Shelf) => {
+    if (to.kind === 'all' || to.kind === 'status') writeLastShelf(to)
+    if (to.kind === 'archived') {
+      if (!archivedScope) void navigate('/library/archived')
+      return
+    }
+    if (archivedScope) {
+      // The Library opens the shelf on what it had before, so its other filters stay. The address says
+      // the same, for a page that can't.
+      const filter = to.kind === 'saved' ? savedFilters?.find((f) => f.id === to.id) : undefined
+      const spec = filter
+        ? openSavedFilter(filter).spec
+        : { ...DEFAULT_SPEC, readingStatuses: to.kind === 'status' ? [to.status] : [] }
+      nextShelf.current = to
+      void navigate({ pathname: '/library', search: specToParams(spec, DEFAULT_SPEC).toString() })
+      return
+    }
+    if (viewOn(to) === null) return
+    leavePicks()
+    pushNext.current = true
+    slide(() => openOn(to))
+  }
+  /** Everything goes: All, in its first order. */
+  const resetFilters = () => {
+    if (shelf.kind === 'saved') pushNext.current = true
+    applySpec(DEFAULT_SPEC, null)
+    setAllOrder(null)
+  }
+  /** The filters go and a status shelf stays, in its order. A saved filter is nothing but its filters. */
+  const clearFilters = () => {
+    if (onStatusShelf) {
+      const { sort: own, dir } = ownOrder(shelfView())
+      applySpec({ ...DEFAULT_SPEC, readingStatuses: readingStatusFilter, sort: own, sortDir: dir }, null)
+    } else resetFilters()
+    setOnDeviceOnly(false)
+  }
+  /** An order someone chose: the shelf it was chosen on keeps it. A saved filter only has the one it was saved with. */
+  const chooseOrder = (next: SortChoice) =>
+    slide(() => {
+      setSort(next.sort)
+      setSortDirOverride(next.dir)
+      if (shelf.kind === 'status') writeShelfOrder(shelf.status, next, scopeSorts)
+      if (shelf.kind === 'all') setAllOrder(next)
+    })
 
   const scopeDefaults: LibraryFilterSpec = { ...DEFAULT_SPEC, sort: defaultSort }
   const shownParams = specToParams(currentSpec(), scopeDefaults)
@@ -1407,11 +1381,25 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   if (shownView !== 'grid') shownParams.set(VIEW_PARAM, shownView)
   const viewParams = shownParams.toString()
 
+  // Which shelf a new tab opens. Before the paint, so no other shelf shows first.
+  useLayoutEffect(() => {
+    if (!freshView || firstShelfOpened.current || active == null || (savedFilters == null && !savedFiltersFailed)) return
+    firstShelfOpened.current = true
+    // Anything the user already did while the series loaded wins.
+    if (shownFilters !== '' || onDeviceOnly || activeFilterId !== null) return
+    const first = firstShelf({
+      addressHasFilters: false,
+      saved: savedFilters ?? [],
+      last: readLastShelf(),
+      present: statusTally,
+    })
+    if (first) openOn(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshView, active, savedFilters, savedFiltersFailed])
+
   // This page stays in memory (KeptPages), so an address can also arrive after it was first opened.
   const visitedEntry = useRef<string | null>(null)
   const ownEntry = useRef<string | null>(null)
-  /** The filters and the view each history entry showed last, for Back. */
-  const entryStates = useRef(new Map<string, { filters: string; view: ViewMode }>())
   // Ahead of `applied` while a view an address asked for is not on screen yet: until then the old one
   // must not be written over that address.
   const asked = useRef(0)
@@ -1423,7 +1411,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       ownEntry.current = null
       return
     }
+    pushNext.current = false
+    const arriving = archivedScope ? null : nextShelf.current
+    if (!archivedScope) nextShelf.current = null
+    if (arriving && (arriving.kind !== 'saved' || savedFilters?.some((f) => f.id === arriving.id))) {
+      if (!openOn(arriving)) return
+      asked.current += 1
+      setApplied(asked.current)
+      return
+    }
     const left = entryStates.current.get(entryKey)
+    // The saved filter that was open then, unless it was deleted since.
+    const savedId = left?.savedId != null && savedFilters?.some((f) => f.id === left.savedId) ? left.savedId : null
+    if (left && savedId !== activeFilterId) setActiveFilterId(savedId)
     const next = specForVisit({
       address: searchParams,
       left: left?.filters,
@@ -1434,7 +1434,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     const nextView = left ? left.view : viewFromParams(searchParams, VIEW_MODES)
     if (next === null && (nextView === null || nextView === viewMode)) return
     if (next !== null) {
-      applySpec(next, null)
+      applySpec(next, savedId)
       if (left === undefined) setOnDeviceOnly(false)
     }
     if (nextView !== null) setViewMode(nextView)
@@ -1442,21 +1442,31 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setApplied(asked.current)
   }, [entryKey])
 
-  // The address bar follows the view: replaced, never pushed, and only once the search box has
-  // settled so typing does not rewrite it on every keystroke.
+  // The address bar follows the view: replaced, and pushed only for another shelf. Once the search box
+  // has settled, so typing does not rewrite it on every keystroke.
   useEffect(() => {
     if (applied !== asked.current) return
-    entryStates.current.set(entryKey, { filters: shownFilters, view: viewMode })
+    // An entry about to be left keeps what it showed before the press. Two saved filters can hold the same address.
+    const shown = entryStates.current.get(entryKey)
+    const push =
+      pushNext.current && (viewParams !== searchParams.toString() || (!!shown && shown.savedId !== activeFilterId))
+    if (!push) entryStates.current.set(entryKey, { filters: shownFilters, view: viewMode, savedId: activeFilterId })
     if (query !== debouncedQuery) return
     // A card clicked right after typing has already changed the address while this page is still up
     // (pageTransition.ts holds the switch back), and writing now would undo that click.
     if (router.location.pathname !== pathname) return
-    if (viewParams === searchParams.toString()) return
-    entryStates.current.delete(entryKey)
-    setSearchParams(new URLSearchParams(viewParams), { replace: true })
+    pushNext.current = false
+    if (!push && viewParams === searchParams.toString()) return
+    if (!push) entryStates.current.delete(entryKey)
+    setSearchParams(new URLSearchParams(viewParams), { replace: !push })
     ownEntry.current = router.location.key
-  }, [viewParams, viewMode, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
+  }, [viewParams, viewMode, activeFilterId, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
 
+  const shelvesRef = useRef<HTMLDivElement>(null)
+  const askFilterName = () => {
+    setFilterName('')
+    setSaveFilterOpen(true)
+  }
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)
     const from = ids.indexOf(f.id)
@@ -1465,7 +1475,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     ;[ids[from], ids[to]] = [ids[to], ids[from]]
     reorderSavedFilters.mutate(ids)
   }
-  const filtersActive = specActive || onDevice
+  const filtersActive = chipsActive || onDevice
 
   // Stable across renders so the memoized CoverCards aren't invalidated by a fresh closure,
   // which is why the card takes the id as an argument rather than closing over it.
@@ -1557,19 +1567,63 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [query, setQuery])
 
+  /** The stored list at once, so the shelf is there before the list has loaded again. */
+  const keepSaved = (saved: SavedFilterDto) =>
+    queryClient.setQueryData<SavedFilterDto[]>(SAVED_FILTERS_KEY, (list) =>
+      list?.some((f) => f.id === saved.id) ? list.map((f) => (f.id === saved.id ? saved : f)) : [...(list ?? []), saved],
+    )
+  const showSaveError = (err: unknown) => {
+    const detail = err instanceof Error ? err.message : String(err)
+    notifications.show({ color: 'var(--danger)', message: now`Failed to save filter: ${detail}` })
+  }
+
+  const viewNow = useRef({ filters: shownFilters, savedId: activeFilterId })
+  useEffect(() => {
+    viewNow.current = { filters: shownFilters, savedId: activeFilterId }
+  }, [shownFilters, activeFilterId])
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
       onSuccess: () => {
+        const left = viewNow.current
+        const wasOpen = left.savedId === f.id
+        if (wasOpen) setActiveFilterId(null)
         notifications.undo({
           autoClose: 8000,
           name: f.name,
           icon: IconBookmark,
           did: now`Saved filter deleted`,
-          onUndo: () => restoreSavedFilter.mutateAsync(f),
+          onUndo: async () => {
+            const back = await restoreSavedFilter.mutateAsync(f)
+            keepSaved(back)
+            // Open again, unless something else was pressed since.
+            const { filters, savedId } = viewNow.current
+            if (wasOpen && savedId === null && filters === left.filters) setActiveFilterId(back.id)
+          },
         })
       },
     })
-    if (activeFilterId === f.id) setActiveFilterId(null)
+  }
+  const saveShelfChanges = (f: SavedFilterDto) => {
+    saveFilter.mutate(
+      { id: f.id, name: f.name, spec: currentSpec() },
+      {
+        onSuccess: (saved) => {
+          keepSaved(saved)
+          notifications.undo({
+            autoClose: 8000,
+            name: f.name,
+            icon: IconBookmark,
+            did: now`Saved filter changed`,
+            // Only the filters go back: it may have been renamed since.
+            onUndo: async () => {
+              const current = queryClient.getQueryData<SavedFilterDto[]>(SAVED_FILTERS_KEY)?.find((x) => x.id === f.id)
+              keepSaved(await saveFilter.mutateAsync({ id: f.id, name: current?.name ?? f.name, spec: f.spec }))
+            },
+          })
+        },
+        onError: showSaveError,
+      },
+    )
   }
 
   /**
@@ -2131,6 +2185,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     selectAnchor.current = null
     setShowPicks(!showPicks)
   }
+  /** Another shelf is a list of its own, so there is no place in the old one to go back to. */
+  const leavePicks = () => {
+    if (!showPicks) return
+    listScroll.current = null
+    picksWereShown.current = false
+    setShowPicks(false)
+  }
   useLayoutEffect(() => {
     const at = listScroll.current
     // Also runs when the kept page comes back, which has a scroll of its own to restore.
@@ -2165,7 +2226,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   // Hoisted so the "X of Y series" messages below get named placeholders instead of `{0}`/`{1}`.
   const visibleCount = formatNumber(visible.length)
-  const totalCount = formatNumber(series?.length ?? 0)
+  const totalCount = formatNumber(onStatusShelf ? shelfSeries.length : (series?.length ?? 0))
   const shownCount = visible.length
   const loadErrorMessage = error ? (error instanceof Error ? error.message : String(error)) : null
   // Kept mounted through loading and error too, so the grid lands where it will stay and an error isn't a dead end.
@@ -2336,20 +2397,22 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const reverseSort = () => {
     const next: SortDir = sortDir === 'asc' ? 'desc' : 'asc'
-    setSortDirOverride(next === SORT_DEFAULT_DIR[sort] ? '' : next)
+    chooseOrder({ sort, dir: next === SORT_DEFAULT_DIR[sort] ? '' : next })
   }
   const sortByColumn = (value: string) => {
     if (value === sort) return reverseSort()
-    setSort(value)
-    setSortDirOverride('')
+    chooseOrder({ sort: value, dir: '' })
   }
   const missingShown = completeness === 'behind'
+  // Its order is Missing's, not one chosen for the shelf, so nothing remembers it.
   const toggleMissing = () => {
     const next = pressMissing({ completeness, sort, dir: sortDirOverride, before: sortBeforeMissing })
-    setCompleteness(next.completeness)
-    setSort(next.sort)
-    setSortDirOverride(next.dir)
-    setSortBeforeMissing(next.before)
+    slide(() => {
+      setCompleteness(next.completeness)
+      setSort(next.sort)
+      setSortDirOverride(next.dir)
+      setSortBeforeMissing(next.before)
+    })
   }
   const monitoredShown = monitoredFilter === 'monitored'
 
@@ -2391,43 +2454,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       share: { value: archivedFilesRemoved, total: archivedTotal },
     },
   ]
-
-  // Absent while nothing is archived, so the library looks exactly as it did before archiving existed.
-  const showScopeSwitch = archivedScope || archivedCount > 0
-  const scopeSwitch = (phone: boolean) => (
-    <div
-      role="radiogroup"
-      aria-label={t`Library view`}
-      data-phone={phone || undefined}
-      // A phone's own row stays put while selecting, or the covers under it would jump.
-      inert={selectMode}
-      className={`library-scope-switch ${phone ? 'mantine-hidden-from-sm' : 'mantine-visible-from-sm'}`}
-      onKeyDown={onRovingKeyDown}
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={scope === 'library'}
-        tabIndex={scope === 'library' ? 0 : -1}
-        className="library-scope-option"
-        data-active={scope === 'library' || undefined}
-        onClick={() => navigate('/library')}
-      >
-        {t`Library`}
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={scope === 'archived'}
-        tabIndex={scope === 'archived' ? 0 : -1}
-        className="library-scope-option"
-        data-active={scope === 'archived' || undefined}
-        onClick={() => navigate('/library/archived')}
-      >
-        <Plural value={archivedCount} one="Archived (#)" other="Archived (#)" context="series" />
-      </button>
-    </div>
-  )
 
   // Each group's header row in the table, and the row count at the end. Row 1 holds the column names.
   const groupRows = [2]
@@ -2548,7 +2574,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         {(slice, innerRef, start) => renderItems(slice, innerRef, true, 2 + start)}
       </WindowedItems>
     ) : (
-      <div className="library-groups" data-view={shownView}>
+      <div className="library-groups" data-view={shownView} data-group-by={groupBy}>
         {groups.map((group, i) => {
           const folded = collapsedGroups.isCollapsed(group.key)
           return (
@@ -2556,7 +2582,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <LibraryGroupHeader
                 group={group}
                 collapsed={folded}
-                onToggle={() => collapsedGroups.toggle(group.key)}
+                onToggle={() => slide(() => collapsedGroups.toggle(group.key))}
                 asRow={shownView === 'table'}
                 rowIndex={groupRows[i]}
               />
@@ -2582,7 +2608,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     <SurfaceFrame width="full" pageStyle="editorial">
       <PageHeader
         title={t`Library`}
-        actions={showScopeSwitch && !selectMode ? scopeSwitch(false) : undefined}
         items={
           showChrome && !selectMode
             ? [
@@ -2610,7 +2635,34 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             : undefined
         }
       />
-      {showScopeSwitch && scopeSwitch(true)}
+      {(isLoading || (allSeries != null && allSeries.length > 0)) && (
+        <LibraryShelves
+          ref={shelvesRef}
+          open={shelf}
+          loading={isLoading}
+          counts={isOffline ? null : { all: active?.length ?? 0, statuses: statusTally, saved: savedCounts, archived: archivedCount }}
+          statuses={shownStatuses(statusTally, shelf)}
+          saved={savedFilters ?? []}
+          changed={shelfChanged}
+          hasArchived={archivedScope || archivedCount > 0}
+          selecting={selectMode}
+          onOpen={pressShelf}
+          canSaveNew={specActive}
+          onSaveNew={archivedScope ? undefined : askFilterName}
+          onRename={(f) => {
+            setRenameValue(f.name)
+            setRenameTarget(f)
+          }}
+          onToggleDefault={(f) => setDefaultSavedFilter.mutate({ id: f.id, isDefault: !f.isDefault })}
+          onMove={moveSavedFilter}
+          onDelete={removeSavedFilter}
+          onSaveChanges={saveShelfChanges}
+          onRevert={(f) => {
+            pushNext.current = true
+            slide(() => showView(openSavedFilter(f)))
+          }}
+        />
+      )}
 
       {showChrome && (
         <Panel ref={indexRef} p={0} className="library-index layer-sunken">
@@ -2619,14 +2671,17 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             loading={isLoading}
             className="library-index-metrics"
             figures={archivedScope ? archivedFigures : [
-              { label: t`Series`, value: stats.total },
+              {
+                label: shelf.kind === 'status' ? renderLabel(readingStatusVisual(shelf.status).label) : t`Series`,
+                value: stats.total,
+              },
               {
                 label: t`Monitored`,
                 value: stats.monitored,
                 tip: t`Series Maki keeps checking for new chapters.`,
                 action: t`Show series`,
                 active: monitoredShown,
-                onPress: () => setMonitoredFilter(monitoredShown ? 'all' : 'monitored'),
+                onPress: () => slide(() => setMonitoredFilter(monitoredShown ? 'all' : 'monitored')),
                 share: { value: stats.monitored, total: stats.total },
               },
               {
@@ -2645,11 +2700,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 onPress: toggleMissing,
                 share: { value: stats.missing, total: stats.downloaded + stats.missing },
               },
-              ...(stats.inQueue > 0
+              ...(shelf.kind === 'all' && inQueue > 0
                 ? [
                     {
                       label: t`In queue`,
-                      value: stats.inQueue,
+                      value: inQueue,
                       tone: 'info' as const,
                       to: '/activity',
                       action: t`Open queue`,
@@ -2668,7 +2723,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               onClear: () => setQuery(''),
               placeholder: t`Filter library…`,
             }}
-            filterCount={activeFilterCount}
+            filterCount={chipFilterCount}
             onOpenFilters={() => setFiltersOpen(true)}
             filters={
               <FilterMenuButton
@@ -2677,7 +2732,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 anyLabel={_(GROUP_BY_LABELS.none)}
                 value={groupBy === 'none' ? null : groupBy}
                 options={groupByOptions.filter((o) => o.value !== 'none')}
-                onChange={(v) => setGroupBy(v ?? 'none')}
+                onChange={(v) => slide(() => setGroupBy(v ?? 'none'))}
               />
             }
             count={filtersActive && !isLoading && t`${visibleCount} of ${totalCount}`}
@@ -2686,10 +2741,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 value={sort}
                 options={sortOptions}
                 direction={sortDir}
-                onChange={(v) => {
-                  setSort(v)
-                  setSortDirOverride('')
-                }}
+                onChange={(v) => chooseOrder({ sort: v, dir: '' })}
                 onReverse={reverseSort}
               />
             }
@@ -2740,10 +2792,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 {sortOptions.map((o) => (
                   <Menu.Item
                     key={o.value}
-                    onClick={() => {
-                      setSort(o.value)
-                      setSortDirOverride('')
-                    }}
+                    onClick={() => chooseOrder({ sort: o.value, dir: '' })}
                     rightSection={sort === o.value ? <IconCheck size={16} /> : undefined}
                   >
                     {o.label}
@@ -2764,7 +2813,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 {groupByOptions.map((o) => (
                   <Menu.Item
                     key={o.value}
-                    onClick={() => setGroupBy(o.value)}
+                    onClick={() => slide(() => setGroupBy(o.value))}
                     rightSection={groupBy === o.value ? <IconCheck size={16} /> : undefined}
                   >
                     {o.label}
@@ -2785,20 +2834,43 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     writeStored(LS_DENSITY, d)
                   }}
                 />
+                {savedFilters != null && savedFilters.length > 0 && (
+                  <>
+                    <Menu.Divider />
+                    <Menu.Label>{t`Saved filters`}</Menu.Label>
+                    {savedFilters.map((f) => {
+                      const { name } = f
+                      return (
+                        <Menu.Item
+                          key={f.id}
+                          leftSection={<IconBookmark size={16} />}
+                          rightSection={<IconDotsVertical size={16} />}
+                          aria-label={t`Options for ${name}`}
+                          // Once this menu has closed, or it would take the focus back from the next one.
+                          onClick={() => setTimeout(() => openShelfMenu(shelvesRef.current, f.id))}
+                        >
+                          <Text inherit component="span" lineClamp={1}>
+                            {name}
+                          </Text>
+                        </Menu.Item>
+                      )
+                    })}
+                  </>
+                )}
               </>
             }
           />
         </Panel>
       )}
 
-      {showChrome && (shownSavedFilters.length > 0 || filtersActive || offlineSeries.size > 0) && (
+      {showChrome && (filtersActive || offlineSeries.size > 0) && (
         <Group
           className="library-saved-filters"
           gap="xs"
           wrap="wrap"
         >
           {offlineSeries.size > 0 && (
-            <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => setOnDeviceOnly(!onDeviceOnly)}>
+            <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => slide(() => setOnDeviceOnly(!onDeviceOnly))}>
               <Group gap={4} wrap="nowrap" component="span">
                 <IconDeviceMobileCheck size={13} />
                 <Trans>Saved on this device</Trans>
@@ -2806,7 +2878,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             </TagChip>
           )}
           {activeChips.map(({ key, label: filterLabel, onRemove }) => (
-            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={onRemove}>
+            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={() => slide(onRemove)}>
               {filterLabel}
               <IconX size={12} aria-hidden />
             </TagChip>
@@ -2817,83 +2889,17 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               variant="subtle"
               color="var(--neutral)"
               leftSection={<IconX size={16} />}
-              onClick={() => {
-                applySpec(DEFAULT_SPEC, null)
-                setOnDeviceOnly(false)
-              }}
+              onClick={() => slide(clearFilters)}
             >
               <Trans>Clear</Trans>
             </Button>
           )}
-          {shownSavedFilters.length > 0 && (
-            <span className="library-saved-label">
-              <IconBookmark size={16} />
-              <Trans>Saved filters</Trans>
-            </span>
-          )}
-          {shownSavedFilters.map((f, index, all) => {
-            const { name } = f
-            return (
-              <Group key={f.id} gap={2}>
-                <TagChip active={activeFilterId === f.id} onClick={() => applySpec(f.spec, f.id)}>
-                  <Group gap={4} wrap="nowrap" component="span">
-                    {f.isDefault && <IconStar size={13} aria-label={t`Opens by default`} />}
-                    {f.name}
-                  </Group>
-                </TagChip>
-                <Menu position="bottom-end" withinPortal>
-                  <Menu.Target>
-                    <OverflowButton size={24} aria-label={t`Options for ${name}`} />
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item
-                      leftSection={<IconPencil size={16} />}
-                      onClick={() => {
-                        setRenameValue(f.name)
-                        setRenameTarget(f)
-                      }}
-                    >
-                      <Trans>Rename</Trans>
-                    </Menu.Item>
-                    <Menu.Item
-                      leftSection={<IconStar size={16} />}
-                      onClick={() => setDefaultSavedFilter.mutate({ id: f.id, isDefault: !f.isDefault })}
-                    >
-                      {f.isDefault ? <Trans>Stop opening the Library with this</Trans> : <Trans>Open the Library with this</Trans>}
-                    </Menu.Item>
-                    <Menu.Item
-                      leftSection={<IconChevronLeft size={16} />}
-                      disabled={index === 0}
-                      onClick={() => moveSavedFilter(f, -1)}
-                    >
-                      <Trans>Move earlier</Trans>
-                    </Menu.Item>
-                    <Menu.Item
-                      leftSection={<IconChevronRight size={16} />}
-                      disabled={index === all.length - 1}
-                      onClick={() => moveSavedFilter(f, 1)}
-                    >
-                      <Trans>Move later</Trans>
-                    </Menu.Item>
-                    <Menu.Divider />
-                    <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => removeSavedFilter(f)}>
-                      <Trans>Delete</Trans>
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
-              </Group>
-            )
-          })}
-          {specActive && !archivedScope && (
+          {chipsActive && !archivedScope && shelf.kind !== 'saved' && (
             <Button
               size="compact-xs"
               variant="subtle"
               leftSection={<IconDeviceFloppy size={16} />}
-              onClick={() => {
-                const active = (savedFilters ?? []).find((f) => f.id === activeFilterId)
-                setFilterName(active?.name ?? '')
-                setSaveFilterOpen(true)
-              }}
+              onClick={askFilterName}
             >
               <Trans>Save filter</Trans>
             </Button>
@@ -2908,14 +2914,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               opened
               onClose={() => setFiltersOpen(false)}
               values={filterValues}
-              set={filterSetters}
+              set={slidingSetters}
               options={filterOptions}
               hasCommunityRatings={hasCommunityRatings}
               readTracking={readTracking}
               showRootFolder={showRootFolderFilter}
               shownCount={shownCount}
               activeCount={activeFilterCount}
-              onReset={() => applySpec(DEFAULT_SPEC, null)}
+              onReset={() => slide(resetFilters)}
               onManageTags={() => {
                 setFiltersOpen(false)
                 setTagManagerOpen(true)
@@ -2942,8 +2948,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             title={t`Save this filter`}
             description={
               <>
-                <Trans>Includes the search, sort and every filter.</Trans>{' '}
-                <Trans>Reusing the name of the active preset overwrites it.</Trans>
+                <Trans>Includes the search, sort and every filter.</Trans>
+                {openFilter && (
+                  <>
+                    {' '}
+                    <Trans>Reusing the name of the active preset overwrites it.</Trans>
+                  </>
+                )}
               </>
             }
           />
@@ -2955,19 +2966,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
             if (!filterName.trim()) return
-            const active = (savedFilters ?? []).find((f) => f.id === activeFilterId)
-            const overwrite = active && active.name === filterName.trim()
+            const overwrite = openFilter?.name === filterName.trim()
             saveFilter.mutate(
-              { id: overwrite ? active.id : undefined, name: filterName.trim(), spec: currentSpec() },
+              { id: overwrite ? openFilter?.id : undefined, name: filterName.trim(), spec: currentSpec() },
               {
                 onSuccess: (saved) => {
+                  keepSaved(saved)
                   setActiveFilterId(saved.id)
                   setSaveFilterOpen(false)
                 },
-                onError: (err) => {
-                  const detail = err instanceof Error ? err.message : String(err)
-                  notifications.show({ color: 'var(--danger)', message: now`Failed to save filter: ${detail}` })
-                },
+                onError: showSaveError,
               },
             )
           }}
@@ -3811,17 +3819,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         <EmptyState
           title={t`No matches`}
           actionLabel={t`Clear all filters`}
-          onAction={() => {
-            applySpec(DEFAULT_SPEC, null)
-            setOnDeviceOnly(false)
-          }}
+          onAction={filtersActive ? clearFilters : () => pressShelf(ALL)}
         />
       )}
       {/* Every view renders a slice, not the whole filtered set, once the library is big enough to
           be worth it (see useWindowedRows for the threshold and what it costs), each group through
           its own window. Bulk selection is unaffected: "select filtered" works off `visible`,
           never off what is mounted. */}
-      <div ref={contentRef}>
+      <div ref={contentRef} className="library-list">
         {visible.length > 0 && shownView === 'table' && (
           <SectionErrorBoundary>
             <Suspense fallback={<TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />}>

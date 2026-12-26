@@ -186,7 +186,7 @@ public class ScrobbleService(
     public async Task<IReadOnlyList<(string Service, string Label)>> SoFarAskAsync(
         MakiDbContext db, int userId, CancellationToken ct = default)
     {
-        var services = (await db.ScrobbleTokens.Where(t => t.UserId == userId).Select(t => t.Service).ToListAsync(ct))
+        var services = (await db.ScrobbleTokens.Where(t => t.UserId == userId && t.AccessToken != "").Select(t => t.Service).ToListAsync(ct))
             .ToHashSet(StringComparer.Ordinal);
         var lazy = new Dictionary<string, string>
         {
@@ -282,7 +282,7 @@ public class ScrobbleService(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        var fromTokens = await db.ScrobbleTokens.Select(t => t.UserId).Distinct().ToListAsync(ct);
+        var fromTokens = await db.ScrobbleTokens.Where(t => t.AccessToken != "").Select(t => t.UserId).Distinct().ToListAsync(ct);
         var lazyKeys = new[]
         {
             SettingKeys.ScrobbleMangaBakaToken, SettingKeys.ScrobbleKitsuEmail,
@@ -2191,7 +2191,7 @@ public class ScrobbleService(
             .ToHashSet(StringComparer.Ordinal);
     }
 
-    private const string SearchFailedPrefix = "search failed: ";
+    internal const string SearchFailedPrefix = "search failed: ";
 
     internal async Task<string?> MatchByTitleAsync(
         int userId, int kavitaSeriesId, string title, string? altTitle, IScrobbleTracker tracker,
@@ -2351,7 +2351,7 @@ public class ScrobbleService(
     /// Prefixes the remote id in a reader-driven sync row's error column when the tracker has no entry
     /// under it any more. The reader pass skips the pair until the series' id for that tracker changes.
     /// </summary>
-    private const string RemoteGonePrefix = "remote-gone:";
+    internal const string RemoteGonePrefix = "remote-gone:";
 
     public const string RemoteGoneErrorKey = "scrobble.error.remoteGone";
 

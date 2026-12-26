@@ -43,6 +43,9 @@ export function markOf(id: string): ReflowMark | undefined {
   return found && isFresh(found) ? found : undefined
 }
 
+/** For Storybook, whose stories follow each other on one page within `MARK_MS`. */
+export const forgetAll = () => marks.clear()
+
 /** Whether any mark could concern a list that shows these. */
 export function marksPending(kind?: ReflowMark['kind']): boolean {
   for (const found of marks.values()) {

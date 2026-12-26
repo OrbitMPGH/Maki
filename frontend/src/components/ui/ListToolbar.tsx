@@ -1,6 +1,6 @@
 import '../../styles/list-toolbar.css'
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { ActionIcon, Button, Menu, Modal, Stack, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Stack, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -13,6 +13,8 @@ import { MODAL_SIZE } from './modalSizes'
 import { SearchInput } from './SearchInput'
 import { TagChip } from './TagChip'
 import { ToolbarMenuButton } from './viewPrefs'
+import { Menu } from './Menu'
+import { Modal } from './Modal'
 
 export interface ListToolbarProps {
   /** Accessible name of the toolbar. */
@@ -188,6 +190,8 @@ export function ListToolbar({
           <Modal
             opened={committed && phone && filtersOpen}
             onClose={() => setFiltersOpen(false)}
+            // A filter applies as it is set.
+            dirty={false}
             size={MODAL_SIZE.narrow}
             title={<ModalHeading title={t`Filters`} />}
           >

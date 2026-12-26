@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Group, Modal, Text } from '@mantine/core'
+import { Button, Group, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -15,6 +15,7 @@ import {
 } from '../../api/pageConversion'
 import { sameRules, toRuleDtos } from './ruleTemplates'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 
 type Action = 'save' | 'start'
 

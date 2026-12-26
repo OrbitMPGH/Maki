@@ -273,24 +273,48 @@
   }
 }
 
+/* Where the Failed figure and a link to the queue lead, clear of the pinned bar. */
+.activity-target {
+  scroll-margin-top: calc(var(--page-top-edge) + 1rem);
+}
+
 @media (max-width: 47.9375em) {
-  .activity-queue-table thead th:nth-child(n),
   .activity-history-table thead th:nth-child(n) {
     width: auto;
   }
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-queue-table),
   .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-history-table) {
     min-width: 0;
   }
-  .activity-queue-table [data-priority='low'],
   .activity-history-table [data-priority='low'] {
     display: none;
+  }
+  /* The queue stacks (`.table-stack`): the series and its menu, then the state, the bar and the time. */
+  .activity-queue-table {
+    --stack-end: 44px;
+  }
+  .activity-queue-table.table-stack tbody tr > td:is([data-priority='low'], :empty) {
+    display: none;
+  }
+  .activity-queue-table.table-stack tbody tr > td:has(> .series-line) {
+    padding-block: 0;
+  }
+  .activity-queue-table .queue-status {
+    flex: 0 1 auto;
+  }
+  .activity-queue-table.table-stack tbody tr > .queue-status:has(> button) {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .activity-queue-table.table-stack tbody tr > .queue-progress {
+    order: 3;
+    flex: 1 1 8rem;
   }
   .queue-upgrade-phone {
     display: block;
     margin-top: 2px;
   }
-  .activity-queue-table tbody td,
   .activity-history-table tbody td {
     padding-inline: 0.4rem;
   }

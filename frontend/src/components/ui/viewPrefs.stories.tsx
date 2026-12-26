@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { Group, Menu } from '@mantine/core'
+import { Group } from '@mantine/core'
 import {
   DensityControl,
   DensityMenuItems,
@@ -12,6 +12,7 @@ import {
   type Density,
   type TableViewMode,
 } from './viewPrefs'
+import { Menu } from './Menu'
 
 const meta = {
   component: ViewModeToggle,

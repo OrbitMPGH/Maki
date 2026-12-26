@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { afterPaint } from '../lib/afterPaint'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
 import {
   IconActivity,
@@ -38,6 +38,7 @@ import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
 import { LazyOverlay } from './LazyOverlay'
 import { MinRatingSlider } from './MinRatingSlider'
 import { DrillBack, DrillRow, useDrillPages } from './ui/DrillPanel'
+import { Menu } from './ui/Menu'
 import { DrillPanes } from './ui/DrillPanes'
 import { OverflowButton } from './ui/OverflowButton'
 import { contentRatingVisual, seriesStatusVisual, statusColor } from './ui/status'

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { ActionIcon, Button, Checkbox, Group, Menu, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Popover, Radio, Stack, Switch, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconColumns } from '../../lib/icons'
 import { HIDABLE_CHAPTER_COLUMNS, type HidableChapterColumn } from './chapterTable'
+import { Menu } from '../ui/Menu'
 
 type SortKey = 'number' | 'released'
 

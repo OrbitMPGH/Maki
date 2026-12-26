@@ -3,13 +3,13 @@ import {
   Anchor,
   Button,
   Group,
-  Modal,
   Stack,
   Switch,
   Text,
 } from '@mantine/core'
 import { IconDownload, IconPlugConnected, IconRefresh } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { formatList } from '../format'
 import { notifications } from '../lib/toast'

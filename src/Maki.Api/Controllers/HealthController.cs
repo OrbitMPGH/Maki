@@ -45,6 +45,8 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         row.ConsecutiveFailures,
         row.NotifiedStatus,
         row.Acknowledged,
+        HiddenFor = row.Acknowledged ? row.HiddenFor ?? HealthTransitions.HideUntilWorse : null,
+        row.HiddenUntil,
     };
 
     private object Rendered(HealthFinding row) => new
@@ -273,7 +275,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     {
         var check = await db.HealthChecks.FindAsync([request.Id], ct);
         if (check == null) return NotFound();
-        check.Acknowledged = request.Acknowledged;
+        Set(check, request.Acknowledged ? HealthTransitions.HideUntilWorse : null, null);
         await db.SaveChangesAsync(ct);
         return Ok(check);
     }
@@ -284,11 +286,36 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     public async Task<IActionResult> AcknowledgeMany(CheckReviewMany request, CancellationToken ct)
     {
         var checks = await db.HealthChecks.Where(c => request.Ids.Contains(c.Id)).ToListAsync(ct);
-        foreach (var check in checks) check.Acknowledged = request.Acknowledged;
+        foreach (var check in checks) Set(check, request.Acknowledged ? HealthTransitions.HideUntilWorse : null, null);
         await db.SaveChangesAsync(ct);
         return Ok(new { updated = checks.Count });
     }
     public record CheckReviewMany(IReadOnlyList<string> Ids, bool Acknowledged);
+
+    /// <summary>
+    /// Takes checks out of every count and badge until they get worse, for a week or for good, or shows them
+    /// again. When each of those ends is <see cref="HealthTransitions.Settle"/>'s to say.
+    /// </summary>
+    [HttpPost("checks/hide")]
+    public async Task<IActionResult> Hide(CheckHide request, CancellationToken ct)
+    {
+        if (request.For is not (null or HealthTransitions.HideUntilWorse or HealthTransitions.HideForWeek or HealthTransitions.HideForGood))
+            return BadRequest();
+        var checks = await db.HealthChecks.Where(c => request.Ids.Contains(c.Id)).ToListAsync(ct);
+        foreach (var check in checks) Set(check, request.For, request.Until);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { updated = checks.Count });
+    }
+
+    /// <param name="For">"worse", "week" or "good". Null shows them again.</param>
+    /// <param name="Until">With "week", the end of one that was undone, so bringing it back doesn't start it anew.</param>
+    public record CheckHide(IReadOnlyList<string> Ids, string? For, DateTime? Until = null);
+
+    private static void Set(HealthCheckRecord check, string? how, DateTime? until)
+    {
+        if (how is null) HealthTransitions.Show(check);
+        else HealthTransitions.Hide(check, how, DateTime.UtcNow, until?.ToUniversalTime());
+    }
 
     /// <summary>The series behind a grouped source warning, and how far a refresh of them has got.</summary>
     [HttpGet("sources/{name}")]

@@ -10,7 +10,8 @@
  * - No raw Mantine c="dimmed" (use c="var(--ink-3)" for consistent contrast across themes).
  * - No raw color="gray" outside pages/reader/ (use color="var(--neutral)" in app chrome).
  * - No off-grid Phosphor icon sizes 14 or 15 (use 16 for standard UI icons, 13 bold in chips/badges).
- * - Every MODAL_SIZE.xwide <Modal> / <Modal.Root> must pass fullScreen (not literally false).
+ * - No <Modal fullScreen>: how a window stands on a phone is `phone=` (components/ui/Modal.tsx). Only one with
+ *   phone="own" lays itself out.
  * - No raw font size or corner: both come from the scales at the top of theme.css (--type-*,
  *   --radius-*) or Mantine's (theme.ts). SCALE_EXCEPTIONS lists the few that stay, each with its reason.
  * - Three text weights, 400, 600 and 700. 800 (--fw-heavy) only on titles in the display face.
@@ -174,39 +175,6 @@ function exprHasIconOffGridSize(node) {
   }
   visit(node)
   return found
-}
-
-function exprReferencesXwide(node, xwideVars) {
-  let found = false
-  const visit = (n) => {
-    if (found || !n) return
-    if (
-      ts.isPropertyAccessExpression(n) &&
-      ts.isIdentifier(n.expression) &&
-      n.expression.text === 'MODAL_SIZE' &&
-      n.name.text === 'xwide'
-    ) {
-      found = true
-      return
-    }
-    if (ts.isIdentifier(n) && xwideVars.has(n.text)) {
-      found = true
-      return
-    }
-    ts.forEachChild(n, visit)
-  }
-  visit(node)
-  return found
-}
-
-function isLiterallyFalse(attr) {
-  if (!attr.initializer) return false
-  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-    let expr = attr.initializer.expression
-    while (ts.isParenthesizedExpression(expr)) expr = expr.expression
-    return expr.kind === ts.SyntaxKind.FalseKeyword
-  }
-  return false
 }
 
 /**
@@ -515,15 +483,6 @@ for (const { full, rel } of files) {
     rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
 
-  const xwideVars = new Set()
-  const collectXwideVars = (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      if (exprReferencesXwide(node.initializer, xwideVars)) xwideVars.add(node.name.text)
-    }
-    ts.forEachChild(node, collectXwideVars)
-  }
-  collectXwideVars(sf)
-
   const consts = new Map()
   const collectConsts = (node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
@@ -672,16 +631,10 @@ for (const { full, rel } of files) {
         }
       }
 
-      if (tag === 'Modal' || tag === 'Modal.Root') {
-        const sizeAttr = ownAttrs.get('size')
-        if (sizeAttr?.initializer && exprReferencesXwide(sizeAttr.initializer, xwideVars)) {
-          const fsAttr = ownAttrs.get('fullScreen')
-          if (!fsAttr || isLiterallyFalse(fsAttr)) {
-            failures.push(
-              `frontend/src/${rel}:${lineOfNode(sf, node)}: MODAL_SIZE.xwide <${tag}> must pass fullScreen (e.g. fullScreen={phone}) for narrow viewports.`,
-            )
-          }
-        }
+      if (tag === 'Modal' && ownAttrs.has('fullScreen') && !exprHasString(ownAttrs.get('phone')?.initializer, (s) => s === 'own')) {
+        failures.push(
+          `frontend/src/${rel}:${lineOfNode(sf, ownAttrs.get('fullScreen'))}: a window on a phone takes phone="full" (or stays a sheet) instead of fullScreen.`,
+        )
       }
     }
 

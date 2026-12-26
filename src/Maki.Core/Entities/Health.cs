@@ -23,7 +23,18 @@ public class HealthCheckRecord
     public DateTime ChangedAt { get; set; }
     public int ConsecutiveFailures { get; set; }
     public string NotifiedStatus { get; set; } = "healthy";
+
+    /// <summary>Hidden now. The one flag every count and badge reads; the three below only say for how long.</summary>
     public bool Acknowledged { get; set; }
+
+    /// <summary>"worse", "week" or "good". Null on rows hidden before this existed, which count as "worse".</summary>
+    public string? HiddenFor { get; set; }
+
+    /// <summary>The status it had when it was hidden, to tell what is worse.</summary>
+    public string? HiddenStatus { get; set; }
+
+    /// <summary>When a hide for a week is over.</summary>
+    public DateTime? HiddenUntil { get; set; }
 }
 
 public class HealthFile

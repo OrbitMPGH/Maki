@@ -1207,6 +1207,10 @@ msgid "error.push.noSubscription"
 msgstr "No device has push notifications turned on for this account"
 
 #: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.failedChanged"
+msgstr "Other downloads have failed or gone by now, so nothing was removed. Check the number and try again."
+
+#: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.importInProgress"
 msgstr "This download is being imported. Try again once the import finishes."
 
@@ -3301,6 +3305,11 @@ msgid "inbox.chapters.available.body"
 msgstr ""
 "{series}: {count, plural, one {# new chapter available} other {# new chapters available}}"
 
+#. The .news of a message is its .body without the series, for a row that already leads with the title.
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.available.news"
+msgstr "{count, plural, one {# new chapter available} other {# new chapters available}}"
+
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
 msgid "inbox.chapters.queued.title"
 msgstr "New chapters available"
@@ -3310,6 +3319,10 @@ msgid "inbox.chapters.queued.body"
 msgstr ""
 "{series}: {count, plural, one {# new chapter queued for download} other {# new chapters queued "
 "for download}}"
+
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.queued.news"
+msgstr "{count, plural, one {# new chapter queued for download} other {# new chapters queued for download}}"
 
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
 msgid "inbox.chapters.held.title"
@@ -3322,6 +3335,10 @@ msgstr ""
 "{series}: {count, plural, one {# new chapter} other {# new chapters}} found at once and not "
 "downloaded automatically. Download them from the series page if they are real."
 
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.held.news"
+msgstr "{count, plural, one {# new chapter} other {# new chapters}} found at once and not downloaded automatically. Download them from the series page if they are real."
+
 #: src/Maki.Api/Services/ChapterSyncService.cs
 msgid "inbox.chapters.delisted.title"
 msgstr "Chapters no longer listed"
@@ -3332,6 +3349,10 @@ msgid "inbox.chapters.delisted.body"
 msgstr ""
 "{series}: {count, plural, one {# downloaded chapter is} other {# downloaded chapters are}} no "
 "longer listed by any source. Check the files on the series page."
+
+#: src/Maki.Api/Services/ChapterSyncService.cs
+msgid "inbox.chapters.delisted.news"
+msgstr "{count, plural, one {# downloaded chapter is} other {# downloaded chapters are}} no longer listed by any source. Check the files on the series page."
 
 #: src/Maki.Api/Services/CustomRepositoryService.cs
 msgid "inbox.customSource.updated.title"
@@ -3354,6 +3375,10 @@ msgstr ""
 "{series} went from {from, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} "
 "cancelled {cancelled} other {unknown}} to {to, select, ongoing {ongoing} completed {completed} "
 "hiatus {on hiatus} cancelled {cancelled} other {unknown}}"
+
+#: src/Maki.Api/Services/SeriesMetadataChangeLog.cs
+msgid "inbox.series.statusChanged.news"
+msgstr "Went from {from, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}} to {to, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}}"
 
 #: src/Maki.Api/Program.cs
 msgid "inbox.backup.preUpgrade.title"
@@ -3400,6 +3425,10 @@ msgstr "New reply to a note"
 msgid "inbox.noteReply.body"
 msgstr "{hasName, select, yes {{userName}} other {Another reader}} replied on {series}, {chapter}"
 
+#: src/Maki.Api/Controllers/NotesController.cs
+msgid "inbox.noteReply.news"
+msgstr "{hasName, select, yes {{userName}} other {Another reader}} replied on {chapter}"
+
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.chapter.downloaded.title"
 msgstr "New chapter downloaded"
@@ -3407,6 +3436,10 @@ msgstr "New chapter downloaded"
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.chapter.downloaded.body"
 msgstr "{series}: chapter {chapter} is ready to read"
+
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.chapter.downloaded.news"
+msgstr "Chapter {chapter} is ready to read"
 
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.download.failed.title"
@@ -3421,12 +3454,21 @@ msgstr "Import waiting for a decision"
 msgid "inbox.import.awaiting.body"
 msgstr "{series}: {release} needs a Replace or Skip decision in Activity before it is imported"
 
+#: src/Maki.Api/Jobs/CompletedDownloadJob.cs
+msgid "inbox.import.awaiting.news"
+msgstr "{release} needs a Replace or Skip decision in Activity before it is imported"
+
 #. {hasChapter} is "yes" or "no": a select needs a real key to match, and ICU has no way to test a
 #. placeholder for emptiness. {error} is the source's own wording and is never translated.
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.download.failed.body"
 msgstr ""
 "{series}{hasChapter, select, yes {, chapter {chapter}} other {}}: {error}"
+
+#. {hasChapter} is "yes" or "no". {error} is the source's own wording and is never translated.
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.download.failed.news"
+msgstr "{hasChapter, select, yes {Chapter {chapter}: } other {}}{error}"
 
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.chapters.downloaded.title"
@@ -3436,6 +3478,10 @@ msgstr "New chapters downloaded"
 msgid "inbox.chapters.downloaded.body"
 msgstr ""
 "{series}: {count, plural, one {# chapter ready to read} other {# chapters ready to read}}"
+
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.chapters.downloaded.news"
+msgstr "{count, plural, one {# chapter ready to read} other {# chapters ready to read}}"
 
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.upgrade.chapter.title"
@@ -3450,6 +3496,10 @@ msgstr ""
 "{fromWidth}px} other {}} to {toSource} {toWidth}px"
 
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.chapter.news"
+msgstr "Chapter {chapter} replaced with a better copy, {fromSource}{hasFromWidth, select, yes { {fromWidth}px} other {}} to {toSource} {toWidth}px"
+
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.upgrade.restoreFailed.title"
 msgstr "Upgrade left a chapter without its file"
 
@@ -3461,6 +3511,10 @@ msgstr ""
 "{series}: chapter {chapter} could not be replaced or put back. The original file is at {trashPath}"
 
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailed.news"
+msgstr "Chapter {chapter} could not be replaced or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.upgrade.restoreFailedGone.title"
 msgstr "Upgrade left a chapter without its file"
 
@@ -3468,6 +3522,10 @@ msgstr "Upgrade left a chapter without its file"
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 msgid "inbox.upgrade.restoreFailedGone.body"
 msgstr "{series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash"
+
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.news"
+msgstr "Chapter {chapter} could not be replaced or put back, and the original is no longer in the trash"
 
 #: src/Maki.Api/Services/PageConversionService.cs
 msgid "inbox.conversion.restoreFailed.title"
@@ -3480,6 +3538,10 @@ msgid "inbox.conversion.restoreFailed.body"
 msgstr "{series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}"
 
 #: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.news"
+msgstr "{file} could not be replaced with its converted copy or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/PageConversionService.cs
 msgid "inbox.conversion.restoreFailedGone.title"
 msgstr "Page conversion left a file changed"
 
@@ -3488,6 +3550,10 @@ msgstr "Page conversion left a file changed"
 #: src/Maki.Api/Services/PageConversionService.cs
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.news"
+msgstr "{file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
 
 #: src/Maki.Api/Services/PageConversionService.cs
 msgid "inbox.conversion.interrupted.title"
@@ -3499,6 +3565,10 @@ msgstr "Page conversion skipped a file"
 msgid "inbox.conversion.interrupted.body"
 msgstr "{series}: {file} was left as it was because Maki stopped twice while converting it"
 
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.news"
+msgstr "{file} was left as it was because Maki stopped twice while converting it"
+
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
 msgstr "Chapters upgraded"
@@ -3508,6 +3578,10 @@ msgid "inbox.upgrade.batch.body"
 msgstr ""
 "{series}: {count, plural, one {# chapter replaced with a better copy} other {# chapters replaced "
 "with a better copy}}"
+
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.upgrade.batch.news"
+msgstr "{count, plural, one {# chapter replaced with a better copy} other {# chapters replaced with a better copy}}"
 
 #: src/Maki.Api/Services/TorrentUpgradeService.cs
 msgid "inbox.upgrade.torrentProposal.title"
@@ -3520,6 +3594,10 @@ msgstr ""
 "Volume release available for {series}: replaces {replaced, plural, one {# file} other {# files}}, "
 "adds {missing, plural, one {# chapter} other {# chapters}}, {size}"
 
+#: src/Maki.Api/Services/TorrentUpgradeService.cs
+msgid "inbox.upgrade.torrentProposal.news"
+msgstr "Volume release available: replaces {replaced, plural, one {# file} other {# files}}, adds {missing, plural, one {# chapter} other {# chapters}}, {size}"
+
 #: src/Maki.Api/Services/TorrentImportService.cs
 msgid "inbox.upgrade.volume.title"
 msgstr "Volume upgraded"
@@ -3528,6 +3606,10 @@ msgstr "Volume upgraded"
 #: src/Maki.Api/Services/TorrentImportService.cs
 msgid "inbox.upgrade.volume.body"
 msgstr "{fileName} replaced {replaced, plural, one {# file} other {# files}} in {series}"
+
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "inbox.upgrade.volume.news"
+msgstr "{fileName} replaced {replaced, plural, one {# file} other {# files}}"
 
 #. {value} is a number already formatted for the reader, in megabytes.
 #: src/Maki.Api/Localization/InboxRenderer.cs
@@ -3554,6 +3636,10 @@ msgstr ""
 "{unfinished, plural, =0 {} other {, # unfinished}} of {queued} queued"
 "{hasError, select, yes {. First error: {error}} other {}}"
 
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.downloads.finishedWithErrors.news"
+msgstr "{completed} downloaded{failed, plural, =0 {} other {, # failed}}{cancelled, plural, =0 {} other {, # cancelled}}{unfinished, plural, =0 {} other {, # unfinished}} of {queued} queued{hasError, select, yes {. First error: {error}} other {}}"
+
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.matched.title"
 msgstr "Sources matched"
@@ -3564,12 +3650,20 @@ msgid "inbox.sourceMatch.matched.body"
 msgstr "{series}: matched {sources}"
 
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.matched.news"
+msgstr "Matched {sources}"
+
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.none.title"
 msgstr "No sources matched"
 
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.none.body"
 msgstr "{series}: no source had a match, link one by hand to download"
+
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.none.news"
+msgstr "No source had a match, link one by hand to download"
 
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.matchedSomeFailed.title"
@@ -3580,6 +3674,10 @@ msgstr "Sources matched, some could not be searched"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}: matched {sources}. Could not search {failed}; match again once they are back."
 
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.matchedSomeFailed.news"
+msgstr "Matched {sources}. Could not search {failed}; match again once they are back."
+
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
 msgid "inbox.sourceMatch.discovered.title"
 msgstr "New sources found"
@@ -3589,6 +3687,10 @@ msgstr "New sources found"
 msgid "inbox.sourceMatch.discovered.body"
 msgstr "{series}: now also on {sources}"
 
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.news"
+msgstr "Now also on {sources}"
+
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.failed.title"
 msgstr "Sources could not be searched"
@@ -3597,6 +3699,10 @@ msgstr "Sources could not be searched"
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 msgid "inbox.sourceMatch.failed.body"
 msgstr "{series}: nothing matched, and {failed} could not be searched. Match again once they are back."
+
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.failed.news"
+msgstr "Nothing matched, and {failed} could not be searched. Match again once they are back."
 
 #: src/Maki.Api/Services/ImportListService.cs
 msgid "inbox.importList.finished.title"

@@ -4,7 +4,7 @@ import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Checkbox, Group, Modal, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconClock,
   IconFileText,
@@ -19,6 +19,7 @@ import {
 } from '../../lib/icons'
 import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
 import { DrillChoices, useDrillPages } from '../../components/ui/DrillPanel'
+import { Modal } from '../../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { notifications } from '../../lib/toast'

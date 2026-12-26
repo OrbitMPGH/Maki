@@ -27,7 +27,6 @@ import type { SeriesQueueChapterDto } from './queuePatch'
 import { obtainedCount } from '../lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
-import { activeSeries } from '../lib/series'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
 import { askSoFarSync } from '../lib/soFarSyncAsk'
 import type {
@@ -101,46 +100,6 @@ export function useSeries(enabled = true) {
  */
 export function missingCount(s: SeriesDto): number {
   return (s.wantedChapterCount || s.knownChapterCount || 0) - obtainedCount(s)
-}
-
-export interface LibraryStats {
-  total: number
-  monitored: number
-  downloaded: number
-  missing: number
-  inQueue: number
-  /** Null when nothing has ever reported read progress, so the tile can be hidden. */
-  read: number | null
-}
-
-/**
- * Library-wide tallies, derived client-side from the series list every page already holds.
- * Shared by the Library page and the Home dashboard so the two can't quote different numbers:
- * a server-side copy would be a second implementation free to drift.
- */
-export function useLibraryStats(enabled = true): LibraryStats {
-  const { data: series } = useSeries(enabled)
-  return useMemo(() => {
-    const list = activeSeries(series ?? [])
-    let downloaded = 0
-    let missing = 0
-    let monitored = 0
-    let inQueue = 0
-    let read = 0
-    let tracked = false
-    for (const s of list) {
-      downloaded += s.chapterFileCount
-      missing += Math.max(0, missingCount(s))
-      if (s.monitored) monitored++
-      inQueue += s.queuedCount + s.downloadingCount
-      // null means "never tracked" and must not read as zero, see SeriesDto.readChapterCount.
-      if (s.readChapterCount != null) {
-        tracked = true
-        read += s.readChapterCount
-      }
-    }
-    return { total: list.length, monitored, downloaded, missing, inQueue, read: tracked ? read : null }
-  }, [series])
 }
 
 export { useHasLibrary, useLibraryCoverLookup, useSeriesIdLookup } from './seriesLookup'
@@ -1260,8 +1219,10 @@ export const homeReadingKey = (limit: number) => ['home', 'reading', limit]
  * `refetchOnMount: 'always'` because reader position writes are fire-and-forget and invalidate
  * nothing; without it, coming back from `/read/:id` shows the resume page the list was built with
  * rather than where you actually stopped.
+ *
+ * `aside` is for a reader that is not the page itself: no message when it fails, and no page waits for it.
  */
-export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
+export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true, aside = false) {
   return useQuery({
     queryKey: homeReadingKey(limit),
     queryFn: () => api<HomeReadingResponse>(`/home/reading?limit=${limit}`),
@@ -1269,7 +1230,7 @@ export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
     staleTime: 30_000,
     // Refetch on return from the reader without duplicating a bundle fetch that just landed.
     refetchOnMount: (query) => Date.now() - query.state.dataUpdatedAt > 2000,
-    meta: { transitionCritical: true },
+    meta: aside ? { silent: true } : { transitionCritical: true },
   })
 }
 
@@ -2776,7 +2737,7 @@ export function useGroupedQueueHistory(
 export function useRetryQueueItem() {
   return useApiMutation(
     (id: number) => apiPost<void>(`/queue/${id}/retry`),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2810,6 +2771,7 @@ export function useSettleImport() {
         'queue',
         'queue-summary',
         'queue-history',
+        'needs-you',
         'series',
         'chapters',
         'series-files',
@@ -2910,7 +2872,7 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2926,7 +2888,7 @@ export function useRestoreQueueItem() {
     // The Undo shows its own failure.
     meta: { silent: true },
     onSettled: () => {
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2942,14 +2904,14 @@ export function useFailedQueueGroups(enabled = true) {
 export function useRetryFailedQueue() {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
 export function useRemoveFailedQueue() {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -3028,7 +2990,7 @@ export function useQueueEta(enabled = true) {
 export function useClearQueue() {
   return useApiMutation(
     () => apiDelete<{ cleared: number }>('/queue'),
-    { invalidates: ['queue', 'queue-summary', 'queue-history'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-history', 'needs-you'] },
   )
 }
 
@@ -5244,7 +5206,7 @@ export function useScrobbleAuthStart() {
 export function useScrobbleDisconnect() {
   return useApiMutation(
     (service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`),
-    { invalidates: ['scrobble'] },
+    { invalidates: ['scrobble', 'needs-you'] },
   )
 }
 
@@ -5747,8 +5709,7 @@ export function useActivityStats(from: string, to: string, userId?: number, enab
 }
 
 // ---- Library composition ---------------------------------------------------
-// Distinct from `useLibraryStats` above, which tallies the series list the client already holds.
-// This is the server-side view: sizes, sources, growth, things no page has in memory.
+// The server-side view: sizes, sources, growth, things no page has in memory.
 
 export interface LibraryCompositionTotals {
   seriesCount: number

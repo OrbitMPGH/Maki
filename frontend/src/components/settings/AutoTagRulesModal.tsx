@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Switch, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconPencil, IconPlus, IconTag, IconTrash, IconWand } from '../../lib/icons'
@@ -16,6 +16,8 @@ import {
 } from '../../api/autoTagRules'
 import { useTags } from '../../api/hooks'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Modal } from '../ui/Modal'
+import { useUnsaved } from '../ui/closeGuard'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
@@ -218,6 +220,7 @@ function RuleEditor({ id, initial, onDone }: { id: number | null; initial: SaveA
   const { data: tags } = useTags()
   const save = useSaveAutoTagRule()
   const [draft, setDraft] = useState(initial)
+  useUnsaved(JSON.stringify(draft) !== JSON.stringify(initial))
   const pages = useDrillPages<string>('main', {
     main: 'main',
     tag: 'main',

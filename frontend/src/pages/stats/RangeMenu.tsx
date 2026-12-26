@@ -1,9 +1,10 @@
-import { Button, Menu, VisuallyHidden } from '@mantine/core'
+import { Button, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import { IconChevronDown } from '../../lib/icons'
 import { monthName } from '../../format'
 import { RANGE_OPTIONS, rangeLabel, type RangePreset } from './StatsRange'
+import { Menu } from '../../components/ui/Menu'
 
 export interface StatsReaders {
   /** The reader being looked at, by user id. */

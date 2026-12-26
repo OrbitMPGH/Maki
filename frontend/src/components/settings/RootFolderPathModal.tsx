@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Group, Stack, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { IconPencil } from '../../lib/icons'
@@ -9,6 +9,7 @@ import { ApiError } from '../../api/client'
 import { useChangeRootFolderPath, useCheckRootFolderPath, type RootFolderPathCheck } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
 import { MonoValue } from '../ui/MonoValue'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { FolderBrowserModal } from './FolderBrowserModal'
 import { formatNumber } from '../../format'
@@ -128,6 +129,7 @@ export function RootFolderPathModal({
       <Modal
         opened={folder !== null && !browsing}
         onClose={close}
+        dirty={folder !== null && input !== folder.path}
         size={MODAL_SIZE.default}
         title={
           <ModalHeading

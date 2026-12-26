@@ -1,13 +1,16 @@
-import { ActionIcon, Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Box, Collapse, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import {
   IconAffiliate,
   IconGraphicsCard,
   IconCalendar,
   IconAlertTriangle,
+  IconArrowRight,
   IconBell,
   IconBook,
   IconBooks,
+  IconChevronDown,
   IconCircleArrowUp,
   IconCloudDownload,
   IconDatabase,
@@ -33,7 +36,7 @@ import {
   IconWand,
   type Icon,
 } from '../lib/icons'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   useInbox,
   useInboxUnread,
@@ -42,11 +45,27 @@ import {
   type InboxEventType,
   type InboxItem,
 } from '../api/inbox'
+import { useAuth } from '../auth/AuthProvider'
+import { useLabel } from '../i18n-context'
+import {
+  BELL_VIEWS,
+  bellViewOf,
+  firstToRead,
+  foldInbox,
+  isFold,
+  PAGE_VIEW,
+  useOpenFolds,
+  type BellView,
+  type InboxFold,
+} from '../lib/inboxFeed'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { CountIndicator } from './ui/CountIndicator'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
 import { SeriesLine } from './ui/SeriesLine'
+import { seriesStatusVisual, statusColor } from './ui/status'
+import { TagChip } from './ui/TagChip'
 import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -75,6 +94,16 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   // The bell shows a slice; the page shows the history. Only the first page is ever rendered here.
   const items = data?.pages[0]?.items ?? []
   const count = unread?.count ?? 0
+  const decides = useAuth().can('Admin')
+  const folds = useOpenFolds()
+  const [asked, setAsked] = useState<BellView | null>(null)
+  const found = new Map(BELL_VIEWS.map((v) => [v, items.filter((item) => bellViewOf(item, decides) === v)]))
+  const views = BELL_VIEWS.filter((v) => found.get(v)!.length > 0)
+  // The last row of a filter can go while it is on: a chapter read in another tab.
+  const view = asked && views.includes(asked) ? asked : null
+  const shown = view ? found.get(view)! : items
+  const primary = firstToRead(shown)
+  const viewLabels: Record<BellView, string> = { 'to-read': t`To read`, library: t`Library`, server: t`Server` }
   const phase = listState(inbox, items.length)
 
   function open(item: InboxItem, elsewhere: boolean) {
@@ -84,7 +113,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
 
   return (
     <Popover
-      width={380}
+      width={420}
       position={position}
       withArrow
       shadow="md"
@@ -150,19 +179,49 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
             <EmptyState compact mood="pleased" title={t`No notifications yet`} />
           </Box>
         ) : (
-          <ScrollArea.Autosize mah={380} type="auto">
-            <Stack gap={0}>
-              {items.map((item) => (
-                <NotificationLine
-                  key={item.id}
-                  item={item}
-                  metaLines={2}
-                  time={relativeTime(item.createdAt, 'narrow')}
-                  onOpen={open}
-                />
-              ))}
-            </Stack>
-          </ScrollArea.Autosize>
+          <>
+            {views.length > 0 && (
+              <div className="inbox-bell-chips" role="group" aria-label={t`Filter notifications`}>
+                <TagChip active={view === null} onClick={() => setAsked(null)}>
+                  <Trans>All</Trans>
+                </TagChip>
+                {views.map((v) => (
+                  <TagChip key={v} active={view === v} count={found.get(v)!.length} onClick={() => setAsked(v)}>
+                    {viewLabels[v]}
+                  </TagChip>
+                ))}
+              </div>
+            )}
+            <ScrollArea.Autosize mah={380} type="auto">
+              <Stack gap={0}>
+                {foldInbox(shown).map((entry) => {
+                  const line = (item: InboxItem) => (
+                    <NotificationLine
+                      key={item.id}
+                      item={item}
+                      metaLines={2}
+                      time={relativeTime(item.createdAt, 'narrow')}
+                      primary={item.id === primary}
+                      onOpen={open}
+                    />
+                  )
+                  if (!isFold(entry)) return line(entry)
+                  const [newest] = entry.items
+                  return (
+                    <div key={`fold:${newest.id}`}>
+                      <NotificationFoldLine
+                        fold={entry}
+                        time={relativeTime(newest.createdAt, 'narrow')}
+                        open={folds.isOpen(entry)}
+                        onToggle={() => folds.toggle(entry)}
+                      />
+                      <NotificationFoldRows open={folds.isOpen(entry)}>{entry.items.map(line)}</NotificationFoldRows>
+                    </div>
+                  )
+                })}
+              </Stack>
+            </ScrollArea.Autosize>
+          </>
         )}
 
         <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
@@ -172,10 +231,10 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
             fullWidth
             onClick={() => {
               close()
-              navigate('/notifications')
+              navigate(view ? `/notifications?show=${PAGE_VIEW[view]}` : '/notifications')
             }}
           >
-            <Trans>Show all notifications</Trans>
+            <Trans>Show all</Trans>
           </Button>
         </Box>
       </Popover.Dropdown>
@@ -186,18 +245,56 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
 /**
  * One notification, in the bell and on the notifications page. A link to where it leads, or a button
  * that marks it read when it leads nowhere. `elsewhere` is true when it opened in another tab.
+ * News of a series starts with the series and ends with Read when there is a chapter to read; anything
+ * else says its title and body.
  */
 export function NotificationLine({
   item,
   time,
   metaLines,
+  primary,
   onOpen,
 }: {
   item: InboxItem
   time: string
   metaLines: 2 | 'all'
+  /** The one filled Read of the list (`firstToRead`). */
+  primary?: boolean
   onOpen: (item: InboxItem, elsewhere: boolean) => void
 }) {
+  if (item.seriesTitle && item.news) {
+    return (
+      <SeriesLine
+        className="inbox-row"
+        data-news
+        data-read={String(item.read)}
+        to={item.url ?? undefined}
+        onOpen={item.url ? undefined : () => onOpen(item, false)}
+        onFollow={(elsewhere) => onOpen(item, elsewhere)}
+        visual={<NotificationVisual item={item} />}
+        title={
+          <>
+            <UnreadMark read={item.read} />
+            {item.seriesTitle}
+          </>
+        }
+        meta={[item.from && item.to ? <StatusChange key="change" from={item.from} to={item.to} news={item.news} /> : item.news]}
+        metaLines={metaLines}
+        keep={<span className="inbox-time">{time}</span>}
+        pills={item.repeatCount && item.repeatCount > 1 ? <RepeatPill count={item.repeatCount} /> : undefined}
+        end={
+          item.readChapterId != null ? (
+            <ReadButton
+              chapterId={item.readChapterId}
+              seriesTitle={item.seriesTitle}
+              primary={primary}
+              onFollow={(elsewhere) => onOpen(item, elsewhere)}
+            />
+          ) : undefined
+        }
+      />
+    )
+  }
   return (
     <SeriesLine
       className="inbox-row"
@@ -221,6 +318,129 @@ export function NotificationLine({
         </>
       }
     />
+  )
+}
+
+function ReadButton({
+  chapterId,
+  seriesTitle,
+  primary,
+  onFollow,
+}: {
+  chapterId: number
+  seriesTitle: string
+  primary?: boolean
+  onFollow: (elsewhere: boolean) => void
+}) {
+  const { t } = useLingui()
+  const phone = usePhoneWidth()
+  const shared = {
+    to: `/read/${chapterId}`,
+    variant: primary ? 'filled' : 'default',
+    'aria-label': t`Read ${seriesTitle}`,
+    onClick: (e: MouseEvent) => onFollow(e.ctrlKey || e.metaKey || e.shiftKey),
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button === 1) onFollow(true)
+    },
+  }
+  return phone ? (
+    <ActionIcon component={Link} {...shared} size={44}>
+      <IconBook size={20} />
+    </ActionIcon>
+  ) : (
+    <Button component={Link} {...shared} size="xs" leftSection={<IconBook size={16} />}>
+      <Trans>Read</Trans>
+    </Button>
+  )
+}
+
+/** "ongoing", as the inbox stores it, against the names the rest of the app uses. */
+const statusOf = (key: string) => seriesStatusVisual(key.charAt(0).toUpperCase() + key.slice(1))
+
+/** Both words in their colours. A screen reader hears the sentence. */
+function StatusChange({ from, to, news }: { from: string; to: string; news: string }) {
+  const renderLabel = useLabel()
+  const [was, now] = [statusOf(from), statusOf(to)]
+  return (
+    <>
+      <VisuallyHidden>{news}</VisuallyHidden>
+      <span className="inbox-status" aria-hidden>
+        <span style={{ color: statusColor(was.color) }}>{renderLabel(was.label)}</span>
+        <IconArrowRight size={12} />
+        <span style={{ color: statusColor(now.color) }}>{renderLabel(now.label)}</span>
+      </span>
+    </>
+  )
+}
+
+/** How many of a fold's series its second line names. */
+const NAMED = 2
+
+/** The line a run of small news stands behind (`foldInbox`). Pressing it opens the rows. */
+export function NotificationFoldLine({
+  fold,
+  time,
+  open,
+  onToggle,
+}: {
+  fold: InboxFold
+  time: string
+  open: boolean
+  onToggle: () => void
+}) {
+  const renderLabel = useLabel()
+  const series = [...new Map(fold.items.map((item) => [item.seriesId, item])).values()]
+  const count = series.length
+  const more = count - NAMED
+  return (
+    <UnstyledButton className="inbox-fold" aria-expanded={open} onClick={onToggle}>
+      <SeriesLine
+        className="inbox-row"
+        data-news
+        data-read={String(fold.items.every((item) => item.read))}
+        link={false}
+        visual={
+          <span className="inbox-fold-covers">
+            {series.slice(0, 3).map((item) => (
+              <Thumb key={item.id} src={item.coverUrl} width={24} />
+            ))}
+          </span>
+        }
+        title={
+          <>
+            <UnreadMark read={fold.items.every((item) => item.read)} />
+            {fold.kind === 'status'
+              ? plural(count, { one: '# series changed status', other: '# series changed status' })
+              : fold.kind === 'sources'
+                ? plural(count, { one: 'New sources for # series', other: 'New sources for # series' })
+                : plural(count, { one: 'Better copies for # series', other: 'Better copies for # series' })}
+          </>
+        }
+        meta={[
+          ...series.slice(0, NAMED).map((item) => {
+            const now = item.to ? statusOf(item.to) : null
+            return (
+              <span key={item.id}>
+                {item.seriesTitle}
+                {now && <span style={{ color: statusColor(now.color) }}> {renderLabel(now.label)}</span>}
+              </span>
+            )
+          }),
+          more > 0 && plural(more, { one: '# more', other: '# more' }),
+        ]}
+        metaLines={2}
+        keep={<span className="inbox-time">{time}</span>}
+        end={<IconChevronDown size={16} className="inbox-fold-chevron" />}
+      />
+    </UnstyledButton>
+  )
+}
+
+export function NotificationFoldRows({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <Collapse expanded={open} keepMounted={false} className="inbox-fold-rows">
+      {children}
+    </Collapse>
   )
 }
 

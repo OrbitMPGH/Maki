@@ -342,7 +342,7 @@ public class TrackerListTests
     {
         var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"error":"invalid_grant"}""");
 
-        await Assert.ThrowsAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
+        await Assert.ThrowsAnyAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
     }
 
     // ---- MangaBaka ----

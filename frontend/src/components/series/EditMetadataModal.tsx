@@ -5,7 +5,6 @@ import {
   FileButton,
   Group,
   Input,
-  Modal,
   NumberInput,
   Select,
   SimpleGrid,
@@ -35,6 +34,7 @@ import { GENRE_LABELS } from '../CatalogueFilters'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { CoverPicker } from './CoverPicker'
 import { Thumb } from '../ui/Thumb'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 const STATUSES = ['Unknown', 'Ongoing', 'Completed', 'Hiatus', 'Cancelled']
@@ -226,6 +226,8 @@ export function EditMetadataModal({
     <Modal
       opened={opened}
       onClose={close}
+      // The address of a poster is only in its own field.
+      dirty={dirty.length > 0 || undefined}
       size={MODAL_SIZE.default}
       title={
         <ModalHeading

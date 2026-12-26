@@ -318,10 +318,26 @@ public class MangaUpdatesTrackerTests
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         await Assert.ThrowsAnyAsync<TrackerException>(() => rig.Tracker.GetEntryAsync(UserId, OnePiece));
         Assert.Single(handler.To(HttpMethod.Put, "/account/login"));
+        Assert.True(rig.Tracker.SignInRefused(UserId));
 
         rig.Tracker.Forget(UserId);
+        Assert.False(rig.Tracker.SignInRefused(UserId));
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.Equal(2, handler.To(HttpMethod.Put, "/account/login").Count());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "", true)]
+    [InlineData(HttpStatusCode.Forbidden, "{\"status\":\"exception\",\"reason\":\"suspended\"}", true)]
+    [InlineData(HttpStatusCode.Forbidden, "<html>Access denied</html>", false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{}", false)]
+    public async Task OnlyMangaUpdatesItselfRefusesASignIn(HttpStatusCode status, string answer, bool refused)
+    {
+        var rig = Build(new Handler().On(HttpMethod.Put, "/account/login", answer, status), loggedIn: false);
+
+        Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
+
+        Assert.Equal(refused, rig.Tracker.SignInRefused(UserId));
     }
 
     [Fact]
@@ -334,6 +350,7 @@ public class MangaUpdatesTrackerTests
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.Single(handler.To(HttpMethod.Put, "/account/login"));
+        Assert.False(rig.Tracker.SignInRefused(UserId));
     }
 
     [Fact]

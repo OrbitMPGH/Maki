@@ -4,8 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { discoverPage } from '../../.storybook/mocks/discover'
 import { useState } from 'react'
-import { Menu, UnstyledButton } from '@mantine/core'
+import { UnstyledButton } from '@mantine/core'
 import { HiddenContentMenuItem, HiddenContentModal, PresetMenu } from './DiscoverPresets'
+import { Menu } from './ui/Menu'
 
 const meta = {
   component: PresetMenu,

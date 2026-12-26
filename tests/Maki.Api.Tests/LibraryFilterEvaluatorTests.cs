@@ -5,7 +5,7 @@ namespace Maki.Api.Tests;
 
 /// <summary>
 /// <see cref="LibraryFilterEvaluator"/> against the Library page's filter chain
-/// (<c>frontend/src/pages/LibraryPage.tsx</c>, the <c>visible</c> memo). Each case states what the
+/// (<c>filterLibrary</c> in <c>frontend/src/lib/libraryFilter.ts</c>). Each case states what the
 /// page does with the same spec and rows; a change to the page's semantics needs the same change here.
 /// </summary>
 public sealed class LibraryFilterEvaluatorTests

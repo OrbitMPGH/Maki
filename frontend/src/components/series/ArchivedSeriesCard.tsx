@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ActionIcon, Group, Menu, Text } from '@mantine/core'
+import { ActionIcon, Group, Text } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
 import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
@@ -11,6 +11,7 @@ import { formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { CoverCard, type OfflineAvailability } from '../ui/CoverCard'
 import { LightBadge } from './lightMantine'
+import { Menu } from '../ui/Menu'
 
 export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
 
@@ -54,7 +55,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   const skipped = readTracking ? (series.skippedChapterCount ?? 0) : 0
 
   const menu = !selectMode && (
-    <Menu withinPortal position="bottom-end" shadow="md">
+    <Menu withinPortal sheetTitle={displayTitle} position="bottom-end" shadow="md">
       <Menu.Target>
         <OverflowButton size="sm" aria-label={t`Actions for ${displayTitle}`} />
       </Menu.Target>

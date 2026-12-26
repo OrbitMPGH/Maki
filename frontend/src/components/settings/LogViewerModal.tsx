@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Group, Menu, Modal, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
-import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
+import { ActionIcon, Button, Group, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
 import {
   IconArrowBarToDown,
@@ -21,6 +21,8 @@ import {
   type LogQuery,
 } from '../../api/logs'
 import { ModalHeading } from '../ui/ModalShell'
+import { Menu } from '../ui/Menu'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
@@ -71,13 +73,12 @@ function download(name?: string) {
 
 export function LogViewerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const phone = useMediaQuery('(max-width: 48em)')
   return (
     <Modal
       opened={opened}
       onClose={onClose}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
       title={<ModalHeading title={t`Logs`} />}
     >
       {opened && <LogViewer />}
@@ -197,7 +198,7 @@ function LogViewer() {
               </ActionIcon>
             </Tooltip>
           )}
-          <Menu position="bottom-end" withinPortal>
+          <Menu position="bottom-end" withinPortal sheetTitle={t`Copy or download`}>
             <Menu.Target>
               <Tooltip label={t`Copy or download`}>
                 <ActionIcon variant="default" size="lg" aria-label={t`Copy or download`}>

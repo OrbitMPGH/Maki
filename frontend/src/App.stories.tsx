@@ -3,6 +3,8 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api } from '../.storybook/mocks/api'
 import { metadataSettings, setupStatus, uiSettings } from '../.storybook/mocks/shared'
+import { onPhone } from '../.storybook/phone'
+import { expectPicked } from '../.storybook/selectionBar'
 import App from './App'
 import * as ActivityStories from './pages/ActivityPage.stories'
 import * as AddSeriesStories from './pages/AddSeriesPage.stories'
@@ -187,14 +189,145 @@ export const FirstRun: Story = home([
   http.get(api('/settings/setup'), () => HttpResponse.json({ ...setupStatus, completed: false })),
 ])
 
-export const MobileNavOpen: Story = {
-  ...home(),
-  parameters: { ...home().parameters, viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+type Size = Parameters<typeof onPhone>[0]
+type Context = Parameters<NonNullable<Story['play']>>[0]
+
+/** A mirrored story on a phone. */
+const phoneSized = (story: Story, size?: Size): Story => ({
+  ...story,
+  globals: onPhone(size).globals,
+  parameters: { ...story.parameters, ...onPhone(size).parameters },
+})
+
+/** A phone has a bar at the bottom in place of the sidebar and its menu button, and the account at the top. */
+export const OnAPhone: Story = {
+  ...phoneSized(home()),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const burger = await canvas.findByRole('button', { name: /menu/i })
-    await userEvent.click(burger)
-    await waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'true'))
-    await expect((await within(canvasElement).findAllByRole('link', { name: /settings/i }))[0]).toBeVisible()
+    const bar = within(await canvas.findByRole('navigation', { name: 'Main' }))
+    await expect(canvasElement.querySelector('#app-navbar')).toBeNull()
+    await expect(canvas.getByRole('link', { name: 'Go to start page' })).toHaveAttribute('href', '/')
+    await expect(await canvas.findByRole('button', { name: /^Account menu, / })).toBeVisible()
+    await userEvent.click(bar.getByRole('button', { name: /^Menu/ }))
+    const menu = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Menu' }))
+    await waitFor(() => expect(menu.getByRole('link', { name: /^Settings/ })).toBeVisible())
   },
 }
+
+const foldedSidebar = (story: Story): Story => ({
+  ...story,
+  beforeEach: async (context) => {
+    const cleanup = await (story.beforeEach as Hook)(context)
+    localStorage.setItem('sidebar-collapsed', '1')
+    return cleanup as () => Promise<void>
+  },
+})
+
+export const FoldedSidebarOpen: Story = {
+  ...foldedSidebar(home()),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const burger = await canvas.findByRole('button', { name: /^Menu/ })
+    await userEvent.click(burger)
+    await waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'true'))
+    await expect(canvasElement.querySelector('.phone-bar')).toBeNull()
+    await expect(canvas.getByRole('link', { name: 'Settings' })).toBeVisible()
+  },
+}
+
+/** Escape shuts what is on top: first the drawer, and only then the picking under it. */
+export const EscapeShutsTheDrawerFirst: Story = {
+  ...foldedSidebar(mirror('/library', LibraryStories, LibraryStories.TableSelectRangeWithShift)),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('table', { name: 'Library' })
+    await userEvent.click(await canvas.findByRole('button', { name: /^select$/i }))
+    await waitFor(() => expect(canvasElement.querySelectorAll('.library-table-body [data-col="status"]').length).toBeGreaterThan(1))
+    await userEvent.click(canvasElement.querySelectorAll('.library-table-body [data-col="status"]')[1])
+    await expectPicked(canvasElement, '1 selected')
+
+    const burger = await canvas.findByRole('button', { name: /^Menu/ })
+    await userEvent.click(burger)
+    await waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'true'))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(burger).toHaveAttribute('aria-expanded', 'false'))
+    await expectPicked(canvasElement, '1 selected')
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(document.body).queryByRole('toolbar', { name: /^Selected / })).toBeNull())
+  },
+}
+
+/**
+ * Scrolled to its end, the page's lowest button, link or field lies above what stands at the bottom of a
+ * phone. Pages whose main button is their last one would otherwise end under the bar.
+ */
+async function expectEndAboveTheBar(canvasElement: HTMLElement) {
+  const main = canvasElement.querySelector<HTMLElement>('#main')!
+  const bar = canvasElement.querySelector<HTMLElement>('.phone-bar')!
+  await waitFor(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight)
+    expect(Math.ceil(window.scrollY + window.innerHeight)).toBeGreaterThanOrEqual(document.documentElement.scrollHeight)
+    // Folded or not, the page keeps the strip's room.
+    const strip = canvasElement.querySelector('.last-chapter-dock:not([data-away])')
+    const top = (strip ?? bar).getBoundingClientRect().top
+    const lowest = [...main.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')]
+      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > 1)
+      .map((el) => ({ el, bottom: el.getBoundingClientRect().bottom }))
+      .sort((a, b) => b.bottom - a.bottom)[0]
+    expect(lowest, 'a button or link on the page').toBeDefined()
+    expect(lowest.bottom, lowest.el.outerHTML.slice(0, 120)).toBeLessThanOrEqual(top)
+  })
+}
+
+const endsAboveTheBar = (story: Story, size: Size, ready: (context: Context) => Promise<unknown>): Story => ({
+  ...phoneSized(story, size),
+  play: async (context) => {
+    await ready(context)
+    await expectEndAboveTheBar(context.canvasElement)
+  },
+})
+
+const settings = mirror('/settings?tab=integrations', SettingsStories, SettingsStories.IntegrationsTab)
+const settingsReady = async ({ canvas }: Context) => {
+  await canvas.findByRole('heading', { name: 'Suwayomi' })
+  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0))
+}
+export const SettingsEndsAboveTheBar = endsAboveTheBar(settings, 'phone', settingsReady)
+export const SettingsEndsAboveTheBarOnASmallPhone = endsAboveTheBar(settings, 'smallPhone', settingsReady)
+
+const addReady = ({ canvas }: Context) => canvas.findByRole('button', { name: 'View and add Iron Petal Academy' })
+export const AddSeriesEndsAboveTheBar = endsAboveTheBar(AddSeries, 'phone', addReady)
+export const AddSeriesEndsAboveTheBarOnASmallPhone = endsAboveTheBar(AddSeries, 'smallPhone', addReady)
+
+/** The form to add a series is a window, and stands over the bar. */
+export const AddFormStandsOverTheBar: Story = {
+  ...phoneSized(AddSeries, 'smallPhone'),
+  play: async (context) => {
+    await AddSeriesStories.DetailWithAddForm.play!(context as never)
+    const add = within(context.canvasElement.ownerDocument.body).getByRole('button', { name: 'Add to library' })
+    add.scrollIntoView({ block: 'nearest' })
+    await waitFor(() => {
+      const box = add.getBoundingClientRect()
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+      expect(add.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 4))).toBe(true)
+    })
+  },
+}
+
+const importReady = async (context: Context) => {
+  const body = within(context.canvasElement.ownerDocument.body)
+  const { canvas, userEvent } = context
+  await userEvent.click(await canvas.findByRole('button', { name: /^Root folder/ }))
+  await userEvent.click(await body.findByRole('menuitemradio', { name: '/library/manga' }))
+  await userEvent.click(await canvas.findByRole('button', { name: 'Scan' }))
+  await canvas.findByText('Moth Orchard')
+}
+export const ImportEndsAboveTheBar = endsAboveTheBar(Import, 'phone', importReady)
+export const ImportEndsAboveTheBarOnASmallPhone = endsAboveTheBar(Import, 'smallPhone', importReady)
+
+const conversionReady = ({ canvasElement }: Context) =>
+  waitFor(() => expect(canvasElement.querySelector('.pc-plan-footer button')).toBeVisible())
+export const PageConversionEndsAboveTheBar = endsAboveTheBar(PageConversion, 'phone', conversionReady)
+export const PageConversionEndsAboveTheBarOnASmallPhone = endsAboveTheBar(PageConversion, 'smallPhone', conversionReady)
+
+const requestsReady = ({ canvas }: Context) => canvas.findByText('Starlit Ferry')
+export const RequestsEndAboveTheBar = endsAboveTheBar(Requests, 'phone', requestsReady)
+export const RequestsEndAboveTheBarOnASmallPhone = endsAboveTheBar(Requests, 'smallPhone', requestsReady)

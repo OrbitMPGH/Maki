@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Box, Button, Group, Loader, Menu, Popover, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Popover, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -37,7 +37,7 @@ import {
 import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
-import { usePhoneSheet } from '../notes/phone'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
 import { queueErrorMessage, queueProgressText } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
@@ -49,6 +49,7 @@ import type { AnimeMarker, AnimeRange, AnimeSpan } from '../../lib/animeCoverage
 import { onPressKey, pressable } from '../../lib/pressable'
 import type { PickChapter } from '../SourceCompareModal'
 import { MetaList } from '../ui/MetaList'
+import { Menu } from '../ui/Menu'
 import { queueStatusVisual } from '../ui/status'
 import { FileQualityBadge } from './FileQualityBadge'
 import { HoverTooltip } from './HoverTooltip'
@@ -68,9 +69,12 @@ const LazyChapterNotesDropdown = retryableLazy(() =>
  */
 export function LazyRowMenu({
   ariaLabel,
+  sheetTitle,
   renderDropdown,
 }: {
   ariaLabel: string
+  /** The row itself, for the title of the sheet on a phone. */
+  sheetTitle?: string
   renderDropdown: () => ReactNode
 }) {
   const [mounted, setMounted] = useState(false)
@@ -96,7 +100,7 @@ export function LazyRowMenu({
   }
 
   return (
-    <Menu shadow="md" position="bottom-end" withinPortal opened={opened} onChange={setOpened}>
+    <Menu shadow="md" position="bottom-end" withinPortal sheetTitle={sheetTitle} opened={opened} onChange={setOpened}>
       <Menu.Target>
         <OverflowButton data-row-action="" aria-label={ariaLabel} />
       </Menu.Target>
@@ -636,6 +640,7 @@ export const ChapterRow = memo(function ChapterRow({
             {c.hasFile && (
                 <LazyRowMenu
                     ariaLabel={t`More actions for ${chapterLbl}`}
+                    sheetTitle={chapterLbl}
                     renderDropdown={() => (
                         <>
                           {c.number !== null && <ReadUpToHereItem chapterId={c.id} actions={actions} />}
@@ -922,6 +927,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
             {readTracking ? (
                 <LazyRowMenu
                     ariaLabel={t`Actions for ${spanLabel}`}
+                    sheetTitle={spanLabel}
                     renderDropdown={() => (
                         <>
                           <Menu.Item
@@ -1253,6 +1259,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
             )}
             <LazyRowMenu
                 ariaLabel={t`Actions for ${name}`}
+                sheetTitle={name}
                 renderDropdown={() => (
                     <>
                       {readTracking && (
@@ -1337,7 +1344,7 @@ function ChapterNotesCount({
   onOpenSheet: (id: number) => void
 }) {
   const { t } = useLingui()
-  const phone = usePhoneSheet()
+  const phone = usePhoneWidth()
   const [opened, setOpened] = useState(false)
   // A note's delete confirmation sits outside the dropdown, so the popover holds still under it.
   const [dialogOpen, setDialogOpen] = useState(false)

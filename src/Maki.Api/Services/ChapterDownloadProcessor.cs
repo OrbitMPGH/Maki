@@ -879,7 +879,7 @@ public class ChapterDownloadProcessor(
                 if (item.IsAutomatic)
                 {
                     inbox.RaiseForSeries(InboxEventType.ChapterDownloaded, new InboxMessage(
-                        Key: "inbox.chapter.downloaded",
+                        Key: InboxEventTypes.ChapterDownloadedKey,
                         Params: InboxMessage.Args(new { chapter = label }),
                         SeriesId: series.Id,
                         ChapterId: chapter.Id,

@@ -1,6 +1,9 @@
+import { Menu } from '../ui/Menu'
+import { Modal } from '../ui/Modal'
+import { useUnsaved } from '../ui/closeGuard'
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Menu, Modal, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { announce } from '../../lib/announce'
@@ -255,6 +258,7 @@ function RuleEditor({
   const { data: folders } = useRootFolders()
   const save = useSaveRootFolderRule()
   const [draft, setDraft] = useState(initial)
+  useUnsaved(JSON.stringify(draft) !== JSON.stringify(initial))
   const pages = useDrillPages<string>('main', {
     main: 'main',
     folder: 'main',

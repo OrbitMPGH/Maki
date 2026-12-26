@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ActionIcon, Box, Button, CloseButton, Divider, Group, Modal, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Box, Button, CloseButton, Divider, Group, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
 import {
   IconArrowDown,
   IconClock,
@@ -34,6 +34,7 @@ import {
   seriesStatusVisual,
   statusToken,
 } from '../ui/status'
+import { Modal } from '../ui/Modal'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
@@ -478,6 +479,7 @@ export function DiscoverDetailModal({
     // No padding and no Mantine close button: the hero band bleeds to the modal's own edges, and a
     // header row above it would push the art down and put a hairline across the top of the card.
     <Modal
+      phone="own"
       opened={isOpen}
       onClose={onClose}
       onExitTransitionEnd={() => {

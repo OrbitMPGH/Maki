@@ -63,6 +63,10 @@ public class KitsuTracker(
     /// </summary>
     private readonly ConcurrentDictionary<int, (DateTime CheckedAt, bool Ok)> _authCache = new();
 
+    private readonly ConcurrentDictionary<int, bool> _signInRefused = new();
+
+    public bool SignInRefused(int userId) => _signInRefused.ContainsKey(userId);
+
     /// <summary>
     /// Kitsu library-entry ids, keyed by Maki user and Kitsu manga id. A push reads the entry
     /// (<see cref="GetEntryAsync"/>) moments before it writes it, so the write needs no lookup of
@@ -117,6 +121,7 @@ public class KitsuTracker(
     {
         _cachedUserId.TryRemove(userId, out _);
         _authCache.TryRemove(userId, out _);
+        _signInRefused.TryRemove(userId, out _);
         foreach (var key in _entryIds.Keys.Where(k => k.UserId == userId).ToList())
         {
             _entryIds.TryRemove(key, out _);
@@ -176,6 +181,10 @@ public class KitsuTracker(
         catch (TrackerException e)
         {
             logger.LogWarning("Kitsu login failed: {Error}", e.Message);
+            if (e is TrackerSignInRefusedException)
+            {
+                _signInRefused[userId] = true;
+            }
         }
 
         _authCache[userId] = (DateTime.UtcNow, ok);
@@ -241,7 +250,10 @@ public class KitsuTracker(
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new TrackerException($"Kitsu {what} failed ({(int)response.StatusCode}): {Truncate(responseBody)}");
+            var message = $"Kitsu {what} failed ({(int)response.StatusCode}): {Truncate(responseBody)}";
+            throw (int)response.StatusCode is 400 or 401
+                ? new TrackerSignInRefusedException(message)
+                : new TrackerException(message);
         }
 
         return JsonDocument.Parse(responseBody);
@@ -261,6 +273,7 @@ public class KitsuTracker(
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
             Username = existing?.Username,
         }, ct);
+        _signInRefused.TryRemove(userId, out _);
     }
 
     private async Task<string> FetchProfileAsync(int userId, CancellationToken ct)

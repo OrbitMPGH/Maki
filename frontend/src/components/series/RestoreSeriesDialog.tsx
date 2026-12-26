@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Button, Modal, Radio, Stack } from '@mantine/core'
+import { Button, Radio, Stack } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
 import { useArchivePreview } from '../../api/hooks'
 import { HiddenPicksLine } from '../ui/hiddenPicks'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 
 type Choice = 'download' | 'only'

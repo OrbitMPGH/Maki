@@ -1,11 +1,12 @@
 import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Modal, TextInput } from '@mantine/core'
+import { TextInput } from '@mantine/core'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { IconEye, IconFileZip, IconLinkOff } from '../../lib/icons'
 import { SourceIcon } from '../../sourceIcons'
 import { ConfirmDialog, type ConfirmItem } from './ConfirmDialog'
 import { Thumb } from './Thumb'
+import { Modal } from './Modal'
 
 const meta = {
   component: ConfirmDialog,
@@ -301,4 +302,21 @@ export const Phone: Story = {
   play: undefined,
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
+}
+
+/** The longest words at the narrowest width: the alternative on its own line, the red button lower right, nothing cut. */
+export const GermanPhone: Story = {
+  args: { ...German.args, confirmLabel: 'Quelle und Verknüpfungen entfernen' },
+  globals: { locale: 'de', viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'MangaDex entfernen?' })
+    await waitFor(() => expect(Math.round(dialog.getBoundingClientRect().bottom)).toBe(window.innerHeight))
+    const buttons = [...dialog.querySelectorAll<HTMLElement>('.modal-footer button')]
+    await expect(buttons).toHaveLength(3)
+    for (const button of buttons) {
+      await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
+      await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth)
+    }
+  },
 }

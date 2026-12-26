@@ -1,9 +1,24 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  Button, Collapse, FileButton, Group, Input, List, Modal, MultiSelect, NumberInput, Radio, SegmentedControl, Select, Stack,
-  Switch, Text, TextInput, Textarea,
+  Button,
+  Collapse,
+  FileButton,
+  Group,
+  Input,
+  List,
+  MultiSelect,
+  NumberInput,
+  Radio,
+  SegmentedControl,
+  Select,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+  Textarea,
 } from '@mantine/core'
 import { ModalFooter, ModalHeading, ModalNote } from '../../components/ui/ModalShell'
+import { Modal } from '../../components/ui/Modal'
 import { StepStrip } from '../../components/ui/StepStrip'
 import {
   IconChevronDown,
@@ -728,6 +743,11 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
   const nextStep = () => setStep((s) => (engine && s === 0 ? DETAILS : Math.min(DETAILS, s + 1)))
   const previousStep = () => setStep((s) => (engine && s === DETAILS ? 0 : Math.max(0, s - 1)))
 
+  const changed =
+    mode === 'setup'
+      ? draft !== null || seriesUrl !== (startUrl ?? '') || chapterUrl !== ''
+      : JSON.stringify(draft ?? initial ?? {}) !== JSON.stringify(initial ?? {})
+
   const title = mode === 'edit' ? <Trans>Edit custom source</Trans> : mode === 'import' ? <Trans>Import a custom source</Trans> : <Trans>Set up a site</Trans>
 
   const stepsDone = (i: number) => (i < step ? 'done' : i === step ? 'current' : 'todo')
@@ -735,6 +755,8 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
     <Modal
       opened={opened}
       onClose={onClose}
+      // Definitions that don't parse yet are only in their text field.
+      dirty={changed || undefined}
       size={MODAL_SIZE.wide}
       closeButtonProps={{ 'aria-label': t`Close` }}
       title={<ModalHeading title={title} />}

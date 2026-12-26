@@ -19,6 +19,11 @@ namespace Maki.Api.Controllers;
 /// refresh, and a URL frozen at write time would serve a stale cache-buster forever.
 /// </param>
 /// <param name="Badge">An unlocked achievement's icon key and tier, so its row shows the badge.</param>
+/// <param name="SeriesTitle">The caller's own title of the series, under the same rule as <paramref name="CoverUrl"/>.</param>
+/// <param name="News">The body without the series in front. Only with <paramref name="SeriesTitle"/>.</param>
+/// <param name="ReadChapterId">The chapter to read now: on disk and not finished by the caller.</param>
+/// <param name="Kind">What small news is folded by, see <see cref="InboxFolding"/>.</param>
+/// <param name="From">What a status change went from, with <paramref name="To"/>: ongoing, completed, hiatus or cancelled.</param>
 public record InboxItemDto(
     int Id,
     string Type,
@@ -32,7 +37,13 @@ public record InboxItemDto(
     DateTime CreatedAt,
     bool Read,
     InboxBadgeDto? Badge = null,
-    int RepeatCount = 1);
+    int RepeatCount = 1,
+    string? SeriesTitle = null,
+    string? News = null,
+    int? ReadChapterId = null,
+    string? Kind = null,
+    string? From = null,
+    string? To = null);
 
 /// <param name="Icon">The achievement's icon key from <see cref="AchievementCatalog"/>.</param>
 /// <param name="Tier">1-based tier, or 0 for an ungraded achievement.</param>
@@ -120,9 +131,10 @@ public class InboxController(
         var hasMore = rows.Count > take;
         var page = hasMore ? rows.Take(take).ToList() : rows;
         var series = await SeriesForAsync(page, ct);
+        var toRead = await ToReadAsync(page, ct);
 
         return Ok(new InboxPageDto(
-            page.Select(n => ToDto(n, series)).ToList(),
+            page.Select(n => ToDto(n, series, toRead)).ToList(),
             await UnreadAsync(ct),
             hasMore ? page[^1].Id : null));
     }
@@ -160,6 +172,49 @@ public class InboxController(
             s => new SeriesLine(
                 SeriesDto.DisplayTitleFor(s, titleLanguage),
                 SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh)));
+    }
+
+    /// <summary>
+    /// The chapter each row of finished downloads leads to, by the row's id, in at most three queries for
+    /// the whole page. The query filters guard it like the cover: a chapter of a series the caller cannot
+    /// see is not there.
+    /// </summary>
+    private async Task<Dictionary<int, int>> ToReadAsync(List<UserNotification> page, CancellationToken ct)
+    {
+        var toRead = new Dictionary<int, int>();
+
+        var singles = page.Where(n => n.MessageKey == InboxEventTypes.ChapterDownloadedKey && n.ChapterId is not null).ToList();
+        if (singles.Count > 0)
+        {
+            var ids = singles.Select(n => n.ChapterId!.Value).Distinct().ToList();
+            var read = db.ChapterProgress.OwnedByScopeUser(db).Where(p => p.Completed);
+            var there = (await db.Chapters
+                    .AsNoTracking()
+                    .Where(c => ids.Contains(c.Id) && c.ChapterFileId != null && !read.Any(p => p.ChapterId == c.Id))
+                    .Select(c => c.Id)
+                    .ToListAsync(ct))
+                .ToHashSet();
+            foreach (var n in singles.Where(n => there.Contains(n.ChapterId!.Value)))
+            {
+                toRead[n.Id] = n.ChapterId!.Value;
+            }
+        }
+
+        var batches = page.Where(n => n.MessageKey == InboxEventTypes.ChaptersDownloadedKey && n.SeriesId is not null).ToList();
+        if (batches.Count > 0)
+        {
+            var next = await new ContinueReadingService(db).NextIdsForAsync(
+                batches.Select(n => n.SeriesId!.Value).Distinct().ToList(), [currentUser.UserId], ct);
+            foreach (var n in batches)
+            {
+                if (next.TryGetValue((currentUser.UserId, n.SeriesId!.Value), out var chapterId))
+                {
+                    toRead[n.Id] = chapterId;
+                }
+            }
+        }
+
+        return toRead;
     }
 
     /// <summary>What a page of notifications needs to know about one series it names.</summary>
@@ -334,11 +389,12 @@ public class InboxController(
                 .FirstOrDefault(t => string.Equals(
                     InboxEventTypes.Key(t!.Value), key, StringComparison.OrdinalIgnoreCase));
 
-    private InboxItemDto ToDto(UserNotification n, Dictionary<int, SeriesLine> series)
+    private InboxItemDto ToDto(UserNotification n, Dictionary<int, SeriesLine> series, Dictionary<int, int> toRead)
     {
         var line = n.SeriesId is { } sid ? series.GetValueOrDefault(sid) : null;
         var (title, body) = renderer.Render(
             requestLocale.Locale, n.MessageKey, n.ParamsJson, n.Title, n.Body, line?.Title);
+        var (from, to) = line is null ? (null, null) : InboxFolding.StatusChange(n.MessageKey, n.ParamsJson);
 
         return new InboxItemDto(
             n.Id,
@@ -353,7 +409,13 @@ public class InboxController(
             n.CreatedAt,
             n.ReadAt is not null,
             n.Type == InboxEventType.AchievementUnlocked ? BadgeFor(n.ParamsJson) : null,
-            n.RepeatCount);
+            n.RepeatCount,
+            line?.Title,
+            renderer.RenderNews(requestLocale.Locale, n.MessageKey, n.ParamsJson, line?.Title),
+            toRead.TryGetValue(n.Id, out var chapterId) ? chapterId : null,
+            line is null ? null : InboxFolding.KindOf(n.MessageKey),
+            from,
+            to);
     }
 
     /// <summary>Null when the row predates keyed params or names an achievement that no longer exists.</summary>

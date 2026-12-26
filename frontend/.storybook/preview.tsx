@@ -4,6 +4,7 @@ import { delay, http } from 'msw'
 import { configure } from 'storybook/test'
 import { notifications } from '../src/lib/toast'
 import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
+import { forgetAll } from '../src/lib/reflow'
 import { resetSeriesPageWidths } from '../src/pages/reader/pageWidth'
 import '@mantine/core/styles.css'
 import '../src/theme.css'
@@ -101,6 +102,10 @@ function resetBrowserState() {
   reloadA11yPrefs()
   // Reader page widths are cached per seriesId in a module-level Map across isolate: false stories.
   resetSeriesPageWidths()
+  // An item a story took out still counts as leaving, and lib/slideTo.ts holds still for it.
+  forgetAll()
+  // The Needs you group opens by itself only at the top of the page.
+  window.scrollTo(0, 0)
   resetSettingsMockState()
   resetDiscoverMockState()
 }

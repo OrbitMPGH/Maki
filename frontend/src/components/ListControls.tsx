@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Menu, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconSortAscending, IconSortDescending, type Icon } from '../lib/icons'
 import { formatNumber } from '../format'
+import { Menu } from './ui/Menu'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -177,7 +178,7 @@ export function FilterMenuButton({
   const picked = options.find((o) => o.value === value)
   const reportOpen = useReportOpen(onOpenChange)
   return (
-    <Menu position="bottom-start" withinPortal onChange={reportOpen} disabled={disabled}>
+    <Menu position="bottom-start" withinPortal sheetTitle={label} onChange={reportOpen} disabled={disabled}>
       <Menu.Target>
         <FilterMenuFace
           icon={icon}
@@ -223,7 +224,7 @@ export function FilterMultiMenuButton({
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v)
   const reportOpen = useReportOpen(onOpenChange)
   return (
-    <Menu position="bottom-start" withinPortal onChange={reportOpen} disabled={disabled}>
+    <Menu position="bottom-start" withinPortal sheetTitle={label} onChange={reportOpen} disabled={disabled}>
       <Menu.Target>
         <FilterMenuFace
           icon={icon}

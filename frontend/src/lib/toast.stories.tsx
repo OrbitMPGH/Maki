@@ -64,6 +64,42 @@ export const WithTitle: Story = {
   },
 }
 
+const read = fn()
+
+/** News of a series: Read goes to the chapter, and the toast is there as long as one with Undo. */
+export const SeriesNews: Story = {
+  beforeEach: () => {
+    read.mockClear()
+  },
+  play: async () => {
+    notifications.news({
+      id: 'news',
+      title: 'Iron Petal Academy',
+      news: 'Chapter 90 is ready to read',
+      cover: cover(3),
+      read: { label: 'Iron Petal Academy', onClick: () => read() },
+    })
+    await body().findByText('Chapter 90 is ready to read')
+    await userEvent.click(body().getByRole('button', { name: 'Read Iron Petal Academy' }))
+    await expect(read).toHaveBeenCalledOnce()
+    await waitFor(() => expect(body().queryByText('Chapter 90 is ready to read')).toBeNull())
+  },
+}
+
+export const SeriesNewsWithoutAChapter: Story = {
+  play: async () => {
+    notifications.news({
+      id: 'news',
+      title: 'Iron Petal Academy',
+      news: 'Chapter 89: The source answered 403.',
+      cover: cover(3),
+      color: 'var(--danger)',
+    })
+    const toast = await body().findByRole('alert')
+    await expect(within(toast).getAllByRole('button')).toHaveLength(1)
+  },
+}
+
 const undone = fn()
 
 const dismissed = (name: string, id: number, onUndo: () => unknown = () => undone(name)) =>

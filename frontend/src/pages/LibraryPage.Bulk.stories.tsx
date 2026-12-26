@@ -40,6 +40,13 @@ async function pick(canvas: Canvas, userEvent: UserEvent, ...titles: string[]) {
   }
 }
 
+/** The menu of a saved filter that isn't open. */
+async function savedFilterMenu(canvas: Canvas, userEvent: Pick<ReturnType<typeof userEventApi.setup>, 'pointer'>, name: RegExp) {
+  const target = await canvas.findByRole('button', { name })
+  const { left, top } = target.getBoundingClientRect()
+  await userEvent.pointer({ keys: '[MouseRight]', target, coords: { clientX: left + 8, clientY: top + 8 } })
+}
+
 const onSaveFilter = fn()
 const onDefaultFilter = fn()
 const onReorderFilters = fn()
@@ -68,7 +75,7 @@ export const SaveFilterDialog: Story = {
 
 export const DeleteSavedFilter: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Ongoing and behind' }))
+    await savedFilterMenu(canvas, userEvent, /^Ongoing and behind/)
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Delete' }))
     await expect(await body(canvasElement).findByText('Saved filter deleted')).toBeVisible()
     await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()
@@ -87,7 +94,7 @@ export const RenameSavedFilter: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
+    await savedFilterMenu(canvas, userEvent, /^Favourites/)
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Rename' }))
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Rename saved filter' })
     const input = await within(dialog).findByLabelText('Name')
@@ -110,7 +117,7 @@ export const SavedFilterAsDefault: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
+    await savedFilterMenu(canvas, userEvent, /^Favourites/)
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Open the Library with this' }))
     await waitFor(() => expect(onDefaultFilter).toHaveBeenCalledWith({ id: 2, isDefault: true }))
   },
@@ -131,7 +138,7 @@ export const ViewWritesTheLink: Story = {
     ),
   ],
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Ongoing and behind' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ongoing and behind/ }))
     const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
     await waitFor(() => expect(probe()?.textContent).toContain('status=Ongoing'))
     await waitFor(() => expect(probe()?.textContent).toContain('completeness=behind'))
@@ -184,7 +191,7 @@ export const ReorderSavedFilters: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Options for Favourites' }))
+    await savedFilterMenu(canvas, userEvent, /^Favourites/)
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Move earlier' }))
     await waitFor(() => expect(onReorderFilters).toHaveBeenCalledWith([2, 1, 3]))
   },
@@ -192,9 +199,10 @@ export const ReorderSavedFilters: Story = {
 
 export const NoSavedFilters: Story = {
   parameters: { msw: [http.get(api('/library/filters'), () => HttpResponse.json([])), ...libraryHandlers] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await expect(canvas.queryByText('Saved filters')).not.toBeInTheDocument()
+    await expect(canvasElement.querySelector('[data-shelf^="saved:"]')).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Save these filters as a shelf' })).toHaveAttribute('aria-disabled', 'true')
   },
 }
 

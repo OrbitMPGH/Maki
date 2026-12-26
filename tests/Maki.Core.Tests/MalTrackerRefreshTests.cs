@@ -144,7 +144,7 @@ public class MalTrackerRefreshTests
     [InlineData(HttpStatusCode.ServiceUnavailable, 91_002, true)]
     [InlineData(HttpStatusCode.TooManyRequests, 91_003, true)]
     [InlineData(HttpStatusCode.BadRequest, 91_004, false)]
-    public async Task A_failed_refresh_drops_the_token_only_when_the_refresh_token_is_refused(
+    public async Task A_failed_refresh_empties_the_token_only_when_the_refresh_token_is_refused(
         HttpStatusCode status, int userId, bool kept)
     {
         var store = new TokenStore(new ScrobbleToken
@@ -154,17 +154,23 @@ public class MalTrackerRefreshTests
             AccessToken = "stale",
             RefreshToken = "refresh0",
             ExpiresAt = DateTime.UtcNow.AddMinutes(5),
+            Username = "reader",
         });
-        var tracker = new MalTracker(new Factory(new StatusHandler(status)), new Settings(), store,
+        MalTracker Tracker() => new(new Factory(new StatusHandler(status)), new Settings(), store,
             new ScrobbleTrackerOptions(
                 "https://anilist.test/graphql", "https://anilist.test/oauth",
                 "https://mal.test", "https://mal.test/oauth",
                 "https://mangabaka.test",
                 "https://kitsu.test/api/edge", "https://kitsu.test/api/oauth"),
             NullLogger<MalTracker>.Instance);
+        var tracker = Tracker();
 
         await Assert.ThrowsAnyAsync<TrackerException>(() => tracker.GetEntryAsync(userId, "1"));
 
-        Assert.Equal(kept, store.Current is not null);
+        // The row outlives a refusal without anything to sign in with, so a restart still knows of it.
+        Assert.Equal(("reader", kept ? "stale" : "", kept ? "refresh0" : null),
+            (store.Current?.Username, store.Current?.AccessToken, store.Current?.RefreshToken));
+        Assert.Equal(kept, await Tracker().AuthenticatedAsync(userId));
+        if (!kept) await Assert.ThrowsAnyAsync<TrackerException>(() => Tracker().GetEntryAsync(userId, "1"));
     }
 }

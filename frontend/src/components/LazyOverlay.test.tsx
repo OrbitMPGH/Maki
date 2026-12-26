@@ -1,9 +1,10 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MantineProvider, Modal } from '@mantine/core'
+import { MantineProvider } from '@mantine/core'
 import { createAppTheme } from '../theme'
 import { LazyOverlay } from './LazyOverlay'
+import { Modal } from './ui/Modal'
 
 // The unit browser asks for reduced motion, which the theme passes on to Mantine.
 const theme = createAppTheme()

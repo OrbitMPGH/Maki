@@ -401,6 +401,18 @@ const popoverScaleFade: MantineTransition = {
 
 const popoverTransition = () => overlayTransition(DUR.base, reduceMotion() ? 'fade' : popoverScaleFade)
 
+const sheetSlide: MantineTransition = {
+  in: { opacity: 1, transform: 'translateY(0)' },
+  out: { opacity: 0, transform: 'translateY(100%)' },
+  transitionProperty: 'opacity, transform',
+}
+
+/** A window, a drawer or a menu on a phone: up from below on arrival's two curves, and down on the one for travel. */
+export const sheetTransition = (opened: boolean) => ({
+  ...overlayTransition(DUR.flight, reduceMotion() ? 'fade' : sheetSlide),
+  ...(!opened && { timingFunction: EASE_MOVE_CSS }),
+})
+
 const modalDefaults = () => ({
   attributes: dialogHeaderAttributes,
   radius: 'lg',
