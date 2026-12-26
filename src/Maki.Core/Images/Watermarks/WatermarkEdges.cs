@@ -275,10 +275,34 @@ internal sealed class WatermarkStamp
             all = room.AsSpan(2 * size, size);
         }
 
+        // A large mark next to a small area lies past it for the most part, and those pixels add nothing: whole columns of
+        // them go here, whole rows of them at each row of offsets.
+        var (near, far) = (page.Left - x0 - lanes + 1, page.Left + page.Width - x0);
+        var pixels = ArrayPool<(int Row, int Column, float X, float Y)>.Shared.Rent(_on.Length);
         var on = ArrayPool<int>.Shared.Rent(_on.Length);
-        for (var i = 0; i < _on.Length; i++)
+        var (pixelsTo, runs, runsTo) = (new int[Height + 1], new List<(int Row, int From, int To)>(_runs.Length), new int[Height + 1]);
+        var count = 0;
+        foreach (var pixel in _on)
         {
-            on[i] = _on[i].Row * width + _on[i].Column;
+            if (pixel.Column >= near && pixel.Column < far)
+            {
+                (pixels[count], on[count]) = (pixel, pixel.Row * width + pixel.Column);
+                pixelsTo[pixel.Row + 1] = ++count;
+            }
+        }
+
+        foreach (var run in _runs)
+        {
+            if (run.To > near && run.From < far)
+            {
+                runs.Add(run);
+                runsTo[run.Row + 1] = runs.Count;
+            }
+        }
+
+        for (var line = 1; line <= Height; line++)
+        {
+            (pixelsTo[line], runsTo[line]) = (Math.Max(pixelsTo[line], pixelsTo[line - 1]), Math.Max(runsTo[line], runsTo[line - 1]));
         }
 
         // Offsets that have the whole stamp on the page share their weight.
@@ -286,14 +310,16 @@ internal sealed class WatermarkStamp
         for (var row = 0; row < rows; row++)
         {
             var first = inside ? (y0 + row - page.Top) * width + x0 - page.Left : row * width;
+            var (above, below) = (Math.Clamp(page.Top - y0 - row, 0, Height), Math.Clamp(page.Top + page.Height - y0 - row, 0, Height));
+            var part = pixelsTo[above]..Math.Max(pixelsTo[above], pixelsTo[below]);
             if (wide)
             {
-                Products(x, y, first, on, width, product);
-                Stretches(all, first, width, energy);
+                Products(x, y, first, pixels.AsSpan(part), on.AsSpan(part), width, product);
+                Stretches(all, first, CollectionsMarshal.AsSpan(runs)[runsTo[above]..Math.Max(runsTo[above], runsTo[below])], width, energy);
             }
             else
             {
-                Both(x, y, all, first, on, width, product, energy);
+                Both(x, y, all, first, pixels.AsSpan(part), on.AsSpan(part), width, product, energy);
             }
 
             var into = scores.AsSpan(row * columns, columns);
@@ -312,6 +338,7 @@ internal sealed class WatermarkStamp
         }
 
         ArrayPool<int>.Shared.Return(on);
+        ArrayPool<(int, int, float, float)>.Shared.Return(pixels);
         if (!inside)
         {
             ArrayPool<float>.Shared.Return(room);
@@ -352,12 +379,13 @@ internal sealed class WatermarkStamp
     /// The product of the stamp with the page at a wide row of offsets from <paramref name="first"/> on. 8 vectors of
     /// offsets at a time go over the stamp's pixels (<paramref name="on"/> says where those lie), with their sums kept in registers.
     /// </summary>
-    private void Products(ReadOnlySpan<float> x, ReadOnlySpan<float> y, int first, int[] on, int width, Span<float> product)
+    private void Products(
+        ReadOnlySpan<float> x, ReadOnlySpan<float> y, int first, ReadOnlySpan<(int Row, int Column, float X, float Y)> pixels, ReadOnlySpan<int> on,
+        int width, Span<float> product)
     {
         CheckRange(first, width, product.Length, Math.Min(x.Length, y.Length));
         ref var xs = ref MemoryMarshal.GetReference(x);
         ref var ys = ref MemoryMarshal.GetReference(y);
-        var pixels = _on;
         var step = Vector<float>.Count;
         var n = (nuint)step;
         for (var column = 0; column < product.Length; column += Block * step)
@@ -390,13 +418,14 @@ internal sealed class WatermarkStamp
     }
 
     /// <summary>The product and the page's own strength under the stamp at a few offsets, two vectors of them at a time.</summary>
-    private void Both(ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> all, int first, int[] on, int width, Span<float> product, Span<float> energy)
+    private void Both(
+        ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> all, int first, ReadOnlySpan<(int Row, int Column, float X, float Y)> pixels,
+        ReadOnlySpan<int> on, int width, Span<float> product, Span<float> energy)
     {
         CheckRange(first, width, product.Length, Math.Min(all.Length, Math.Min(x.Length, y.Length)));
         ref var xs = ref MemoryMarshal.GetReference(x);
         ref var ys = ref MemoryMarshal.GetReference(y);
         ref var alls = ref MemoryMarshal.GetReference(all);
-        var pixels = _on;
         var step = Vector<float>.Count;
         var n = (nuint)step;
         var column = 0;
@@ -435,14 +464,14 @@ internal sealed class WatermarkStamp
     }
 
     /// <summary>The page's own strength under the stamp from the running sum of each row.</summary>
-    private void Stretches(ReadOnlySpan<float> sums, int first, int width, Span<float> energy)
+    private void Stretches(ReadOnlySpan<float> sums, int first, ReadOnlySpan<(int Row, int From, int To)> runs, int width, Span<float> energy)
     {
         CheckRange(first, width, energy.Length + 1, sums.Length);
         ref var all = ref MemoryMarshal.GetReference(sums);
         for (var column = 0; column < energy.Length; column += Vector<float>.Count)
         {
             var sum = Vector<float>.Zero;
-            foreach (var (row, from, to) in _runs)
+            foreach (var (row, from, to) in runs)
             {
                 var at = first + column + row * width;
                 sum += Vector.LoadUnsafe(ref all, (nuint)(at + to)) - Vector.LoadUnsafe(ref all, (nuint)(at + from));
