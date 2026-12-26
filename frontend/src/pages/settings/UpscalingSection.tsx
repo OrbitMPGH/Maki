@@ -1,10 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
-import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconServer, IconTrash } from '../../lib/icons'
+import {
+  IconClockPlay,
+  IconDatabase,
+  IconDownload,
+  IconGauge,
+  IconPackage,
+  IconRefresh,
+  IconServer,
+  IconTrash,
+  IconWand,
+} from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
+import { SettingsSummary } from './SettingsGroup'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
-import { SETTINGS_TARGET_EVENT } from '../../components/settings/SettingsDrill'
+import { useSettingsTarget } from '../../components/settings/settingsTarget'
 import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect } from '../../components/settings/SettingControls'
@@ -46,7 +57,7 @@ import { ListError, SkeletonRows, listState } from '../../components/ui/ListStat
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
 import { UpscalingSetupSummary, UpscalingSetupWizard } from './UpscalingSectionSetup'
-import { GPU_KINDS, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
+import { GPU_KINDS, NOTICES_URL, RUNTIME_FAILURES, gpuInUse, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
 import { Tooltip } from '../../components/ui/Tooltip'
 
 const MB = 1024 ** 2
@@ -88,14 +99,11 @@ export function UpscalingSection() {
   const [modelsOpen, setModelsOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const pages = useDrillPages<Page>('main', PARENTS)
-  const openAdvanced = useRef(() => setAdvancedOpen(true))
-  useEffect(() => {
-    const listener = (event: Event) => {
-      if (ADVANCED_TARGETS.includes((event as CustomEvent<string>).detail)) openAdvanced.current()
-    }
-    document.addEventListener(SETTINGS_TARGET_EVENT, listener)
-    return () => document.removeEventListener(SETTINGS_TARGET_EVENT, listener)
-  }, [])
+  // Never claimed: what holds the card opens it too, and scrolls to it.
+  useSettingsTarget((id) => {
+    if (ADVANCED_TARGETS.includes(id)) setAdvancedOpen(true)
+    return false
+  })
 
   const saved = state?.settings
   const current = saved && { ...saved, ...draft, prepare: { ...(saved.prepare ?? PREPARE_DEFAULTS), ...draft.prepare } }
@@ -144,11 +152,33 @@ export function UpscalingSection() {
   }
   const ticked = current ? (state?.catalog ?? []).filter((m) => current.models.includes(m.id)) : []
   const prepared = saved?.prepare?.enabled ? state?.prepared : undefined
+  const stored = saved ? (state?.catalog ?? []).filter((m) => saved.models.includes(m.id)).map((m) => nameOf(m.id)) : []
+  const model = stored[0]
+  const others = stored.length - 1
+  const device = gpuInUse(engine) ?? t`CPU`
 
   return (
     <SettingsSection
       id="upscaling"
       title={<Trans>Server upscaling</Trans>}
+      icon={IconWand}
+      summary={
+        <SettingsSummary query={stateQuery}>
+          {() =>
+            !saved?.enabled ? (
+              <Trans>Off</Trans>
+            ) : !model ? (
+              <Trans>On</Trans>
+            ) : others > 0 ? (
+              <Plural value={others} one={`${model} and # more on ${device}`} other={`${model} and # more on ${device}`} />
+            ) : (
+              <Trans>
+                {model} on {device}
+              </Trans>
+            )
+          }
+        </SettingsSummary>
+      }
       description={<Trans>Sharpens soft pages in the reader with models that run on this server.</Trans>}
       dirty={dirty}
       unsaved={unsaved}

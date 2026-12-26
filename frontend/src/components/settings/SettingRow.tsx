@@ -48,6 +48,8 @@ interface SettingRowBase {
    * then carries the `setting-{id}` anchor, the New pill and the New tab's mark.
    */
   settingId?: string
+  /** A line of its own under all of it, such as a bar for what the value says. */
+  below?: ReactNode
 }
 
 interface ControlRow extends SettingRowBase {
@@ -82,7 +84,7 @@ const FOCUSABLE = 'input:not(:disabled), button:not(:disabled), [tabindex="0"]'
  * narrow row where the hint stands.
  */
 export function SettingRow(props: ControlRow | ValueRow) {
-  const { icon: Icon, hint, cue, changed, onReset, disabled, settingId } = props
+  const { icon: Icon, hint, cue, changed, onReset, disabled, settingId, below } = props
   const uid = useId()
   const labelId = `${uid}-label`
   const hintId = `${uid}-hint`
@@ -164,6 +166,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
           {props.aside && <div className="setting-row-aside">{props.aside({ id: asideId, 'aria-labelledby': labelId })}</div>}
         </>
       )}
+      {below != null && <div className="setting-row-below">{below}</div>}
     </div>
   )
 }

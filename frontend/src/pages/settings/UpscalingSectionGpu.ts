@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../../i18n-context'
-import { gpuDisplayName, type UpscaleGpu, type UpscaleGpuKind } from '../../api/upscaling'
+import { gpuDisplayName, type UpscaleEngineState, type UpscaleGpu, type UpscaleGpuKind } from '../../api/upscaling'
 
 export const NOTICES_URL = 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md'
 
@@ -10,6 +10,16 @@ export const NOTICES_URL = 'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PA
 export const DEFAULT_MODEL = 'maki-2x'
 /** The model setup recommends on a discrete GPU. */
 export const GPU_MODEL = 'maki-2x-pro'
+
+/** What the default model runs on now, else the first one that is there. */
+export const leadingModel = (engine: UpscaleEngineState | undefined) =>
+  engine?.models.find((m) => m.model === DEFAULT_MODEL) ?? engine?.models[0]
+
+/** "Intel Arc A310 LP" while pages run on a GPU, null on the CPU. */
+export function gpuInUse(engine: UpscaleEngineState | undefined): string | null {
+  const leading = leadingModel(engine)
+  return leading?.engine === 'openvino-gpu' ? gpuDisplayName(leading.device) : null
+}
 
 /** A GPU's label before OpenVINO has named it. */
 export const GPU_KINDS: Record<UpscaleGpuKind, MessageDescriptor> = {

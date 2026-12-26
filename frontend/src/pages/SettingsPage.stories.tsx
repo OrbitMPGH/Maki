@@ -24,21 +24,19 @@ type Story = StoryObj<typeof meta>
 const tabNames = ['Account', 'Preferences', 'Reading', 'Library', 'Downloads', 'Integrations', 'Users & security', 'System']
 
 export const AdminAllTabs: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas }) => {
     for (const name of tabNames) {
       await expect(await canvas.findByRole('tab', { name })).toBeVisible()
     }
     await expect(await canvas.findByRole('heading', { name: 'Sign-in' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
-    await expect(await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Setup guide' })).toBeVisible()
   },
 }
 
 export const SwitchTab: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('tab', { name: 'Library' }))
-    await expect(await canvas.findByRole('heading', { name: 'Root folders' })).toBeVisible()
-    await expect(await canvas.findByText('/library/manga')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Folders' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^\/library\/manga/ })).toBeVisible()
     await expect(canvas.queryByRole('heading', { name: 'Sign-in' })).toBeNull()
   },
 }
@@ -62,8 +60,8 @@ export const ReadingTab: Story = {
 export const LibraryTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=library'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Metadata database' })).toBeVisible()
-    await expect(await canvas.findByText(/Snapshot on disk/)).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Catalogue data' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Metadata database ./ })).toBeVisible()
   },
 }
 
@@ -97,11 +95,10 @@ export const SystemTab: Story = {
     </AfterSignIn>
   ),
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=system'] } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Backup & restore' })).toBeVisible()
-    // The card shows the latest backup and opens the rest in a modal.
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Restore' })).toHaveLength(1))
-    await expect(await canvas.findByRole('button', { name: 'All backups (3)' })).toBeVisible()
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Backup' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Backups 3 kept/ })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: /^Library health ./ }))
     await waitFor(() =>
       expect(canvas.getByRole('switch', { name: 'Analyze new files and run daily reconciliation' })).toBeChecked(),
     )
@@ -117,7 +114,7 @@ export const DeepLinkToCard: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?s=backup'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('tab', { name: 'System', selected: true })).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Backup & restore' })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Backup' })).toBeVisible())
   },
 }
 

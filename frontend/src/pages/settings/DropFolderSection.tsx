@@ -12,6 +12,7 @@ import {
 import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { SettingsLoadError } from '../../components/settings/SettingsLoadError'
 import { DrillChoices, useDrillPages } from '../../components/ui/DrillPanel'
 import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
@@ -19,6 +20,7 @@ import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { formatDateTime } from '../../format'
 import { IconClock, IconCopy, IconFolder, IconFolderDown, IconFolderSearch, IconRefresh } from '../../lib/icons'
 import { SettingsSection } from './SettingsSection'
+import { SettingsSummary } from './SettingsGroup'
 
 type Page = 'main' | 'folder' | 'interval' | 'files'
 
@@ -31,7 +33,8 @@ const PARENTS: Record<Page, Page> = { main: 'main', folder: 'main', interval: 'm
  */
 export function DropFolderSection() {
   const { t } = useLingui()
-  const { data: saved } = useDropFolderSettings()
+  const settingsQuery = useDropFolderSettings()
+  const { data: saved } = settingsQuery
   const { data: status } = useDropFolderStatus()
   const save = useSaveDropFolderSettings()
   const run = useRunDropFolder()
@@ -68,6 +71,24 @@ export function DropFolderSection() {
     <SettingsSection
       id="drop-folder"
       title={<Trans>Drop folder</Trans>}
+      icon={IconFolderDown}
+      summary={
+        <SettingsSummary query={settingsQuery}>
+          {() =>
+            !stored.enabled ? (
+              <Trans>Off</Trans>
+            ) : status?.lastError ? (
+              <span className="settings-value" data-tone="danger">
+                <Trans>Couldn't read the folder</Trans>
+              </span>
+            ) : stored.placement === 'move' ? (
+              <Plural value={stored.intervalMinutes} one="Every minute, moves" other="Every # minutes, moves" />
+            ) : (
+              <Plural value={stored.intervalMinutes} one="Every minute, copies" other="Every # minutes, copies" />
+            )
+          }
+        </SettingsSummary>
+      }
       description={
         <Trans>
           Maki checks this folder for comics. Anything that names exactly one series in your library is imported into
@@ -86,6 +107,7 @@ export function DropFolderSection() {
       }}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconFolderDown}

@@ -16,7 +16,7 @@ stray-chapters smart-download read-cleanup languages sources volume-first volume
 flaresolverr madokami source-proxy indexer downloadclient remove-after-seeding stalled-torrents profiles formats
 upgrades upgrade-unread-only volume-releases missing-chapter-search minimum-seeders auto-approve-volumes kavita
 suwayomi scrobbling tracker-import-progress tracker-manga-list import-lists notifications users user-mode login-names
-security signin-page oidc network backup image-cache health logs updates
+security signin-page oidc network backup image-cache health logs updates setup-guide
 `
   .trim()
   .split(/\s+/)

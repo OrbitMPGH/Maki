@@ -1,10 +1,11 @@
 import '../../styles/page-conversion.css'
 import { Button, Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
+import { IconFileZip, IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
+import { SettingsSummary } from './SettingsGroup'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect } from '../../components/settings/SettingControls'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
@@ -33,6 +34,10 @@ export function PageConversionSection() {
     <SettingsSection
       id="page-conversion"
       title={<Trans>Page conversion</Trans>}
+      icon={IconFileZip}
+      summary={
+        <SettingsSummary query={statusQuery}>{() => status && <ConversionValue status={status} />}</SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
       <SettingsRowsBlock>
@@ -102,6 +107,24 @@ export function PageConversionSection() {
       </SettingsRowsBlock>
       {status && <ParallelLimit parallel={status.parallel} />}
     </SettingsSection>
+  )
+}
+
+/** The choice, and how far the pass over the library is while there is one. */
+function ConversionValue({ status }: { status: PageConversionStatus }) {
+  const summarize = useSettingsSummary()
+  const { settings, pass, library } = status
+  const choice = summarize(settings)
+  const left = library.pendingFiles
+  if (!settings.format || pass.state === 'idle' || left === 0) return choice
+  if (pass.state === 'running') {
+    return <Plural value={left} one={`${choice}, # file to go`} other={`${choice}, # files to go`} />
+  }
+  return (
+    // Paused by Maki itself, it goes on only once someone has seen why.
+    <span className="settings-value" data-tone={pass.hold ? 'warn' : undefined}>
+      <Plural value={left} one={`${choice}, paused with # file to go`} other={`${choice}, paused with # files to go`} />
+    </span>
   )
 }
 

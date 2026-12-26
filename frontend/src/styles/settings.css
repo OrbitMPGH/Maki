@@ -548,6 +548,56 @@ label.setting-row-label {
 .new-setting-focus .setting-row[data-new-control]:not([data-new-control] ~ [data-new-control], [data-new-control] *) {
   border-top-color: transparent;
 }
+/* --- BC: Library and System in sections ---------------------------------------- */
+/* A value that waits for someone, or says what went wrong. */
+.settings-value[data-tone='warn'] {
+  color: var(--warn);
+}
+.settings-value[data-tone='danger'] {
+  color: var(--danger);
+}
+.settings-value-mono {
+  font-family: var(--mantine-font-family-monospace);
+}
+/* The line under a row's label and value (`below`), clear of the row's edge. */
+.setting-row-below {
+  flex: 1 0 100%;
+  padding-block: 2px 6px;
+}
+.root-folder-path {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.root-folder-space {
+  position: relative;
+}
+/* From the disk's far end, over the free part: what downloads leave alone. */
+.root-folder-kept {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--neutral) 55%, transparent);
+}
+/* A path under a figure loses its middle rather than its end. */
+.settings-group .figure-strip :is(.figure-strip-item, .figure-strip-hint) {
+  min-width: 0;
+}
+/* The file field of "Restore from a file" stands hidden between two rows. */
+.settings-rows > input[type='file'] + .setting-row {
+  border-top: 1px solid var(--hairline);
+}
+.settings-group .figure-strip[data-flush] {
+  border-bottom: 1px solid var(--hairline);
+}
+/* A quiet last line of a section, with a link. */
+.settings-group-line {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
 /* --- Users & security -------------------------------------------------------- */
 .users-count {
   color: var(--ink-3);

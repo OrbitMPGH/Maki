@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -28,6 +28,8 @@ import {
   IconGauge,
   IconHistory,
   IconMegaphone,
+  IconPhoto,
+  IconRefresh,
   IconRestore,
   IconStethoscope,
   IconTrash,
@@ -43,6 +45,11 @@ import { FigureStrip } from '../../components/ui/FigureStrip'
 import { TagChip } from '../../components/ui/TagChip'
 import { relativeTime } from '../../components/ui/time'
 import { SettingsSection } from './SettingsSection'
+import { SettingsSummary } from './SettingsGroup'
+import { latestBackup, useBackupKind } from './backups'
+import { SettingsPlaceContext } from '../../components/settings/settingsPlace'
+import { SettingsLoadError } from '../../components/settings/SettingsLoadError'
+import { SETTINGS_TARGET_EVENT, useSettingsTarget } from '../../components/settings/settingsTarget'
 import {
   useBackups,
   useBackupSettings,
@@ -72,17 +79,23 @@ import { useHealthData, useSaveHealthOptions, type HealthOptions } from '../../a
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { StatusDot } from '../../components/ui/StatusDot'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ListState } from '../../components/ui/ListState'
+import { ListState, SkeletonRows } from '../../components/ui/ListState'
 import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
+type BackupPage = 'main' | 'schedule'
+const BACKUP_PARENTS: Record<BackupPage, BackupPage> = { main: 'main', schedule: 'main' }
+
 export function BackupSection() {
   const { t } = useLingui()
+  const placed = useContext(SettingsPlaceContext) !== null
+  const pages = useDrillPages<BackupPage>('main', BACKUP_PARENTS)
   const backupsQuery = useBackups()
   const backups = backupsQuery.data
-  const { data: retentionSettings } = useBackupSettings()
+  const retentionQuery = useBackupSettings()
+  const { data: retentionSettings } = retentionQuery
   const create = useCreateBackup()
   const remove = useDeleteBackup()
   const restore = useRestoreBackup()
@@ -94,7 +107,7 @@ export function BackupSection() {
     save: (scheduled) => saveSchedule({ scheduled }),
   })
 
-  const kindLabel = (kind: string) => (kind === 'auto' ? t`Automatic` : kind === 'manual' ? t`Manual` : kind === 'scheduled' ? t`Scheduled` : kind)
+  const kindLabel = useBackupKind()
 
   const [retentionDraft, setRetentionDraft] = useState<number | null>(null)
   const [target, setTarget] = useState<RestoreTarget | null>(null)
@@ -102,10 +115,8 @@ export function BackupSection() {
   const [listing, setListing] = useState(false)
   const backupCount = backups?.length ?? 0
   const totalSize = formatBytes((backups ?? []).reduce((n, b) => n + b.sizeBytes, 0))
-  const latest = (backups ?? []).reduce<NonNullable<typeof backups>[number] | undefined>(
-    (best, b) => (!best || b.manifest.createdUtc > best.manifest.createdUtc ? b : best),
-    undefined,
-  )
+  const latest = latestBackup(backups)
+  const latestAgo = latest ? relativeTime(latest.manifest.createdUtc) : ''
 
   // Named, so the restore title extracts as `{backupName}` instead of an anonymous slot.
   const backupName =
@@ -136,6 +147,44 @@ export function BackupSection() {
     else upload.mutate(target.file, { onSuccess, onError })
   }
 
+  const warning = (
+    <Note>
+      <Trans>
+        Backups hold API keys and passwords in plain text. Treat a downloaded one like a
+        password.
+      </Trans>
+    </Note>
+  )
+  const backUpNow = () =>
+    create.mutate(undefined, {
+      onSuccess: () => notifications.show({ message: now`Backup created`, color: 'var(--ok)' }),
+    })
+  const scheduleRows = (
+    <SettingsRows>
+      <SettingRow
+        label={t`Back up on a schedule`}
+        hint={
+          <Trans>
+            Follows{' '}
+            <Anchor component={Link} to="/settings?tab=system&s=backup-freshness" inherit>
+              Backup freshness
+            </Anchor>{' '}
+            further down.
+          </Trans>
+        }
+        cue={schedule.cue}
+        disabled={!retentionSettings}
+        control={<Switch checked={schedule.value} onChange={(e) => schedule.change(e.currentTarget.checked)} />}
+      />
+      <SettingRow
+        label={t`Backups to keep`}
+        hint={t`Per kind: automatic, manual and scheduled.`}
+        disabled={!retentionSettings}
+        control={<SettingsNumberInput min={1} max={50} value={retention} onChange={setRetentionDraft} />}
+      />
+    </SettingsRows>
+  )
+
   return (
     <SettingsSection
       id="backup"
@@ -144,6 +193,13 @@ export function BackupSection() {
         <Trans>
           The database and <Code>config.json</Code>, without manga files or covers.
         </Trans>
+      }
+      actions={
+        placed && (
+          <Button size="xs" variant="light" loading={create.isPending} onClick={backUpNow}>
+            <Trans>Back up now</Trans>
+          </Button>
+        )
       }
       dirty={retentionDirty}
       unsaved={retentionDirty ? [t`Backups to keep`] : []}
@@ -157,106 +213,146 @@ export function BackupSection() {
       onSave={() => saveRetention.mutate({ retention }, { onSuccess: () => setRetentionDraft(null) })}
       panelProps={{ p: 0 }}
     >
-      <SettingsRowsBlock>
-        <Stack>
-          <Note>
-            <Trans>
-              Backups hold API keys and passwords in plain text. Treat a downloaded one like a
-              password.
-            </Trans>
-          </Note>
+      {placed ? (
+        <SettingsRowsDrill page={pages.page} depth={pages.depth} onTarget={pages.reset}>
+          {pages.page === 'main' && (
+            <SettingsRows>
+              <SettingRow
+                icon={IconArchive}
+                label={<Trans>Backups</Trans>}
+                hint={
+                  <Trans>
+                    The database and <Code>config.json</Code>, without manga files or covers.
+                  </Trans>
+                }
+                value={
+                  <SettingsSummary query={backupsQuery}>
+                    {() =>
+                      backupCount === 0 ? (
+                        <Trans>None yet</Trans>
+                      ) : (
+                        <Plural value={backupCount} one={`# kept, ${latestAgo}`} other={`# kept, latest ${latestAgo}`} />
+                      )
+                    }
+                  </SettingsSummary>
+                }
+                onOpen={() => setListing(true)}
+              />
+              <SettingRow
+                ref={pages.rowRef('schedule')}
+                icon={IconClock}
+                label={<Trans>Schedule</Trans>}
+                value={
+                  <SettingsSummary query={retentionQuery}>
+                    {() =>
+                      retentionSettings?.scheduled ? (
+                        <Plural
+                          value={retentionSettings.retention}
+                          one="On, keeps # of each kind"
+                          other="On, keeps # of each kind"
+                        />
+                      ) : (
+                        <Trans>Off</Trans>
+                      )
+                    }
+                  </SettingsSummary>
+                }
+                onOpen={() => pages.open('schedule')}
+              />
+              <FileButton onChange={(f) => f && setTarget({ kind: 'upload', file: f })} accept=".zip">
+                {({ onClick }) => (
+                  <SettingRow
+                    icon={IconUpload}
+                    label={<Trans>Restore from a file</Trans>}
+                    hint={t`Asks first, then restarts Maki.`}
+                    value={null}
+                    onOpen={onClick}
+                  />
+                )}
+              </FileButton>
+            </SettingsRows>
+          )}
+          {pages.page === 'schedule' && (
+            <SettingsRowsDrillPage title={<Trans>Schedule</Trans>} backRef={pages.backRef} onBack={pages.back}>
+              <SettingsLoadError query={retentionQuery} />
+              <SettingsRowsBlock>{warning}</SettingsRowsBlock>
+              {scheduleRows}
+            </SettingsRowsDrillPage>
+          )}
+        </SettingsRowsDrill>
+      ) : (
+        <>
+          <SettingsRowsBlock>
+            <Stack>
+              {warning}
 
-          <ListState
-            query={backupsQuery}
-            skeleton={<Skeleton h={30} radius="sm" />}
-            errorTitle={t`Couldn't load backups`}
-            empty={<EmptyState compact mood="asleep" title={t`No backups yet`} />}
-          >
-            {latest && (
-              <Group justify="space-between" wrap="wrap" gap="sm">
-                <Group gap="sm" wrap="nowrap" miw={0}>
-                  <Text size="sm" c="var(--ink-3)">
-                    <Trans>Latest</Trans>
-                  </Text>
-                  <Text size="sm" fw={600} style={{ whiteSpace: 'nowrap' }}>
-                    <TimeAgo value={latest.manifest.createdUtc} />
-                  </Text>
-                  <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
-                  <Text size="sm" c="var(--ink-2)">
-                    {formatBytes(latest.sizeBytes)}
-                  </Text>
-                </Group>
-                <Group gap={4} wrap="nowrap">
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    color="var(--ink-hi)"
-                    onClick={() => setTarget({ kind: 'existing', name: latest.name })}
-                  >
-                    <Trans>Restore</Trans>
-                  </Button>
-                  <ActionIcon
-                    variant="subtle"
-                    color="var(--neutral)"
-                    onClick={() => void downloadBackup(latest.name)}
-                    aria-label={t`Download backup`}
-                  >
-                    <IconDownload size={16} />
-                  </ActionIcon>
-                  <Button size="xs" variant="default" leftSection={<IconArchive size={16} />} onClick={() => setListing(true)}>
-                    <Trans>All backups ({backupCount})</Trans>
-                  </Button>
-                </Group>
-              </Group>
-            )}
-          </ListState>
+              <ListState
+                query={backupsQuery}
+                skeleton={<Skeleton h={30} radius="sm" />}
+                errorTitle={t`Couldn't load backups`}
+                empty={<EmptyState compact mood="asleep" title={t`No backups yet`} />}
+              >
+                {latest && (
+                  <Group justify="space-between" wrap="wrap" gap="sm">
+                    <Group gap="sm" wrap="nowrap" miw={0}>
+                      <Text size="sm" c="var(--ink-3)">
+                        <Trans>Latest</Trans>
+                      </Text>
+                      <Text size="sm" fw={600} style={{ whiteSpace: 'nowrap' }}>
+                        <TimeAgo value={latest.manifest.createdUtc} />
+                      </Text>
+                      <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
+                      <Text size="sm" c="var(--ink-2)">
+                        {formatBytes(latest.sizeBytes)}
+                      </Text>
+                    </Group>
+                    <Group gap={4} wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        color="var(--ink-hi)"
+                        onClick={() => setTarget({ kind: 'existing', name: latest.name })}
+                      >
+                        <Trans>Restore</Trans>
+                      </Button>
+                      <ActionIcon
+                        variant="subtle"
+                        color="var(--neutral)"
+                        onClick={() => void downloadBackup(latest.name)}
+                        aria-label={t`Download backup`}
+                      >
+                        <IconDownload size={16} />
+                      </ActionIcon>
+                      <Button size="xs" variant="default" leftSection={<IconArchive size={16} />} onClick={() => setListing(true)}>
+                        <Trans>All backups ({backupCount})</Trans>
+                      </Button>
+                    </Group>
+                  </Group>
+                )}
+              </ListState>
 
-          <Divider />
+              <Divider />
 
-          <Group>
-            <Button
-              onClick={() =>
-                create.mutate(undefined, {
-                  onSuccess: () => notifications.show({ message: now`Backup created`, color: 'var(--ok)' }),
-                })
-              }
-              loading={create.isPending}
-            >
-              <Trans>Back up now</Trans>
-            </Button>
-            <FileButton onChange={(f) => f && setTarget({ kind: 'upload', file: f })} accept=".zip">
-              {(props) => (
-                <Button {...props} variant="default" leftSection={<IconUpload size={16} />}>
-                  <Trans>Restore from file…</Trans>
+              <Group>
+                <Button
+                  onClick={backUpNow}
+                  loading={create.isPending}
+                >
+                  <Trans>Back up now</Trans>
                 </Button>
-              )}
-            </FileButton>
-          </Group>
-        </Stack>
-      </SettingsRowsBlock>
-      <SettingsRows>
-        <SettingRow
-          label={t`Back up on a schedule`}
-          hint={
-            <Trans>
-              Follows{' '}
-              <Anchor component={Link} to="/settings?tab=system&s=backup-freshness" inherit>
-                Backup freshness
-              </Anchor>{' '}
-              further down.
-            </Trans>
-          }
-          cue={schedule.cue}
-          disabled={!retentionSettings}
-          control={<Switch checked={schedule.value} onChange={(e) => schedule.change(e.currentTarget.checked)} />}
-        />
-        <SettingRow
-          label={t`Backups to keep`}
-          hint={t`Per kind: automatic, manual and scheduled.`}
-          disabled={!retentionSettings}
-          control={<SettingsNumberInput min={1} max={50} value={retention} onChange={setRetentionDraft} />}
-        />
-      </SettingsRows>
+                <FileButton onChange={(f) => f && setTarget({ kind: 'upload', file: f })} accept=".zip">
+                  {(props) => (
+                    <Button {...props} variant="default" leftSection={<IconUpload size={16} />}>
+                      <Trans>Restore from file…</Trans>
+                    </Button>
+                  )}
+                </FileButton>
+              </Group>
+            </Stack>
+          </SettingsRowsBlock>
+          {scheduleRows}
+        </>
+      )}
 
       <Modal
         opened={listing}
@@ -270,63 +366,70 @@ export function BackupSection() {
           <Note>
             <Trans>Backups hold API keys and passwords in plain text. Treat a downloaded one like a password.</Trans>
           </Note>
-          <Table.ScrollContainer minWidth={520}>
-            <Table className="panel-table ops-table">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th><Trans>Created</Trans></Table.Th>
-                  <Table.Th><Trans>Kind</Trans></Table.Th>
-                  <Table.Th><Trans>Version</Trans></Table.Th>
-                  <Table.Th><Trans>Size</Trans></Table.Th>
-                  <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {(backups ?? []).map((b) => (
-                  <Table.Tr key={b.name}>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
-                    <Table.Td>
-                      <TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="xs" c="var(--ink-3)">
-                        {b.manifest.appVersion}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>{formatBytes(b.sizeBytes)}</Table.Td>
-                    <Table.Td>
-                      <Group gap={4} justify="flex-end" wrap="nowrap">
-                        <Button
-                          size="xs"
-                          variant="subtle"
-                          color="var(--ink-hi)"
-                          onClick={() => setTarget({ kind: 'existing', name: b.name })}
-                        >
-                          <Trans>Restore</Trans>
-                        </Button>
-                        <ActionIcon
-                          variant="subtle"
-                          color="var(--neutral)"
-                          onClick={() => void downloadBackup(b.name)}
-                          aria-label={t`Download backup`}
-                        >
-                          <IconDownload size={16} />
-                        </ActionIcon>
-                        <ActionIcon
-                          variant="subtle"
-                          color="var(--danger)"
-                          onClick={() => setDeleting(b.name)}
-                          aria-label={t`Delete backup`}
-                        >
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Group>
-                    </Table.Td>
+          <ListState
+            query={backupsQuery}
+            skeleton={<SkeletonRows rows={3} />}
+            errorTitle={t`Couldn't load backups`}
+            empty={<EmptyState compact mood="asleep" title={t`No backups yet`} />}
+          >
+            <Table.ScrollContainer minWidth={520}>
+              <Table className="panel-table ops-table">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th><Trans>Created</Trans></Table.Th>
+                    <Table.Th><Trans>Kind</Trans></Table.Th>
+                    <Table.Th><Trans>Version</Trans></Table.Th>
+                    <Table.Th><Trans>Size</Trans></Table.Th>
+                    <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+                </Table.Thead>
+                <Table.Tbody>
+                  {(backups ?? []).map((b) => (
+                    <Table.Tr key={b.name}>
+                      <Table.Td style={{ whiteSpace: 'nowrap' }}><TimeAgo value={b.manifest.createdUtc} /></Table.Td>
+                      <Table.Td>
+                        <TagChip size="sm">{kindLabel(b.manifest.kind)}</TagChip>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs" c="var(--ink-3)">
+                          {b.manifest.appVersion}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>{formatBytes(b.sizeBytes)}</Table.Td>
+                      <Table.Td>
+                        <Group gap={4} justify="flex-end" wrap="nowrap">
+                          <Button
+                            size="xs"
+                            variant="subtle"
+                            color="var(--ink-hi)"
+                            onClick={() => setTarget({ kind: 'existing', name: b.name })}
+                          >
+                            <Trans>Restore</Trans>
+                          </Button>
+                          <ActionIcon
+                            variant="subtle"
+                            color="var(--neutral)"
+                            onClick={() => void downloadBackup(b.name)}
+                            aria-label={t`Download backup`}
+                          >
+                            <IconDownload size={16} />
+                          </ActionIcon>
+                          <ActionIcon
+                            variant="subtle"
+                            color="var(--danger)"
+                            onClick={() => setDeleting(b.name)}
+                            aria-label={t`Delete backup`}
+                          >
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        </Group>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          </ListState>
         </Stack>
         <ModalFooter
           status={<Plural value={backupCount} one={`# backup, ${totalSize}`} other={`# backups, ${totalSize}`} />}
@@ -406,10 +509,13 @@ function ReleaseNotesButton({ version, notes, releaseUrl }: { version: string; n
 
 export function UpdatesSection() {
   const { t } = useLingui()
-  const { data: settings } = useUpdateSettings()
+  const placed = useContext(SettingsPlaceContext) !== null
+  const settingsQuery = useUpdateSettings()
+  const { data: settings } = settingsQuery
   const { mutateAsync } = useSaveUpdateSettings()
   const check = useInstantSave({ value: settings?.checkForUpdates ?? true, save: (on) => mutateAsync(on) })
-  const { data: status } = useUpdateStatus()
+  const statusQuery = useUpdateStatus()
+  const { data: status } = statusQuery
   const checkNow = useCheckForUpdatesNow()
   const latestVersion = status?.latestVersion
   const skippedVersion = useSyncExternalStore(subscribeSkippedVersion, getSkippedVersion)
@@ -425,8 +531,27 @@ export function UpdatesSection() {
     <SettingsSection
       id="updates"
       title={<Trans>Updates</Trans>}
+      icon={IconRefresh}
+      summary={
+        <SettingsSummary query={statusQuery}>
+          {() =>
+            status?.isDevBuild ? (
+              <Trans>Unofficial build</Trans>
+            ) : status?.updateAvailable && latestVersion ? (
+              <span className="settings-value" data-tone="warn">
+                <Trans>{latestVersion} is available</Trans>
+              </span>
+            ) : status?.checkedAt ? (
+              <Trans>Up to date</Trans>
+            ) : (
+              <Trans>Not checked yet</Trans>
+            )
+          }
+        </SettingsSummary>
+      }
+      // Its row says which version, and that is enough there.
       status={
-        status?.updateAvailable && !status.isDevBuild ? (
+        !placed && status?.updateAvailable && !status.isDevBuild ? (
           <StatusDot tone="warn" role="status">
             <Trans>Update available</Trans>
           </StatusDot>
@@ -441,6 +566,7 @@ export function UpdatesSection() {
       }
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={settingsQuery} />
       <SettingsRows>
         <SettingRow
           label={t`Check for updates`}
@@ -552,7 +678,8 @@ export function UpdatesSection() {
 export function ImageCacheSection() {
   const { t } = useLingui()
   const [awaitingStart, setAwaitingStart] = useState(false)
-  const { data } = useImageCache(awaitingStart)
+  const cacheQuery = useImageCache(awaitingStart)
+  const { data } = cacheQuery
   const rebuild = useRebuildImageCache()
   const [confirmForce, setConfirmForce] = useState(false)
 
@@ -574,6 +701,8 @@ export function ImageCacheSection() {
   const lastError = status?.lastError
   const processedCount = status?.processed ?? 0
   const totalCount = status?.total ?? 0
+  const processedLabel = formatNumber(processedCount)
+  const totalLabel = formatNumber(totalCount)
   const finishedAtLabel = status?.finishedAt ? formatDateTime(status.finishedAt) : undefined
   const downloadedCount = status ? formatNumber(status.downloaded) : undefined
   const failedCount = status ? formatNumber(status.failed) : undefined
@@ -633,80 +762,106 @@ export function ImageCacheSection() {
     <SettingsSection
       id="image-cache"
       title={<Trans>Image cache</Trans>}
+      icon={IconPhoto}
+      summary={
+        <SettingsSummary query={cacheQuery}>
+          {() =>
+            running ? (
+              status?.phase === 'clearing' || totalCount === 0 ? (
+                <Trans>Rebuilding</Trans>
+              ) : (
+                <Trans>
+                  Rebuilding, {processedLabel} of {totalLabel}
+                </Trans>
+              )
+            ) : lastError ? (
+              <span className="settings-value" data-tone="danger">
+                <Trans>Last rebuild failed</Trans>
+              </span>
+            ) : (
+              <Plural value={coverFileCount} one={`# poster, ${coverBytesLabel}`} other={`# posters, ${coverBytesLabel}`} />
+            )
+          }
+        </SettingsSummary>
+      }
+      panelProps={{ p: 0 }}
     >
-      <FigureStrip
-        loading={!usage}
-        figures={[
-          {
-            label: t`Posters`,
-            value: coverFileCount,
-            hint:
-              usage && usage.coversMissing > 0
-                ? plural(seriesTotalCount, {
-                    one: `${coverBytesLabel}, ${coversMissingLabel} of # series has no usable poster`,
-                    other: `${coverBytesLabel}, ${coversMissingLabel} of # series have no usable poster`,
-                  })
-                : usage && <Trans>{coverBytesLabel}, every series has one</Trans>,
-          },
-          {
-            label: t`Reader thumbnails`,
-            value: thumbnailFileCount,
-            hint: thumbnailBytesLabel,
-          },
-          {
-            label: t`Last rebuild`,
-            value: lastRunValue,
-            tone: running ? 'info' : lastError ? 'danger' : undefined,
-            zero: !running && !lastError && !status?.finishedAt,
-            hint: lastRunHint,
-          },
-        ]}
-      />
-
-      {(running || pct !== null) && (
-        <ProgressBar
-          kind={running ? 'working' : 'share'}
-          value={pct}
-          tone={status?.lastError ? 'danger' : undefined}
-          label={t`Cache progress`}
-          style={{ marginTop: 'var(--mantine-spacing-sm)' }}
+      <SettingsLoadError query={cacheQuery} />
+      <SettingsRowsBlock>
+        <FigureStrip
+          loading={!usage}
+          figures={[
+            {
+              label: t`Posters`,
+              value: coverFileCount,
+              hint:
+                usage && usage.coversMissing > 0
+                  ? plural(seriesTotalCount, {
+                      one: `${coverBytesLabel}, ${coversMissingLabel} of # series has no usable poster`,
+                      other: `${coverBytesLabel}, ${coversMissingLabel} of # series have no usable poster`,
+                    })
+                  : usage && <Trans>{coverBytesLabel}, every series has one</Trans>,
+            },
+            {
+              label: t`Reader thumbnails`,
+              value: thumbnailFileCount,
+              hint: thumbnailBytesLabel,
+            },
+            {
+              label: t`Last rebuild`,
+              value: lastRunValue,
+              tone: running ? 'info' : lastError ? 'danger' : undefined,
+              zero: !running && !lastError && !status?.finishedAt,
+              hint: lastRunHint,
+            },
+          ]}
         />
-      )}
 
-      <Group gap="xs" mt="md">
-        <Button
-          variant="default"
-          size="xs"
-          loading={rebuild.isPending}
-          disabled={running}
-          onClick={() => start(false)}
-        >
-          <Trans>Rebuild missing</Trans>
-        </Button>
-        <Button
-          variant="default"
-          size="xs"
-          disabled={running || rebuild.isPending}
-          onClick={() => setConfirmForce(true)}
-        >
-          <Trans>Rebuild all</Trans>
-        </Button>
-      </Group>
+        {(running || pct !== null) && (
+          <ProgressBar
+            kind={running ? 'working' : 'share'}
+            value={pct}
+            tone={status?.lastError ? 'danger' : undefined}
+            label={t`Cache progress`}
+            style={{ marginTop: 'var(--mantine-spacing-sm)' }}
+          />
+        )}
 
-      <ConfirmDialog
-        opened={confirmForce}
-        onClose={() => setConfirmForce(false)}
-        title={t`Rebuild every poster`}
-        description={plural(seriesTotalCount, {
-          one: 'This re-downloads the poster for the # series, one metadata lookup and one image each. Use "Rebuild missing" instead if you are only fixing covers that fail to load.',
-          other: 'This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use "Rebuild missing" instead if you are only fixing covers that fail to load.',
-        })}
-        confirmLabel={<Trans>Rebuild all</Trans>}
-        onConfirm={() => {
-          setConfirmForce(false)
-          start(true)
-        }}
-      />
+        <Group gap="xs" mt="md">
+          <Button
+            variant="default"
+            size="xs"
+            loading={rebuild.isPending}
+            disabled={running}
+            onClick={() => start(false)}
+          >
+            <Trans>Rebuild missing</Trans>
+          </Button>
+          <Button
+            variant="default"
+            size="xs"
+            disabled={running || rebuild.isPending}
+            onClick={() => setConfirmForce(true)}
+          >
+            <Trans>Rebuild all</Trans>
+          </Button>
+        </Group>
+
+        <ConfirmDialog
+          opened={confirmForce}
+          onClose={() => setConfirmForce(false)}
+          title={t`Rebuild every poster`}
+          description={plural(seriesTotalCount, {
+            one: 'This re-downloads the poster for the # series, one metadata lookup and one image each. Use "Rebuild missing" instead if you are only fixing covers that fail to load.',
+            other: 'This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use "Rebuild missing" instead if you are only fixing covers that fail to load.',
+          })}
+          confirmLabel={<Trans>Rebuild all</Trans>}
+          onConfirm={() => {
+            setConfirmForce(false)
+            start(true)
+          }}
+        />
+      </SettingsRowsBlock>
     </SettingsSection>
   )
 }
@@ -729,7 +884,14 @@ const thresholdPercent = (value: number) => formatPercent(value / 100, Number.is
  */
 export function HealthSettingsSection() {
   const { t } = useLingui()
-  const { data } = useHealthData<HealthOptions>('/options')
+  const optionsQuery = useHealthData<HealthOptions>('/options')
+  const { data } = optionsQuery
+  // Not in the registry by itself, so a link to it only finds the row once the card is open.
+  useSettingsTarget((id) => {
+    if (id !== 'backup-freshness') return false
+    document.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: 'health' }))
+    return true
+  })
   const save = useSaveHealthOptions()
   const { mutateAsync } = useSaveHealthOptions({ optimistic: true })
   const scanning = useInstantSave({
@@ -774,6 +936,23 @@ export function HealthSettingsSection() {
     <SettingsSection
       id="health"
       title={<Trans>Library health</Trans>}
+      icon={IconStethoscope}
+      summary={
+        <SettingsSummary query={optionsQuery}>
+          {() => {
+            if (!data) return null
+            const hour = formatHour(data.scanHour)
+            const limit = formatNumber(data.warningGiB)
+            return data.automaticScanning ? (
+              <Trans>
+                Every day at {hour}, warns below {limit} GiB
+              </Trans>
+            ) : (
+              <Trans>No daily scan, warns below {limit} GiB</Trans>
+            )
+          }}
+        </SettingsSummary>
+      }
       dirty={unsaved.length > 0}
       unsaved={unsaved}
       saving={save.isPending}
@@ -786,6 +965,7 @@ export function HealthSettingsSection() {
       onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
       panelProps={{ p: 0 }}
     >
+      <SettingsLoadError query={optionsQuery} />
       <SettingsRows>
         <SettingRow
           icon={IconStethoscope}

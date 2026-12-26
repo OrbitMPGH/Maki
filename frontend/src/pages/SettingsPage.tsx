@@ -12,12 +12,9 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { ActionIcon, Kbd, Stack, Tabs } from '@mantine/core'
 import { PageBar } from '../components/ui/PageBar'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Menu } from '../components/ui/Menu'
-import { OverflowButton } from '../components/ui/OverflowButton'
 import { SearchInput } from '../components/ui/SearchInput'
 import { Tooltip } from '../components/ui/Tooltip'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { useAuth } from '../auth/AuthProvider'
 import {
   SETTINGS_ENTRY_ALIASES,
   SETTINGS_TAB_ALIASES,
@@ -28,9 +25,8 @@ import {
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
 import { countSettings, findSettings } from '../lib/settingsFind'
-import { IconArrowLeft, IconArrowRight, IconConfetti, IconRoute, IconSearch } from '../lib/icons'
+import { IconArrowLeft, IconArrowRight, IconConfetti, IconSearch } from '../lib/icons'
 import { useVisibleSettingsEntries } from './settings/useVisibleSettingsEntries'
-import { useCompleteSetup } from '../api/hooks'
 import { useReaderUsed } from '../api/reader'
 import { UnsavedOf, UnsavedSettingsContext } from '../components/settings/SaveButton'
 import { SettingsFind, SettingsFindHeld } from '../components/settings/SettingsFind'
@@ -126,10 +122,7 @@ export default function SettingsPage() {
   const phone = usePhoneWidth()
   const location = useLocation()
   const navigate = useNavigate()
-  const { me } = useAuth()
-  const isAdmin = me?.isAdmin ?? false
   const [searchParams, setSearchParams] = useSearchParams()
-  const completeSetup = useCompleteSetup()
   const readerUsedPending = useReaderUsed().isPending
   const visible = useVisibleSettingsEntries()
   const newIds = useNewSettingIds(visible)
@@ -460,13 +453,6 @@ export default function SettingsPage() {
       })
   }
 
-  const setupItem = {
-    id: 'setup',
-    label: t`Setup guide`,
-    icon: IconRoute,
-    loading: completeSetup.isPending,
-    onClick: () => completeSetup.mutate(false),
-  }
   const searchField = (
     <SearchInput
       ref={field}
@@ -548,26 +534,11 @@ export default function SettingsPage() {
         <PageHeader
           compact
           title={title}
-          items={listed && !find.open && isAdmin ? [setupItem] : undefined}
           actions={
             phone ? (
               back && !fieldUnder && openField
             ) : (
-              <>
-                {searchField}
-                {isAdmin && (
-                  <Menu position="bottom-end" withinPortal>
-                    <Menu.Target>
-                      <OverflowButton variant="default" size="input-sm" />
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconRoute size={16} />} disabled={setupItem.loading} onClick={setupItem.onClick}>
-                        {setupItem.label}
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                )}
-              </>
+              searchField
             )
           }
         />

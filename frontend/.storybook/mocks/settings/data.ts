@@ -137,9 +137,9 @@ export const readingProfiles: ReadingProfile[] = [
 ]
 
 export const rootFolders: RootFolder[] = [
-  { id: 1, path: '/library/manga', freeSpace: 842 * GB, accessible: true },
-  { id: 2, path: '/library/webtoons', freeSpace: 118 * GB, accessible: true },
-  { id: 3, path: 'Z:\\old-archive', freeSpace: null, accessible: false },
+  { id: 1, path: '/library/manga', freeSpace: 842 * GB, totalSpace: 3_726 * GB, accessible: true },
+  { id: 2, path: '/library/webtoons', freeSpace: 118 * GB, totalSpace: 931 * GB, accessible: true },
+  { id: 3, path: 'Z:\\old-archive', freeSpace: null, totalSpace: null, accessible: false },
 ]
 
 export const tags = [

@@ -5147,6 +5147,8 @@ export interface SystemStatus {
   isDevBuild?: boolean
   /** The version run before the latest upgrade; null on a fresh install. */
   upgradedFrom?: string | null
+  /** When the server process started. Missing on an older server. */
+  startTime?: string
 }
 
 export const SYSTEM_STATUS_KEY = ['system-status']

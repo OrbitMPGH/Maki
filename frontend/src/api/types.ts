@@ -389,6 +389,8 @@ export interface RootFolder {
   id: number
   path: string
   freeSpace: number | null
+  /** The size of the disk it is on. Null where the free space is unknown. */
+  totalSpace?: number | null
   accessible: boolean
   /** Downloads into this folder wait while free space is below this. Null is the default, 0 never holds. */
   minFreeBytes?: number | null

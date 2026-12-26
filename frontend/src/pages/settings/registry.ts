@@ -689,10 +689,10 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     tab: 'library',
     section: 'folders',
     since: '0.37.0',
-    title: msg`Root folder rules`,
+    title: msg`Where new series go`,
     admin: true,
     keywords: msg({
-      message: `root folder rules, routing, default folder, webtoon folder, adult folder, manhwa, manhua, content rating, where new series go`,
+      message: `root folder rules, rules, routing, default folder, webtoon folder, adult folder, manhwa, manhua, content rating`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -1427,6 +1427,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     admin: true,
     keywords: msg({
       message: `new version, check for updates, release, github`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'setup-guide',
+    tab: 'system',
+    section: 'server',
+    title: msg`Setup guide`,
+    admin: true,
+    since: 'next',
+    keywords: msg({
+      message: `setup wizard, first run, welcome, start over, onboarding`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
