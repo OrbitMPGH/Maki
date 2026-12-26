@@ -3,6 +3,7 @@ import { useThemeChoice } from '../theme-context'
 import { smallCoverUrl } from './coverSrcSet'
 import { DUR, EASE_LOOP_CSS, PAGE, pacedMs } from './motion'
 import { prefersReducedMotion } from './motionPrefs'
+import { webkit } from './webkit'
 
 const MAX_TINT_CACHE = 32
 const tintCache = new Map<string, string | null>()
@@ -91,6 +92,12 @@ function sampleTint(img: HTMLImageElement): string | null {
   const [hue, sat] = toHsl(r / total, g / total, b / total)
   return toHex(hue, Math.min(0.75, Math.max(0.45, sat)), 0.55)
 }
+
+/**
+ * How long a page that has gone keeps its tint, in case the next one brings its own. Writing the tint
+ * restyles the whole page, which Safari takes long enough over to stop a cover flying back to its card.
+ */
+const RELEASE_MS = webkit ? 800 : 400
 
 const ACCENT = 'var(--brand)'
 /** What the property holds now: the last value written, or the accent when it is unset. */
@@ -258,7 +265,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
         }
         window.setTimeout(() => {
           if (id === owner) easeTint(null)
-        }, 400)
+        }, RELEASE_MS)
       }
     }
     mounted.current = true
@@ -290,7 +297,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
       }
       window.setTimeout(() => {
         if (id === owner) easeTint(null)
-      }, 400)
+      }, RELEASE_MS)
     }
   }, [active, sampleUrl])
 }

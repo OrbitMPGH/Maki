@@ -2174,7 +2174,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       }
 
       const firstEl = container.querySelector<HTMLElement>('[data-series-id]')
-      // In windowed mode (>= 600 items), jump near the series's estimated row so the window mounts it.
+      // In windowed mode, jump near the series's estimated row so the window mounts it.
       if (windowOn && estimates < 2 && firstEl) {
         const itemBox = firstEl.closest<HTMLElement>('.library-card, .archived-card') ?? firstEl
         const parent = itemBox.parentElement

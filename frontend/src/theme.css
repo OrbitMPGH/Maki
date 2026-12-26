@@ -1240,6 +1240,12 @@ html[data-theme-transition]::view-transition-group(root) {
 html[data-page-settling] :is(.discover-rail, .series-row) {
   content-visibility: visible;
 }
+/* The cover a flight is about to land on, while the copy still waits where it started (hideLanding in
+   lib/pageTransition.ts). */
+html[data-cover-landing] img.series-hero-poster,
+img[data-cover-landing] {
+  visibility: hidden;
+}
 /* The copy of a cover flying into the series poster or back into its card (lib/pageTransition.ts).
    z-index 1 keeps it over the page's content and under the top bar and sticky toolbars. */
 .cover-ghost {
@@ -2456,6 +2462,15 @@ body.column-resizing * {
     transform var(--dur-medium) var(--ease-move),
     border-color var(--dur-medium) var(--ease-move),
     box-shadow var(--dur-medium) var(--ease-move);
+}
+/* Safari starts a lazy cover only once the card is on screen when the card is skipped until then, so
+   every scroll showed covers arriving and fading in. It also works out a skipped card's styles all the
+   same, so there is little to win. Long lists are windowed there instead (useWindowedRows). Only WebKit
+   knows this font. */
+@supports (font: -apple-system-body) {
+  .cover-card {
+    content-visibility: visible;
+  }
 }
 .cover-card:hover {
   transform: translateY(-4px);
@@ -10604,6 +10619,12 @@ button.upscale-device:focus-visible {
     border-color var(--dur-base) var(--ease-move);
   content-visibility: auto;
   contain-intrinsic-size: auto 84px;
+}
+/* As for `.cover-card`. */
+@supports (font: -apple-system-body) {
+  .series-row {
+    content-visibility: visible;
+  }
 }
 .series-row:hover {
   transform: translateY(-2px);

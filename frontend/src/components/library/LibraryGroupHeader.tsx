@@ -63,7 +63,7 @@ const INITIAL_UNWINDOWED_ITEMS = 28
  * One run of items rendered through the windowing hook. Each group gets its own, so a collapsed
  * group costs nothing and a long one only mounts what is on screen.
  *
- * When full windowing is off (< 600 items, preserving browser Ctrl+F), the first frame still
+ * When full windowing is off (below `WINDOW_MIN_ITEMS`, preserving browser Ctrl+F), the first frame still
  * mounts only the above-the-fold rows so initial commit/layout stay fast and visible covers do
  * not queue behind dozens of off-screen images; the rest mount two frames later in a transition.
  */

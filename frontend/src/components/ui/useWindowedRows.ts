@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
+import { webkit } from '../../lib/webkit'
 
 /**
  * Row windowing for the library's grid and list views.
@@ -25,8 +26,12 @@ import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageS
  * ResizeObserver from feeding back into itself.
  */
 
-/** Item count at which windowing switches on. Below this the full list renders. */
-export const WINDOW_MIN_ITEMS = 600
+/**
+ * Item count at which windowing switches on. Below this the full list renders. Lower in Safari, which
+ * works out the styles of every mounted card on each page change, tint and late stylesheet, where
+ * Chrome leaves out what `content-visibility` skips.
+ */
+export const WINDOW_MIN_ITEMS = webkit ? 120 : 600
 
 /** Rows rendered beyond the viewport on each side, so a fast scroll doesn't reach empty space. */
 const OVERSCAN_ROWS = 3
