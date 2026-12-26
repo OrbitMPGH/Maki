@@ -2,8 +2,7 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
-import { Button, Group, Menu, Modal, SimpleGrid } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Button, Group, SimpleGrid } from '@mantine/core'
 import { IconClock, IconDeviceTv, IconEyeOff, IconPlus } from '../../lib/icons'
 import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '../../api/animeResume'
 import { errorText } from '../../api/errorText'
@@ -13,6 +12,8 @@ import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { PosterSkeletons } from '../PosterSkeletons'
 import { EmptyState } from '../ui/EmptyState'
+import { Menu } from '../ui/Menu'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { OverflowButton } from '../ui/OverflowButton'
@@ -65,7 +66,6 @@ export function AnimeResumeExpandModal({
   const { data, isLoading, isError, refetch } = useHomeFromAnimeAll(opened)
   const { density, setDensity, cols } = useDensityPref('fromanime-expand')
   const items = data?.items
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const gridRef = useRef<HTMLDivElement>(null)
 
   return (
@@ -73,7 +73,6 @@ export function AnimeResumeExpandModal({
       opened={opened}
       onClose={onClose}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
       title={
         <span className="modal-heading-row">
           <IconDeviceTv size={16} className="panel-title-icon" aria-hidden />
@@ -218,6 +217,7 @@ function AnimeResumeCardMenuDropdown({
 
   return (
     <Menu
+      sheetTitle={seriesTitle}
       opened={opened}
       onChange={(next) => !next && onClose()}
       onExitTransitionEnd={onExited}

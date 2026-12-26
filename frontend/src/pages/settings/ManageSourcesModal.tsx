@@ -1,9 +1,11 @@
+import { Menu } from '../../components/ui/Menu'
+import { Modal } from '../../components/ui/Modal'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListError, SkeletonRows } from '../../components/ui/ListState'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ActionIcon, Button, Group, Kbd, Menu, Modal, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
-import { useHotkeys, useMediaQuery } from '@mantine/hooks'
+import { ActionIcon, Button, Group, Kbd, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
+import { useHotkeys } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -53,6 +55,7 @@ import { MetaList } from '../../components/ui/MetaList'
 import { GlobalScanlationGroupsModal } from '../../components/ScanlationGroupsModal'
 import { Callout } from '../../components/ui/Callout'
 import { announce } from '../../lib/announce'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useReorderFocus } from '../../lib/reorder'
 import { Tooltip } from '../../components/ui/Tooltip'
 
@@ -577,7 +580,7 @@ export function ManageSourcesModal({
   onCustomSaved?: (sourceName: string) => void
 }) {
   const { t } = useLingui()
-  const narrow = useMediaQuery('(max-width: 760px)') ?? false
+  const narrow = usePhoneWidth()
   const { data: sources, isFetching: sourcesFetching } = useSources()
   const priorityQuery = useSourcePriority(opened)
   const { data: priority, isFetching: priorityFetching } = priorityQuery
@@ -885,7 +888,7 @@ export function ManageSourcesModal({
     onClose()
   }
 
-  // Escape and click-outside route through the Modal's own onClose, same as Cancel, so a dirty reorder can't slip out unconfirmed.
+  // Cancel's: the window's own ways out ask by themselves, from `dirty`.
   function requestClose() {
     if (dirty) {
       setConfirmDiscard(true)
@@ -995,7 +998,7 @@ export function ManageSourcesModal({
             </Tooltip>
           )}
           {source.custom && isAdmin && (
-            <Menu position="bottom-end" withinPortal>
+            <Menu position="bottom-end" withinPortal sheetTitle={label}>
               <Menu.Target>
                 <OverflowButton aria-label={t`More for ${label}`} />
               </Menu.Target>
@@ -1224,10 +1227,11 @@ export function ManageSourcesModal({
     <>
     <Modal
       opened={opened}
-      onClose={requestClose}
+      onClose={close}
       size={MODAL_SIZE.xwide}
       closeOnEscape={!filtersOpen && !setupFor && !groupsOpen}
-      fullScreen={narrow}
+      phone="full"
+      dirty={dirty}
       closeButtonProps={{ 'aria-label': t`Close` }}
       styles={{
         content: narrow ? undefined : { height: 'min(860px, 92dvh)' },

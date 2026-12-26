@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Text, VisuallyHidden } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { ActionIcon, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconArrowBackUp, IconKeyboard, IconPlus, IconX } from '../../lib/icons'
@@ -30,6 +29,7 @@ import { twoColumns } from '../../lib/columns'
 import { formatList } from '../../format'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { Tooltip } from '../ui/Tooltip'
@@ -51,7 +51,6 @@ export function KeyboardShortcutsSection() {
   const [recording, setRecording] = useState<ShortcutActionId | null>(null)
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   // Until the saved set arrives nothing can be edited: an edit made over the defaults would save
   // them over whatever the user had.
   const loaded = Boolean(data)
@@ -340,7 +339,8 @@ export function KeyboardShortcutsSection() {
         opened={open}
         onClose={close}
         size={MODAL_SIZE.xwide}
-        fullScreen={phone}
+        // Every change saves at once.
+        dirty={false}
         // While a key is being recorded, Esc cancels the recording rather than closing the list.
         closeOnEscape={recording === null}
         title={<ModalHeading title={t`Keyboard shortcuts`} />}

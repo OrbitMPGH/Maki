@@ -1,6 +1,6 @@
 import '../styles/source-discovery-notice.css'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { Button, Modal, Stack, Switch } from '@mantine/core'
+import { Button, Stack, Switch } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -14,6 +14,7 @@ import {
 import { IconDownload, IconLinkOff, IconQuestionMark, IconSearch } from '../lib/icons'
 import { SOURCE_ICONS, SourceIcon } from '../sourceIcons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { ListError } from './ui/ListState'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Thumb } from './ui/Thumb'

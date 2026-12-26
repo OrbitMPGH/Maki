@@ -131,6 +131,8 @@
   --type-page-title: clamp(2rem, 2.6vw, 2.75rem);
   --type-feature: clamp(1.25rem, 1.8vw, 1.625rem);
   --type-section-title: 1.5rem;
+  /* The Continue hero's title on a phone, between a section's title and a page's. Nothing else takes it. */
+  --type-hero-phone: 1.75rem;
   --type-figure: 1.3125rem;
   --type-section: 1.125rem;
   --type-subhead: 1rem;
@@ -1113,7 +1115,8 @@ strong {
 :root {
   --toast-bottom: 12px;
 }
-/* Undo: what it undoes, what happened to it, and the time left as a ring on the button. */
+/* Undo: what it undoes, what happened to it, and the time left as a ring on the button. News of a
+   series has the same parts, with Read in place of Undo. */
 .maki-undo {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1387,17 +1390,30 @@ body::selection { background: var(--brand-glow); }
     --page-top-edge: var(--app-shell-header-offset, 0px);
   }
 }
-/* What covers the bottom of the window, from its edge and with the safe area in it, or 0
-   (useBottomEdge in lib/pageEdges.ts). It doesn't inherit, or each change would restyle everything
-   below it, so it only means something on the elements BOTTOM_EDGE_READERS lists. */
+/* What comes and goes at the bottom of the window (the selection bar, the last chapter's strip), from the
+   window's edge and with the safe area in it, or 0 (lib/pageEdges.ts). It doesn't inherit, or each change
+   would restyle everything below it, so it only means something on <main> and on an element with
+   useBottomEdgeReader. */
 @property --page-bottom-edge {
   syntax: '<length>';
   inherits: false;
   initial-value: 0px;
 }
-/* For anything else that floats at the bottom of a page. */
+/* The phone bar and the last chapter's strip with its gap: fixed numbers, 0 from 48em up
+   (styles/phone-bar.css). Registered so that script reads pixels (pageBottomEdge in lib/pageEdges.ts). */
+@property --phone-bar-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --phone-strip-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+/* For anything else that floats at the bottom of a page. Nothing pinned there writes its own `bottom`. */
 .above-bottom-edge {
-  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--page-bottom-edge)) + 16px);
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--phone-bar-h), var(--page-bottom-edge)) + 16px);
 }
 /* Mantine sets this to 0ms on the root while the window resizes and shortly after every start. Inherited
    by everything, each change would restyle every element on the page; only the shell's parts read it. */
@@ -1440,6 +1456,12 @@ body,
   inherits: true;
   initial-value: 0;
 }
+/* What an open keyboard covers of a sheet (components/ui/useWindowShell.tsx), written on that sheet alone. */
+@property --keyboard {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 /* Wide windows leave a widening margin on the right so the last column isn't jammed against the
    scrollbar. It ramps from the plain page padding around 1330px up to 10rem. Bleeding bands give
    back --page-gutter-start/-end rather than the shell padding. */
@@ -1461,7 +1483,9 @@ body,
     calc(env(safe-area-inset-left, 0px) + var(--page-gutter-start))
   );
   padding-inline-end: calc(var(--page-gutter-end) + env(safe-area-inset-right, 0px));
-  padding-bottom: calc(var(--app-shell-padding) + max(env(safe-area-inset-bottom, 0px), var(--page-bottom-edge)));
+  padding-bottom: calc(
+    var(--app-shell-padding) + max(env(safe-area-inset-bottom, 0px), var(--phone-bar-h), var(--page-bottom-edge))
+  );
 }
 /* With the sidebar folded into the top bar nothing sits on the left, so the gutter goes both sides. */
 .nav-collapsed .mantine-AppShell-main {
@@ -1610,29 +1634,26 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   min-width: 0;
 }
 .app-header-brand-slot {
-  display: grid;
+  display: flex;
   align-items: center;
+  gap: 10px;
   flex: 1 1 auto;
   min-width: 0;
 }
-.app-header-brand-slot > * {
-  grid-area: 1 / 1;
+.app-header-home {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 44px;
+  border-radius: var(--radius-hero);
 }
-.app-header-brand-slot > .app-header-brand {
-  transition:
-    opacity var(--dur-base) var(--ease-move),
-    transform var(--dur-base) var(--ease),
-    visibility 0s;
-}
-.app-header-brand-slot[data-scrolled] > .app-header-brand {
-  opacity: 0;
-  transform: translateY(-6px);
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-fast) var(--ease-move),
-    transform var(--dur-fast) var(--ease),
-    visibility 0s var(--dur-fast);
+/* The avatar at the end of a phone's top bar, as large as the icon buttons beside it. */
+.app-header-user {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
 }
 .app-header-title {
   min-width: 0;
@@ -1665,7 +1686,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     transform var(--dur-base) var(--ease),
     visibility 0s;
 }
-:root[data-reduce-motion] .app-header-brand-slot > * {
+:root[data-reduce-motion] .app-header-title {
   transform: none;
 }
 
@@ -1693,43 +1714,19 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   background: var(--danger);
 }
 
-/* Below Mantine's `sm` breakpoint the navbar stops being a column and becomes an overlay drawer,
-   which changes two things the desktop styles above get away with:
-   - Mantine sets --app-shell-navbar-width to 100%, so the drawer covers the page edge to edge and
-     there is nothing left to tap to dismiss it. Narrowed to a real drawer, with a scrim (rendered
-     in App.tsx) taking the rest.
-   - The see-through desktop sidebar only works because nothing ever sits behind it. Here the page
-     does, and reading the nav through the library grid is the whole complaint. Opaque. */
+/* Thumb-sized targets: the desktop sizes are mouse sizes. */
 @media (max-width: 47.9375em) {
-  .mantine-AppShell-root {
-    --app-shell-navbar-width: min(272px, 82vw);
-  }
-  .app-navbar {
-    background: var(--surface-2);
-  }
-  [data-theme='light'] .app-navbar {
-    background: var(--surface);
-  }
-  /* Thumb-sized targets: the desktop sizes are mouse sizes. */
-  .app-header .mantine-Burger-root {
-    width: 44px;
-    height: 44px;
-    padding: 13px;
-  }
   .app-header-actions .mantine-ActionIcon-root {
     width: 44px;
     min-width: 44px;
     height: 44px;
     min-height: 44px;
   }
-  .app-header-actions .command-palette-trigger {
-    width: 40px;
-    height: 40px;
-    margin-inline: 2px;
-  }
 }
-/* A collapsed sidebar on a wider screen (App.tsx) is the phone layout at any width: the same
-   header, the same drawer. Tablets are touch screens too, so the targets stay thumb-sized. */
+/* A collapsed sidebar (App.tsx) is a header with a drawer over the page. A phone has the bar at the
+   bottom instead (styles/phone-bar.css). Mantine would draw the drawer 100% wide, which leaves nothing to
+   tap to dismiss it, so it is narrowed, with a scrim taking the rest. It is opaque, since the page is
+   behind it. Tablets are touch screens too, so the targets are thumb-sized. */
 .mantine-AppShell-root.nav-collapsed {
   --app-shell-navbar-width: min(272px, 82vw);
 }
@@ -1750,13 +1747,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 44px;
   min-height: 44px;
 }
-.nav-collapsed .app-header-actions .command-palette-trigger-icon {
-  width: 40px;
-  height: 40px;
-  margin-inline: 2px;
-}
-.nav-collapsed .app-header-actions .mantine-ActionIcon-root svg,
-.nav-collapsed .app-header-actions .command-palette-trigger-icon svg {
+.nav-collapsed .app-header-actions .mantine-ActionIcon-root svg {
   width: 23px;
   height: 23px;
 }
@@ -1831,7 +1822,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 40px;
 }
 
-/* Popovers carry a fixed pixel width (the inbox bell is 380, health is 340), which Mantine writes
+/* Popovers carry a fixed pixel width (the inbox bell is 420, health is 340), which Mantine writes
    as an inline `width`, so only a max-width can rein it in. On a 375px phone the bell's dropdown
    ends up wider than the screen: Floating UI shoves it as far left as it can and the header row
    still runs under the right edge, taking "Mark all read" with it. Scoped to mobile, and a
@@ -1986,6 +1977,15 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .nav-footer-account .nav-user-chevron {
   display: none;
 }
+/* Beside three buttons the bar has no room left: it wraps to a line that isn't shown. */
+.nav-footer-account .nav-user-level {
+  flex-wrap: wrap;
+  max-height: 1.3em;
+  overflow: hidden;
+}
+.nav-footer-account .nav-user-xp {
+  min-width: 28px;
+}
 .nav-footer .nav-footer-help {
   width: 100%;
   padding: 0 10px;
@@ -1993,7 +1993,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-weight: var(--fw-semibold);
 }
 .nav-footer-chevron {
-  margin-left: auto;
+  margin-inline-start: auto;
   opacity: 0.5;
 }
 .nav-footer .nav-user {
@@ -2061,7 +2061,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   gap: 4px;
   min-width: 0;
   height: 30px;
-  padding: 0 28px 0 10px;
+  padding-inline: 10px 28px;
   border-radius: var(--radius-control);
   color: var(--brand-fg);
   font-size: var(--type-meta);
@@ -2075,12 +2075,12 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .nav-footer-star {
   flex-shrink: 0;
-  margin-right: 2px;
+  margin-inline-end: 2px;
   color: var(--rating);
 }
 .nav-footer .nav-footer-dismiss {
   position: absolute;
-  right: 6px;
+  inset-inline-end: 6px;
   display: grid;
   place-items: center;
   width: 18px;
@@ -2092,23 +2092,17 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   color: var(--ink-hi);
   background: var(--surface-hover);
 }
-/* The phone drawer is tapped, not clicked. Rows and section gaps are a little tighter than a
-   desktop column would need, so Settings still fits above the footer on an iPhone-sized screen. */
+/* In the phone's Menu sheet these are tapped, not clicked. */
 @media (max-width: 47.9375em) {
   .nav-link {
-    height: 42px;
+    height: 44px;
   }
   .nav-footer-link {
     height: 44px;
-  }
-  .app-navbar .nav-sections {
-    gap: 12px;
-  }
-  .nav-footer-link {
-    padding-right: 44px;
+    padding-inline-end: 44px;
   }
   .nav-footer .nav-footer-dismiss {
-    right: 0;
+    inset-inline-end: 0;
     width: 44px;
     height: 44px;
     border-radius: var(--radius-control);
@@ -2137,7 +2131,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   white-space: nowrap;
 }
 .nav-footer .nav-footer-version-button {
-  margin-left: -4px;
+  margin-inline-start: -4px;
   padding: 2px 4px;
   font-size: var(--type-micro);
   font-weight: 600;
@@ -2198,30 +2192,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   color: var(--ink-3);
   font-size: var(--type-label);
   font-weight: var(--fw-semibold);
-}
-/* The phone's top bar has room for the glass only, drawn like the bare Activity and bell icons beside it. */
-.command-palette-trigger-icon {
-  justify-content: center;
-  width: 34px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--neutral);
-}
-.command-palette-trigger-icon:hover {
-  border-color: transparent;
-}
-.command-palette-trigger-icon .command-palette-trigger-label,
-.command-palette-trigger-icon .command-palette-trigger-kbd {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 /* Autosize sizes its content to min-content, and a nowrap title then widened the list past a phone
    screen with a sideways scrollbar. Titles truncate inside the panel instead. */
@@ -2292,15 +2262,82 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   align-items: flex-end;
   gap: 4px;
 }
-.swipe-row-front > .inbox-row {
+.swipe-row-front > :is(.inbox-row, .inbox-fold) {
   flex: 1;
-  padding: 12px var(--mantine-spacing-md);
+}
+.swipe-row-front > .inbox-row,
+.swipe-row-front > .inbox-fold > .inbox-row {
+  padding: 8px var(--mantine-spacing-md);
 }
 .inbox-row[data-read='true'] .series-title {
   font-weight: var(--fw-regular);
 }
 .inbox-time {
   color: var(--ink-4);
+}
+/* What a series' status was and what it is now. */
+.inbox-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+.inbox-status > svg {
+  color: var(--ink-4);
+}
+[dir='rtl'] .inbox-status > svg {
+  transform: scaleX(-1);
+}
+/* A run of small news behind one line: three covers in the space of one, and its rows under it. */
+.inbox-fold {
+  display: block;
+  min-width: 0;
+}
+.inbox-fold:hover {
+  background: var(--surface-hover);
+}
+.inbox-fold-covers {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 48px;
+  margin-block: auto;
+}
+.inbox-fold-covers > .thumb {
+  grid-area: 1 / 1;
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.inbox-fold-covers > .thumb:nth-child(1) {
+  z-index: 2;
+  margin: 12px 0 0;
+}
+.inbox-fold-covers > .thumb:nth-child(2) {
+  z-index: 1;
+  margin: 6px 0 0;
+  margin-inline-start: 4px;
+}
+.inbox-fold-covers > .thumb:nth-child(3) {
+  margin-inline-start: 8px;
+}
+.inbox-fold-chevron {
+  color: var(--ink-3);
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.inbox-fold[aria-expanded='true'] .inbox-fold-chevron {
+  transform: rotate(180deg);
+}
+/* Under the text of the line that opened them. */
+.inbox-fold-rows .inbox-row {
+  padding-inline-start: calc(44px + var(--mantine-spacing-sm));
+}
+.inbox-fold-rows .swipe-row-front > .inbox-row {
+  padding-inline-start: calc(44px + var(--mantine-spacing-md));
+}
+.inbox-bell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--mantine-spacing-sm) 8px;
 }
 /* On a phone the time goes under the text, which needs the width. Past the cover and its gap. */
 @media (max-width: 47.9375em) {
@@ -2316,12 +2353,25 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     margin-block: 0;
     margin-inline-start: 44px;
   }
+  /* News of a series has its time with the text; what stands at the end is a button. */
+  .series-line.inbox-row[data-news] {
+    flex-wrap: nowrap;
+  }
+  .inbox-row[data-news] > .series-line-end {
+    flex: none;
+    margin-inline-start: 0;
+    margin-block: auto;
+  }
+  .inbox-fold-rows .inbox-row,
+  .inbox-fold-rows .swipe-row-front > .inbox-row {
+    padding-inline-start: var(--mantine-spacing-xl);
+  }
   /* The page's rows keep the time at the end of the title's line, with the row's menu after it. */
   .swipe-row-front > .series-line.inbox-row {
     flex-wrap: nowrap;
     padding-inline-end: 0;
   }
-  .swipe-row-front > .inbox-row > .series-line-end {
+  .swipe-row-front > .inbox-row:not([data-news]) > .series-line-end {
     flex: none;
     flex-direction: column;
     align-items: flex-end;
@@ -2864,7 +2914,7 @@ body.column-resizing * {
 .nav-count {
   min-width: 18px;
   height: 18px;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 0 6px;
   border-radius: var(--radius-pill);
   background: var(--mantine-primary-color-filled);
@@ -13463,66 +13513,10 @@ button.import-plan-folder-head:hover {
     inset: -7px 0;
   }
 }
-/* Library / Archived scope switch: matches Mantine SegmentedControl without FloatingIndicator layout reads. */
-.library-scope-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-.library-scope-switch[data-phone] {
-  display: flex;
-  width: 100%;
-  margin-bottom: var(--mantine-spacing-md);
-}
-.library-scope-switch[inert] {
-  opacity: 0.5;
-}
-.library-scope-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 12px;
-  border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  background: transparent;
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: var(--mantine-font-size-sm);
-  font-weight: var(--fw-semibold);
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-move), background-color var(--dur-fast) var(--ease-move);
-}
-.library-scope-switch[data-phone] .library-scope-option {
-  flex: 1;
-}
-.library-scope-option:hover {
-  color: var(--ink-hi);
-}
-.library-scope-option[data-active] {
-  color: var(--ink-hi);
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-}
-.library-scope-option:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
 .library-saved-filters {
   min-height: 1.75rem;
   margin: 0 0 var(--mantine-spacing-lg);
   transition: opacity var(--dur-fast) var(--ease-move);
-}
-.library-saved-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin-right: 0.125rem;
-  font-size: var(--type-micro);
-  color: var(--ink-4);
 }
 /* The heading and the counts scroll away, the toolbar under them stays pinned; the three stand closer
    together than the parts of the tab. */
@@ -13532,6 +13526,8 @@ button.import-plan-folder-head:hover {
 /* The filter drawer (LibraryFilterPanel): the drill pages scroll between the drawer's header and a
    footer that stays put, and each page's back header sticks to the top while its list scrolls. */
 .library-filter-drawer {
+  /* One height for all its pages on a phone, so going into one doesn't move the footer. */
+  --sheet-height: 90dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -13569,11 +13565,6 @@ button.import-plan-folder-head:hover {
 }
 .library-filter-chips {
   padding: 4px 10px 8px;
-}
-@media (max-width: 47.9375em) {
-  .library-filter-drawer {
-    --drawer-size: 100%;
-  }
 }
 @media (max-width: 47.9375em) {
   /* Home carries the same four numbers. On a phone the 2x2 tiles pushed the first cover below the
@@ -13944,6 +13935,10 @@ button.import-plan-folder-head:hover {
 }
 .inbox-record:last-child {
   border-bottom: 0;
+}
+/* The last row of a fold is only the last of the day when the fold is. */
+.inbox-fold-group:not(:last-child) .inbox-record:last-child {
+  border-bottom: 1px solid var(--line-soft);
 }
 /* Unread is a dot and a bold title: a tinted row read as an error state under a red-leaning
    accent, and severity already has its icon. */
@@ -16557,8 +16552,7 @@ button.import-plan-folder-head:hover {
   /* The moving indicator is a background, so without this the chosen segment looks like the rest.
      :root lifts these over styled toggles such as .view-mode-toggle. */
   :root .mantine-SegmentedControl-root,
-  .view-mode-toggle,
-  .library-scope-switch {
+  .view-mode-toggle {
     border: 1px solid CanvasText;
   }
   :root .mantine-SegmentedControl-indicator {
@@ -16566,8 +16560,7 @@ button.import-plan-folder-head:hover {
     background: Highlight;
   }
   :root .mantine-SegmentedControl-root .mantine-SegmentedControl-label[data-active],
-  .view-mode-option[data-active],
-  .library-scope-option[data-active] {
+  .view-mode-option[data-active] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
@@ -17208,7 +17201,7 @@ html[data-layout-no-anim] .layout-drop-slot {
       ) /
       2
   );
-  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px), calc(var(--page-bottom-edge) + 12px));
+  bottom: max(20px, calc(max(env(safe-area-inset-bottom, 0px), var(--phone-bar-h), var(--page-bottom-edge)) + 12px));
   transform: translateX(-50%);
   display: flex;
   align-items: center;

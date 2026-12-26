@@ -4,7 +4,7 @@ import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Badge, Button, Group, Menu, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconCheck,
@@ -34,6 +34,8 @@ import {
 import { useAuth } from '../auth/AuthProvider'
 import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { OverflowButton } from '../components/ui/OverflowButton'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
@@ -395,7 +397,7 @@ export default function RequestsPage() {
                             </Tooltip>
                           )}
                           {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
-                            <Menu position="bottom-end" withinPortal>
+                            <Menu position="bottom-end" withinPortal sheetTitle={title}>
                               <Menu.Target>
                                 <OverflowButton
                                   aria-label={t`More actions for ${title}`}

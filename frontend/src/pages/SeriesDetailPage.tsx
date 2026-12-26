@@ -1,5 +1,7 @@
 import { LazyOverlay } from '../components/LazyOverlay'
 import { hiddenPicksItem } from '../components/ui/hiddenPicks'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { errorText } from '../api/errorText'
 import { Suspense, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -24,9 +26,7 @@ import {
   Divider,
   Group,
   Loader,
-  Menu,
   NumberInput,
-  Modal,
   Pagination,
   Paper,
   Radio,
@@ -3185,6 +3185,7 @@ function SeriesDetailBody() {
                     </HoverTooltip>
                 )}
                 <SeriesActionsMenu
+                    title={series.displayTitle}
                     monitorMode={series.monitorNewItems}
                     incognito={series.incognito}
                     notificationMode={series.notificationMode}

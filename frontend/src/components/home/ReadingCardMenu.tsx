@@ -3,7 +3,6 @@ import { LazyOverlay } from '../LazyOverlay'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
-import { Menu } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconBan, IconEyeOff, IconPlayerPause } from '../../lib/icons'
 import { plural } from '@lingui/core/macro'
@@ -11,6 +10,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
 import type { SeriesDto } from '../../api/types'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import type { ReadingStatus } from '../ui/status'
 import { rememberCoverNear } from '../../lib/pageTransition'
 import { forget, willLeave, willReturn } from '../../lib/reflow'
@@ -199,7 +199,7 @@ function ReadingCardMenuDropdown({
   }
 
   return (
-    <Menu opened={opened} onChange={(next) => !next && onClose()} withinPortal position="bottom-end" shadow="md">
+    <Menu sheetTitle={seriesTitle} opened={opened} onChange={(next) => !next && onClose()} withinPortal position="bottom-end" shadow="md">
       <Menu.Target>{trigger}</Menu.Target>
       <Menu.Dropdown>
         <Menu.Item

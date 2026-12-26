@@ -3,7 +3,6 @@ import {
   Button,
   Divider,
   Group,
-  Modal,
   ScrollArea,
   Stack,
   TextInput,
@@ -18,6 +17,7 @@ import { useMetadataSearch } from '../../api/hooks'
 import type { MetadataSearchResult } from '../../api/types'
 import { IconChevronRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ListError, SkeletonRows, listState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { StatusDot } from '../ui/StatusDot'
@@ -74,6 +74,7 @@ export function ImportMatchFinder({
       <Stack gap="sm">
         <TextInput
           label={t`Search by title`}
+          data-no-guard
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
           rightSection={search.isFetching ? <StatusDot tone="info" live aria-hidden /> : null}

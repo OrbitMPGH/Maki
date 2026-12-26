@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Modal, Text } from '@mantine/core'
+import { Text } from '@mantine/core'
 import { expect, waitFor, within } from 'storybook/test'
 import { discoverPage, resetTabState } from '../../.storybook/mocks/discover'
 import type { RecommendationFilters } from '../api/hooks'
 import { CatalogueFilterBar, useCatalogueFilterSlots } from './CatalogueFilterBar'
 import { useCatalogueFilters } from './CatalogueFilters'
+import { Modal } from './ui/Modal'
 
 function Harness({ initial, menu }: { initial?: RecommendationFilters; menu?: boolean }) {
   const filters = useCatalogueFilters(initial)

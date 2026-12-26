@@ -1,4 +1,4 @@
-import { Box, type MantineTransition, Modal, ScrollArea, Stack, Text } from '@mantine/core'
+import { Box, type MantineTransition, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -15,6 +15,7 @@ import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
+import { Modal } from './ui/Modal'
 import { SeriesLine } from './ui/SeriesLine'
 import { EmptyState } from './ui/EmptyState'
 import { Note } from './ui/Note'
@@ -521,7 +522,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const list = useMemo(
     () => (
       <ScrollArea.Autosize
-        mah={listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
+        mah={phone ? undefined : listMax ?? `min(${LIST_MAX_HEIGHT}px, 60dvh)`}
         type="auto"
         scrollbars="y"
         viewportRef={listRef}
@@ -546,7 +547,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         </div>
       </ScrollArea.Autosize>
     ),
-    [results, selected, highlightTerms, canAdd, listId, go, listMax, rowsRefCallback, showEmpty, t],
+    [results, selected, highlightTerms, canAdd, listId, go, listMax, phone, rowsRefCallback, showEmpty, t],
   )
 
   return (
@@ -560,7 +561,11 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         onExitTransitionEnd={clear}
         centered={false}
         yOffset="min(14dvh, 112px)"
-        withCloseButton={false}
+        phone="full"
+        className="command-palette-window"
+        // On a phone nothing outside it is left to press.
+        withCloseButton={phone}
+        closeButtonProps={{ 'aria-label': t`Close` }}
         padding={0}
         size={MODAL_SIZE.default}
         transitionProps={{
@@ -576,6 +581,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             ref={inputRef}
             aria-label={t`Jump to a series, page or setting…`}
             autoFocus
+            data-autofocus
             value={query}
             onChange={(e) => {
               earlyKeys.current = []
@@ -595,7 +601,9 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             aria-activedescendant={results.length > 0 ? optionId(listId, selected) : undefined}
             variant="unstyled"
             size="lg"
-            px="md"
+            className="command-palette-field"
+            ps="md"
+            pe={phone ? 56 : 'md'}
             py={4}
             style={{ borderBottom: '1px solid var(--border)' }}
           />

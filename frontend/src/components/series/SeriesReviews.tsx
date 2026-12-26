@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Anchor, Button, Group, Modal, Stack } from '@mantine/core'
+import { Anchor, Button, Group, Stack } from '@mantine/core'
 import { IconExternalLink, IconMessage2 } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesReviews, type ReviewIds } from '../../api/hooks'
 import { ReviewList } from '../discover/DiscoverReviews'
 import { ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { EmptyState } from '../ui/EmptyState'
 import { MODAL_SIZE } from '../ui/modalSizes'
 

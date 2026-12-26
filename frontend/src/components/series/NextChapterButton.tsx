@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@mantine/core'
 import { IconArrowDown, IconArrowUp } from '../../lib/icons'
+import { pageBottomEdge, useBottomEdgePx, useBottomEdgeReader } from '../../lib/pageEdges'
 import { onPageScroll, pageViewportHeight } from '../../lib/pageScroll'
 import type { ChapterPlace } from './nextChapterRow'
 
@@ -28,13 +29,17 @@ export function NextChapterButton({
 }) {
   const [side, setSide] = useState<Side | null>(null)
   const { page: rowPage, index } = place
+  const button = useRef<HTMLDivElement>(null)
+  useBottomEdgeReader(button)
+  // Looks again when something at the bottom comes or goes, since that can cover the row.
+  const edge = useBottomEdgePx()
 
   useEffect(() => {
     if (!table) return
     const find = (): Side | null => {
       const box = table.getBoundingClientRect()
       const top = head?.getBoundingClientRect().bottom ?? 0
-      const bottom = pageViewportHeight()
+      const bottom = pageViewportHeight() - (button.current ? pageBottomEdge(button.current) : 0)
       // A strip of the table at either end of the window is not enough to offer it.
       if (box.bottom < top + 96 || box.top > bottom - 96) return null
       if (rowPage !== page) return rowPage < page ? 'above' : 'below'
@@ -65,14 +70,14 @@ export function NextChapterButton({
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [table, head, page, rowPage, index])
+  }, [table, head, page, rowPage, index, edge])
 
   // Kept while it fades out, so the arrow doesn't turn on the way.
   const [shownSide, setShownSide] = useState<Side>('below')
   if (side && side !== shownSide) setShownSide(side)
 
   return (
-    <div className="chapter-next-go above-bottom-edge" data-shown={side ? '' : undefined} inert={!side}>
+    <div ref={button} className="chapter-next-go above-bottom-edge" data-shown={side ? '' : undefined} inert={!side}>
       <Button
         size="xs"
         variant="default"

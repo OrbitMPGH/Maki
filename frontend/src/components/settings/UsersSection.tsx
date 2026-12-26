@@ -9,7 +9,6 @@ import {
   Checkbox,
   Group,
   Input,
-  Modal,
   MultiSelect,
   PasswordInput,
   SegmentedControl,
@@ -56,6 +55,7 @@ import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { contentRatingVisual } from '../ui/status'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
@@ -439,6 +439,9 @@ function UserModal({
   )
   const [disabled, setDisabled] = useState(existing?.disabled ?? false)
 
+  const work = JSON.stringify([username, displayName, password, isAdmin, [...granted].sort(), rating, allRootFolders, folderIds, disabled])
+  const [startedAs] = useState(work)
+
   const editingSelf = existing?.id === me?.id
   const busy = create.isPending || update.isPending
 
@@ -492,6 +495,7 @@ function UserModal({
       onClose={onClose}
       closeOnEscape={!confirming}
       closeOnClickOutside={!confirming}
+      dirty={work !== startedAs}
       title={
         <ModalHeading
           title={isNew ? t`Add user` : t`Edit ${editName}`}

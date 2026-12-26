@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, SegmentedControl, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, SegmentedControl, Switch, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   MAX_CUSTOM_CATEGORIES,
@@ -12,6 +12,7 @@ import type { RatingCategory } from '../../lib/rating'
 import { randomUUID } from '../../lib/uuid'
 import { IconPlus, IconTrash } from '../../lib/icons'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 const NAME_MAX = 40

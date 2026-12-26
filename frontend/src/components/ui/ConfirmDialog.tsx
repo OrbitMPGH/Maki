@@ -1,9 +1,9 @@
-import { Children, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, Modal, SegmentedControl, Skeleton, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Children, useId, useState, type ReactNode } from 'react'
+import { Button, SegmentedControl, Skeleton, Stack, Text, VisuallyHidden, type ModalProps } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconCheck, IconHelpCircle, IconInfoCircle, IconTrash, type Icon } from '../../lib/icons'
-import { openConfirm } from './confirmEscape'
 import { ModalFooter, ModalHeading } from './ModalShell'
+import { Modal } from './Modal'
 
 export interface ConfirmChoice {
   value: 'keep' | 'delete'
@@ -109,7 +109,8 @@ function ConfirmLine({ item, disabled }: { item: ConfirmItem; disabled?: boolean
  * `tone="default"` is for a step worth a second look that removes nothing (marking chapters watched,
  * relinking on a weak match): the tile and the button take the normal accent instead of red.
  *
- * Escape closes only this dialog, even when it was opened from another modal (see `confirmEscape`).
+ * Escape closes only this dialog, even when it was opened from another modal (see `confirmEscape`). On a
+ * phone it is a sheet with the red button under the thumb, and Back means Cancel.
  */
 export function ConfirmDialog({
   opened,
@@ -156,14 +157,8 @@ export function ConfirmDialog({
   /** The tile's glyph; the trash can by default. */
   icon?: Icon
   /** Only for a dialog opened from a layer above the usual modals, such as the reader's notes. */
-  zIndex?: number
+  zIndex?: ModalProps['zIndex']
 }) {
-  const closeRef = useRef(onClose)
-  useEffect(() => {
-    closeRef.current = onClose
-  })
-  useEffect(() => (opened ? openConfirm(() => closeRef.current()) : undefined), [opened])
-
   const heading =
     context && description ? (
       <>
@@ -189,7 +184,7 @@ export function ConfirmDialog({
     <Modal
       opened={opened}
       onClose={onClose}
-      closeOnEscape={false}
+      confirm
       centered
       zIndex={zIndex}
       title={

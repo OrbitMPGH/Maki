@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Button, Checkbox, Modal, SegmentedControl, Switch, Text } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Button, Checkbox, SegmentedControl, Switch, Text } from '@mantine/core'
 import { SettingRow } from './SettingRow'
 import { SettingsRows } from './SettingsRow'
 import { useInstantSave } from './useInstantSave'
@@ -9,6 +8,7 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { newControlMark, useNewSettingSet } from '../../pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import {
   INBOX_ADMIN_ONLY,
@@ -57,7 +57,6 @@ export function NotificationPrefsSection() {
   const savePush = useSavePushPrefs()
   const newIds = useNewSettingSet()
   const [open, setOpen] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
 
   if (!prefs) {
     return null
@@ -197,7 +196,7 @@ export function NotificationPrefsSection() {
         </div>
       </SettingsRows>
 
-      <Modal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={t`Notification events`} />}>
+      <Modal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} dirty={false} title={<ModalHeading title={t`Notification events`} />}>
         <div className="notify-columns">
           {columns.map((cats) => (
             <div key={cats[0].id}>{matrix(cats)}</div>

@@ -1,5 +1,5 @@
 import '../../styles/reader.css'
-import { ActionIcon, Box, Button, Group, Menu, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowAutofitHeight,
   IconArrowAutofitWidth,
@@ -33,6 +33,7 @@ import { reduceMotion } from '../../lib/a11yPrefs'
 import { wakeLockSupported } from '../../lib/wakeLock'
 import { useLabel } from '../../i18n-context'
 import { DrillPanes } from '../../components/ui/DrillPanes'
+import { Menu } from '../../components/ui/Menu'
 import { DrillMultiChoices, DrillSwitch } from '../../components/ui/DrillControls'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '../../components/ui/DrillPanel'
 import {

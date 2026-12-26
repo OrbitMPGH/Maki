@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Group, Popover, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -21,6 +21,7 @@ import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { PanelTitle } from '../ui/PanelTitle'
+import { Drawer } from '../ui/Drawer'
 import { Tooltip } from '../ui/Tooltip'
 
 const PHONE = '(max-width: 47.9375em)'
@@ -263,8 +264,6 @@ function TrailPanel({
         <Drawer
           opened={opened}
           onClose={() => onChange(false)}
-          position="bottom"
-          size="auto"
           zIndex={1002}
           withCloseButton={false}
           title={null}

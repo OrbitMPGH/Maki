@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Radio, Stack, Text } from '@mantine/core'
+import { Anchor, Badge, Button, Checkbox, Group, Loader, Radio, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -19,6 +19,7 @@ import {
 import { notifications } from '../../lib/toast'
 import { randomUUID } from '../../lib/uuid'
 import { Callout, type CalloutTone } from '../../components/ui/Callout'
+import { Modal } from '../../components/ui/Modal'
 import { Note } from '../../components/ui/Note'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'

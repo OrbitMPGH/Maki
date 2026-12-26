@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { IconClockPlay, IconDatabase, IconDownload, IconGauge, IconPackage, IconRefresh, IconServer, IconTrash } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
@@ -12,6 +12,7 @@ import { SettingsRows, SettingsRowsBlock } from '../../components/settings/Setti
 import { useInstantSave } from '../../components/settings/useInstantSave'
 import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { useDrillPages } from '../../components/ui/DrillPanel'
+import { Modal } from '../../components/ui/Modal'
 import { Panel } from '../../components/ui/Panel'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
@@ -356,6 +357,8 @@ export function UpscalingSection() {
         <Modal
           opened={advancedOpen}
           onClose={() => setAdvancedOpen(false)}
+          // What is set here waits on the card for Save.
+          dirty={false}
           size={MODAL_SIZE.default}
           closeButtonProps={{ 'aria-label': t`Close` }}
           title={
@@ -450,6 +453,7 @@ export function UpscalingSection() {
         <Modal
           opened={modelsOpen}
           onClose={() => setModelsOpen(false)}
+          dirty={false}
           size={MODAL_SIZE.wide}
           keepMounted
           title={

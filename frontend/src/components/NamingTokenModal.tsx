@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Button, Code, Modal, Select, Text, TextInput } from '@mantine/core'
+import { Button, Code, Select, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg } from '@lingui/core/macro'
@@ -7,6 +7,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useNamingTokens, type NamingToken } from '../api/hooks'
 import { IconPlus } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 /**
@@ -113,6 +114,8 @@ export function NamingTokenModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      // The format is the settings card's own field, and stays there.
+      dirty={false}
       size={MODAL_SIZE.wide}
       title={
         <ModalHeading

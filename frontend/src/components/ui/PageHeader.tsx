@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
-import { ActionIcon, Button, Group, Menu, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { IconChevronDown, type Icon } from '../../lib/icons'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { OverflowButton } from './OverflowButton'
 import { Tooltip } from './Tooltip'
+import { Menu } from './Menu'
 
 /** One thing a page's header offers. The page says what it is; the header draws it for the width. */
 export interface HeaderAction {
@@ -104,7 +105,7 @@ export function HeaderActionButton({
   )
 }
 
-function PhoneActions({ items }: { items: HeaderAction[] }) {
+function PhoneActions({ items, title }: { items: HeaderAction[]; title: ReactNode }) {
   const { t } = useLingui()
   const icons = items.filter((a) => a.phone === 'icon')
   const buttons = items.filter((a) => a.phone === 'button')
@@ -118,7 +119,7 @@ function PhoneActions({ items }: { items: HeaderAction[] }) {
         <HeaderActionButton key={a.id} action={a} look="button" />
       ))}
       {more.length > 0 && (
-        <Menu position="bottom-end" withinPortal>
+        <Menu position="bottom-end" withinPortal sheetTitle={title}>
           <Menu.Target>
             <OverflowButton variant="default" size="input-sm" aria-label={t`More actions`} />
           </Menu.Target>
@@ -234,7 +235,7 @@ export function PageHeader({
         <Group ref={row} gap="xs" className="page-header-actions" data-one-row={oneRow || undefined}>
           {actions}
           {items &&
-            (phone ? <PhoneActions items={items} /> : items.map((a) => <HeaderActionButton key={a.id} action={a} />))}
+            (phone ? <PhoneActions items={items} title={title} /> : items.map((a) => <HeaderActionButton key={a.id} action={a} />))}
         </Group>
       )}
     </Group>

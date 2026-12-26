@@ -62,6 +62,46 @@ export const inboxItems: InboxItem[] = [
   item({ id: 100, type: 'importListFinished', title: 'Import list finished', body: 'AniList sync added 3 series and requested 1.', at: daysAgo(10), read: true }),
 ]
 
+/** News of a series as the server words it: the title, the news and the chapter to read apart. */
+function news(
+  id: number,
+  seriesId: number,
+  at: string,
+  init: Pick<ItemInit, 'type' | 'title' | 'read' | 'repeatCount' | 'level'> &
+    Pick<InboxItem, 'news' | 'readChapterId' | 'kind' | 'from' | 'to'>,
+): InboxItem {
+  const { news: line, readChapterId, kind, from, to, ...rest } = init
+  return {
+    ...item({ ...rest, id, seriesId, at, body: `${title(seriesId)}: ${line}` }),
+    seriesTitle: title(seriesId),
+    news: line,
+    readChapterId: readChapterId ?? null,
+    kind: kind ?? null,
+    from: from ?? null,
+    to: to ?? null,
+  }
+}
+
+const downloaded = (id: number, seriesId: number, at: string, chapterId: number, line: string, read = false) =>
+  news(id, seriesId, at, { type: 'chapterDownloaded', title: 'Chapter downloaded', news: line, readChapterId: chapterId, read })
+
+export const statusChange = (id: number, seriesId: number, at: string, from: string, to: string, read = false) =>
+  news(id, seriesId, at, { type: 'seriesStatusChanged', title: 'Series status changed', news: `Went from ${from} to ${to}`, kind: 'status', from, to, read })
+
+/** Chapters to read, a run of status changes, one that stands alone, and rows without a series. */
+export const newsItems: InboxItem[] = [
+  downloaded(220, 1, minutesAgo(5), 4201, 'Chapter 142 is ready to read'),
+  downloaded(219, 5, minutesAgo(42), 4310, '4 chapters ready to read'),
+  news(218, 3, hoursAgo(1), { type: 'downloadFailed', title: 'Download failed', level: 'error', news: 'Chapter 89: The source answered 403.' }),
+  item({ id: 217, type: 'achievementUnlocked', title: 'Achievement unlocked', body: 'Night Owl', at: hoursAgo(1), url: '/stats' }),
+  statusChange(216, 2, daysAgo(1), 'ongoing', 'completed'),
+  statusChange(215, 4, daysAgo(1), 'ongoing', 'hiatus', true),
+  statusChange(214, 6, daysAgo(1), 'hiatus', 'cancelled', true),
+  downloaded(213, 9, daysAgo(2), 4400, 'Chapter 18 is ready to read', true),
+  statusChange(212, 7, daysAgo(2), 'hiatus', 'ongoing', true),
+  item({ id: 211, type: 'backupFinished', title: 'Backup taken', body: 'The database was backed up (84 MB).', at: daysAgo(3), url: '/settings?tab=system', read: true }),
+]
+
 const ADMIN_ONLY: InboxEventType[] = ['requestSubmitted', 'healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'upgradeRestoreFailed']
 
 /** What a non-admin's feed holds: the same events minus the instance-level ones. */

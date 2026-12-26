@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
@@ -31,6 +31,7 @@ import { useLabel } from '../i18n-context'
 import { isPdfFile } from '../lib/files'
 import { addShown, allShownPicked, dropGone, removeShown } from '../lib/selection'
 import { fileStatusVisual } from './ui/status'
+import { Menu } from './ui/Menu'
 import { MonoValue, sharedPrefixLength, splitForTruncation, textWidthCh } from './ui/MonoValue'
 import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
@@ -554,6 +555,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             )}
                             <LazyRowMenu
                               ariaLabel={t`More actions for ${fileName}`}
+                              sheetTitle={fileName}
                               renderDropdown={() => (
                                 <Menu.Item
                                   color="var(--danger)"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errorText'
-import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import { ApiError } from '../../api/client'
@@ -20,6 +20,7 @@ import {
   type FeedbackState,
 } from '../../api/recommendationFeedback'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
 
 type Command = {
@@ -271,7 +272,7 @@ export function RecommendationFeedbackMenu({
         </ActionIcon>
       </Tooltip>
 
-      <Menu withinPortal position="bottom-end" width={260} zIndex={2000} shadow="md">
+      <Menu withinPortal sheetTitle={title} position="bottom-end" width={260} zIndex={2000} shadow="md">
         <Menu.Target>
           <Tooltip label={t`More feedback options`}>
             <OverflowButton size={iconSize} variant={idle} aria-label={t`More recommendation feedback actions`} />

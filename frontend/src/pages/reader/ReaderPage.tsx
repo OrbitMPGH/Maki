@@ -25,7 +25,7 @@ import {
   type ReaderManifest,
 } from '../../api/reader'
 import { notesEscapeCloses } from '../../components/notes/notesEscape'
-import { usePhoneSheet } from '../../components/notes/phone'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 
 const LazyNotesPanel = retryableLazy(() => import('../../components/notes/NotesPanel'))
 const LazyNotesDropdown = retryableLazy(() =>
@@ -293,7 +293,7 @@ export default function ReaderPage() {
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
   // The thread an inbox link points at, tied to its chapter so paging on cannot carry it along.
   const [notesThread, setNotesThread] = useState<{ chapterId: number; rootId: number } | null>(null)
-  const phoneSheet = usePhoneSheet()
+  const phoneSheet = usePhoneWidth()
   const [searchParams, setSearchParams] = useSearchParams()
   const notesParam = searchParams.get('notes')
   const pageParam = searchParams.get('page')

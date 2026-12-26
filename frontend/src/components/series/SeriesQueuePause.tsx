@@ -1,4 +1,4 @@
-import { Button, Menu } from '@mantine/core'
+import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlayerPause, IconPlayerPlay } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
@@ -6,6 +6,7 @@ import { usePauseSeriesQueue, useQueuePause, useResumeSeriesQueue } from '../../
 import { isSeriesPaused } from '../../api/queue'
 import { useAuth } from '../../auth/AuthProvider'
 import { Tooltip } from '../ui/Tooltip'
+import { Menu } from '../ui/Menu'
 
 function useSeriesQueuePause(seriesId: number) {
   const { t } = useLingui()
