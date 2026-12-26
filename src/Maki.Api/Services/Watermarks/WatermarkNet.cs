@@ -48,9 +48,13 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// <summary>One cell of the detector's map is 4 x 4 of its input.</summary>
     private const int Cell = 4;
 
-    /// <summary>Input sides must be multiples of these: the detector halves its input five times, the restorer four.</summary>
+    /// <summary>
+    /// Input sides are multiples of these. The detector halves its input five times and the restorer four,
+    /// and a size a network has seen before runs in half the time (<see cref="Model"/>), so the restorer's
+    /// are rounded further.
+    /// </summary>
     private const int DetectorStep = 32;
-    private const int RestorerStep = 16;
+    private const int RestorerStep = 64;
 
     /// <summary>Page pixels round a mark's box the restorer may also change, since a box can cut a mark's rim.</summary>
     private const int Margin = 8;
@@ -87,8 +91,10 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     private readonly SemaphoreSlim _finding = new(1, 1);
     private readonly Model _detector = new(Path.Combine(folder, DetectorFile), threads: 1, logger);
-    private readonly Model _restorer = new(Path.Combine(folder, RestorerFile), threads: 2, logger);
-    private readonly Model _filler = new(Path.Combine(folder, FillerFile), threads: 2, logger);
+
+    // A reader waits for these two.
+    private readonly Model _restorer = new(Path.Combine(folder, RestorerFile), Math.Min(4, Environment.ProcessorCount), logger);
+    private readonly Model _filler = new(Path.Combine(folder, FillerFile), Math.Min(4, Environment.ProcessorCount), logger);
 
     public WatermarkNet(ILogger<WatermarkNet> logger)
         : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName))
@@ -272,7 +278,20 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             regions.Add(region);
         }
 
-        return regions;
+        return regions.ConvertAll(r =>
+        {
+            var (left, right) = Widen(r.Left, r.Right, width);
+            var (top, bottom) = Widen(r.Top, r.Bottom, height);
+            return new Region(left, top, right, bottom, r.Boxes);
+        });
+
+        // More of the page up to the next whole step, which a run would otherwise fill with nothing.
+        static (int From, int To) Widen(int from, int to, int limit)
+        {
+            var length = Math.Min(limit, RoundUp(to - from, RestorerStep));
+            from = Math.Min(from, limit - length);
+            return (from, from + length);
+        }
 
         static bool Near(WatermarkBox a, WatermarkBox b) =>
             a.X < b.Right + Context && b.X < a.Right + Context && a.Y < b.Bottom + Context && b.Y < a.Bottom + Context;
@@ -595,7 +614,10 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         _filler.Dispose();
     }
 
-    /// <summary>One network: loaded on first use, never unloaded under a run.</summary>
+    /// <summary>
+    /// One network: loaded on first use, never unloaded under a run. It plans its memory for each input size
+    /// the first time it sees one.
+    /// </summary>
     private sealed class Model(string path, int threads, ILogger logger) : IDisposable
     {
         private readonly Lock _sync = new();
@@ -619,7 +641,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 {
                     try
                     {
-                        using var options = OnnxMemoryOptions.Create(threads, fixedShapes: false);
+                        using var options = OnnxMemoryOptions.Create(threads, fixedShapes: true);
                         _session = new InferenceSession(path, options);
                     }
                     catch (Exception e) when (e is OnnxRuntimeException or IOException or UnauthorizedAccessException)
