@@ -45,7 +45,7 @@ public static class LibraryFilterEvaluator
 
     public static bool Matches(SeriesDto s, LibraryFilterSpec f, LibraryFilterContext context)
     {
-        if (f.Status != All && s.Status != f.Status)
+        if (f.Statuses is { Count: > 0 } picked ? !picked.Contains(s.Status) : f.Status != All && s.Status != f.Status)
         {
             return false;
         }

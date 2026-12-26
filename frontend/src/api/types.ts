@@ -276,7 +276,10 @@ export interface TagDto {
  */
 export interface LibraryFilterSpec {
   query?: string | null
+  /** "all" or the one status picked. Read it with `statusesOf`, which knows both fields. */
   status: string
+  /** `SeriesDto.status` values to include. Absent on older presets, which only have `status`. */
+  statuses?: string[] | null
   /** `SeriesDto.type` values to include. Empty/null means "don't filter"; untyped series only show then. */
   types?: string[] | null
   tagIds?: number[] | null

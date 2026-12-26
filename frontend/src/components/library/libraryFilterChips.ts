@@ -12,7 +12,7 @@ export interface FilterOption {
 
 /** Every filter the drawer edits, as the Library page keeps them. */
 export interface LibraryFilterValues {
-  status: string
+  status: string[]
   types: string[]
   contentRatings: string[]
   readingStatuses: string[]
@@ -258,10 +258,14 @@ export function useActiveFilterChips(
   }
 
   // Both can read "Completed", so these two say which filter they belong to.
-  if (v.status !== 'all') {
+  for (const status of v.status) {
     const name = t`Status`
-    const value = nameOf(options.statuses, v.status)
-    chips.push({ key: 'status', label: t`${name}: ${value}`, onRemove: () => set.status('all') })
+    const value = nameOf(options.statuses, status)
+    chips.push({
+      key: `status:${status}`,
+      label: t`${name}: ${value}`,
+      onRemove: () => set.status(v.status.filter((x) => x !== status)),
+    })
   }
   for (const status of v.readingStatuses) {
     const name = t`Reading status`

@@ -55,6 +55,29 @@ public sealed class LibraryFilterEvaluatorTests
     }
 
     [Fact]
+    public void Status_takes_several_and_an_older_filter_has_one()
+    {
+        var rows = new[]
+        {
+            Row(1, "Ongoing"),
+            Row(2, "Hiatus", r => r with { Status = "Hiatus" }),
+            Row(3, "Completed", r => r with { Status = "Completed" }),
+        };
+
+        Assert.Equal([1, 2], Ids(rows, new LibraryFilterSpec(Statuses: ["Hiatus", "Ongoing"])));
+        Assert.Equal([2], Ids(rows, new LibraryFilterSpec(Statuses: ["Hiatus"])));
+        Assert.Equal([1, 2, 3], Ids(rows, new LibraryFilterSpec(Statuses: [])));
+        // Saved before there was a list.
+        Assert.Equal([3], Ids(rows, new LibraryFilterSpec(Status: "Completed")));
+        Assert.Equal([3], Ids(rows, new LibraryFilterSpec(Status: "Completed", Statuses: [])));
+        // The list decides when both are there.
+        Assert.Equal([1, 2], Ids(rows, new LibraryFilterSpec(Status: "Completed", Statuses: ["Ongoing", "Hiatus"])));
+        // An unknown name matches nothing and leaves the others alone.
+        Assert.Empty(Ids(rows, new LibraryFilterSpec(Statuses: ["Paused"])));
+        Assert.Equal([2], Ids(rows, new LibraryFilterSpec(Statuses: ["Paused", "Hiatus"])));
+    }
+
+    [Fact]
     public void Genres_types_and_reading_status_filter_like_the_page()
     {
         var rows = new[]
