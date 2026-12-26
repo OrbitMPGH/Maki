@@ -64,7 +64,7 @@ export const RemoveWithTorrents: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab removed releases again" })).toBeChecked())
     await waitFor(() => expect(within(dialog).getByText('8 failed downloads match')).toBeVisible())
-    await expect(within(dialog).getByText("They leave the queue with their failure details. This can't be undone.")).toBeVisible()
+    await expect(within(dialog).getByText("The failure details go too. This can't be undone.")).toBeVisible()
   },
 }
 

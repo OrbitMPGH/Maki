@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { MetaList } from '../components/ui/MetaList'
 import { PageHeader } from '../components/ui/PageHeader'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { SeriesLine } from '../components/ui/SeriesLine'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -364,6 +365,8 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   const isKavita = connection.service === 'kavita'
   const ownDetails = connection.savedDetails != null && !connection.oAuth
   const noDetails = connection.savedDetails === false
+  // The server keeps the row of a sign-in the site let go of, so it isn't one that never was.
+  const signedOut = connection.oAuth && connection.savedDetails === true
 
   const renderLabel = useLabel()
   // A tracker each reader signs in to counts as configured before they have, but red is for one that
@@ -377,7 +380,11 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   ) : backOff ? (
     backOff
   ) : connection.configured && connection.oAuth ? (
-    <Trans>Not connected yet.</Trans>
+    signedOut ? (
+      <Trans>Your sign-in there ran out or was refused. Connect again to go on.</Trans>
+    ) : (
+      <Trans>Not connected yet.</Trans>
+    )
   ) : connection.configured ? (
     isKavita ? (
       <Trans>Can't reach Kavita with the saved address and API key.</Trans>
@@ -714,6 +721,8 @@ export default function ScrobblePage() {
           {errorText(error)}
         </Callout>
       )}
+
+      <NeedsYouGroup area="scrobble" />
 
       <div className="scrobble-connections" role="group" aria-label={t`Connections`}>
         {data
