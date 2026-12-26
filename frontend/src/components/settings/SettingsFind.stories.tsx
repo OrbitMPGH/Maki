@@ -61,11 +61,10 @@ export const UnsavedWhileSearching: Story = {
   },
 }
 
-/** A setting that stands on a page of its card: the row, and the whole page behind it. */
+/** A setting that stands on a page of its card: that page is open. */
 export const OnAnInnerPage: Story = {
   parameters: at('/settings?find=smart%20download'),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Smart download/ }))
+  play: async ({ canvas }) => {
     await expect(await canvas.findByRole('textbox', { name: 'Chapters to fetch each time' })).toBeVisible()
   },
 }

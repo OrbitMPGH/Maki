@@ -109,6 +109,11 @@ button.settings-row-head:hover,
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
 }
+/* In a section these rows stand between settings, whose names are plain. */
+.settings-group .settings-row-title {
+  color: var(--ink);
+  font-weight: var(--fw-regular);
+}
 .settings-row-summary {
   overflow: hidden;
   color: var(--ink-3);
@@ -181,6 +186,181 @@ button.settings-row-head:hover,
   }
   .settings-row-summary {
     white-space: normal;
+  }
+}
+/* --- Services and sources (Downloads and Integrations) ------------------------
+   A service's icon stands in a tile of its own, on its fold and on the rows of a list alike. The rows
+   under the trackers have one too, so their text starts where the trackers' does. */
+.settings-row-icon,
+#section-trackers .setting-row > .setting-row-icon,
+:is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 8px;
+  margin-inline-end: 0;
+  border-radius: var(--radius-thumb);
+  background: var(--surface-hover);
+}
+.settings-row-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 7px;
+}
+/* Between settings, a profile's icon is as plain as theirs. */
+#section-quality .settings-row-icon {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: -4px;
+  padding: 0;
+  background: none;
+  color: var(--brand);
+}
+@container setting-row (max-width: 45.99rem) {
+  #section-trackers .setting-row > .setting-row-icon ~ .setting-row-value,
+  :is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
+    margin-inline-start: 48px;
+  }
+}
+/* On a phone the state of every service stands under its text, whatever length that has. */
+@container setting-row (max-width: 30rem) {
+  :is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
+    flex-basis: calc(100% - 48px);
+  }
+}
+@media (max-width: 36em) {
+  .settings-row-head > .settings-row-icon ~ .settings-row-text > .settings-row-summary {
+    padding-inline-start: 48px;
+  }
+  #section-quality .settings-row-head > .settings-row-icon ~ .settings-row-text > .settings-row-summary {
+    padding-inline-start: 28px;
+  }
+}
+.settings-row-status:has(> .settings-row-note) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 14px;
+}
+/* One under the other on a phone, so the name keeps its width. */
+@media (max-width: 36em) {
+  .settings-row-status:has(> .settings-row-note) {
+    flex-flow: column;
+    align-items: flex-end;
+  }
+}
+.settings-row-note {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* The end of a service's fields: how the last test went, and Test. */
+.service-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: var(--mantine-spacing-md);
+}
+.service-foot-actions {
+  margin-inline-start: auto;
+}
+.service-wait-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding-inline: var(--mantine-spacing-lg);
+}
+.service-wait-row + .service-wait-row {
+  border-top: 1px solid var(--hairline);
+}
+/* A link in the hint of a row that opens something: above the row's own hit area. */
+.service-way {
+  position: relative;
+  z-index: 1;
+  color: var(--brand-fg);
+}
+/* A notification's events, a column per group while there is room. */
+.service-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+/* Its words start where the names above it do. */
+.service-more {
+  padding: var(--mantine-spacing-xs) 30px;
+  border-top: 1px solid var(--hairline);
+}
+div:empty + .service-more {
+  border-top: 0;
+}
+.setting-field-error {
+  color: var(--danger);
+}
+.source-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+  list-style: none;
+}
+.source-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+.source-tile:hover {
+  background: var(--surface-hover);
+}
+.source-tile[data-failing] {
+  border-color: var(--danger);
+}
+.source-tile-rank {
+  min-width: 1ch;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+.source-tile-text {
+  display: grid;
+  min-width: 0;
+}
+.source-tile-name {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-tile-state {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.source-tile[data-failing] .source-tile-state,
+.source-tiles-failing {
+  color: var(--danger);
+}
+.source-tiles-foot {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg) var(--mantine-spacing-md);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.source-tiles-foot + .settings-rows {
+  border-top: 1px solid var(--hairline);
+}
+@media (max-width: 47.9375em) {
+  .source-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* --- One setting per row (SettingRow) ----------------------------------------

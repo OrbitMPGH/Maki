@@ -1,10 +1,12 @@
 import { useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { Icon } from '../lib/icons'
 import { Button, PasswordInput, Select, TextInput } from '@mantine/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SaveButton } from './settings/SaveButton'
 import { FieldAction } from './settings/FieldAction'
-import { ConnectionStatus, ConnectionTestDetail } from './ConnectionSettingsCardStatus'
+import { useInFold } from './settings/serviceRows'
+import { ConnectionStatus, ConnectionTestDetail, ConnectionTestFoot } from './ConnectionSettingsCardStatus'
 import { notifications } from '../lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -47,6 +49,9 @@ export function ConnectionSettingsCard({
   name,
   title,
   description,
+  icon,
+  hint,
+  unneeded,
   fields,
   extra,
   children,
@@ -54,6 +59,11 @@ export function ConnectionSettingsCard({
   name: ConnectionName
   title: string
   description?: string
+  /** For the row it is in a section of its tab, with one line on what it is for. */
+  icon?: Icon
+  hint?: ReactNode
+  /** Nothing here would use it: the row then says "Not needed" while it is not set up. */
+  unneeded?: boolean
   fields: ConnectionFields
   /** A second set of fields in the same card that saves through its own endpoint. */
   extra?: SaveGroup
@@ -62,13 +72,16 @@ export function ConnectionSettingsCard({
   const form = useConnectionForm(name, title, fields)
   const extraDirty = extra?.dirty ?? false
   const testKey = name === 'indexer' ? undefined : name
+  const inFold = useInFold()
 
   return (
     <SettingsSection
       id={name}
       title={title}
       description={description}
-      status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} />}
+      icon={icon}
+      hint={hint}
+      status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} unneeded={unneeded} />}
       dirty={form.dirty || extraDirty}
       unsaved={[...form.unsaved, ...(extra?.unsaved ?? [])]}
       saving={form.saving || (extra?.saving ?? false)}
@@ -81,9 +94,16 @@ export function ConnectionSettingsCard({
         extra?.reset()
       }}
     >
-      <ConnectionFieldRow form={form} />
-      <ConnectionTestDetail testKey={testKey} />
+      <ConnectionFieldRow form={form} test={!inFold} />
+      {!inFold && <ConnectionTestDetail testKey={testKey} />}
       {children}
+      {inFold && (
+        <ConnectionTestFoot testKey={testKey}>
+          <Button variant="default" loading={form.testing} onClick={form.test}>
+            <Trans>Test</Trans>
+          </Button>
+        </ConnectionTestFoot>
+      )}
     </SettingsSection>
   )
 }
@@ -153,9 +173,12 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
 
 function ConnectionFieldRow({
   form,
+  test = true,
   children,
 }: {
   form: ReturnType<typeof useConnectionForm>
+  /** False where Test stands apart from the fields. */
+  test?: boolean
   children?: ReactNode
 }) {
   return (
@@ -194,12 +217,14 @@ function ConnectionFieldRow({
           />
         ),
       )}
-      <FieldAction>
-        <Button variant="default" loading={form.testing} onClick={form.test}>
-          <Trans>Test</Trans>
-        </Button>
-        {children}
-      </FieldAction>
+      {test && (
+        <FieldAction>
+          <Button variant="default" loading={form.testing} onClick={form.test}>
+            <Trans>Test</Trans>
+          </Button>
+          {children}
+        </FieldAction>
+      )}
     </div>
   )
 }

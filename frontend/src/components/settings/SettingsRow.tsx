@@ -86,9 +86,11 @@ export function SettingsRowsState({
  */
 export function SettingsRow({
   lead,
+  icon,
   title,
   chips,
   status,
+  note,
   summary,
   opened = false,
   onToggle,
@@ -98,9 +100,13 @@ export function SettingsRow({
 }: {
   /** A small picture of the item, before its name. */
   lead?: ReactNode
+  /** Whose row it is, as a mark or an icon in a tile before the name. */
+  icon?: ReactNode
   title: ReactNode
   chips?: ReactNode
   status?: RowStatus | null
+  /** A few quiet words at the row's end, before the status: when it last did its work, how many use it. */
+  note?: ReactNode
   summary?: ReactNode
   opened?: boolean
   onToggle?: () => void
@@ -114,6 +120,11 @@ export function SettingsRow({
   const [unsaved, relay] = useUnsavedInside()
   const [kept, setKept] = useState(false)
 
+  const tile = icon && (
+    <span className="settings-row-icon" aria-hidden>
+      {icon}
+    </span>
+  )
   const text = (
     <span className="settings-row-text">
       <span className="settings-row-line">
@@ -123,9 +134,10 @@ export function SettingsRow({
       {summary && <span className="settings-row-summary">{summary}</span>}
     </span>
   )
-  const state = status && (
+  const state = (status || note) && (
     <span className="settings-row-status">
-      <StatusDot tone={status.tone}>{status.label}</StatusDot>
+      {note && <span className="settings-row-note">{note}</span>}
+      {status && <StatusDot tone={status.tone}>{status.label}</StatusDot>}
     </span>
   )
 
@@ -141,7 +153,7 @@ export function SettingsRow({
             onToggle()
           }}
         >
-          {lead}
+          {lead ?? tile}
           {text}
           {state}
           {!opened && unsaved && (
@@ -153,7 +165,7 @@ export function SettingsRow({
         </UnstyledButton>
       ) : (
         <div className="settings-row-head">
-          {lead}
+          {lead ?? tile}
           {text}
           {state}
           {aside}

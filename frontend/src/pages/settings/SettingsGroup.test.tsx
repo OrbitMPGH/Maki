@@ -194,13 +194,13 @@ describe('what is typed on a page or in a fold', () => {
         </SettingsPlace>
       </SettingsGroup>,
     )
-    await press(opener('Auto-queue limit'))
+    await press(opener('What is queued by itself'))
     await type(field('Auto-queue limit'), '14')
     await goBack()
     expect(isOpenPage()).toBe(false)
     expect(unsaved.size).toBe(1)
-    expect(row('Auto-queue limit').textContent).toContain('Up to 14 chapters')
-    await press(opener('Auto-queue limit'))
+    expect(row('What is queued by itself').textContent).toContain('Up to 9 new chapters')
+    await press(opener('What is queued by itself'))
     expect(field('Auto-queue limit').value).toBe('14')
     await press(button('Save'))
     expect(server.sent).toEqual([{ path: '/settings/download', body: { ...downloadRecord, bulkHoldThreshold: 14 } }])
@@ -303,7 +303,7 @@ describe('the way back', () => {
     await show(<Queue />)
     await press(opener('Smart download'))
     expect(isOpenPage()).toBe(true)
-    expect(all('.setting-row').some(inSight)).toBe(false)
+    expect(all('.setting-row-open').some(inSight)).toBe(false)
     expect(document.activeElement).toBe(button('BackSmart download'))
     await goBack()
     expect(isOpenPage()).toBe(false)
@@ -418,6 +418,7 @@ it.each(['card', 'rows', 'page', 'fold'] as const)('saves a switch with the same
     ),
   )
   if (as === 'page' || as === 'fold') await press(opener('Download queue'))
+  await press(opener('What is queued by itself'))
   expect(server.sent).toEqual([])
   await press(row('Check quiet series less often').querySelector('input')!)
   expect(server.sent).toEqual([{ path: '/settings/download', body: { ...downloadRecord, adaptiveRefresh: true } }])

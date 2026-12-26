@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith } from '../../../.storybook/mocks/api'
 import { importListsSettings, scrobbleSettings, scrobbleStatus } from '../../../.storybook/mocks/settings/data'
+import { needsEntry, needsYouWith } from '../../../.storybook/mocks/operations/needsYou'
 import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
 import type { ImportListSettings, ScrobbleSettings } from '../../api/hooks'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './IntegrationCards'
@@ -24,6 +25,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+async function openSendUpdates(canvas: ReturnType<typeof within>, userEvent: { click: (element: Element) => Promise<void> }) {
+  const row = await canvas.findByRole('button', { name: /^Send updates/ })
+  await waitFor(() => expect(row).toBeEnabled())
+  await userEvent.click(row)
+}
+
 // Away from every default the server falls back to, so a save that drops a field is caught.
 const trackers = recordServer<ScrobbleSettings>('/settings/scrobble', {
   ...scrobbleSettings,
@@ -42,6 +49,8 @@ export const TrackersAdmin: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
     const clientId = await canvas.findAllByRole('textbox', { name: 'Client ID' })
     await waitFor(() => expect(clientId[0]).toHaveValue('48211'))
+    await expect(canvas.getByRole('button', { name: 'Send updates Every 30 minutes' })).toBeVisible()
+    await openSendUpdates(canvas, userEvent)
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Sync interval (minutes)' })).toHaveValue('30'))
   },
 }
@@ -71,9 +80,11 @@ export const TrackersReader: Story = {
     auth: 'reader',
     msw: settingsMsw(http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, isAdmin: false }))),
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByLabelText('Personal Access Token')).toBeInTheDocument()
     await expect(canvas.queryByRole('textbox', { name: 'Client ID' })).toBeNull()
+    await openSendUpdates(canvas, userEvent)
+    await expect(await canvas.findByRole('switch', { name: 'Add unread series as plan-to-read' })).toBeInTheDocument()
     await expect(canvas.queryByRole('textbox', { name: 'Sync interval (minutes)' })).toBeNull()
   },
 }
@@ -99,6 +110,40 @@ export const TrackersConnectedElsewhere: Story = {
   },
 }
 
+/** The server says which sign-in ended; a tracker it holds back for says until when. */
+export const TrackersSignInEnded: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/scrobble/status'), () =>
+        HttpResponse.json({
+          ...scrobbleStatus,
+          connections: scrobbleStatus.connections.map((c) =>
+            c.service === 'anilist'
+              ? { ...c, connected: false }
+              : c.service === 'kitsu'
+                ? { ...c, backOffUntil: new Date(Date.now() + 3_600_000).toISOString() }
+                : c,
+          ),
+        }),
+      ),
+      ...needsYouWith([
+        needsEntry({
+          id: 'tracker-signed-out:anilist',
+          kind: 'tracker-signed-out',
+          area: 'scrobble',
+          severity: 'blocked',
+          facts: { tracker: 'anilist', name: 'AniList' },
+          actions: [],
+        }),
+      ]),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^AniList.*Sign in again/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Kitsu.*Waits until.*Paused/ })).toBeVisible()
+  },
+}
+
 export const TrackersEditShowsSave: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Kitsu/ }))
@@ -117,10 +162,11 @@ export const TrackersPlanToReadSavesAtOnce: Story = {
     const email = await canvas.findByRole('textbox', { name: 'Email' })
     await waitFor(() => expect(email).toHaveValue('rin@example.test'))
     await userEvent.type(email, '.au')
+    await openSendUpdates(canvas, userEvent)
     await expectSavedAtOnce(
       { canvas, userEvent },
       trackers,
-      () => userEvent.click(canvas.getByRole('switch', { name: 'Add unread series as plan-to-read' })),
+      async () => userEvent.click(await canvas.findByRole('switch', { name: 'Add unread series as plan-to-read' })),
       { planToRead: false },
     )
     await expect(canvas.getByText('Kitsu is not saved')).toBeVisible()
@@ -134,6 +180,7 @@ export const TrackersPlanToReadSavesAtOnce: Story = {
 export const TrackersPlanToReadNotSaved: Story = {
   ...onTrackers,
   play: async ({ canvas, userEvent }) => {
+    await openSendUpdates(canvas, userEvent)
     const toggle = await canvas.findByRole('switch', { name: 'Add unread series as plan-to-read' })
     await waitFor(() => expect(toggle).toBeChecked())
     trackers.fail()
@@ -147,7 +194,8 @@ export const TrackersPlanToRead: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, planToRead: true }))),
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await openSendUpdates(canvas, userEvent)
     const toggle = await canvas.findByRole('switch', { name: /^Add unread series as plan-to-read/ })
     await waitFor(() => expect(toggle).toBeChecked())
   },

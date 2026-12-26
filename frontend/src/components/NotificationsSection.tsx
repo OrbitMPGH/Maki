@@ -1,6 +1,5 @@
-import { useMemo, useState, type ComponentType, type CSSProperties } from 'react'
+import { useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react'
 import {
-  ActionIcon,
   Badge,
   Button,
   Group,
@@ -23,7 +22,6 @@ import {
   IconBrandTelegram,
   IconBroadcast,
   IconDeviceMobileMessage,
-  IconPencil,
   IconServer,
   IconTrash,
   IconWebhook,
@@ -60,7 +58,8 @@ import { MODAL_SIZE } from './ui/modalSizes'
 import { TagChip, TagChips } from './ui/TagChip'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatRecentDate, formatTime } from '../format'
+import { useReportUnsaved } from './settings/SaveButton'
 
 interface EventField {
   key: keyof NotificationRequest['events']
@@ -236,27 +235,29 @@ function useDeliveryErrorText() {
 }
 
 /**
- * Where a connection stands, in the words every Settings connection uses: failing after any miss,
- * connected after a delivery, not tested until it has sent something, off when switched off.
+ * What a connection last did: when it last got a message through, or that it couldn't. One that never sent
+ * anything says nothing, since nothing is wrong with it.
  */
 function useDeliveryStatus() {
   const { t } = useLingui()
-  return (n: NotificationDto): RowStatus => {
+  return (n: NotificationDto): RowStatus | null => {
     if (!n.enabled) return { tone: 'neutral', label: t`Off` }
-    if (n.consecutiveFailures > 0) return { tone: 'danger', label: t`Failing` }
-    if (!n.lastSuccessAt) return { tone: 'neutral', label: t`Not tested` }
-    return { tone: 'ok', label: t`Connected` }
+    if (n.consecutiveFailures > 0) return { tone: 'danger', label: t`Couldn't send` }
+    if (!n.lastSuccessAt) return null
+    const day = formatRecentDate(n.lastSuccessAt)
+    const time = formatTime(n.lastSuccessAt)
+    const today = new Date(n.lastSuccessAt).toDateString() === new Date().toDateString()
+    return { tone: 'ok', label: today ? t`Sent today, ${time}` : t`Sent ${day}` }
   }
 }
 
-/** When a connection last got through, and for a failing one the misses and the last error. */
+/** For a failing connection the misses, the last error and when it last got through. */
 function DeliveryDetail({ n }: { n: NotificationDto }) {
   const { t } = useLingui()
   const errorText = useDeliveryErrorText()
-  if (!n.enabled) return null
   const misses = n.consecutiveFailures
+  if (!n.enabled || misses === 0) return null
   const lastSuccess = n.lastSuccessAt ? formatDateTime(n.lastSuccessAt) : null
-  if (misses === 0) return lastSuccess ? <span className="delivery-detail">{t`Last delivered ${lastSuccess}.`}</span> : null
   return (
     <span className="delivery-problem">
       {plural(misses, { one: '# miss in a row.', other: '# misses in a row.' })} {errorText(n.lastError)}.{' '}
@@ -395,73 +396,73 @@ function ConnectionRowsSkeleton() {
 
 function TypeBadge({ type }: { type: NotificationType }) {
   const renderLabel = useLabel()
-  const { icon: Icon, color } = typeStyle(type)
   return (
-    <Badge size="sm" variant="light" color={color} leftSection={<Icon size={12} />}>
+    <Badge size="sm" variant="light" color={typeStyle(type).color}>
       {renderLabel(typeLabel(type))}
     </Badge>
   )
 }
 
-export function NotificationsSection() {
+/** The fields of one connection with Test and Save, in a window for a new one and under its row for the rest. */
+function ConnectionEditor({
+  id,
+  start,
+  onClose,
+  onDelete,
+  onDirty,
+}: {
+  /** Null for a connection that is not saved yet. */
+  id: number | null
+  /** As saved, or what a new one starts from. */
+  start: NotificationRequest
+  onClose: () => void
+  onDelete?: () => void
+  /** For a window that asks before it closes. Under a row the settings page asks. */
+  onDirty?: (dirty: boolean) => void
+}) {
   const { t } = useLingui()
-  const deliveryStatus = useDeliveryStatus()
   const renderLabel = useLabel()
   const { singleUser } = useAuth()
   const { data: providers } = useNotificationProviders()
-  const connectionsQuery = useNotifications()
-  const connections = connectionsQuery.data
-  const phase = listState(connectionsQuery)
   const { data: tags } = useTags()
   const tagOptions = useTagOptions()
   const create = useCreateNotification()
   const update = useUpdateNotification()
-  const remove = useDeleteNotification()
   const test = useTestNotification()
-  const [deleting, setDeleting] = useState<NotificationDto | null>(null)
+  const [form, setWhole] = useState(start)
+  const typeOptions = useTypeOptions(providers, form.type)
+  const descriptor = providers?.find((p) => p.type === form.type)
+  const latest = useRef(form)
+  latest.current = form
 
-  const [editing, setEditing] = useState<{ id: number | null; form: NotificationRequest; start: NotificationRequest } | null>(null)
-  const typeOptions = useTypeOptions(providers, editing?.form.type)
-  const descriptor = providers?.find((p) => p.type === editing?.form.type)
-
-  const openNew = () => {
-    if (!providers || providers.length === 0) return
-    const start: NotificationRequest = { name: '', type: providers[0].type, enabled: true, config: {}, events: { ...EMPTY_EVENTS }, tagIds: [] }
-    setEditing({ id: null, form: start, start })
+  const change = (next: NotificationRequest) => {
+    setWhole(next)
+    onDirty?.(JSON.stringify(next) !== JSON.stringify(start))
   }
-  const openEdit = (n: NotificationDto) => {
-    const start = toRequest(n)
-    setEditing({ id: n.id, form: start, start })
+  const setForm = (patch: Partial<NotificationRequest>) => change({ ...form, ...patch })
+  const setConfig = (key: string, value: string) => {
+    const config = { ...form.config }
+    if (value === '') delete config[key]
+    else config[key] = value
+    setForm({ config })
   }
-  const close = () => setEditing(null)
-
-  const setForm = (patch: Partial<NotificationRequest>) =>
-    setEditing((e) => (e ? { ...e, form: { ...e.form, ...patch } } : e))
-  const setConfig = (key: string, value: string) =>
-    setEditing((e) => {
-      if (!e) return e
-      const config = { ...e.form.config }
-      if (value === '') delete config[key]
-      else config[key] = value
-      return { ...e, form: { ...e.form, config } }
-    })
   const setEvent = (key: keyof NotificationRequest['events'], value: boolean) =>
-    setEditing((e) => (e ? { ...e, form: { ...e.form, events: { ...e.form.events, [key]: value } } } : e))
+    setForm({ events: { ...form.events, [key]: value } })
+  useReportUnsaved(!onDirty && JSON.stringify(form) !== JSON.stringify(start))
 
   const save = () => {
-    if (!editing) return
     const onSuccess = () => {
       toast.show({ message: now`Saved`, color: 'var(--ok)' })
-      close()
+      // Typed on while it saved: that still waits for a Save of its own.
+      if (id === null || latest.current === form) onClose()
     }
     const onError = (err: Error) => toast.show({ title: now`Save failed`, message: err.message, color: 'var(--danger)' })
-    if (editing.id === null) create.mutate(editing.form, { onSuccess, onError })
-    else update.mutate({ id: editing.id, value: editing.form }, { onSuccess, onError })
+    if (id === null) create.mutate(form, { onSuccess, onError })
+    else update.mutate({ id, value: form }, { onSuccess, onError })
   }
 
-  const runTest = () => {
-    if (!editing) return
-    test.mutate({ value: editing.form, id: editing.id }, {
+  const runTest = () =>
+    test.mutate({ value: form, id }, {
       onSuccess: (r) =>
         toast.show({
           message: r.success ? now`Test notification sent` : now`Test failed`,
@@ -469,12 +470,156 @@ export function NotificationsSection() {
         }),
       onError: (err: Error) => toast.show({ title: now`Test failed`, message: err.message, color: 'var(--danger)' }),
     })
-  }
 
-  const deletingName = deleting?.name ?? ''
-  const form = editing?.form
   const missingRequired =
-    !form || isBlank(form.name) || (descriptor?.fields ?? []).some((f) => f.required && isBlank(form.config[f.key]))
+    isBlank(form.name) || (descriptor?.fields ?? []).some((f) => f.required && isBlank(form.config[f.key]))
+  const buttons = (
+    <>
+      <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
+        <Trans>Test</Trans>
+      </Button>
+      <Button variant="default" onClick={onClose}>
+        <Trans>Cancel</Trans>
+      </Button>
+      <Button loading={create.isPending || update.isPending} disabled={missingRequired} onClick={save}>
+        <Trans>Save</Trans>
+      </Button>
+    </>
+  )
+
+  return (
+    <Stack>
+      <TextInput
+        label={t`Name`}
+        placeholder={renderLabel(namePlaceholder(form.type))}
+        required
+        value={form.name}
+        onChange={(e) => setForm({ name: e.currentTarget.value })}
+      />
+      <Select
+        label={t`Type`}
+        data={typeOptions}
+        value={form.type}
+        leftSection={<TypeIcon type={form.type} />}
+        onChange={(v) => v && v !== form.type && setForm({ type: v as NotificationType, config: {} })}
+        allowDeselect={false}
+      />
+
+      {descriptor?.fields.map((field) => (
+        <ConfigField
+          key={field.key}
+          type={form.type}
+          field={field}
+          value={form.config[field.key]}
+          onChange={(value) => setConfig(field.key, value)}
+        />
+      ))}
+
+      <Switch
+        label={t`Enabled`}
+        checked={form.enabled}
+        onChange={(e) => setForm({ enabled: e.currentTarget.checked })}
+      />
+
+      <MultiSelect
+        label={t`Only for tagged series`}
+        description={t`Leave empty to send for every series.`}
+        data={tagOptions}
+        value={form.tagIds.map(String)}
+        onChange={(values) => setForm({ tagIds: values.map(Number) })}
+        renderOption={({ option, checked }) => {
+          const tag = (tags ?? []).find((tg) => String(tg.id) === option.value)
+          return (
+            <Group gap="xs" wrap="nowrap">
+              {tag && <TagDot color={tag.color} />}
+              <span>{option.label}</span>
+              {checked && <Text size="xs" c="var(--ink-3)" ml="auto"><Trans>Selected</Trans></Text>}
+            </Group>
+          )
+        }}
+        clearable
+        searchable
+      />
+
+      <Text size="sm" fw={600} mt="xs">
+        <Trans>Events</Trans>
+      </Text>
+      <div className="service-events">
+        {EVENT_GROUPS.filter((g) => !g.multiUserOnly || !singleUser).map((group) => (
+          <Stack key={group.title.id} gap="xs">
+            <Text size="xs" fw={600} c="var(--ink-3)">
+              {renderLabel(group.title)}
+            </Text>
+            {group.fields.map((f) => (
+              <Switch
+                key={f.key}
+                label={renderLabel(f.label)}
+                description={f.description ? renderLabel(f.description) : undefined}
+                checked={form.events[f.key]}
+                onChange={(e) => setEvent(f.key, e.currentTarget.checked)}
+              />
+            ))}
+          </Stack>
+        ))}
+      </div>
+
+      {onDelete ? (
+        <div className="settings-row-foot">
+          <Button variant="subtle" color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onDelete}>
+            <Trans>Delete connection</Trans>
+          </Button>
+          <Group gap="xs">{buttons}</Group>
+        </div>
+      ) : (
+        <ModalFooter>{buttons}</ModalFooter>
+      )}
+    </Stack>
+  )
+}
+
+/** One saved connection, which opens in place. */
+function ConnectionRow({ n, tags, onDelete }: { n: NotificationDto; tags: TagDto[] | undefined; onDelete: () => void }) {
+  const deliveryStatus = useDeliveryStatus()
+  const [open, setOpen] = useState(false)
+  return (
+    <SettingsRow
+      icon={<TypeIcon type={n.type} />}
+      title={n.name}
+      chips={<TypeBadge type={n.type} />}
+      status={deliveryStatus(n)}
+      summary={
+        <Group component="span" gap={6} wrap="wrap">
+          <TagScope tagIds={n.tagIds} tags={tags} />
+          <DeliveryDetail n={n} />
+        </Group>
+      }
+      opened={open}
+      onToggle={() => setOpen((value) => !value)}
+      lazy
+    >
+      <ConnectionEditor id={n.id} start={toRequest(n)} onClose={() => setOpen(false)} onDelete={onDelete} />
+    </SettingsRow>
+  )
+}
+
+export function NotificationsSection() {
+  const { t } = useLingui()
+  const { data: providers } = useNotificationProviders()
+  const connectionsQuery = useNotifications()
+  const connections = connectionsQuery.data
+  const phase = listState(connectionsQuery)
+  const { data: tags } = useTags()
+  const remove = useDeleteNotification()
+  const [deleting, setDeleting] = useState<NotificationDto | null>(null)
+  const [adding, setAdding] = useState<NotificationRequest | null>(null)
+  const [typed, setTyped] = useState(false)
+
+  const openNew = () => {
+    if (!providers || providers.length === 0) return
+    setTyped(false)
+    setAdding({ name: '', type: providers[0].type, enabled: true, config: {}, events: { ...EMPTY_EVENTS }, tagIds: [] })
+  }
+  const deletingName = deleting?.name ?? ''
 
   return (
     <SettingsSection
@@ -489,7 +634,7 @@ export function NotificationsSection() {
           onClick={openNew}
           disabled={!providers || providers.length === 0}
         >
-          <Trans>Add connection</Trans>
+          <Trans>Add notification</Trans>
         </Button>
       }
     >
@@ -511,33 +656,7 @@ export function NotificationsSection() {
       ) : connections && connections.length > 0 ? (
         <SettingsRows>
           {connections.map((n) => (
-            <SettingsRow
-              key={n.id}
-              title={n.name}
-              chips={<TypeBadge type={n.type} />}
-              status={deliveryStatus(n)}
-              summary={
-                <Group component="span" gap={6} wrap="wrap">
-                  <TagScope tagIds={n.tagIds} tags={tags} />
-                  <DeliveryDetail n={n} />
-                </Group>
-              }
-              aside={
-                <Group gap="xs" wrap="nowrap">
-                  <ActionIcon variant="subtle" onClick={() => openEdit(n)} aria-label={t`Edit connection`}>
-                    <IconPencil size={16} />
-                  </ActionIcon>
-                  <ActionIcon
-                    variant="subtle"
-                    color="var(--danger)"
-                    onClick={() => setDeleting(n)}
-                    aria-label={t`Delete connection`}
-                  >
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                </Group>
-              }
-            />
+            <ConnectionRow key={n.id} n={n} tags={tags} onDelete={() => setDeleting(n)} />
           ))}
         </SettingsRows>
       ) : (
@@ -565,99 +684,13 @@ export function NotificationsSection() {
       </ConfirmDialog>
 
       <Modal
-        opened={editing !== null}
-        onClose={close}
-        dirty={editing !== null && JSON.stringify(editing.form) !== JSON.stringify(editing.start)}
+        opened={adding !== null}
+        onClose={() => setAdding(null)}
+        dirty={adding !== null && typed}
         size={MODAL_SIZE.default}
-        title={<ModalHeading title={editing?.id === null ? t`Add connection` : t`Edit connection`} />}
+        title={<ModalHeading title={t`Add notification`} />}
       >
-        {form && (
-          <Stack>
-            <TextInput
-              label={t`Name`}
-              placeholder={renderLabel(namePlaceholder(form.type))}
-              required
-              value={form.name}
-              onChange={(e) => setForm({ name: e.currentTarget.value })}
-            />
-            <Select
-              label={t`Type`}
-              data={typeOptions}
-              value={form.type}
-              leftSection={<TypeIcon type={form.type} />}
-              onChange={(v) => v && v !== form.type && setForm({ type: v as NotificationType, config: {} })}
-              allowDeselect={false}
-            />
-
-            {descriptor?.fields.map((field) => (
-              <ConfigField
-                key={field.key}
-                type={form.type}
-                field={field}
-                value={form.config[field.key]}
-                onChange={(value) => setConfig(field.key, value)}
-              />
-            ))}
-
-            <Switch
-              label={t`Enabled`}
-              checked={form.enabled}
-              onChange={(e) => setForm({ enabled: e.currentTarget.checked })}
-            />
-
-            <MultiSelect
-              label={t`Only for tagged series`}
-              description={t`Leave empty to send for every series.`}
-              data={tagOptions}
-              value={form.tagIds.map(String)}
-              onChange={(values) => setForm({ tagIds: values.map(Number) })}
-              renderOption={({ option, checked }) => {
-                const tag = (tags ?? []).find((tg) => String(tg.id) === option.value)
-                return (
-                  <Group gap="xs" wrap="nowrap">
-                    {tag && <TagDot color={tag.color} />}
-                    <span>{option.label}</span>
-                    {checked && <Text size="xs" c="var(--ink-3)" ml="auto"><Trans>Selected</Trans></Text>}
-                  </Group>
-                )
-              }}
-              clearable
-              searchable
-            />
-
-            <Text size="sm" fw={600} mt="xs">
-              <Trans>Events</Trans>
-            </Text>
-            {EVENT_GROUPS.filter((g) => !g.multiUserOnly || !singleUser).map((group) => (
-              <Stack key={group.title.id} gap="xs">
-                <Text size="xs" fw={600} c="var(--ink-3)">
-                  {renderLabel(group.title)}
-                </Text>
-                {group.fields.map((f) => (
-                  <Switch
-                    key={f.key}
-                    label={renderLabel(f.label)}
-                    description={f.description ? renderLabel(f.description) : undefined}
-                    checked={form.events[f.key]}
-                    onChange={(e) => setEvent(f.key, e.currentTarget.checked)}
-                  />
-                ))}
-              </Stack>
-            ))}
-
-            <ModalFooter>
-              <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
-                <Trans>Test</Trans>
-              </Button>
-              <Button variant="default" onClick={close}>
-                <Trans>Cancel</Trans>
-              </Button>
-              <Button loading={create.isPending || update.isPending} disabled={missingRequired} onClick={save}>
-                <Trans>Save</Trans>
-              </Button>
-            </ModalFooter>
-          </Stack>
-        )}
+        {adding && <ConnectionEditor id={null} start={adding} onClose={() => setAdding(null)} onDirty={setTyped} />}
       </Modal>
     </SettingsSection>
   )

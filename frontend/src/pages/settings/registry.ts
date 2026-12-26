@@ -95,7 +95,8 @@ export interface SettingsEntry {
   nested?: boolean
   /**
    * The release this card or control first shipped in. Write `'next'` for unreleased work; the
-   * release commit stamps the real version (`npm run settings:stamp-since -- <version>`). Anything
+   * release commit stamps the real version (`npm run settings:stamp-since -- <version>`). An entry
+   * for something older names the release that brought it, so it isn't called new. Anything
    * newer than the version an instance upgraded from is listed on the New tab and gets a New pill.
    */
   since?: SettingsSince
@@ -1436,7 +1437,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     section: 'server',
     title: msg`Setup guide`,
     admin: true,
-    since: 'next',
+    since: '0.16.0',
     keywords: msg({
       message: `setup wizard, first run, welcome, start over, onboarding`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,

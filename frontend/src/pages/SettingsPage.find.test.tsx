@@ -135,12 +135,11 @@ const cards = () => all('.settings-find-card').map((el) => el.id.slice('setting-
 const results = () => host.querySelector('.settings-find')
 const tab = () => all('[role="tab"][aria-selected="true"]')[0]?.textContent
 
-/** Opens the stray limit's page from its row and types into it. */
+/** Types into the stray limit, on the page a link or a search opened. */
 async function typeStrayLimit(value: string) {
   await until(() => expect(row('Stray chapter limit')).toBeTruthy())
-  await press(row('Stray chapter limit').querySelector('.setting-row-open')!)
-  const strayField = () => (all('.settings-section input') as HTMLInputElement[]).find((el) => el.value === '33')!
-  await until(() => expect(strayField()).toBeDefined())
+  const strayField = () => row('Stray chapter limit').querySelector('input')!
+  await until(() => expect(strayField().value).toBe('33'))
   const field = strayField()
   await type(field, value)
   return field
@@ -153,11 +152,15 @@ describe('a setting changed in Find is saved as on its own card', () => {
     ['rating-prompts', 'rating prompts', 'Ask how a series is going', '/settings/rating-prompts'],
     ['skip-chapter-zero', 'chapter 0', 'Skip chapter 0', '/settings/monitoring'],
     ['volume-first', 'volume releases first', 'Look for volume releases first', '/settings/download'],
-    ['scrobbling', 'trackers', 'Add unread series as plan-to-read', '/settings/scrobble'],
+    ['scrobbling', 'trackers', 'Add unread series as plan-to-read', '/settings/scrobble', 'Send updates'],
     ['login-names', 'login names', 'Show login names to everyone', '/settings/loginnames'],
     ['updates', 'updates', 'Check for updates', '/settings/updates'],
-  ])('%s', async (id, query, label, path) => {
+  ])('%s', async (id, query, label, path, onPage = '') => {
     const flip = async () => {
+      if (onPage) {
+        await until(() => expect(row(onPage)).toBeTruthy())
+        await press(row(onPage).querySelector('.setting-row-open')!)
+      }
       await until(() => expect(row(label).querySelector<HTMLInputElement>('input')!.disabled).toBe(false))
       await press(row(label).querySelector('input')!)
       await until(() => expect(server.sent).toHaveLength(1))

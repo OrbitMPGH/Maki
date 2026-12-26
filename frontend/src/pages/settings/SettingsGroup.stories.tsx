@@ -92,8 +92,7 @@ const rowOf = async (canvas: Canvas, name: RegExp) => {
 export const AllFourWays: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Queue' })).toBeVisible()
-    await expect(await canvas.findByRole('switch', { name: 'Check quiet series less often' })).toBeInTheDocument()
-    await expect(canvas.getByText('Check quiet series less often')).toBeVisible()
+    await expect(await rowOf(canvas, /^Speed and retries/)).toBeVisible()
     // One heading for the section; only the card outside a group has one of its own.
     await expect(canvas.queryByRole('heading', { name: 'Download queue' })).toBeNull()
     await expect(await canvas.findByRole('heading', { name: 'Clean up read chapters' })).toBeVisible()
@@ -188,9 +187,9 @@ export const FailedToLoad: Story = {
 /** A page of a drill whose card stands as rows: the group's page, with the card's Save in its head. */
 export const DrillInRows: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, /^Time limit per chapter/))
+    await userEvent.click(await rowOf(canvas, /^Speed and retries/))
     const field = await canvas.findByRole('textbox', { name: 'Time limit per chapter' })
-    await expect(canvas.queryByRole('switch', { name: 'Check quiet series less often' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^Smart download/ })).toBeNull()
     await userEvent.clear(field)
     await userEvent.type(field, '45')
     // The strip over the rows says it as well, for when they are back.
@@ -199,13 +198,13 @@ export const DrillInRows: Story = {
   },
 }
 
-/** The same after the way back: the rows show what waits, and a strip above them has the Save. */
+/** The same after the way back: a strip above the rows says what waits and has the Save. */
 export const UnsavedInRows: Story = {
   play: async (context) => {
     await DrillInRows.play!(context)
     const { canvas, userEvent } = context
-    await userEvent.click(canvas.getByRole('button', { name: 'Back Time limit per chapter' }))
-    await expect(await rowOf(canvas, /^Time limit per chapter 45 minutes/)).toHaveFocus()
+    await userEvent.click(canvas.getByRole('button', { name: 'Back Speed and retries' }))
+    await expect(await rowOf(canvas, /^Speed and retries/)).toHaveFocus()
     await expect(await canvas.findByRole('button', { name: 'Save' })).toBeVisible()
   },
 }

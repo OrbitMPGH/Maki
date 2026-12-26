@@ -193,6 +193,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'mangadex',
+    seriesCount: 41,
     displayName: 'MangaDex',
     baseUrl: 'https://mangadex.example',
     supportsLanguageFilter: true,
@@ -208,6 +209,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'comick',
+    seriesCount: 22,
     displayName: 'Comick',
     baseUrl: 'https://comick.example',
     supportsLanguageFilter: true,
@@ -222,6 +224,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'asurascans',
+    seriesCount: 4,
     displayName: 'Asura Scans',
     baseUrl: 'https://asura.example',
     needsFlareSolverr: true,
@@ -236,6 +239,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'weebcentral',
+    seriesCount: 0,
     displayName: 'Weeb Central',
     baseUrl: 'https://weebcentral.example',
     enabled: false,
@@ -249,6 +253,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'mangaplus',
+    seriesCount: 9,
     displayName: 'Shonen Plaza',
     baseUrl: 'https://plaza.example',
     supportedLanguages: ['en', 'es', 'pt-br', 'fr', 'de'],
@@ -262,6 +267,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'suwayomi-1001',
+    seriesCount: 6,
     displayName: 'Lantern Reader (EN)',
     baseUrl: 'http://suwayomi:4567',
     provider: 'suwayomi',

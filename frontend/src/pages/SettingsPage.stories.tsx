@@ -68,16 +68,18 @@ export const LibraryTab: Story = {
 export const DownloadsTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=downloads'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Download queue' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Upgrade scan' })).toBeVisible()
+    for (const name of ['Sources', 'Connections', 'Queue', 'Quality and upgrades']) {
+      await expect(await canvas.findByRole('heading', { name })).toBeVisible()
+    }
   },
 }
 
 export const IntegrationsTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=integrations'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Kavita' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Suwayomi' })).toBeVisible()
+    for (const name of ['Reading apps', 'Trackers', 'Notifications']) {
+      await expect(await canvas.findByRole('heading', { name })).toBeVisible()
+    }
   },
 }
 
@@ -161,7 +163,7 @@ export const UnsavedChangesGuard: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=downloads'] } },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: /^Time limit per chapter/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Speed and retries/ }))
     const field = await canvas.findByRole('textbox', { name: 'Time limit per chapter' })
     await userEvent.clear(field)
     await userEvent.type(field, '45')
