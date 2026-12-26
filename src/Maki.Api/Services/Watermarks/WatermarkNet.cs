@@ -98,14 +98,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int LearnerRounds = 10;
     private const float Settled = 2;
 
+    /// <summary>A round that moves it by more than this share of what the round before did brings it no closer: it goes back and forth.</summary>
+    private const float Closing = 0.7f;
+
+    /// <summary>Page pixels round a mark the restorer sees while the mark is learned, <see cref="Context"/> after that.</summary>
+    private const int LearnerContext = 40;
+
     /// <summary>Page pixels round a mark's box the restorer may also change, since a box can cut a mark's rim.</summary>
     private const int Margin = 8;
 
     /// <summary>Page pixels round a mark the restorer sees, to carry the art on from.</summary>
     internal const int Context = 72;
 
-    /// <summary>The filler takes a square of exactly this side.</summary>
+    /// <summary>The filler sees a hole with <see cref="Context"/> round it, its sides multiples of the step and at most this long.</summary>
     private const int FillerSide = 512;
+    private const int FillerStep = 32;
 
     /// <summary>Hidden pixels grow by this before they are painted: a mark's edge is mixed with the art beside it.</summary>
     private const int Grow = 3;
@@ -347,9 +354,10 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         while ((++turn < LearnerTurns && cutouts.Refine(whole)) || cutouts.Grow(whole));
 
         // The network's answer is a little soft. With it the restorer brings the art back on every copy, and that gives the mark exactly.
-        // The whole cut-out may change, since the estimate can lack a part of the mark.
         var first = whole;
         var blind = Restored((x, y) => new WatermarkSpot(cutouts.Found(x, y)));
+        WatermarkBox? reached = null;
+        var off = float.MaxValue;
         for (var round = 1; round <= LearnerRounds; round++)
         {
             if (whole.Trim() is not { } mark)
@@ -357,12 +365,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 return null;
             }
 
-            var restored = Restored((x, y) => new WatermarkSpot(new WatermarkBox(x, y, cutouts.Width, cutouts.Height), mark.Ink, x + mark.X, y + mark.Y));
+            var seen = Around(reached, mark);
+            reached = seen;
+            var restored = Restored((x, y) => new WatermarkSpot(seen with { X = x + seen.X, Y = y + seen.Y }, mark.Ink, x + mark.X, y + mark.Y));
             var fit = cutouts.Fit(whole, restored, first, blind);
             var last = whole;
             whole = cutouts.Only(fit.Colour, fit.Opacity);
             var moved = cutouts.Refine(whole);
-            if (round > 1 && !moved && whole.Off(last) <= Settled && whole.Trim() is { } now && !Grew(mark, now))
+            var before = off;
+            off = whole.Off(last);
+            if (round > 1 && !moved && (off <= Settled || off > Closing * before) && whole.Trim() is { } now && Around(seen, now) == seen)
             {
                 break;
             }
@@ -376,16 +388,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             foreach (var (rgb, width, height, x, y) in cutouts.Copies())
             {
                 ct.ThrowIfCancellationRequested();
-                Restore(restorer, rgb, width, new Region(0, 0, width, height, [spot(x, y)]));
+                Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0]);
                 restored.Add(rgb);
             }
 
             return restored;
         }
 
-        // A part the first estimate lacked comes out a little further each round.
-        static bool Grew((WatermarkInk Ink, int X, int Y) before, (WatermarkInk Ink, int X, int Y) now) =>
-            now.X < before.X || now.Y < before.Y || now.X + now.Ink.Width > before.X + before.Ink.Width || now.Y + now.Ink.Height > before.Y + before.Ink.Height;
+        // A part the first estimate lacked comes out a little further each round. Its rim also comes and goes by a pixel, which is no growth.
+        static WatermarkBox Around(WatermarkBox? before, (WatermarkInk Ink, int X, int Y) mark)
+        {
+            var now = new WatermarkBox(mark.X, mark.Y, mark.Ink.Width, mark.Ink.Height);
+            var box = before ?? now;
+            var (left, top) = (Math.Min(box.X, now.X), Math.Min(box.Y, now.Y));
+            return new WatermarkBox(left, top, Math.Max(box.Right, now.Right) - left, Math.Max(box.Bottom, now.Bottom) - top);
+        }
     }
 
     private static (byte[] Colour, byte[] Opacity) Estimate(InferenceSession session, WatermarkCutouts cutouts, CancellationToken ct)
@@ -610,7 +627,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     internal sealed record Region(int Left, int Top, int Right, int Bottom, List<WatermarkSpot> Spots);
 
     /// <summary>What the restorer looks at: each mark with its surroundings, marks that lie close together in one look.</summary>
-    internal static List<Region> Regions(IReadOnlyList<WatermarkSpot> spots, int width, int height)
+    internal static List<Region> Regions(IReadOnlyList<WatermarkSpot> spots, int width, int height, int context = Context)
     {
         var regions = new List<Region>();
         foreach (var spot in spots)
@@ -622,8 +639,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
 
             var region = new Region(
-                Math.Max(0, box.X - Context), Math.Max(0, box.Y - Context),
-                Math.Min(width, box.Right + Context), Math.Min(height, box.Bottom + Context), [spot]);
+                Math.Max(0, box.X - context), Math.Max(0, box.Y - context),
+                Math.Min(width, box.Right + context), Math.Min(height, box.Bottom + context), [spot]);
             while (regions.Find(r => r.Spots.Exists(b => region.Spots.Exists(c => Near(b.Box, c.Box)))) is { } other)
             {
                 regions.Remove(other);
@@ -930,15 +947,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             return;
         }
 
-        // A mark too large for the filler's square is shown to it smaller.
+        // A mark too large for the filler is shown to it smaller: this many page pixels as FillerSide of its own.
         var side = Math.Max(FillerSide, Math.Max(hole.Width, hole.Height) + 2 * Context);
-        var (left, top) = (Start(hole.X, hole.Width, width), Start(hole.Y, hole.Height, height));
-        var image = new float[3 * FillerSide * FillerSide];
-        var mask = new float[FillerSide * FillerSide];
-        for (var y = 0; y < FillerSide; y++)
+        var (across, down) = (Seen(hole.Width), Seen(hole.Height));
+        var (left, top) = (Start(hole.X, hole.Width, across, width), Start(hole.Y, hole.Height, down, height));
+        var image = new float[3 * across * down];
+        var mask = new float[across * down];
+        for (var y = 0; y < down; y++)
         {
             var (y0, y1) = (y * side / FillerSide, (y + 1) * side / FillerSide);
-            for (var x = 0; x < FillerSide; x++)
+            for (var x = 0; x < across; x++)
             {
                 var (x0, x1) = (x * side / FillerSide, (x + 1) * side / FillerSide);
                 var (r, g, b, any) = (0, 0, 0, false);
@@ -955,7 +973,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                     }
                 }
 
-                var at = y * FillerSide + x;
+                var at = y * across + x;
                 var full = 255f * (y1 - y0) * (x1 - x0);
                 image[at] = r / full;
                 image[mask.Length + at] = g / full;
@@ -964,8 +982,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
         }
 
-        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, FillerSide, FillerSide]);
-        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, FillerSide, FillerSide]);
+        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, down, across]);
+        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, down, across]);
         using var run = new RunOptions();
         using var result = use.Session.Run(run, ["img", "hole_mask"], [pixels, where], use.Session.OutputNames);
         var painted = result[0].GetTensorDataAsSpan<float>();
@@ -996,17 +1014,22 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
         }
 
-        // The square round the mark, moved to stay on the page where the page is large enough.
-        int Start(int from, int length, int limit) =>
-            limit <= side ? 0 : Math.Clamp(from + (length - side) / 2, 0, limit - side);
+        int Seen(int length) => Math.Min(FillerSide, RoundUp((int)Math.Ceiling((length + 2 * Context) * (double)FillerSide / side), FillerStep));
 
-        static float Sample(ReadOnlySpan<float> plane, float x, float y)
+        // What it sees lies round the hole, moved to stay on the page where the page is large enough.
+        int Start(int from, int length, int seen, int limit)
         {
-            var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, FillerSide - 1), Math.Clamp((int)MathF.Floor(y), 0, FillerSide - 1));
-            var (x1, y1) = (Math.Min(x0 + 1, FillerSide - 1), Math.Min(y0 + 1, FillerSide - 1));
+            var span = seen * side / FillerSide;
+            return limit <= span ? 0 : Math.Clamp(from + (length - span) / 2, 0, limit - span);
+        }
+
+        float Sample(ReadOnlySpan<float> plane, float x, float y)
+        {
+            var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, across - 1), Math.Clamp((int)MathF.Floor(y), 0, down - 1));
+            var (x1, y1) = (Math.Min(x0 + 1, across - 1), Math.Min(y0 + 1, down - 1));
             var (dx, dy) = (Math.Clamp(x - x0, 0, 1), Math.Clamp(y - y0, 0, 1));
-            var above = plane[y0 * FillerSide + x0] * (1 - dx) + plane[y0 * FillerSide + x1] * dx;
-            var below = plane[y1 * FillerSide + x0] * (1 - dx) + plane[y1 * FillerSide + x1] * dx;
+            var above = plane[y0 * across + x0] * (1 - dx) + plane[y0 * across + x1] * dx;
+            var below = plane[y1 * across + x0] * (1 - dx) + plane[y1 * across + x1] * dx;
             return above * (1 - dy) + below * dy;
         }
     }
