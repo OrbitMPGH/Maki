@@ -1379,6 +1379,131 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Empty(Events());
     }
 
+    public enum Was
+    {
+        NoRow,
+        HalfWay,
+        Read,
+        Watched,
+    }
+
+    private static Task MarkAsync(ReaderService reader, string state, int[] ids, List<ReadMark> before) => state switch
+    {
+        "read" => reader.MarkReadAsync(ids, CancellationToken.None, before),
+        "watched" => reader.MarkWatchedAsync(ids, CancellationToken.None, before),
+        _ => reader.ClearProgressAsync(ids, CancellationToken.None, before),
+    };
+
+    /// <summary>The whole row as text, so a restore that forgets a field fails.</summary>
+    private string? RowOf(int chapterId)
+    {
+        using var db = _db.NewContext(TestUser);
+        return db.ChapterProgress.Where(p => p.ChapterId == chapterId).ToList()
+            .Select(p => string.Join('|', p.PageIndex, p.PageOffset, p.PageCount, p.Completed, p.External, p.Watched,
+                p.BulkMarked, p.CompletedAt?.Ticks, p.UnreadAt?.Ticks, p.UpdatedAt.Ticks, p.StartedAt.Ticks,
+                p.ReadSeconds, p.CountedAt?.Ticks))
+            .SingleOrDefault();
+    }
+
+    public static TheoryData<string, Was> MarksOverRows()
+    {
+        var data = new TheoryData<string, Was>();
+        foreach (var state in new[] { "read", "watched", "unread" })
+        {
+            foreach (var was in Enum.GetValues<Was>())
+            {
+                data.Add(state, was);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MarksOverRows))]
+    public async Task RestoringABulkMarkPutsBackExactlyWhatWas(string state, Was was)
+    {
+        var (_, chapters) = SeedFromCbz("restore.cbz", ["001.jpg", "002.jpg", "003.jpg", "004.jpg"], [(1m, null)]);
+        var id = chapters[1m];
+        switch (was)
+        {
+            case Was.HalfWay:
+                await Reader().SaveProgressAsync((await Reader().SliceAsync(id, default))!, 2, false,
+                    ReaderService.TimeReport.None, default, pageOffset: 0.4);
+                break;
+            case Was.Read:
+                await ReadAsync(Reader(), id);
+                break;
+            case Was.Watched:
+                await Reader().MarkWatchedAsync([id], default);
+                break;
+        }
+
+        var row = RowOf(id);
+        var events = Events().Count;
+        var before = new List<ReadMark>();
+        await MarkAsync(Reader(), state, [id], before);
+        // Through JSON, the way it travels to the browser and back.
+        var sent = System.Text.Json.JsonSerializer.Deserialize<ReadMark[]>(
+            System.Text.Json.JsonSerializer.Serialize(before))!;
+
+        Assert.Equal(before.Count, await Reader().RestoreMarksAsync(sent, default));
+
+        Assert.Equal(row, RowOf(id));
+        Assert.Equal(events, Events().Count);
+    }
+
+    [Fact]
+    public async Task RestoringDoesNotTouchAnotherReadersRow()
+    {
+        var (_, chapters) = SeedFromCbz("restoreother.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        var before = new List<ReadMark>();
+        await Reader().MarkReadAsync([chapters[1m]], default, before);
+        var row = RowOf(chapters[1m]);
+
+        using var other = _db.NewContext(TestUser + 1);
+        Assert.Equal(0, await Reader(scoped: other).RestoreMarksAsync(before, default));
+
+        Assert.Equal(row, RowOf(chapters[1m]));
+    }
+
+    [Fact]
+    public async Task RestoringLeavesAChapterChangedSinceAlone()
+    {
+        var (_, chapters) = SeedFromCbz("restoresince.cbz", ["001.jpg", "002.jpg"], [(1m, null), (2m, null)]);
+        var before = new List<ReadMark>();
+        await Reader().ClearProgressAsync([chapters[1m], chapters[2m]], default, before);
+        Assert.Empty(before);
+        await Reader().MarkReadAsync([chapters[1m], chapters[2m]], default, before);
+        await Reader().ClearProgressAsync(chapters[1m], default);
+        await ReadAsync(Reader(), chapters[1m]);
+        var row = RowOf(chapters[1m]);
+
+        Assert.Equal(1, await Reader().RestoreMarksAsync(before, default));
+
+        Assert.Equal(row, RowOf(chapters[1m]));
+        Assert.Null(RowOf(chapters[2m]));
+    }
+
+    [Fact]
+    public async Task RestoringIsNotReading()
+    {
+        var (seriesId, chapters) = SeedFromCbz("restorestatus.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        await ReadAsync(Reader(), chapters[1m]);
+        var before = new List<ReadMark>();
+        await Reader().ClearProgressAsync([chapters[1m]], default, before);
+        using (var db = _db.NewContext(TestUser))
+        {
+            db.UserSeriesStates.Single(s => s.SeriesId == seriesId).Status = ReadingStatus.Dropped;
+            db.SaveChanges();
+        }
+
+        await Reader().RestoreMarksAsync(before, default);
+
+        using var after = _db.NewContext(TestUser);
+        Assert.Equal(ReadingStatus.Dropped, after.UserSeriesStates.Single(s => s.SeriesId == seriesId).Status);
+    }
+
     /// <summary>
     /// The mark still has to rise, or the first chapter genuinely read after a watched season would
     /// emit a delta of the whole season. It rises silently, the way the Kavita import raises it.

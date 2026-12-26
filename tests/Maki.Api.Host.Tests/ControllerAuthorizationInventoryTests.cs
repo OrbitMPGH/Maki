@@ -188,6 +188,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "ReaderController.Enhance",
         "ReaderController.MarkRead",
         "ReaderController.MarkUnread",
+        "ReaderController.RestoreChaptersState",
         "ReaderController.SaveProgress",
         "ReaderController.SetChaptersState",
         "ReaderController.SetSeriesPageWidth",
