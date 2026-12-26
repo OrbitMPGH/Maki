@@ -53,10 +53,10 @@ Some rows wait instead of downloading:
 Finished and cancelled downloads move to **History** below the queue. A batch of chapters from one
 series folds into one row, such as "Ch. 109–119, 11 chapters". Open the row to see each chapter as a
 chip that opens it in the reader; a dashed chip came from a different source. Filter the history by
-**Completed**, **Cancelled** or **Upgrades**, search it by series, or turn off **Group chapters** for
-one row per chapter.
+**Completed**, **Cancelled** or **Upgrades**, search it by series, or turn off **Grouped** for one
+row per chapter.
 
-![History with All, Completed, Cancelled and Upgrades filters and the Group chapters switch on, where one series is open to show its chapter chips, one of them dashed](../../../../assets/ui/activity/history-run.webp)
+![History with All, Completed, Cancelled and Upgrades filters and the Grouped button on, where one series is open to show its chapter chips, one of them dashed](../../../../assets/ui/activity/history-run.webp)
 
 A long queue shows only the first items. A line under the table gives the total, and the rest
 still download.

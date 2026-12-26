@@ -219,7 +219,6 @@ const SCALE_EXCEPTIONS = [
   ['theme.css', 'html', 'the root size every rem in the scale is counted from'],
   ['theme.css', ":root :where(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select)", IOS_ZOOM],
   ['theme.css', ':root .mantine-Input-input', IOS_ZOOM],
-  ['theme.css', '.page-size-select', IOS_ZOOM],
   ['theme.css', '.series-hero:not([data-compact]) .series-hero-title', FITS_TITLE],
   ['theme.css', '.series-hero[data-compact] .series-hero-title', FITS_TITLE],
   ['theme.css', ".discover-modal-root .series-hero[data-compact] .series-hero-title[data-length='medium']", FITS_TITLE],

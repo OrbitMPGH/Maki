@@ -56,7 +56,7 @@ After five failed deliveries in a row, the connection shows as a warning on the 
 Each account picks its own events under **Settings → Preferences → Notifications**.
 
 - **Show a popup when a notification arrives** shows a toast while Maki is open.
-- **Choose events** opens the event table, with a **Bell** column and a **Push** column. Push sends
+- **Events** opens the event table, with a **Bell** column and a **Push** column. Push sends
   to your devices and needs Bell on for the same event.
 - **Which series notify me** sets your default: **Every series** or **Only series I'm reading**.
 - Any series can be set differently under **Notify** in its actions menu (inside **Automation** if
@@ -65,7 +65,7 @@ Each account picks its own events under **Settings → Preferences → Notificat
   series, except that admins still get download failures. The library's bulk action offers the same
   choices as **Every chapter** and **While reading**.
 
-![The Notifications preferences card with Show a popup when a notification arrives switched on, Which series notify me set to Every series, and Bell and Push summaries beside a Choose events button](../../../../assets/ui/settings/notification-prefs.webp)
+![The Notifications preferences card with Show a popup when a notification arrives switched on, Which series notify me set to Every series, and Bell and Push summaries on the Events row](../../../../assets/ui/settings/notification-prefs.webp)
 
 The **Discover** group has **New sequels and spin-offs**, which tells you when the catalogue lists a
 new sequel, prequel, spin-off or side story of a series you read, and opens it in Discover. Series
@@ -102,7 +102,7 @@ Good to know:
 
 - On iPhone and iPad, push only works for Maki added to the home screen and opened from there.
 - If the browser blocks notifications for the site, change that in the browser's site settings.
-- New chapters and finished downloads push by default. Use **Choose events** for other events.
+- New chapters and finished downloads push by default. Use **Events** for other events.
 - Each account can have up to 20 devices. Adding one past that removes the oldest.
 - **Sign out everywhere else** also removes the push subscriptions of your other devices. The device
   you are on re-subscribes on its own.

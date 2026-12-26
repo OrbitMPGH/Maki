@@ -75,13 +75,13 @@ msgstr "{0, plural, other {{chapters} 章，用时 # 天}}"
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {{chapters} 章，跨越 # 天}}"
 
-#. placeholder {0}: Number(proposalExpiryDays)
+#. placeholder {0}: values.proposalExpiryDays
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{0, plural, one {{missingText} missing, {perRunText} a run, proposals kept # day} other {{missingText} missing, {perRunText} a run, proposals kept # days}}"
 msgstr "{0, plural, other {缺失 {missingText}，每次 {perRunText}，提议保留 # 天}}"
 
-#. placeholder {0}: Number(maxPerDay)
+#. placeholder {0}: values.maxPerDay
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{0, plural, one {{scanTime}, # upgrade a day} other {{scanTime}, # upgrades a day}}"
@@ -141,6 +141,11 @@ msgstr "{0, plural, other {# 个章节变为可阅读}}"
 #, fuzzy
 msgid "{0, plural, one {# CBZ built} other {# CBZs built}}"
 msgstr "{0, plural, other {已生成 # 个 CBZ}}"
+
+#. placeholder {0}: unsaved.length
+#: src/components/settings/SaveButton.tsx
+msgid "{0, plural, one {# change is not saved} other {# changes are not saved}}"
+msgstr ""
 
 #. placeholder {0}: data.length
 #. placeholder {0}: draft.changes
@@ -211,8 +216,10 @@ msgstr "{0, plural, other {# 个章节跳过不完整的上传。}}"
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
+#: src/components/series/ChapterTableRows.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
+#: src/pages/ActivityPage.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -230,12 +237,6 @@ msgstr "{0, plural, other {# 个无法移动（文件被锁定或权限不足）
 #, fuzzy
 msgid "{0, plural, one {# creator} other {# creators}}"
 msgstr "{0, plural, other {# 位作者}}"
-
-#. placeholder {0}: Number(days)
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "{0, plural, one {# day} other {# days}}"
-msgstr "{0, plural, other {# 天}}"
 
 #. placeholder {0}: state.debouncedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
@@ -445,6 +446,11 @@ msgstr ""
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {# 个已忽略的文件夹}}"
 
+#. placeholder {0}: plan.kept
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
+msgstr ""
+
 #. placeholder {0}: counts.kept
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -500,6 +506,11 @@ msgstr "{0, plural, other {阅读 # 分钟}}"
 msgid "{0, plural, one {# more chapter loses its file} other {# more chapters lose their file}}"
 msgstr ""
 
+#. placeholder {0}: names.length
+#: src/components/ui/hiddenPicks.tsx
+msgid "{0, plural, one {# of them is hidden by the filter} other {# of them are hidden by the filter}}"
+msgstr ""
+
 #. placeholder {0}: site.pages.count
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -553,6 +564,11 @@ msgstr "{0, plural, other {# 个仓库}}"
 msgid "{0, plural, one {# result} other {# results}}"
 msgstr "{0, plural, other {# 个结果}}"
 
+#. placeholder {0}: history.total
+#: src/pages/ActivityPage.tsx
+msgid "{0, plural, one {# run} other {# runs}}"
+msgstr ""
+
 #. placeholder {0}: entry.animeCount
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
@@ -561,8 +577,6 @@ msgstr "{0, plural, other {# 季}}"
 
 #. placeholder {0}: 0
 #. placeholder {0}: pickedTerms.length
-#. placeholder {0}: selected.size
-#: src/components/SeriesFilesSection.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# selected} other {# selected}}"
@@ -684,6 +698,18 @@ msgstr "{0, plural, other {确认全部 #}}"
 msgid "{0, plural, one {across # sitting} other {across # sittings}}"
 msgstr "{0, plural, other {共 # 次阅读}}"
 
+#. placeholder {0}: pathsOnDisk.length
+#: src/components/SeriesFilesSection.tsx
+msgid "{0, plural, one {All # on disk} other {All # on disk}}"
+msgstr ""
+
+#. placeholder {0}: pickableIds.length
+#. placeholder {0}: shownIds.length
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, one {All #} other {All #}}"
+msgstr ""
+
 #. placeholder {0}: result.queuedCount
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -733,6 +759,11 @@ msgstr "{0, plural, other {有 # 个文件未能完成，请查看日志}}"
 msgid "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
 msgstr "{0, plural, other {正在统计页数（已检查 # 个章节）}}"
 
+#. placeholder {0}: shownDeleteFileIds!.length
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, one {Delete the files of # chapter?} other {Delete the files of # chapters?}}"
+msgstr ""
+
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -751,7 +782,7 @@ msgstr "{0, plural, other {已删除 # 个文件}}"
 msgid "{0, plural, one {Downloaded # embedded series} other {Downloaded # embedded series}}"
 msgstr "{0, plural, other {已下载并嵌入 # 个系列}}"
 
-#. placeholder {0}: Number(smartDownloadChapters)
+#. placeholder {0}: values.smartDownloadChapters
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
@@ -802,7 +833,7 @@ msgstr ""
 msgid "{0, plural, one {Kept # chapter} other {Kept # chapters}}"
 msgstr "{0, plural, other {已保留 # 个章节}}"
 
-#. placeholder {0}: Number(trashRetentionDays)
+#. placeholder {0}: values.trashRetentionDays
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "{0, plural, one {Kept # day} other {Kept # days}}"
@@ -1061,6 +1092,11 @@ msgstr "{0, plural, other {已更新 # 个章节}}"
 msgid "{0, plural, one {Volume file backing # chapter} other {Volume file backing # chapters}}"
 msgstr "{0, plural, other {卷文件支持 # 个章节}}"
 
+#. placeholder {0}: waits.length
+#: src/pages/settings/DownloadCards.tsx
+msgid "{0, plural, one {Waiting for # thing} other {Waiting for # things}}"
+msgstr ""
+
 #. placeholder {0}: r.updated
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -1178,7 +1214,7 @@ msgstr "{active, plural, other {# 个系列}}"
 msgid "{active, plural, one {Activity, # download queued} other {Activity, # downloads queued}}"
 msgstr ""
 
-#: src/pages/LibraryPage.tsx
+#: src/components/ui/ListToolbar.tsx
 #, fuzzy
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, other {筛选，# 项生效}}"
@@ -1350,7 +1386,12 @@ msgstr "{busiestMonth}是你最忙碌的月份"
 msgid "{busiestShareLabel} of your time"
 msgstr "你的时间中有 {busiestShareLabel}"
 
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "{cellDate}: {list}"
+msgstr ""
+
 #: src/components/home/ReadingWeeks.tsx
+#: src/pages/stats/charts/HourMatrix.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
 msgid "{cellDate}: nothing read"
@@ -1626,10 +1667,6 @@ msgstr ""
 msgid "{count, plural, one {# anime you scored well} other {# anime you scored well}}"
 msgstr "{count, plural, other {# 部你评分较高的动画}}"
 
-#: src/pages/HealthPage.tsx
-msgid "{count, plural, one {# archive} other {# archives}}"
-msgstr ""
-
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
@@ -1729,6 +1766,10 @@ msgstr "{count, plural, other {整个章节有 # 条笔记}}"
 msgid "{count, plural, one {# notification removed} other {# notifications removed}}"
 msgstr ""
 
+#: src/components/ui/hiddenPicks.tsx
+msgid "{count, plural, one {# of them is hidden by the filter} other {# of them are hidden by the filter}}"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 msgid "{count, plural, one {# removed from the queue} other {# removed from the queue}}"
 msgstr ""
@@ -1762,6 +1803,7 @@ msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr "{count, plural, other {已看过 #}}"
 
 #: src/components/library/libraryFilterChips.ts
+#: src/components/ui/SelectionBar.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {已选 # 个}}"
@@ -1801,6 +1843,10 @@ msgstr "{count, plural, other {# 个来源已不在 Suwayomi 中安装}}"
 #, fuzzy
 msgid "{count, plural, one {# source looks unstable} other {# sources look unstable}}"
 msgstr "{count, plural, other {# 个来源似乎不稳定}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{count, plural, one {# spare copy, nothing is lost} other {# spare copies, nothing is lost}}"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -1968,6 +2014,15 @@ msgstr ""
 msgid "{countedText} of {listedText} wanted"
 msgstr ""
 
+#. placeholder {0}: onShowPicks ? ( <UnstyledButton className="selection-bar-hidden" aria-pressed={Boolean(showingPicks)} data-tip={showingPicks ? t`Back to the list` : t`Show only what is selected`} onClick={onShowPicks} > {hiddenText} </UnstyledButton> ) : ( hiddenText )
+#: src/components/ui/SelectionBar.tsx
+msgid "{countText}, {0}"
+msgstr ""
+
+#: src/components/ui/SelectionBar.tsx
+msgid "{countText}, {hiddenText}"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "{coverBytesLabel}, every series has one"
@@ -2067,9 +2122,8 @@ msgid "{decade}s"
 msgstr "{decade}年代"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{deletableCount, plural, one {Delete # spare copy} other {Delete # spare copies}}"
-msgstr "{deletableCount, plural, other {删除 # 个多余副本}}"
+msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -2305,6 +2359,10 @@ msgid "{fileCount, plural, one {{missingCount} of # file listed for this series 
 msgstr "{fileCount, plural, other {本系列列出的 # 个文件中，有 {missingCount} 个不在磁盘上。}}"
 
 #: src/pages/HealthPage.tsx
+msgid "{fileCount, plural, one {# archive} other {# archives}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 msgid "{fileCount, plural, one {# file was scanned {lastFullScanAt}.} other {All # files were scanned {lastFullScanAt}.}}"
 msgstr ""
 
@@ -2322,6 +2380,10 @@ msgstr "{fileCount, plural, other {# 个文件}}"
 #, fuzzy
 msgid "{fileCount, plural, one {# single file} other {# single files}}"
 msgstr "{fileCount, plural, other {# 个单独的文件}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{fileCount, plural, one {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -2348,6 +2410,14 @@ msgstr "{fileName} 替换了 {filesText}"
 #, fuzzy
 msgid "{files, plural, one {{used} of {limit}, # page} other {{used} of {limit}, # pages}}"
 msgstr "{files, plural, other {{used} / {limit}，# 页}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{filesTotal, plural, one {# file} other {# files}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "{filesTotal, plural, one {# set of copies} other {# sets of copies}}"
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -2546,6 +2616,10 @@ msgstr "{healthIssues, plural, other {菜单，# 个健康问题}}"
 msgid "{hereTitle} in progress"
 msgstr "{hereTitle} 进行中"
 
+#: src/components/ui/SelectionBar.tsx
+msgid "{hidden, plural, one {# hidden} other {# hidden}}"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "{hiddenCount, plural, one {# page and the end of the last page hidden in this chapter} other {# pages and the end of the last page hidden in this chapter}}"
@@ -2570,6 +2644,10 @@ msgstr "{hour}，{zone}"
 #, fuzzy
 msgid "{hour}, server time"
 msgstr "{hour}，服务器时间"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "{hourLabel} {minutes} min"
+msgstr ""
 
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
@@ -2877,6 +2955,10 @@ msgstr "{left, plural, other {还剩 # 个}}"
 msgid "{left, plural, one {# left} other {# left}}, about {eta}"
 msgstr "{left, plural, other {剩余 #}}，约 {eta}"
 
+#: src/pages/HealthPage.tsx
+msgid "{leftCount, plural, one {# is still there} other {# are still there}}"
+msgstr ""
+
 #: src/components/series/CompleteHint.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -3129,6 +3211,7 @@ msgid "{monitorShort}, {profileName}"
 msgstr "{monitorShort}，{profileName}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#: src/components/ui/hiddenPicks.tsx
 #: src/lib/toast.tsx
 msgid "{more, plural, one {{first} and # more} other {{first} and # more}}"
 msgstr ""
@@ -3276,6 +3359,11 @@ msgstr "无法使用 {name}：MAKI_UPSCALE_GPU 设为 0。"
 #, fuzzy
 msgid "{name} is available. Run setup again to use it."
 msgstr "{name} 可用。请重新运行设置以使用它。"
+
+#. A field in a settings card, by its label: Size per file is not saved
+#: src/components/settings/SaveButton.tsx
+msgid "{name} is not saved"
+msgstr ""
 
 #: src/components/settings/useIndexerForm.ts
 #, fuzzy
@@ -3487,6 +3575,10 @@ msgstr "{pageChapter}，第 {pageNumber} 页"
 msgid "{pageCount, plural, one {# page} other {# pages}}"
 msgstr "{pageCount, plural, other {# 页}}"
 
+#: src/pages/HealthPage.tsx
+msgid "{pageCount, plural, one {All # on this page} other {All # on this page}}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "{pageCount, plural, one {Downloading, {donePages} of # page} other {Downloading, {donePages} of # pages}}"
@@ -3565,6 +3657,10 @@ msgstr "你的系列中有 {percent}% 带有 {tag} 标签"
 #, fuzzy
 msgid "{perSitting} ch. per sitting"
 msgstr "每次阅读 {perSitting} 章"
+
+#: src/pages/HealthPage.tsx
+msgid "{pickedOnPage, plural, one {# on this page} other {# on this page}}"
+msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -3914,11 +4010,6 @@ msgstr "{resultCount, plural, other {# 个结果}}，来自 {sourceCount, plural
 msgid "{retentionDays, plural, one {kept # day} other {kept # days}}"
 msgstr "{retentionDays, plural, other {保留 # 天}}"
 
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "{retries, plural, one {Up to # attempt} other {Up to # attempts}}"
-msgstr "{retries, plural, other {最多 # 次尝试}}"
-
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{retryCount, plural, one {Retried # time. Next attempt at {nextAttemptTime}.} other {Retried # times. Next attempt at {nextAttemptTime}.}}"
@@ -3933,6 +4024,10 @@ msgstr "{review, plural, other {# 个下载正在等待导入决定}}"
 #, fuzzy
 msgid "{review, plural, one {Activity, # download waiting for an import decision} other {Activity, # downloads waiting for an import decision}}"
 msgstr "{review, plural, other {活动，# 个下载正在等待导入决定}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{reviewedCount, plural, one {Reopen # file} other {Reopen # files}}"
+msgstr ""
 
 #: src/components/pageconversion/labels.ts
 #, fuzzy
@@ -4013,11 +4108,6 @@ msgstr ""
 #, fuzzy
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, other {已选择 # 个文件夹}}"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {# selected} other {# selected}}"
-msgstr "{selectedCount, plural, other {已选择 # 个}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4130,12 +4220,6 @@ msgstr "已选 {selectedCount} / {0} 个文件"
 msgid "{selectedCount} of {totalCount} selected"
 msgstr "已选择 {selectedCount}/{totalCount}"
 
-#: src/pages/HealthPage.tsx
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedCount} selected"
-msgstr "已选择 {selectedCount} 个"
-
 #: src/pages/SeriesDetailPage.tsx
 msgid "{selectedNoteCount, plural, one {# note on them} other {# notes on them}}"
 msgstr ""
@@ -4235,6 +4319,10 @@ msgstr "{shown}，另外 +{more}"
 #, fuzzy
 msgid "{shown} in the reader"
 msgstr "阅读器中 {shown}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{shownChaptersText} of {allChaptersText}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -4342,6 +4430,10 @@ msgstr "{sourceName}的每个系列只提供一种语言，因此无需筛选。
 #, fuzzy
 msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {Measuring # sources on chapters {chapters}}}"
 msgstr "{sources, plural, other {正在对 # 个来源测量第 {chapters} 章}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{spareCount, plural, one {# spare copy} other {# spare copies}}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4674,6 +4766,10 @@ msgstr "{total, plural, other {重新链接 # 个章节并移除}}"
 msgid "{total, plural, one {Relink # chapter} other {Relink # chapters}}"
 msgstr "{total, plural, other {重新关联 # 个章节}}"
 
+#: src/components/series/RestoreSeriesDialog.tsx
+msgid "{total, plural, one {Restore # series to the library?} other {Restore # series to the library?}}"
+msgstr ""
+
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{total, plural, one {Sampling {done} of # file} other {Sampling {done} of # files}}"
@@ -4734,16 +4830,6 @@ msgstr "{totalChapters, plural, other {你设置的总数为 # 章。}}"
 msgid "{totalChapters} ch."
 msgstr "{totalChapters} 章"
 
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "{totalCount, plural, one {{visibleCount} of # series match} other {{visibleCount} of # series match}}"
-msgstr "{totalCount, plural, other {{visibleCount}/# 个系列符合条件}}"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "{totalSeries, plural, one {# series} other {# series}}"
-msgstr "{totalSeries, plural, other {# 个系列}}"
-
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
 msgid "{trashedCount, plural, one {# file goes to the trash} other {# files go to the trash}}"
@@ -4778,6 +4864,10 @@ msgstr "{undone, plural, other {已撤销 # 个文件夹的导入}}"
 #, fuzzy
 msgid "{unlinked, plural, one {# stays unlinked} other {# stay unlinked}}"
 msgstr "{unlinked, plural, other {# 个保持未关联}}"
+
+#: src/pages/HealthPage.tsx
+msgid "{unlinkedCount, plural, one {Import # unlinked file} other {Import # unlinked files}}"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -5095,6 +5185,10 @@ msgid "{word} {score}"
 msgstr "{word} {score}"
 
 #: src/pages/CreatorPage.tsx
+msgid "{workCount, plural, one {# work} other {# works}}"
+msgstr ""
+
+#: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, other {正在显示 {shownCount}/# 个条目。筛选条件和目录本身的覆盖范围都会缩小结果：只有已评分且非小说的条目可以搜索。}}"
@@ -5286,11 +5380,6 @@ msgstr "0 表示根据此设备自动选择数值。"
 #, fuzzy
 msgid "0 stops at the cutoff."
 msgstr "0 表示达到截止点后停止。"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "0 turns retry off."
-msgstr "0 表示关闭重试。"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -5485,11 +5574,6 @@ msgstr "有超自然力量、能变化形态的猫。"
 #, fuzzy
 msgid "A change reaches readers once Maki has searched its chapters again in the background."
 msgstr "Maki 在后台重新搜索章节后，读者才能看到更改。"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it."
-msgstr "所有读者都已读完的章节，不会再从来源或分卷发布中获得升级。仍可对其使用立即升级。"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -6169,6 +6253,10 @@ msgstr "雪女，在冬季暴风雪中出现的苍白妖灵。"
 msgid "A source that still lists them adds them back"
 msgstr ""
 
+#: src/pages/HealthPage.tsx
+msgid "A spare copy whose only other copy goes with these files is refused and stays."
+msgstr ""
+
 #. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -6579,7 +6667,6 @@ msgstr "规则 {number} 的操作"
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -7056,11 +7143,6 @@ msgstr "全部"
 msgid "All ({total})"
 msgstr "全部（{total}）"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "All ({visibleAllCount})"
-msgstr "全部（{visibleAllCount}）"
-
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "All {total}"
@@ -7315,11 +7397,6 @@ msgstr "又称"
 #, fuzzy
 msgid "Also make this my default order"
 msgstr "同时将此设为我的默认顺序"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Also needs the daily scan on."
-msgstr "同样需要开启每日扫描。"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -7696,6 +7773,10 @@ msgstr ""
 msgid "Anything else in their folders goes too, unless another series uses it."
 msgstr ""
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Anything Maki is unsure about still waits for you."
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Anything Relink can't place you can link by hand."
@@ -7839,11 +7920,6 @@ msgstr "批准 {title}"
 #, fuzzy
 msgid "Approve and queue"
 msgstr "批准并加入队列"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Approve automatically"
-msgstr "自动批准"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -8186,9 +8262,8 @@ msgid "Automatic (source priority)"
 msgstr "自动（来源优先级）"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Automatic approval size ceiling (MB)"
-msgstr "自动批准大小上限（MB）"
+msgid "Automatic approval size limit"
+msgstr ""
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -8327,6 +8402,10 @@ msgstr "恢复默认"
 #, fuzzy
 msgid "Back to the library"
 msgstr "返回资料库"
+
+#: src/components/ui/SelectionBar.tsx
+msgid "Back to the list"
+msgstr ""
 
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
@@ -9356,6 +9435,7 @@ msgid "Change week"
 msgstr "换一周"
 
 #: src/components/series/MetadataHistoryModal.tsx
+#: src/components/settings/SettingRow.tsx
 #, fuzzy
 msgid "Changed"
 msgstr "已更改"
@@ -10074,30 +10154,19 @@ msgstr "请先选择根文件夹"
 msgid "Choose another file"
 msgstr ""
 
-#: src/components/settings/RatingsSection.tsx
-#, fuzzy
-msgid "Choose categories"
-msgstr "选择分类"
-
-#: src/components/settings/NotificationPrefsSection.tsx
-#, fuzzy
-msgid "Choose events"
-msgstr "选择事件"
-
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Choose how each kind of file and page is stored, and look at your own pages before anything is rewritten."
 msgstr "选择每种文件和页面的存储方式，并在任何内容被重写前查看你自己的页面。"
 
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Choose languages"
-msgstr "选择语言"
-
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "Choose Register / Login. The username is your OPDS token, the part of the feed URL after <0>{feedPath}</0>. Type anything as the password; Maki doesn't use it."
 msgstr "选择「Register / Login」。用户名是你的 OPDS 令牌，即订阅源 URL 中 <0>{feedPath}</0> 之后的部分。密码可以随意填写，Maki 不会使用。"
+
+#: src/components/ui/SelectionBar.tsx
+msgid "Choose what to select"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -10127,7 +10196,7 @@ msgstr "清理已读文件"
 #: src/components/ListControls.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
-#: src/pages/HealthPage.tsx
+#: src/components/ui/ListToolbar.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -10145,7 +10214,6 @@ msgstr "清除 {name}"
 msgid "Clear {taken} of {count}"
 msgstr ""
 
-#: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Clear all"
@@ -10178,6 +10246,7 @@ msgstr "全部清除"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Clear filters"
@@ -10265,15 +10334,14 @@ msgstr "正在清除缓存图像……"
 msgid "Click a genre once to require it, twice to exclude it."
 msgstr "点击一次可设为必需，点击两次可排除。"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Click a row to select, shift-click for a range"
-msgstr "点击一行进行选择，按住 Shift 点击可选择范围"
-
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "click one to keep it where it is"
 msgstr "点击某个章节，将其保留在当前位置"
+
+#: src/components/ui/SelectionBar.tsx
+msgid "Click to pick, Shift-click for a run"
+msgstr ""
 
 #: src/components/settings/downloadClientFields.ts
 #, fuzzy
@@ -10648,11 +10716,6 @@ msgstr "构成"
 #, fuzzy
 msgid "Compression weight"
 msgstr "压缩权重"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Concurrent chapter downloads"
-msgstr "并行章节下载数"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -11052,6 +11115,10 @@ msgstr "复制到“首页”"
 #, fuzzy
 msgid "Core"
 msgstr "核心"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Correct what Maki read off credit pages and ads."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -12019,14 +12086,10 @@ msgid "Cutoff"
 msgstr "截止线"
 
 #: src/pages/ActivityPage.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Cutoff unmet"
 msgstr "未达截止线"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Cutoff unmet ({cutoffUnmetFilterCount})"
-msgstr "未达截止线（{cutoffUnmetFilterCount}）"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -12081,11 +12144,6 @@ msgstr "日期"
 msgid "Day by day"
 msgstr "逐日"
 
-#: src/components/settings/ReadingStatusSection.tsx
-#, fuzzy
-msgid "days"
-msgstr "天"
-
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "Days active"
@@ -12117,14 +12175,12 @@ msgid "Days to skip a chapter after it was added or last upgraded."
 msgstr "章节添加或上次升级后跳过的天数。"
 
 #: src/components/settings/ReadingStatusSection.tsx
-#, fuzzy
-msgid "Days without reading before a series is dropped"
-msgstr "系列在多少天未读后被弃看"
+msgid "Days until dropped"
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
-#, fuzzy
-msgid "Days without reading before a series is put on hold"
-msgstr "系列在多少天未读后被搁置"
+msgid "Days until on hold"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx
@@ -12160,6 +12216,10 @@ msgstr "像 10.5 这样的小数章节会保留在列表中，但从不下载。
 #, fuzzy
 msgid "Declined releases"
 msgstr "已拒绝的发布"
+
+#: src/components/settings/SettingControls.tsx
+msgid "Decrease"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -12235,12 +12295,12 @@ msgstr "定义"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
+#: src/components/SeriesFilesSection.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/components/ui/ConfirmDialog.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Delete"
@@ -12384,11 +12444,6 @@ msgstr "删除规则"
 msgid "Delete saved filter {presetName}"
 msgstr "删除已保存的筛选 {presetName}"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Delete selected"
-msgstr "删除所选项"
-
 #: src/components/library/ArchivedList.tsx
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -12527,14 +12582,10 @@ msgid "Deletion"
 msgstr "删除"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Delisted"
 msgstr "已下架"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Delisted ({delistedFilterCount})"
-msgstr "已下架（{delistedFilterCount}）"
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -12845,15 +12896,14 @@ msgstr "不想要"
 #: src/components/NamingTokenModal.tsx
 #: src/components/pageconversion/TargetSheet.tsx
 #: src/components/ReleaseNotesModal.tsx
-#: src/components/SeriesFilesSection.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/NotificationPrefsSection.tsx
 #: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
+#: src/components/ui/ListToolbar.tsx
+#: src/components/ui/SelectionBar.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -13059,16 +13109,12 @@ msgstr "下载此文件"
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/MetadataGatePage.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Downloaded"
 msgstr "已下载"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Downloaded ({downloadedFilterCount})"
-msgstr "已下载（{downloadedFilterCount}）"
 
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
@@ -14559,14 +14605,10 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "File missing"
 msgstr "文件缺失"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "File missing ({fileMissingFilterCount})"
-msgstr "文件缺失（{fileMissingFilterCount}）"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -14716,20 +14758,10 @@ msgstr "随着阅读逐渐完善。"
 msgid "Film / OVA"
 msgstr "电影 / OVA"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Filter by finding"
-msgstr "按查找结果筛选"
-
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Filter by match status"
 msgstr "按匹配状态筛选"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Filter by series"
-msgstr "按系列筛选"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -14737,7 +14769,6 @@ msgid "Filter by series or file"
 msgstr "按系列或文件筛选"
 
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Filter chapters"
 msgstr "筛选章节"
@@ -14747,6 +14778,10 @@ msgstr "筛选章节"
 msgid "Filter library…"
 msgstr "筛选资料库……"
 
+#: src/pages/NotificationsPage.tsx
+msgid "Filter notifications"
+msgstr ""
+
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
 msgid "Filter saved"
@@ -14755,7 +14790,7 @@ msgstr "筛选条件已保存"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/rails/CustomRailEditor.tsx
-#: src/pages/LibraryPage.tsx
+#: src/components/ui/ListToolbar.tsx
 #, fuzzy
 msgid "Filters"
 msgstr "筛选条件"
@@ -14820,6 +14855,10 @@ msgstr "查找更多"
 #, fuzzy
 msgid "Find search"
 msgstr "搜索查找"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding"
+msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
@@ -15449,6 +15488,10 @@ msgstr "德语"
 msgid "Get a new copy"
 msgstr "获取新副本"
 
+#: src/pages/HealthPage.tsx
+msgid "Get the first {damagedMax} new copies"
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -15499,6 +15542,7 @@ msgid "Give it a name"
 msgstr "给它起个名字"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#: src/components/settings/useTorrentLifecycleForm.ts
 #, fuzzy
 msgid "Give up after (hours)"
 msgstr "超时放弃（小时）"
@@ -15523,10 +15567,18 @@ msgstr "返回"
 msgid "Go back to the series to add or request it."
 msgstr "返回系列页面，即可添加或请求它。"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Go to {nextLabel}"
+msgstr ""
+
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
 msgid "Go to {title}"
 msgstr "前往 {title}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Go to ch. {nextNumber}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 msgid "Go to checks"
@@ -15694,9 +15746,8 @@ msgid "Grabbed from {label}: {releaseName}"
 msgstr "已从 {label} 抓取：{releaseName}"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Grabs a proposed digital release within the size ceiling on its own when the only reasons to wait are a missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is unsure about still waits for you. It only replaces files the release is at least as good as, and they go to the trash. Checked on the next daily run or Search now."
-msgstr "当等待的唯一原因是缺少卷范围、你没有的章节或自动抓取大小时，若提议的数字版发布在大小上限之内，就会自行抓取。Maki 不确定的内容仍会等你处理。它只会替换质量不低于该发布的文件，被替换的文件会进入回收站。将在下一次每日运行或立即搜索时检查。"
+msgid "Grabs a proposed digital release within the size limit on its own when the only reasons to wait are a missing volume range, chapters you don't have, or the auto-grab size. It only replaces files the release is at least as good as, and they go to the trash. Checked on the next daily run or Search now."
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -15754,11 +15805,6 @@ msgstr "分组方式"
 msgid "Group by volume"
 msgstr "按卷分组"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Group chapters"
-msgstr "章节分组"
-
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Group matches (regex)"
@@ -15788,6 +15834,10 @@ msgstr "组：{groupName}，来自章节"
 #, fuzzy
 msgid "Group: {groupName}, set by you"
 msgstr "组：{groupName}，由你设置"
+
+#: src/pages/ActivityPage.tsx
+msgid "Grouped"
+msgstr ""
 
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
@@ -16697,11 +16747,6 @@ msgstr "导入前 {importShown} 个"
 msgid "Import this archive"
 msgstr "导入此归档"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Import unlinked"
-msgstr "导入未关联项"
-
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Import what you have"
@@ -17000,6 +17045,10 @@ msgstr "隐身，此会话不会被记录"
 #, fuzzy
 msgid "Incognito: {incognito}"
 msgstr "隐身：{incognito}"
+
+#: src/components/settings/SettingControls.tsx
+msgid "Increase"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -18454,6 +18503,10 @@ msgstr "已关联文件"
 msgid "Linked here"
 msgstr "已在此关联"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Linked sources that host volumes, like Madokami, work without them."
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Linked to {title}"
@@ -18833,18 +18886,14 @@ msgid "Magical girl: a girl who transforms into a costumed heroine with magic po
 msgstr "魔法少女：变身为穿着战斗服、拥有魔法力量的少女英雄的女孩。"
 
 #: src/App.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Main"
 msgstr "主菜单"
 
 #: src/pages/SeriesDetailPage.tsx
-msgid "Main ({mainFilterCount})"
-msgstr "正篇（{mainFilterCount}）"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Main ({visibleMainCount})"
-msgstr "正篇（{visibleMainCount}）"
+msgid "Main ({mainCount})"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -19001,6 +19050,10 @@ msgstr "Maki 无法从这些内容中读出组名。请为下方每条提示命�
 #, fuzzy
 msgid "Maki couldn't read the drop folder: {0}"
 msgstr "Maki 无法读取投放文件夹：{0}"
+
+#: src/components/settings/useInstantSave.ts
+msgid "Maki did not answer."
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -19186,20 +19239,10 @@ msgstr "Maki 记录的是 {recorded}，磁盘上的文件是 {onDisk}。通常�
 msgid "Manage"
 msgstr "管理"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Manage models"
-msgstr "管理模型"
-
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "Manage queue"
 msgstr "管理队列"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Manage rules"
-msgstr "管理规则"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -19416,6 +19459,10 @@ msgstr "在 Kavita 中标为已读，推送到 Kavita，导入阅读状态，Kav
 #, fuzzy
 msgid "Mark read or unread"
 msgstr "标记为已读或未读"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "Mark read up to here"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -19999,6 +20046,7 @@ msgid "Monitoring: {modeLabel}"
 msgstr "监控：{modeLabel}"
 
 #: src/pages/stats/RangeControl.tsx
+#: src/pages/stats/RangeMenu.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "Month"
@@ -20008,8 +20056,6 @@ msgstr "月"
 msgid "Month by month"
 msgstr ""
 
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/charts/HourMatrix.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -20022,6 +20068,7 @@ msgid "More {term}"
 msgstr "更多 {term}"
 
 #: src/components/ui/OverflowButton.tsx
+#: src/components/ui/PageHeader.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "More actions"
@@ -20037,6 +20084,7 @@ msgid "More actions for {fileName}"
 msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "More actions for {title}"
@@ -20207,11 +20255,6 @@ msgstr "阅读最多"
 #, fuzzy
 msgid "Most unread"
 msgstr "未读最多"
-
-#: src/pages/settings/PreferenceCards.tsx
-#, fuzzy
-msgid "Motion"
-msgstr "动效"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -20551,15 +20594,14 @@ msgstr "需要客户端 ID"
 msgid "Needs a newer Maki"
 msgstr "需要更新版本的 Maki"
 
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Needs an indexer and a download client, or a linked source that hosts volumes, like Madokami."
-msgstr "需要索引器和下载客户端，或一个提供整卷的已关联来源，例如 Madokami。"
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Needs at least two enabled sources to compare."
 msgstr "至少需要两个已启用的来源才能比较。"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Needs automatic approval."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -20576,6 +20618,14 @@ msgstr "需要 HTTPS 或 localhost。"
 msgid "Needs Intel's GPU runtime: about a 110 MB download from Intel's releases on GitHub, 430 MB on disk."
 msgstr "需要 Intel GPU 运行时：从 GitHub 上的 Intel 发布版下载约 110 MB，占用磁盘 430 MB。"
 
+#: src/pages/settings/PreferenceCards.tsx
+msgid "Needs page transitions."
+msgstr ""
+
+#: src/components/settings/ProgressSection.tsx
+msgid "Needs progress tracking."
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Needs read tracking: use the reader or connect Kavita."
@@ -20590,6 +20640,10 @@ msgstr "需要阅读进度跟踪：请使用阅读器或连接 Kavita。"
 #, fuzzy
 msgid "Needs review"
 msgstr "需要审核"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Needs Search for volume releases."
+msgstr ""
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -20610,6 +20664,10 @@ msgstr "需要主视觉区块。"
 #, fuzzy
 msgid "Needs the local MangaBaka database"
 msgstr "需要本地 MangaBaka 数据库"
+
+#: src/components/settings/RatingPromptsSection.tsx
+msgid "Needs the question above."
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -20643,11 +20701,6 @@ msgstr "从不"
 #, fuzzy
 msgid "Never"
 msgstr "从不"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Never approve a release larger than this on your behalf. The 12288 MB default is about 50 digital volumes."
-msgstr "绝不会代你批准大于此值的发布。默认的 12288 MB 约相当于 50 卷数字版。"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -20914,6 +20967,11 @@ msgstr "新启用的来源会排在列表末尾。"
 #, fuzzy
 msgid "Next"
 msgstr "下一步"
+
+#: src/components/series/ChapterTableRows.tsx
+msgctxt "chapter"
+msgid "Next"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -21228,6 +21286,10 @@ msgstr "尚无受众类型数据"
 msgid "No difference we could see."
 msgstr "我们看不出差别。"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "No download client"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 msgid "No duplicate files"
 msgstr ""
@@ -21330,6 +21392,10 @@ msgstr "暂无历史记录"
 #, fuzzy
 msgid "No index yet, the prebuilt vectors download automatically."
 msgstr "尚无索引，预构建向量会自动下载。"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "No indexer"
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -21476,6 +21542,10 @@ msgstr ""
 #, fuzzy
 msgid "No more chapters"
 msgstr "没有更多章节"
+
+#: src/pages/HealthPage.tsx
+msgid "No more than 500 files at a time"
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgid "No new chapters for anyone"
@@ -22152,14 +22222,10 @@ msgid "Not connected: {names}."
 msgstr "未连接：{names}。"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Not downloaded"
 msgstr "未下载"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Not downloaded ({missingFilterCount})"
-msgstr "未下载（{missingFilterCount}）"
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -22349,6 +22415,12 @@ msgstr "未采样：此来源最近的章节分数不会更高"
 #, fuzzy
 msgid "Not saved"
 msgstr "未保存"
+
+#: src/components/settings/SaveButton.tsx
+#: src/components/settings/SaveCue.tsx
+#: src/components/settings/useInstantSave.ts
+msgid "Not saved. {reason}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -23115,6 +23187,14 @@ msgstr "此设备已关闭。开启时会向浏览器请求权限。"
 msgid "Off for this series"
 msgstr "此系列关闭"
 
+#: src/pages/settings/PreferenceCards.tsx
+msgid "Off while motion is reduced."
+msgstr ""
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "Off while your device asks for reduced motion."
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Off, credit pages are still found when a chapter is opened, which can take a few seconds."
@@ -23507,6 +23587,10 @@ msgstr ""
 msgid "Only unlink {removingSourceName}?"
 msgstr ""
 
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Only when torrents are removed after import."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Only where the container may use every core."
@@ -23677,11 +23761,6 @@ msgstr "在 MangaBaka 上打开"
 #: src/pages/LibraryPage.tsx
 msgid "Open queue"
 msgstr ""
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Open recycle bin"
-msgstr "打开回收站"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -25789,6 +25868,7 @@ msgid "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
 msgstr "易读字体, 阅读障碍, 易读, atkinson hyperlegible, 字体"
 
 #: src/lib/documentTitle.tsx
+#: src/pages/stats/RangeMenu.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/StatsPage.tsx
 #, fuzzy
@@ -26633,6 +26713,7 @@ msgstr "等待移除"
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 #: src/components/settings/AccountSection.tsx
+#: src/components/ui/SelectionBar.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -26784,6 +26865,7 @@ msgstr "移除失败项"
 msgid "Remove files"
 msgstr "移除文件"
 
+#: src/components/ui/ListToolbar.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Remove filter: {filterLabel}"
@@ -27386,6 +27468,7 @@ msgid "Rescanning series files"
 msgstr "正在重新扫描系列文件"
 
 #: src/components/CatalogueFilterBar.tsx
+#: src/components/settings/SettingRow.tsx
 #: src/components/ui/DrillControls.tsx
 #, fuzzy
 msgid "Reset"
@@ -27512,11 +27595,6 @@ msgstr "使用 ID 解决。高准确度"
 #, fuzzy
 msgid "Restart"
 msgstr "重启"
-
-#: src/pages/settings/LogsSection.tsx
-#, fuzzy
-msgid "Restart Maki to apply the access log change."
-msgstr "重启 Maki 以应用访问日志的更改。"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -27787,6 +27865,7 @@ msgstr "重试次数"
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -27806,11 +27885,6 @@ msgstr "重试"
 #, fuzzy
 msgid "Retry {itemName}"
 msgstr "重试 {itemName}"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Retry attempts for a failed download"
-msgstr "失败下载的重试次数"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -27842,6 +27916,7 @@ msgstr "反向代理设置"
 
 #: src/components/ListControls.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Reverse sort order"
 msgstr "反转排序顺序"
@@ -28549,26 +28624,17 @@ msgstr "保存你的恢复代码"
 #: src/components/ConnectionSettingsCard.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SaveActions.tsx
-#: src/components/settings/RatingPromptsSection.tsx
-#: src/components/settings/RatingsSection.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
-#: src/components/settings/ReadingStatusSection.tsx
+#: src/components/settings/SaveCue.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/settings/useIndexerForm.ts
+#: src/components/settings/useInstantSave.ts
 #: src/components/SetupWizard.tsx
 #: src/pages/SeriesDetailPage.tsx
-#: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
-#: src/pages/settings/LibraryCards.tsx
-#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
-#: src/pages/settings/PageConversionSection.tsx
-#: src/pages/settings/ReadingCards.tsx
 #: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
-#: src/pages/settings/SystemCards.tsx
-#: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Saved"
@@ -28666,12 +28732,8 @@ msgstr "已保存。留空则保留当前值。"
 msgid "Saved. Refreshing chapters to pick up the change."
 msgstr "已保存。正在刷新章节以应用更改。"
 
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Saved. Restart Maki to apply it."
-msgstr "已保存。请重启 Maki 以应用。"
-
 #: src/components/series/ChapterTableRows.tsx
+#: src/components/settings/SaveCue.tsx
 #, fuzzy
 msgid "Saving"
 msgstr "正在保存"
@@ -29026,6 +29088,7 @@ msgstr "滚动条漫章节"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
+#: src/components/ui/PageBar.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -29036,6 +29099,14 @@ msgstr "搜索"
 #, fuzzy
 msgid "Search {title}"
 msgstr "搜索 {title}"
+
+#: src/pages/HealthPage.tsx
+msgid "Search and filter files"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Search and filter the history"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -29101,6 +29172,10 @@ msgstr "搜索“{typed}”"
 #, fuzzy
 msgid "Search for volume releases"
 msgstr "搜索卷的发布"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Search for volume releases waits for it."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -29178,6 +29253,7 @@ msgid "Search section"
 msgstr "搜索部分"
 
 #: src/components/CatalogueFilterBar.tsx
+#: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Search series"
 msgstr "搜索系列"
@@ -29242,6 +29318,10 @@ msgstr "搜索你的系列"
 msgid "Search, adding series, imports and Discover"
 msgstr "搜索、添加系列、导入与发现"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Search, filter and sort chapters"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "searched as “{cleanedTitle}”"
@@ -29299,23 +29379,14 @@ msgstr "季"
 msgid "Sections on this tab"
 msgstr "此标签页上的分区"
 
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Security settings saved. Restart Maki to apply them."
-msgstr "安全设置已保存。重启 Maki 以应用更改。"
-
 #: src/components/CatalogueBrowser.tsx
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "See progress"
 msgstr "查看进度"
 
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "See the release groups behind the credit pages and ads Maki hides, and correct what it read off them."
-msgstr "查看 Maki 所隐藏的署名页和广告背后的发布组，并更正它从中读取的内容。"
-
 #: src/components/settings/TorrentLifecycleFields.tsx
+#: src/components/settings/useTorrentLifecycleForm.ts
 #, fuzzy
 msgid "Seed ratio"
 msgstr "分享率"
@@ -29338,6 +29409,7 @@ msgid "seeders, seeds, peers, dead torrent"
 msgstr "做种者、种子、节点、死种"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#: src/components/settings/useTorrentLifecycleForm.ts
 #, fuzzy
 msgid "Seeding time (minutes)"
 msgstr "做种时间（分钟）"
@@ -29393,6 +29465,10 @@ msgstr "青年向"
 msgid "Select"
 msgstr "选择"
 
+#: src/components/series/ChapterTableRows.tsx
+msgid "Select {chapterLbl}"
+msgstr ""
+
 #: src/components/library/ArchivedList.tsx
 #, fuzzy
 msgid "Select {displayTitle}"
@@ -29403,22 +29479,23 @@ msgstr "选择 {displayTitle}"
 msgid "Select {fileName}"
 msgstr "选择 {fileName}"
 
+#: src/components/series/ChapterTableRows.tsx
+msgid "Select {name}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Select {relativePath}"
 msgstr "选择 {relativePath}"
 
+#: src/components/series/ChapterTableRows.tsx
+msgid "Select {spanLabel}"
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Select all"
 msgstr "全选"
-
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Select all on disk"
-msgstr "选择磁盘上的全部内容"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -29429,11 +29506,6 @@ msgstr "选择 {relativePath} 的全部副本"
 #, fuzzy
 msgid "Select every file on this page"
 msgstr "选择此页上的所有文件"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Select filtered"
-msgstr "选择筛选结果"
 
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
@@ -29455,6 +29527,15 @@ msgstr "已选择"
 #, fuzzy
 msgid "Selected chapters"
 msgstr "已选章节"
+
+#: src/components/SeriesFilesSection.tsx
+#: src/pages/HealthPage.tsx
+msgid "Selected files"
+msgstr ""
+
+#: src/pages/LibraryPage.tsx
+msgid "Selected series"
+msgstr ""
 
 #. Glossary: what the manga term "Doujinshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -29729,11 +29810,6 @@ msgstr "较早前阅读的系列保持不变。"
 msgid "Series removed"
 msgstr "系列已移除"
 
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Series set to No scrobble or Full incognito are left out."
-msgstr "设置为“不记录”或“完整隐身”的系列不会包含在内。"
-
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -29928,6 +30004,7 @@ msgid "Set to <0>0</0> to disable lockout."
 msgstr "设置为 <0>0</0> 以禁用锁定。"
 
 #: src/components/settings/AccountSection.tsx
+#: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Set up"
@@ -30011,11 +30088,6 @@ msgstr "设置 › {tabName}"
 #, fuzzy
 msgid "Settings for {label}"
 msgstr "{label} 的设置"
-
-#: src/api/hooks.ts
-#, fuzzy
-msgid "Settings not loaded"
-msgstr "设置尚未加载"
 
 #: src/components/pageconversion/labels.ts
 #, fuzzy
@@ -30213,6 +30285,7 @@ msgstr "少年向"
 #: src/pages/HealthPage.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Show"
 msgstr "显示"
@@ -30226,6 +30299,10 @@ msgstr "显示 {label}"
 #, fuzzy
 msgid "Show {label} in the tree"
 msgstr "在树中显示 {label}"
+
+#: src/components/ui/ListToolbar.tsx
+msgid "Show {shownText}"
+msgstr ""
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -30353,6 +30430,10 @@ msgstr "显示更早的几周"
 #, fuzzy
 msgid "Show on"
 msgstr "显示于"
+
+#: src/components/ui/SelectionBar.tsx
+msgid "Show only what is selected"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -30665,11 +30746,6 @@ msgstr "已从此账户移除单点登录"
 msgid "Single sign-on removed from your account"
 msgstr "已从你的账户中移除单点登录"
 
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Single sign-on saved. Restart Maki to apply it."
-msgstr "单点登录已保存。重启 Maki 以应用更改。"
-
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -30804,16 +30880,12 @@ msgid "skipped"
 msgstr "已跳过"
 
 #: src/components/pageconversion/RuleEditor.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Skipped"
 msgstr "已跳过"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Skipped ({skippedFilterCount})"
-msgstr "已跳过（{skippedFilterCount}）"
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -30824,6 +30896,14 @@ msgstr "已跳过 {latestVersion}"
 #, fuzzy
 msgid "Skipped, left as they are"
 msgstr "已跳过，保持原样"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Skipping gives no upgrades to a chapter everyone reading the series has finished. Upgrade now still works on it."
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Skipping leaves out series set to No scrobble or Full incognito."
+msgstr ""
 
 #: src/components/pageconversion/ruleTemplates.ts
 #, fuzzy
@@ -31010,6 +31090,11 @@ msgstr "出现问题，Maki 会重试"
 #, fuzzy
 msgid "Sort and columns"
 msgstr "排序与列"
+
+#: src/components/CatalogueBrowser.tsx
+#: src/pages/CreatorPage.tsx
+msgid "Sort and view"
+msgstr ""
 
 #: src/components/ListControls.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -31205,14 +31290,12 @@ msgid "Spare"
 msgstr "多余副本"
 
 #: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Specials ({specialsFilterCount})"
-msgstr "特殊章节（{specialsFilterCount}）"
+msgid "Specials"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Specials ({visibleSpecialsCount})"
-msgstr "特殊章节（{visibleSpecialsCount}）"
+msgid "Specials ({specialsCount})"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -31986,6 +32069,10 @@ msgstr "最高页面及其切口"
 msgid "Tap once to include, again to leave out, a third time to clear."
 msgstr "点击一次为包含，再次点击为排除，第三次点击为清除。"
 
+#: src/components/ui/SelectionBar.tsx
+msgid "Tap to pick"
+msgstr ""
+
 #: src/components/notes/NoteThread.tsx
 #, fuzzy
 msgid "Tap to show"
@@ -32177,6 +32264,10 @@ msgstr "这一卷到此结束。目前感觉如何？"
 #, fuzzy
 msgid "The {engineLabel} preset reads this part of the site. Nothing to set up here."
 msgstr "{engineLabel} 预设会读取网站的这一部分。此处无需设置。"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "The 12288 MB default is about 50 digital volumes."
+msgstr ""
 
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
@@ -32391,6 +32482,14 @@ msgstr "当前订阅源 URL 会立即失效。所有正在使用它的应用都�
 #, fuzzy
 msgid "The current file moves to trash rather than being deleted outright, so this can be undone from Activity if the new copy turns out worse."
 msgstr "当前文件会移入回收站而不是直接删除，因此如果新副本更差，可以在“活动”中撤销。"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "The daily scan is off"
+msgstr ""
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "The daily scan is on"
+msgstr ""
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -33358,6 +33457,10 @@ msgstr "这些内容将不再转换。"
 msgid "These are shown once. They are stored hashed, so nobody (including you) can read them back. Keep them somewhere you can reach without your authenticator."
 msgstr "这些内容只显示一次。它们以哈希形式存储，因此任何人（包括你自己）都无法再次读取。请将它们保存在不使用身份验证器也能访问的位置。"
 
+#: src/pages/HealthPage.tsx
+msgid "These are the copies that stay"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "These feel like {becauseOfTitle}"
@@ -33490,7 +33593,6 @@ msgstr "这会在此服务器上构建搜索索引，可能让处理器忙碌一
 #: src/components/notes/NoteThread.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/UsersSection.tsx
-#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This can't be undone."
 msgstr "此操作无法撤销。"
@@ -33945,6 +34047,7 @@ msgid "Time per week"
 msgstr "每周时长"
 
 #: src/pages/stats/RangeControl.tsx
+#: src/pages/stats/RangeMenu.tsx
 #, fuzzy
 msgid "Time range"
 msgstr "时间范围"
@@ -34433,6 +34536,7 @@ msgid "Turn it off if an app reports progress you didn't make."
 msgstr "如果某个应用报告了你并未完成的进度，请将其关闭。"
 
 #: src/components/CatalogueBrowser.tsx
+#: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Turn on"
 msgstr "开启"
@@ -34441,6 +34545,14 @@ msgstr "开启"
 #, fuzzy
 msgid "Turn on anime signals on the Taste tab to use this."
 msgstr "在“品味”选项卡中启用动画信号以使用此功能。"
+
+#: src/pages/settings/DownloadCards.tsx
+msgid "Turn on the daily scan"
+msgstr ""
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Turn on the OPDS catalogue first."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -34641,6 +34753,7 @@ msgstr "下划线（_）"
 
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
+#: src/components/settings/SaveCue.tsx
 #: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -34824,16 +34937,12 @@ msgstr "未读"
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Unread"
 msgstr "未读"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Unread ({unreadFilterCount})"
-msgstr "未读（{unreadFilterCount}）"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -35941,6 +36050,14 @@ msgstr "等待页面被阅读或增强"
 msgid "Waiting while pages are read or enhanced: {workingSeries}"
 msgstr "等待页面被阅读或增强：{workingSeries}"
 
+#: src/components/settings/SaveCue.tsx
+msgid "Waits for a restart"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Waits for the daily scan"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -35971,11 +36088,6 @@ msgstr "想要"
 #, fuzzy
 msgid "Wanted"
 msgstr "想要"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Wanted ({wantedFilterCount})"
-msgstr "想要（{wantedFilterCount}）"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -36408,6 +36520,7 @@ msgid "Whole series"
 msgstr "整个系列"
 
 #: src/pages/stats/RangeControl.tsx
+#: src/pages/stats/RangeMenu.tsx
 #, fuzzy
 msgid "Whole year"
 msgstr "全年"
@@ -36575,6 +36688,7 @@ msgstr "使用与你的文件不同的语言撰写"
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/RangeControl.tsx
+#: src/pages/stats/RangeMenu.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "Year"
@@ -36875,11 +36989,6 @@ msgstr "你的内容分级上限不涵盖此系列，因此无法更改其评分
 #, fuzzy
 msgid "Your deepest cuts, by catalogue popularity"
 msgstr "按目录人气排序，你读过的最冷门作品"
-
-#: src/pages/settings/PreferenceCards.tsx
-#, fuzzy
-msgid "Your device asks for reduced motion, so these stay off."
-msgstr "你的设备已请求减少动效，因此这些选项保持关闭。"
 
 #: src/api/upgrades.ts
 #, fuzzy

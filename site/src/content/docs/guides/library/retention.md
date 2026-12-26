@@ -23,7 +23,7 @@ path. Restore entries from Settings until they are deleted. Restores never overw
 file, and if the series has moved to a new folder, the file goes to the new one.
 
 Set **Keep deleted files (days)** under **Settings, Library, Recycle bin**. `0` deletes binned files
-on the next housekeeping pass. **Open recycle bin** on the same card lists the files grouped by
+on the next housekeeping pass. **Deleted files** on the same card lists the files grouped by
 series, newest deletions first, with a filter by series, file name or why the file was removed. A
 series that was removed whole can be restored or deleted in one go, and **Empty bin** is in that
 window.

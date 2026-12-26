@@ -86,7 +86,7 @@ each source **Sub-chapters** or **Whole chapters**.
 
 When the sources don't list everything or number it differently, set chapter numbers and volumes
 yourself. On the series page's **Chapters** tab, click **Select**, pick chapters (shift-click for a
-range), then open **More**:
+range), then open the **...** menu in the bar at the bottom:
 
 - **Edit chapter**, with one chapter selected, sets its number, volume and title.
 - **Renumber**, with several selected, gives them a new first number and keeps the gaps between

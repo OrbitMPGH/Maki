@@ -47,7 +47,7 @@ Slack, Notifiarr, ntfy, Gotify, Pushover, Apprise or a plain webhook.
 Connections can be scoped to user tags so each person only hears about their own series. Each user
 picks which events show in the bell and which push to their devices.
 
-![Notifications card with Show a popup when a notification arrives, Which series notify me set to Every series, a Bell summary, a Push summary, and a Choose events button](../../../assets/ui/settings/notification-prefs.webp)
+![Notifications card with Show a popup when a notification arrives, Which series notify me set to Every series, and an Events row with a Bell summary and a Push summary](../../../assets/ui/settings/notification-prefs.webp)
 
 ## Interface
 
