@@ -16701,6 +16701,10 @@ msgstr "キューに入っています"
 msgid "in the reader"
 msgstr "リーダー内"
 
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In this chapter only, up to the next wide page."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -29945,6 +29949,11 @@ msgstr "剃られた、または自然に毛のない性器。"
 msgid "Shift"
 msgstr "Shift"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Shift page pairs by one"
+msgstr ""
+
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Shift-click for a range. Unticking a chapter unlinks it."
@@ -32617,6 +32626,10 @@ msgstr "設定のページ変換ルールに従います。"
 #, fuzzy
 msgid "the page for {detail}"
 msgstr "{detail}のページ"
+
+#: src/pages/reader/ReaderSettings.tsx
+msgid "The page on screen has no page to pair with."
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy

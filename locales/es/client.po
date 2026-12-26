@@ -16701,6 +16701,10 @@ msgstr "En la cola"
 msgid "in the reader"
 msgstr "en el lector"
 
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In this chapter only, up to the next wide page."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -29945,6 +29949,11 @@ msgstr "Genitales depilados o naturalmente sin vello."
 msgid "Shift"
 msgstr "Mayús"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ReaderSettings.tsx
+msgid "Shift page pairs by one"
+msgstr ""
+
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Shift-click for a range. Unticking a chapter unlinks it."
@@ -32617,6 +32626,10 @@ msgstr "Deciden las reglas de conversión de páginas en Ajustes."
 #, fuzzy
 msgid "the page for {detail}"
 msgstr "la página de {detail}"
+
+#: src/pages/reader/ReaderSettings.tsx
+msgid "The page on screen has no page to pair with."
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy

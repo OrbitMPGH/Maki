@@ -2,14 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { median } from './pageWidth'
 
 /**
- * Page aspect ratios, measured in the browser as images load.
+ * Which pages are wide, and how wide the chapter's single pages are.
  *
- * Deliberately client-side: the manifest carries no dimensions, because probing every page
- * server-side means decoding the whole archive just to open a chapter. The reader needs the
- * ratio to decide whether a page is a two-page spread, and the widths to size 1:1 against the
- * series' page width, and by then the image is loading anyway.
+ * The manifest's page sizes say which pages are wide up front. It has none for a PDF, an older
+ * server or a page it could not read, so each image is also measured as it loads and fills those in.
  */
-export function usePageAspects(urls: string[]) {
+export function usePageAspects(urls: string[], sizes?: PageSizes) {
   const [measured, setMeasured] = useState<{ urls: string[]; wide: Record<number, boolean>; widths: Record<number, number> }>(
     () => ({ urls, wide: {}, widths: {} }),
   )
@@ -33,7 +31,8 @@ export function usePageAspects(urls: string[]) {
     [urls],
   )
 
-  const wide = current?.wide ?? NONE
+  const measuredWide = current?.wide
+  const wide = useMemo(() => ({ ...measuredWide, ...wideFromSizes(sizes) }), [sizes, measuredWide])
   const widths = current?.widths
   const { pageWidth, pageWidthSamples } = useMemo(() => {
     const values = widths ? Object.values(widths) : []
@@ -43,52 +42,119 @@ export function usePageAspects(urls: string[]) {
   return { wide, measure, pageWidth, pageWidthSamples }
 }
 
-const NONE: Record<number, boolean> = {}
-
 export type Spread = number[]
 
+/** A run of single pages with no wide page between them: `start` up to, not including, `end`. */
+export interface PairRun {
+  start: number
+  end: number
+  /** The run's first page stands alone and pairing starts at the second. */
+  offset: boolean
+  /** The reader moved the pairs off what `pairRuns` works out by itself. */
+  shifted: boolean
+}
+
+type PageSizes = readonly (readonly [number, number] | null)[] | null | undefined
+
+/** The pages the manifest already knows to be wide, before any image loads. */
+export function wideFromSizes(sizes: PageSizes): Record<number, boolean> {
+  const wide: Record<number, boolean> = {}
+  sizes?.forEach((size, index) => {
+    if (size) wide[index] = size[0] > size[1]
+  })
+  return wide
+}
+
+// A printed spread is two pages wide. Landscape credit banners and stitched strips fall outside this,
+// and say nothing about which pages face each other.
+const SPREAD_MIN = 1.6
+const SPREAD_MAX = 2.5
+
+function printedSpreads(sizes: PageSizes): ReadonlySet<number> {
+  const shapes = (sizes ?? []).map((size) => (size && size[0] > 0 && size[1] > 0 ? size[0] / size[1] : null))
+  const singles = shapes.filter((shape): shape is number => shape !== null && shape <= 1)
+  if (singles.length === 0) return new Set()
+  const page = median(singles)
+  return new Set(
+    shapes.flatMap((shape, index) =>
+      shape !== null && shape > 1 && shape >= page * SPREAD_MIN && shape <= page * SPREAD_MAX ? [index] : [],
+    ),
+  )
+}
+
 /**
- * Groups pages into what is shown at once in double-page mode.
+ * Splits a chapter at its wide pages and decides where pairing starts in each run between them.
  *
- * The first page stands alone (covers are single, and pairing from index 0 puts every
- * subsequent spread out of phase). A page measured as wider than it is tall is a printed
- * two-page spread and also stands alone. Pages not measured yet are assumed portrait, so the
- * layout settles as images arrive rather than blocking on them.
+ * A printed spread starts on a fresh pair, so the pages before it have to pair up to its edge. That
+ * settles the first run of a chapter, where nothing else says whether page 1 stands alone. Without a
+ * spread the first page stands alone, as a cover does.
+ *
+ * Only sizes from the manifest count as evidence, and a run looks past a page found to be wide as its
+ * image loads to the next one the manifest knows, so such a page never re-pairs the pages before it.
+ *
+ * `starts` are the pages the reader chose to start a pair at, which decide for the run they are in.
+ */
+export function pairRuns(
+  pageCount: number,
+  wide: Record<number, boolean>,
+  sizes: PageSizes,
+  starts: readonly number[] = [],
+): PairRun[] {
+  const printed = printedSpreads(sizes)
+  const known = wideFromSizes(sizes)
+  const runs: PairRun[] = []
+  let start = 0
+  for (let i = 0; i <= pageCount; i++) {
+    if (i < pageCount && !wide[i]) continue
+    if (i > start) {
+      let edge = i
+      while (edge < pageCount && !known[edge]) edge++
+      // A wide first page is as often a wraparound cover, with a lone title page behind it.
+      const afterSpread = start > 1 && printed.has(start - 1)
+      const auto = !afterSpread && printed.has(edge) ? (edge - start) % 2 === 1 : start === 0
+      const chosen = starts.findLast((page) => page >= start && page < i)
+      const offset = chosen === undefined ? auto : (chosen - start) % 2 === 1
+      runs.push({ start, end: i, offset, shifted: offset !== auto })
+    }
+    start = i + 1
+  }
+  return runs
+}
+
+/** The page nearest `page` that starts a pair once its run is shifted by one. */
+export function shiftedStart(run: PairRun, page: number): number {
+  const startsPair = (page - run.start) % 2 === (run.offset ? 0 : 1)
+  if (startsPair) return page
+  return page + 1 < run.end ? page + 1 : page - 1
+}
+
+/**
+ * Groups pages into what is shown at once in double-page mode: wide pages alone, the rest paired
+ * within their run (`pairRuns`). Pages of unknown size are taken as single until they load.
  *
  * Only pages `first` to `last` are shown, when credit pages are left out at either end. The pairing
  * keeps the whole chapter's phase, so leaving out a credit page never re-pairs the printed spreads;
  * a pair cut by the window's edge shows its one remaining page alone.
  */
-export function useSpreads(
-  pageCount: number,
-  wide: Record<number, boolean>,
-  enabled: boolean,
-  first = 0,
-  last = pageCount - 1,
-): Spread[] {
-  return useMemo(() => {
-    const spreads: Spread[] = []
-    let i = 0
-    while (i < pageCount) {
-      if (!enabled || i === 0 || wide[i]) {
-        spreads.push([i])
-        i += 1
-        continue
-      }
-      if (i + 1 < pageCount && !wide[i + 1]) {
-        spreads.push([i, i + 1])
-        i += 2
-        continue
-      }
-      spreads.push([i])
-      i += 1
+export function groupSpreads(pageCount: number, runs: PairRun[] | null, first = 0, last = pageCount - 1): Spread[] {
+  const spreads: Spread[] = []
+  let next = 0
+  const alone = (until: number) => {
+    while (next < until) spreads.push([next++])
+  }
+  for (const run of runs ?? []) {
+    alone(run.offset ? run.start + 1 : run.start)
+    while (next + 1 < run.end) {
+      spreads.push([next, next + 1])
+      next += 2
     }
-    if (first <= 0 && last >= pageCount - 1) return spreads
-    return spreads.map((spread) => spread.filter((index) => index >= first && index <= last)).filter((spread) => spread.length > 0)
-  }, [pageCount, wide, enabled, first, last])
+  }
+  alone(pageCount)
+  if (first <= 0 && last >= pageCount - 1) return spreads
+  return spreads.map((spread) => spread.filter((index) => index >= first && index <= last)).filter((spread) => spread.length > 0)
 }
 
-/** The spread containing a page, and the first page of a spread. */
+/** The spread containing a page. */
 export function spreadIndexOf(spreads: Spread[], page: number): number {
   const at = spreads.findIndex((s) => s.includes(page))
   return at < 0 ? 0 : at
