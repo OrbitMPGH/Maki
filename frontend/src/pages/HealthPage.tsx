@@ -1691,21 +1691,32 @@ function BulkDeleteModal({
       confirmDisabled={!spares && !confirmed}
       loading={pending}
       onConfirm={onConfirm}
+      items={
+        spares
+          ? undefined
+          : [
+              {
+                effect: 'goes',
+                label: <Plural value={count} one="# archive" other="# archives" />,
+                note: <Trans>This can't be undone.</Trans>,
+              },
+              {
+                effect: 'stays',
+                label: <Trans>Chapter records, Wanted flags and reading history</Trans>,
+                note: <Trans>Anything still wanted can be downloaded again.</Trans>,
+              },
+            ]
+      }
     >
       <Stack gap="md">
-        <Text size="sm">
-          {spares ? (
+        {spares && (
+          <Text size="sm">
             <Trans>
               <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
               frees the space and clears the duplicate findings. This can't be undone.
             </Trans>
-          ) : (
-            <Trans>
-              Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded
-              again. This can't be undone.
-            </Trans>
-          )}
-        </Text>
+          </Text>
+        )}
         <div className="confirm-files">
           {files.map((file) => (
             <div key={file.id} className="confirm-file">

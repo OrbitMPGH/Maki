@@ -1226,6 +1226,34 @@ public class SeriesController(
         return NoContent();
     }
 
+    public record RemovalPreviewRequest(List<int>? SeriesIds);
+
+    /// <param name="ReadChapters">Of those chapters, how many the caller has finished.</param>
+    /// <param name="Files">Chapter files on record. One volume file can back many chapters.</param>
+    public sealed record RemovalPreviewDto(int Chapters, int ReadChapters, int Files, long Bytes);
+
+    /// <summary>
+    /// How much removing these series takes, added up, for the dialog that asks first. Read-only, from the
+    /// database alone; series the caller cannot see are left out. A POST because a selection can be long.
+    /// </summary>
+    [Authorize(Policy = Policies.DeleteSeries)]
+    [HttpPost("removal-preview")]
+    public async Task<IActionResult> RemovalPreview([FromBody] RemovalPreviewRequest request, CancellationToken ct)
+    {
+        var requested = request.SeriesIds ?? [];
+        var ids = await db.Series.Where(s => requested.Contains(s.Id)).Select(s => s.Id).ToListAsync(ct);
+        var files = db.ChapterFiles.Where(f => ids.Contains(f.SeriesId));
+        return Ok(new RemovalPreviewDto(
+            Chapters: await db.Chapters.CountAsync(c => ids.Contains(c.SeriesId), ct),
+            ReadChapters: await db.ChapterProgress.OwnedByScopeUser(db)
+                .Where(p => ids.Contains(p.SeriesId) && p.Completed)
+                .Select(p => p.ChapterId)
+                .Distinct()
+                .CountAsync(ct),
+            Files: await files.CountAsync(ct),
+            Bytes: await files.SumAsync(f => f.Size, ct)));
+    }
+
     public record ArchiveSeriesRequest(bool RemoveFiles = false, bool Permanent = false);
 
     public record BulkArchiveSeriesRequest(List<int>? SeriesIds, bool RemoveFiles = false, bool Permanent = false);

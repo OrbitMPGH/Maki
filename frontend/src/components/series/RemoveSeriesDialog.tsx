@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react'
-import { Checkbox, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { useRecycleBinDays } from '../../api/recycleBin'
+import { Thumb } from '../ui/Thumb'
+import { useSeriesRemovalPreview } from '../../api/hooks'
+import { formatBytes, formatNumber } from '../../format'
+import { IconFileZip } from '../../lib/icons'
+import { BinNote } from '../BinNote'
 import { PermanentDeleteFallback } from '../PermanentDeleteFallback'
 
 /** Taking series out of the library, with the one optional extra of deleting their files from disk. */
@@ -10,7 +14,8 @@ export function RemoveSeriesDialog({
   opened,
   onClose,
   title,
-  children,
+  seriesIds,
+  coverUrl,
   confirmLabel,
   deleteFiles,
   onDeleteFilesChange,
@@ -21,7 +26,10 @@ export function RemoveSeriesDialog({
   opened: boolean
   onClose: () => void
   title: ReactNode
-  children: ReactNode
+  /** Everything that goes, whether or not a filter shows it: the dialog adds up their chapters and files. */
+  seriesIds: number[]
+  /** The cover of the one series; left out for several. */
+  coverUrl?: string | null
   /** Names what goes, such as "Remove 3 series". */
   confirmLabel?: ReactNode
   deleteFiles: boolean
@@ -32,39 +40,67 @@ export function RemoveSeriesDialog({
   loading?: boolean
 }) {
   const { t } = useLingui()
-  const binDays = useRecycleBinDays(opened)
+  const { data, isPending } = useSeriesRemovalPreview(opened ? seriesIds : null)
+  const several = seriesIds.length > 1
+  const read = data?.readChapters ? formatNumber(data.readChapters) : null
+  const size = data?.bytes ? formatBytes(data.bytes) : null
+
+  const chaptersLabel = (n: number | undefined) => {
+    if (n === undefined) return several ? t`The series and their chapters` : t`The series and its chapters`
+    const label = several
+      ? plural(n, { one: 'The series and their # chapter', other: 'The series and their # chapters' })
+      : plural(n, { one: 'The series and its # chapter', other: 'The series and its # chapters' })
+    return read ? t`${label}, ${read} read` : label
+  }
+  const filesLabel = (n: number | undefined) => {
+    // Nothing on record can still mean files in the folder, and those go too.
+    if (!n) return t`Files on disk`
+    return size
+      ? plural(n, { one: `# file, ${size}`, other: `# files, ${size}` })
+      : plural(n, { one: '# file', other: '# files' })
+  }
 
   return (
     <ConfirmDialog
       opened={opened}
       onClose={onClose}
       title={title}
+      media={coverUrl === undefined ? undefined : <Thumb src={coverUrl} width={40} />}
       confirmLabel={confirmLabel ?? <Trans>Remove series</Trans>}
       onConfirm={onConfirm}
       loading={loading}
+      items={[
+        {
+          effect: 'goes',
+          count: isPending ? 'counting' : data?.chapters,
+          label: chaptersLabel,
+          note: (
+            <Trans>
+              Everyone's reading progress, bookmarks, notes and ratings go too. This can't be undone.
+            </Trans>
+          ),
+        },
+        { effect: 'stays', label: <Trans>Reading history in Stats</Trans> },
+        {
+          effect: 'choice',
+          icon: IconFileZip,
+          count: isPending ? 'counting' : data?.files,
+          label: filesLabel,
+          note: deleteFiles ? (
+            <BinNote refused={onConfirmPermanent !== undefined} one={data?.files === 1} />
+          ) : (
+            <Plural value={data?.files || 2} one="It stays on disk." other="They stay on disk." />
+          ),
+          choice: {
+            value: deleteFiles ? 'delete' : 'keep',
+            onChange: (value) => onDeleteFilesChange(value === 'delete'),
+          },
+        },
+      ]}
     >
-      <Stack gap="md">
-        <Text size="sm">
-          {children} <Trans>Removing a series from Maki can't be undone.</Trans>
-        </Text>
-        <Checkbox
-          label={t`Also delete files on disk`}
-          checked={deleteFiles}
-          onChange={(e) => onDeleteFilesChange(e.currentTarget.checked)}
-        />
-        {deleteFiles && (
-          <Text size="sm" c="var(--ink-3)">
-            <Plural
-              value={binDays}
-              one="The files go to the recycle bin for # day and can be restored from Settings until then."
-              other="The files go to the recycle bin for # days and can be restored from Settings until then."
-            />
-          </Text>
-        )}
-        {onConfirmPermanent && deleteFiles && (
-          <PermanentDeleteFallback loading={loading} onConfirm={onConfirmPermanent} />
-        )}
-      </Stack>
+      {onConfirmPermanent && deleteFiles && (
+        <PermanentDeleteFallback loading={loading} onConfirm={onConfirmPermanent} />
+      )}
     </ConfirmDialog>
   )
 }

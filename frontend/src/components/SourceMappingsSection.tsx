@@ -4,7 +4,6 @@ import {
   ActionIcon,
   Box,
   Button,
-  Checkbox,
   Group,
   Image,
   Loader,
@@ -30,11 +29,13 @@ import {
   IconChevronUp,
   IconColumns,
   IconDotsVertical,
+  IconFileZip,
   IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
   IconExternalLink,
   IconLink,
+  IconLinkOff,
   IconPencil,
   IconPlugConnected,
   IconPower,
@@ -53,6 +54,7 @@ import {
   useDismissNearMiss,
   useRefreshSourceSnapshots,
   useRemoveMapping,
+  useSourceMappingRemoval,
   useResolveSourceUrl,
   useSourceMappings,
   useSourceMatchFailures,
@@ -77,11 +79,14 @@ import {
   type QualityTierName,
   type SourceQualityDto,
 } from '../api/upgrades'
+import { offersPermanentDelete } from '../api/recycleBin'
 import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime, formatRecentDate } from '../format'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
-import { ConfirmDialog } from './ui/ConfirmDialog'
+import { ConfirmDialog, type ConfirmItem } from './ui/ConfirmDialog'
+import { BinNote } from './BinNote'
+import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
@@ -93,7 +98,7 @@ import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
-import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { SOURCE_ICONS, SourceIcon, sourceHost } from '../sourceIcons'
 import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
@@ -231,6 +236,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const removingSourceName = removing ? sourceLabel(removing.sourceName) : undefined
   const [deleteFiles, setDeleteFiles] = useState(false)
+  const [binRefused, setBinRefused] = useState(false)
   const [fallbackOpen, setFallbackOpen] = useState(false)
   const [debounced] = useDebouncedValue(query, 400)
   // A pasted URL bypasses search: the backend maps it to a source + series id.
@@ -405,7 +411,114 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         !sourceDisabled(m.sourceName) &&
         !m.chapterSnapshotAt,
     ) ?? []
+  const removal = useSourceMappingRemoval(removing ? { id: removing.id, seriesId } : null)
+  const otherMappings = (mappings?.length ?? 1) - 1
   const missingSnapshotNames = missingSnapshots.map((m) => sourceLabel(m.sourceName)).join(', ')
+
+  /** What removing `removing` does, counted by the server from the same plan the removal follows. */
+  const removalItems = (): ConfirmItem[] => {
+    const counted = removal.data
+    // A 409 says a refresh comes first, and any failure leaves the lines without numbers.
+    const count = (n: number | undefined) =>
+      removal.isPending && missingSnapshots.length === 0 ? ('counting' as const) : n
+    const files = counted?.detachedFiles
+    const lines: ConfirmItem[] = []
+    if (counted?.removedChapters === 0) {
+      lines.push({ effect: 'stays', label: t`No chapter goes`, note: t`Everyone's reading progress and bookmarks stay.` })
+    } else {
+      lines.push({
+        effect: 'goes',
+        count: count(counted?.removedChapters),
+        label: (n) =>
+          n === undefined
+            ? t`Chapters only ${removingSourceName} lists`
+            : plural(n, {
+                one: `# chapter only ${removingSourceName} lists`,
+                other: `# chapters only ${removingSourceName} lists`,
+              }),
+        note:
+          counted?.removedNotes === 0
+            ? t`Everyone's reading progress and bookmarks go too. This can't be undone.`
+            : t`Everyone's reading progress, bookmarks and notes go too. This can't be undone.`,
+      })
+    }
+    if (counted?.retainedChapters === 0) {
+      lines.push({ effect: 'note', label: t`No chapter stays`, note: t`No other source lists any of them.` })
+    } else {
+      lines.push({
+        effect: 'stays',
+        count: count(counted?.retainedChapters),
+        label: (n) =>
+          n === undefined ? t`Other chapters stay` : plural(n, { one: '# chapter stays', other: '# chapters stay' }),
+        note: t`They switch to another source where one lists them.`,
+      })
+    }
+    const unlinked = (n: number | undefined) =>
+      n === undefined ? t`Files become unlinked` : plural(n, { one: '# file becomes unlinked', other: '# files become unlinked' })
+    if (files === 0) {
+      lines.push({ effect: 'stays', label: t`No file changes` })
+    } else if (!can('DeleteSeries')) {
+      lines.push({ effect: 'stays', count: count(files), label: unlinked, note: t`They stay in the Files tab.` })
+    } else {
+      lines.push({
+        effect: 'choice',
+        icon: IconFileZip,
+        count: count(files),
+        label: (n) =>
+          !deleteFiles
+            ? unlinked(n)
+            : n === undefined
+              ? t`Files are deleted`
+              : plural(n, { one: '# file is deleted', other: '# files are deleted' }),
+        note: !deleteFiles ? t`They stay in the Files tab.` : <BinNote refused={binRefused} one={files === 1} />,
+        choice: { value: deleteFiles ? 'delete' : 'keep', onChange: (value) => setDeleteFiles(value === 'delete') },
+      })
+    }
+    lines.push({
+      effect: 'note',
+      icon: IconLinkOff,
+      label: t`Maki won't link it again on its own`,
+      note: t`Linking it by hand undoes that.`,
+    })
+    return lines
+  }
+  const removeWithCleanup = (permanent = false) =>
+    removing &&
+    removeMapping.mutate(
+      { id: removing.id, seriesId, deleteFiles, permanent },
+      {
+        onSuccess: (result) => {
+          const kept = result.detachedFiles - result.deletedFiles
+          const failedCount = result.failedFileDeletions
+          const chaptersMsg = plural(result.removedChapters, {
+            one: 'Removed # unsupported chapter',
+            other: 'Removed # unsupported chapters',
+          })
+          const filesMsg =
+            kept > 0
+              ? plural(kept, {
+                  one: '# file left unlinked',
+                  other: '# files left unlinked',
+                })
+              : null
+          const failuresMsg =
+            failedCount > 0
+              ? plural(failedCount, {
+                  one: '# could not be deleted',
+                  other: '# could not be deleted',
+                })
+              : null
+          notifications.show({
+            message: [chaptersMsg, filesMsg, failuresMsg].filter(Boolean).join('; '),
+            color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
+          })
+          setRemoving(null)
+        },
+        onError: (error) => {
+          if (offersPermanentDelete(error)) setBinRefused(true)
+        },
+      },
+    )
 
   const orderValue = sourceOrder?.seriesMode ?? 'default'
   const orderOptions = [
@@ -943,6 +1056,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       onClick={() => {
                         setRemoving(m)
                         setDeleteFiles(false)
+                        setBinRefused(false)
                       }}
                       aria-label={t`Remove mapping for ${sourceName}`}
                     >
@@ -1122,117 +1236,71 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       <ConfirmDialog
         opened
         onClose={() => setRemoving(null)}
-        title={removing ? t`Remove ${removingSourceName}?` : t`Remove source?`}
-        confirmLabel={<Trans>Remove and clean up</Trans>}
-        confirmDisabled={missingSnapshots.length > 0 || !removing}
-        loading={removeMapping.isPending}
-        onConfirm={() =>
-          removing &&
-          removeMapping.mutate(
-            { id: removing.id, seriesId, deleteFiles },
-            {
-              onSuccess: (result) => {
-                const kept = result.detachedFiles - result.deletedFiles
-                const failedCount = result.failedFileDeletions
-                const chaptersMsg = plural(result.removedChapters, {
-                  one: 'Removed # unsupported chapter',
-                  other: 'Removed # unsupported chapters',
-                })
-                const filesMsg = plural(kept, {
-                  one: '# file left unlinked',
-                  other: '# files left unlinked',
-                })
-                const failuresMsg =
-                  failedCount > 0
-                    ? plural(failedCount, {
-                        one: '# could not be deleted',
-                        other: '# could not be deleted',
-                      })
-                    : null
-                notifications.show({
-                  message: failuresMsg
-                    ? `${chaptersMsg}; ${filesMsg}; ${failuresMsg}`
-                    : `${chaptersMsg}; ${filesMsg}`,
-                  color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
-                })
-                setRemoving(null)
-              },
-            },
+        title={t`Remove ${removingSourceName}?`}
+        media={<SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+        context={
+          otherMappings > 0 ? (
+            <Plural
+              value={otherMappings}
+              one={`From ${seriesTitle}, # other source stays`}
+              other={`From ${seriesTitle}, # other sources stay`}
+            />
+          ) : (
+            <Trans>From {seriesTitle}, its only source</Trans>
           )
         }
+        items={removalItems()}
+        confirmLabel={<Trans>Remove and clean up</Trans>}
+        confirmDisabled={missingSnapshots.length > 0 || (binRefused && deleteFiles)}
+        loading={removeMapping.isPending}
+        onConfirm={() => removeWithCleanup()}
+        alternative={{
+          label: <Trans>Only unlink</Trans>,
+          onClick: () => {
+            // Coming back from the second window starts over, not with the last choice.
+            setDeleteFiles(false)
+            setBinRefused(false)
+            setFallbackOpen(true)
+          },
+        }}
       >
-        <Stack gap="md">
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>
-              Chapters not listed by another enabled source will be removed. Files downloaded from
-              this source will be detached so they cannot be read as the correct chapter.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-
-          {missingSnapshots.length > 0 && (
-            <ModalNote tone="warn">
-              <Stack gap="xs" align="flex-start">
-                <Text size="sm" fw={600}>
-                  <Trans>One refresh required</Trans>
-                </Text>
-                <Text size="sm">
-                  <Trans>
-                    {missingSnapshotNames} must record a chapter snapshot before Maki can safely
-                    clean the list. Later source removals use the stored snapshots and make no
-                    source requests.
-                  </Trans>
-                </Text>
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconRefresh size={16} />}
-                  loading={refreshSnapshots.isPending}
-                  onClick={() => {
-                    if (!removing) return
-                    refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
-                      onSuccess: () =>
-                        notifications.show({
-                          message: now`Chapter snapshots refreshed`,
-                          color: 'var(--ok)',
-                        }),
-                    })
-                  }}
-                >
-                  <Trans>Refresh chapters</Trans>
-                </Button>
-              </Stack>
-            </ModalNote>
-          )}
-
-          {can('DeleteSeries') && (
-            <Checkbox
-              label={t`Also delete detached files from disk`}
-              checked={deleteFiles}
-              onChange={(event) => setDeleteFiles(event.currentTarget.checked)}
-            />
-          )}
-
-          <Text size="sm">
-            <Trans>
-              Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone.
-            </Trans>
-          </Text>
-
-          <Group gap={6} wrap="wrap">
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>Only want the mapping gone?</Trans>
-            </Text>
-            <Button variant="subtle" size="compact-sm" color="var(--danger)" onClick={() => setFallbackOpen(true)}>
-              <Trans>Remove without cleanup</Trans>
-            </Button>
-          </Group>
-        </Stack>
+        {missingSnapshots.length > 0 && (
+          <ModalNote tone="warn">
+            <Stack gap="xs" align="flex-start">
+              <Text size="sm" fw={600}>
+                <Trans>One refresh required</Trans>
+              </Text>
+              <Text size="sm">
+                <Trans>
+                  {missingSnapshotNames} must record a chapter snapshot before Maki can safely
+                  clean the list. Later source removals use the stored snapshots and make no
+                  source requests.
+                </Trans>
+              </Text>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconRefresh size={16} />}
+                loading={refreshSnapshots.isPending}
+                onClick={() => {
+                  if (!removing) return
+                  refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
+                    onSuccess: () =>
+                      notifications.show({
+                        message: now`Chapter snapshots refreshed`,
+                        color: 'var(--ok)',
+                      }),
+                  })
+                }}
+              >
+                <Trans>Refresh chapters</Trans>
+              </Button>
+            </Stack>
+          </ModalNote>
+        )}
+        {binRefused && deleteFiles && (
+          <PermanentDeleteFallback loading={removeMapping.isPending} onConfirm={() => removeWithCleanup(true)} />
+        )}
       </ConfirmDialog>
       )}
 
@@ -1240,7 +1308,11 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       <ConfirmDialog
         opened
         onClose={() => setFallbackOpen(false)}
-        title={t`Remove source without cleanup?`}
+        title={t`Only unlink ${removingSourceName}?`}
+        media={removing && <SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+        description={
+          <Trans>Its chapters and files stay as they are, and Maki won't link it again on its own.</Trans>
+        }
         confirmLabel={<Trans>Remove source only</Trans>}
         loading={deleteMapping.isPending}
         onConfirm={() =>
@@ -1259,19 +1331,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             },
           )
         }
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            <Trans>
-              Only the source mapping goes. Chapter rows and files stay exactly as they are and may need
-              cleaning up by hand later. This can't be undone.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
+      />
       )}
 
       {modalOpen && (

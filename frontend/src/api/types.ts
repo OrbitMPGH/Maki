@@ -865,6 +865,16 @@ export interface RestoreSeriesResponse {
   queueError: string | null
 }
 
+/** POST series/removal-preview: what the remove dialog shows, added up over the series asked about. */
+export interface SeriesRemovalPreview {
+  chapters: number
+  /** Of those, how many the signed-in reader has finished. */
+  readChapters: number
+  /** Files on record; one volume file can back many chapters. */
+  files: number
+  bytes: number
+}
+
 /** GET series/{id}/archive-preview: what the archive and restore dialogs show. */
 export interface ArchivePreview {
   /** Bytes removing the series' files would free, leaving out hardlinked files. */

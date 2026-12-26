@@ -72,6 +72,7 @@ import { PriorityList } from './PriorityList'
 import { RecommendationModelSwitch } from './RecommendationModelSwitch'
 import { UnsavedSettingsContext } from './settings/SaveButton'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { MonoValue } from './ui/MonoValue'
 import { Note } from './ui/Note'
 import { errorText } from '../api/errorText'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
@@ -276,6 +277,7 @@ function LibraryStep() {
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
         title={<Trans>Remove this root folder?</Trans>}
+        context={deleting && <MonoValue value={deleting.path} wrap />}
         confirmLabel={<Trans>Remove folder</Trans>}
         loading={deleteFolder.isPending}
         onConfirm={() =>
@@ -284,17 +286,15 @@ function LibraryStep() {
             onSuccess: () => setDeleting(null),
           })
         }
-      >
-        <Stack gap="xs">
-          <Text size="sm" ff="monospace">{deleting?.path}</Text>
-          <Text size="sm">
-            <Trans>
-              Files on disk are not touched. Every user's access to this folder is removed, and
-              adding it back later starts with no grants.
-            </Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
+        items={[
+          {
+            effect: 'goes',
+            label: <Trans>Every user's access to this folder</Trans>,
+            note: <Trans>Adding it back starts with no grants.</Trans>,
+          },
+          { effect: 'stays', label: <Trans>Files on disk</Trans> },
+        ]}
+      />
 
       <section className="setup-section">
         <Text component="h3" className="setup-section-title">

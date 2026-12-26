@@ -350,7 +350,7 @@ public class RecycleBinService(
     /// renamed since, see <see cref="RestorePathsAsync"/>) and, when its series still exists in the same
     /// root folder, gives it back to the chapters it backed that have no file now. Refuses rather than overwrite a
     /// file that has taken its place. A file whose chapters or series are gone is still put back, as an
-    /// unlinked file Health can import.
+    /// unlinked file Health can import, and so is every file that went with a source.
     /// </summary>
     public async Task<RestoreResult> RestoreAsync(int id, CancellationToken ct)
     {
@@ -493,7 +493,7 @@ public class RecycleBinService(
         if (rows.FirstOrDefault(f => f.Id == entry.ChapterFileId) is { } kept &&
             LibraryPaths.ComparisonKey(kept.RelativePath) == key)
         {
-            return (true, 0);
+            return (entry.Reason != RecycleReason.SourceRemoval, 0);
         }
 
         if (entry.FileJson is null || JsonSerializer.Deserialize<ChapterFile>(entry.FileJson, Json) is not { } snapshot)
@@ -501,11 +501,14 @@ public class RecycleBinService(
             return (false, 0);
         }
 
-        var chapterIds = Chapters(entry).Select(c => c.Id).ToList();
+        // Removing a source took the file off its chapters because it may be another series' content, and a
+        // chapter a second source lists is still there. Only the record comes back, unlinked as "Keep" leaves it.
+        var unlinkedOnly = entry.Reason == RecycleReason.SourceRemoval;
+        var chapterIds = unlinkedOnly ? [] : Chapters(entry).Select(c => c.Id).ToList();
         var chapters = await db.Chapters.IgnoreQueryFilters()
             .Where(c => chapterIds.Contains(c.Id) && c.SeriesId == series.Id && c.ChapterFileId == null)
             .ToListAsync(ct);
-        if (chapters.Count == 0)
+        if (chapters.Count == 0 && !unlinkedOnly)
         {
             return (false, 0);
         }
@@ -526,7 +529,7 @@ public class RecycleBinService(
             chapter.ChapterFile = file;
         }
 
-        return (true, chapters.Count);
+        return (chapters.Count > 0, chapters.Count);
     }
 
     /// <summary>

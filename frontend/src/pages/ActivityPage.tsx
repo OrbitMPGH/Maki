@@ -1038,6 +1038,13 @@ export default function ActivityPage() {
   useEffect(() => {
     if (queue) writeStripShown(queueCounts)
   }, [queue, queueCounts])
+  // What "Clear queue" takes, from the summary alone: the server clears failed and parked rows along with
+  // the waiting ones, and lets a release that is being imported finish.
+  const importingReleases = queueItems.filter((q) => q.status === 'Importing' && (q.protocol ?? 'scraper') !== 'scraper').length
+  const clearing = summary && {
+    waiting: (summary.queued ?? 0) + (summary.waiting ?? 0) + summary.failed + summary.awaitingImport,
+    running: Math.max(0, queueDownloading(summary) - importingReleases),
+  }
   const tabSwitched = useTabSwitched(tab)
 
   return (
@@ -1231,7 +1238,41 @@ export default function ActivityPage() {
             other="Clear # queued downloads?"
           />
         }
-        description={<Trans>Pending downloads will be removed. Downloads already in progress will be cancelled.</Trans>}
+        items={[
+          ...(clearing?.waiting === 0
+            ? []
+            : [
+                {
+                  effect: 'goes' as const,
+                  label: clearing ? (
+                    <Plural value={clearing.waiting} one="# waiting download" other="# waiting downloads" />
+                  ) : (
+                    <Trans>Waiting downloads</Trans>
+                  ),
+                  note:
+                    summary && summary.failed + summary.awaitingImport > 0 ? (
+                      <Trans>Failed ones and releases waiting for review go too.</Trans>
+                    ) : undefined,
+                },
+              ]),
+          ...(clearing?.running === 0
+            ? []
+            : [
+                {
+                  effect: 'goes' as const,
+                  label: clearing ? (
+                    <Plural value={clearing.running} one="# download in progress" other="# downloads in progress" />
+                  ) : (
+                    <Trans>Downloads in progress</Trans>
+                  ),
+                  note: clearing?.running === 1 ? <Trans>It is cancelled.</Trans> : <Trans>They are cancelled.</Trans>,
+                },
+              ]),
+          { effect: 'stays', label: <Trans>Everything already downloaded</Trans> },
+          ...(importingReleases > 0
+            ? [{ effect: 'stays' as const, label: <Trans>A release being imported finishes</Trans> }]
+            : []),
+        ]}
         confirmLabel={<Trans>Clear queue</Trans>}
         loading={clear.isPending}
         onConfirm={() => {

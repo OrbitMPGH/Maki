@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { ApiError } from './client'
 
-export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive'
+export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive' | 'sourceRemoval'
 
 export interface RecycleBinEntry {
   id: number
@@ -37,13 +37,12 @@ export function useRecycleBin(enabled = true) {
   return useApiQuery<RecycleBin>(['recycle-bin'], '/recyclebin', { enabled })
 }
 
-/** What the delete dialogs quote. Falls back to the server default until it has loaded. */
-export function useRecycleBinDays(enabled = true): number {
-  const { data } = useApiQuery<{ days: number }>(['recycle-bin', 'retention'], '/recyclebin/retention', {
-    enabled,
+/** How long the bin keeps a file, for the delete dialogs. 0 means the next cleanup takes it. */
+export function useRecycleBinRetention() {
+  return useApiQuery<{ days: number }>(['recycle-bin', 'retention'], '/recyclebin/retention', {
     staleTime: 60_000,
+    meta: { silent: true },
   })
-  return data?.days ?? 14
 }
 
 function useInvalidateLibrary() {

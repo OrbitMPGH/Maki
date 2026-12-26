@@ -1,6 +1,7 @@
 using System.Data;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,13 @@ public sealed class MissingChapterSnapshotsException(IReadOnlyList<MissingChapte
     public IReadOnlyList<MissingChapterSnapshot> Mappings { get; } = mappings;
 }
 
+/// <summary>The files could not go to the recycle bin, so nothing was removed. <see cref="Key"/> says why.</summary>
+public sealed class RecycleBinRefusedException(string key) : Exception(key)
+{
+    public string Key { get; } = key;
+}
+
+/// <param name="DeletedFiles">Files that left the library, to the recycle bin or for good.</param>
 public record SourceMappingRemovalResult(
     int RemovedChapters,
     int RetainedChapters,
@@ -184,8 +192,14 @@ public class SourceMappingRemovalService(
             mapping, remainingIds, supportedIds, wrongSourceFileIds, removed, retained, detachedFileIds);
     }
 
+    /// <summary>
+    /// Removes the mapping, the chapters only it lists and, with <paramref name="deleteFiles"/>, the files
+    /// it leaves without a chapter. Those go to the recycle bin, or for good with
+    /// <paramref name="permanent"/>. A file that will not move keeps its record and stays unlinked.
+    /// </summary>
+    /// <exception cref="RecycleBinRefusedException">The bin cannot take the files. Nothing was changed.</exception>
     public async Task<SourceMappingRemovalResult?> RemoveAsync(
-        int mappingId, bool deleteFiles, CancellationToken ct = default)
+        int mappingId, bool deleteFiles, bool permanent = false, CancellationToken ct = default)
     {
         if (await SeriesIdAsync(mappingId, ct) is not { } seriesId)
         {
@@ -201,22 +215,27 @@ public class SourceMappingRemovalService(
         var (mapping, remainingIds, supportedIds, wrongSourceFileIds, removed, retained, detachedFileIds) = plan;
         await RebuildMetadataAsync(retained.Where(c => supportedIds.Contains(c.Id)).ToList(), remainingIds, ct);
 
+        // Before the files come off their chapters: the bin names the chapters each one backed.
+        var onFile = removed.Concat(retained).Where(c => c.ChapterFileId != null).ToLookup(c => c.ChapterFileId!.Value);
         foreach (var chapter in retained.Where(c => c.ChapterFileId is { } fileId && wrongSourceFileIds.Contains(fileId)))
         {
             chapter.ChapterFileId = null;
         }
 
+        var deletedFiles = 0;
         var failedFileDeletions = new List<string>();
         var toDelete = new List<ChapterFileDeletion.DiskTarget>();
+        var toBin = new List<(ChapterFile File, string AbsolutePath)>();
         if (deleteFiles && detachedFileIds.Count > 0)
         {
             var files = await db.ChapterFiles
                 .Where(f => detachedFileIds.Contains(f.Id))
                 .ToListAsync(ct);
-            var targets = mapping.Series!.RootFolder is null
+            var rootPath = mapping.Series!.RootFolder?.Path;
+            var targets = rootPath is null
                 ? files.Select(f => new ChapterFileDeletion.DiskTarget(f.RelativePath, null, false)).ToList()
                 : await deletion.TargetsAsync(
-                    mapping.Series.RootFolder.Path, files.Select(f => f.RelativePath), detachedFileIds.ToHashSet(), ct);
+                    rootPath, files.Select(f => f.RelativePath), detachedFileIds.ToHashSet(), ct);
             foreach (var (file, target) in files.Zip(targets))
             {
                 if (target.AbsolutePath is null)
@@ -227,17 +246,40 @@ public class SourceMappingRemovalService(
                     continue;
                 }
 
-                if (target.Deletable)
+                if (!target.Deletable)
+                {
+                    logger.LogInformation("Kept {File} on disk: another record still points at it", target.AbsolutePath);
+                }
+                else if (!SameVolumeMove.Occupied(target.AbsolutePath))
+                {
+                    // A share that dropped looks like a missing folder, so the file may well still be there.
+                    if (!Directory.Exists(Path.GetDirectoryName(target.AbsolutePath)))
+                    {
+                        logger.LogWarning("Not letting go of {File}: its folder is not there", target.AbsolutePath);
+                        failedFileDeletions.Add(file.RelativePath);
+                        continue;
+                    }
+
+                    deletedFiles++;
+                }
+                else if (permanent)
                 {
                     toDelete.Add(target);
                 }
                 else
                 {
-                    logger.LogInformation("Kept {File} on disk: another record still points at it", target.AbsolutePath);
+                    // Its record goes once the file is in the bin.
+                    toBin.Add((file, target.AbsolutePath));
+                    continue;
                 }
 
                 archives.Invalidate(file.Id);
                 db.ChapterFiles.Remove(file);
+            }
+
+            if (toBin.Count > 0 && deletion.Bin.Refusal(rootPath!, toBin.Select(f => f.AbsolutePath)) is { } refusal)
+            {
+                throw new RecycleBinRefusedException(refusal);
             }
         }
 
@@ -247,6 +289,11 @@ public class SourceMappingRemovalService(
         // The request decides up to here. Past this point a dropped request must not roll the sweep back after
         // the workers were told, so the transaction runs to its end.
         ct.ThrowIfCancellationRequested();
+        var binning = toBin
+            .Select(f => (f.File, Entry: deletion.Bin.Record(
+                mapping.Series!, mapping.Series!.RootFolder!.Path, f.File.RelativePath, f.AbsolutePath, f.File,
+                onFile[f.File.Id], RecycleReason.SourceRemoval)))
+            .ToList();
         IReadOnlyList<(int Id, int SeriesId)> cancelled;
         await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, CancellationToken.None))
         {
@@ -274,7 +321,6 @@ public class SourceMappingRemovalService(
 
         // Rows are committed first, so a failure here orphans a file for Health to find rather than
         // leaving a row behind for a file that is gone.
-        var deletedFiles = 0;
         foreach (var target in toDelete)
         {
             if (deletion.DeleteFromDisk(target.AbsolutePath!))
@@ -285,6 +331,28 @@ public class SourceMappingRemovalService(
             {
                 failedFileDeletions.Add(target.RelativePath);
             }
+        }
+
+        if (binning.Count > 0)
+        {
+            var stuck = new List<RecycleBinEntry>();
+            foreach (var (file, entry) in binning)
+            {
+                if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None))
+                {
+                    deletedFiles++;
+                    archives.Invalidate(file.Id);
+                    db.ChapterFiles.Remove(file);
+                }
+                else
+                {
+                    failedFileDeletions.Add(file.RelativePath);
+                    stuck.Add(entry);
+                }
+            }
+
+            await deletion.Bin.ForgetAsync(stuck);
+            await db.SaveChangesAsync(CancellationToken.None);
         }
 
         return new SourceMappingRemovalResult(

@@ -95,6 +95,25 @@ export const FilterByReason: Story = {
   },
 }
 
+/** Files deleted with the source they came from have their own reason to filter by. */
+export const FilterByRemovedSource: Story = {
+  parameters: {
+    msw: withBin({
+      ...fullBin,
+      entries: [
+        ...fullBin.entries,
+        { ...removedSeries[0], id: 200, seriesTitle: 'Iron Petal Academy', fileName: 'Iron Petal Academy - c44.cbz', reason: 'sourceRemoval' },
+      ],
+    }),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const modal = await modalOf(canvasElement)
+    await userEvent.click(await modal.findByRole('tab', { name: /Removed source/ }))
+    await expect(await modal.findByText('Iron Petal Academy - c44.cbz')).toBeVisible()
+    await waitFor(() => expect(modal.queryByText('Lanterns Over Kasumi - c131.cbz')).toBeNull())
+  },
+}
+
 export const RestoreAll: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const kitchen = await groupOf(await modalOf(canvasElement), 'The Ninth Kitchen')

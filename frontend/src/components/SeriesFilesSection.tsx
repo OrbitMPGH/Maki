@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Paper, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
@@ -18,7 +18,8 @@ import {
 import { notifications } from '../lib/toast'
 import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '../api/hooks'
 import { isOfflineUnavailable } from '../api/client'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
+import { offersPermanentDelete } from '../api/recycleBin'
+import { BinNote } from './BinNote'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { useSetFileTrusted } from '../api/upgrades'
 import type { SeriesFileDto } from '../api/types'
@@ -112,7 +113,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const files = useDeferredValue(fetchedFiles ?? null, null)
   const rendering = isLoading || (fetchedFiles !== undefined && files === null)
   const deleteFiles = useDeleteSeriesFiles(seriesId)
-  const binDays = useRecycleBinDays(confirmOpen)
   const [binRefused, setBinRefused] = useState(false)
   const closeConfirm = () => {
     setConfirmOpen(false)
@@ -148,6 +148,9 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       },
     )
   const setFileTrusted = useSetFileTrusted()
+  const picked = confirmOpen ? (files ?? []).filter((f) => selected.has(f.relativePath)) : []
+  const pickedBytes = picked.reduce((sum, f) => (f.onDisk ? sum + f.size : sum), 0)
+  const pickedSize = pickedBytes > 0 ? formatBytes(pickedBytes) : null
 
   const problems = files?.filter((f) => f.status !== 'linked').length ?? 0
   const unlinkedOnDisk = files?.filter((f) => f.onDisk && f.status !== 'linked').length ?? 0
@@ -600,27 +603,29 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             onConfirm={() => deleteSelected(false)}
             loading={deleteFiles.isPending}
             confirmDisabled={binRefused}
+            items={[
+              {
+                effect: 'goes',
+                label: pickedSize ? (
+                  <Plural value={selected.size} one={`# file, ${pickedSize}`} other={`# files, ${pickedSize}`} />
+                ) : (
+                  <Plural value={selected.size} one="# file" other="# files" />
+                ),
+                note: <BinNote refused={binRefused} one={selected.size === 1} />,
+              },
+              ...(picked.some((f) => f.mappedChapters.length > 1)
+                ? [{ effect: 'goes' as const, label: <Trans>Chapters in the same volume file lose it too</Trans> }]
+                : []),
+              {
+                effect: 'stays',
+                label: <Trans>The chapters and their reading history</Trans>,
+                note: <Trans>Maki won't download them again unless you ask.</Trans>,
+              },
+            ]}
           >
-            <Stack gap="md">
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={selected.size}
-                  one="This moves # file to the recycle bin."
-                  other="This moves # files to the recycle bin."
-                />{' '}
-                <Trans>Chapters that share a volume archive will also lose their file.</Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={binDays}
-                  one="Files can be restored from Settings for # day, then they are deleted for good."
-                  other="Files can be restored from Settings for # days, then they are deleted for good."
-                />
-              </Text>
-              {binRefused && (
-                <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
-              )}
-            </Stack>
+            {binRefused && (
+              <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
+            )}
           </ConfirmDialog>
         </>
       ))}

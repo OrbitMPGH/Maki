@@ -55,6 +55,8 @@ export const SelectAndDelete: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
     await expect(await within(dialog).findByRole('button', { name: 'Delete files' })).toBeVisible()
+    await expect(within(dialog).getByText(/^\d+ files, [\d.]+ (GB|MB)$/)).toBeVisible()
+    await expect(await within(dialog).findByText('They go to the recycle bin for 14 days.')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
   },
 }
@@ -77,6 +79,7 @@ export const BinRefusesDelete: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete files' }))
     await expect(await within(dialog).findByRole('button', { name: 'Delete permanently' })).toBeVisible()
+    await expect(within(dialog).getByText('They are deleted for good.')).toBeVisible()
   },
 }
 

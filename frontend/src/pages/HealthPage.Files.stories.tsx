@@ -129,6 +129,7 @@ export const BulkSelectAndDelete: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Delete 5 archives?' })
     const confirm = await within(dialog).findByRole('button', { name: 'Delete 5 archives' })
     await waitFor(() => expect(confirm).toBeDisabled())
+    await expect(within(dialog).getByText('Chapter records, Wanted flags and reading history')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'I confirm permanent deletion of 5 archives.' }))
     await userEvent.click(confirm)
     await expect(await canvas.findByText('4 deleted, 1 refused:')).toBeVisible()

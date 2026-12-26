@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,7 +9,7 @@ namespace Maki.Api.Tests;
 
 public class SourceMappingRemovalServiceTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctSeriesIds();
 
     public void Dispose() => _db.Dispose();
 
@@ -16,7 +17,8 @@ public class SourceMappingRemovalServiceTests : IDisposable
         SourceAvailability? availability = null,
         DownloadQueueService? queue = null,
         DownloadBatchNotifier? batches = null,
-        MakiDbContext? context = null)
+        MakiDbContext? context = null,
+        RecycleBinMover? mover = null)
     {
         context ??= _db.NewContext();
         var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
@@ -27,7 +29,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
                 NullLogger<DownloadQueueService>.Instance),
             batches!,
             archives,
-            new ChapterFileDeletion(context, archives, TimeProvider.System, TestRecycleBin.For(context), NullLogger<ChapterFileDeletion>.Instance),
+            new ChapterFileDeletion(context, archives, TimeProvider.System, TestRecycleBin.For(context, mover: mover), NullLogger<ChapterFileDeletion>.Instance),
             NullLogger<SourceMappingRemovalService>.Instance);
     }
 
@@ -576,6 +578,213 @@ public class SourceMappingRemovalServiceTests : IDisposable
         using var check = _db.NewContext();
         Assert.Single(check.ChapterFiles.Where(f => f.SeriesId == seriesId));
         Assert.Empty(check.Chapters.Where(c => c.SeriesId == seriesId));
+    }
+
+    private sealed class ScriptedMover(Func<string, MoveOutcome?> script) : RecycleBinMover
+    {
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback) =>
+            script(source) ?? base.Move(source, target, allowLinkFallback);
+    }
+
+    private sealed class Library : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), $"maki-source-remove-{Guid.NewGuid():N}");
+
+        public string Write(string relativePath)
+        {
+            var path = Path.Combine(Root, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [1, 2, 3]);
+            return path;
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    private static readonly string SharedPath = Path.Combine("Test Series", "Test Series Ch.1.cbz");
+    private static readonly string OnlyWrongPath = Path.Combine("Test Series", "Test Series Ch.50.cbz");
+
+    /// <summary>Chapter 1 is on both sources, 50 only on "wrong", and "wrong" delivered the file of each.</summary>
+    private (int SeriesId, int WrongId, int SharedChapterId) SeedTwoWrongFiles(string root)
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
+        using var db = _db.NewContext();
+        db.Series.Include(s => s.RootFolder).Single(s => s.Id == seriesId).RootFolder!.Path = root;
+        var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+        foreach (var m in mappings)
+        {
+            m.ChapterSnapshotAt = DateTime.UtcNow;
+        }
+
+        ChapterFile Wrong(string path) => new()
+        {
+            SeriesId = seriesId, RelativePath = path, SourceName = "wrong", PageCount = 20, DateAdded = DateTime.UtcNow
+        };
+        var sharedFile = Wrong(SharedPath);
+        var onlyWrongFile = Wrong(OnlyWrongPath);
+        db.ChapterFiles.AddRange(sharedFile, onlyWrongFile);
+        db.SaveChanges();
+        var shared = new Chapter { SeriesId = seriesId, Number = 1, Language = "en", ChapterFileId = sharedFile.Id };
+        var onlyWrong = new Chapter { SeriesId = seriesId, Number = 50, Language = "en", ChapterFileId = onlyWrongFile.Id };
+        db.Chapters.AddRange(shared, onlyWrong);
+        db.SaveChanges();
+        var wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
+        db.ChapterSourceLinks.AddRange(
+            Link(shared.Id, wrongId, "w-1"), Link(shared.Id, mappings.Single(m => m.SourceName == "good").Id, "g-1"),
+            Link(onlyWrong.Id, wrongId, "w-50"));
+        db.SaveChanges();
+        return (seriesId, wrongId, shared.Id);
+    }
+
+    [Fact]
+    public async Task Deleted_files_go_to_the_bin_and_a_restore_leaves_them_unlinked()
+    {
+        using var library = new Library();
+        var shared = library.Write(SharedPath);
+        var onlyWrong = library.Write(OnlyWrongPath);
+        var (seriesId, wrongId, sharedChapterId) = SeedTwoWrongFiles(library.Root);
+
+        var result = await RemoveAsPreviewedAsync(wrongId, deleteFiles: true);
+
+        Assert.Equal((2, 0), (result!.DeletedFiles, result.FailedFileDeletions));
+        Assert.False(File.Exists(shared));
+        Assert.False(File.Exists(onlyWrong));
+        List<RecycleBinEntry> entries;
+        using (var db = _db.NewContext())
+        {
+            Assert.Empty(db.ChapterFiles.Where(f => f.SeriesId == seriesId));
+            entries = db.RecycleBin.OrderBy(e => e.Id).ToList();
+        }
+
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e => Assert.Equal(RecycleReason.SourceRemoval, e.Reason));
+        Assert.All(entries, e => Assert.True(File.Exists(Path.Combine(library.Root, e.BinPath))));
+        Assert.Equal([1m, 50m], entries.Select(e => Assert.Single(RecycleBinService.Chapters(e)).Number!.Value).Order());
+
+        foreach (var entry in entries)
+        {
+            using var db = _db.NewContext();
+            var restored = await TestRecycleBin.For(db).RestoreAsync(entry.Id, CancellationToken.None);
+            Assert.Equal((RecycleBinService.RestoreStatus.Unlinked, 0), (restored.Status, restored.ChaptersLinked));
+        }
+
+        Assert.True(File.Exists(shared));
+        Assert.True(File.Exists(onlyWrong));
+        using var check = _db.NewContext();
+        // Chapter 1 is still listed by "good" and has no file, and must not get the wrong one back.
+        var kept = Assert.Single(check.Chapters.Where(c => c.SeriesId == seriesId));
+        Assert.Equal((sharedChapterId, null), (kept.Id, kept.ChapterFileId));
+        var files = check.ChapterFiles.Where(f => f.SeriesId == seriesId).ToList();
+        Assert.Equal(new[] { SharedPath, OnlyWrongPath }.Order(), files.Select(f => f.RelativePath).Order());
+        Assert.All(files, f => Assert.Equal(("wrong", 20), (f.SourceName, f.PageCount)));
+        Assert.Empty(check.RecycleBin);
+    }
+
+    [Fact]
+    public async Task A_bin_that_cannot_take_the_files_refuses_the_removal_and_permanent_deletes_them()
+    {
+        using var library = new Library();
+        var shared = library.Write(SharedPath);
+        var onlyWrong = library.Write(OnlyWrongPath);
+        var (seriesId, wrongId, _) = SeedTwoWrongFiles(library.Root);
+        var crossVolume = new ScriptedMover(_ => new MoveOutcome(MoveResult.CrossVolume));
+
+        var refused = await Assert.ThrowsAsync<RecycleBinRefusedException>(
+            () => BuildService(mover: crossVolume).RemoveAsync(wrongId, deleteFiles: true));
+
+        Assert.Equal("error.recycleBin.crossVolume", refused.Key);
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(2, db.SourceMappings.Count(m => m.SeriesId == seriesId));
+            Assert.Equal(2, db.Chapters.Count(c => c.SeriesId == seriesId && c.ChapterFileId != null));
+            Assert.Empty(db.RecycleBin);
+            Assert.Empty(db.SourceMappingRejections);
+        }
+
+        var result = await BuildService(mover: crossVolume).RemoveAsync(wrongId, deleteFiles: true, permanent: true);
+
+        Assert.Equal((2, 0), (result!.DeletedFiles, result.FailedFileDeletions));
+        Assert.False(File.Exists(shared));
+        Assert.False(File.Exists(onlyWrong));
+        using var check = _db.NewContext();
+        Assert.Empty(check.RecycleBin);
+        Assert.Empty(check.ChapterFiles.Where(f => f.SeriesId == seriesId));
+    }
+
+    [Fact]
+    public async Task A_bin_that_keeps_nothing_still_takes_the_files_until_the_next_purge()
+    {
+        using var library = new Library();
+        library.Write(SharedPath);
+        library.Write(OnlyWrongPath);
+        var (_, wrongId, _) = SeedTwoWrongFiles(library.Root);
+        var settings = new FakeAppSettings();
+        await settings.SetAsync(Maki.Core.Configuration.SettingKeys.RecycleBinRetentionDays, "0");
+
+        using var context = _db.NewContext();
+        var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+        var service = new SourceMappingRemovalService(
+            context, Sources.AllEnabled,
+            new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance), null!, archives,
+            new ChapterFileDeletion(context, archives, TimeProvider.System, TestRecycleBin.For(context, settings), NullLogger<ChapterFileDeletion>.Instance),
+            NullLogger<SourceMappingRemovalService>.Instance);
+
+        Assert.Equal(2, (await service.RemoveAsync(wrongId, deleteFiles: true))!.DeletedFiles);
+
+        using var check = _db.NewContext();
+        Assert.All(check.RecycleBin.ToList(), e => Assert.True(File.Exists(Path.Combine(library.Root, e.BinPath))));
+        Assert.Equal(2, check.RecycleBin.Count());
+    }
+
+    [Fact]
+    public async Task A_file_that_will_not_move_stays_on_disk_with_its_record_and_no_chapter()
+    {
+        using var library = new Library();
+        var shared = library.Write(SharedPath);
+        var onlyWrong = library.Write(OnlyWrongPath);
+        var (seriesId, wrongId, _) = SeedTwoWrongFiles(library.Root);
+        var locked = new ScriptedMover(source => source == shared
+            ? new MoveOutcome(MoveResult.Failed, new IOException("locked"))
+            : null);
+
+        var result = await BuildService(mover: locked).RemoveAsync(wrongId, deleteFiles: true);
+
+        Assert.Equal((1, 1), (result!.DeletedFiles, result.FailedFileDeletions));
+        Assert.Equal(SharedPath, Assert.Single(result.FailedFileDeletionPaths));
+        Assert.True(File.Exists(shared));
+        Assert.False(File.Exists(onlyWrong));
+        using var check = _db.NewContext();
+        Assert.Equal(SharedPath, Assert.Single(check.ChapterFiles.Where(f => f.SeriesId == seriesId)).RelativePath);
+        Assert.Null(Assert.Single(check.Chapters.Where(c => c.SeriesId == seriesId)).ChapterFileId);
+        Assert.Equal(OnlyWrongPath, Assert.Single(check.RecycleBin).RelativePath);
+    }
+
+    [Fact]
+    public async Task A_missing_file_goes_with_its_record_unless_its_folder_is_missing_too()
+    {
+        using var library = new Library();
+        library.Write(Path.Combine("Another Series", "other.cbz"));
+        var (seriesId, wrongId, _) = SeedTwoWrongFiles(library.Root);
+
+        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: true);
+
+        Assert.Equal((0, 2), (result!.DeletedFiles, result.FailedFileDeletions));
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(2, db.ChapterFiles.Count(f => f.SeriesId == seriesId));
+            Assert.Empty(db.RecycleBin);
+            db.ChapterFiles.RemoveRange(db.ChapterFiles);
+            db.SaveChanges();
+        }
+
+        Directory.CreateDirectory(Path.Combine(library.Root, "Test Series"));
+        var (otherId, otherWrongId, _) = SeedTwoWrongFiles(library.Root);
+
+        result = await BuildService().RemoveAsync(otherWrongId, deleteFiles: true);
+
+        Assert.Equal((2, 0), (result!.DeletedFiles, result.FailedFileDeletions));
+        using var check = _db.NewContext();
+        Assert.Empty(check.ChapterFiles.Where(f => f.SeriesId == otherId));
     }
 
     private static ChapterSourceLink Link(

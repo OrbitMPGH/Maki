@@ -145,7 +145,9 @@ export const RemoveSeriesDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Remove from library' }))
-    await expect(await body(canvasElement).findByRole('checkbox', { name: /also delete files/i })).toBeVisible()
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove Lanterns Over Kasumi?' })
+    await expect(await within(dialog).findByText(/^\d+ files, [\d.]+ GB$/)).toBeVisible()
+    await expect(within(dialog).getByRole('radio', { name: 'Keep' })).toBeChecked()
   },
 }
 

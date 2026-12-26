@@ -904,6 +904,37 @@ public sealed class SeriesArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovalPreview_adds_up_chapters_files_and_the_callers_reading()
+    {
+        var first = SeedSeries("First");
+        var second = SeedSeries("Second");
+        var other = SeedSeries("Other");
+        var (read, _) = SeedChapter(first, 1m);
+        var (opened, _) = SeedChapter(first, 2m, withFile: false);
+        SeedChapter(second, 1m);
+        SeedChapter(other, 1m);
+        long bytes;
+        using (var seed = _db.NewContext())
+        {
+            // A second chapter in the first one's file: two chapters, one file.
+            var fileId = seed.Chapters.Single(c => c.Id == read).ChapterFileId;
+            seed.Chapters.Single(c => c.Id == opened).ChapterFileId = fileId;
+            seed.SaveChanges();
+            bytes = seed.ChapterFiles.Where(f => f.SeriesId != other).Sum(f => f.Size);
+        }
+
+        SeedProgress(first, read, 1, DateTime.UtcNow, completed: true);
+        SeedProgress(first, opened, 1, DateTime.UtcNow);
+        SeedProgress(first, opened, _db.SeedUser("someone"), DateTime.UtcNow, completed: true);
+
+        using var db = _db.NewContext(1);
+        var ok = Assert.IsType<OkObjectResult>(await Controller(db, MakiPermission.DeleteSeries)
+            .RemovalPreview(new SeriesController.RemovalPreviewRequest([first, second, 9999]), default));
+
+        Assert.Equal(new SeriesController.RemovalPreviewDto(3, 1, 2, bytes), ok.Value);
+    }
+
+    [Fact]
     public async Task Archive_with_removeFiles_is_forbidden_without_DeleteSeries()
     {
         var seriesId = SeedSeries();

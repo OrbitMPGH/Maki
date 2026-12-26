@@ -141,8 +141,28 @@ export const RemoveEverythingConfirm: Story = {
     await waitFor(() => expect(dialogElement).toBeVisible())
     const dialog = within(dialogElement)
     await expect(await dialog.findByText('Remove everything from this device?')).toBeVisible()
+    await expect(dialog.getByText('Everything on the server')).toBeVisible()
+    await expect(dialog.queryByText(/not sent yet/)).toBeNull()
     await userEvent.click(await dialog.findByRole('button', { name: 'Remove everything' }))
     await expect(await canvas.findByText(/Nothing is saved on this device yet/)).toBeVisible()
+  },
+}
+
+/** Reading that has not reached the server yet is lost with the rest, so it comes first. */
+export const RemoveEverythingUnsent: Story = {
+  beforeEach: async () => {
+    const reset = await seed(records)()
+    await mergeProgress({
+      userId: ME, chapterId: 1301, seriesId: 1, pageIndex: 4, completed: false, seconds: 30, clientTime: daysAgo(0),
+    })
+    return reset
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('link', { name: 'Lanterns Over Kasumi' })
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove everything from this device' }))
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'))
+    await expect(await dialog.findByText('1 reading position not sent yet')).toBeVisible()
+    await expect(dialog.getByText('It is lost for good.')).toBeVisible()
   },
 }
 

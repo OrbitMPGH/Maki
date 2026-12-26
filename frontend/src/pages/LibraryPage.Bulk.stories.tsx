@@ -289,7 +289,8 @@ export const BulkRemoveDialog: Story = {
     await pick(canvas, userEvent, 'Bluefin Boys')
     await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 1 series?' })
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Also delete files on disk' }))
+    await expect(await within(dialog).findByText('The series and its 120 chapters, 31 read')).toBeVisible()
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Delete' }))
     await expect(await within(dialog).findByText(/recycle bin for 14 days/)).toBeVisible()
   },
 }

@@ -238,25 +238,29 @@ function OfflineControls() {
         confirmLabel={<Trans>Remove everything</Trans>}
         loading={removing}
         onConfirm={() => void removeAll()}
-      >
-        <Stack gap="xs">
-          <Text size="sm">
-            <Trans>
-              Saved chapters, the copies of pages kept for browsing offline and this device's
-              settings for offline reading all go. Nothing changes on the server.
-            </Trans>
-          </Text>
-          {unsent > 0 && (
-            <Text size="sm" c="var(--danger)">
-              <Plural
-                value={unsent}
-                one="# reading position has not reached the server yet and will be lost."
-                other="# reading positions have not reached the server yet and will be lost."
-              />
-            </Text>
-          )}
-        </Stack>
-      </ConfirmDialog>
+        items={[
+          ...(unsent > 0
+            ? [
+                {
+                  effect: 'goes' as const,
+                  label: (
+                    <Plural
+                      value={unsent}
+                      one="# reading position not sent yet"
+                      other="# reading positions not sent yet"
+                    />
+                  ),
+                  note: unsent === 1 ? <Trans>It is lost for good.</Trans> : <Trans>They are lost for good.</Trans>,
+                },
+              ]
+            : []),
+          {
+            effect: 'goes',
+            label: <Trans>Saved chapters, pages and offline settings on this device</Trans>,
+          },
+          { effect: 'stays', label: <Trans>Everything on the server</Trans> },
+        ]}
+      />
     </Stack>
   )
 }

@@ -2,6 +2,7 @@
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -289,6 +290,70 @@ public class SourceMappingControllerTests : IDisposable
         Assert.IsType<NotFoundResult>(await controller.PreviewRemoval(12345, default));
 
         static string Json(ConflictObjectResult result) => System.Text.Json.JsonSerializer.Serialize(result.Value);
+    }
+
+    private sealed class CrossVolumeMover : RecycleBinMover
+    {
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback) => new(MoveResult.CrossVolume);
+    }
+
+    [Fact]
+    public async Task A_removal_whose_files_cannot_go_to_the_bin_offers_a_permanent_delete()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"maki-source-refuse-{Guid.NewGuid():N}");
+        var relativePath = Path.Combine("Test Series", "wrong.cbz");
+        Directory.CreateDirectory(Path.Combine(root, "Test Series"));
+        await File.WriteAllBytesAsync(Path.Combine(root, relativePath), [1, 2, 3]);
+        try
+        {
+            var seriesId = _db.SeedSeries(mappings: Mapping("wrong", 1));
+            var wrongId = IdsOf(seriesId)["wrong"];
+            using (var seed = _db.NewContext())
+            {
+                seed.Series.Include(s => s.RootFolder).Single(s => s.Id == seriesId).RootFolder!.Path = root;
+                var file = new ChapterFile
+                {
+                    SeriesId = seriesId, RelativePath = relativePath, SourceName = "wrong", DateAdded = DateTime.UtcNow
+                };
+                seed.ChapterFiles.Add(file);
+                seed.SaveChanges();
+                seed.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", ChapterFileId = file.Id });
+                seed.SaveChanges();
+            }
+
+            var db = _db.NewContext();
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var controller = new SourceMappingController(
+                new TestLocalizer(),
+                db,
+                new SourceRegistry([new FakeSource { Name = "fake" }]),
+                new FakeAppSettings(),
+                Sources.AllEnabled,
+                _queue,
+                null!,
+                null!,
+                new SourceMappingRemovalService(
+                    db, Sources.AllEnabled, null!, null!, archives,
+                    new ChapterFileDeletion(db, archives, TimeProvider.System,
+                        TestRecycleBin.For(db, mover: new CrossVolumeMover()), NullLogger<ChapterFileDeletion>.Instance),
+                    NullLogger<SourceMappingRemovalService>.Instance),
+                null!,
+                null!,
+                new TestCurrentUser(1),
+                NullLogger<SourceMappingController>.Instance);
+
+            var refused = Assert.IsType<BadRequestObjectResult>(await controller.RemoveWithCleanup(
+                wrongId, new SourceMappingController.RemoveMappingRequest(DeleteFiles: true), default));
+
+            var body = System.Text.Json.JsonSerializer.Serialize(refused.Value);
+            Assert.Contains("error.recycleBin.crossVolume", body);
+            Assert.Contains("\"permanentDeleteAvailable\":true", body);
+            Assert.True(File.Exists(Path.Combine(root, relativePath)));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

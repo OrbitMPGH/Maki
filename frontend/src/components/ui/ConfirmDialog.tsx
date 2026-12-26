@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal, SegmentedControl, Skeleton, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconCheck, IconHelpCircle, IconInfoCircle, IconTrash, type Icon } from '../../lib/icons'
@@ -221,7 +221,7 @@ export function ConfirmDialog({
         {/* `component="div"`: a caller that needs a form control (a NumberInput, say) alongside
             the confirmation copy can't nest one inside a `<p>`, which is what Text renders by
             default. */}
-        {children && <Text size="sm" component="div">{children}</Text>}
+        {Children.toArray(children).length > 0 && <Text size="sm" component="div">{children}</Text>}
         <ModalFooter
           status={
             status && alternativeButton ? (

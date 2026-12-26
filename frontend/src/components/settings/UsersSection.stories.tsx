@@ -187,7 +187,7 @@ export const DeleteConfirm: Story = {
     await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Delete / }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText('Delete Noa?')).toBeVisible()
-    await expect(await dialog.findByText("They will no longer be able to sign in. This can't be undone.")).toBeVisible()
+    await expect(await dialog.findByText('Their account, reading progress, bookmarks and ratings')).toBeVisible()
     await userEvent.click(await dialog.findByRole('button', { name: 'Delete user' }))
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
   },

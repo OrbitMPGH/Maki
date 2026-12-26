@@ -42,7 +42,8 @@ public class SourceMappingController(
 
     public record ReorderRequest(int SeriesId, List<int> OrderedMappingIds);
 
-    public record RemoveMappingRequest(bool DeleteFiles = false);
+    /// <param name="Permanent">Delete the files for good instead of moving them to the recycle bin.</param>
+    public record RemoveMappingRequest(bool DeleteFiles = false, bool Permanent = false);
 
     public record RefreshSnapshotsRequest(int SeriesId, int ExcludeMappingId);
 
@@ -563,12 +564,16 @@ public class SourceMappingController(
 
         try
         {
-            var result = await removalService.RemoveAsync(id, request.DeleteFiles, ct);
+            var result = await removalService.RemoveAsync(id, request.DeleteFiles, request.Permanent, ct);
             return result is null ? NotFound() : Ok(result);
         }
         catch (MissingChapterSnapshotsException ex)
         {
             return RefreshBeforeRemove(ex);
+        }
+        catch (RecycleBinRefusedException ex)
+        {
+            return this.BinRefused(localizer, ex.Key);
         }
     }
 

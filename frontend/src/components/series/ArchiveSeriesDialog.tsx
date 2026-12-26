@@ -1,14 +1,14 @@
-import { Button, Checkbox, Group, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { RatingScoreButtons } from './RatingScoreButtons'
 import { useRatingFormat } from '../../api/ratings'
-import { IconAdjustmentsHorizontal, IconArchive, IconTrash } from '../../lib/icons'
+import { IconAdjustmentsHorizontal, IconArchive, IconFileZip, IconPlayerPause, IconTrash } from '../../lib/icons'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { Note } from '../ui/Note'
-import { useRecycleBinDays } from '../../api/recycleBin'
+import { Thumb } from '../ui/Thumb'
 import { useArchivePreview } from '../../api/hooks'
 import { formatBytes } from '../../format'
+import { BinNote } from '../BinNote'
 import { PermanentDeleteFallback } from '../PermanentDeleteFallback'
 
 /** Moving a series out of the library, with the one optional extra of removing its files from disk. */
@@ -17,6 +17,7 @@ export function ArchiveSeriesDialog({
   onClose,
   title,
   seriesId = null,
+  coverUrl,
   removeFiles,
   onRemoveFilesChange,
   canRemoveFiles = true,
@@ -33,9 +34,11 @@ export function ArchiveSeriesDialog({
    * whether someone else is partway through it. Null for a bulk archive, which shows neither.
    */
   seriesId?: number | null
+  /** The cover of the one series; left out for a bulk archive. */
+  coverUrl?: string | null
   removeFiles: boolean
   onRemoveFilesChange: (value: boolean) => void
-  /** DeleteSeries: removing the files is a delete, so the box stays off for anyone without it. */
+  /** DeleteSeries: removing the files is a delete, so without it the files are only named as staying. */
   canRemoveFiles?: boolean
   onConfirm: () => void
   /** Set once the server said the files cannot go to the recycle bin: offers to delete them for good. */
@@ -54,11 +57,11 @@ export function ArchiveSeriesDialog({
   }
 }) {
   const { t } = useLingui()
-  const binDays = useRecycleBinDays(opened && removeFiles)
   const { data: preview } = useArchivePreview(seriesId, opened)
-  const sizeBytes = preview?.freeableBytes ?? 0
   const otherReaders = preview?.otherActiveReaders ?? 0
-  const size = formatBytes(sizeBytes)
+  const size = preview?.freeableBytes ? formatBytes(preview.freeableBytes) : null
+  const removing = removeFiles && canRemoveFiles
+  const filesLabel = size ? t`Files, ${size} to free` : t`Files`
   const { format } = useRatingFormat(opened)
   const soFar = leavingRating?.soFar != null ? format(leavingRating.soFar) : null
 
@@ -67,44 +70,54 @@ export function ArchiveSeriesDialog({
       opened={opened}
       onClose={onClose}
       title={t({ message: `Archive ${title}?`, context: 'series' })}
+      media={coverUrl === undefined ? undefined : <Thumb src={coverUrl} width={40} />}
+      context={
+        seriesId === null ? (
+          <Trans context="series">You can restore them any time</Trans>
+        ) : (
+          <Trans context="series">You can restore it any time</Trans>
+        )
+      }
       confirmLabel={<Trans context="series">Archive</Trans>}
       // Archiving keeps everything; only removing the files with it is a delete.
-      tone={removeFiles && canRemoveFiles ? 'danger' : 'default'}
-      icon={removeFiles && canRemoveFiles ? IconTrash : IconArchive}
+      tone={removing ? 'danger' : 'default'}
+      icon={removing ? IconTrash : IconArchive}
+      items={[
+        {
+          effect: 'note',
+          icon: IconPlayerPause,
+          label: <Trans>No new chapters for anyone</Trans>,
+          note:
+            otherReaders > 0 ? (
+              <Plural
+                value={otherReaders}
+                one="# other reader is partway through this series."
+                other="# other readers are partway through this series."
+              />
+            ) : (
+              <Trans>Maki stops checking the sources.</Trans>
+            ),
+        },
+        { effect: 'stays', label: <Trans>History, rating and chapters</Trans> },
+        canRemoveFiles
+          ? {
+              effect: 'choice',
+              icon: IconFileZip,
+              label: filesLabel,
+              note: removing ? <BinNote refused={onConfirmPermanent !== undefined} /> : <Trans>They stay on disk.</Trans>,
+              choice: {
+                value: removing ? 'delete' : 'keep',
+                onChange: (value) => onRemoveFilesChange(value === 'delete'),
+                deleteLabel: t`Remove`,
+              },
+            }
+          : { effect: 'stays', label: <Trans>Files</Trans> },
+      ]}
       onConfirm={onConfirm}
       loading={loading}
     >
+      {(leavingRating || (onConfirmPermanent && removing)) && (
       <Stack gap="md">
-        <Text size="sm" c="var(--ink-3)">
-          <Trans context="series">
-            Maki stops checking sources for new chapters and moves it to Archived. Your reading history,
-            rating and chapters stay. You can restore it any time.
-          </Trans>
-        </Text>
-        <Checkbox
-          label={sizeBytes > 0 ? t`Also remove the files to free ${size}` : t`Also remove the files`}
-          checked={removeFiles && canRemoveFiles}
-          disabled={!canRemoveFiles}
-          onChange={(e) => onRemoveFilesChange(e.currentTarget.checked)}
-        />
-        {removeFiles && canRemoveFiles && (
-          <Text size="sm" c="var(--ink-3)">
-            <Plural
-              value={binDays}
-              one="The files go to the recycle bin for # day and can be restored from Settings until then."
-              other="The files go to the recycle bin for # days and can be restored from Settings until then."
-            />
-          </Text>
-        )}
-        {otherReaders > 0 && (
-          <Note tone="warn">
-            <Plural
-              value={otherReaders}
-              one="# other reader is partway through this series. Archiving stops new chapters for everyone."
-              other="# other readers are partway through this series. Archiving stops new chapters for everyone."
-            />
-          </Note>
-        )}
         {leavingRating && (
           <Stack gap={4}>
             <Text size="sm" c="var(--ink-3)">
@@ -141,10 +154,11 @@ export function ArchiveSeriesDialog({
             </Group>
           </Stack>
         )}
-        {onConfirmPermanent && removeFiles && canRemoveFiles && (
+        {onConfirmPermanent && removing && (
           <PermanentDeleteFallback loading={loading} onConfirm={onConfirmPermanent} />
         )}
       </Stack>
+      )}
     </ConfirmDialog>
   )
 }

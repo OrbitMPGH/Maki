@@ -152,6 +152,7 @@ public class RecycleBinController(
         RecycleReason.RemoveChapter => "removeChapter",
         RecycleReason.SeriesDelete => "seriesDelete",
         RecycleReason.SeriesArchive => "seriesArchive",
+        RecycleReason.SourceRemoval => "sourceRemoval",
         _ => "deleteFile"
     };
 }

@@ -32,6 +32,7 @@ import { askSoFarSync } from '../lib/soFarSyncAsk'
 import type {
   AddSeriesRequest,
   ArchivePreview,
+  SeriesRemovalPreview,
   ArchiveSeriesRequest,
   ArchiveSeriesResponse,
   BulkArchiveSeriesRequest,
@@ -2036,11 +2037,27 @@ function invalidateArchiveQueries(queryClient: ReturnType<typeof useQueryClient>
   for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
 }
 
+/**
+ * What removing these series takes, added up over all of them, for the dialog that asks first. A failure
+ * stays quiet, since the dialog reads without the numbers. Null asks nothing.
+ */
+export function useSeriesRemovalPreview(seriesIds: number[] | null) {
+  return useQuery({
+    queryKey: ['series-removal-preview', seriesIds],
+    queryFn: () => apiPost<SeriesRemovalPreview>('/series/removal-preview', { seriesIds }),
+    enabled: seriesIds !== null,
+    staleTime: 0,
+    gcTime: 0,
+    meta: { silent: true },
+  })
+}
+
 /** The archive and restore dialogs' figures. Fetched only while a dialog is open: the size stats every file. */
 export function useArchivePreview(id: number | null, enabled = true) {
   return useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, {
     enabled: enabled && id !== null,
     staleTime: 0,
+    meta: { silent: true },
   })
 }
 
@@ -4107,8 +4124,8 @@ export function useSourceMappingRemoval(mapping: { id: number; seriesId: number 
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
   return useApiMutation(
-    ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
-      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
+    ({ id, deleteFiles, permanent = false }: { id: number; seriesId: number; deleteFiles: boolean; permanent?: boolean }) =>
+      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles, permanent }),
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
@@ -4121,6 +4138,7 @@ export function useRemoveMapping() {
         'queue',
         'queue-summary',
         'queue-history',
+        'recycle-bin',
       ],
     },
   )

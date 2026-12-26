@@ -28,6 +28,7 @@ export const UndoOneFolder: Story = {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Undo' }))[0])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Undo the import of Starlit Ferry (2023) [Digital]?' })
+    await expect(within(dialog).getByText('Files you had before the import')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Undo import' }))
     await waitFor(() => expect(args.onUndone).toHaveBeenCalled())
     await waitFor(async () => expect(await body.findByText('Undid the import of 1 folder')).toBeVisible())

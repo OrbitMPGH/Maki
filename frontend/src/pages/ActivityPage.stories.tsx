@@ -261,7 +261,8 @@ export const ClearQueueConfirm: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
     const dialog = await body.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByText(/Pending downloads will be removed/)).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText(/^\d+ waiting downloads?$/)).toBeVisible())
+    await expect(within(dialog).getByText('Everything already downloaded')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   },

@@ -29,11 +29,12 @@ import { MODAL_SIZE } from '../ui/modalSizes'
 import { useTabFade } from '../../lib/useTabSwitch'
 import { Tooltip } from '../ui/Tooltip'
 
-const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'seriesDelete', 'seriesArchive']
+const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'sourceRemoval', 'seriesDelete', 'seriesArchive']
 
 const REASON_LABELS: Record<RecycleReason, MessageDescriptor> = {
   deleteFile: msg`Deleted file`,
   removeChapter: msg`Removed chapter`,
+  sourceRemoval: msg`Removed source`,
   seriesDelete: msg`Removed series`,
   seriesArchive: msg({ message: 'Series archived', context: 'series' }),
 }

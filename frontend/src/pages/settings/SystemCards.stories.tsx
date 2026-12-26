@@ -89,6 +89,7 @@ export const RestoreConfirm: Story = {
     await userEvent.click(first)
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByRole('button', { name: 'Restore & restart' })).toBeVisible()
+    await expect(dialog.getByText('The current database, for 7 days')).toBeVisible()
     await userEvent.click(await dialog.findByRole('button', { name: 'Restore & restart' }))
     await expect(await within(document.body).findByText('Restore staged')).toBeVisible()
   },

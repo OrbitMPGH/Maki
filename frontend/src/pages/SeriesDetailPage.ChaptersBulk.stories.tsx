@@ -110,7 +110,8 @@ export const SelectModeDeleteMenu: Story = {
     await ctx.userEvent.click(page.getByRole('menuitem', { name: 'Remove chapters' }))
     const dialog = await page.findByRole('dialog', { name: 'Remove 3 chapters?' })
     await expect(dialog).toBeVisible()
-    await expect(within(dialog).getByText(/Removing the rows and everyone's read history for them can't be undone\.$/)).toBeVisible()
+    await expect(within(dialog).getByText('3 chapters')).toBeVisible()
+    await expect(within(dialog).getByText("Everyone's read history goes too. This can't be undone.")).toBeVisible()
     await expect(within(dialog).getByRole('button', { name: 'Remove 3 chapters' })).toBeVisible()
     await ctx.userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(page.queryByRole('dialog', { name: 'Remove 3 chapters?' })).toBeNull())
@@ -173,7 +174,7 @@ export const RemoveChaptersWarnsAboutNotes: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
     const docBody = within(canvasElement.ownerDocument.body)
     await userEvent.click(await docBody.findByRole('menuitem', { name: 'Remove chapters' }))
-    await expect(await docBody.findByText(/1 note on them is deleted too\./)).toBeVisible()
+    await expect(await docBody.findByText('1 note on them')).toBeVisible()
   },
 }
 

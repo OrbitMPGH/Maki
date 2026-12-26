@@ -3526,6 +3526,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteModalOpen(false)}
             title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            seriesIds={[...selected]}
             confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />}
             deleteFiles={deleteFiles}
             onDeleteFilesChange={setDeleteFiles}
@@ -3536,9 +3537,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 willLeave(`${archivedScope ? 'archived' : 'series'}:${id}`)
               }).then(() => exitSelectMode())
             }}
-          >
-            <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>
-          </LazyRemoveSeriesDialog>
+          />
         </Suspense>
       )}
 
@@ -3589,6 +3588,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 ? t`Remove the files of ${removeFilesTitle}?`
                 : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
             }
+            seriesId={removeFilesAsk.series?.id ?? null}
+            coverUrl={removeFilesAsk.series?.coverUrl}
             loading={removeArchivedFiles.isPending}
             onConfirm={() => {
               const target = removeFilesAsk?.series
@@ -3610,14 +3611,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteOne(null)}
             title={t`Remove ${seriesTitle}?`}
+            seriesIds={[deleteOne.series.id]}
+            coverUrl={deleteOne.series.coverUrl}
             deleteFiles={deleteOneFiles}
             onDeleteFilesChange={setDeleteOneFiles}
             loading={deleteSeries.isPending}
             onConfirm={() => deleteOneNow(false)}
             onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
-          >
-            <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
-          </LazyRemoveSeriesDialog>
+          />
         </Suspense>
       )}
 
