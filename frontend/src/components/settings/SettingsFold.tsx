@@ -5,8 +5,19 @@ import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 /**
  * The body of a row that opens in place. Mounted from the first opening on and then only hidden: Mantine's
  * Collapse takes the effects of a closed body down, and with them its word that something in it is unsaved.
+ * With `keep={false}` the body goes once it has closed, so the next opening starts from what is saved.
  */
-export function SettingsFold({ expanded, id, children }: { expanded: boolean; id: string; children: ReactNode }) {
+export function SettingsFold({
+  expanded,
+  id,
+  keep = true,
+  children,
+}: {
+  expanded: boolean
+  id: string
+  keep?: boolean
+  children: ReactNode
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(expanded)
   const [shown, setShown] = useState(expanded)
@@ -16,6 +27,8 @@ export function SettingsFold({ expanded, id, children }: { expanded: boolean; id
   }
   const was = useRef(expanded)
   const running = useRef<Animation | null>(null)
+  const kept = useRef(keep)
+  kept.current = keep
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -26,6 +39,7 @@ export function SettingsFold({ expanded, id, children }: { expanded: boolean; id
     running.current = null
     if (reduceMotion() || typeof el.animate !== 'function') {
       setShown(expanded)
+      if (!expanded && !kept.current) setMounted(false)
       return
     }
     el.style.overflow = 'clip'
@@ -41,6 +55,7 @@ export function SettingsFold({ expanded, id, children }: { expanded: boolean; id
         // Before the frame that would show the body at its full height again.
         el.hidden = true
         setShown(false)
+        if (!kept.current) setMounted(false)
       }
     }
   }, [expanded])

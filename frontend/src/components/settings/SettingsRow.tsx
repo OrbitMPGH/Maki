@@ -1,11 +1,13 @@
 import '../../styles/settings.css'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Collapse, Skeleton, UnstyledButton } from '@mantine/core'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { IconChevronDown } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { StatusDot } from '../ui/StatusDot'
+import { UnsavedSettingsContext, useUnsavedInside } from './SaveButton'
+import { SettingsFold } from './SettingsFold'
 
 export interface RowStatus {
   /** A status token stem: `ok`, `info`, `warn`, `danger` or `neutral`. */
@@ -79,7 +81,8 @@ export function SettingsRowsState({
 /**
  * One item in `SettingsRows`: its name, optional chips, a status as a dot and a word, a one-line
  * summary, and the item's own fields when opened. Without `onToggle` the row is a plain line.
- * `lazy` mounts the body only while open, so reopening starts from the saved values.
+ * `lazy` mounts the body only while open, so reopening starts from the saved values. Closed by its own
+ * header with something unsaved in it, it stays as it is and the row says so; Cancel in the body drops it.
  */
 export function SettingsRow({
   title,
@@ -105,6 +108,8 @@ export function SettingsRow({
 }) {
   const bodyId = useId()
   const expandable = onToggle !== undefined && children !== undefined
+  const [unsaved, relay] = useUnsavedInside()
+  const [kept, setKept] = useState(false)
 
   const text = (
     <span className="settings-row-text">
@@ -128,10 +133,18 @@ export function SettingsRow({
           className="settings-row-head"
           aria-expanded={opened}
           aria-controls={bodyId}
-          onClick={onToggle}
+          onClick={() => {
+            setKept(opened && unsaved)
+            onToggle()
+          }}
         >
           {text}
           {state}
+          {!opened && unsaved && (
+            <span className="save-control-hint">
+              <Trans>Not saved</Trans>
+            </span>
+          )}
           <IconChevronDown size={16} className="settings-row-chevron" aria-hidden />
         </UnstyledButton>
       ) : (
@@ -141,11 +154,18 @@ export function SettingsRow({
           {aside}
         </div>
       )}
-      {expandable && (
-        <Collapse expanded={opened} id={bodyId}>
-          <div className="settings-row-body">{lazy && !opened ? null : children}</div>
-        </Collapse>
-      )}
+      {expandable &&
+        (lazy ? (
+          <SettingsFold expanded={opened} id={bodyId} keep={kept}>
+            <UnsavedSettingsContext value={relay}>
+              <div className="settings-row-body">{children}</div>
+            </UnsavedSettingsContext>
+          </SettingsFold>
+        ) : (
+          <Collapse expanded={opened} id={bodyId}>
+            <div className="settings-row-body">{children}</div>
+          </Collapse>
+        ))}
     </div>
   )
 }

@@ -1,9 +1,9 @@
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MantineThemeProvider } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
-import { UnsavedSettingsContext } from '../../components/settings/SaveButton'
+import { UnsavedSettingsContext, useUnsavedInside } from '../../components/settings/SaveButton'
 import { SaveCue, saveCueSays } from '../../components/settings/SaveCue'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsFold } from '../../components/settings/SettingsFold'
@@ -24,23 +24,6 @@ import { NewSettingsContext } from './newSettings'
 import { SETTINGS_FIELDS, focusInside, useSectionSave } from './sectionSave'
 import { SettingsPane } from './SettingsGroup'
 import type { SettingsSectionProps } from './SettingsSection'
-
-/** Passes on what the forms inside a card report, and knows itself whether any of them holds something unsaved. */
-function useUnsavedInside() {
-  const report = useContext(UnsavedSettingsContext)
-  const ids = useRef(new Set<string>())
-  const [unsaved, setUnsaved] = useState(false)
-  const relay = useCallback(
-    (id: string, dirty: boolean) => {
-      if (dirty) ids.current.add(id)
-      else ids.current.delete(id)
-      setUnsaved(ids.current.size > 0)
-      report?.(id, dirty)
-    },
-    [report],
-  )
-  return [unsaved, relay] as const
-}
 
 /** The new settings of a closed row: its own pill stands for those inside it. */
 function useNewPill({ entry, owns }: SettingsPlaceInfo) {

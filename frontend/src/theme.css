@@ -9804,6 +9804,9 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   color: var(--ink-2);
   transition: background var(--dur-base) var(--ease-move);
 }
+[dir='rtl'] .drill-back-icon > svg {
+  scale: -1 1;
+}
 .drill-back:hover .drill-back-icon,
 .drill-back:focus-visible .drill-back-icon {
   background: var(--surface-hover);
