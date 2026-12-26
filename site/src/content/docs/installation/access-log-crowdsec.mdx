@@ -123,7 +123,7 @@ Maki ships rules for CrowdSec only, so the rest of this page covers CrowdSec.
 
 Counts refused attempts (`400`, `401`, `403`, or `409` on `POST`/`PUT`, or `429`) per address on:
 
-- `POST` to `auth/login`, `auth/2fa`, `auth/setup`, and `auth/oidc/`
+- `POST`/`PUT` to `auth/login`, `auth/2fa`, `auth/setup`, and `auth/oidc/`
 - Account password prompts: change password, 2FA enable/disable/recovery codes, creating an API key, rotating the OPDS token
 
 **6** in quick succession triggers `maki/maki-bf`. **16** spread out (bucket drains 1 every 5 minutes) triggers `maki/maki-slow-bf`.

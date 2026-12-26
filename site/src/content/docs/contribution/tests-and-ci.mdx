@@ -10,7 +10,7 @@ Run the checks CI runs ([`.github/workflows/ci.yml`](https://github.com/OrbitMPG
 <Tabs>
 <TabItem label="Backend (.NET)">
 
-The solution is `Maki.sln` at the repo root. Test projects under `tests/`: `Maki.Api.Tests`, `Maki.Core.Tests`, `Maki.Metadata.Tests` and `Maki.Sources.Tests`.
+The solution is `Maki.sln` at the repo root. Test projects under `tests/`: `Maki.Api.Tests`, `Maki.Api.Host.Tests`, `Maki.Api.Startup.Tests`, `Maki.Core.Tests`, `Maki.Metadata.Tests` and `Maki.Sources.Tests`.
 
 ```bash
 dotnet build -c Release -warnaserror -warnnotaserror:NU1901,NU1902,NU1903,NU1904
@@ -34,7 +34,11 @@ Run these from `frontend/` after `npm ci`:
 | --- | --- |
 | `npx tsc -b` | Type-checks the project references. Do not use `npx tsc --noEmit`: the root `tsconfig.json` has `"files": []`, so it checks nothing and exits `0`. |
 | `npm run build` | Runs `tsc -b` and then `vite build`. CI runs this first. |
+| `npm run check:all` | Runs the full local CI suite (Release build, tests, lint, secure-context, design drift, `tsc -b`, boot budget, conventions, catalogues, Storybook) side by side. |
+| `npm run check:conventions` | Fast check for repo conventions (settings marks, `changes/` front matter, writing style, paired constants). |
 | `npm run check:secure-context` | Fails on raw `crypto.randomUUID`, `navigator.clipboard`, and similar calls. See [Pull request conventions](/Maki/contribution/pull-requests/#secure-context). |
+| `npm run check:design-drift` | Checks design-system token, weight, radius, and performance drift. |
+| `npm run check:boot-budget` | Verifies the initial JS/CSS boot bundle stays within budget. Run `npm run build` first. |
 | `npm run i18n:check` | Checks translation catalogues for consistency. |
 | `npm run i18n:validate` | Validates PO catalogue formatting. |
 | `npm run i18n:bundle` | Checks the built output for leaked non-English bundles. Run `npm run build` first. |
@@ -74,14 +78,15 @@ Full notes: [`docs/agent-notes/storybook.md`](https://github.com/OrbitMPGH/Maki/
 
 ## What CI runs
 
-CI runs on every push to `main` and on every pull request. On a pull request, backend jobs only run when `src/`, `tests/`, `locales/`, `scripts/ci/`, `distribution/libjxl/` or the build files changed. Frontend jobs only run when `frontend/`, `locales/`, `scripts/frontend/` or `scripts/i18n/` changed. A new push cancels the previous run.
+CI runs on every push to `main` and on every pull request. On a pull request, backend jobs only run when `src/`, `tests/`, `locales/`, `Directory.Build.props`, `Maki.sln`, `scripts/ci/`, `distribution/libjxl/`, `distribution/7zip/`, `.github/actions/libjxl/` or `.github/workflows/ci.yml` changed. Frontend jobs only run when `frontend/`, `locales/`, `scripts/frontend/`, `scripts/i18n/` or `.github/workflows/ci.yml` changed. A new push cancels the previous run.
 
 | Job | Runner | What it runs |
 | --- | --- | --- |
-| `backend` | Ubuntu, .NET 10.0.x | Restore, `dotnet build -c Release -warnaserror`, restore/build libjxl, then every test project except `Maki.Api.Tests` with `MAKI_REQUIRE_LIBJXL=1`. |
+| `backend` | Ubuntu, .NET 10.0.x | Restore, `dotnet build -c Release -warnaserror`, fetch 7-Zip (`distribution/7zip/fetch.sh linux-x64`), restore/build libjxl, then every test project except `Maki.Api.Tests` with `MAKI_REQUIRE_LIBJXL=1` and `MAKI_REQUIRE_7ZIP=1`. |
 | `api-tests (1/4)` to `(4/4)` | Ubuntu, .NET 10.0.x | Each builds `Maki.Api.Tests` and runs a quarter of its test classes via `scripts/ci/test-shard.sh`. Local shard example: `bash scripts/ci/test-shard.sh tests/Maki.Api.Tests 2 4`. |
-| `frontend` | Ubuntu, Node 24 | `npm ci`, `lint`, `build`, `check:secure-context`, `settings:stamp-since -- --check` (PRs into `main` only; fails while any settings entry still says `since: 'next'`), `lingui extract --clean` + `i18n:check` + `git diff --exit-code ../locales`, `i18n:validate`, and `i18n:bundle`. |
-| `storybook (1/3)` to `(3/3)` | Ubuntu, Node 24 | Installs Chromium, then runs `npm run test-storybook -- --shard=N/3`. |
+| `frontend` | Ubuntu, Node 24 | `npm ci`, `lint`, `check:secure-context`, `check:design-drift`, `build`, `check:boot-budget`, `npm run settings:stamp-since -- --check` (PRs into `main` only; fails while any settings entry still says `since: 'next'`), `lingui extract --clean` + `i18n:check` + `git diff --exit-code ../locales`, `i18n:validate`, and `i18n:bundle`. |
+| `storybook (1/3)` to `(3/3)` | Ubuntu, Node 24 | Installs Chromium and runs `npm run test-storybook -- --shard=N/3`; shard `1/3` also runs `npm run test-unit`. |
+| `Conventions` | GitHub | Runs `node scripts/ci/check-conventions.mjs` on every pull request and push to `dev`. |
 | `PR title` | GitHub | Fails when the title is not Conventional Commits. See [Pull request conventions](/Maki/contribution/pull-requests/#pull-request-titles). |
 | `release-notes-entry` | GitHub | On PRs into `dev`, warns (never fails) if `src/` or `frontend/src/` changed without a file under `changes/`. |
 | `CodeQL` | GitHub | Scans pull requests into `dev` and `main`. |

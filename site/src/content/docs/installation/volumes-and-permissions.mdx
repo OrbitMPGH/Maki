@@ -56,11 +56,11 @@ The container starts as root only long enough to prepare `/config`, then runs Ma
 
 2. It changes the owner of each file and folder in `/config` that is not already `PUID:PGID`.
 
-3. It starts Maki as `PUID:PGID` with `HOME` set to `/config`.
+3. It starts Maki as `PUID:PGID` (with `HOME` set to `/config` via `gosu`, or via `setpriv` when `/dev/dri/renderD*` is passed through for an Intel GPU).
 
 </Steps>
 
-Use numeric IDs, since the entrypoint passes them straight to `gosu` and does not look up names. They default to `1000`.
+Use numeric IDs, since the entrypoint passes them directly without looking up names. They default to `1000`.
 
 Set them to the owner of your library folder. On a Linux host, find it with:
 

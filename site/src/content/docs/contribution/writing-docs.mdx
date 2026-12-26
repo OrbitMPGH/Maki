@@ -23,7 +23,7 @@ The docs site lives in `site/`. It is an [Astro](https://astro.build) project us
    npm run dev
    ```
 
-3. Build and preview the static output before pushing:
+3. Build (`npm run build` writes the static site to `site/dist`) and preview before pushing:
 
    ```bash
    npm run build
@@ -96,4 +96,4 @@ Same rules as the rest of the repo: plain, direct second-person sentences, no ma
 
 ## Deploy
 
-[`.github/workflows/docs.yml`](https://github.com/OrbitMPGH/Maki/blob/main/.github/workflows/docs.yml) runs when `site/` or the workflow file changes. Pull requests run `npm ci` and `npm run build` in `site/`, so build errors show up there. A push to `main` builds again and deploys to GitHub Pages at `https://orbitmpgh.github.io/Maki/`. Each page has an edit link to GitHub.
+[`.github/workflows/docs.yml`](https://github.com/OrbitMPGH/Maki/blob/main/.github/workflows/docs.yml) runs when `site/` or the workflow file changes, and can also be triggered manually via `workflow_dispatch`. Pull requests run `npm ci` and `npm run build` in `site/`, so build errors show up there. A push to `main` builds again and deploys to GitHub Pages at `https://orbitmpgh.github.io/Maki/`. Each page has an edit link to GitHub.

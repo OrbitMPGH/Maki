@@ -23,7 +23,7 @@ The default layout is one folder per series (such as `Berserk (1989)`) holding f
 series, chapter number, volume, authors, genres, language and reading direction.
 
 Files are written atomically, so a reader never sees a half-written CBZ. Turn on **Save a cover.jpg
-into each series' library folder** under **Settings → Library** if your reader expects a folder
+into each series' library folder** under **Settings → Library → ComicInfo & covers** if your reader expects a folder
 cover image.
 
 <Shot
@@ -74,7 +74,7 @@ override which rule applies, and each series can be undone on its own. See
     downloads finish faster. A file waits while someone is reading it, and the card shows how many
     files are queued.
   - **Existing library pass.** A pausable pass converts files already on disk one at a time and
-    tracks space saved. Multiple pages encode in parallel (by default half your CPU cores, between
+    tracks space saved. Multiple pages encode in parallel, configurable on the card (by default half your CPU cores, between
     2 and 4).
   - **Safety & trash.** Originals wait in upgrade trash (`.maki-trash/<series id>/conv-*`) for the
     trash retention period. The pass pauses automatically rather than leave less than 1 GB free.
@@ -183,7 +183,7 @@ tolerates typos and shows the closest matches when nothing matches exactly.
     **Completed**, **On hold** or **Dropped**. New series start as Plan to read, reading moves them
     to Reading, and Completed triggers when MangaBaka lists the series as completed and you have
     read every counted chapter. On hold and Dropped leave Continue reading until you read them
-    again, and connected trackers receive status updates too. **Settings → Reading status** can
+    again, and connected trackers receive status updates too. **Settings → Reading → Reading status** can
     automatically put a series on hold or drop it after a set number of days with unread chapters
     waiting.
   - **Per-series incognito.** **No scrobble** keeps a title out of trackers; **Full** keeps it out

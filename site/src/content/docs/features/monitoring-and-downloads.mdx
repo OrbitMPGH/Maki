@@ -48,12 +48,12 @@ moment a new chapter arrives.
   steps={[
     { label: 'Hot', title: 'Every 30 min', detail: 'New chapter in the last 6 hours' },
     { label: 'Active', title: 'Every 2 hours', detail: 'New chapter in the last 2 weeks' },
-    { label: 'Quiet', title: 'Every 6 hours', detail: 'Chapter in last 60 days, or undated' },
-    { label: 'Idle / Done', title: 'Once a day', detail: 'Quiet 60+ days, or completed 2+ weeks' },
+    { label: 'Slowing', title: 'Every 6 hours', detail: 'Chapter in last 60 days, or undated' },
+    { label: 'Quiet', title: 'Once a day', detail: 'Quiet 60+ days, or completed/hiatus/cancelled 2+ weeks' },
   ]}
 />
 
-Turn off **Check quiet series less often** under **Settings → Downloads** to check every series
+Turn off **Check quiet series less often** under **Settings → Downloads → Download queue** to check every series
 every 30 minutes instead.
 
 <Shot
@@ -279,7 +279,7 @@ files are hardlinked into the library where possible. A release whose title matc
 />
 
 - **Auto-remove after import.** Off by default. Turn on **Remove torrents from the download client
-  after import** under **Settings → Downloads** to remove a torrent right after import or once it
+  after import** under **Settings → Downloads → Download client** to remove a torrent right after import or once it
   meets a seed ratio or seeding time, and **Also delete the downloaded files** underneath to delete
   the data as well.
 - **Stalled torrent replacement.** A torrent that stalls past your limit is failed, declined and
@@ -293,7 +293,7 @@ same way while leaving originals in place):
 | Input | Result |
 |---|---|
 | `.zip` | Placed unchanged (a CBZ is a zip) |
-| `.cbr`, `.rar`, `.7z`, `.tar` | Repacked as CBZ |
+| `.cbr`, `.rar`, `.cb7`, `.7z`, `.cbt`, `.tar` | Repacked as CBZ |
 | Folder of loose images | One CBZ per folder |
 | PDF | Kept as is and read in place |
 

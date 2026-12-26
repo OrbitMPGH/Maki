@@ -51,9 +51,10 @@ tab) to let Discover learn from your AniList anime list. See [Discover](/Maki/fe
 <TabItem label="MyAnimeList">
 <span id="myanimelist" />
 
-Enter your client ID and secret in **Settings → Integrations → Trackers**, then click **Connect**
-in the MyAnimeList chip on the Scrobble page. Maki refreshes the token automatically, so you do not
-need to reconnect.
+Create an API client at `myanimelist.net/apiconfig` (App Type: `web`) with the redirect URL set to
+your Maki address followed by `/api/v1/scrobble/oauth/mal`. Enter the client ID and secret in
+**Settings → Integrations → Trackers**, then click **Connect** in the MyAnimeList chip on the
+Scrobble page. Maki refreshes the token automatically, so you do not need to reconnect.
 
 Like AniList, MyAnimeList also supports **Use anime for recommendation taste** once **Anime you've
 watched** is switched on in Discover's **Your taste** tab.
