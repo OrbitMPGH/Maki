@@ -4,9 +4,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { archivedLibraryHandlers, libraryHandlers, seedLibraryPrefs } from '../../.storybook/mocks/library'
+import { archivedLibraryHandlers, libraryHandlers, librarySeries, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
 import { expectPicked } from '../../.storybook/selectionBar'
+import type { SavedFilterDto, SeriesDto } from '../api/types'
 import LibraryPage from './LibraryPage'
 
 const meta = {
@@ -26,6 +27,27 @@ type Story = StoryObj<typeof meta>
 
 const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
 
+/** The address and the browser's Back, beside the page. */
+function BackAndAddress() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <LocationProbe />
+      <button type="button" onClick={() => void navigate(-1)}>
+        Browser back
+      </button>
+    </>
+  )
+}
+const withBack: Story['decorators'] = [
+  (Story) => (
+    <>
+      <BackAndAddress />
+      <Story />
+    </>
+  ),
+]
+
 function LocationProbe() {
   const { search } = useLocation()
   return <output data-testid="location" hidden>{search}</output>
@@ -41,8 +63,8 @@ export const Grid: Story = {
 
 /**
  * The Archived view: three archived cards, one with files removed and one with chapters read past.
- * Each card keeps its rating, date and badges on one wrapping line, and the library's saved filters
- * stay out of this view.
+ * Each card keeps its rating, date and badges on one wrapping line, and the library's shelves stand
+ * above it with Archived open.
  */
 export const ArchivedView: Story = {
   args: { scope: 'archived' },
@@ -58,8 +80,8 @@ export const ArchivedView: Story = {
     await expect(facts).toHaveLength(3)
     for (const line of facts) await expect(line.textContent).toMatch(/Archived \w+ \d+, \d{4}/)
     await expect(canvas.queryByText(/^Read \d+ of \d+$/)).toBeNull()
-    await expect(canvasElement.querySelector('.library-saved-label')).toBeNull()
-    await expect(canvas.queryByText('Ongoing and behind')).toBeNull()
+    await expect(canvas.getByRole('button', { name: /^Archived/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByRole('button', { name: /^Ongoing and behind/ })).toHaveAttribute('aria-pressed', 'false')
   },
 }
 
@@ -570,11 +592,201 @@ export const TwoStatusChips: Story = {
   },
 }
 
-export const SavedFilterChips: Story = {
+export const SavedFilterOpens: Story = {
   play: async ({ canvas, userEvent }) => {
-    const chip = await canvas.findByRole('button', { name: 'Ongoing and behind' })
-    await userEvent.click(chip)
+    const shelf = await canvas.findByRole('button', { name: /^Ongoing and behind/ })
+    await userEvent.click(shelf)
+    await expect(shelf).toHaveAttribute('aria-pressed', 'true')
     await expect(await canvas.findByText('5 of 14')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Clear' })).toBeVisible()
+  },
+}
+
+// --- shelves
+
+/** Two completed series, one of them with the Favourites tag. */
+const withCompleted: SeriesDto[] = librarySeries.map((s) =>
+  s.id === 1 ? { ...s, readingStatus: 'Completed', tagIds: [1] } : s.id === 2 ? { ...s, readingStatus: 'Completed', tagIds: [] } : s,
+)
+const completedHandlers = [http.get(api('/series'), () => HttpResponse.json(withCompleted)), ...libraryHandlers]
+const shelf = (canvas: ReturnType<typeof within>, name: RegExp) => canvas.findByRole('button', { name })
+const cards = (canvasElement: HTMLElement) => canvasElement.querySelectorAll('.library-card').length
+
+/** Another shelf changes the reading status alone, so a tag that is filtered on stays. */
+export const ShelfKeepsTheOtherFilters: Story = {
+  beforeEach: () => seedLibraryPrefs({ page: { tags: ['1'] } }),
+  parameters: { msw: completedHandlers },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await shelf(canvas, /^Completed/))
+    await expect(await canvas.findByText('1 of 2')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Remove filter: Your tags/ })).toBeVisible()
+    // The shelf names the status, so there is no chip for it, and Clear leaves it.
+    await expect(canvas.queryByRole('button', { name: /^Remove filter: Reading status/ })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(cards(canvasElement)).toBe(2))
+    await expect(await shelf(canvas, /^Completed/)).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Off a saved filter none of its rules stays, or it would have no name. */
+export const LeavingASavedFilter: Story = {
+  decorators: withBack,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await shelf(canvas, /^Ongoing and behind/))
+    await expect(await canvas.findByText('5 of 14')).toBeVisible()
+    await userEvent.click(await shelf(canvas, /^All/))
+    await waitFor(() => expect(cards(canvasElement)).toBe(14))
+    await expect(canvas.queryByRole('button', { name: /^Remove filter/ })).toBeNull()
+    await waitFor(() => expect(canvas.getByTestId('location')).toHaveTextContent(/^$/))
+  },
+}
+
+/** Leaving a saved filter with unsaved changes drops them, Back brings them back, and what is stored never changed. */
+export const BackBringsUnsavedChangesBack: Story = {
+  decorators: withBack,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await shelf(canvas, /^Ongoing and behind/))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ }))
+    await expect(await shelf(canvas, /^Ongoing and behind.*Unsaved changes/)).toBeVisible()
+    await waitFor(() => expect(canvas.getByTestId('location')).not.toHaveTextContent('status='))
+    const changed = cards(canvasElement)
+
+    await userEvent.click(await shelf(canvas, /^All/))
+    await waitFor(() => expect(cards(canvasElement)).toBe(14))
+    await userEvent.click(canvas.getByRole('button', { name: 'Browser back' }))
+    await expect(await shelf(canvas, /^Ongoing and behind.*Unsaved changes/)).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(cards(canvasElement)).toBe(changed))
+
+    // Pressed from another shelf, it opens as it is stored.
+    await userEvent.click(await shelf(canvas, /^All/))
+    await userEvent.click(await shelf(canvas, /^Ongoing and behind/))
+    await expect(await canvas.findByText('5 of 14')).toBeVisible()
+    await expect(canvas.queryByText('Unsaved changes')).toBeNull()
+  },
+}
+
+const onSaved = fn()
+/** A server that remembers its saved filters. */
+const statefulFilters = () => {
+  let stored: SavedFilterDto[] = savedFilters
+  return [
+    http.get(api('/library/filters'), () => HttpResponse.json(stored)),
+    http.delete(api('/library/filters/:id'), ({ params }) => {
+      stored = stored.filter((f) => f.id !== Number(params.id))
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(api('/library/filters/restore'), async ({ request }) => {
+      const back = (await request.json()) as SavedFilterDto
+      stored = [...stored, back].sort((a, b) => a.sortOrder - b.sortOrder)
+      return HttpResponse.json(back)
+    }),
+    http.put(api('/library/filters/:id'), async ({ params, request }) => {
+      const change = (await request.json()) as Pick<SavedFilterDto, 'name' | 'spec'>
+      onSaved(change.spec)
+      stored = stored.map((f) => (f.id === Number(params.id) ? { ...f, ...change } : f))
+      return HttpResponse.json(stored.find((f) => f.id === Number(params.id)))
+    }),
+    ...libraryHandlers,
+  ]
+}
+
+/** Deleted while it is open: its rows stay, under All. Undo brings it back, open. */
+export const DeleteTheOpenFilterAndUndo: Story = {
+  parameters: { msw: statefulFilters() },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await shelf(canvas, /^Ongoing and behind/))
+    await expect(await canvas.findByText('5 of 14')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Options for Ongoing and behind' }))
+    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Delete' }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /^Ongoing and behind/ })).toBeNull())
+    await expect(await shelf(canvas, /^All/)).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByText('5 of 14')).toBeVisible()
+    await userEvent.click(await body(canvasElement).findByRole('button', { name: 'Undo' }))
+    await expect(await shelf(canvas, /^Ongoing and behind/)).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** What is stored changes only from the menu, and Undo puts it back. */
+export const SaveChangesAndUndo: Story = {
+  parameters: { msw: statefulFilters() },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onSaved.mockClear()
+    await userEvent.click(await shelf(canvas, /^Ongoing and behind/))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ }))
+    await shelf(canvas, /^Ongoing and behind.*Unsaved changes/)
+    await expect(onSaved).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Options for Ongoing and behind' }))
+    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Save changes to Ongoing and behind' }))
+    await waitFor(() => expect(canvas.queryByText('Unsaved changes')).toBeNull())
+    await expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: [], completeness: 'behind' }))
+    await userEvent.click(await body(canvasElement).findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'Ongoing', completeness: 'behind' })))
+    await expect(await shelf(canvas, /^Ongoing and behind.*Unsaved changes/)).toBeVisible()
+  },
+}
+
+/** Picks from two shelves are one selection, and the bar says how many aren't in view. */
+export const PicksFromTwoShelves: Story = {
+  parameters: { msw: completedHandlers },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await shelf(canvas, /^Completed/))
+    await waitFor(() => expect(cards(canvasElement)).toBe(2))
+    await userEvent.click(canvas.getByRole('button', { name: 'Select' }))
+    await userEvent.click((await canvas.findAllByRole('checkbox'))[0])
+    await expectPicked(canvasElement, '1 selected')
+    await userEvent.click(await shelf(canvas, /^Reading/))
+    await waitFor(() => expect(canvas.queryByRole('checkbox', { name: new RegExp(withCompleted[0].displayTitle) })).toBeNull())
+    await userEvent.click((await canvas.findAllByRole('checkbox'))[0])
+    await expectPicked(canvasElement, '2 selected, 1 hidden')
+  },
+}
+
+/** A new tab opens the status shelf last used on this device, in its own order. */
+export const OpensTheLastShelf: Story = {
+  beforeEach: () => {
+    seedLibraryPrefs()
+    localStorage.setItem('library-shelf', 'Reading')
+  },
+  play: async ({ canvas }) => {
+    await expect(await shelf(canvas, /^Reading/)).toHaveAttribute('aria-pressed', 'true')
+    await expect(await canvas.findByRole('button', { name: /^Sort by.*Recently read/ })).toBeVisible()
+  },
+}
+
+/** An order chosen on a status shelf stays there, and All keeps its own. */
+export const OrderPerShelf: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const sort = (name: RegExp) => canvas.findByRole('button', { name })
+    await userEvent.click(await shelf(canvas, /^Reading/))
+    await userEvent.click(await sort(/^Sort by.*Recently read/))
+    await userEvent.click(await body(canvasElement).findByRole('menuitemradio', { name: 'Title' }))
+    await sort(/^Sort by.*Title/)
+    await userEvent.click(await shelf(canvas, /^All/))
+    await sort(/^Sort by.*Recently added/)
+    await userEvent.click(await shelf(canvas, /^Reading/))
+    await sort(/^Sort by.*Title/)
+  },
+}
+
+/** The same menu as a right click on the shelf, for a keyboard. */
+export const SavedFilterMenuFromTheToolbar: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await shelf(canvas, /^Favourites/)
+    await userEvent.click(canvas.getByRole('button', { name: 'More options' }))
+    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Options for Favourites' }))
+    const menu = await body(canvasElement).findByRole('menu', { name: 'Options for Favourites' })
+    await expect(within(menu).getByRole('menuitem', { name: 'Move later' })).toBeVisible()
+  },
+}
+
+/** Archived has other actions, so a selection can't go there. It says why. */
+export const ArchivedWhileSelecting: Story = {
+  parameters: { msw: archivedLibraryHandlers },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const archived = await shelf(canvas, /^Archived/)
+    await userEvent.click(canvas.getByRole('button', { name: 'Select' }))
+    await expect(archived).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.hover(archived)
+    await expect(await body(canvasElement).findByText('Finish selecting first')).toBeVisible()
   },
 }
