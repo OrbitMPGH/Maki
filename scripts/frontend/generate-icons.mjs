@@ -9,7 +9,7 @@
 // which render icons they're handed at badge size.
 //
 // Names describe the glyph, not the use, so call sites keep reading the same if the set changes.
-// A value is the Phosphor file name, optionally `:fill`. Run `npm run icons` after editing the map
+// A value is the Phosphor file name, optionally `:fill` or `:bold`. Run `npm run icons` after editing the map
 // or adding a small icon.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -80,6 +80,7 @@ const ICONS = {
   IconCloudOff: 'cloud-slash',
   IconColumns: 'columns',
   IconCompass: 'compass',
+  IconCompassFilled: 'compass:fill',
   IconConfetti: 'confetti',
   IconCopy: 'copy',
   IconCpu: 'cpu',
@@ -130,6 +131,7 @@ const ICONS = {
   IconHelpHexagon: 'seal-question',
   IconHistory: 'clock-counter-clockwise',
   IconHome: 'house',
+  IconHomeFilled: 'house:fill',
   IconHourglass: 'hourglass',
   IconHourglassLow: 'hourglass-low',
   IconInbox: 'tray',
@@ -144,6 +146,7 @@ const ICONS = {
   IconLayoutSidebarLeftCollapse: 'sidebar-simple',
   IconLayoutSidebarLeftExpand: 'sidebar-simple',
   IconLibrary: 'books',
+  IconLibraryFilled: 'books:fill',
   IconLightning: 'lightning',
   IconLink: 'link',
   IconLinkOff: 'link-break',
@@ -156,6 +159,8 @@ const ICONS = {
   IconLogout: 'sign-out',
   IconMaximize: 'corners-out',
   IconMegaphone: 'megaphone-simple',
+  IconMenu: 'list',
+  IconMenuBold: 'list:bold',
   IconMessage2: 'chat-text',
   IconMessages: 'chats',
   IconMinimize: 'corners-in',
@@ -195,6 +200,7 @@ const ICONS = {
   IconRuler: 'ruler',
   IconScan: 'scan',
   IconSearch: 'magnifying-glass',
+  IconSearchFilled: 'magnifying-glass:fill',
   IconSelector: 'caret-up-down',
   IconSend: 'paper-plane-tilt',
   IconServer: 'hard-drives',

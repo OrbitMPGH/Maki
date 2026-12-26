@@ -146,7 +146,8 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
 - Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
 - One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
-- On a phone a bottom bar holds the main places with a strip for the last chapter, and dialogs and menus open as one kind of sheet (decided).
+- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
+- A notification about a series: cover, the series as the title, the news and the time under it, Read at the end.
 
 **Surfaces and depth**
 - No glass, no `backdrop-filter`, no glows, no radial wash behind a hero. Anything floating is opaque; selection is a flat ring or fill.

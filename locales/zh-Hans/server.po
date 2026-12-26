@@ -4734,6 +4734,12 @@ msgstr "有新章节可用"
 msgid "inbox.chapters.available.body"
 msgstr "{series}：有 {count, plural, other {# 个新章节}} 可用"
 
+#. The .news of a message is its .body without the series, for a row that already leads with the title.
+#. English: {count, plural, one {# new chapter available} other {# new chapters available}}
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.available.news"
+msgstr ""
+
 #. English: New chapters available
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
 #, fuzzy
@@ -4745,6 +4751,11 @@ msgstr "有新章节可用"
 #, fuzzy
 msgid "inbox.chapters.queued.body"
 msgstr "{series}：有 {count, plural, other {# 个新章节}} 已加入下载队列"
+
+#. English: {count, plural, one {# new chapter queued for download} other {# new chapters queued for download}}
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.queued.news"
+msgstr ""
 
 #. English: New chapters held back
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
@@ -4759,6 +4770,11 @@ msgstr "新章节已保留"
 msgid "inbox.chapters.held.body"
 msgstr "{series}：一次性发现 {count, plural, other {# 个新章节}}，未自动下载。如果确实是新章节，请从该系列页面下载。"
 
+#. English: {count, plural, one {# new chapter} other {# new chapters}} found at once and not downloaded automatically. Download them from the series page if they are real.
+#: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+msgid "inbox.chapters.held.news"
+msgstr ""
+
 #. English: Chapters no longer listed
 #: src/Maki.Api/Services/ChapterSyncService.cs
 #, fuzzy
@@ -4771,6 +4787,11 @@ msgstr "章节不再被列出"
 #, fuzzy
 msgid "inbox.chapters.delisted.body"
 msgstr "{series}：{count, plural, other {# 个已下载章节}}已不再被任何来源列出。请在系列页面检查文件。"
+
+#. English: {count, plural, one {# downloaded chapter is} other {# downloaded chapters are}} no longer listed by any source. Check the files on the series page.
+#: src/Maki.Api/Services/ChapterSyncService.cs
+msgid "inbox.chapters.delisted.news"
+msgstr ""
 
 #. English: Custom source updated
 #: src/Maki.Api/Services/CustomRepositoryService.cs
@@ -4798,6 +4819,11 @@ msgstr "系列状态已更改"
 #, fuzzy
 msgid "inbox.series.statusChanged.body"
 msgstr "{series} 的状态从 {from, select, ongoing {连载中} completed {已完结} hiatus {暂停} cancelled {已取消} other {未知}} 变为 {to, select, ongoing {连载中} completed {已完结} hiatus {暂停} cancelled {已取消} other {未知}}"
+
+#. English: Went from {from, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}} to {to, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}}
+#: src/Maki.Api/Services/SeriesMetadataChangeLog.cs
+msgid "inbox.series.statusChanged.news"
+msgstr ""
 
 #. English: Pre-upgrade backup taken
 #: src/Maki.Api/Program.cs
@@ -4863,6 +4889,11 @@ msgstr "笔记有新回复"
 msgid "inbox.noteReply.body"
 msgstr "{hasName, select, yes {{userName}} other {其他读者}} 在 {series}，{chapter} 中回复了笔记"
 
+#. English: {hasName, select, yes {{userName}} other {Another reader}} replied on {chapter}
+#: src/Maki.Api/Controllers/NotesController.cs
+msgid "inbox.noteReply.news"
+msgstr ""
+
 #. English: New chapter downloaded
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 #, fuzzy
@@ -4874,6 +4905,11 @@ msgstr "新章节已下载"
 #, fuzzy
 msgid "inbox.chapter.downloaded.body"
 msgstr "{series}：第 {chapter} 章已可阅读"
+
+#. English: Chapter {chapter} is ready to read
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.chapter.downloaded.news"
+msgstr ""
 
 #. English: Download failed
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -4894,6 +4930,11 @@ msgstr "导入等待决定"
 msgid "inbox.import.awaiting.body"
 msgstr "{series}：{release} 需要在「活动」中选择替换或跳过后才能导入"
 
+#. English: {release} needs a Replace or Skip decision in Activity before it is imported
+#: src/Maki.Api/Jobs/CompletedDownloadJob.cs
+msgid "inbox.import.awaiting.news"
+msgstr ""
+
 #. {hasChapter} is "yes" or "no": a select needs a real key to match, and ICU has no way to test a
 #. placeholder for emptiness. {error} is the source's own wording and is never translated.
 #. English: {series}{hasChapter, select, yes {, chapter {chapter}} other {}}: {error}
@@ -4901,6 +4942,12 @@ msgstr "{series}：{release} 需要在「活动」中选择替换或跳过后才
 #, fuzzy
 msgid "inbox.download.failed.body"
 msgstr "{series}{hasChapter, select, yes {，第 {chapter} 章} other {}}：{error}"
+
+#. {hasChapter} is "yes" or "no". {error} is the source's own wording and is never translated.
+#. English: {hasChapter, select, yes {Chapter {chapter}: } other {}}{error}
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.download.failed.news"
+msgstr ""
 
 #. English: New chapters downloaded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -4913,6 +4960,11 @@ msgstr "新章节已下载"
 #, fuzzy
 msgid "inbox.chapters.downloaded.body"
 msgstr "{series}：{count, plural, other {# 个章节}} 已可阅读"
+
+#. English: {count, plural, one {# chapter ready to read} other {# chapters ready to read}}
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.chapters.downloaded.news"
+msgstr ""
 
 #. English: Chapter upgraded
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -4928,6 +4980,11 @@ msgstr "章节已升级"
 msgid "inbox.upgrade.chapter.body"
 msgstr "{series}：第 {chapter} 章已替换为更好的副本，{fromSource}{hasFromWidth, select, yes { {fromWidth}px} other {}} 换为 {toSource} {toWidth}px"
 
+#. English: Chapter {chapter} replaced with a better copy, {fromSource}{hasFromWidth, select, yes { {fromWidth}px} other {}} to {toSource} {toWidth}px
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.chapter.news"
+msgstr ""
+
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 #, fuzzy
@@ -4942,6 +4999,11 @@ msgstr "升级后有章节丢失了文件"
 msgid "inbox.upgrade.restoreFailed.body"
 msgstr "{series}：第 {chapter} 章无法替换，也无法放回。原文件位于 {trashPath}"
 
+#. English: Chapter {chapter} could not be replaced or put back. The original file is at {trashPath}
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailed.news"
+msgstr ""
+
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
 #, fuzzy
@@ -4954,6 +5016,11 @@ msgstr "升级导致一个章节失去了文件"
 #, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.body"
 msgstr "{series}：第 {chapter} 章无法被替换或放回，原文件也已不在回收站中。"
+
+#. English: Chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.news"
+msgstr ""
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
@@ -4969,6 +5036,11 @@ msgstr "页面转换导致一个文件被改动"
 msgid "inbox.conversion.restoreFailed.body"
 msgstr "{series}：{file} 无法替换为转换后的副本，也无法放回。原文件位于 {trashPath}。"
 
+#. English: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.news"
+msgstr ""
+
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
 #, fuzzy
@@ -4982,6 +5054,11 @@ msgstr "页面转换导致一个文件被改动"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}：{file} 无法替换为转换后的副本或放回，原文件也已不在回收站中。"
+
+#. English: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.news"
+msgstr ""
 
 #. English: Page conversion skipped a file
 #: src/Maki.Api/Services/PageConversionService.cs
@@ -4997,6 +5074,11 @@ msgstr "页面转换跳过了一个文件"
 msgid "inbox.conversion.interrupted.body"
 msgstr "{series}：{file} 因 Maki 在转换时停止了两次而保持原样"
 
+#. English: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.news"
+msgstr ""
+
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy
@@ -5008,6 +5090,11 @@ msgstr "章节已升级"
 #, fuzzy
 msgid "inbox.upgrade.batch.body"
 msgstr "{series}：{count, plural, other {# 个章节已替换为更好的副本}}"
+
+#. English: {count, plural, one {# chapter replaced with a better copy} other {# chapters replaced with a better copy}}
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.upgrade.batch.news"
+msgstr ""
 
 #. English: Volume release available
 #: src/Maki.Api/Services/TorrentUpgradeService.cs
@@ -5022,6 +5109,11 @@ msgstr "有可用的卷资源"
 msgid "inbox.upgrade.torrentProposal.body"
 msgstr "{series} 有可用的卷资源：替换 {replaced, plural, other {# 个文件}}，新增 {missing, plural, other {# 个章节}}，{size}"
 
+#. English: Volume release available: replaces {replaced, plural, one {# file} other {# files}}, adds {missing, plural, one {# chapter} other {# chapters}}, {size}
+#: src/Maki.Api/Services/TorrentUpgradeService.cs
+msgid "inbox.upgrade.torrentProposal.news"
+msgstr ""
+
 #. English: Volume upgraded
 #: src/Maki.Api/Services/TorrentImportService.cs
 #, fuzzy
@@ -5034,6 +5126,11 @@ msgstr "卷已升级"
 #, fuzzy
 msgid "inbox.upgrade.volume.body"
 msgstr "{fileName} 替换了 {series} 中的 {replaced, plural, other {# 个文件}}"
+
+#. English: {fileName} replaced {replaced, plural, one {# file} other {# files}}
+#: src/Maki.Api/Services/TorrentImportService.cs
+msgid "inbox.upgrade.volume.news"
+msgstr ""
 
 #. {value} is a number already formatted for the reader, in megabytes.
 #. English: {value} MB
@@ -5064,6 +5161,11 @@ msgstr "下载完成，但有错误"
 msgid "inbox.downloads.finishedWithErrors.body"
 msgstr "{series}：已下载 {completed} 个{failed, plural, =0 {} other {，失败 # 个}}{cancelled, plural, =0 {} other {，已取消 # 个}}{unfinished, plural, =0 {} other {，未完成 # 个}}，共排队 {queued} 个{hasError, select, yes {。第一个错误：{error}} other {}}"
 
+#. English: {completed} downloaded{failed, plural, =0 {} other {, # failed}}{cancelled, plural, =0 {} other {, # cancelled}}{unfinished, plural, =0 {} other {, # unfinished}} of {queued} queued{hasError, select, yes {. First error: {error}} other {}}
+#: src/Maki.Api/Services/DownloadBatchNotifier.cs
+msgid "inbox.downloads.finishedWithErrors.news"
+msgstr ""
+
 #. English: Sources matched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -5077,6 +5179,11 @@ msgstr "来源已匹配"
 msgid "inbox.sourceMatch.matched.body"
 msgstr "{series}：已匹配来源 {sources}"
 
+#. English: Matched {sources}
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.matched.news"
+msgstr ""
+
 #. English: No sources matched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -5088,6 +5195,11 @@ msgstr "没有匹配的来源"
 #, fuzzy
 msgid "inbox.sourceMatch.none.body"
 msgstr "{series}：没有来源匹配，请手动关联一个来源后再下载"
+
+#. English: No source had a match, link one by hand to download
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.none.news"
+msgstr ""
 
 #. English: Sources matched, some could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5102,6 +5214,11 @@ msgstr "来源已匹配，部分无法搜索"
 msgid "inbox.sourceMatch.matchedSomeFailed.body"
 msgstr "{series}：已匹配 {sources}。无法搜索 {failed}，待其恢复后请再次匹配。"
 
+#. English: Matched {sources}. Could not search {failed}; match again once they are back.
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.matchedSomeFailed.news"
+msgstr ""
+
 #. English: New sources found
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
 #, fuzzy
@@ -5115,6 +5232,11 @@ msgstr "发现了新来源"
 msgid "inbox.sourceMatch.discovered.body"
 msgstr "{series}：现在也可从 {sources} 获取"
 
+#. English: Now also on {sources}
+#: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+msgid "inbox.sourceMatch.discovered.news"
+msgstr ""
+
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
 #, fuzzy
@@ -5127,6 +5249,11 @@ msgstr "来源无法搜索"
 #, fuzzy
 msgid "inbox.sourceMatch.failed.body"
 msgstr "{series}：没有匹配结果，且 {failed} 无法搜索。待其恢复后请再次匹配。"
+
+#. English: Nothing matched, and {failed} could not be searched. Match again once they are back.
+#: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+msgid "inbox.sourceMatch.failed.news"
+msgstr ""
 
 #. English: Import list finished
 #: src/Maki.Api/Services/ImportListService.cs

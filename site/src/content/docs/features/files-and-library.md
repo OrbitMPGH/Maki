@@ -99,7 +99,8 @@ title filter tolerates typos, and shows the closest titles when nothing matches 
   page conversion setting, and series added within the last N days.
 - **Sorts** include year, community score, most unread, latest chapter released, chapter count and
   author. Series with no value for a sort always go last.
-- **Saved filters** can be renamed, reordered, and one can be the view the Library opens with. The
+- **Shelves** stand above the covers: one for each reading status and one for each saved filter.
+  Saved filters can be renamed and reordered, and one can be the view the Library opens with. The
   search, sort, filters, grouping and view also live in the address bar, so a view can be bookmarked
   or sent to someone.
 - **Select mode** works on a range with shift-click, and a bar at the bottom holds the actions:
@@ -143,7 +144,7 @@ A missing archive that moved, for example after a series folder was renamed outs
 by name, size and page hashes and relinked by itself after each library scan. A match on name alone
 waits on the Missing filter for you to confirm. Spare duplicates can be deleted in one click. The
 Overview tab also shows what Maki is busy with right now and the scheduled jobs, with **Run now**. Repeated findings of one kind fold into one row
-with **Acknowledge all**. Replacement and deletion
+that can be hidden until it gets worse, for a week or for good. Replacement and deletion
 operations are reviewed before they run, and unlinked CBZs can be imported. The History tab
 keeps a timeline of status changes, and failed repairs can be retried or dismissed. See
 [Health checks](/Maki/guides/running/health-checks/).

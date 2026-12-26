@@ -24,6 +24,13 @@ first. With nothing in flight, the button opens this page directly.
 
 ![Activity dropdown showing the in-progress count with a Kaguya-sama torrent, a Frieren chapter from MangaDex downloading and another chapter queued, with an Open Activity button](../../../../assets/ui/activity/dropdown.webp)
 
+When something is stuck, **Needs you** stands above the queue. Failed downloads are grouped there by
+cause, each with the step that helps: **Retry**, **Remove from queue**, the series to look at, or the
+setting that is missing. Failed downloads never start again on their own, except where a row
+says when Maki tries next. Import, Scrobble, Health and Notifications show the same group for their
+own problems, and the triangle in the top bar leads to the worst one. You only see what you can do
+something about.
+
 The queue updates live. Each row can be moved to the top, moved up or down, retried or
 removed. Removing a chapter that downloads from a source offers **Undo**
 for a few minutes, which puts it back in the same place. Removed releases cannot be put back. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything
