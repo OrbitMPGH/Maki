@@ -1,0 +1,180 @@
+/* --- Settings > Reading --------------------------------------------------------- */
+
+/* A reader profile drawn as its pages, with the way they are read at the corner. */
+.profile-page {
+  position: relative;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-thumb);
+  background: var(--surface-sunken);
+}
+.profile-page-sheets {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.profile-page-sheets > i {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-hover);
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  font-style: normal;
+}
+.profile-page[data-mode='vertical'] .profile-page-sheets {
+  flex-direction: column;
+  gap: 0;
+}
+.profile-page[data-mode='vertical'] i {
+  width: 22px;
+  height: 19px;
+  border-radius: 0;
+}
+.profile-page-way {
+  position: absolute;
+  inset-inline-end: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--brand-fg);
+}
+/* On a phone the words stay beside the picture. */
+.settings-row > .settings-row-head:has(> .profile-page + .settings-row-text) {
+  flex-wrap: nowrap;
+}
+.settings-row > .settings-row-head:has(> .profile-page + .settings-row-text) > .settings-row-text {
+  display: grid;
+  flex: 1 1 0;
+}
+
+/* Goals in equal cells on one line, with the way to add one at its end. The lines between them are each cell's
+   own start and top edge, the outer ones cut off. */
+.goal-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--cells), minmax(0, 1fr));
+  overflow: clip;
+}
+.goal-cell {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 90px;
+  padding: 16px var(--mantine-spacing-lg);
+  margin-block-start: -1px;
+  margin-inline-start: -1px;
+  border-block-start: 1px solid var(--hairline);
+  border-inline-start: 1px solid var(--hairline);
+  color: var(--ink-3);
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+button.goal-cell:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+button.goal-cell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.goal-cell:disabled {
+  cursor: default;
+}
+.goal-ring,
+.goal-add {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+}
+.goal-ring {
+  --ring: var(--brand);
+  position: relative;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.goal-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring) var(--part), var(--surface-hover) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6.5px), #000 calc(100% - 6px));
+}
+button.goal-cell:hover .goal-ring::before {
+  background: conic-gradient(var(--ring) var(--part), var(--border) 0);
+}
+.goal-ring[data-reached] {
+  --ring: var(--ok);
+  color: var(--ok);
+}
+.goal-ring > [data-long] {
+  font-size: var(--type-meta);
+}
+.goal-add {
+  border: 1px dashed var(--border-strong);
+}
+.goal-cell-text {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+}
+.goal-cell-name {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.goal-cell-count {
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+.goal-cell[data-off] .goal-ring,
+.goal-cell:disabled .goal-add {
+  opacity: 0.5;
+}
+.goal-cell[data-off] .goal-cell-name,
+.goal-cell:disabled .goal-cell-name {
+  color: var(--ink-3);
+}
+.goal-cells + .settings-rows {
+  border-top: 1px solid var(--hairline);
+}
+@media (max-width: 62em) {
+  .goal-cells {
+    grid-template-columns: repeat(min(2, var(--cells)), minmax(0, 1fr));
+  }
+}
+@media (max-width: 30em) {
+  .goal-cell {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+}
+@media (forced-colors: active) {
+  .goal-ring::before,
+  .goal-ring[data-reached] {
+    forced-color-adjust: none;
+    --ring: Highlight;
+  }
+}

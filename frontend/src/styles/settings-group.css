@@ -143,8 +143,10 @@
   min-width: 0;
 }
 .settings-page-help {
-  max-width: 68ch;
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+}
+.settings-page-help > * {
+  max-width: 68ch;
 }
 .settings-page-help:has(+ .settings-rows, + .settings-rows-drill) {
   padding-bottom: var(--mantine-spacing-md);

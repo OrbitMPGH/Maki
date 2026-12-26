@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -12,12 +13,14 @@ import {
   Switch,
   Text,
 } from '@mantine/core'
-import { IconRefresh } from '../../lib/icons'
+import { IconBookFilled, IconBooks, IconPlugConnected, IconRefresh } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { useInstantSave } from '../../components/settings/useInstantSave'
+import { SettingsSummary } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
+import { kavitaSummary } from './readingSummaries'
 import { useAuth } from '../../auth/AuthProvider'
 import { useOpdsSettings, useRotateOpdsToken, useSaveOpdsSettings } from '../../api/hooks'
 import {
@@ -39,7 +42,8 @@ import { Callout } from '../../components/ui/Callout'
  */
 export function KavitaSyncSection() {
   const { t } = useLingui()
-  const { data: settings } = useReaderSettings()
+  const query = useReaderSettings()
+  const { data: settings } = query
   const { mutateAsync } = useSaveReaderSettings({ silent: true })
   const { me } = useAuth()
   const { data: readerUsed } = useReaderUsed()
@@ -58,7 +62,17 @@ export function KavitaSyncSection() {
   return (
     <SettingsSection
       id="kavita-sync"
-      title={<Trans>Kavita read sync</Trans>}
+      title={<Trans>Kavita read status</Trans>}
+      icon={IconPlugConnected}
+      summary={
+        <SettingsSummary query={query}>
+          {() =>
+            ownsKavita
+              ? kavitaSummary({ push: push.value, pull: settings.pullFromKavita ?? false, live: settings.kavitaLive })
+              : t`Belongs to another Maki account`
+          }
+        </SettingsSummary>
+      }
       description={<Trans>Only for series matched to a Kavita series.</Trans>}
       panelProps={{ p: 0 }}
     >
@@ -152,7 +166,8 @@ function KavitaLiveStatusText({ status }: { status: KavitaLiveStatus }) {
  */
 export function OpdsSection() {
   const { t } = useLingui()
-  const { data: opds } = useOpdsSettings()
+  const query = useOpdsSettings()
+  const { data: opds } = query
   // The modal's save, which can be refused for its password and then says so in a toast.
   const enableFirst = useSaveOpdsSettings()
   const { mutateAsync } = useSaveOpdsSettings({ silent: true })
@@ -191,7 +206,9 @@ export function OpdsSection() {
   return (
     <SettingsSection
       id="opds"
-      title={<Trans>OPDS catalogue</Trans>}
+      title={<Trans>Reading apps (OPDS)</Trans>}
+      icon={IconBooks}
+      summary={<SettingsSummary query={query}>{() => (catalogue.value ? t`On` : t`Off`)}</SettingsSummary>}
       description={
         <Trans>For reading apps like Panels, KOReader and Mihon.</Trans>
       }
@@ -397,7 +414,9 @@ export function OpdsSection() {
  * token, so this only has instructions to give once the catalogue is on.
  */
 export function KoreaderSyncSection() {
-  const { data: opds } = useOpdsSettings()
+  const { t } = useLingui()
+  const query = useOpdsSettings()
+  const { data: opds } = query
   const serverUrl = `${window.location.origin}/api/v1/kosync`
   const enabled = opds?.enabled ?? false
   const feedPath = '/api/v1/opds/'
@@ -405,12 +424,19 @@ export function KoreaderSyncSection() {
   return (
     <SettingsSection
       id="koreader-sync"
-      title={<Trans>KOReader progress sync</Trans>}
+      title={<Trans>KOReader sync</Trans>}
+      icon={IconBookFilled}
+      summary={<SettingsSummary query={query}>{() => (enabled ? t`Set up in KOReader` : t`Needs the OPDS catalogue`)}</SettingsSummary>}
     >
       {!enabled ? (
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>Turn on the OPDS catalogue first. KOReader signs in with its token.</Trans>
-        </Text>
+        <Group justify="space-between">
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>Turn on the OPDS catalogue first. KOReader signs in with its token.</Trans>
+          </Text>
+          <Button component={Link} to="/settings?tab=reading&s=opds" variant="default" size="xs">
+            <Trans>Open Reading apps (OPDS)</Trans>
+          </Button>
+        </Group>
       ) : (
         <Stack gap="md">
           <div>

@@ -66,6 +66,8 @@ interface ValueRow extends SettingRowBase {
   opens?: string
   /** The button that opens it, so closing can hand focus back (`useDrillPages`' `rowRef`). */
   ref?: Ref<HTMLButtonElement>
+  /** A switch of the row's own after its chevron, for a page whose first setting turns the rest on. `cue` is its. */
+  aside?: (props: SettingControlProps) => ReactNode
 }
 
 const FOCUSABLE = 'input:not(:disabled), button:not(:disabled), [tabindex="0"]'
@@ -89,6 +91,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
   const mark = useFocusMark(settingId ?? '')
   const query = useContext(SettingsFocusContext)?.query
   const label = query && typeof props.label === 'string' ? <MarkedText text={props.label} query={query} /> : props.label
+  const asideId = `${uid}-aside`
   const away = useContext(SettingsAwayContext)
   const said = saveCueSays(cue)
   const reason = typeof disabled === 'boolean' ? undefined : disabled
@@ -104,7 +107,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
 
   /** A label only reaches a single field by itself; a group takes focus on its current choice. */
   const focusControl = () => {
-    const el = document.getElementById(controlId)
+    const el = document.getElementById(asideId) ?? document.getElementById(controlId)
     const target = !el || el.matches('input, select, textarea, button, a')
       ? el
       : (el.querySelector<HTMLElement>('input:checked:not(:disabled)') ?? el.querySelector<HTMLElement>(FOCUSABLE))
@@ -156,7 +159,10 @@ export function SettingRow(props: ControlRow | ValueRow) {
           {renderControl(props.control, { id: controlId, 'aria-labelledby': labelId, ...(disabled ? { disabled: true } : {}) })}
         </div>
       ) : (
-        <OpenValue value={props.value} expanded={props.expanded} id={`${controlId}-value`} openId={controlId} />
+        <>
+          <OpenValue value={props.value} expanded={props.expanded} id={`${controlId}-value`} openId={controlId} />
+          {props.aside && <div className="setting-row-aside">{props.aside({ id: asideId, 'aria-labelledby': labelId })}</div>}
+        </>
       )}
     </div>
   )

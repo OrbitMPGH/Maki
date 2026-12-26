@@ -46,16 +46,16 @@ export const SwitchTab: Story = {
 export const PreferencesTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=preferences'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Appearance' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Push notifications' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Look' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Notifications' })).toBeVisible()
   },
 }
 
 export const ReadingTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=reading'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Kavita read sync' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'OPDS catalogue' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Kavita read status/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Reading apps \(OPDS\)/ })).toBeVisible()
   },
 }
 
@@ -147,15 +147,16 @@ export const Reader: Story = {
 export const ReaderPreferences: Story = {
   parameters: { auth: 'reader', router: { path: '/settings', initialEntries: ['/settings?tab=preferences'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Appearance' })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { name: 'Content rating' })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: 'Look' })).toBeVisible()
+    await expect(await canvas.findByText('Series titles')).toBeVisible()
+    await expect(canvas.queryByText('Content rating')).toBeNull()
   },
 }
 
 export const ReaderReading: Story = {
   parameters: { auth: 'reader', router: { path: '/settings', initialEntries: ['/settings?tab=reading'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'OPDS catalogue' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Reading apps \(OPDS\)/ })).toBeVisible()
   },
 }
 
@@ -193,7 +194,7 @@ export const NewTab: Story = {
   parameters: { msw: upgraded, router: { path: '/settings', initialEntries: ['/settings?tab=new'] } },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole('tab', { name: 'New', selected: true })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Reading status New' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'When I stop reading a series New' })).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Drop folder New' })).toBeVisible()
     await expect(canvas.queryByRole('heading', { name: /^Sign-in/ })).toBeNull()
     await expect(await canvas.findByRole('heading', { name: 'Volume releases' })).toBeVisible()
@@ -208,7 +209,8 @@ export const NewTab: Story = {
     const inReading = await canvas.findAllByRole('link', { name: 'In Reading' })
     await userEvent.click(inReading.find((a) => a.getAttribute('href')?.endsWith('s=reading-status'))!)
     await expect(await canvas.findByRole('tab', { name: 'Reading', selected: true })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Reading status New' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Back.*When I stop reading a series/ })).toBeVisible()
+    await expect(await canvas.findByRole('switch', { name: 'Put a series on hold when I stop reading it' })).toBeEnabled()
   },
 }
 

@@ -18,7 +18,7 @@ vi.mock('../auth/AuthProvider', () => ({
   useAuth: () => ({ me: { isAdmin: who.isAdmin, userName: 'noa' }, can: () => who.isAdmin }),
 }))
 // It needs the app's theme, which none of these tests is about.
-vi.mock('../components/AppearancePicker', () => ({ AppearancePicker: () => null }))
+vi.mock('../components/AppearancePicker', () => ({ GroundTiles: () => null, AccentDots: () => null }))
 
 import SettingsPage from './SettingsPage'
 

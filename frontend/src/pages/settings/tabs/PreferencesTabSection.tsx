@@ -11,6 +11,8 @@ import {
   TitleLanguageSection,
 } from '../PreferenceCards'
 
+export { Layout } from './PreferencesTabLayout'
+
 export default function PreferencesTabSection({ id }: { id: string }) {
   switch (id) {
     case 'appearance':

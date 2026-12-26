@@ -9889,26 +9889,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   flex: 1 1 16rem;
   min-width: 0;
 }
-/* The Notifications card's summary of what each channel delivers, and its event table in two columns. */
-.notify-summary-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-  min-width: 16px;
-  color: var(--brand);
-}
-.notify-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 2px 16px;
-  white-space: normal;
-}
-.notify-summary > span {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 6px;
-  text-align: start;
-}
+/* The notification events in two columns. */
 .notify-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

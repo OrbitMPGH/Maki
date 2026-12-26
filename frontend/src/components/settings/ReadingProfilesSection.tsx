@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button, Collapse, Group, Input, MultiSelect, SegmentedControl, Select, Stack, Switch, TextInput, VisuallyHidden } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconPlus, IconTrash } from '../../lib/icons'
@@ -36,7 +36,8 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { SettingsNumberInput } from './SettingsNumberInput'
-import { useReportUnsaved } from './SaveButton'
+import { ProfilePage } from './ProfilePage'
+import { UnsavedSettingsContext, useReportUnsaved, useUnsavedInside } from './SaveButton'
 import {
   ENHANCE_FALLBACKS,
   ENHANCE_PROGRESS_STYLES,
@@ -119,6 +120,8 @@ export function ReadingProfilesSection() {
   useShownInline(settingsQuery.error, profilesQuery.isError && settingsQuery.isError && rowsQuery.data === undefined)
   const create = useCreateReadingProfile()
   const [creating, setCreating] = useState(false)
+  const [newUnsaved, relay] = useUnsavedInside()
+  const newEditor = useRef<HTMLDivElement>(null)
   const mark = useNewControlMark(
     'skip-recap',
     'hide-credit-pages',
@@ -141,7 +144,11 @@ export function ReadingProfilesSection() {
           size="xs"
           variant="light"
           leftSection={<IconPlus size={16} />}
-          onClick={() => setCreating((open) => !open)}
+          onClick={() => {
+            // A second press closes an empty editor. One with something in it stays, and only Cancel drops that.
+            if (creating && newUnsaved) newEditor.current?.querySelector('input')?.focus()
+            else setCreating(!creating)
+          }}
         >
           <Trans>New profile</Trans>
         </Button>
@@ -150,23 +157,27 @@ export function ReadingProfilesSection() {
     >
       <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
-          <ProfileEditor
-            key="new"
-            // A profile's layout is a deliberate choice, so detection stays off until asked for.
-            initial={{ name: '', prefs: { ...DEFAULT_PREFS, autoWebtoon: false }, seriesTypes: [] }}
-            taken={(profiles ?? []).flatMap((p) => p.seriesTypes)}
-            submitLabel={t`Create`}
-            busy={create.isPending}
-            onCancel={() => setCreating(false)}
-            onSubmit={(input) =>
-              create.mutate(input, {
-                onSuccess: () => {
-                  setCreating(false)
-                  notifications.show({ message: now`Profile created`, color: 'var(--ok)' })
-                },
-              })
-            }
-          />
+          <UnsavedSettingsContext value={relay}>
+            <div ref={newEditor}>
+              <ProfileEditor
+                key="new"
+                // A profile's layout is a deliberate choice, so detection stays off until asked for.
+                initial={{ name: '', prefs: { ...DEFAULT_PREFS, autoWebtoon: false }, seriesTypes: [] }}
+                taken={(profiles ?? []).flatMap((p) => p.seriesTypes)}
+                submitLabel={t`Create`}
+                busy={create.isPending}
+                onCancel={() => setCreating(false)}
+                onSubmit={(input) =>
+                  create.mutate(input, {
+                    onSuccess: () => {
+                      setCreating(false)
+                      notifications.show({ message: now`Profile created`, color: 'var(--ok)' })
+                    },
+                  })
+                }
+              />
+            </div>
+          </UnsavedSettingsContext>
         </SettingsRowsBlock>
       </Collapse>
 
@@ -197,6 +208,7 @@ function DefaultRow() {
 
   return (
     <SettingsRow
+      lead={<ProfilePage prefs={prefs} />}
       title={name}
       chips={
         <TagChip size="sm">
@@ -240,6 +252,7 @@ function ProfileRow({ profile, all }: { profile: ReadingProfile; all: ReadingPro
 
   return (
     <SettingsRow
+      lead={<ProfilePage prefs={profile.prefs} />}
       title={profile.name}
       chips={profile.seriesTypes.map((type) => (
         <TagChip key={type} size="sm">

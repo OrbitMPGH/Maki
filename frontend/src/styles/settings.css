@@ -373,6 +373,25 @@ label.setting-row-label {
   scale: -1 1;
 }
 
+/* A switch after a row's chevron, with a finger's room of its own over the row that opens. */
+.setting-row-aside {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--hairline);
+}
+.setting-row-aside .mantine-Switch-track {
+  position: relative;
+}
+.setting-row-aside .mantine-Switch-track::after {
+  content: '';
+  position: absolute;
+  inset: -14px -12px;
+}
+
 /* What the last save said (SaveCue). On a narrow row one line in the hint's place, in the order
    status, sentence, action. */
 .save-cue {
@@ -517,13 +536,6 @@ label.setting-row-label {
   }
   .setting-row-value {
     max-width: min(50%, 26rem);
-  }
-  /* Two channels with the events they carry, beside a name of one word. */
-  .setting-row-text:has(+ .setting-row-value .notify-summary) {
-    flex-basis: 8rem;
-  }
-  .setting-row-value:has(.notify-summary) {
-    max-width: 75%;
   }
   .setting-row-value-text {
     overflow: hidden;

@@ -342,9 +342,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     tab: 'preferences',
     section: 'covers',
     since: '0.38.0',
-    title: msg`Series cards`,
+    title: msg`Reading progress on covers`,
     keywords: msg({
-      message: `cards, covers, progress bar, downloads, reading progress, read ring`,
+      message: `series cards, cards, covers, progress bar, downloads, reading progress, read ring`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -352,7 +352,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'language',
     tab: 'preferences',
     section: 'language',
-    title: msg`Language`,
+    title: msg`Interface language`,
     // Deliberately overlaps 'title-language' below on the bare word "language": somebody typing it
     // could mean either, and showing both cards is the answer to that rather than guessing.
     keywords: msg({
@@ -364,7 +364,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'title-language',
     tab: 'preferences',
     section: 'language',
-    title: msg`Title language`,
+    title: msg`Series titles`,
     keywords: msg({
       message: `language, title language, japanese titles, romaji, native title, original title, localised, localized`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -463,7 +463,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'push-notifications',
     tab: 'preferences',
     section: 'alerts',
-    title: msg`Push notifications`,
+    title: msg`Push to this device`,
     keywords: msg({
       message: `push, push notifications, phone notifications, desktop notifications, new chapters, notify this device`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -589,9 +589,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'rating-prompts',
     tab: 'reading',
     section: 'rating',
-    title: msg`Rating prompts`,
+    title: msg`Ask how a series is going`,
     keywords: msg({
-      message: `rating, rate, so far, provisional, score, prompt, ask, stars`,
+      message: `rating prompts, rating, rate, so far, provisional, score, prompt, ask, stars`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -600,9 +600,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     tab: 'reading',
     section: 'rating',
     since: '0.38.0',
-    title: msg`Ratings`,
+    title: msg`Scores`,
     keywords: msg({
-      message: `rating, decimal, precision, breakdown, category, categories, story, art, characters, weight, score`,
+      message: `ratings, rating, decimal, precision, breakdown, category, categories, story, art, characters, weight, score`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -611,7 +611,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     tab: 'reading',
     section: 'rating',
     since: '0.37.0',
-    title: msg`Reading status`,
+    title: msg`When I stop reading a series`,
     keywords: msg({
       message: `reading status, plan to read, on hold, paused, dropped, drop, abandon, stop reading, inactive, days, automatic`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -621,10 +621,10 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'opds',
     tab: 'reading',
     section: 'elsewhere',
-    title: msg`OPDS catalogue`,
+    title: msg`Reading apps (OPDS)`,
     permission: 'UseOpds',
     keywords: msg({
-      message: `feed url, catalogue, catalog, panels, chunky, koreader, tachiyomi, mihon, streaming, token, track progress, komga, tachimanga, api key`,
+      message: `opds catalogue, feed url, catalogue, catalog, panels, chunky, koreader, tachiyomi, mihon, streaming, token, track progress, komga, tachimanga, api key`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -632,7 +632,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'koreader-sync',
     tab: 'reading',
     section: 'elsewhere',
-    title: msg`KOReader progress sync`,
+    title: msg`KOReader sync`,
     permission: 'UseOpds',
     keywords: msg({
       message: `koreader, kosync, progress sync, sync server, offline, ereader, kobo, kindle, read progress`,
@@ -643,9 +643,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'offline-reading',
     tab: 'reading',
     section: 'elsewhere',
-    title: msg`Offline reading`,
+    title: msg`Offline on this device`,
     keywords: msg({
-      message: `offline, save for offline, download to device, read offline, storage, install app, home screen, pwa`,
+      message: `offline reading, offline, save for offline, download to device, read offline, storage, install app, home screen, pwa`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -653,9 +653,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'kavita-sync',
     tab: 'reading',
     section: 'elsewhere',
-    title: msg`Kavita read sync`,
+    title: msg`Kavita read status`,
     keywords: msg({
-      message: `mark read in kavita, push to kavita, import read status, kavita progress, live sync, instant`,
+      message: `kavita read sync, mark read in kavita, push to kavita, import read status, kavita progress, live sync, instant`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

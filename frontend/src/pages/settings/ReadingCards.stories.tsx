@@ -129,7 +129,7 @@ export const KavitaSyncHiddenWithoutKavita: Story = {
     msw: settingsMsw(http.get(api('/reader/used'), () => HttpResponse.json({ used: true, kavita: false }))),
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Kavita read sync' })).toBeNull())
+    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Kavita read status' })).toBeNull())
   },
 }
 
@@ -285,6 +285,7 @@ export const KoreaderSyncNeedsOpds: Story = {
   parameters: { msw: settingsMsw(http.get(api('/settings/opds'), () => HttpResponse.json(opdsOff))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Turn on the OPDS catalogue first/)).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open Reading apps (OPDS)' })).toHaveAttribute('href', '/settings?tab=reading&s=opds')
     await expect(canvas.queryByText('Sync server')).toBeNull()
   },
 }

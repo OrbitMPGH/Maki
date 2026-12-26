@@ -8,13 +8,16 @@ import { RatingCategoriesModal } from './RatingCategoriesModal'
 import { SettingRow } from './SettingRow'
 import { SettingsRows } from './SettingsRow'
 import { useInstantSave } from './useInstantSave'
-import { IconListCheck, IconStar } from '../../lib/icons'
+import { SettingsSummary } from '../../pages/settings/SettingsGroup'
+import { scoresSummary } from '../../pages/settings/readingSummaries'
+import { IconListCheck, IconStar, IconStarFilled } from '../../lib/icons'
 import { formatList } from '../../format'
 
 /** How precise ratings are, and which categories the rating breakdown asks about. */
 export function RatingsSection() {
   const { t } = useLingui()
-  const { settings, data } = useRatingSettings()
+  const { settings, ...query } = useRatingSettings()
+  const { data } = query
   const { mutateAsync } = useSaveRatingSettings({ silent: true })
   const label = useCategoryLabel()
   const [editing, setEditing] = useState(false)
@@ -25,7 +28,13 @@ export function RatingsSection() {
   })
 
   return (
-    <SettingsSection id="ratings" title={<Trans>Ratings</Trans>} panelProps={{ p: 0 }}>
+    <SettingsSection
+      id="ratings"
+      title={<Trans>Scores</Trans>}
+      icon={IconStarFilled}
+      summary={<SettingsSummary query={query}>{() => scoresSummary(precision.value, enabled)}</SettingsSummary>}
+      panelProps={{ p: 0 }}
+    >
       <SettingsRows>
         <SettingRow
           icon={IconStar}

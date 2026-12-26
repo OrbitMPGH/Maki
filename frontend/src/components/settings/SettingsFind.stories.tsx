@@ -18,11 +18,13 @@ type Story = StoryObj<typeof meta>
 export const Text: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole('heading', { name: 'Accessibility' })).toBeVisible()
-    await expect(await canvas.findByText(/^Text size|^Text$/)).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('switch', { name: 'Larger controls' })).toBeNull())
+    // Everything it found is on one page of the card, so that page is open.
+    await expect(await canvas.findByRole('button', { name: /^Back.*Text/ })).toBeVisible()
+    await expect(await canvas.findByText(/size$/)).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Controls/ })).toBeNull()
     await expect(await canvas.findByRole('tab', { name: /Preferences\s*2/ })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Show all of Accessibility' }))
-    await canvas.findByRole('switch', { name: 'Larger controls' })
+    await expect(await canvas.findByRole('button', { name: /^Controls/ })).toBeVisible()
   },
 }
 

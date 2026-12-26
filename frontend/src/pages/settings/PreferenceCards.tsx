@@ -1,11 +1,30 @@
+import { useId, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Button, Group, SegmentedControl, Switch } from '@mantine/core'
-import { IconLayoutDashboard } from '../../lib/icons'
+import { Button, SegmentedControl, Switch } from '@mantine/core'
+import {
+  IconBook,
+  IconBookFilled,
+  IconCompass,
+  IconEye,
+  IconHome,
+  IconLanguage,
+  IconLayoutDashboard,
+  IconLayoutGrid,
+  IconPalette,
+  IconPlayerPlay,
+} from '../../lib/icons'
+import { SettingsSummary } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
-import { ContentRatingCards } from '../../components/ContentRatingCards'
+import { CoverProgressChoice } from './CoverProgressChoice'
+import { useNewControlMark } from './newSettings'
+import { motionSummary, seriesPageSummary } from './preferenceSummaries'
+import { CONTENT_RATINGS } from '../../components/ContentRatingCards'
+import { useDrillPages } from '../../components/ui/DrillPanel'
+import { contentRatingVisual } from '../../components/ui/status'
 import { useApplyLanguage, useLanguageOptions } from '../../components/ui/language'
 import {
+  CONTENT_RATING_LABELS,
   useDiscoverSettings,
   useMetadataSettings,
   useSaveDiscoverSettings,
@@ -15,31 +34,66 @@ import {
   type ContentRating,
   type UiSettings,
 } from '../../api/hooks'
-import { AppearancePicker } from '../../components/AppearancePicker'
+import { AccentDots, GroundTiles } from '../../components/AppearancePicker'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect } from '../../components/settings/SettingControls'
-import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
+import { SettingsRows } from '../../components/settings/SettingsRow'
+import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
+import { ThisDevice } from '../../components/settings/ThisDevice'
 import { useInstantSave } from '../../components/settings/useInstantSave'
 import { motionDefault, useMotionPref, type MotionPref } from '../../lib/motionPrefs'
 import { A11Y_DEFAULTS, setA11yPref, useA11yPref, useReduceMotion, type A11yPrefs } from '../../lib/a11yPrefs'
 import { useFullWidthSeriesPage } from '../../lib/seriesPageWidth'
+import { useLabel } from '../../i18n-context'
+import '../../styles/settings-preferences.css'
 
 export function DiscoverSection() {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
   const { data: settings } = useDiscoverSettings()
   const { mutateAsync } = useSaveDiscoverSettings({ silent: true })
   const rating = useInstantSave<ContentRating>({
     value: settings?.maxContentRating ?? 'erotica',
     save: (next) => mutateAsync(next),
   })
+  const hints: Record<ContentRating, string> = {
+    safe: t`Only safe titles are shown outside your own library.`,
+    suggestive: t`Safe and suggestive titles are shown outside your own library.`,
+    erotica: t`Titles up to erotica are shown outside your own library. This is the default.`,
+    pornographic: t`Every title is shown outside your own library, with no filter.`,
+  }
 
   return (
-    <SettingsSection
-      id="discover-rating"
-      title={<Trans>Content rating</Trans>}
-      description={<Trans>The most explicit rating shown outside your own library.</Trans>}
-      cue={rating.cue}
-    >
-      <ContentRatingCards value={rating.value} onChange={rating.change} disabled={!settings} />
+    <SettingsSection id="discover-rating" title={<Trans>Content rating</Trans>} panelProps={{ p: 0 }}>
+      <SettingsRows>
+        <SettingRow
+          icon={IconEye}
+          label={t`Content rating`}
+          hint={hints[rating.value]}
+          cue={rating.cue}
+          disabled={!settings}
+          control={
+            <SegmentedControl
+              className="rating-choice"
+              withItemsBorders={false}
+              data={CONTENT_RATINGS.map((value, index) => ({
+                value,
+                label: (
+                  <span
+                    className="rating-choice-word"
+                    data-shown={index <= CONTENT_RATINGS.indexOf(rating.value) || undefined}
+                    style={{ '--rating-tone': contentRatingVisual(value)?.color } as CSSProperties}
+                  >
+                    {renderLabel(CONTENT_RATING_LABELS[value])}
+                  </span>
+                ),
+              }))}
+              value={rating.value}
+              onChange={(next) => rating.change(next as ContentRating)}
+            />
+          }
+        />
+      </SettingsRows>
     </SettingsSection>
   )
 }
@@ -47,7 +101,7 @@ export function DiscoverSection() {
 /**
  * Which language the interface is drawn in.
  *
- * Sits directly above Title language because the two get confused, and the copy on both cards
+ * Sits directly above Series titles because the two get confused, and the copy on both cards
  * exists to separate them: this one is the language of the app, that one is the language of the
  * metadata. Wanting Japanese titles inside a Swedish interface is ordinary, so neither derives from
  * the other.
@@ -64,9 +118,10 @@ export function LanguageSection() {
   const language = useInstantSave({ value: ui?.language ?? '', save: (next) => apply?.(next) })
 
   return (
-    <SettingsSection id="language" title={<Trans>Language</Trans>} panelProps={{ p: 0 }}>
+    <SettingsSection id="language" title={<Trans>Interface language</Trans>} panelProps={{ p: 0 }}>
       <SettingsRows>
         <SettingRow
+          icon={IconLanguage}
           label={t`Interface language`}
           hint={t`Translations are machine-made and may be incomplete.`}
           cue={language.cue}
@@ -111,10 +166,11 @@ export function TitleLanguageSection() {
   const language = useInstantSave({ value: ui?.titleLanguage ?? '', save: saveTitleLanguage })
 
   return (
-    <SettingsSection id="title-language" title={<Trans>Title language</Trans>} panelProps={{ p: 0 }}>
+    <SettingsSection id="title-language" title={<Trans>Series titles</Trans>} panelProps={{ p: 0 }}>
       <SettingsRows>
         <SettingRow
-          label={t`Title language`}
+          icon={IconBookFilled}
+          label={t`Series titles`}
           hint={t`Folders and file names keep the English title.`}
           cue={language.cue}
           disabled={!ui}
@@ -146,10 +202,11 @@ export function SeriesCardsSection() {
   })
 
   return (
-    <SettingsSection id="series-cards" title={<Trans>Series cards</Trans>} panelProps={{ p: 0 }}>
+    <SettingsSection id="series-cards" title={<Trans>Reading progress on covers</Trans>} panelProps={{ p: 0 }}>
       <SettingsRows>
         <SettingRow
-          label={t`Reading progress`}
+          icon={IconLayoutGrid}
+          label={t`Reading progress on covers`}
           hint={
             ui?.cardProgressAuto === 'reading' ? (
               <Trans>Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30.</Trans>
@@ -159,17 +216,14 @@ export function SeriesCardsSection() {
           }
           cue={progress.cue}
           disabled={!ui}
-          control={
-            <SegmentedControl
-              data={[
-                { value: 'auto', label: t`Automatic` },
-                { value: 'downloads', label: t`Ring` },
-                { value: 'reading', label: t`Bar` },
-              ]}
+          control={(props) => (
+            <CoverProgressChoice
+              {...props}
               value={progress.value}
-              onChange={(next) => progress.change(next as typeof progress.value)}
+              automatic={ui?.cardProgressAuto === 'reading' ? 'reading' : 'downloads'}
+              onChange={progress.change}
             />
-          }
+          )}
         />
       </SettingsRows>
     </SettingsSection>
@@ -178,7 +232,8 @@ export function SeriesCardsSection() {
 
 export function SeriesPageSection() {
   const { t } = useLingui()
-  const { data: ui } = useUiSettings()
+  const query = useUiSettings()
+  const { data: ui } = query
   const { mutateAsync } = useSaveUiSettings({ silent: true })
   const [fullWidth, setFullWidth] = useFullWidthSeriesPage()
   const width = useInstantSave({ value: fullWidth, save: setFullWidth })
@@ -192,12 +247,22 @@ export function SeriesPageSection() {
   })
 
   return (
-    <SettingsSection id="series-page" title={<Trans>Series page</Trans>} panelProps={{ p: 0 }}>
+    <SettingsSection
+      id="series-page"
+      title={<Trans>Series page</Trans>}
+      icon={IconBook}
+      summary={
+        <SettingsSummary query={query}>
+          {() => seriesPageSummary({ related: related.value, similar: similar.value, fullWidth: width.value })}
+        </SettingsSummary>
+      }
+      panelProps={{ p: 0 }}
+    >
       <SettingsRows>
         <SettingRow
           settingId="series-page-width"
           label={t`Full-width series page`}
-          hint={t`This device only.`}
+          hint={<ThisDevice />}
           cue={width.cue}
           changed={width.value}
           onReset={() => width.change(false)}
@@ -251,7 +316,8 @@ export function HomeSectionsSection() {
     <SettingsSection id="home-screen" title={<Trans>Start page &amp; Home</Trans>} panelProps={{ p: 0 }}>
       <SettingsRows>
         <SettingRow
-          label={t`Start page`}
+          icon={IconHome}
+          label={t`Maki opens on`}
           cue={startPage.cue}
           disabled={!ui}
           control={
@@ -269,45 +335,59 @@ export function HomeSectionsSection() {
           }
         />
         <SettingRow
-          label={t`Show the Home page`}
+          icon={IconLayoutDashboard}
+          label={t`Home page`}
           cue={home.cue}
           disabled={!ui}
-          control={
-            <Switch
-              checked={homeEnabled}
-              onChange={(e) => home.change({ enabled: e.currentTarget.checked, startPage: storedStart })}
-            />
-          }
-        />
-      </SettingsRows>
-      <SettingsRowsBlock>
-        <Group gap="xs">
-          <Button
-            component={Link}
-            to="/home?edit=1"
-            variant="default"
-            leftSection={<IconLayoutDashboard size={16} />}
-            disabled={!homeEnabled}
-          >
-            <Trans>Edit Home layout</Trans>
-          </Button>
-          {discoverAvailable && (
-            <Button
-              component={Link}
-              to="/discover?edit=1"
-              variant="default"
-              leftSection={<IconLayoutDashboard size={16} />}
-            >
-              <Trans>Edit Discover layout</Trans>
-            </Button>
+          control={(props) => (
+            <div className="setting-row-pair">
+              <EditLayout to="/home?edit=1" labelledBy={props['aria-labelledby']} disabled={!homeEnabled} />
+              <Switch
+                {...props}
+                checked={homeEnabled}
+                onChange={(e) => home.change({ enabled: e.currentTarget.checked, startPage: storedStart })}
+              />
+            </div>
           )}
-        </Group>
-      </SettingsRowsBlock>
+        />
+        {discoverAvailable && (
+          <SettingRow
+            icon={IconCompass}
+            label={t`Discover page`}
+            control={(props) => <EditLayout to="/discover?edit=1" labelledBy={props['aria-labelledby']} id={props.id} />}
+          />
+        )}
+      </SettingsRows>
     </SettingsSection>
   )
 }
 
+/** The way into a page's own edit mode, named by its row as well: "Edit layout Home page". */
+function EditLayout({ to, labelledBy, id, disabled }: { to: string; labelledBy: string; id?: string; disabled?: boolean }) {
+  const uid = useId()
+  const own = id ?? uid
+  return (
+    <Button
+      component={Link}
+      to={to}
+      id={own}
+      aria-labelledby={`${own} ${labelledBy}`}
+      variant="default"
+      size="xs"
+      leftSection={<IconLayoutDashboard size={16} />}
+      disabled={disabled}
+    >
+      <Trans>Edit layout</Trans>
+    </Button>
+  )
+}
+
 export function AppearanceSection() {
+  const { t } = useLingui()
+  const pages = useDrillPages<'main' | 'motion'>('main', { main: 'main', motion: 'main' })
+  const motion = useMotionRows()
+  const motionMark = useNewControlMark('reduce-motion')
+
   return (
     <SettingsSection
       id="appearance"
@@ -315,10 +395,39 @@ export function AppearanceSection() {
       description={<Trans>Saved on this device only.</Trans>}
       panelProps={{ p: 0 }}
     >
-      <SettingsRowsBlock>
-        <AppearancePicker />
-      </SettingsRowsBlock>
-      <MotionRows />
+      <SettingsRowsDrill
+        page={pages.page}
+        depth={pages.depth}
+        onTarget={pages.reset}
+        targetPages={{ 'reduce-motion': 'motion' }}
+        onTargetPage={pages.open}
+      >
+        {pages.page === 'main' && (
+          <>
+            <div className="settings-rows-block settings-grounds">
+              <GroundTiles strip />
+            </div>
+            <SettingsRows>
+              <SettingRow icon={IconPalette} label={t`Accent`} control={(props) => <AccentDots {...props} />} />
+              <div className="settings-rows-group" {...motionMark}>
+                <SettingRow
+                  ref={pages.rowRef('motion')}
+                  icon={IconPlayerPlay}
+                  label={t`Motion`}
+                  hint={t`Pages, covers and how fast they move`}
+                  value={motion.summary}
+                  onOpen={() => pages.open('motion')}
+                />
+              </div>
+            </SettingsRows>
+          </>
+        )}
+        {pages.page === 'motion' && (
+          <SettingsRowsDrillPage title={<Trans>Motion</Trans>} backRef={pages.backRef} onBack={pages.back} {...motionMark}>
+            {motion.rows}
+          </SettingsRowsDrillPage>
+        )}
+      </SettingsRowsDrill>
     </SettingsSection>
   )
 }
@@ -326,7 +435,7 @@ export function AppearanceSection() {
 /** The cover only flies inside a page transition, so it greys out when transitions are off. Fast mode
  * paces every animation (the `--dur-*` tokens, overlays, page motion), so it stands on its own.
  * Reduce motion, from the OS or chosen here, turns the other three off. */
-function MotionRows() {
+function useMotionRows() {
   const { t } = useLingui()
   const [choice] = useA11yPref('reduceMotion')
   const reduced = useReduceMotion()
@@ -340,7 +449,7 @@ function MotionRows() {
   const off =
     reduced && (choice === 'system' ? t`Off while your device asks for reduced motion.` : t`Off while motion is reduced.`)
 
-  return (
+  const rows = (
     <SettingsRows>
       <SettingRow
         settingId="reduce-motion"
@@ -368,6 +477,8 @@ function MotionRows() {
       <SettingRow label={t`Faster animations`} disabled={off} {...fast.row} />
     </SettingsRows>
   )
+  const summary = motionSummary({ asked: choice === 'system', reduced, transitions: transitions.on, covers: covers.on })
+  return { rows, summary }
 }
 
 /** One motion switch, kept on this device. */

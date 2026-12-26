@@ -2,7 +2,10 @@ import { Switch } from '@mantine/core'
 import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useReadingStatusSettings, useSaveReadingStatusSettings, type ReadingStatusSettings } from '../../api/hooks'
+import { IconClockPause } from '../../lib/icons'
+import { SettingsSummary } from '../../pages/settings/SettingsGroup'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { stoppedSummary } from '../../pages/settings/readingSummaries'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, SkeletonRows, listState } from '../ui/ListState'
 import { SettingRow } from './SettingRow'
@@ -25,10 +28,17 @@ export function ReadingStatusSection() {
   // Only the days wait for Save; a rule turns on and off at once.
   const [draft, setDraft] = useState<Partial<Record<Rule, number>>>({})
 
+  const card = {
+    id: 'reading-status',
+    title: <Trans>When I stop reading a series</Trans>,
+    icon: IconClockPause,
+    summary: <SettingsSummary query={query}>{() => data && stoppedSummary(data)}</SettingsSummary>,
+  }
+
   if (!data) {
     const phase = listState(query)
     return (
-      <SettingsSection id="reading-status" title={<Trans>Reading status</Trans>}>
+      <SettingsSection {...card}>
         {phase === 'error' ? (
           <ListError
             title={t`Couldn't load your reading status rules`}
@@ -69,8 +79,7 @@ export function ReadingStatusSection() {
 
   return (
     <SettingsSection
-      id="reading-status"
-      title={<Trans>Reading status</Trans>}
+      {...card}
       dirty={unsaved.length > 0}
       unsaved={unsaved}
       saving={save.isPending}

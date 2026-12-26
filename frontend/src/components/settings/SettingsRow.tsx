@@ -85,6 +85,7 @@ export function SettingsRowsState({
  * header with something unsaved in it, it stays as it is and the row says so; Cancel in the body drops it.
  */
 export function SettingsRow({
+  lead,
   title,
   chips,
   status,
@@ -95,6 +96,8 @@ export function SettingsRow({
   aside,
   children,
 }: {
+  /** A small picture of the item, before its name. */
+  lead?: ReactNode
   title: ReactNode
   chips?: ReactNode
   status?: RowStatus | null
@@ -138,6 +141,7 @@ export function SettingsRow({
             onToggle()
           }}
         >
+          {lead}
           {text}
           {state}
           {!opened && unsaved && (
@@ -149,6 +153,7 @@ export function SettingsRow({
         </UnstyledButton>
       ) : (
         <div className="settings-row-head">
+          {lead}
           {text}
           {state}
           {aside}
