@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate,
@@ -46,6 +46,7 @@ import { CountIndicator } from './ui/CountIndicator'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
+import { SeriesLine } from './ui/SeriesLine'
 import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -76,10 +77,9 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   const count = unread?.count ?? 0
   const phase = listState(inbox, items.length)
 
-  function open(item: InboxItem) {
+  function open(item: InboxItem, elsewhere: boolean) {
     if (!item.read) markRead.mutate(item.id)
-    close()
-    if (item.url) navigate(item.url)
+    if (!elsewhere) close()
   }
 
   return (
@@ -135,7 +135,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
             <VisuallyHidden>
               <Trans>Loading…</Trans>
             </VisuallyHidden>
-            <SkeletonRows rows={4} height={44} gap={6} />
+            <SkeletonRows rows={4} height={48} gap={16} />
           </Box>
         ) : phase === 'offline' ? (
           <Box px="sm" pb="sm">
@@ -153,7 +153,13 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
           <ScrollArea.Autosize mah={380} type="auto">
             <Stack gap={0}>
               {items.map((item) => (
-                <NotificationRow key={item.id} item={item} onOpen={open} />
+                <NotificationLine
+                  key={item.id}
+                  item={item}
+                  metaLines={2}
+                  time={relativeTime(item.createdAt, 'narrow')}
+                  onOpen={open}
+                />
               ))}
             </Stack>
           </ScrollArea.Autosize>
@@ -177,44 +183,44 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   )
 }
 
-function NotificationRow({
+/**
+ * One notification, in the bell and on the notifications page. A link to where it leads, or a button
+ * that marks it read when it leads nowhere. `elsewhere` is true when it opened in another tab.
+ */
+export function NotificationLine({
   item,
+  time,
+  metaLines,
   onOpen,
 }: {
   item: InboxItem
-  onOpen: (item: InboxItem) => void
+  time: string
+  metaLines: 2 | 'all'
+  onOpen: (item: InboxItem, elsewhere: boolean) => void
 }) {
   return (
-    <UnstyledButton
-      onClick={() => onOpen(item)}
-      px="sm"
-      py={8}
+    <SeriesLine
       className="inbox-row"
       data-read={String(item.read)}
-    >
-      <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Box mt={2}>
-          <NotificationVisual item={item} size={26} />
-        </Box>
-        <Stack gap={2} style={{ minWidth: 0 }}>
-          <Group gap={6} wrap="nowrap">
-            <Text size="xs" fw={item.read ? 400 : 600} lineClamp={1} style={{ minWidth: 0 }}>
-              <UnreadMark read={item.read} />
-              {item.title}
-            </Text>
-            <RepeatPill count={item.repeatCount} />
-          </Group>
-          <Text size="xs" c="var(--ink-3)" lineClamp={2}>
-            {item.body}
-          </Text>
-          {/* fz, not size: `size` takes a token ("xs"), and a raw number there resolves against
-              --mantine-line-height-{n}, which does not exist and lands as line-height: 100px. */}
-          <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-4)">
-            {relativeTime(item.createdAt, 'narrow')}
-          </Text>
-        </Stack>
-      </Group>
-    </UnstyledButton>
+      to={item.url ?? undefined}
+      onOpen={item.url ? undefined : () => onOpen(item, false)}
+      onFollow={(elsewhere) => onOpen(item, elsewhere)}
+      visual={<NotificationVisual item={item} />}
+      title={
+        <>
+          <UnreadMark read={item.read} />
+          {item.title}
+        </>
+      }
+      meta={[item.body]}
+      metaLines={metaLines}
+      end={
+        <>
+          <span className="inbox-time">{time}</span>
+          <RepeatPill count={item.repeatCount} />
+        </>
+      }
+    />
   )
 }
 
@@ -259,8 +265,8 @@ export function LevelIcon({ level, type }: { level: InboxItem['level']; type: In
   return <TypeIcon size={16} color="var(--ink-3)" />
 }
 
-/** Unread is said by a dot and the bolder title as well as the row's accent edge. */
-export function UnreadMark({ read = false }: { read?: boolean }) {
+/** Unread is said by a dot and the bolder title. */
+function UnreadMark({ read = false }: { read?: boolean }) {
   const { t } = useLingui()
   return (
     <>
@@ -271,7 +277,7 @@ export function UnreadMark({ read = false }: { read?: boolean }) {
 }
 
 /** How many events a stacked row stands for. Nothing for a row that happened once. */
-export function RepeatPill({ count }: { count?: number }) {
+function RepeatPill({ count }: { count?: number }) {
   if (!count || count < 2) return null
   return (
     <Badge
@@ -305,26 +311,25 @@ export function InboxToastTitle({ title, count }: { title: string; count?: numbe
  * exists would make "download failed" and "chapters downloaded" look identical at a glance, which is
  * the one distinction the row's colour is carrying.
  */
-export function NotificationVisual({ item, size }: { item: InboxItem; size: number }) {
-  const thumbSize = size < 30 ? 'sm' : 'md'
+function NotificationVisual({ item }: { item: InboxItem }) {
   // A badge or a bare icon sits in a slot as wide as the poster, so every row's text starts at one edge.
   if (item.badge) {
     return (
-      <span className="inbox-visual-slot" data-size={thumbSize}>
-        <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={thumbSize} />
+      <span className="inbox-visual-slot">
+        <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size="md" />
       </span>
     )
   }
   if (!item.coverUrl) {
     return (
-      <span className="inbox-visual-slot" data-size={thumbSize}>
+      <span className="inbox-visual-slot">
         <LevelIcon level={item.level} type={item.type} />
       </span>
     )
   }
 
   return (
-    <Thumb src={item.coverUrl} size={thumbSize}>
+    <Thumb src={item.coverUrl} data-series-cover={item.seriesId ?? undefined}>
       {item.level !== 'info' && (
         <span className="inbox-cover-badge">
           <IconAlertTriangle

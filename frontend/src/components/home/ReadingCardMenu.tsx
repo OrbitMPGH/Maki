@@ -3,15 +3,17 @@ import { LazyOverlay } from '../LazyOverlay'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
-import { Button, Group, Menu, Text } from '@mantine/core'
+import { Menu } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconBan, IconEyeOff, IconPlayerPause } from '../../lib/icons'
+import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
 import type { SeriesDto } from '../../api/types'
 import { OverflowButton } from '../ui/OverflowButton'
 import type { ReadingStatus } from '../ui/status'
 import { rememberCoverNear } from '../../lib/pageTransition'
+import { forget, willLeave, willReturn } from '../../lib/reflow'
 
 /**
  * The small menu on a reading-rail card or tile. A sibling of the card's link, never inside it:
@@ -24,12 +26,15 @@ export function ReadingCardMenu({
   className,
   variant = 'filled',
   size = 28,
+  next,
 }: {
   item: HomeReadingItem
   className: string
   /** `default` sits it in a row of buttons; the filled round default floats over a cover. */
   variant?: 'filled' | 'default'
   size?: number
+  /** On the hero: the series that takes its place, and so leaves the row of the rest. */
+  next?: number
 }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
@@ -86,6 +91,7 @@ export function ReadingCardMenu({
       {(committed) => (
         <ReadingCardMenuDropdown
           item={item}
+          next={next}
           trigger={trigger}
           anchorRef={buttonRef}
           opened={committed && open}
@@ -98,12 +104,14 @@ export function ReadingCardMenu({
 
 function ReadingCardMenuDropdown({
   item,
+  next,
   trigger,
   anchorRef,
   opened,
   onClose,
 }: {
   item: HomeReadingItem
+  next?: number
   trigger: React.ReactNode
   anchorRef: RefObject<HTMLButtonElement | null>
   opened: boolean
@@ -116,6 +124,8 @@ function ReadingCardMenuDropdown({
   const setReadingStatus = useSetReadingStatus()
   const pendingRef = useRef(false)
   const { seriesId, seriesTitle } = item
+  const listed = `series:${seriesId}`
+  const leaving = next === undefined ? [listed] : [listed, `series:${next}`]
 
   // mutateAsync, not mutate with callbacks: the optimistic update unmounts this card at once, and
   // per-call callbacks never fire for a component that is gone.
@@ -128,53 +138,33 @@ function ReadingCardMenuDropdown({
       queryClient.getQueryData<SeriesDto[]>(['series'])?.find((s) => s.id === seriesId)?.readingStatus
     const previousStatus: ReadingStatus =
       cached && cached !== 'OnHold' && cached !== 'Dropped' ? (cached as ReadingStatus) : 'Reading'
+    willLeave(...leaving)
     try {
       await setReadingStatus.mutateAsync({ seriesId, status })
     } catch (error) {
+      forget(...leaving)
       pendingRef.current = false
       const reason = errorText(error)
       notifications.show({ color: 'var(--danger)', message: t`Could not update ${seriesTitle}: ${reason}` })
       return
     }
     const appliedVersion = readingStatusVersion(seriesId)
-    let undone = false
-    const id = notifications.show({
+    notifications.undo({
       id: `reading-status-${seriesId}`,
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            {status === 'OnHold' ? (
-              <Trans>Put {seriesTitle} on hold.</Trans>
-            ) : (
-              <Trans>Dropped {seriesTitle}.</Trans>
-            )}
-          </Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            style={{ flexShrink: 0 }}
-            onClick={() => {
-              if (undone) return
-              undone = true
-              notifications.hide(id)
-              // Skip if another status change ran for this series since this toast appeared.
-              if (readingStatusVersion(seriesId) !== appliedVersion) return
-              const currentStatus =
-                queryClient.getQueryData<SeriesDto>(['series', seriesId])?.readingStatus ??
-                queryClient.getQueryData<SeriesDto[]>(['series'])?.find((s) => s.id === seriesId)?.readingStatus
-              if (currentStatus != null && currentStatus !== status) return
-              setReadingStatus.mutateAsync({ seriesId, status: previousStatus }).catch((error: unknown) => {
-                const reason = errorText(error)
-                notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })
-              })
-            }}
-          >
-            <Trans>Undo</Trans>
-          </Button>
-        </Group>
-      ),
+      name: seriesTitle,
+      cover: item.coverUrl,
+      did: status === 'OnHold' ? t`Put on hold` : t`Dropped`,
+      onUndo: () => {
+        // Skip if another status change ran for this series since this toast appeared.
+        if (readingStatusVersion(seriesId) !== appliedVersion) return
+        const currentStatus =
+          queryClient.getQueryData<SeriesDto>(['series', seriesId])?.readingStatus ??
+          queryClient.getQueryData<SeriesDto[]>(['series'])?.find((s) => s.id === seriesId)?.readingStatus
+        if (currentStatus != null && currentStatus !== status) return
+        willReturn(listed)
+        return setReadingStatus.mutateAsync({ seriesId, status: previousStatus })
+      },
     })
   }
 
@@ -182,42 +172,29 @@ function ReadingCardMenuDropdown({
     if (pendingRef.current) return
     pendingRef.current = true
     onClose()
+    willLeave(...leaving)
     try {
       await hide.mutateAsync({ seriesId, hidden: true })
     } catch (error) {
+      forget(...leaving)
       pendingRef.current = false
       const reason = errorText(error)
       notifications.show({ color: 'var(--danger)', message: t`Could not remove ${seriesTitle}: ${reason}` })
       return
     }
-    let undone = false
-    const id = notifications.show({
-      id: `home-hide-${seriesId}`,
+    notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            <Trans>Removed {seriesTitle}. It comes back when you read it again.</Trans>
-          </Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            style={{ flexShrink: 0 }}
-            onClick={() => {
-              if (undone) return
-              undone = true
-              notifications.hide(id)
-              hide.mutateAsync({ seriesId, hidden: false }).catch((error: unknown) => {
-                const reason = errorText(error)
-                notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })
-              })
-            }}
-          >
-            <Trans>Undo</Trans>
-          </Button>
-        </Group>
-      ),
+      name: seriesTitle,
+      cover: item.coverUrl,
+      did: t`Removed until you read it again`,
+      join: {
+        action: 'home-hide',
+        did: (count) => plural(count, { one: '# removed until next read', other: '# removed until next read' }),
+      },
+      onUndo: () => {
+        willReturn(listed)
+        return hide.mutateAsync({ seriesId, hidden: false })
+      },
     })
   }
 

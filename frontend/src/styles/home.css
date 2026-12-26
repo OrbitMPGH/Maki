@@ -96,7 +96,7 @@
 .continue-hero-poster-entering {
   position: relative;
   z-index: 1;
-  animation: hero-backdrop-in var(--dur-slow) var(--ease-move) both;
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
 }
 .continue-hero-placeholder {
   display: grid;

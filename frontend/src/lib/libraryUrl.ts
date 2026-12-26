@@ -152,6 +152,35 @@ export function paramsToSpec(params: URLSearchParams, sorts: readonly string[]):
   return Object.keys(out).length > 0 ? (out as Partial<LibraryFilterSpec>) : null
 }
 
+/**
+ * The view an address asks for when Library, which stays in memory, comes back under it. Null leaves
+ * the page as it is.
+ *
+ * An address with filters wins over what the page had. One without any finds the page as it was
+ * left, unless the page has already been shown under this very history entry: going Back to it shows
+ * `left`, what it held then.
+ */
+export function specForVisit({
+  address,
+  left,
+  shown,
+  sorts,
+  defaults,
+}: {
+  address: URLSearchParams
+  /** `specToParams` of the view this history entry last showed, or undefined for a new entry. */
+  left: string | undefined
+  /** `specToParams` of the view the page holds now. */
+  shown: string
+  sorts: readonly string[]
+  defaults: LibraryFilterSpec
+}): LibraryFilterSpec | null {
+  const asked = paramsToSpec(left === undefined ? address : new URLSearchParams(left), sorts)
+  if (asked === null && left === undefined) return null
+  const next = { ...defaults, ...asked }
+  return specToParams(next, defaults).toString() === shown ? null : next
+}
+
 /** The query parameter for the grid, list or table view. Not part of a saved filter. */
 export const VIEW_PARAM = 'view'
 

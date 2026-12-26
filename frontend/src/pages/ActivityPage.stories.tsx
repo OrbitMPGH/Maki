@@ -113,12 +113,12 @@ export const StatsStripShownWithValue: Story = {
   },
   play: async ({ canvasElement }) => {
     const strip = await waitFor(() => {
-      const found = canvasElement.querySelector('.figure-strip-reveal')
+      const found = canvasElement.querySelector('.figure-strip-reveal:not([data-hidden])')
       expect(found).not.toBeNull()
       return found!
     })
     await expect(strip).not.toHaveAttribute('data-hidden')
-    await expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible()
+    await waitFor(() => expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible())
   },
 }
 
@@ -176,14 +176,14 @@ export const TimeLeft: Story = {
   },
 }
 
-/** A row's time left sits under the series title, lined up with its text rather than its cover. */
-export const TimeLeftLinesUpWithTheTitle: Story = {
+/** A row's time left shares the line under the title with the chapter, so it never makes the row taller. */
+export const TimeLeftSharesTheChapterLine: Story = {
   play: async ({ canvas }) => {
-    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
-    const title = (eta.closest('td') as HTMLElement).querySelector('.series-cell-text') as HTMLElement
-    const text = eta.ownerDocument.createRange()
-    text.selectNodeContents(eta)
-    await expect(Math.abs(text.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2)
+    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .series-line-keep' }))[0]
+    const facts = eta.closest('.series-line-facts') as HTMLElement
+    const chapter = facts.querySelector('.series-line-meta') as HTMLElement
+    await expect(eta.getBoundingClientRect().left).toBeGreaterThan(chapter.getBoundingClientRect().left)
+    await expect(Math.abs(eta.getBoundingClientRect().bottom - facts.getBoundingClientRect().bottom)).toBeLessThanOrEqual(2)
   },
 }
 
@@ -261,7 +261,8 @@ export const ClearQueueConfirm: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
     const dialog = await body.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByText(/Pending downloads will be removed/)).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText(/^\d+ waiting downloads?$/)).toBeVisible())
+    await expect(within(dialog).getByText('Everything already downloaded')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   },
@@ -308,7 +309,7 @@ export const RemoveOneDownloadUndo: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.queryByRole('dialog')).toBeNull()
-    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await expect(await body.findByText('Removed from the queue')).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },

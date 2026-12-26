@@ -1,4 +1,8 @@
 /* --- Health workspace ------------------------------------------------------ */
+/* Where a figure at the top of the page leads, clear of the pinned bar. */
+.health-figure-target {
+  scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 1rem);
+}
 /* Three short facts side by side rather than a label column. */
 .health-facts {
   display: grid;

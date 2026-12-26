@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { ApiError } from './client'
 
-export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive'
+export type RecycleReason = 'deleteFile' | 'removeChapter' | 'seriesDelete' | 'seriesArchive' | 'sourceRemoval'
 
 export interface RecycleBinEntry {
   id: number
@@ -37,13 +37,12 @@ export function useRecycleBin(enabled = true) {
   return useApiQuery<RecycleBin>(['recycle-bin'], '/recyclebin', { enabled })
 }
 
-/** What the delete dialogs quote. Falls back to the server default until it has loaded. */
-export function useRecycleBinDays(enabled = true): number {
-  const { data } = useApiQuery<{ days: number }>(['recycle-bin', 'retention'], '/recyclebin/retention', {
-    enabled,
+/** How long the bin keeps a file, for the delete dialogs. 0 means the next cleanup takes it. */
+export function useRecycleBinRetention() {
+  return useApiQuery<{ days: number }>(['recycle-bin', 'retention'], '/recyclebin/retention', {
     staleTime: 60_000,
+    meta: { silent: true },
   })
-  return data?.days ?? 14
 }
 
 function useInvalidateLibrary() {
@@ -53,10 +52,17 @@ function useInvalidateLibrary() {
   }
 }
 
+interface RestoredFile {
+  linked: boolean
+  /** The file's record is back in its series: with its chapters, or unlinked in the Files tab. */
+  inSeries: boolean
+  chapters: number
+}
+
 export function useRestoreFromRecycleBin() {
   const invalidate = useInvalidateLibrary()
   return useMutation({
-    mutationFn: (id: number) => apiPost<{ linked: boolean; chapters: number }>(`/recyclebin/${id}/restore`),
+    mutationFn: (id: number) => apiPost<RestoredFile>(`/recyclebin/${id}/restore`),
     onSuccess: invalidate,
   })
 }
@@ -64,16 +70,19 @@ export function useRestoreFromRecycleBin() {
 export interface BulkResult {
   done: number
   failed: number
-  /** Restored files that came back without a chapter to link to. */
+  /** Restored files no series has any more, which Health can import. */
   unlinked: number
+  /** Restored files that are back in their series without a chapter, as their source had been removed. */
+  unlinkedInSeries: number
 }
 
 /** One request per file, then one refresh: the server has no batch endpoint, and a refetch per file would redraw the list mid-run. */
-async function eachEntry(ids: number[], run: (id: number) => Promise<boolean>): Promise<BulkResult> {
-  const result: BulkResult = { done: 0, failed: 0, unlinked: 0 }
+async function eachEntry(ids: number[], run: (id: number) => Promise<Partial<RestoredFile>>): Promise<BulkResult> {
+  const result: BulkResult = { done: 0, failed: 0, unlinked: 0, unlinkedInSeries: 0 }
   for (const id of ids) {
     try {
-      if (!(await run(id))) result.unlinked++
+      const { linked, inSeries } = await run(id)
+      if (linked === false) result[inSeries ? 'unlinkedInSeries' : 'unlinked']++
       result.done++
     } catch {
       result.failed++
@@ -86,10 +95,7 @@ export function useRestoreManyFromRecycleBin() {
   const invalidate = useInvalidateLibrary()
   return useMutation({
     mutationFn: (ids: number[]) =>
-      eachEntry(ids, async (id) => {
-        const r = await apiPost<{ linked: boolean }>(`/recyclebin/${id}/restore`)
-        return r.linked
-      }),
+      eachEntry(ids, (id) => apiPost<RestoredFile>(`/recyclebin/${id}/restore`)),
     onSettled: invalidate,
   })
 }
@@ -100,7 +106,7 @@ export function useDeleteManyFromRecycleBin() {
     mutationFn: (ids: number[]) =>
       eachEntry(ids, async (id) => {
         await apiDelete<void>(`/recyclebin/${id}`)
-        return true
+        return {}
       }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['recycle-bin'] }),
   })

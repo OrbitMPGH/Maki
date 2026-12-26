@@ -134,6 +134,59 @@ export const WantedChaptersMissing: Story = {
   },
 }
 
+/** Read, then cleared from disk: the bar and count drop to what is left, the ring stays closed. */
+export const DeletedFilesAreNotOnDisk: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      newChapterCount: 0,
+      wantedChapterCount: 48,
+      chapterFileCount: 12,
+      removedChapterCount: 36,
+      readChapterCount: 48,
+      progressTotal: 48,
+      progressHave: 48,
+      progressReadable: 48,
+      progressRead: 48,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('12 of 48')).toBeVisible()
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar-hit')).toHaveAttribute('data-tip', '12 of 48 downloaded, 48 read')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('25%')
+    await expect(card.querySelector('.progress-bar-rest')).toBeNull()
+    const disc = await canvas.findByRole('img', { name: /\. All downloaded chapters read$/ })
+    await expect(disc).toHaveAttribute('data-read', 'all')
+  },
+}
+
+/** Deleted before they were read: they are left to read, but not drawn as unread chapters on disk. */
+export const ReadingBarLeavesOutDeleted: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      chapterFileCount: 6,
+      removedChapterCount: 18,
+      progressTotal: 48,
+      progressHave: 24,
+      progressReadable: 24,
+      progressRead: 12,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('25%')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('12.5%')
+  },
+}
+
 export const Completed: Story = {
   args: { series: kitchen },
 }

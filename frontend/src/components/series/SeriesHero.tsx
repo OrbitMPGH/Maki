@@ -192,23 +192,21 @@ export function SeriesHero({
             ),
         [series, readTracking],
     )
-    // On disk leaves those chapters out, and the ones whose file was deleted on purpose; reading
-    // progress still counts both.
+    // On disk leaves those chapters out; reading progress still counts them.
     const removed = series.removedChapterCount ?? 0
     const downloads = useMemo(
         () =>
-            fileMissing === 0 && removed === 0
+            fileMissing === 0
                 ? progress
                 : seriesProgressVisual(
                       {
                           ...series,
                           chapterFileCount: Math.max(0, series.chapterFileCount - fileMissing),
-                          removedChapterCount: 0,
-                          progressHave: Math.max(0, (series.progressHave ?? 0) - fileMissing - removed),
+                          progressHave: Math.max(0, (series.progressHave ?? 0) - fileMissing),
                       },
                       readTracking,
                   ),
-        [progress, series, readTracking, fileMissing, removed],
+        [progress, series, readTracking, fileMissing],
     )
 
     // Hoisted out of the JSX below: Lingui names a placeholder after the expression only when that

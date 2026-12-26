@@ -55,3 +55,21 @@ export const NoCover: Story = {
     await expect(canvasElement.querySelector('img')).toBeNull()
   },
 }
+
+/** While the chapter loads: the spinner lies over the cover, and the page being left dims. */
+export const Opening: Story = {
+  args: { opening: true, overPage: true },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Loading…')).toBeInTheDocument()
+    await expect(canvas.getByRole('status')).toHaveTextContent('Chapter 133')
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeInTheDocument()
+  },
+}
+
+export const OpeningWithoutCover: Story = {
+  args: { opening: true, coverUrl: null },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Loading…')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeNull()
+  },
+}

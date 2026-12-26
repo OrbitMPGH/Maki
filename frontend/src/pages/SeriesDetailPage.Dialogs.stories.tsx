@@ -145,7 +145,9 @@ export const RemoveSeriesDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Remove from library' }))
-    await expect(await body(canvasElement).findByRole('checkbox', { name: /also delete files/i })).toBeVisible()
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove Lanterns Over Kasumi?' })
+    await expect(await within(dialog).findByText(/^\d+ files, [\d.]+ GB$/)).toBeVisible()
+    await expect(within(dialog).getByRole('radio', { name: 'Keep' })).toBeChecked()
   },
 }
 
@@ -222,7 +224,7 @@ export const RemoveOfflineChapterUndo: Story = {
     const label = menu.getAttribute('aria-label')!.replace(/^More actions for /, '')
     await userEvent.click(menu)
     await userEvent.click(await page.findByRole('menuitem', { name: 'Remove from this device' }))
-    await expect(await page.findByText(`Removed ${label} of Lanterns Over Kasumi from this device.`)).toBeVisible()
+    await expect(await page.findByText(`${label} removed from this device`)).toBeVisible()
     await expect(page.queryByRole('dialog')).toBeNull()
     await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
     await userEvent.click(await canvas.findByRole('button', { name: `More actions for ${label}` }))

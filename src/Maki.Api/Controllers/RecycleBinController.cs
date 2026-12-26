@@ -79,8 +79,8 @@ public class RecycleBinController(
         var result = await bin.RestoreAsync(id, ct);
         return result.Status switch
         {
-            RecycleBinService.RestoreStatus.Linked => Ok(new { linked = true, chapters = result.ChaptersLinked }),
-            RecycleBinService.RestoreStatus.Unlinked => Ok(new { linked = false, chapters = 0 }),
+            RecycleBinService.RestoreStatus.Linked => Ok(new { linked = true, inSeries = true, chapters = result.ChaptersLinked }),
+            RecycleBinService.RestoreStatus.Unlinked => Ok(new { linked = false, inSeries = result.InSeries, chapters = 0 }),
             RecycleBinService.RestoreStatus.NotFound => this.NotFoundMessage(localizer, "error.recycleBin.notFound"),
             RecycleBinService.RestoreStatus.FileMissing => this.Gone(localizer, "error.recycleBin.fileMissing"),
             RecycleBinService.RestoreStatus.TargetExists => this.Conflict(localizer, "error.recycleBin.targetExists"),
@@ -152,6 +152,7 @@ public class RecycleBinController(
         RecycleReason.RemoveChapter => "removeChapter",
         RecycleReason.SeriesDelete => "seriesDelete",
         RecycleReason.SeriesArchive => "seriesArchive",
+        RecycleReason.SourceRemoval => "sourceRemoval",
         _ => "deleteFile"
     };
 }

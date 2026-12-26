@@ -70,7 +70,8 @@ public class InboxController(
     IRequestLocale requestLocale,
     TimeProvider time,
     ILocalizer localizer,
-    InboxService? inbox = null) : ControllerBase
+    InboxService? inbox = null,
+    RemovedInboxRows? removedRows = null) : ControllerBase
 {
     /// <summary>One page of the feed. Deliberately modest: the bell shows far fewer.</summary>
     private const int MaxTake = 100;
@@ -216,13 +217,55 @@ public class InboxController(
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Dismiss(int id, CancellationToken ct)
     {
-        var deleted = await db.UserNotifications.Where(n => n.Id == id).ExecuteDeleteAsync(ct);
-        if (deleted == 0 && inbox?.ReplacementOf(id) is { } next)
+        var row = await TakeOutAsync(id, ct);
+        if (row is null && inbox?.ReplacementOf(id) is { } next)
         {
-            deleted = await db.UserNotifications.Where(n => n.Id == next).ExecuteDeleteAsync(ct);
+            row = await TakeOutAsync(next, ct);
         }
 
-        return deleted == 0 ? NotFound() : NoContent();
+        if (row is null)
+        {
+            return NotFound();
+        }
+
+        removedRows?.Remember(id, row);
+        return NoContent();
+    }
+
+    /// <summary>Deletes the caller's row and returns it as it was, for Undo; null when it is not there.</summary>
+    private async Task<UserNotification?> TakeOutAsync(int id, CancellationToken ct)
+    {
+        var row = await db.UserNotifications.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct);
+        return row is not null && await db.UserNotifications.Where(n => n.Id == id).ExecuteDeleteAsync(ct) > 0
+            ? row
+            : null;
+    }
+
+    /// <summary>
+    /// Puts back a notification dismissed in the last day, under its old id and so in its old
+    /// place in the feed. Only the user who dismissed it can.
+    /// </summary>
+    [HttpPost("{id:int}/restore")]
+    public async Task<IActionResult> Restore(int id, CancellationToken ct)
+    {
+        if (removedRows?.Take(currentUser.UserId, id) is not { } row)
+        {
+            return NotFound();
+        }
+
+        db.UserNotifications.Add(row);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Undo offers another try, which needs the row again.
+            removedRows.Remember(id, row);
+            throw;
+        }
+
+        return NoContent();
     }
 
     /// <summary>Empties the caller's inbox. Read and unread alike — "clear all" means all.</summary>

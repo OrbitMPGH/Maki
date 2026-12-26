@@ -1,3 +1,5 @@
+import { scrollBehavior } from './scrollBehavior'
+
 /**
  * Which box the page scrolls in.
  *
@@ -38,6 +40,22 @@ export function scrollPageTo(top: number): void {
   const el = pageScroller()
   if (el) el.scrollTo(0, top)
   else window.scrollTo(0, top)
+}
+
+/**
+ * Leads to a place further down the page, for a figure that opens a list there: scrolls it up under
+ * the pinned bars (its `scroll-margin-top`) and moves the focus to it. One that already starts in the
+ * upper half of the window stays where it is.
+ */
+export function goToOnPage(el: HTMLElement): void {
+  const scroller = pageScroller()
+  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+  const top = el.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0) - margin
+  if (top < 0 || top > pageViewportHeight() / 2) {
+    ;(scroller ?? window).scrollTo({ top: pageScrollTop() + top, behavior: scrollBehavior() })
+  }
+  if (!el.hasAttribute('tabindex')) el.tabIndex = -1
+  el.focus({ preventScroll: true })
 }
 
 /**

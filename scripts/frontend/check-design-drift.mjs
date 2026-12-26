@@ -14,6 +14,10 @@
  * - No raw font size or corner: both come from the scales at the top of theme.css (--type-*,
  *   --radius-*) or Mantine's (theme.ts). SCALE_EXCEPTIONS lists the few that stay, each with its reason.
  * - Three text weights, 400, 600 and 700. 800 (--fw-heavy) only on titles in the display face.
+ * - No @keyframes outside the shared movements (the mv-* set in theme.css). KEYFRAME_EXCEPTIONS lists
+ *   the few that stay, each with its reason.
+ * - No time typed by hand in a transition, an animation or an .animate() call: "Faster animations"
+ *   would leave it slow. CSS takes var(--dur-*), script pacedMs(DUR.*). TIME_EXCEPTIONS lists what stays.
  * - No document.getAnimations({ subtree: true }) (scans the whole document and stalls transitions).
  *
  * Usage: node scripts/frontend/check-design-drift.mjs [src-dir]
@@ -350,6 +354,125 @@ function rawLengthIn(expr) {
   return null
 }
 
+/** The movements (theme.css, "Movements"). `mv-fade-again` is mv-fade under the name that restarts it. */
+const MOVEMENTS = new Set(['mv-fade', 'mv-fade-again', 'mv-fade-out', 'mv-rise', 'mv-open', 'mv-step', 'mv-pop', 'mv-tint'])
+
+/**
+ * Keyframes that are not one of the movements: [name, reason]. An entry nothing uses any more fails.
+ */
+const WAITS = 'loops while something is waiting or running'
+const KEYFRAME_EXCEPTIONS = [
+  ['pending-dots', WAITS],
+  ['progress-stripes', WAITS],
+  ['progress-indeterminate', WAITS],
+  ['progress-indeterminate-rtl', WAITS],
+  ['status-dot-pulse', WAITS],
+  ['preview-chapter-sweep', WAITS],
+  ['catalogue-search-slide', WAITS],
+  ['reader-page-pulse', WAITS],
+  ['reader-page-pulse-light', WAITS],
+  ['reader-scrub-upscaling', WAITS],
+  ['reader-enhance-sweep', WAITS],
+  ['reader-enhance-line-sweep', WAITS],
+  ['reader-enhance-spin', WAITS],
+  ['shortcut-recording', 'loops while a key press is awaited'],
+  ['busy-fade', 'shows a wait only once it has lasted a moment'],
+  ['reflow-back-card', 'a Tint drawn as a ring, because a card has a surface of its own'],
+  ['reflow-back-pinned', "a Tint for the library table's pinned title cell, which paints its own ground"],
+  ['rating-quick-open', 'Grow between the pill and the buttons, each measured in place'],
+  ['rating-quick-close', 'Grow between the pill and the buttons, each measured in place'],
+  ['settings-flash', 'a Tint drawn as a ring, because a card has a surface of its own'],
+  ['hero-tint-in', "eases a registered number the band's colours are mixed with"],
+  ['sdn-land', 'one scene played once, when a source finds a series'],
+  ['sdn-sweep', 'one scene played once, when a source finds a series'],
+  ['rewind-progress-fill', "Rewind's own clock: how long a slide stays"],
+]
+/**
+ * Times that may stay raw: [file, selector (.css) or 'script' (.ts, .tsx), reason].
+ */
+const TIME_EXCEPTIONS = [
+  ['theme.css', '.delayed-fallback', 'a wait before a loading state shows, not a movement'],
+  ['theme.css', '.layout-frame.is-dropping', 'the layout editor sets --drop from how far the card falls'],
+  ['components/layout/LayoutEditSurface.tsx', 'script', 'the layout editor times a move by its distance'],
+  ['components/series/RatingPill.tsx', 'script', 'the hover delay made visible, as long as the delay is'],
+  ['pages/rewind/RewindIntro.tsx', 'script', 'the art drifts for as long as its slide stays'],
+]
+const usedKeyframes = new Set()
+const usedTimes = new Set()
+
+const TIME_HINT =
+  'Use a --dur-* token (script: pacedMs(DUR.*) from lib/motion.ts), or calc() on one, so "Faster animations" reaches it.'
+
+const rawTimeIn = (value) =>
+  [...value.matchAll(/(?<![\w.#-])(\d*\.?\d+)(ms|s)\b/g)].find(([text, n]) => Number(n) !== 0 && text !== '1ms' && text !== '0.001ms')?.[0]
+
+function timeException(rel, where) {
+  const index = TIME_EXCEPTIONS.findIndex(([file, key]) => file === rel && key === where)
+  if (index >= 0) usedTimes.add(index)
+  return index >= 0
+}
+
+function checkCssMotion(rel, clean) {
+  for (const m of clean.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/g)) {
+    const name = m[1]
+    if (MOVEMENTS.has(name) && rel === 'theme.css') continue
+    const exception = KEYFRAME_EXCEPTIONS.findIndex(([key]) => key === name)
+    if (exception >= 0) {
+      usedKeyframes.add(exception)
+      continue
+    }
+    failures.push(
+      `frontend/src/${rel}:${lineOfOffset(clean, m.index)}: new @keyframes ${name}. Point the rule at the shared movement for this event (mv-* in theme.css), or add it to KEYFRAME_EXCEPTIONS with a reason.`,
+    )
+  }
+  const rules = /([^{};]*)\{|(?<![\w-])((?:transition|animation)(?:-duration|-delay)?|--[\w-]+)\s*:\s*([^;{}]+)/g
+  let selector = ''
+  for (const m of clean.matchAll(rules)) {
+    if (m[1] !== undefined) {
+      selector = m[1].trim().replace(/\s+/g, ' ')
+      continue
+    }
+    const [prop, value] = [m[2], m[3].trim()]
+    if (rel === 'theme.css' && prop.startsWith('--dur-')) continue
+    const time = rawTimeIn(value)
+    if (!time || timeException(rel, selector)) continue
+    failures.push(`frontend/src/${rel}:${lineOfOffset(clean, m.index)}: raw time ${time} in "${prop}". ${TIME_HINT}`)
+  }
+}
+
+/** Whether a time already runs at the reader's pace, through same-file constants. */
+function isPaced(expr, consts, depth = 0) {
+  if (!expr || depth > 6) return false
+  if (ts.isIdentifier(expr)) return (consts.get(expr.text) ?? []).some((value) => isPaced(value, consts, depth + 1))
+  if (ts.isCallExpression(expr) && /^paced(?:Ms)?$/.test(expr.expression.getText())) return true
+  let paced = false
+  ts.forEachChild(expr, (child) => {
+    paced ||= isPaced(child, consts, depth + 1)
+  })
+  return paced
+}
+
+/** The raw time an expression can end up as, or null. Same-file constants are followed; a parameter passes. */
+function rawTimeOf(expr, consts, depth = 0) {
+  if (!expr || depth > 6) return null
+  const follow = (n) => rawTimeOf(n, consts, depth + 1)
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) return follow(expr.expression)
+  if (ts.isNumericLiteral(expr)) return Number(expr.text) === 0 ? null : expr.text
+  if (ts.isIdentifier(expr)) return (consts.get(expr.text) ?? []).map(follow).find(Boolean) ?? null
+  if (ts.isConditionalExpression(expr)) return follow(expr.whenTrue) ?? follow(expr.whenFalse)
+  if (ts.isCallExpression(expr)) {
+    const name = expr.expression.getText()
+    if (name === 'pacedMs' || name === 'paced') return ts.isNumericLiteral(expr.arguments[0]) ? follow(expr.arguments[0]) : null
+    return /^Math\./.test(name) ? (expr.arguments.map(follow).find(Boolean) ?? null) : null
+  }
+  if (ts.isBinaryExpression(expr)) {
+    if (isPaced(expr, consts)) return null
+    const sides = [follow(expr.left), follow(expr.right)]
+    return sides.some(Boolean) ? expr.getText() : null
+  }
+  return null
+}
+
 const phosphorIcons = loadPhosphorIconNames()
 
 const files = []
@@ -381,6 +504,7 @@ for (const { full, rel } of files) {
     }
     checkCssScales(rel, clean)
     checkCssWeights(rel, clean)
+    checkCssMotion(rel, clean)
     continue
   }
 
@@ -400,6 +524,42 @@ for (const { full, rel } of files) {
     ts.forEachChild(node, collectXwideVars)
   }
   collectXwideVars(sf)
+
+  const consts = new Map()
+  const collectConsts = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      consts.set(node.name.text, [...(consts.get(node.name.text) ?? []), node.initializer])
+    }
+    ts.forEachChild(node, collectConsts)
+  }
+  collectConsts(sf)
+
+  const rawTime = (node, where, time) => {
+    if (time === null || time === undefined || timeException(rel, 'script')) return
+    failures.push(`frontend/src/${rel}:${lineOfNode(sf, node)}: raw time ${time} in ${where}. ${TIME_HINT}`)
+  }
+  /** `duration`, `delay` and `endDelay` in an options object, written in place or in a const of this file. */
+  const checkTiming = (options, where) => {
+    let target = options
+    if (target && ts.isIdentifier(target)) target = consts.get(target.text)?.[0]
+    while (target && (ts.isParenthesizedExpression(target) || ts.isAsExpression(target))) target = target.expression
+    if (!target) return
+    if (!ts.isObjectLiteralExpression(target)) return rawTime(target, where, rawTimeOf(target, consts))
+    for (const prop of target.properties) {
+      if (!prop.name || !/^(?:duration|delay|endDelay|exitDuration)$/.test(propNameText(prop.name) ?? '')) continue
+      const value = ts.isShorthandPropertyAssignment(prop) ? prop.name : prop.initializer
+      rawTime(prop, where, rawTimeOf(value, consts))
+    }
+  }
+  const checkMotionValue = (node, name, value) => {
+    if (!value || !/^(?:transition|animation)(?:Duration|Delay)?$/.test(name ?? '')) return
+    exprHasString(value, (text) => {
+      rawTime(node, name, rawTimeIn(text))
+      return false
+    })
+    const expr = ts.isJsxExpression(value) ? value.expression : value
+    if (/(?:Duration|Delay)$/.test(name) && expr && ts.isNumericLiteral(expr)) rawTime(node, name, rawTimeOf(expr, consts))
+  }
 
   const inReader = rel.startsWith('pages/reader/')
 
@@ -427,11 +587,19 @@ for (const { full, rel } of files) {
   }
 
   const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'animate') {
+      checkTiming(node.arguments[1], '.animate()')
+    }
     if (ts.isPropertyAssignment(node)) {
+      checkMotionValue(node, propNameText(node.name), node.initializer)
       checkScale(node, propNameText(node.name), node.initializer)
       checkWeight(node, propNameText(node.name), node.initializer)
     }
     if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+      if (node.name.text === 'transitionProps' && node.initializer && ts.isJsxExpression(node.initializer)) {
+        checkTiming(node.initializer.expression, 'transitionProps')
+      }
+      checkMotionValue(node, node.name.text, node.initializer)
       checkScale(node, node.name.text, node.initializer)
       checkWeight(node, node.name.text, node.initializer)
     }
@@ -528,6 +696,12 @@ for (const { full, rel } of files) {
 if (!process.argv[2]) {
   SCALE_EXCEPTIONS.forEach(([file, key], i) => {
     if (!usedExceptions.has(i)) failures.push(`check-design-drift.mjs: the exception for ${file} "${key}" is no longer needed. Remove it.`)
+  })
+  KEYFRAME_EXCEPTIONS.forEach(([name], i) => {
+    if (!usedKeyframes.has(i)) failures.push(`check-design-drift.mjs: the exception for @keyframes ${name} is no longer needed. Remove it.`)
+  })
+  TIME_EXCEPTIONS.forEach(([file, key], i) => {
+    if (!usedTimes.has(i)) failures.push(`check-design-drift.mjs: the time exception for ${file} "${key}" is no longer needed. Remove it.`)
   })
 }
 

@@ -415,6 +415,82 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
 
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []
 
+const nextChapterWrites: string[] = []
+let openNextChapter: () => void = () => {}
+
+/**
+ * The last page stays while the next chapter loads, as a picture only: keys do nothing yet, nothing
+ * about the old page is written to the new chapter, and a card says that it is loading. The same card
+ * then names the chapter.
+ */
+export const NextChapterKeepsThePage: Story = {
+  parameters: {
+    ...open(7810),
+    msw: [
+      http.get(api('/reader/chapter/:id'), async ({ params }) => {
+        if (params.id === '7810') {
+          return HttpResponse.json({
+            ...chapters[1132],
+            chapterId: 7810,
+            resumePage: 17,
+            nextChapterId: 7811,
+            prefs: { ...chapters[1132].prefs, autoNextChapter: true, showPageNumber: true },
+          })
+        }
+        await new Promise<void>((resolve) => (openNextChapter = resolve))
+        return HttpResponse.json({
+          ...chapters[1132],
+          chapterId: 7811,
+          label: 'Chapter 133',
+          number: 133,
+          resumePage: 0,
+          previousChapterId: 7810,
+          nextChapterId: null,
+          prefs: { ...chapters[1132].prefs, showPageNumber: true },
+        })
+      }),
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        if (params.id === '7811') nextChapterWrites.push(`page ${((await request.json()) as { pageIndex: number }).pageIndex}`)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.put(api('/reader/chapter/:id/bookmark/:page'), ({ params }) => {
+        nextChapterWrites.push(`bookmark ${params.id}/${params.page}`)
+        return HttpResponse.json({ bookmarked: true })
+      }),
+    ],
+  },
+  beforeEach: () => {
+    nextChapterWrites.length = 0
+    setProgressDebounceForTest(50, 50)
+    return () => {
+      openNextChapter()
+      setProgressDebounceForTest(null, null)
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const held = () => canvasElement.querySelector<HTMLElement>('.reader-held')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(held()?.querySelector('canvas')).toBeVisible())
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
+    await userEvent.keyboard('b{ArrowLeft}{ArrowRight}{End}')
+    const card = () => canvasElement.querySelector<HTMLElement>('.reader-chapter-banner')
+    await waitFor(() => expect(card()).toHaveTextContent('Loading…'))
+    await expect(canvasElement.querySelector('.reader-opening-veil')).not.toBeNull()
+    const opened = card()
+    openNextChapter()
+    await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toBeVisible()
+    await waitFor(() => expect(held()).toBeNull())
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeNull()
+    await expect(card()).toBe(opened)
+    await expect(card()).toHaveTextContent('Chapter 133')
+    await expect(card()).toHaveTextContent('18 pages')
+    await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(nextChapterWrites).toEqual(['page 1']))
+  },
+}
+
 /** The first half of a wide last page is not the end: the chapter completes on the second half. */
 export const SplitLastPageCompletesOnItsSecondHalf: Story = {
   parameters: {

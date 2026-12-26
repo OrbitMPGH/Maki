@@ -5,6 +5,7 @@ import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
+import { pacedMs } from '../lib/motion'
 import { fadeInImage } from '../lib/useImageReveal'
 import { Tooltip } from './ui/Tooltip'
 
@@ -84,14 +85,14 @@ export function LuckyButton({
     for (const f of faces) {
       if (f.coverUrl) new Image().src = f.coverUrl
     }
-    void tumble(700)
+    void tumble()
     // A pool of one has no faces to flip through, so its only face is the winner from the start.
     setRevealed(faces.length === 1)
     setFace(faces[0])
     let at = 0
     const steps = FLIP_STEPS.slice(FLIP_STEPS.length - (faces.length - 1))
     faces.slice(1).forEach((f, i) => {
-      at += steps[i]
+      at += pacedMs(steps[i] / 1000)
       const last = i === faces.length - 2
       timers.current.push(
         window.setTimeout(() => {

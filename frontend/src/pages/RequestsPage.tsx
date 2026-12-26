@@ -4,7 +4,7 @@ import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Badge, Button, Group, Menu, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea, Divider } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Modal, NumberInput, Tabs, Select, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconCheck,
@@ -44,7 +44,7 @@ import { Panel } from '../components/ui/Panel'
 import { okButtonVars } from '../components/ui/status'
 import { useLabel } from '../i18n-context'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { Thumb } from '../components/ui/Thumb'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
 import { Tooltip } from '../components/ui/Tooltip'
@@ -257,11 +257,11 @@ export default function RequestsPage() {
           <Stack gap="xs" aria-hidden>
             {[0, 1, 2].map((i) => (
               <Panel key={i} p="sm">
-                <div className="requests-row">
-                  <Skeleton w={56} h={84} radius="var(--radius-thumb)" />
-                  <div className="requests-row-main">
-                    <Skeleton h={18} w="45%" />
-                    <Skeleton h={14} w="65%" mt={10} />
+                <div className="series-line requests-row" data-size="lg">
+                  <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
+                  <div className="series-line-text">
+                    <Skeleton h={14} w="45%" />
+                    <Skeleton h={12} w="65%" mt={10} />
                   </div>
                 </div>
               </Panel>
@@ -317,19 +317,29 @@ export default function RequestsPage() {
               )
               return (
                 <Panel key={r.id} p="sm">
-                  <div className="requests-row">
-                    <Thumb src={r.coverUrl} size="lg" data-series-cover={r.seriesId ?? undefined} />
-
-                    <div className="requests-row-main">
-                      <Group gap="xs">
-                        <Text className="series-title">
-                          {r.title}
+                  <SeriesLine
+                    size="lg"
+                    className="requests-row"
+                    data-card="sm"
+                    seriesId={r.seriesId}
+                    title={r.title}
+                    coverUrl={r.coverUrl}
+                    metaLines="all"
+                    meta={[
+                      r.year,
+                      r.editedAt ? (
+                        <Text key="range" span inherit c="var(--ink)" fw={600}>
+                          {chapterRangeLabel(r.chapterStart, r.chapterEnd)}
                         </Text>
-                        {r.year && (
-                          <Text size="sm" c="var(--ink-3)">
-                            {r.year}
-                          </Text>
-                        )}
+                      ) : (
+                        chapterRangeLabel(r.chapterStart, r.chapterEnd)
+                      ),
+                      <Trans key="byline" context="request byline">
+                        {requestedBy}, <TimeAgo value={r.created} />
+                      </Trans>,
+                    ]}
+                    pills={
+                      <>
                         {/* The Pending tab and a resolved request's own line already say it. */}
                         {(filter === 'all' || r.status === 'Processing') && (
                           <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
@@ -339,121 +349,112 @@ export default function RequestsPage() {
                         <Badge size="sm" variant="light" color="var(--neutral)">
                           {r.kind === 'NewSeries' ? t`New series` : t`Chapters`}
                         </Badge>
-                      </Group>
-
-                      <Group gap="xs" mt={4}>
-                        <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>
-                          {chapterRangeLabel(r.chapterStart, r.chapterEnd)}
-                        </Text>
-                        <Divider orientation="vertical" />
-                        <Text size="sm" c="var(--ink-3)">
-                          <Trans context="request byline">
-                            {requestedBy}, <TimeAgo value={r.created} />
-                          </Trans>
-                        </Text>
-                      </Group>
-
-                      {/* The admin's range is what will be queued, so it leads, but what was actually
-                          asked for has to stay visible, or a trimmed request reads as the requester's
-                          own. */}
-                      {r.editedAt && (
-                        <Text size="xs" c="var(--ink-3)" mt={2}>
-                          {editedBy ? (
-                            <Trans>
-                              Adjusted by {editedBy}, asked for {askedFor}
-                            </Trans>
-                          ) : (
-                            <Trans>Adjusted, asked for {askedFor}</Trans>
-                          )}
-                        </Text>
-                      )}
-
-                      {r.note && (
-                        <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
-                          {r.note}
-                        </Text>
-                      )}
-
-                      {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
-                        <Text size="xs" c="var(--ink-3)" mt={4}>
-                          {resolutionNote && r.status !== 'Processing' ? (
-                            <Trans context="request outcome">
-                              {outcomeLine}. {resolutionNote}
-                            </Trans>
-                          ) : (
-                            outcomeLine
-                          )}
-                        </Text>
-                      )}
-                    </div>
-
-                    {isAdmin && r.status === 'Pending' && (
-                      <div className="requests-row-actions">
-                        <Button
-                          size="xs"
-                          variant="light"
-                          color="var(--ok)"
-                          leftSection={<IconCheck size={16} />}
-                          onClick={() => openApprove(r)}
-                          aria-label={t`Approve ${title}`}
-                        >
-                          <Trans>Approve</Trans>
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="light"
-                          color="var(--danger)"
-                          leftSection={<IconX size={16} />}
-                          onClick={() => {
-                            setRejecting(r)
-                            setRejectNote('')
-                          }}
-                          aria-label={t`Reject ${title}`}
-                        >
-                          <Trans>Reject</Trans>
-                        </Button>
-                      </div>
-                    )}
-                    <div className="requests-row-more">
-                      {r.seriesId != null && (
-                        <Tooltip label={t`Open series`}>
-                          <ActionIcon
-                            component={Link}
-                            to={`/series/${r.seriesId}`}
-                            variant="subtle"
-                            color="var(--neutral)"
-                            aria-label={t`Open ${title}`}
-                          >
-                            <IconExternalLink size={17} />
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                      {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
-                        <Menu position="bottom-end" withinPortal>
-                          <Menu.Target>
-                            <OverflowButton
-                              aria-label={t`More actions for ${title}`}
-                              loading={remove.isPending && remove.variables === r.id}
-                            />
-                          </Menu.Target>
-                          <Menu.Dropdown>
-                            {isAdmin && r.status === 'Pending' && (
-                              <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => openEdit(r)}>
-                                <Trans>Change the chapter range</Trans>
-                              </Menu.Item>
-                            )}
-                            <Menu.Item
-                              color="var(--danger)"
-                              leftSection={<IconTrash size={16} />}
-                              onClick={() => setRemoving(r)}
+                      </>
+                    }
+                    end={
+                      <>
+                        {isAdmin && r.status === 'Pending' && (
+                          <div className="requests-row-actions">
+                            <Button
+                              size="xs"
+                              variant="light"
+                              color="var(--ok)"
+                              leftSection={<IconCheck size={16} />}
+                              onClick={() => openApprove(r)}
+                              aria-label={t`Approve ${title}`}
                             >
-                              {isAdmin ? <Trans>Delete request</Trans> : <Trans>Cancel request</Trans>}
-                            </Menu.Item>
-                          </Menu.Dropdown>
-                        </Menu>
-                      )}
-                    </div>
-                  </div>
+                              <Trans>Approve</Trans>
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="light"
+                              color="var(--danger)"
+                              leftSection={<IconX size={16} />}
+                              onClick={() => {
+                                setRejecting(r)
+                                setRejectNote('')
+                              }}
+                              aria-label={t`Reject ${title}`}
+                            >
+                              <Trans>Reject</Trans>
+                            </Button>
+                          </div>
+                        )}
+                        <div className="requests-row-more">
+                          {r.seriesId != null && (
+                            <Tooltip label={t`Open series`}>
+                              <ActionIcon
+                                component={Link}
+                                to={`/series/${r.seriesId}`}
+                                variant="subtle"
+                                color="var(--neutral)"
+                                aria-label={t`Open ${title}`}
+                              >
+                                <IconExternalLink size={17} />
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
+                          {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
+                            <Menu position="bottom-end" withinPortal>
+                              <Menu.Target>
+                                <OverflowButton
+                                  aria-label={t`More actions for ${title}`}
+                                  loading={remove.isPending && remove.variables === r.id}
+                                />
+                              </Menu.Target>
+                              <Menu.Dropdown>
+                                {isAdmin && r.status === 'Pending' && (
+                                  <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => openEdit(r)}>
+                                    <Trans>Change the chapter range</Trans>
+                                  </Menu.Item>
+                                )}
+                                <Menu.Item
+                                  color="var(--danger)"
+                                  leftSection={<IconTrash size={16} />}
+                                  onClick={() => setRemoving(r)}
+                                >
+                                  {isAdmin ? <Trans>Delete request</Trans> : <Trans>Cancel request</Trans>}
+                                </Menu.Item>
+                              </Menu.Dropdown>
+                            </Menu>
+                          )}
+                        </div>
+                      </>
+                    }
+                  >
+                    {/* The admin's range is what will be queued, so it leads, but what was actually
+                        asked for has to stay visible, or a trimmed request reads as the requester's
+                        own. */}
+                    {r.editedAt && (
+                      <Text size="xs" c="var(--ink-3)" mt={2}>
+                        {editedBy ? (
+                          <Trans>
+                            Adjusted by {editedBy}, asked for {askedFor}
+                          </Trans>
+                        ) : (
+                          <Trans>Adjusted, asked for {askedFor}</Trans>
+                        )}
+                      </Text>
+                    )}
+
+                    {r.note && (
+                      <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
+                        {r.note}
+                      </Text>
+                    )}
+
+                    {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
+                      <Text size="xs" c="var(--ink-3)" mt={4}>
+                        {resolutionNote && r.status !== 'Processing' ? (
+                          <Trans context="request outcome">
+                            {outcomeLine}. {resolutionNote}
+                          </Trans>
+                        ) : (
+                          outcomeLine
+                        )}
+                      </Text>
+                    )}
+                  </SeriesLine>
                 </Panel>
               )
             })}

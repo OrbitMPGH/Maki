@@ -77,6 +77,7 @@ export const verifyScan: HealthScan = { id: 8, status: 'pending', completed: 0, 
 export const overview = (over: Partial<HealthOverview> = {}): HealthOverview => ({
   checks: passingChecks,
   openFindings: 0,
+  openFiles: 0,
   files: 6200,
   scans: [{ id: 6, status: 'completed', completed: 6200, total: 6200, verify: false }],
   scanNotes: [],

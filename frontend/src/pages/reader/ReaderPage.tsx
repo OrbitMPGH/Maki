@@ -62,6 +62,7 @@ import { adjacentBookmark } from './bookmarkSteps'
 import { useHoldSeriesPage } from './useHoldSeriesPage'
 import { useReaderBack } from './useReaderBack'
 import { edgeOf, useReaderGround } from './useEdgeBackground'
+import { HeldPage, useHeldPicture } from './heldPicture'
 import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
@@ -249,6 +250,8 @@ export default function ReaderPage() {
   const enterAtEndRef = useRef(false)
   const leavingRef = useRef(false)
   const lastTransitionRef = useRef(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const { held, hold: holdPicture, release: releasePicture, opening, open: setOpening } = useHeldPicture(chapterId)
   const changingChapterRef = useRef(false)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -284,7 +287,7 @@ export default function ReaderPage() {
   const [notesOpen, setNotesOpen] = useState(false)
   const [notesLoaded, setNotesLoaded] = useState(false)
   if (notesOpen && !notesLoaded) setNotesLoaded(true)
-  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.medium))
+  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.fast))
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -474,6 +477,7 @@ export default function ReaderPage() {
   })
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
+  const chapterOpen = current !== undefined && resumedFor === chapterId
   const enhance = enhanceFor(prefs, manifest?.tier)
 
   // E jumps to Always and a second press goes back to the level it came from. Starting on Always,
@@ -946,6 +950,9 @@ export default function ReaderPage() {
     }
   }, [])
 
+  // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
+  const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
+
   /**
    * Moves to another chapter, flushing the current position first. `complete` is passed
    * explicitly on a forward exit so leaving the last page counts as read even when the
@@ -956,6 +963,12 @@ export default function ReaderPage() {
       if (target === null || leavingRef.current) return
       leavingRef.current = true
       enterAtEndRef.current = toEnd
+      if (manifest) {
+        const back = target === manifest.previousChapterId
+        const label = [ending, manifest].find((from) => from?.nextChapterId === target)?.nextChapterLabel ?? null
+        const { seriesTitle, seriesCoverUrl: coverUrl } = manifest
+        setOpening({ chapterId: target, label, back, seriesTitle, coverUrl })
+      }
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
       // A chapter still held where it was opened (an asked page, or its end after turning back into
       // it) is left without a write, so passing through it never completes it.
@@ -993,6 +1006,7 @@ export default function ReaderPage() {
       // now-stale resumePage. Drop it so the coming mount always fetches fresh.
       queryClient.removeQueries({ queryKey: ['reader-manifest', target] })
       changingChapterRef.current = true
+      if (mode !== 'vertical') holdPicture(target, rootRef.current)
       navigate(`/read/${target}`, { replace: true })
     },
     [
@@ -1010,6 +1024,10 @@ export default function ReaderPage() {
       holdingProgress,
       stripTracker,
       stripOffset,
+      mode,
+      holdPicture,
+      ending,
+      setOpening,
     ],
   )
 
@@ -1034,8 +1052,6 @@ export default function ReaderPage() {
     })
   }, [])
 
-  // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
-  const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
   const endNextId = ending ? ending.nextChapterId : (manifest?.nextChapterId ?? null)
 
   const reachEnd = useCallback(() => {
@@ -1438,6 +1454,12 @@ export default function ReaderPage() {
       return
     }
 
+    // Until the chapter has resumed, `page` is still the last one's and the layout may be too.
+    if (!chapterOpen && action !== 'reader.fullscreen') {
+      event.preventDefault()
+      return
+    }
+
     switch (action) {
       case 'reader.next':
         event.preventDefault()
@@ -1686,12 +1708,48 @@ export default function ReaderPage() {
   // before that its prefs and position are a snapshot of the previous visit.
   // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
   const guessing = autoWanted && webtoon === undefined
+  // The strip opens as it always has, a failure has something of its own to show, and a chapter
+  // without pages has none to wait for.
+  useEffect(() => {
+    // The end screen of a chapter whose only page never got drawn takes the place of that page.
+    const ended = atEnd && endChapter === chapterId
+    const undrawn = mode === 'vertical' || urls.length === 0
+    if (isError || ended || (chapterOpen && !guessing && undrawn)) releasePicture()
+  }, [isError, atEnd, endChapter, chapterId, chapterOpen, guessing, mode, urls.length, releasePicture])
+  const heldPage = held && <HeldPage key="held" picture={held} />
+  // One card from the moment the chapter is asked for: it says it is loading, then which chapter this is.
+  const banner = opening ? (
+    <ChapterBanner
+      key={`banner-${opening.chapterId}`}
+      opening
+      overPage={held !== null || opening.chapterId !== chapterId}
+      seriesTitle={opening.seriesTitle}
+      label={
+        opening.label !== null ? serverChapterLabel(opening.label) : opening.back ? t`Previous chapter` : t`Next chapter`
+      }
+      coverUrl={opening.coverUrl}
+    />
+  ) : (
+    manifest &&
+    prefs.chapterBanner && (
+      <ChapterBanner
+        key={`banner-${manifest.chapterId}`}
+        seriesTitle={manifest.seriesTitle}
+        label={serverChapterLabel(manifest.label)}
+        pageCount={shownCount}
+        coverUrl={manifest.seriesCoverUrl}
+      />
+    )
+  )
   if (!isError && (isLoading || (manifest && (resumedFor !== manifest.chapterId || guessing)))) {
     return (
       <div className="reader-root">
-        <Center h="100dvh">
-          <div className="reader-page-skeleton" aria-hidden />
-        </Center>
+        {heldPage ?? (
+          <Center h="100dvh">
+            <div className="reader-page-skeleton" aria-hidden />
+          </Center>
+        )}
+        {opening && banner}
       </div>
     )
   }
@@ -1758,6 +1816,7 @@ export default function ReaderPage() {
 
   return (
     <div
+      ref={rootRef}
       className="reader-root"
       data-ground={ground.light ? 'light' : undefined}
       data-auto-ground={prefs.background === BACKGROUNDS.auto || undefined}
@@ -1899,10 +1958,13 @@ export default function ReaderPage() {
               preload={preloadPages}
               onStretched={onStretched}
               sizes={manifest.pageSizes}
+              covered={held !== null}
+              onDrawn={releasePicture}
             />
           )}
         </div>
       )}
+      {mode !== 'vertical' && heldPage}
 
       {endMounted && endChapter === manifest.chapterId && (
         <ChapterEnd
@@ -1983,15 +2045,7 @@ export default function ReaderPage() {
 
       {/* Not gated on `atEnd`: it self-unmounts after a couple of seconds, and toggling a gate
           would remount it (replaying the flash) every time the end-of-chapter prompt is dismissed. */}
-      {prefs.chapterBanner && (
-        <ChapterBanner
-          key={manifest.chapterId}
-          seriesTitle={manifest.seriesTitle}
-          label={serverChapterLabel(manifest.label)}
-          pageCount={shownCount}
-          coverUrl={manifest.seriesCoverUrl}
-        />
-      )}
+      {banner}
 
       <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
 

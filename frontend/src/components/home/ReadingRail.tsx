@@ -26,6 +26,7 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
         <div
           key={item.chapterId}
           className="discover-rail-item reading-card"
+          data-reflow={`series:${item.seriesId}`}
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
           <ReadingCard item={item} />

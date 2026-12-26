@@ -206,7 +206,7 @@ export const RecommendationCard = memo(function RecommendationCard({
   const owned = inLibrarySeriesId != null
   const reason = reasonOverride !== undefined ? reasonOverride : reasonFor(item)
   const { title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)
+  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
   const seenRef = useSeenCard<HTMLDivElement>(item.providerId, trackSeen && !owned)
 
   return (
@@ -305,7 +305,7 @@ export const RecommendationRow = memo(function RecommendationRow({
   const status = seriesStatusVisual(item.status)
   const thumbSize = density === 'compact' ? 48 : density === 'comfortable' ? 72 : 56
   const { totalChapters, title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)
+  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
 
   // Same shape as the card: one button covers the row and opens it, and the save button is a
   // sibling stacked above it, so no control sits inside another.
@@ -549,7 +549,7 @@ export const EngineCard = memo(function EngineCard({
   const { Glyph, text, seed, brief } = resolved
   const shown = brief ?? text
   const { title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)
+  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
   // Tags before genres: "Time Loop" says what a pick is, "Action" says what a third of the
   // catalogue is. The chip row is one line tall and wraps, so only chips that fit whole show.
   // matchedTags is filtered against this series' spoiler flags by both recommendation paths.
@@ -711,7 +711,7 @@ export function EngineRailRow({
       )}
       <Rail engine>
         {visibleItems.map((item) => (
-          <div key={item.providerId} className="discover-rail-item">
+          <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
             <EngineCard
               item={item}
               inLibrarySeriesId={seriesIdFor(item)}
@@ -754,7 +754,7 @@ export function DiscoverRailRow({
   return (
     <Rail>
       {visibleItems.map((item) => (
-        <div key={item.providerId} className="discover-rail-item">
+        <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
           <RecommendationCard
             item={item}
             inLibrarySeriesId={seriesIdFor(item)}

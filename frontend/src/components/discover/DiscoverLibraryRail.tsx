@@ -7,7 +7,7 @@ import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@ma
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
 import {
   useAddSeries,
@@ -305,7 +305,7 @@ export function DiscoverLibraryRail({
         content.animate(
           [
             { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
-            { transform: 'translateY(4px)', offset: 0, easing: EASE_CSS },
+            { transform: `translateY(${MOVE.rise}px)`, offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
           { duration: pacedMs(DUR.medium) },

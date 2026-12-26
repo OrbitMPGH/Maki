@@ -19,6 +19,7 @@ const meta = {
     removeFiles: false,
     title: 'Lanterns Over Kasumi',
     seriesId: 1,
+    coverUrl: '/api/v1/mediacover/1/cover.jpg',
   },
   parameters: { msw: [retention, archivePreview()] },
 } satisfies Meta<typeof ArchiveSeriesDialog>
@@ -29,7 +30,8 @@ type Story = StoryObj<typeof meta>
 export const FilesKept: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByRole('checkbox', { name: /also remove the files to free/i })).not.toBeChecked()
+    await expect(await within(dialog).findByText('Files, 2.2 GB to free')).toBeVisible()
+    await expect(within(dialog).getByRole('radio', { name: 'Keep' })).toBeChecked()
     await expect(within(dialog).queryByText(/recycle bin/)).toBeNull()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Archive' }))
     await waitFor(() => expect(args.onConfirm).toHaveBeenCalledOnce())
@@ -50,7 +52,9 @@ export const RateBeforeLeaving: Story = {
 export const FilesRemoved: Story = {
   args: { removeFiles: true },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement.ownerDocument.body).findByText(/recycle bin for 14 days/)).toBeVisible()
+    await waitFor(() =>
+      expect(within(canvasElement.ownerDocument.body).getByText(/recycle bin for 14 days/)).toBeVisible(),
+    )
   },
 }
 
@@ -61,7 +65,7 @@ export const TogglesFiles: Story = {
   },
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('checkbox', { name: /also remove the files/i }))
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Remove' }))
     await expect(await within(dialog).findByText(/recycle bin/)).toBeVisible()
   },
 }
@@ -79,28 +83,28 @@ export const NoFilesToFree: Story = {
   parameters: { msw: [retention, archivePreview({ freeableBytes: 0 })] },
   play: async ({ canvasElement }) => {
     await expect(
-      await within(canvasElement.ownerDocument.body).findByRole('checkbox', { name: 'Also remove the files' }),
+      await within(canvasElement.ownerDocument.body).findByText('Files'),
     ).toBeVisible()
   },
 }
 
-/** The size is fetched when the dialog opens; until it arrives the box reads without it. */
+/** The size is fetched when the dialog opens; until it arrives the line reads without it. */
 export const SizeLoading: Story = {
   parameters: { msw: [retention, http.get(api('/series/:id/archive-preview'), () => neverResolve())] },
   play: async ({ canvasElement }) => {
     await expect(
-      await within(canvasElement.ownerDocument.body).findByRole('checkbox', { name: 'Also remove the files' }),
+      await within(canvasElement.ownerDocument.body).findByText('Files'),
     ).toBeVisible()
   },
 }
 
 /** Several series at once: no size and no other-readers warning, so nothing is fetched. */
 export const Bulk: Story = {
-  args: { seriesId: null, title: '3 series' },
+  args: { seriesId: null, count: 3, coverUrl: undefined, title: '3 series' },
   parameters: { msw: [retention] },
   play: async ({ canvasElement }) => {
     await expect(
-      await within(canvasElement.ownerDocument.body).findByRole('checkbox', { name: 'Also remove the files' }),
+      await within(canvasElement.ownerDocument.body).findByText('Files'),
     ).toBeVisible()
   },
 }
@@ -109,7 +113,8 @@ export const WithoutDeletePermission: Story = {
   args: { canRemoveFiles: false, removeFiles: true },
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /also remove the files/i })).toBeDisabled())
+    await expect(await within(dialog).findByText('Files')).toBeVisible()
+    await expect(within(dialog).queryByRole('radio')).toBeNull()
   },
 }
 
@@ -117,7 +122,8 @@ export const PermanentFallback: Story = {
   args: { removeFiles: true, onConfirmPermanent: fn() },
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByText(/recycle bin for 14 days/)).toBeVisible()
+    await expect(await within(dialog).findByText('They are deleted for good.')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Delete permanently' })).toBeVisible()
   },
 }
 

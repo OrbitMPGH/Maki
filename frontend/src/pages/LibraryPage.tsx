@@ -7,7 +7,8 @@ import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
 import { useKeptValue } from '../lib/useKeptValue'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
-import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
+import { paramsToSpec, specForVisit, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
+import { pressMissing, type SortChoice } from '../lib/missingFigure'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
 import { onRovingKeyDown } from '../lib/rovingFocus'
@@ -62,6 +63,7 @@ import { useIncognitoOptions } from '../components/ui/incognito'
 import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
 import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
 import { STOP_HINTS, STOP_LABELS } from '../components/pageconversion/labels'
+import { forget, willLeave, willReturn } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useSeriesNotificationHelp,
@@ -131,7 +133,7 @@ import {
 } from '../components/library/libraryFilterChips'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
-import { FigureStrip } from '../components/ui/FigureStrip'
+import { FigureStrip, type Figure } from '../components/ui/FigureStrip'
 import { TagChip } from '../components/ui/TagChip'
 import { CountIndicator } from '../components/ui/CountIndicator'
 import { FilterMenuButton, SortControl } from '../components/ListControls'
@@ -622,8 +624,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { t } = useLinguiMacro()
   const notificationOptions = useSeriesNotificationOptions()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { pathname } = useLocation()
-  const router = useContext(UNSAFE_NavigationContext).navigator as unknown as { location: { pathname: string } }
+  const { pathname, key: entryKey } = useLocation()
+  const router = useContext(UNSAFE_NavigationContext).navigator as unknown as {
+    location: { pathname: string; key: string }
+  }
   // A link's view wins over the one this browser remembers, without replacing what it remembers.
   const [viewMode, setViewMode] = useState<ViewMode>(
     () => viewFromParams(searchParams, VIEW_MODES) ?? readStored(LS_VIEW, VIEW_MODES, 'grid'),
@@ -738,6 +742,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // Empty means the key's own default, so switching key never leaves a stale direction behind.
   const [sortDirOverride, setSortDirOverride] = usePageState<SortDir | ''>(`${MEM}:sort-dir`, '')
   const sortDir: SortDir = sortDirOverride || SORT_DEFAULT_DIR[sort] || 'desc'
+  // The sort the Missing figure took the place of.
+  const [sortBeforeMissing, setSortBeforeMissing] = usePageState<SortChoice | null>(`${MEM}:sort-before-missing`, null)
   const [statusFilter, setStatusFilter] = usePageState(`${MEM}:status`, 'all')
   const [typeFilter, setTypeFilter] = usePageState<string[]>(`${MEM}:types`, [])
   // Tag ids live as strings because that's what MultiSelect speaks.
@@ -791,10 +797,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [renameValue, setRenameValue] = useState('')
   // Read before usePageState's effects store anything: a tab that has never opened this view has
   // nothing remembered, which is when the default preset applies.
-  // A link's own view wins over what this tab remembered, and over the default preset.
-  const [urlSpec] = useState(() => paramsToSpec(searchParams, SCOPE_SORTS[scope]))
-  const [urlHydrated, setUrlHydrated] = useState(urlSpec === null)
-  const [freshView] = useState(() => urlSpec === null && scope === 'library' && !hasPageState(`${MEM}:sort`))
+  // A link's own view wins over the default preset.
+  const [freshView] = useState(
+    () =>
+      paramsToSpec(searchParams, SCOPE_SORTS[scope]) === null && scope === 'library' && !hasPageState(`${MEM}:sort`),
+  )
   const defaultApplied = useRef(false)
   const [filterName, setFilterName] = useState('')
   const [filtersOpen, setFiltersOpen] = usePageState(`${MEM}:filters-open`, false)
@@ -1272,6 +1279,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   })
 
   const applySpec = (spec: LibraryFilterSpec, id: number | null) => {
+    setSortBeforeMissing(null)
     // Spread over the defaults so a preset saved by an older build (no genres, no read range)
     // still applies cleanly instead of writing undefined into the filter state.
     const merged = { ...DEFAULT_SPEC, ...spec }
@@ -1372,27 +1380,61 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     if (defaultFilter && !specActive && activeFilterId === null) applySpec(defaultFilter.spec, defaultFilter.id)
   }, [freshView, savedFilters])
 
+  const scopeDefaults: LibraryFilterSpec = { ...DEFAULT_SPEC, sort: defaultSort }
+  const shownParams = specToParams(currentSpec(), scopeDefaults)
+  const shownFilters = shownParams.toString()
+  if (shownView !== 'grid') shownParams.set(VIEW_PARAM, shownView)
+  const viewParams = shownParams.toString()
+
+  // This page stays in memory (KeptPages), so an address can also arrive after it was first opened.
+  const visitedEntry = useRef<string | null>(null)
+  const ownEntry = useRef<string | null>(null)
+  /** The filters and the view each history entry showed last, for Back. */
+  const entryStates = useRef(new Map<string, { filters: string; view: ViewMode }>())
+  // Ahead of `applied` while a view an address asked for is not on screen yet: until then the old one
+  // must not be written over that address.
+  const asked = useRef(0)
+  const [applied, setApplied] = useState(0)
   useLayoutEffect(() => {
-    if (urlHydrated || urlSpec === null) return
-    applySpec({ ...DEFAULT_SPEC, ...urlSpec }, null)
-    setUrlHydrated(true)
-  }, [])
+    if (visitedEntry.current === entryKey) return
+    visitedEntry.current = entryKey
+    if (ownEntry.current === entryKey) {
+      ownEntry.current = null
+      return
+    }
+    const left = entryStates.current.get(entryKey)
+    const next = specForVisit({
+      address: searchParams,
+      left: left?.filters,
+      shown: shownFilters,
+      sorts: scopeSorts,
+      defaults: scopeDefaults,
+    })
+    const nextView = left ? left.view : viewFromParams(searchParams, VIEW_MODES)
+    if (next === null && (nextView === null || nextView === viewMode)) return
+    if (next !== null) {
+      applySpec(next, null)
+      if (left === undefined) setOnDeviceOnly(false)
+    }
+    if (nextView !== null) setViewMode(nextView)
+    asked.current += 1
+    setApplied(asked.current)
+  }, [entryKey])
 
   // The address bar follows the view: replaced, never pushed, and only once the search box has
   // settled so typing does not rewrite it on every keystroke.
-  const viewParams = (() => {
-    const params = specToParams({ ...currentSpec(), query }, { ...DEFAULT_SPEC, sort: defaultSort })
-    if (shownView !== 'grid') params.set(VIEW_PARAM, shownView)
-    return params.toString()
-  })()
   useEffect(() => {
-    if (!urlHydrated || query !== debouncedQuery) return
+    if (applied !== asked.current) return
+    entryStates.current.set(entryKey, { filters: shownFilters, view: viewMode })
+    if (query !== debouncedQuery) return
     // A card clicked right after typing has already changed the address while this page is still up
     // (pageTransition.ts holds the switch back), and writing now would undo that click.
     if (router.location.pathname !== pathname) return
     if (viewParams === searchParams.toString()) return
+    entryStates.current.delete(entryKey)
     setSearchParams(new URLSearchParams(viewParams), { replace: true })
-  }, [viewParams, urlHydrated, query, debouncedQuery, setSearchParams, router, pathname])
+    ownEntry.current = router.location.key
+  }, [viewParams, viewMode, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
 
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)
@@ -1507,34 +1549,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
       onSuccess: () => {
-        const name = f.name
-        const toastId = notifications.show({
+        notifications.undo({
           autoClose: 8000,
-          withAction: true,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Deleted saved filter {name}.</Trans>
-              </Text>
-              <Button
-                size="xs"
-                variant="subtle"
-                style={{ flexShrink: 0 }}
-                onClick={() => {
-                  notifications.hide(toastId)
-                  restoreSavedFilter.mutate(f, {
-                    onError: (err) =>
-                      notifications.show({
-                        color: 'var(--danger)',
-                        message: now`Failed to restore filter: ${errorText(err)}`,
-                      }),
-                  })
-                }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-          ),
+          name: f.name,
+          icon: IconBookmark,
+          did: now`Saved filter deleted`,
+          onUndo: () => restoreSavedFilter.mutateAsync(f),
         })
       },
     })
@@ -1542,11 +1562,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }
 
   /**
-   * Runs an action against every selected series with a live progress notification. A function is
+   * Runs an action against every selected series, or `ids`, with a live progress notification. A function is
    * called once per series from here; a `SeriesBulkRequest` is queued on the server as one operation.
    */
-  const runBulk = async (action: string, fn: ((id: number) => Promise<unknown>) | SeriesBulkRequest) => {
-    const ids = [...selected]
+  const runBulk = async (
+    action: string,
+    fn: ((id: number) => Promise<unknown>) | SeriesBulkRequest,
+    ids: number[] = [...selected],
+  ) => {
     const total = ids.length
     // `action` is the busy-state key and stays English. What the toast shows is its label, or the
     // key itself if the table has no entry, so a missing label degrades to English rather than
@@ -1652,7 +1675,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const { mutate: restoreMutate } = restoreSeries
   const restoreOne = useCallback(
-    (id: number, redownloadRemoved: boolean) =>
+    (id: number, redownloadRemoved: boolean) => {
+      willLeave(`archived:${id}`)
       restoreMutate(
         { id, redownloadRemoved },
         {
@@ -1660,8 +1684,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             setRestoreAsk(null)
             showRestoreResult(result, redownloadRemoved)
           },
+          onError: () => forget(`archived:${id}`),
         },
-      ),
+      )
+    },
     [restoreMutate],
   )
 
@@ -1674,6 +1700,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         `/series/${id}/restore`,
         { redownloadRemoved: redownload && needsRedownloadChoice(seriesById(id)) },
       )
+      willLeave(`archived:${id}`)
       queued += result.queued
       queueError ??= result.queueError
     }).then(() => {
@@ -1749,6 +1776,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const deleteOneNow = (permanent: boolean) => {
     if (!deleteOne) return
     const target = deleteOne.series
+    willLeave(`archived:${target.id}`)
     deleteSeries.mutate(
       { id: target.id, deleteFiles: deleteOneFiles, permanent },
       {
@@ -1757,28 +1785,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           notifications.show({ color: 'var(--ok)', message: now`Series removed` })
         },
         onError: (err) => {
+          forget(`archived:${target.id}`)
           if (offersPermanentDelete(err)) setDeleteOne({ series: target, binRefused: true })
         },
       },
     )
   }
 
-  /** Undo for a bulk archive that kept the files: puts each one back, stopping at the first failure. */
-  const undoArchive = async (ids: number[]) => {
-    try {
-      for (const id of ids) {
-        await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
-      }
-    } catch (err) {
-      notifications.show({ color: 'var(--danger)', message: errorText(err) })
-    }
-    invalidateKeys(queryClient, ['series', 'chapters'])
-    invalidateArchiveSide()
-  }
-
   const archiveSelected = (permanent = false) => {
     const ids = permanent ? archiveBinRefused : [...selected]
     const removeFiles = archiveRemoveFiles && canDelete
+    // Read now: once archived they are no longer in the list.
+    const picked = new Map(ids.map((id) => [id, seriesById(id)]))
+    willLeave(...ids.map((id) => `series:${id}`))
     bulkArchive.mutate(
       { seriesIds: ids, removeFiles, permanent },
       {
@@ -1786,6 +1805,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           const archived = results.filter((r) => r.ok).map((r) => r.seriesId)
           const binRefused = results.filter((r) => !r.ok && r.permanentDeleteAvailable).map((r) => r.seriesId)
           const refused = results.filter((r) => !r.ok && !r.permanentDeleteAvailable)
+          forget(...results.filter((r) => !r.ok).map((r) => `series:${r.seriesId}`))
           setArchiveBinRefused(binRefused)
           if (binRefused.length === 0) {
             setArchiveModalOpen(false)
@@ -1805,30 +1825,29 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`,
             })
           } else if (ok > 0) {
-            const toastId = notifications.show({
-              color: 'var(--ok)',
-              autoClose: removeFiles ? 4000 : 8000,
-              withAction: !removeFiles,
-              message: (
-                <Group gap="xs" wrap="nowrap" justify="space-between">
-                  <Text size="sm">
-                    <Plural value={ok} one="Archived # series" other="Archived # series" />
-                  </Text>
-                  {!removeFiles && (
-                    <Button
-                      size="xs"
-                      variant="subtle"
-                      style={{ flexShrink: 0 }}
-                      onClick={() => {
-                        notifications.hide(toastId)
-                        void undoArchive(archived)
-                      }}
-                    >
-                      <Trans>Undo</Trans>
-                    </Button>
-                  )}
-                </Group>
-              ),
+            if (removeFiles) {
+              notifications.show({
+                color: 'var(--ok)',
+                autoClose: 4000,
+                message: plural(ok, { one: 'Archived # series', other: 'Archived # series' }),
+              })
+              return
+            }
+            notifications.undo({
+              autoClose: 8000,
+              did: now({ message: 'Archived', context: 'series' }),
+              items: archived.map((id) => ({
+                name: picked.get(id)?.displayTitle ?? `#${id}`,
+                cover: picked.get(id)?.coverUrl,
+                onUndo: async () => {
+                  await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
+                  willReturn(`series:${id}`)
+                },
+              })),
+              afterUndo: () => {
+                invalidateKeys(queryClient, ['series', 'chapters'])
+                invalidateArchiveSide()
+              },
             })
           }
         },
@@ -2243,6 +2262,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setSort(value)
     setSortDirOverride('')
   }
+  const missingShown = completeness === 'behind'
+  const toggleMissing = () => {
+    const next = pressMissing({ completeness, sort, dir: sortDirOverride, before: sortBeforeMissing })
+    setCompleteness(next.completeness)
+    setSort(next.sort)
+    setSortDirOverride(next.dir)
+    setSortBeforeMissing(next.before)
+  }
+  const monitoredShown = monitoredFilter === 'monitored'
+
   const tagsById = useMemo(() => new Map((tags ?? []).map((tag) => [tag.id, tag])), [tags])
   const profileNames = useMemo(
     () => new Map((upgradeProfiles ?? []).map((p) => [p.id, p.name])),
@@ -2263,10 +2292,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
     return { archivedFilesRemoved: removed, archivedFilesKept: kept }
   }, [archivedScope, series])
-  const archivedFigures = [
-    { label: t({ message: 'Archived', context: 'series' }), value: series?.length ?? 0 },
-    { label: t`Files kept`, value: archivedFilesKept, tone: 'ok' as const },
-    { label: t`Files removed`, value: archivedFilesRemoved },
+  const archivedTotal = series?.length ?? 0
+  const archivedFigures: Figure[] = [
+    { label: t({ message: 'Archived', context: 'series' }), value: archivedTotal },
+    {
+      label: t`Files kept`,
+      value: archivedFilesKept,
+      tone: 'ok',
+      share: { value: archivedFilesKept, total: archivedTotal },
+    },
+    {
+      label: t`Files removed`,
+      value: archivedFilesRemoved,
+      share: { value: archivedFilesRemoved, total: archivedTotal },
+    },
   ]
 
   // Absent while nothing is archived, so the library looks exactly as it did before archiving existed.
@@ -2407,6 +2446,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Link
             to="/add"
             className="library-add-cell"
+            data-reflow="add"
             aria-label={can('AddSeries') ? t`Add a series` : t`Request series`}
           >
             <IconPlus size={24} aria-hidden />
@@ -2418,7 +2458,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const itemsBody =
     groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn} inView={inView}>
+      <WindowedItems items={visible} enabled={windowOn} inView={inView} reflow={shownView === 'grid' ? 'card' : 'row'}>
         {(slice, innerRef, start) => renderItems(slice, innerRef, true, 2 + start)}
       </WindowedItems>
     ) : (
@@ -2435,7 +2475,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 rowIndex={groupRows[i]}
               />
               {!folded && (
-                <WindowedItems items={group.items} enabled={windowOn} inView={inView}>
+                <WindowedItems
+                  items={group.items}
+                  enabled={windowOn}
+                  inView={inView}
+                  reflow={shownView === 'grid' ? 'card' : 'row'}
+                >
                   {(slice, innerRef, start) =>
                     renderItems(slice, innerRef, i === groups.length - 1, groupRows[i] + 1 + start)
                   }
@@ -2493,10 +2538,42 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             className="library-index-metrics"
             figures={archivedScope ? archivedFigures : [
               { label: t`Series`, value: stats.total },
-              { label: t`Monitored`, value: stats.monitored, tip: t`Series Maki keeps checking for new chapters.` },
-              { label: t`On disk`, value: stats.downloaded, tone: 'ok' },
-              { label: t`Missing`, value: stats.missing, tone: 'warn', tip: t`Chapters you want that aren't on disk yet.` },
-              ...(stats.inQueue > 0 ? [{ label: t`In queue`, value: stats.inQueue, tone: 'info' as const }] : []),
+              {
+                label: t`Monitored`,
+                value: stats.monitored,
+                tip: t`Series Maki keeps checking for new chapters.`,
+                action: t`Show series`,
+                active: monitoredShown,
+                onPress: () => setMonitoredFilter(monitoredShown ? 'all' : 'monitored'),
+                share: { value: stats.monitored, total: stats.total },
+              },
+              {
+                label: t`On disk`,
+                value: stats.downloaded,
+                tone: 'ok',
+                share: { value: stats.downloaded, total: stats.downloaded + stats.missing },
+              },
+              {
+                label: t`Missing`,
+                value: stats.missing,
+                tone: 'warn',
+                tip: t`Chapters you want that aren't on disk yet.`,
+                action: t`Show series`,
+                active: missingShown,
+                onPress: toggleMissing,
+                share: { value: stats.missing, total: stats.downloaded + stats.missing },
+              },
+              ...(stats.inQueue > 0
+                ? [
+                    {
+                      label: t`In queue`,
+                      value: stats.inQueue,
+                      tone: 'info' as const,
+                      to: '/activity',
+                      action: t`Open queue`,
+                    },
+                  ]
+                : []),
             ]}
           />
 
@@ -3356,17 +3433,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteModalOpen(false)}
             title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            seriesIds={[...selected]}
             confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />}
             deleteFiles={deleteFiles}
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
               setDeleteModalOpen(false)
-              void runBulk(removeKey, (id) => apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`),
-              ).then(() => exitSelectMode())
+              void runBulk(removeKey, async (id) => {
+                await apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`)
+                willLeave(`${archivedScope ? 'archived' : 'series'}:${id}`)
+              }).then(() => exitSelectMode())
             }}
-          >
-            <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>
-          </LazyRemoveSeriesDialog>
+          />
         </Suspense>
       )}
 
@@ -3379,6 +3457,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               setArchiveBinRefused([])
             }}
             title={plural(archiveCount, { one: '# series', other: '# series' })}
+            count={archiveCount}
             removeFiles={archiveRemoveFiles}
             onRemoveFilesChange={setArchiveRemoveFiles}
             canRemoveFiles={canDelete}
@@ -3417,6 +3496,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 ? t`Remove the files of ${removeFilesTitle}?`
                 : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
             }
+            seriesId={removeFilesAsk.series?.id ?? null}
+            coverUrl={removeFilesAsk.series?.coverUrl}
             loading={removeArchivedFiles.isPending}
             onConfirm={() => {
               const target = removeFilesAsk?.series
@@ -3438,14 +3519,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteOne(null)}
             title={t`Remove ${seriesTitle}?`}
+            seriesIds={[deleteOne.series.id]}
+            coverUrl={deleteOne.series.coverUrl}
             deleteFiles={deleteOneFiles}
             onDeleteFilesChange={setDeleteOneFiles}
             loading={deleteSeries.isPending}
             onConfirm={() => deleteOneNow(false)}
             onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
-          >
-            <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
-          </LazyRemoveSeriesDialog>
+          />
         </Suspense>
       )}
 

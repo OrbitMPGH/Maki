@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Anchor, Button, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
 import { IconExternalLink, IconMessage2, IconRefresh, IconThumbUp } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -12,11 +12,13 @@ import {
 } from '../../api/hooks'
 import { formatList, formatNumber } from '../../format'
 import { siteInfo } from '../../lib/metadataSites'
+import { DUR, pacedMs } from '../../lib/motion'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
 import { ListError } from '../ui/ListState'
 import { ScoreInline } from '../ui/ScoreInline'
+import { SkeletonSwap } from '../ui/SkeletonSwap'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
 import { Tooltip } from '../ui/Tooltip'
@@ -32,19 +34,33 @@ import { Tooltip } from '../ui/Tooltip'
 export function DiscoverReviews({ providerId, ids }: { providerId: string; ids: ReviewIds }) {
   const { data, isLoading, isError, error, refetch } = useCatalogueReviews(providerId)
 
-  if (!hasReviewIds(ids)) return null
   // An empty bordered box at the foot of the column reads as something that broke, so only a
   // failure is worth a panel when there is nothing to show.
-  if (data && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0) return null
+  const empty =
+    data !== undefined && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0
+  // An answer that was there from the start leaves no panel; one that came later folds it away first.
+  const [gone, setGone] = useState(empty)
+  if (!empty && gone) setGone(false)
+  useEffect(() => {
+    if (!empty) return
+    const id = window.setTimeout(() => setGone(true), pacedMs(DUR.medium))
+    return () => window.clearTimeout(id)
+  }, [empty])
+
+  if (!hasReviewIds(ids) || gone) return null
 
   return (
-    <Panel>
-      <PanelTitle order={2} icon={IconMessage2}>
-        <Trans>Reviews</Trans>
-      </PanelTitle>
+    <div className="review-panel" data-empty={empty || undefined} inert={empty}>
+      <div>
+        <Panel>
+          <PanelTitle order={2} icon={IconMessage2}>
+            <Trans>Reviews</Trans>
+          </PanelTitle>
 
-      <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
-    </Panel>
+          <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
+        </Panel>
+      </div>
+    </div>
   )
 }
 
@@ -64,18 +80,20 @@ export function ReviewList({
 }) {
   const { t } = useLingui()
   return (
-    <>
-      {isLoading && (
+    <SkeletonSwap
+      loading={isLoading}
+      on={data}
+      skeleton={
         <Stack gap="xs" className="review-wait" aria-hidden>
           <Skeleton h={14} w="40%" />
           <Skeleton h={12} />
           <Skeleton h={12} />
           <Skeleton h={12} w="70%" />
         </Stack>
-      )}
-
+      }
+    >
       {isError && !data && (
-        <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+        <div className="review-failed">
           <ListError title={t`Couldn't load reviews`} error={error} onRetry={onRetry} />
         </div>
       )}
@@ -115,7 +133,7 @@ export function ReviewList({
           onRetry={onRetry}
         />
       )}
-    </>
+    </SkeletonSwap>
   )
 }
 

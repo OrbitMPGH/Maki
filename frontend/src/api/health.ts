@@ -181,6 +181,8 @@ export interface RunningWork {
 export interface HealthOverview {
   checks: HealthCheck[]
   openFindings: number
+  /** The files those are in, as many as the Files tab lists. */
+  openFiles: number
   files: number
   scans: HealthScan[]
   /** What the last scans could not look at, one worded sentence each. */

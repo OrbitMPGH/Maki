@@ -23,17 +23,18 @@ import { formatBytes, formatDate, formatNumber } from '../../format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { MetaList } from '../ui/MetaList'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { useTabFade } from '../../lib/useTabSwitch'
 import { Tooltip } from '../ui/Tooltip'
 
-const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'seriesDelete', 'seriesArchive']
+const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'sourceRemoval', 'seriesDelete', 'seriesArchive']
 
 const REASON_LABELS: Record<RecycleReason, MessageDescriptor> = {
   deleteFile: msg`Deleted file`,
   removeChapter: msg`Removed chapter`,
+  sourceRemoval: msg`Removed source`,
   seriesDelete: msg`Removed series`,
   seriesArchive: msg({ message: 'Series archived', context: 'series' }),
 }
@@ -117,7 +118,12 @@ function bulkToast(result: BulkResult, restored: boolean) {
             one: 'Restored. # file came back unlinked, Health can import it.',
             other: 'Restored. # files came back unlinked, Health can import them.',
           })
-        : plural(result.done, { one: 'Restored # file', other: 'Restored # files' }),
+        : result.unlinkedInSeries > 0
+          ? plural(result.unlinkedInSeries, {
+              one: "Restored. # file came back unlinked, in the series' Files tab.",
+              other: "Restored. # files came back unlinked, in the series' Files tab.",
+            })
+          : plural(result.done, { one: 'Restored # file', other: 'Restored # files' }),
   })
 }
 
@@ -423,24 +429,20 @@ function BinGroupSection({
           aria-controls={bodyId}
           onClick={onToggle}
         >
-          <Thumb src={coverUrl} size="sm" aria-hidden />
-          <span className="recycle-bin-group-text">
-            <Text component="span" className="recycle-bin-group-title" fw={600} size="sm">
-              {group.seriesTitle}
-            </Text>
-            <Text component="span" size="xs" c="var(--ink-3)">
-              <MetaList
-                inline
-                items={[
-                  plural(count, { one: `# file, ${size}`, other: `# files, ${size}` }),
-                  !group.seriesExists && t`No longer in the library`,
-                  <span key="soon" className={soon ? 'recycle-bin-soon' : undefined}>
-                    {plural(group.soonest, { one: 'next goes in # day', other: 'next goes in # days' })}
-                  </span>,
-                ]}
-              />
-            </Text>
-          </span>
+          <SeriesLine
+            link={false}
+            title={group.seriesTitle}
+            titleLines={1}
+            coverUrl={coverUrl}
+            meta={[
+              plural(count, { one: `# file, ${size}`, other: `# files, ${size}` }),
+              !group.seriesExists && t`No longer in the library`,
+              <span key="soon" className={soon ? 'recycle-bin-soon' : undefined}>
+                {plural(group.soonest, { one: 'next goes in # day', other: 'next goes in # days' })}
+              </span>,
+            ]}
+            metaLines={2}
+          />
         </UnstyledButton>
         {count > 1 && (
           <Group gap={4} wrap="nowrap" className="recycle-bin-group-actions">
@@ -501,7 +503,9 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
                 one: 'Restored and linked to # chapter',
                 other: 'Restored and linked to # chapters',
               })
-            : now`Restored as an unlinked file. Health can import it.`,
+            : r.inSeries
+              ? now`Restored as an unlinked file, in the series' Files tab.`
+              : now`Restored as an unlinked file. Health can import it.`,
         }),
     })
 
@@ -565,7 +569,7 @@ function BinSkeleton() {
     <div className="recycle-bin-list" aria-hidden>
       {[60, 44, 52].map((width, i) => (
         <Group key={i} className="recycle-bin-group-head" gap="sm" wrap="nowrap">
-          <Skeleton w={28} h={40} radius="xs" />
+          <Skeleton w={32} h={48} radius="var(--radius-control)" />
           <Stack gap={6} style={{ flex: 1 }}>
             <Skeleton h={12} w={width * 4} maw="70%" />
             <Skeleton h={10} w={(width - 16) * 4} maw="50%" />

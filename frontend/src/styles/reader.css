@@ -122,16 +122,11 @@ body.reader-open {
     background: rgba(255, 255, 255, 0.09);
   }
 }
-@keyframes reader-page-reveal {
-  from {
-    opacity: 0.01;
-  }
-}
 .reader-page[data-reveal],
 .reader-region[data-reveal] {
   position: relative;
   z-index: 1;
-  animation: reader-page-reveal var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 /* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
 :root[data-reduce-motion] .reader-page-skeleton:not([data-leaving]) {
@@ -153,6 +148,27 @@ body.reader-open {
   overscroll-behavior: contain;
   /* Keeps the browser's own double-tap zoom and its tap delay out of the way of the reader's. */
   touch-action: manipulation;
+}
+/* The last chapter's page, held over the next one until that can be drawn (heldPicture.tsx). */
+.reader-held {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.reader-held * {
+  animation: none !important;
+  transition: none !important;
+}
+/* Over the page being left while the next chapter loads. It comes on slowly, so a chapter that opens
+   soon after hardly dims anything. */
+.reader-opening-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: mv-fade var(--dur-slow) var(--ease-move);
 }
 /* An unzoomed continuous strip has one axis and only one. Belt and braces on top of the width
    clamp below: `overflow-x` kills the scrollbar a sub-pixel-wide image would otherwise summon,
@@ -352,12 +368,7 @@ body.reader-open {
    keeps painted underneath until the animation ends. */
 .reader-enhanced[data-fade],
 .reader-enhanced-server[data-fade] {
-  animation: reader-enhanced-in var(--dur-medium) var(--ease-move);
-}
-@keyframes reader-enhanced-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 :root[data-reduce-motion] .reader-enhanced[data-fade],
 :root[data-reduce-motion] .reader-enhanced-server[data-fade] {
@@ -509,24 +520,17 @@ body.reader-open {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transform-origin: bottom center;
-  animation: reader-scrub-preview-in var(--dur-fast) var(--ease-move);
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
   transition:
     opacity var(--dur-fast) var(--ease-move),
-    transform var(--dur-fast) var(--ease);
+    scale var(--dur-fast) var(--ease-move);
 }
 .reader-scrub-preview[data-leaving] {
   opacity: 0;
-  transform: translateY(6px) scale(0.96);
+  scale: var(--scale-open);
   animation: none;
-}
-@keyframes reader-scrub-preview-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.96);
-  }
-}
-:root[data-reduce-motion] .reader-scrub-preview[data-leaving] {
-  transform: none;
 }
 .reader-scrub-preview-frame {
   position: relative;
@@ -678,7 +682,7 @@ body.reader-open {
   color: var(--reader-ink);
   pointer-events: none;
 }
-.reader-card:not(:has(> .reader-card-cover, > .reader-ring)) {
+.reader-card:not(:has(> .reader-banner-lead, > .reader-ring)) {
   padding-inline-start: calc(var(--rc) * 14);
 }
 .reader-card-cover {
@@ -688,6 +692,45 @@ body.reader-open {
   object-fit: cover;
   border-radius: var(--radius-control);
   box-shadow: 0 0 0 1px var(--reader-border-strong);
+}
+/* The chapter card's cover. The spinner lies over it, so the card keeps its width once the chapter
+   is up. */
+.reader-banner-lead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.reader-banner-lead:not([data-bare])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.reader-chapter-banner[data-opening] .reader-banner-lead::after {
+  opacity: 1;
+}
+.reader-banner-spinner {
+  position: absolute;
+  z-index: 1;
+  width: calc(var(--rc) * 24);
+  height: calc(var(--rc) * 24);
+  color: var(--reader-ink);
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+.reader-banner-lead[data-bare] .reader-banner-spinner {
+  position: static;
+  color: var(--brand);
+}
+:root[data-reduce-motion] .reader-banner-spinner {
+  animation: none;
+}
+/* The strip's own card below already says it. */
+.reader-root:has(.reader-next-chapter-hint[data-state='ready']) .reader-chapter-banner[data-opening] {
+  visibility: hidden;
 }
 .reader-card-text {
   display: grid;
@@ -729,7 +772,7 @@ body.reader-open {
 .reader-next-chapter-hint {
   position: fixed;
   bottom: calc(32px + env(safe-area-inset-bottom, 0px));
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
   transition: opacity var(--dur-medium) var(--ease-move);
 }
 /* Clears the bottom bar while it is up. */
@@ -801,7 +844,7 @@ body.reader-open {
   position: fixed;
   bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   font: inherit;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
   transition:
     opacity var(--dur-medium) var(--ease-move),
     border-color var(--dur-base) var(--ease-move);
@@ -851,7 +894,7 @@ body.reader-open {
   color: var(--reader-ink);
   font-size: var(--type-meta);
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 .reader-enhance-status-bar {
   width: 160px;
@@ -902,7 +945,7 @@ body.reader-open {
   height: 2px;
   overflow: hidden;
   pointer-events: none;
-  animation: reader-enhance-status-in var(--dur-medium) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 .reader-enhance-line[data-rtl] {
   transform: scaleX(-1);
@@ -922,14 +965,14 @@ body.reader-open {
   animation-duration: calc(var(--dur-loop) * 1.5);
 }
 .reader-enhance-line[data-phase='done'] {
-  animation: reader-enhance-line-out var(--dur-linger) var(--ease-move) forwards;
+  animation: mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-linger) - var(--dur-slow)) forwards;
 }
 .reader-enhance-line[data-phase='failed'] .reader-enhance-line-fill {
   background: var(--danger);
   opacity: 0.7;
 }
 .reader-enhance-line[data-phase='failed'] {
-  animation: reader-enhance-line-out calc(var(--dur-linger) * 2) var(--ease-move) forwards;
+  animation: mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-linger) * 2 - var(--dur-slow)) forwards;
 }
 @keyframes reader-enhance-line-sweep {
   from {
@@ -937,14 +980,6 @@ body.reader-open {
   }
   to {
     transform: translateX(400%);
-  }
-}
-@keyframes reader-enhance-line-out {
-  60% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
   }
 }
 
@@ -986,11 +1021,6 @@ body.reader-open {
 @keyframes reader-enhance-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes reader-enhance-status-in {
-  from {
-    opacity: 0;
   }
 }
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after {
@@ -1257,7 +1287,7 @@ body.reader-open {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  animation: reader-tap-overlay-in var(--dur-fast) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 .reader-tap-zone {
   position: absolute;
@@ -1296,11 +1326,6 @@ body.reader-open {
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
-}
-@keyframes reader-tap-overlay-in {
-  from {
-    opacity: 0;
-  }
 }
 :root[data-reduce-motion] .reader-tap-overlay {
   animation: none;

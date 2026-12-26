@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Group, Text, ThemeIcon } from '@mantine/core'
+import { Button, ThemeIcon } from '@mantine/core'
 import {
   IconChecks,
   IconBan,
@@ -15,8 +15,7 @@ import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components
 import { Panel } from '../../components/ui/Panel'
 import { formatDate } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { SeriesLink, SeriesThumb } from './SeriesLink'
-import { MetaList } from '../../components/ui/MetaList'
+import { SeriesLine } from '../../components/ui/SeriesLine'
 
 const PAGE = 20
 
@@ -116,11 +115,12 @@ function collapseChurn(entries: FeedEntry[]): FeedEntry[] {
  *
  * Replaces four separate cards. They each went empty independently, so a quiet month left a row of
  * headed boxes saying nothing, and a busy one buried the order things actually happened in.
+ * `finishedOnly` starts with just the finished series, for the figure that counts them.
  */
-export function ActivityFeed({ stats }: { stats: ActivityStats }) {
-  const { i18n } = useLingui()
+export function ActivityFeed({ stats, finishedOnly = false }: { stats: ActivityStats; finishedOnly?: boolean }) {
+  const { i18n, t } = useLingui()
   const renderLabel = useLabel()
-  const [expanded, setExpanded] = useState(false)
+  const [view, setView] = useState<'first' | 'all' | 'finished'>(finishedOnly ? 'finished' : 'first')
   const [selectedRemoved, setSelectedRemoved] = useState<RecommendationItem | null>(null)
   const { data: rootFolders } = useRootFolders()
 
@@ -156,7 +156,12 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
     return null
   }
 
-  const shown = expanded ? entries : entries.slice(0, PAGE)
+  const shown =
+    view === 'all'
+      ? entries
+      : view === 'finished'
+        ? entries.filter((e) => e.kind === 'finished')
+        : entries.slice(0, PAGE)
 
   return (
     <Panel p="md">
@@ -164,43 +169,43 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
         {shown.map((e, i) => {
           const kind = KIND[e.kind]
           const KindIcon = kind.icon
+          const { title } = e
           return (
-            <Group key={`${e.kind}-${e.title}-${i}`} className="stats-feed-row" gap={10} wrap="nowrap" py={6}>
-              <ThemeIcon
-                size={26}
-                radius="md"
-                variant="light"
-                style={{ color: kind.color, background: `color-mix(in srgb, ${kind.color} 14%, transparent)` }}
-              >
-                <KindIcon size={16} />
-              </ThemeIcon>
-              <SeriesThumb url={e.coverUrl} alt={e.title} seriesId={e.seriesId} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <Text size="sm" truncate>
-                  <SeriesLink
-                    id={e.seriesId}
-                    title={e.title}
-                    onOpen={
-                      e.kind === 'removed' && e.providerId !== null
-                        ? () => setSelectedRemoved(detailItem(e))
-                        : undefined
-                    }
-                  />
-                </Text>
-                <Text component="div" size="xs" c="var(--ink-3)">
-                  <MetaList items={[renderLabel(kind.label), e.note]} />
-                </Text>
-              </div>
-              <Text size="xs" c="var(--ink-3)" style={{ flexShrink: 0 }}>
-                {formatDate(e.at)}
-              </Text>
-            </Group>
+            <SeriesLine
+              key={`${e.kind}-${title}-${i}`}
+              className="stats-feed-row"
+              seriesId={e.seriesId}
+              title={title}
+              titleLines={1}
+              coverUrl={e.coverUrl}
+              onOpen={
+                e.kind === 'removed' && e.providerId !== null ? () => setSelectedRemoved(detailItem(e)) : undefined
+              }
+              openLabel={t`Open ${title} in Discover`}
+              lead={
+                <ThemeIcon
+                  size={26}
+                  radius="md"
+                  variant="light"
+                  style={{ color: kind.color, background: `color-mix(in srgb, ${kind.color} 14%, transparent)` }}
+                >
+                  <KindIcon size={16} />
+                </ThemeIcon>
+              }
+              meta={[renderLabel(kind.label), e.note]}
+              end={formatDate(e.at)}
+            />
           )
         })}
       </div>
-      {entries.length > PAGE && (
-        <Button variant="subtle" size="compact-xs" mt="sm" onClick={() => setExpanded((v) => !v)}>
-          {expanded ? (
+      {(entries.length > PAGE || shown.length < entries.length) && (
+        <Button
+          variant="subtle"
+          size="compact-xs"
+          mt="sm"
+          onClick={() => setView(view === 'all' ? 'first' : 'all')}
+        >
+          {view === 'all' ? (
             <Trans>Show less</Trans>
           ) : (
             <Plural value={entries.length} one="Show all #" other="Show all #" />

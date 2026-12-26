@@ -1,9 +1,10 @@
-import { startTransition, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { IconChevronDown } from '../../lib/icons'
 import { useLabel } from '../../i18n-context'
 import { formatNumber } from '../../format'
+import { Reflow } from '../ui/Reflow'
 import { useWindowedRows } from '../ui/useWindowedRows'
 import type { LibraryGroup } from './libraryGroups'
 
@@ -73,12 +74,15 @@ export function WindowedItems<T>({
   items,
   enabled,
   inView = 0,
+  reflow = 'card',
   children,
 }: {
   items: readonly T[]
   enabled: boolean
   /** How many items fill the window, so none of those wait for the second batch. */
   inView?: number
+  /** How an item the user removes leaves, for items that carry `data-reflow`. */
+  reflow?: 'card' | 'row'
   /** `start` is the slice's place in `items`. */
   children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void, start: number) => ReactNode
 }) {
@@ -101,9 +105,20 @@ export function WindowedItems<T>({
     : expanded
       ? items.slice()
       : items.slice(0, initial)
+  const outer = useRef<HTMLDivElement | null>(null)
+  const { outerRef } = windowed
+  const setOuter = useCallback(
+    (el: HTMLDivElement | null) => {
+      outer.current = el
+      outerRef(el)
+    },
+    [outerRef],
+  )
   return (
-    <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      {children(slice, windowed.innerRef, enabled ? windowed.start : 0)}
+    <div ref={setOuter} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
+      <Reflow within={outer} kind={reflow}>
+        {children(slice, windowed.innerRef, enabled ? windowed.start : 0)}
+      </Reflow>
     </div>
   )
 }

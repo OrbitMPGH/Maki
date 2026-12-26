@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { Group } from '@mantine/core'
 import { cover } from '../../../.storybook/mocks/api'
 import { SeriesLink, SeriesThumb } from './SeriesLink'
@@ -25,14 +25,6 @@ export const Removed: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole('link')).toBeNull()
     await expect(await canvas.findByText('Under the Willow Gate')).toBeVisible()
-  },
-}
-
-export const OpensInDiscover: Story = {
-  args: { id: null, title: 'Under the Willow Gate', onOpen: fn() },
-  play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Open Under the Willow Gate in Discover' }))
-    await expect(args.onOpen).toHaveBeenCalledOnce()
   },
 }
 

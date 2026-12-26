@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -129,7 +130,7 @@ export const ShowPassingChecks: Story = {
 }
 
 export const Warnings: Story = {
-  parameters: { msw: [withOverview({ checks: warningChecks, openFindings: 4 })] },
+  parameters: { msw: [withOverview({ checks: warningChecks, openFindings: 4, openFiles: 4 })] },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('/library/manhwa has 38 GB free (9%), below the 10% warning level')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(3)
@@ -138,7 +139,7 @@ export const Warnings: Story = {
 }
 
 export const Errors: Story = {
-  parameters: { msw: [withOverview({ checks: errorChecks, openFindings: 12 })] },
+  parameters: { msw: [withOverview({ checks: errorChecks, openFindings: 12, openFiles: 9 })] },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('The database reported a failed integrity check')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(5)
@@ -242,7 +243,7 @@ export const SourceRefreshStartsWithoutJump: Story = {
 }
 
 export const ScanRunning: Story = {
-  parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2 })] },
+  parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2, openFiles: 1 })] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Index scan 7: Running')).toBeVisible()
     await expect(await canvas.findByText('Verify scan 8: Pending')).toBeVisible()
@@ -319,5 +320,36 @@ export const RebuildImageCache: Story = {
     await expect(await canvas.findByText('Missing posters')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Rebuild missing images' }))
     await expect(await canvas.findByRole('link', { name: 'Backup and cache tools' })).toBeVisible()
+  },
+}
+
+function LocationProbe() {
+  const { search } = useLocation()
+  return <output data-testid="location" hidden>{search}</output>
+}
+
+/** The figures lead to what they count, and the Files tab's state filter is kept in the address. */
+export const FiguresLeadToTheirLists: Story = {
+  decorators: [
+    (Story) => (
+      <>
+        <LocationProbe />
+        <Story />
+      </>
+    ),
+  ],
+  parameters: {
+    msw: [withOverview({ checks: errorChecks, openFindings: 6, openFiles: 5 })],
+    router: { path: '/health', initialEntries: ['/health?tab=files&state=ignored'] },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const search = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent
+    await expect(await canvas.findByRole('button', { name: /^State.*Ignored/ })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: /Open file problems\s*in 5 files\s*, Show files$/ }))
+    await expect(await canvas.findByRole('button', { name: /^State.*Open/ })).toBeVisible()
+    await expect(search()).toBe('?tab=files&state=open')
+    await userEvent.click(canvas.getByRole('button', { name: /Server issues.*Go to checks$/ }))
+    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(canvasElement.ownerDocument.activeElement).toHaveClass('health-figure-target'))
   },
 }

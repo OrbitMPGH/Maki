@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { useNavigate } from 'react-router-dom'
 import type { FileDetail } from '../api/health'
 import {
   heldFilesPage,
@@ -43,6 +44,41 @@ export const FilesSearch: Story = {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search file paths' }), 'Starlit')
     await waitFor(() => expect(canvas.queryByText(monoText(/Lanterns Over Kasumi\/Lanterns/))).not.toBeInTheDocument())
     await expect(await canvas.findByText(monoText('Starlit Ferry/Starlit Ferry - Ch.4.cbz'))).toBeVisible()
+  },
+}
+
+function GoBack() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Browser back
+    </button>
+  )
+}
+
+/** The address holds only the tab and the state, so Back brings the rest of the filters with it. */
+export const BackRestoresTheFilters: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [http.get(api('/health'), () => HttpResponse.json(overview({ openFindings: 6, openFiles: 5 })))],
+  },
+  render: () => (
+    <>
+      <GoBack />
+      <HealthPage />
+    </>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const search = () => canvas.findByRole('textbox', { name: 'Search file paths' })
+    await userEvent.type(await search(), 'Starlit')
+    const back = canvas.getByRole('button', { name: 'Browser back' })
+    await userEvent.click(canvas.getByRole('tab', { name: 'Overview' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /Show files/ }))
+    await expect(await search()).toHaveValue('')
+    await userEvent.click(back)
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Search file paths' })).not.toBeInTheDocument())
+    await userEvent.click(back)
+    await expect(await search()).toHaveValue('Starlit')
   },
 }
 
@@ -129,6 +165,7 @@ export const BulkSelectAndDelete: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Delete 5 archives?' })
     const confirm = await within(dialog).findByRole('button', { name: 'Delete 5 archives' })
     await waitFor(() => expect(confirm).toBeDisabled())
+    await expect(within(dialog).getByText('Chapter records, Wanted flags and reading history')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'I confirm permanent deletion of 5 archives.' }))
     await userEvent.click(confirm)
     await expect(await canvas.findByText('4 deleted, 1 refused:')).toBeVisible()

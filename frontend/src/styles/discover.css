@@ -332,15 +332,10 @@
 /* --- Show more: a rail as a page in place of the sections ---------------------------------------- */
 /* The tab stage fades it in; it also rises a little, as a page opened from the row would. */
 .rail-expand {
-  animation: rail-expand-in var(--dur-medium) var(--ease) backwards;
+  animation: mv-rise var(--dur-medium) var(--ease) backwards;
 }
 .rail-expand:focus {
   outline: none;
-}
-@keyframes rail-expand-in {
-  from {
-    transform: translateY(12px);
-  }
 }
 :root[data-reduce-motion] .rail-expand {
   animation: none;

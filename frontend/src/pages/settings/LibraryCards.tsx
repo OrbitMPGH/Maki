@@ -195,6 +195,7 @@ export function RootFoldersSection() {
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
         title={<Trans>Remove this root folder?</Trans>}
+        context={deleting && <MonoValue value={deleting.path} copy wrap />}
         confirmLabel={<Trans>Remove folder</Trans>}
         loading={deleteFolder.isPending}
         onConfirm={() =>
@@ -203,21 +204,15 @@ export function RootFoldersSection() {
             onSuccess: () => setDeleting(null),
           })
         }
-      >
-        <Stack gap="xs">
-          {deleting && (
-            <Text component="div" size="sm">
-              <MonoValue value={deleting.path} copy wrap />
-            </Text>
-          )}
-          <Text size="sm">
-            <Trans>
-              Files on disk are not touched. Every user's access to this folder is removed, and
-              adding it back later starts with no grants.
-            </Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
+        items={[
+          {
+            effect: 'goes',
+            label: <Trans>Every user's access to this folder</Trans>,
+            note: <Trans>Adding it back starts with no grants.</Trans>,
+          },
+          { effect: 'stays', label: <Trans>Files on disk</Trans> },
+        ]}
+      />
     </SettingsSection>
   )
 }

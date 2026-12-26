@@ -241,7 +241,7 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/recyclebin'), () => HttpResponse.json(d.recycleBin)),
   http.get(api('/recyclebin/retention'), () => HttpResponse.json({ days: 14 })),
   http.put(api('/recyclebin/retention'), ok),
-  http.post(api('/recyclebin/:id/restore'), () => HttpResponse.json({ linked: true, chapters: 1 })),
+  http.post(api('/recyclebin/:id/restore'), () => HttpResponse.json({ linked: true, inSeries: true, chapters: 1 })),
   http.delete(api('/recyclebin/:id'), ok),
   http.delete(api('/recyclebin'), () => HttpResponse.json({ deleted: 3, failed: 0 })),
 

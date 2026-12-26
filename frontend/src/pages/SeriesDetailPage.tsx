@@ -260,7 +260,8 @@ import { scrollBehavior } from '../lib/scrollBehavior'
 import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScroll'
 import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
 import { useRowFold } from '../components/series/useRowFold'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
+import { offersPermanentDelete } from '../api/recycleBin'
+import { BinNote } from '../components/BinNote'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
 
@@ -750,6 +751,7 @@ function SeriesDetailBody() {
   const dismissCompleteHint = useDismissCompleteHint()
   const dismissRateHint = useDismissRateHint()
   const restoreSeries = useRestoreSeries()
+  const undoArchive = useRestoreSeries({ silent: true })
   const removeArchivedFiles = useRemoveArchivedFiles()
   const refresh = useRefreshSeries()
   const refreshMetadata = useRefreshMetadata()
@@ -1019,7 +1021,6 @@ function SeriesDetailBody() {
   const [leavingRating, setLeavingRating] = useState<number | null>(null)
   const [restoreModalOpen, setRestoreModalOpen] = useState(false)
   const [removeFilesModalOpen, setRemoveFilesModalOpen] = useState(false)
-  const binDays = useRecycleBinDays(deleteChaptersModalOpen || deleteFileIds !== null)
   // Which delete dialog the server answered with "the recycle bin cannot take these".
   const [binRefused, setBinRefused] = useState<'chapters' | 'files' | 'series' | 'archive' | 'archiveFiles' | null>(null)
   const onBinRefused = (dialog: 'chapters' | 'files' | 'series' | 'archive' | 'archiveFiles') => (error: unknown) => {
@@ -1105,7 +1106,7 @@ function SeriesDetailBody() {
   )
 
   const hasSpecials = useMemo(() => (chapters ?? []).some(isSpecial), [chapters])
-  const canFilterUnread = readTracking && progress.have > 0
+  const canFilterUnread = readTracking && progress.obtained > 0
   const rememberedFilterMatchesNothing = useMemo(
       () =>
           chapterFilterPreference !== 'all' &&
@@ -1220,6 +1221,16 @@ function SeriesDetailBody() {
     return { files: paths.size, others: affected.filter((c) => !named.has(c.id)).length }
   }, [deleteFileIds, chapters])
 
+  // Files "Remove chapters" takes along: the server keeps one that a chapter outside the selection still uses.
+  const removedChapterFiles = useMemo(() => {
+    if (!deleteChaptersModalOpen) return 0
+    const paths = new Set<string>()
+    const kept = new Set<string>()
+    for (const c of chapters ?? []) {
+      if (c.hasFile && c.filePath) (selected.has(c.id) ? paths : kept).add(c.filePath)
+    }
+    return [...paths].filter((path) => !kept.has(path)).length
+  }, [deleteChaptersModalOpen, chapters, selected])
 
   const animeMarkers = useMemo(
       () => mergeAnimeMarkers(series?.animeStart, series?.animeEnd),
@@ -1838,7 +1849,7 @@ function SeriesDetailBody() {
         row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
         if (!keepFocus) row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
         row.setAttribute('data-found', '')
-        window.setTimeout(() => row.removeAttribute('data-found'), 1400)
+        window.setTimeout(() => row.removeAttribute('data-found'), pacedMs(DUR.highlight))
       }),
     )
   }, [revealChapter, shownRows, chapterTbody, tableWindowActive])
@@ -2523,28 +2534,15 @@ function SeriesDetailBody() {
         notify.ok(message)
         return
       }
-      const id = notifications.show({
-        color: 'var(--ok)',
-        withAction: true,
-        message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">{message}</Text>
-              <Button
-                  size="xs"
-                  variant="subtle"
-                  style={{ flexShrink: 0 }}
-                  onClick={() => {
-                    notifications.hide(id)
-                    ratingToast.current = null
-                    undo()
-                  }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-        ),
+      ratingToast.current = notifications.undo({
+        name: series.displayTitle,
+        cover: series.coverUrl,
+        did: message,
+        onUndo: () => {
+          ratingToast.current = null
+          return undo()
+        },
       })
-      ratingToast.current = id
     })
   }
 
@@ -2601,59 +2599,12 @@ function SeriesDetailBody() {
       return
     }
 
-    // Kept open (not hidden) until the undo mutation actually resolves, so a failure has
-    // somewhere to show a retry rather than silently vanishing along with the toast.
-    const performUndo = async () => {
-      notifications.update({
-        id,
-        autoClose: false,
-        message: (
-          <Group gap="xs" wrap="nowrap" justify="space-between">
-            <Text size="sm">
-              <Trans>Won't suggest resuming from this anime again.</Trans>
-            </Text>
-            <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} loading disabled>
-              <Trans>Undo</Trans>
-            </Button>
-          </Group>
-        ),
-      })
-      try {
-        await dismissAnimeResumeMutation.mutateAsync({ undo: true })
-        notifications.hide(id)
-      } catch (error) {
-        const reason = errorText(error)
-        notifications.update({
-          id,
-          color: 'var(--danger)',
-          autoClose: false,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Undo failed: {reason}</Trans>
-              </Text>
-              <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={performUndo}>
-                <Trans>Retry</Trans>
-              </Button>
-            </Group>
-          ),
-        })
-      }
-    }
-
-    const id = notifications.show({
+    notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            <Trans>Won't suggest resuming from this anime again.</Trans>
-          </Text>
-          <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={performUndo}>
-            <Trans>Undo</Trans>
-          </Button>
-        </Group>
-      ),
+      name: series?.displayTitle,
+      cover: series?.coverUrl,
+      did: staticT`Won't suggest resuming from this anime again`,
+      onUndo: () => dismissAnimeResumeMutation.mutateAsync({ undo: true }),
     })
   }
 
@@ -2882,30 +2833,17 @@ function SeriesDetailBody() {
   const chapterMoreBusy = chapterMoreGroups.some((g) => g.some((a) => a.loading))
 
   const showArchivedToast = (filesKept: boolean) => {
-    const id = notifications.show({
-      color: 'var(--ok)',
-      autoClose: filesKept ? 8000 : 4000,
-      withAction: filesKept,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            <Trans context="series">Archived</Trans>
-          </Text>
-          {filesKept && (
-            <Button
-              size="xs"
-              variant="subtle"
-              style={{ flexShrink: 0 }}
-              onClick={() => {
-                notifications.hide(id)
-                restoreArchived(false)
-              }}
-            >
-              <Trans>Undo</Trans>
-            </Button>
-          )}
-        </Group>
-      ),
+    const did = staticT({ message: 'Archived', context: 'series' })
+    if (!filesKept) {
+      notifications.show({ color: 'var(--ok)', autoClose: 4000, message: did })
+      return
+    }
+    notifications.undo({
+      autoClose: 8000,
+      name: series.displayTitle,
+      cover: series.coverUrl,
+      did,
+      onUndo: () => undoArchive.mutateAsync({ id: series.id }),
     })
   }
 
@@ -4085,7 +4023,7 @@ function SeriesDetailBody() {
                       <MetaList
                           items={[
                             <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
-                            readTracking && progress.have > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
+                            readTracking && progress.obtained > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
                           ]}
                       />
                     </Text>
@@ -4428,35 +4366,35 @@ function SeriesDetailBody() {
                 onConfirm={() => removeChapters()}
                 loading={deleteChapters.isPending}
                 confirmDisabled={binRefused === 'chapters'}
+                items={[
+                  {
+                    effect: 'goes',
+                    label: <Plural value={selectedCount} one="# chapter" other="# chapters" />,
+                    note: <Trans>Everyone's read history goes too. This can't be undone.</Trans>,
+                  },
+                  ...(selectedNoteCount > 0
+                      ? [{
+                          effect: 'goes' as const,
+                          label: <Plural value={selectedNoteCount} one="# note on them" other="# notes on them" />,
+                        }]
+                      : []),
+                  ...(removedChapterFiles > 0
+                      ? [{
+                          effect: 'goes' as const,
+                          label: <Plural value={removedChapterFiles} one="# file" other="# files" />,
+                          note: <BinNote refused={binRefused === 'chapters'} one={removedChapterFiles === 1} />,
+                        }]
+                      : []),
+                  {
+                    effect: 'note',
+                    label: <Trans>A source that still lists them adds them back</Trans>,
+                    note: <Trans>Without their history. Fix or remove its mapping first.</Trans>,
+                  },
+                ]}
             >
-              <Stack gap="md">
-                <Text size="sm">
-                  <Plural
-                    value={binDays}
-                    one="Backing files go to the recycle bin for # day."
-                    other="Backing files go to the recycle bin for # days."
-                  />{' '}
-                  {selectedNoteCount > 0 && (
-                    <>
-                      <Plural
-                        value={selectedNoteCount}
-                        one="# note on them is deleted too."
-                        other="# notes on them are deleted too."
-                      />{' '}
-                    </>
-                  )}
-                  <Trans>Removing the rows and everyone's read history for them can't be undone.</Trans>
-                </Text>
-                <Text size="sm" c="var(--ink-3)">
-                  <Trans>
-                    A source that still lists them adds them back on its next refresh, without their history, so
-                    fix or remove its mapping first.
-                  </Trans>
-                </Text>
-                {binRefused === 'chapters' && (
-                    <PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />
-                )}
-              </Stack>
+              {binRefused === 'chapters' && (
+                  <PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />
+              )}
             </ConfirmDialog>
 
             <ConfirmDialog
@@ -4467,46 +4405,56 @@ function SeriesDetailBody() {
                 onConfirm={() => deleteFilesOf()}
                 loading={deleteChapterFiles.isPending}
                 confirmDisabled={!deleteFilesPlan || deleteFilesPlan.files === 0 || binRefused === 'files'}
+                items={
+                  deleteFilesPlan && deleteFilesPlan.files > 0
+                      ? [
+                          {
+                            effect: 'goes',
+                            label: <Plural value={deleteFilesPlan.files} one="# file" other="# files" />,
+                            note: <BinNote refused={binRefused === 'files'} one={deleteFilesPlan.files === 1} />,
+                          },
+                          ...(deleteFilesPlan.others > 0
+                              ? [{
+                                  effect: 'goes' as const,
+                                  label: (
+                                      <Plural
+                                          value={deleteFilesPlan.others}
+                                          one="# more chapter loses its file"
+                                          other="# more chapters lose their file"
+                                      />
+                                  ),
+                                  note: (
+                                      <Plural
+                                          value={deleteFilesPlan.others}
+                                          one="It is in the same volume file."
+                                          other="They are in the same volume files."
+                                      />
+                                  ),
+                                }]
+                              : []),
+                          {
+                            effect: 'stays',
+                            label: <Trans>The chapters and their read history</Trans>,
+                            note: <Trans>Maki won't download them again unless you ask.</Trans>,
+                          },
+                        ]
+                      : undefined
+                }
             >
-              <Stack gap="md">
-                {!deleteFilesPlan ? (
-                    <Stack gap={6} aria-hidden>
-                      <Skeleton h={12} w="90%" radius="sm" />
-                      <Skeleton h={12} w="60%" radius="sm" />
-                    </Stack>
-                ) : deleteFilesPlan.files === 0 ? (
-                    <Text size="sm" c="var(--ink-3)">
-                      <Trans>None of these chapters has a file on disk.</Trans>
-                    </Text>
-                ) : (
-                    <Text size="sm" c="var(--ink-3)">
-                      <Plural
-                          value={deleteFilesPlan.files}
-                          one="Moves # file to the recycle bin."
-                          other="Moves # files to the recycle bin."
-                      />{' '}
-                      <Plural
-                          value={binDays}
-                          one="It can be restored from Settings for # day."
-                          other="It can be restored from Settings for # days."
-                      />{' '}
-                      <Trans>The chapters stay in the list with their read history, and Maki won't download
-                        them again unless you ask.</Trans>
-                    </Text>
-                )}
-                {deleteFilesPlan && deleteFilesPlan.others > 0 && (
-                    <Text size="sm" c="var(--warn)">
-                      <Plural
-                          value={deleteFilesPlan.others}
-                          one="# more chapter is in the same volume file and loses it too."
-                          other="# more chapters are in the same volume files and lose them too."
-                      />
-                    </Text>
-                )}
-                {binRefused === 'files' && (
-                    <PermanentDeleteFallback loading={deleteChapterFiles.isPending} onConfirm={() => deleteFilesOf(true)} />
-                )}
-              </Stack>
+              {!deleteFilesPlan ? (
+                  <Stack gap={6} aria-hidden>
+                    <Skeleton h={12} w="90%" radius="sm" />
+                    <Skeleton h={12} w="60%" radius="sm" />
+                  </Stack>
+              ) : deleteFilesPlan.files === 0 ? (
+                  <Text size="sm" c="var(--ink-3)">
+                    <Trans>None of these chapters has a file on disk.</Trans>
+                  </Text>
+              ) : (
+                  binRefused === 'files' && (
+                      <PermanentDeleteFallback loading={deleteChapterFiles.isPending} onConfirm={() => deleteFilesOf(true)} />
+                  )
+              )}
             </ConfirmDialog>
 
             {relinkOpen && (
@@ -4768,6 +4716,7 @@ function SeriesDetailBody() {
               }}
               title={seriesTitle}
               seriesId={series.id}
+              coverUrl={series.coverUrl}
               removeFiles={archiveRemoveFiles}
               onRemoveFilesChange={setArchiveRemoveFiles}
               canRemoveFiles={canDelete}
@@ -4797,6 +4746,8 @@ function SeriesDetailBody() {
                 setBinRefused(null)
               }}
               title={t`Remove the files of ${seriesTitle}?`}
+              seriesId={series.id}
+              coverUrl={series.coverUrl}
               loading={removeArchivedFiles.isPending}
               onConfirm={() => removeArchivedSeriesFiles()}
               onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
@@ -4837,14 +4788,14 @@ function SeriesDetailBody() {
                 setBinRefused(null)
               }}
               title={t`Remove ${seriesTitle}?`}
+              seriesIds={[series.id]}
+              coverUrl={series.coverUrl}
               deleteFiles={deleteSeriesFiles}
               onDeleteFilesChange={setDeleteSeriesFiles}
               loading={deleteSeries.isPending}
               onConfirm={() => removeSeries()}
               onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
-            >
-              <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
-            </LazyRemoveSeriesDialog>
+            />
           </Suspense>
         )}
 

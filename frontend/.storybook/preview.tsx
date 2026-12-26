@@ -77,7 +77,8 @@ if (navigator.webdriver) {
   configure({ asyncUtilTimeout: 5000 })
   const style = document.createElement('style')
   style.textContent =
-    '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}'
+    // The id outranks theme.css, which gives the fades their time back under reduced motion.
+    ':is(*,#still),:is(*,#still)::before,:is(*,#still)::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}'
   document.head.appendChild(style)
 }
 

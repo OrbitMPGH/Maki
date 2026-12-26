@@ -295,6 +295,7 @@ export function useRemoveManyFromShortlist() {
       }
     },
     onSettled: () => invalidateShortlist(client),
+    meta: { silent: true },
   })
 }
 
@@ -353,6 +354,7 @@ function restoreShortlistEntryOptions(
     },
     onError: (_error, entry) => patchIds(client, entry.mangaBakaId, false),
     onSettled: () => invalidateShortlist(client),
+    meta: { silent: true },
   }
 }
 

@@ -446,7 +446,7 @@ function PickInfo({
             {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
           </Button>
         )}
-        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} source={source} inline />}
+        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} cover={item.thumbUrl ?? item.coverUrl} source={source} inline />}
         <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
           <Trans>Details</Trans>
         </Button>

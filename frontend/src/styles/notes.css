@@ -223,25 +223,18 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
   transform-origin: top right;
-  animation: notes-dropdown-in var(--dur-medium) var(--ease-move);
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
   transition:
     opacity var(--dur-fast) var(--ease-move),
-    transform var(--dur-fast) var(--ease);
+    scale var(--dur-fast) var(--ease-move);
 }
 .notes-dropdown-fixed[data-leaving] {
   opacity: 0;
-  transform: translateY(-6px) scale(0.985);
+  scale: var(--scale-open);
   pointer-events: none;
   animation: none;
-}
-@keyframes notes-dropdown-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.985);
-  }
-}
-:root[data-reduce-motion] .notes-dropdown-fixed[data-leaving] {
-  transform: none;
 }
 .notes-dropdown-head {
   display: flex;
@@ -308,12 +301,7 @@
   display: grid;
   justify-items: start;
   transition: transform var(--dur-base) var(--ease-move);
-  animation: notes-strip-add-in var(--dur-medium) var(--ease-move);
-}
-@keyframes notes-strip-add-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 /* Rises clear of the bottom bar (and the thumbnail rail above it) while the chrome is up. */
 .notes-strip-add[data-lift='bar'] {

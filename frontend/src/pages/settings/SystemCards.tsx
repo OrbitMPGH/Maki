@@ -348,24 +348,29 @@ export function BackupSection() {
         confirmLabel={<Trans>Restore &amp; restart</Trans>}
         loading={restore.isPending || upload.isPending}
         onConfirm={confirmRestore}
-      >
-        <Stack gap="xs">
-          <Text size="sm">
-            <Trans>
-              Your library, settings and accounts go back to how they were in that backup, then Maki
-              restarts. A password you changed or a single sign-on link you removed since comes back, so redo
-              those afterwards; API keys you revoked stay revoked.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>
-              The current database stays in the config folder for 7 days as maki.db.pre-restore, but
-              putting it back is done by hand, so back up first if you want an easy way back. Docker and
-              systemd start Maki again on their own; otherwise start it yourself.
-            </Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
+        items={[
+          {
+            effect: 'goes',
+            label: <Trans>Changes since that backup</Trans>,
+            note: <Trans>Library, settings and accounts go back to how they were.</Trans>,
+          },
+          {
+            effect: 'stays',
+            label: <Trans>The current database, for 7 days</Trans>,
+            note: <Trans>As maki.db.pre-restore. Putting it back is done by hand.</Trans>,
+          },
+          {
+            effect: 'note',
+            label: <Trans>Changed passwords and removed single sign-on links come back</Trans>,
+            note: <Trans>Revoked API keys stay revoked.</Trans>,
+          },
+          {
+            effect: 'note',
+            label: <Trans>Maki restarts</Trans>,
+            note: <Trans>Docker and systemd start it again on their own. Otherwise start it yourself.</Trans>,
+          },
+        ]}
+      />
 
       <ConfirmDialog
         opened={deleting !== null}

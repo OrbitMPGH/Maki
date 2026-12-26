@@ -502,7 +502,10 @@ export async function removeChaptersOffline(chapterIds: number[]): Promise<void>
 export interface HeldRemoval {
   /** Removes the chapters for good. */
   commit: () => Promise<void>
-  /** Shows them again as they were, an Automatic one still Automatic; a save that was running resumes. */
+  /**
+   * Shows them again as they were, an Automatic one still Automatic; a save that was running resumes.
+   * When it rejects, the hold is as it was: `undo` can be tried again, or `commit` called.
+   */
   undo: () => Promise<void>
 }
 
@@ -536,14 +539,20 @@ export function holdChaptersOffline(chapterIds: number[], onLetGo?: () => void):
   return {
     commit,
     undo: async () => {
-      const mine = take()
-      if (userId === null || userId !== snapshot.userId) return
-      for (const id of mine) {
+      if (userId === null || userId !== snapshot.userId) {
+        take()
+        return
+      }
+      // Read before anything is let go, so a read that fails leaves the hold for another try.
+      const records = await Promise.all([...hold.ids].map((id) => getOfflineChapter(userId, id)))
+      const mine = new Set(take())
+      for (const record of records) {
         // Gone already when maintenance pruned or revalidated it away during the hold.
-        const record = await getOfflineChapter(userId, id)
-        if (!record) continue
+        if (!record || !mine.has(record.chapterId)) continue
         showRecord(record)
-        if (record.state !== 'saved') enqueue({ userId, chapterId: id, seriesId: record.seriesId, reason: record.reason })
+        if (record.state !== 'saved') {
+          enqueue({ userId, chapterId: record.chapterId, seriesId: record.seriesId, reason: record.reason })
+        }
       }
     },
   }

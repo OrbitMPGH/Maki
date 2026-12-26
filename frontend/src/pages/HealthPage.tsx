@@ -42,10 +42,10 @@ import {
   IconTrash,
   type Icon,
 } from '../lib/icons'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
 import { usePausePageConversion } from '../api/pageConversion'
 import { chapterRangeLabel } from '../api/requests'
@@ -92,7 +92,7 @@ import { IconBrandMark } from '../components/IconBrandMark'
 import { StatusDot } from '../components/ui/StatusDot'
 import { SignalStatus } from './discover/SignalStatus'
 import { MonoValue } from '../components/ui/MonoValue'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '../format'
 import { useLabel } from '../i18n-context'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -104,6 +104,7 @@ import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
+import { goToOnPage } from '../lib/pageScroll'
 import { ProgressBar } from '../components/ui/ProgressBar'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
@@ -227,6 +228,10 @@ const NO_FINDING: Record<string, MessageDescriptor> = {
 }
 
 const FINDING_STATES = ['open', 'acknowledged', 'ignored', 'resolved']
+
+/** The Files tab's state filter as the address holds it: `all`, or one state. Open when it names none. */
+const stateFromAddress = (value: string | null) =>
+  value === 'all' ? null : value && FINDING_STATES.includes(value) ? value : 'open'
 
 /** What one copy of a set of identical archives is for. */
 const COPY_ROLE: Record<'keep' | 'spare' | 'missing', MessageDescriptor> = {
@@ -389,6 +394,15 @@ function HealthNotes({ overview, files }: { overview: HealthOverview | undefined
   )
 }
 
+/** What the Files tab lists, beside the state that is in the address. */
+interface ListedFiles {
+  search: string
+  root: string | null
+  kind: string | null
+  fileCase: UnlinkedCase | null
+  page: number
+}
+
 export default function HealthPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -405,18 +419,44 @@ export default function HealthPage() {
   const [search, setSearch] = useState('')
   const [root, setRoot] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
-  const [state, setState] = useState<string | null>('open')
+  // Under the Unlinked filter, one case of it.
+  const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
+  const state = stateFromAddress(params.get('state'))
   const [page, setPage] = useState(1)
   // Value is the file's displayed version at the moment it was selected, so a bulk delete can
   // tell the server what the reviewer actually saw rather than trusting whatever is current now.
   // Path and role ride along so a selection spanning pages can still name and filter what it deletes.
   const [selected, setSelected] = useState<Map<number, Picked>>(new Map())
+  // The address can change the state filter without a click here (Back), which lists other files.
+  const [listedState, setListedState] = useState(state)
+  if (listedState !== state) {
+    setListedState(state)
+    setPage(1)
+    setSelected(new Map())
+  }
+  // The rest of the filters are not in the address, so Back takes them from what the entry showed last.
+  const { key: entryKey } = useLocation()
+  const [entryLists] = useState(() => new Map<string, ListedFiles>())
+  const [shownEntry, setShownEntry] = useState(entryKey)
+  if (shownEntry !== entryKey) {
+    setShownEntry(entryKey)
+    const left = entryLists.get(entryKey)
+    if (left) {
+      setSearch(left.search)
+      setRoot(left.root)
+      setKind(left.kind)
+      setFileCase(left.fileCase)
+      setPage(left.page)
+      setSelected(new Map())
+    }
+  }
+  useEffect(() => {
+    entryLists.set(entryKey, { search, root, kind, fileCase, page })
+  }, [entryLists, entryKey, search, root, kind, fileCase, page])
   // What the bulk delete dialog will remove. `spares` words it for identical copies, where nothing is lost.
   const [deleteTargets, setDeleteTargets] = useState<{ files: FileRef[]; spares: boolean } | null>(null)
   // What a bulk action could not do, kept on screen until dismissed.
   const [report, setReport] = useState<{ summary: string; failures: DeleteReport['failures'] } | null>(null)
-  // Under the Unlinked filter, one case of it.
-  const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
   const [repairPage, setRepairPage] = useState(1)
 
@@ -451,7 +491,7 @@ export default function HealthPage() {
     false,
     true,
   )
-  useClampedPage(page, setPage, files.data?.total)
+  useClampedPage(page, setPage, currentFiles?.total)
   useClampedPage(repairPage, setRepairPage, operations.data?.total)
   useClampedPage(historyPage, setHistoryPage, history.data?.total)
 
@@ -468,6 +508,43 @@ export default function HealthPage() {
     apply()
     setPage(1)
     setSelected(new Map())
+  }
+  const setAddress = (changes: Record<string, string>, replace = false) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [key, value] of Object.entries(changes)) next.set(key, value)
+        return next
+      },
+      { replace },
+    )
+  // A figure at the top leads to a place on this page, which may first have to open its tab.
+  const checksRef = useRef<HTMLDivElement>(null)
+  const filesRef = useRef<HTMLDivElement>(null)
+  const goingTo = useRef<string | null>(null)
+  const goToTab = (next: 'overview' | 'files') => {
+    const target = next === 'files' ? filesRef : checksRef
+    if (tab === next && target.current) goToOnPage(target.current)
+    else goingTo.current = next
+  }
+  useEffect(() => {
+    const target = tab === 'files' ? filesRef : checksRef
+    if (goingTo.current === tab && target.current) goToOnPage(target.current)
+    goingTo.current = null
+  }, [tab])
+  const showChecks = () => {
+    goToTab('overview')
+    if (tab !== 'overview') setAddress({ tab: 'overview' })
+  }
+  const showOpenFiles = () => {
+    goToTab('files')
+    refilter(() => {
+      setSearch('')
+      setRoot(null)
+      setKind(null)
+      setFileCase(null)
+    })
+    setAddress({ tab: 'files', state: 'open' }, tab === 'files')
   }
   const bulk = (path: string, body: object) =>
     action.mutate({ path, body }, { onSuccess: () => setSelected(new Map()) })
@@ -548,10 +625,12 @@ export default function HealthPage() {
   // so they do not belong in a number whose job is to say "something needs you".
   const openChecks = overview.data?.checks.filter((c) => ISSUE.includes(c.status) && !c.acknowledged) ?? []
   const issues = openChecks.length
+  const warnings = openChecks.filter((c) => c.status === 'warning').length
+  const errors = issues - warnings
   // Red is kept for something broken; a page of warnings reads as a page of failures otherwise.
-  const issuesTone = openChecks.some((c) => c.status !== 'warning') ? 'danger' : issues > 0 ? 'warn' : undefined
+  const issuesTone = errors > 0 ? 'danger' : issues > 0 ? 'warn' : undefined
   const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
-  const { lastFullScan, files: fileCount = 0 } = overview.data ?? {}
+  const { lastFullScan, files: fileCount = 0, openFiles = 0 } = overview.data ?? {}
   const lastFullScanAt = lastFullScan?.status === 'completed' ? relativeTime(lastFullScan.finishedAt) : null
   const selectedCount = selected.size
   const tabSwitched = useTabSwitched(tab)
@@ -638,13 +717,38 @@ export default function HealthPage() {
             label: t`Server issues`,
             value: issues,
             tone: issuesTone,
+            // The blank line keeps the strip's height while the checks load or none is open.
+            hint:
+              errors > 0 && warnings > 0 ? (
+                <Trans>
+                  <Plural value={errors} one="# error" other="# errors" />, <Plural value={warnings} one="# warning" other="# warnings" />
+                </Trans>
+              ) : errors > 0 ? (
+                <Plural value={errors} one="# error" other="# errors" />
+              ) : warnings > 0 ? (
+                <Plural value={warnings} one="# warning" other="# warnings" />
+              ) : (
+                '\u00a0'
+              ),
+            action: t`Go to checks`,
+            onPress: showChecks,
             mark: (
               <span className="brand-mark empty-state-mark">
                 <IconBrandMark mood={overview.isPending ? 'awake' : issues > 0 ? 'asking' : 'pleased'} size={40} />
               </span>
             ),
           },
-          { label: t`Open file problems`, value: overview.data?.openFindings ?? 0, tone: 'warn' },
+          {
+            label: t`Open file problems`,
+            value: overview.data?.openFindings ?? 0,
+            tone: 'warn',
+            hint:
+              openFiles > 0 ? (
+                <Plural value={openFiles} one="in # file" other="in # files" comment="Under the number of open file problems" />
+              ) : undefined,
+            action: t`Show files`,
+            onPress: showOpenFiles,
+          },
           { label: t`Files scanned`, value: overview.data?.files ?? 0 },
         ]}
       />
@@ -690,7 +794,7 @@ export default function HealthPage() {
         })}
       <Tabs
         value={tab}
-        onChange={(value) => setParams({ tab: value ?? 'overview' })}
+        onChange={(value) => setAddress({ tab: value ?? 'overview' })}
         variant="unstyled"
         className="tab-stage"
         data-tab-switched={tabSwitched || undefined}
@@ -715,14 +819,16 @@ export default function HealthPage() {
         <Tabs.Panel value="overview">
           <Stack gap="xl">
             <RunningPanel />
-            <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
+            <div ref={checksRef} className="health-figure-target">
+              <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
+            </div>
             <ScheduledPanel />
             <CachePanel />
           </Stack>
         </Tabs.Panel>
 
         <Tabs.Panel value="files">
-          <Stack>
+          <Stack ref={filesRef} className="health-figure-target">
             <Group className="health-filter-rail">
               <SearchInput
                 placeholder={t`Search file paths`}
@@ -736,7 +842,7 @@ export default function HealthPage() {
                 label={t`State`}
                 anyLabel={t`All states`}
                 value={state}
-                onChange={(v) => refilter(() => setState(v))}
+                onChange={(v) => setAddress({ state: v ?? 'all' }, true)}
                 options={FINDING_STATES.map((value) => ({ value, label: renderLabel(STATUS_LABEL[value]) }))}
               />
               {(overview.data?.roots.length ?? 0) > 0 && (
@@ -1617,21 +1723,32 @@ function BulkDeleteModal({
       confirmDisabled={!spares && !confirmed}
       loading={pending}
       onConfirm={onConfirm}
+      items={
+        spares
+          ? undefined
+          : [
+              {
+                effect: 'goes',
+                label: <Plural value={count} one="# archive" other="# archives" />,
+                note: <Trans>This can't be undone.</Trans>,
+              },
+              {
+                effect: 'stays',
+                label: <Trans>Chapter records, Wanted flags and reading history</Trans>,
+                note: <Trans>Anything still wanted can be downloaded again.</Trans>,
+              },
+            ]
+      }
     >
       <Stack gap="md">
-        <Text size="sm">
-          {spares ? (
+        {spares && (
+          <Text size="sm">
             <Trans>
               <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
               frees the space and clears the duplicate findings. This can't be undone.
             </Trans>
-          ) : (
-            <Trans>
-              Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded
-              again. This can't be undone.
-            </Trans>
-          )}
-        </Text>
+          </Text>
+        )}
         <div className="confirm-files">
           {files.map((file) => (
             <div key={file.id} className="confirm-file">
@@ -3476,16 +3593,15 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
           const fileName = op.relativePath?.split('/').pop() ?? null
           return (
             <li key={op.id} className="health-op-row">
-              <SeriesCell
-                seriesId={op.seriesId ?? null}
+              <SeriesLine
+                seriesId={op.seriesId}
                 title={op.seriesTitle ?? fileName ?? `#${op.fileId}`}
                 coverUrl={op.coverUrl ?? null}
-                detail={
+                meta={[
                   op.seriesTitle && fileName && op.relativePath ? (
-                    <MonoValue value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
-                  ) : undefined
-                }
-                small
+                    <MonoValue key="file" value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
+                  ) : null,
+                ]}
               />
               <Text size="xs" c="var(--ink-3)" className="health-op-when">
                 <TimeAgo value={op.createdAt} />

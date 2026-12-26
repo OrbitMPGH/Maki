@@ -911,7 +911,7 @@ function FolderImport() {
                       <Table.Td>
                         <Group wrap="nowrap" gap="xs">
                           {match?.coverUrl && (
-                            <Thumb src={match.coverUrl} width={32} />
+                            <Thumb src={match.coverUrl} />
                           )}
                           {rowProgress ? (() => {
                             const hasCount = rowProgress.total != null && rowProgress.total > 0

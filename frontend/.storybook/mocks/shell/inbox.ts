@@ -104,6 +104,7 @@ export const inboxPrefs: InboxPrefs = {
 export function inboxHandlers(items: InboxItem[] = inboxItems, options: { pageSize?: number } = {}): HttpHandler[] {
   const pageSize = options.pageSize ?? 12
   let live = items.map((i) => ({ ...i }))
+  const removed = new Map<number, InboxItem>()
   const unread = () => live.filter((i) => !i.read).length
 
   return [
@@ -134,7 +135,16 @@ export function inboxHandlers(items: InboxItem[] = inboxItems, options: { pageSi
       live = live.map((i) => (i.id === Number(params.id) ? { ...i, read: true } : i))
       return new HttpResponse(null, { status: 204 })
     }),
+    http.post(api('/inbox/:id/restore'), ({ params }) => {
+      const item = removed.get(Number(params.id))
+      if (!item) return new HttpResponse(null, { status: 404 })
+      removed.delete(item.id)
+      live = [...live, item]
+      return new HttpResponse(null, { status: 204 })
+    }),
     http.delete(api('/inbox/:id'), ({ params }) => {
+      const item = live.find((i) => i.id === Number(params.id))
+      if (item) removed.set(item.id, item)
       live = live.filter((i) => i.id !== Number(params.id))
       return new HttpResponse(null, { status: 204 })
     }),

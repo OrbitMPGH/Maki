@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { missingCount } from '../api/hooks'
 import { obtainedCount } from './chapterCounts'
-import { EASE_CSS } from './motion'
+import { CINEMATIC, EASE_CSS, pacedMs } from './motion'
 import { reduceMotion } from './a11yPrefs'
 import type { SeriesDto } from '../api/types'
 
@@ -27,7 +27,7 @@ export const prefersReducedMotion = reduceMotion
 /** Spins whatever the returned ref is attached to. Resolves when the spin ends. */
 export function useDiceTumble() {
   const scope = useRef<HTMLSpanElement>(null)
-  const tumble = useCallback(async (duration: number) => {
+  const tumble = useCallback(async () => {
     const el = scope.current
     if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return
     const anim = el.animate(
@@ -36,7 +36,7 @@ export function useDiceTumble() {
         { transform: 'rotate(360deg) scale(1.3)' },
         { transform: 'rotate(720deg) scale(1)' },
       ],
-      { duration, easing: EASE_CSS },
+      { duration: pacedMs(CINEMATIC.dice), easing: EASE_CSS },
     )
     await anim.finished.catch(() => {})
   }, [])

@@ -13,6 +13,7 @@ import { scrollBehavior } from '../../lib/scrollBehavior'
 import { afterPaint } from '../../lib/afterPaint'
 import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
+import { Reflow } from './Reflow'
 
 const RAIL_GAP = 14
 const HEADER_SEARCH_LIMIT = 8
@@ -313,7 +314,9 @@ export function Rail({
         data-fade-end={reach.right || undefined}
         {...rest}
       >
-        {children}
+        <Reflow within={ref} kind="card">
+          {children}
+        </Reflow>
       </div>
       {slot &&
         scrollable &&

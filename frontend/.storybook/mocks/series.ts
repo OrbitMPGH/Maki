@@ -1,5 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ArchivePreview, SeriesDto } from '../../src/api/types'
+import type { SourceMappingRemovalPreview } from '../../src/api/hooks'
+import type { ArchivePreview, SeriesDto, SeriesRemovalPreview } from '../../src/api/types'
 import type { ChapterShape } from './series/fixtures'
 import {
   chaptersFor,
@@ -72,9 +73,29 @@ export const archivePreview = (preview: Partial<ArchivePreview> = {}): HttpHandl
     HttpResponse.json({ freeableBytes: 2_400_000_000, otherActiveReaders: 0, redownloadableChapters: 0, ...preview } satisfies ArchivePreview),
   )
 
+/** What removing series takes, added up. */
+export const removalPreview = (preview: Partial<SeriesRemovalPreview> = {}): HttpHandler =>
+  http.post(api('/series/removal-preview'), () =>
+    HttpResponse.json({ chapters: 162, readChapters: 40, files: 159, bytes: 4_200_000_000, ...preview } satisfies SeriesRemovalPreview),
+  )
+
+/** What removing one source from a series takes. */
+export const sourceRemoval = (preview: Partial<SourceMappingRemovalPreview> = {}): HttpHandler =>
+  http.get(api('/sourcemapping/:id/removal'), () =>
+    HttpResponse.json({
+      removedChapters: 12,
+      removedWithProgress: 4,
+      retainedChapters: 142,
+      detachedFiles: 8,
+      ...preview,
+    } satisfies SourceMappingRemovalPreview),
+  )
+
 /** What every write on the series page answers, so a play function can click through without a 501. */
 const seriesMutations: HttpHandler[] = [
   archivePreview(),
+  removalPreview(),
+  sourceRemoval(),
   http.post(api('/series/:id/refresh'), () => HttpResponse.json({ newChapters: 3 })),
   http.post(api('/series/:id/refreshmetadata'), ({ params }) => HttpResponse.json(seriesFor(idOf(params)))),
   http.post(api('/series/:id/rescan'), () => HttpResponse.json({ newFiles: 2, relinked: 1, removed: 0, unrecognized: 1 })),

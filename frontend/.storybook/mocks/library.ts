@@ -128,6 +128,10 @@ export const libraryHandlers: HttpHandler[] = [
   http.post(api('/series/:id/monitormode'), () => HttpResponse.json({})),
   http.post(api('/series/:id/move'), () => HttpResponse.json({})),
   http.delete(api('/series/:id'), noContent),
+  http.post(api('/series/removal-preview'), async ({ request }) => {
+    const count = ((await request.json()) as { seriesIds: number[] }).seriesIds.length
+    return HttpResponse.json({ chapters: 120 * count, readChapters: 31 * count, files: 96 * count, bytes: 2_300_000_000 * count })
+  }),
 ]
 
 /**

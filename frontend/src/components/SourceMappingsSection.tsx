@@ -4,7 +4,6 @@ import {
   ActionIcon,
   Box,
   Button,
-  Checkbox,
   Group,
   Image,
   Loader,
@@ -20,7 +19,7 @@ import {
   Text,
   VisuallyHidden,
 } from '@mantine/core'
-import { EASE_MOVE_CSS } from '../lib/motion'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
 import { HoverTooltip } from './series/HoverTooltip'
 import {
   IconAlertTriangle,
@@ -30,11 +29,13 @@ import {
   IconChevronUp,
   IconColumns,
   IconDotsVertical,
+  IconFileZip,
   IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
   IconExternalLink,
   IconLink,
+  IconLinkOff,
   IconPencil,
   IconPlugConnected,
   IconPower,
@@ -42,8 +43,9 @@ import {
   IconTrash,
   IconWand,
 } from '../lib/icons'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useTimeout } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
+import { forget, markOf, willLeave } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useAutoMatchSources,
@@ -52,6 +54,7 @@ import {
   useDismissNearMiss,
   useRefreshSourceSnapshots,
   useRemoveMapping,
+  useSourceMappingRemoval,
   useResolveSourceUrl,
   useSourceMappings,
   useSourceMatchFailures,
@@ -76,23 +79,26 @@ import {
   type QualityTierName,
   type SourceQualityDto,
 } from '../api/upgrades'
+import { offersPermanentDelete } from '../api/recycleBin'
 import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime, formatRecentDate } from '../format'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
-import { ConfirmDialog } from './ui/ConfirmDialog'
+import { ConfirmDialog, type ConfirmItem } from './ui/ConfirmDialog'
+import { BinNote } from './BinNote'
+import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
+import { Reflow } from './ui/Reflow'
 import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
-import { Thumb } from './ui/Thumb'
+import { SeriesLine } from './ui/SeriesLine'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
-import { pressable } from '../lib/pressable'
-import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { SOURCE_ICONS, SourceIcon, sourceHost } from '../sourceIcons'
 import { invalidateKeys } from '../api/apiHelpers'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
@@ -230,6 +236,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const removingSourceName = removing ? sourceLabel(removing.sourceName) : undefined
   const [deleteFiles, setDeleteFiles] = useState(false)
+  const [binRefused, setBinRefused] = useState(false)
   const [fallbackOpen, setFallbackOpen] = useState(false)
   const [debounced] = useDebouncedValue(query, 400)
   // A pasted URL bypasses search: the backend maps it to a source + series id.
@@ -265,8 +272,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     unmappedSources?.some((s) => s.name === n.sourceName),
   )
 
-  // Sources whose row has finished fading out. Kept here rather than derived, because "the exit
-  // animation has played" is a fact about this table and nothing else knows it.
+  // Sources whose "No match" has been up long enough to read. Kept here rather than derived, because
+  // nothing else knows that this table has shown it.
   const [faded, setFaded] = useState<Record<string, true>>({})
   const hasProgress = Object.keys(progress ?? {}).length > 0
   // Cleared off the back of the progress map emptying, which `sourceMatchFinished` does. Hanging it
@@ -333,12 +340,17 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         document.documentElement.hasAttribute('data-reduce-motion') ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]'))
+      // Not a removed row, which `Reflow` keeps in the table while it fades.
+      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]:not([inert])'))
       const nextSources = rows.map((tr) => tr.dataset.source).filter((s): s is string => !!s)
       const prevTops = prevRowTopsRef.current
       const sameRowSet =
         prevTops.size === nextSources.length && nextSources.every((source) => prevTops.has(source))
-      const shouldFlip = prevPendingRef.current.size > 0 || sameRowSet
+      // Reflow slides the rest up behind a row that leaves on a mark.
+      const reflowed = [...prevTops.keys()].some(
+        (source) => !nextSources.includes(source) && markOf(`source:${source}`)?.kind === 'leave',
+      )
+      const shouldFlip = !reflowed && (prevPendingRef.current.size > 0 || sameRowSet)
 
       rows.forEach((tr) => {
         const source = tr.dataset.source
@@ -352,7 +364,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         if (shouldFlip && prevTop !== undefined && Math.abs(prevTop - top) > 1 && typeof tr.animate === 'function') {
           tr.animate(
             [{ transform: `translateY(${prevTop - top}px)` }, { transform: 'translateY(0)' }],
-            { duration: 250, easing: EASE_MOVE_CSS },
+            { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS },
           )
         }
 
@@ -362,7 +374,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
           settleTargets.forEach((el) => {
             if (typeof el.animate === 'function') {
               el.animate([{ opacity: 0 }, { opacity: 1 }], {
-                duration: 220,
+                duration: pacedMs(DUR.medium),
                 easing: EASE_MOVE_CSS,
               })
             }
@@ -374,6 +386,15 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     prevRowTopsRef.current = nextTops
     prevPendingRef.current = currentPending
   }, [orderedMappings, pendingRows])
+
+  const removingSource = removing?.sourceName
+  useEffect(() => {
+    if (!removingSource) return
+    const listed = [`source:${removingSource}`, `source-details:${removingSource}`]
+    if (removeMapping.isPending) willLeave(...listed)
+    else if (removeMapping.isError) forget(...listed)
+  }, [removingSource, removeMapping.isPending, removeMapping.isError])
+
   // Both switches, as everywhere else: a mapping is only live if its own toggle is on *and* the
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
@@ -391,7 +412,111 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         !sourceDisabled(m.sourceName) &&
         !m.chapterSnapshotAt,
     ) ?? []
+  const removal = useSourceMappingRemoval(removing ? { id: removing.id, seriesId } : null)
+  const otherMappings = (mappings?.length ?? 1) - 1
   const missingSnapshotNames = missingSnapshots.map((m) => sourceLabel(m.sourceName)).join(', ')
+
+  /** What removing `removing` does, counted by the server from the same plan the removal follows. */
+  const removalItems = (): ConfirmItem[] => {
+    const counted = removal.data
+    // A 409 says a refresh comes first, and any failure leaves the lines without numbers.
+    const count = (n: number | undefined) =>
+      removal.isPending && missingSnapshots.length === 0 ? ('counting' as const) : n
+    const files = counted?.detachedFiles
+    const lines: ConfirmItem[] = []
+    if (counted?.removedChapters === 0) {
+      lines.push({ effect: 'stays', label: t`No chapter goes`, note: t`Everyone's reading progress and bookmarks stay.` })
+    } else {
+      lines.push({
+        effect: 'goes',
+        count: count(counted?.removedChapters),
+        label: (n) =>
+          n === undefined
+            ? t`Chapters only ${removingSourceName} lists`
+            : plural(n, {
+                one: `# chapter only ${removingSourceName} lists`,
+                other: `# chapters only ${removingSourceName} lists`,
+              }),
+        note: t`Everyone's reading progress, bookmarks and notes go too. This can't be undone.`,
+      })
+    }
+    if (counted?.retainedChapters === 0) {
+      lines.push({ effect: 'note', label: t`No chapter stays`, note: t`No other source lists any of them.` })
+    } else {
+      lines.push({
+        effect: 'stays',
+        count: count(counted?.retainedChapters),
+        label: (n) =>
+          n === undefined ? t`Other chapters stay` : plural(n, { one: '# chapter stays', other: '# chapters stay' }),
+        note: t`They switch to another source where one lists them.`,
+      })
+    }
+    const unlinked = (n: number | undefined) =>
+      n === undefined ? t`Files become unlinked` : plural(n, { one: '# file becomes unlinked', other: '# files become unlinked' })
+    if (files === 0) {
+      lines.push({ effect: 'stays', label: t`No file changes` })
+    } else if (!can('DeleteSeries')) {
+      lines.push({ effect: 'stays', count: count(files), label: unlinked, note: t`They stay in the Files tab.` })
+    } else {
+      lines.push({
+        effect: 'choice',
+        icon: IconFileZip,
+        count: count(files),
+        label: (n) =>
+          !deleteFiles
+            ? unlinked(n)
+            : n === undefined
+              ? t`Files are deleted`
+              : plural(n, { one: '# file is deleted', other: '# files are deleted' }),
+        note: !deleteFiles ? t`They stay in the Files tab.` : <BinNote refused={binRefused} one={files === 1} />,
+        choice: { value: deleteFiles ? 'delete' : 'keep', onChange: (value) => setDeleteFiles(value === 'delete') },
+      })
+    }
+    lines.push({
+      effect: 'note',
+      icon: IconLinkOff,
+      label: t`Maki won't link it again on its own`,
+      note: t`Linking it by hand undoes that.`,
+    })
+    return lines
+  }
+  const removeWithCleanup = (permanent = false) =>
+    removing &&
+    removeMapping.mutate(
+      { id: removing.id, seriesId, deleteFiles, permanent },
+      {
+        onSuccess: (result) => {
+          const kept = result.detachedFiles - result.deletedFiles
+          const failedCount = result.failedFileDeletions
+          const chaptersMsg = plural(result.removedChapters, {
+            one: 'Removed # unsupported chapter',
+            other: 'Removed # unsupported chapters',
+          })
+          const filesMsg =
+            kept > 0
+              ? plural(kept, {
+                  one: '# file left unlinked',
+                  other: '# files left unlinked',
+                })
+              : null
+          const failuresMsg =
+            failedCount > 0
+              ? plural(failedCount, {
+                  one: '# could not be deleted',
+                  other: '# could not be deleted',
+                })
+              : null
+          notifications.show({
+            message: [chaptersMsg, filesMsg, failuresMsg].filter(Boolean).join('; '),
+            color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
+          })
+          setRemoving(null)
+        },
+        onError: (error) => {
+          if (offersPermanentDelete(error)) setBinRefused(true)
+        },
+      },
+    )
 
   const orderValue = sourceOrder?.seriesMode ?? 'default'
   const orderOptions = [
@@ -712,6 +837,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             </Table.Tr>
             </Table.Thead>
             <Table.Tbody ref={tbodyRef}>
+              <Reflow within={tbodyRef} kind="row">
               {(orderedMappings ?? []).map((m, index) => {
               const { sourceName: sourceKey } = m
               const sourceName = sourceLabel(sourceKey)
@@ -727,7 +853,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.sourceName}>
-              <Table.Tr data-source={m.sourceName} {...(byQuality ? {} : reorder.rowProps(index))}>
+              <Table.Tr data-source={m.sourceName} data-reflow={`source:${m.sourceName}`} {...(byQuality ? {} : reorder.rowProps(index))}>
                 <Table.Td data-stack="start">
                   {byQuality ? (
                     tryOrder.has(m.id) && (
@@ -924,9 +1050,11 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       variant="subtle"
                       color="var(--danger)"
                       data-row-action="danger"
+                      data-reflow-focus
                       onClick={() => {
                         setRemoving(m)
                         setDeleteFiles(false)
+                        setBinRefused(false)
                       }}
                       aria-label={t`Remove mapping for ${sourceName}`}
                     >
@@ -937,7 +1065,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 </Table.Td>
               </Table.Tr>
               {open && (
-                <Table.Tr id={detailsId} className="sources-table-details">
+                <Table.Tr id={detailsId} className="sources-table-details" data-reflow={`source-details:${m.sourceName}`}>
                   <Table.Td colSpan={6}>
                     <SourceMappingDetails mapping={m} />
                     {volumes.length > 0 && (
@@ -959,21 +1087,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 <Table.Tr
                   key={name}
                   data-source={name}
-                  className={
-                    state === 'NoMatch'
-                      ? 'source-row-leaving'
-                      : state === 'Matched'
-                        ? 'source-row-found'
-                        : undefined
-                  }
-                  onAnimationEnd={(e) => {
-                    // Animation events bubble, so check which one ended: a Skeleton's shimmer
-                    // reaching its end would otherwise retire the row before it had faded.
-                    if (state !== 'NoMatch' || !e.animationName.startsWith('source-row-leaving')) {
-                      return
-                    }
-                    setFaded((prev) => ({ ...prev, [name]: true }))
-                  }}
+                  data-reflow={`source:${name}`}
+                  className={state === 'Matched' ? 'source-row-found' : undefined}
                 >
                   <Table.Td data-stack="start">
                     <Skeleton height={14} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
@@ -1002,6 +1117,12 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                         ) : state === 'NoMatch' ? (
                           <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                             <Trans>No match</Trans>
+                            <LeavesOnceRead
+                              onRead={() => {
+                                willLeave(`source:${name}`)
+                                setFaded((prev) => ({ ...prev, [name]: true }))
+                              }}
+                            />
                           </StatusDot>
                         ) : state === 'Failed' ? (
                           <StatusDot tone="warn" style={{ flexShrink: 0 }}>
@@ -1032,6 +1153,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                   </Table.Td>
                 </Table.Tr>
               ))}
+              </Reflow>
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
@@ -1046,10 +1168,21 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             const label = sourceLabel(n.sourceName)
             return (
               <Panel key={n.id} p="xs">
-                <Group wrap="nowrap" align="flex-start">
-                  {n.coverUrl && <Thumb src={n.coverUrl} width={40} />}
-                  <Stack gap={2} miw={0} style={{ flex: 1 }}>
-                    <Group gap={6} wrap="nowrap">
+                <SeriesLine
+                  size="lg"
+                  title={
+                    n.url ? (
+                      <a href={n.url} target="_blank" rel="noreferrer" className="source-name-link">
+                        {n.title}
+                      </a>
+                    ) : (
+                      n.title
+                    )
+                  }
+                  coverUrl={n.coverUrl ?? undefined}
+                  meta={[n.author, n.language?.toUpperCase()]}
+                  above={
+                    <>
                       {SOURCE_ICONS[n.sourceName] && (
                         <Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />
                       )}
@@ -1059,50 +1192,38 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                         <Trans>No match</Trans>
                       </StatusDot>
+                    </>
+                  }
+                  end={
+                    <Group gap={6} wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconLink size={16} />}
+                        disabled={createMapping.isPending}
+                        aria-label={t`Link ${n.title} on ${label}`}
+                        onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
+                      >
+                        <Trans>Link</Trans>
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={dismissNearMiss.isPending}
+                        aria-label={t`Dismiss ${n.title} on ${label}`}
+                        onClick={() => dismissNearMiss.mutate(n.id)}
+                      >
+                        <Trans>Dismiss</Trans>
+                      </Button>
                     </Group>
-                    <Text
-                      fw={600}
-                      size="sm"
-                      lineClamp={2}
-                      {...(n.url
-                        ? { component: 'a', href: n.url, target: '_blank', rel: 'noreferrer', className: 'source-name-link' }
-                        : {})}
-                    >
-                      {n.title}
+                  }
+                >
+                  {n.description && (
+                    <Text size="xs" c="var(--ink-3)" lineClamp={2} mt={4}>
+                      {n.description}
                     </Text>
-                    {(n.author || n.language) && (
-                      <Text size="xs" c="var(--ink-3)" truncate>
-                        {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')}
-                      </Text>
-                    )}
-                    {n.description && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={2}>
-                        {n.description}
-                      </Text>
-                    )}
-                  </Stack>
-                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
-                    <Button
-                      size="xs"
-                      variant="light"
-                      leftSection={<IconLink size={16} />}
-                      disabled={createMapping.isPending}
-                      aria-label={t`Link ${n.title} on ${label}`}
-                      onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
-                    >
-                      <Trans>Link</Trans>
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="default"
-                      disabled={dismissNearMiss.isPending}
-                      aria-label={t`Dismiss ${n.title} on ${label}`}
-                      onClick={() => dismissNearMiss.mutate(n.id)}
-                    >
-                      <Trans>Dismiss</Trans>
-                    </Button>
-                  </Group>
-                </Group>
+                  )}
+                </SeriesLine>
               </Panel>
             )
           })}
@@ -1113,117 +1234,71 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       <ConfirmDialog
         opened
         onClose={() => setRemoving(null)}
-        title={removing ? t`Remove ${removingSourceName}?` : t`Remove source?`}
-        confirmLabel={<Trans>Remove and clean up</Trans>}
-        confirmDisabled={missingSnapshots.length > 0 || !removing}
-        loading={removeMapping.isPending}
-        onConfirm={() =>
-          removing &&
-          removeMapping.mutate(
-            { id: removing.id, seriesId, deleteFiles },
-            {
-              onSuccess: (result) => {
-                const kept = result.detachedFiles - result.deletedFiles
-                const failedCount = result.failedFileDeletions
-                const chaptersMsg = plural(result.removedChapters, {
-                  one: 'Removed # unsupported chapter',
-                  other: 'Removed # unsupported chapters',
-                })
-                const filesMsg = plural(kept, {
-                  one: '# file left unlinked',
-                  other: '# files left unlinked',
-                })
-                const failuresMsg =
-                  failedCount > 0
-                    ? plural(failedCount, {
-                        one: '# could not be deleted',
-                        other: '# could not be deleted',
-                      })
-                    : null
-                notifications.show({
-                  message: failuresMsg
-                    ? `${chaptersMsg}; ${filesMsg}; ${failuresMsg}`
-                    : `${chaptersMsg}; ${filesMsg}`,
-                  color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
-                })
-                setRemoving(null)
-              },
-            },
+        title={t`Remove ${removingSourceName}?`}
+        media={<SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+        context={
+          otherMappings > 0 ? (
+            <Plural
+              value={otherMappings}
+              one={`From ${seriesTitle}, # other source stays`}
+              other={`From ${seriesTitle}, # other sources stay`}
+            />
+          ) : (
+            <Trans>From {seriesTitle}, its only source</Trans>
           )
         }
+        items={removalItems()}
+        confirmLabel={<Trans>Remove and clean up</Trans>}
+        confirmDisabled={missingSnapshots.length > 0 || (binRefused && deleteFiles)}
+        loading={removeMapping.isPending}
+        onConfirm={() => removeWithCleanup()}
+        alternative={{
+          label: <Trans>Only unlink</Trans>,
+          onClick: () => {
+            // Coming back from the second window starts over, not with the last choice.
+            setDeleteFiles(false)
+            setBinRefused(false)
+            setFallbackOpen(true)
+          },
+        }}
       >
-        <Stack gap="md">
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>
-              Chapters not listed by another enabled source will be removed. Files downloaded from
-              this source will be detached so they cannot be read as the correct chapter.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-
-          {missingSnapshots.length > 0 && (
-            <ModalNote tone="warn">
-              <Stack gap="xs" align="flex-start">
-                <Text size="sm" fw={600}>
-                  <Trans>One refresh required</Trans>
-                </Text>
-                <Text size="sm">
-                  <Trans>
-                    {missingSnapshotNames} must record a chapter snapshot before Maki can safely
-                    clean the list. Later source removals use the stored snapshots and make no
-                    source requests.
-                  </Trans>
-                </Text>
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconRefresh size={16} />}
-                  loading={refreshSnapshots.isPending}
-                  onClick={() => {
-                    if (!removing) return
-                    refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
-                      onSuccess: () =>
-                        notifications.show({
-                          message: now`Chapter snapshots refreshed`,
-                          color: 'var(--ok)',
-                        }),
-                    })
-                  }}
-                >
-                  <Trans>Refresh chapters</Trans>
-                </Button>
-              </Stack>
-            </ModalNote>
-          )}
-
-          {can('DeleteSeries') && (
-            <Checkbox
-              label={t`Also delete detached files from disk`}
-              checked={deleteFiles}
-              onChange={(event) => setDeleteFiles(event.currentTarget.checked)}
-            />
-          )}
-
-          <Text size="sm">
-            <Trans>
-              Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone.
-            </Trans>
-          </Text>
-
-          <Group gap={6} wrap="wrap">
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>Only want the mapping gone?</Trans>
-            </Text>
-            <Button variant="subtle" size="compact-sm" color="var(--danger)" onClick={() => setFallbackOpen(true)}>
-              <Trans>Remove without cleanup</Trans>
-            </Button>
-          </Group>
-        </Stack>
+        {missingSnapshots.length > 0 && (
+          <ModalNote tone="warn">
+            <Stack gap="xs" align="flex-start">
+              <Text size="sm" fw={600}>
+                <Trans>One refresh required</Trans>
+              </Text>
+              <Text size="sm">
+                <Trans>
+                  {missingSnapshotNames} must record a chapter snapshot before Maki can safely
+                  clean the list. Later source removals use the stored snapshots and make no
+                  source requests.
+                </Trans>
+              </Text>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconRefresh size={16} />}
+                loading={refreshSnapshots.isPending}
+                onClick={() => {
+                  if (!removing) return
+                  refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
+                    onSuccess: () =>
+                      notifications.show({
+                        message: now`Chapter snapshots refreshed`,
+                        color: 'var(--ok)',
+                      }),
+                  })
+                }}
+              >
+                <Trans>Refresh chapters</Trans>
+              </Button>
+            </Stack>
+          </ModalNote>
+        )}
+        {binRefused && deleteFiles && (
+          <PermanentDeleteFallback loading={removeMapping.isPending} onConfirm={() => removeWithCleanup(true)} />
+        )}
       </ConfirmDialog>
       )}
 
@@ -1231,7 +1306,11 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       <ConfirmDialog
         opened
         onClose={() => setFallbackOpen(false)}
-        title={t`Remove source without cleanup?`}
+        title={t`Only unlink ${removingSourceName}?`}
+        media={removing && <SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+        description={
+          <Trans>Its chapters and files stay as they are, and Maki won't link it again on its own.</Trans>
+        }
         confirmLabel={<Trans>Remove source only</Trans>}
         loading={deleteMapping.isPending}
         onConfirm={() =>
@@ -1250,19 +1329,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             },
           )
         }
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            <Trans>
-              Only the source mapping goes. Chapter rows and files stay exactly as they are and may need
-              cleaning up by hand later. This can't be undone.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
+      />
       )}
 
       {modalOpen && (
@@ -1312,7 +1379,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               Array.from({ length: 6 }, (_, i) => (
                 <Panel key={i} p="xs" aria-hidden>
                   <Group wrap="nowrap">
-                    <Skeleton w={40} h={60} radius="sm" />
+                    <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
                     <Stack gap={6} style={{ flex: 1 }}>
                       <Skeleton height={12} width="60%" radius="sm" />
                       <Skeleton height={10} width="85%" radius="sm" />
@@ -1321,27 +1388,16 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 </Panel>
               ))}
             {pastedUrl && resolved && (
-              <Panel
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Group gap="xs">
-                      <Text fw={600} size="sm">
-                        {resolved.title}
-                      </Text>
-                      <LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>
-                    </Group>
-                    {resolved.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {resolved.url}
-                      </Text>
-                    )}
-                  </div>
-                </Group>
+              <Panel p="xs">
+                <SeriesLine
+                  size="lg"
+                  data-card="xs"
+                  title={resolved.title}
+                  coverUrl={resolved.coverUrl ?? undefined}
+                  onOpen={() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url)}
+                  meta={[resolved.url]}
+                  pills={<LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>}
+                />
               </Panel>
             )}
             {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
@@ -1364,40 +1420,31 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               </Group>
             )}
             {!searching && !pastedUrl && results?.map((r) => (
-              <Panel
-                key={r.sourceSeriesId}
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Text fw={600} size="sm">
-                      {r.title}
-                    </Text>
-                    {r.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {r.url}
-                      </Text>
-                    )}
-                  </div>
-                  {r.url && (
-                    <HoverTooltip label={t`Open the page to check it's the right series`}>
-                      <ActionIcon
-                        component="a"
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        variant="subtle"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={t`Open source page`}
-                      >
-                        <IconExternalLink size={16} />
-                      </ActionIcon>
-                    </HoverTooltip>
-                  )}
-                </Group>
+              <Panel key={r.sourceSeriesId} p="xs">
+                <SeriesLine
+                  size="lg"
+                  data-card="xs"
+                  title={r.title}
+                  coverUrl={r.coverUrl ?? undefined}
+                  onOpen={() => sourceName && link(sourceName, r.sourceSeriesId, r.url)}
+                  meta={[r.url]}
+                  end={
+                    r.url && (
+                      <HoverTooltip label={t`Open the page to check it's the right series`}>
+                        <ActionIcon
+                          component="a"
+                          href={r.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          variant="subtle"
+                          aria-label={t`Open source page`}
+                        >
+                          <IconExternalLink size={16} />
+                        </ActionIcon>
+                      </HoverTooltip>
+                    )
+                  }
+                />
               </Panel>
             ))}
             {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
@@ -1439,6 +1486,15 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     </>
   )
 })
+
+/** Reading time, so not shortened by Faster animations. */
+const NO_MATCH_MS = 1000
+
+/** Drawn with a result that is only there to be read. */
+function LeavesOnceRead({ onRead }: { onRead: () => void }) {
+  useTimeout(onRead, NO_MATCH_MS, { autoInvoke: true })
+  return null
+}
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */
 function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {

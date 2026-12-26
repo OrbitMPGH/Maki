@@ -237,8 +237,8 @@
   );
   padding: calc(var(--trail-open) * 8px) calc(var(--trail-open) * 8px) 0 0;
   transition:
-    --trail-open 300ms var(--ease-move),
-    grid-template-rows 300ms var(--ease-move);
+    --trail-open var(--dur-flight) var(--ease-move),
+    grid-template-rows var(--dur-flight) var(--ease-move);
 }
 .trail-grow[data-open] {
   --trail-open: 1;
@@ -350,7 +350,7 @@
   inset-inline-end: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
-  animation: trail-grow-fade var(--dur-medium) var(--ease-move) var(--dur-fast) both;
+  animation: mv-fade var(--dur-medium) var(--ease-move) var(--dur-fast) backwards;
 }
 .trail-grow-save.mantine-ActionIcon-root[aria-pressed='true'] {
   color: var(--brand);
@@ -427,11 +427,6 @@
   grid-template-columns: repeat(auto-fill, 72px);
   gap: 12px 10px;
   margin-top: 10px;
-}
-@keyframes trail-grow-fade {
-  from {
-    opacity: 0;
-  }
 }
 :root[data-reduce-motion] .trail-grow,
 :root[data-reduce-motion] .trail-grow-chevron {

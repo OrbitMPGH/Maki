@@ -224,7 +224,7 @@ function GateReadingList() {
       </div>
       {items.map(({ chapterId, coverUrl, seriesTitle, chapterLabel }) => (
         <Link key={chapterId} to={`/read/${chapterId}`} className="next-up-row">
-          <Thumb src={coverUrl} size="sm" />
+          <Thumb src={coverUrl} size="sm" width={28} />
           <span className="next-up-copy">
             <span className="next-up-name series-title" data-lines="1">{seriesTitle}</span>
             <span className="next-up-meta">{chapterLabel}</span>

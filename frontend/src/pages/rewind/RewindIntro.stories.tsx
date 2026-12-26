@@ -178,7 +178,31 @@ export const CloseButton: Story = {
   play: async ({ canvasElement, userEvent, args }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('button', { name: 'Close Rewind' }))
-    await expect(args.onClose).toHaveBeenCalledOnce()
+    await waitFor(() => expect(args.onClose).toHaveBeenCalledOnce())
+  },
+}
+
+/** Back closes it like Escape does. Until it has faded out it stays on top and takes the keys. */
+export const BackCloses: Story = {
+  play: async ({ canvasElement, userEvent, args }) => {
+    const win = canvasElement.ownerDocument.defaultView!
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog')
+    await waitFor(() => expect(win.history.state?.modal).toBeTruthy())
+    const pageKeys = fn()
+    win.addEventListener('keydown', pageKeys)
+    try {
+      win.history.back()
+      await waitFor(() => expect(Number(getComputedStyle(dialog).opacity)).toBeLessThan(1))
+      await expect(args.onClose).not.toHaveBeenCalled()
+      const box = dialog.getBoundingClientRect()
+      await expect(dialog.contains(canvasElement.ownerDocument.elementFromPoint(box.width / 2, box.height / 2))).toBe(true)
+      await userEvent.keyboard('/')
+      await expect(pageKeys).not.toHaveBeenCalled()
+      await waitFor(() => expect(args.onClose).toHaveBeenCalledOnce())
+    } finally {
+      win.removeEventListener('keydown', pageKeys)
+    }
   },
 }
 

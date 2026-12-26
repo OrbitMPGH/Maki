@@ -32,6 +32,7 @@ import { askSoFarSync } from '../lib/soFarSyncAsk'
 import type {
   AddSeriesRequest,
   ArchivePreview,
+  SeriesRemovalPreview,
   ArchiveSeriesRequest,
   ArchiveSeriesResponse,
   BulkArchiveSeriesRequest,
@@ -2036,11 +2037,27 @@ function invalidateArchiveQueries(queryClient: ReturnType<typeof useQueryClient>
   for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
 }
 
+/**
+ * What removing these series takes, added up over all of them, for the dialog that asks first. A failure
+ * stays quiet, since the dialog reads without the numbers. Null asks nothing.
+ */
+export function useSeriesRemovalPreview(seriesIds: number[] | null) {
+  return useQuery({
+    queryKey: ['series-removal-preview', seriesIds],
+    queryFn: () => apiPost<SeriesRemovalPreview>('/series/removal-preview', { seriesIds }),
+    enabled: seriesIds !== null,
+    staleTime: 0,
+    gcTime: 0,
+    meta: { silent: true },
+  })
+}
+
 /** The archive and restore dialogs' figures. Fetched only while a dialog is open: the size stats every file. */
 export function useArchivePreview(id: number | null, enabled = true) {
   return useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, {
     enabled: enabled && id !== null,
     staleTime: 0,
+    meta: { silent: true },
   })
 }
 
@@ -2062,9 +2079,11 @@ export function useBulkArchiveSeries() {
   })
 }
 
-export function useRestoreSeries() {
+/** `silent` for a caller that shows the failure itself. */
+export function useRestoreSeries({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) =>
       apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
@@ -3324,9 +3343,11 @@ function useRatingMutation<V extends { seriesId: number }>(
   mutationFn: (vars: V) => Promise<SetRatingResult>,
   after?: (data: SetRatingResult, vars: V) => void,
   toPatch?: (vars: V) => Partial<SeriesDto>,
+  silent = false,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn,
     ...(toPatch ? optimisticSeries<V, SeriesDto>(queryClient, toPatch) : {}),
     onSuccess: (data, vars) => {
@@ -3431,7 +3452,7 @@ export function useSaveReadingStatusSettings() {
 }
 
 /** A "so far" score: never pushed to a tracker, and ignored by the server while a final rating exists. */
-export function useSetProvisionalRating() {
+export function useSetProvisionalRating({ silent = false }: { silent?: boolean } = {}) {
   return useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
       apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
@@ -3439,6 +3460,7 @@ export function useSetProvisionalRating() {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
     ({ rating }) => ({ provisionalRating: rating }),
+    silent,
   )
 }
 
@@ -3466,6 +3488,9 @@ export function useFinalizeRating() {
 export function useRateSeries() {
   const final = useSetRating()
   const provisional = useSetProvisionalRating()
+  // Undo says itself what went wrong, on its own message.
+  const finalBack = useSetRating({ silent: true })
+  const provisionalBack = useSetProvisionalRating({ silent: true })
   // What each endpoint last saved per series, so Undo after two quick picks goes back one step
   // rather than to the score the page loaded with.
   const saved = useRef(new Map<string, number | null>())
@@ -3477,28 +3502,31 @@ export function useRateSeries() {
       /**
        * `undo` puts back the score this replaced, through the same endpoint. It is null when that
        * score cannot come back: a final rating clears the "so far" one, and a finished series
-       * refuses a new "so far" score.
+       * refuses a new "so far" score. It rejects when the server did not take it.
        */
-      onSuccess?: (soFar: boolean, undo: (() => void) | null) => void,
+      onSuccess?: (soFar: boolean, undo: (() => Promise<void>) | null) => void,
     ) => {
       const soFar = rating === null ? isProvisional(series) : ratesProvisionally(series)
       const mutation = soFar ? provisional : final
+      const back = soFar ? provisionalBack : finalBack
       const key = `${series.id}:${soFar ? 'so-far' : 'final'}`
       const before = saved.current.has(key)
         ? (saved.current.get(key) ?? null)
         : ((soFar ? series.provisionalRating : series.rating) ?? null)
       const replacesSoFar = !soFar && rating !== null && before === null && series.provisionalRating != null
-      const send = (value: number | null, after?: () => void) =>
-        mutation.mutate(
-          { seriesId: series.id, rating: value },
-          {
-            onSuccess: () => {
-              saved.current.set(key, value)
-              after?.()
-            },
+      const undo = async () => {
+        await back.mutateAsync({ seriesId: series.id, rating: before })
+        saved.current.set(key, before)
+      }
+      mutation.mutate(
+        { seriesId: series.id, rating },
+        {
+          onSuccess: () => {
+            saved.current.set(key, rating)
+            onSuccess?.(soFar, replacesSoFar ? null : undo)
           },
-        )
-      send(rating, () => onSuccess?.(soFar, replacesSoFar ? null : () => send(before)))
+        },
+      )
     },
   }
 }
@@ -3604,7 +3632,7 @@ export function useReorderSavedFilters() {
 export function useRestoreSavedFilter() {
   return useApiMutation(
     (filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter),
-    { invalidates: ['library-filters', 'custom-rail-items'] },
+    { invalidates: ['library-filters', 'custom-rail-items'], meta: { silent: true } },
   )
 }
 
@@ -4079,11 +4107,32 @@ export interface SourceMappingRemovalResult {
   failedFileDeletionPaths: string[]
 }
 
+export interface SourceMappingRemovalPreview {
+  removedChapters: number
+  /** Of those, how many the signed-in reader has progress or a bookmark on. */
+  removedWithProgress: number
+  retainedChapters: number
+  detachedFiles: number
+}
+
+/**
+ * What `useRemoveMapping` would do, for the dialog that asks first. Counted anew each time it opens. A
+ * failure stays quiet, since the dialog reads without the numbers; a 409 is the removal's own "refresh
+ * first". The key sits under the series' mappings, so refreshing the snapshots counts again.
+ */
+export function useSourceMappingRemoval(mapping: { id: number; seriesId: number } | null) {
+  return useApiQuery<SourceMappingRemovalPreview>(
+    [...sourceMappingsKey(mapping?.seriesId ?? 0), 'removal', mapping?.id],
+    `/sourcemapping/${mapping?.id}/removal`,
+    { enabled: mapping !== null, staleTime: 0, gcTime: 0, meta: { silent: true } },
+  )
+}
+
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
   return useApiMutation(
-    ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
-      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
+    ({ id, deleteFiles, permanent = false }: { id: number; seriesId: number; deleteFiles: boolean; permanent?: boolean }) =>
+      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles, permanent }),
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
@@ -4096,6 +4145,7 @@ export function useRemoveMapping() {
         'queue',
         'queue-summary',
         'queue-history',
+        'recycle-bin',
       ],
     },
   )

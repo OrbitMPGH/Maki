@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo } from 'react'
-import { UNSAFE_NavigationContext, useLocation } from 'react-router-dom'
+import { UNSAFE_NavigationContext, useLocation, useNavigate } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -34,7 +34,7 @@ export const Grid: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
     // Unfiltered, the figure strip carries the total and the toolbar shows no count.
-    expect(canvas.queryByText(/ of 14$/)).toBeNull()
+    expect(canvas.queryByText(/^\d+ of 14$/)).toBeNull()
   },
 }
 
@@ -236,6 +236,43 @@ export const TableViewFromTheLink: Story = {
     await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
     const probe = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')
     await waitFor(() => expect(probe()?.textContent).toBe('?view=list'))
+  },
+}
+
+function Visits() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <button type="button" onClick={() => void navigate('/library?q=kasumi')}>
+        Follow a link
+      </button>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Browser back
+      </button>
+    </>
+  )
+}
+
+/** Back shows what that visit held, its view included, whatever was picked since. */
+export const BackRestoresTheView: Story = {
+  parameters: { router: { initialEntries: ['/library?view=table'] } },
+  decorators: [
+    (Story) => (
+      <>
+        <Visits />
+        <Story />
+      </>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('table', { name: 'Library' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Follow a link' }))
+    await expect(await canvas.findByText('1 of 14')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
+    await waitFor(() => expect(canvas.queryByRole('table', { name: 'Library' })).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: 'Browser back' }))
+    await expect(await canvas.findByRole('table', { name: 'Library' })).toBeVisible()
+    await waitFor(() => expect(canvas.queryByText('1 of 14')).toBeNull())
   },
 }
 
@@ -490,7 +527,7 @@ export const FilterDrawerChipAndRowAgree: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const drawer = await body(canvasElement).findByRole('dialog', { name: 'Filters' })
     await userEvent.click(await within(drawer).findByRole('button', { name: 'Ongoing', pressed: false }))
-    await waitFor(() => expect(canvas.getByText(/ of 14$/)).toBeVisible())
+    await waitFor(() => expect(canvas.getByText(/^\d+ of 14$/)).toBeVisible())
     await userEvent.click(await within(drawer).findByRole('button', { name: /^Monitoring/ }))
     await userEvent.click(await within(drawer).findByRole('radio', { name: 'Unmonitored' }))
     await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Monitoring Unmonitored/ })).toHaveFocus())

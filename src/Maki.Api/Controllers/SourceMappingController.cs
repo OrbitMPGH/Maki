@@ -42,7 +42,8 @@ public class SourceMappingController(
 
     public record ReorderRequest(int SeriesId, List<int> OrderedMappingIds);
 
-    public record RemoveMappingRequest(bool DeleteFiles = false);
+    /// <param name="Permanent">Delete the files for good instead of moving them to the recycle bin.</param>
+    public record RemoveMappingRequest(bool DeleteFiles = false, bool Permanent = false);
 
     public record RefreshSnapshotsRequest(int SeriesId, int ExcludeMappingId);
 
@@ -563,19 +564,41 @@ public class SourceMappingController(
 
         try
         {
-            var result = await removalService.RemoveAsync(id, request.DeleteFiles, ct);
+            var result = await removalService.RemoveAsync(id, request.DeleteFiles, request.Permanent, ct);
             return result is null ? NotFound() : Ok(result);
         }
         catch (MissingChapterSnapshotsException ex)
         {
-            return Conflict(new
-            {
-                code = "error.sourceMapping.refreshBeforeRemove",
-                error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
-                missingSnapshots = ex.Mappings
-            });
+            return RefreshBeforeRemove(ex);
+        }
+        catch (RecycleBinRefusedException ex)
+        {
+            return this.BinRefused(localizer, ex.Key);
         }
     }
+
+    /// <summary>What <see cref="RemoveWithCleanup"/> would remove, keep and detach. Read-only.</summary>
+    [HttpGet("{id:int}/removal")]
+    public async Task<IActionResult> PreviewRemoval(int id, CancellationToken ct)
+    {
+        try
+        {
+            var preview = await removalService.PreviewAsync(id, ct);
+            return preview is null ? NotFound() : Ok(preview);
+        }
+        catch (MissingChapterSnapshotsException ex)
+        {
+            return RefreshBeforeRemove(ex);
+        }
+    }
+
+    private ConflictObjectResult RefreshBeforeRemove(MissingChapterSnapshotsException ex) =>
+        Conflict(new
+        {
+            code = "error.sourceMapping.refreshBeforeRemove",
+            error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
+            missingSnapshots = ex.Mappings
+        });
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)

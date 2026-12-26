@@ -205,13 +205,18 @@ public class QueueController(
             .GroupBy(q => q.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, ct);
+        var importingReleases = counts.ContainsKey(QueueStatus.Importing)
+            ? await db.DownloadQueue.CountAsync(
+                q => q.Status == QueueStatus.Importing && q.Protocol != AcquisitionProtocol.Scraper, ct)
+            : 0;
 
         return Ok(new QueueSummaryDto(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
             Failed: counts.GetValueOrDefault(QueueStatus.Failed),
             Waiting: counts.GetValueOrDefault(QueueStatus.Waiting),
-            Queued: counts.GetValueOrDefault(QueueStatus.Queued)));
+            Queued: counts.GetValueOrDefault(QueueStatus.Queued),
+            ImportingReleases: importingReleases));
     }
 
     /// <summary>
@@ -783,7 +788,7 @@ public class QueueController(
     /// resolving). Always as a new row: a cancelled download's worker can still hold the old id, with its
     /// cancelled token, until it winds down, and a worker claiming the same id again would inherit both.
     /// The cancelled row goes once nothing holds it; one still held stays in history as Cancelled.
-    /// 404 once the row is past restoring (a restart, ten minutes, an Undo already taken) or outside the
+    /// 404 once the row is past restoring (a restart, a day, an Undo already taken) or outside the
     /// caller's library.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]

@@ -57,38 +57,14 @@ export function PresetMenu({
   const [railSpec, setRailSpec] = useState<CustomRailSpec | null>(null)
 
   const removePreset = (preset: DiscoverPreset) => {
-    const name = preset.name
     remove.mutate(preset.id, {
       onSuccess: () => {
-        const toastId = notifications.show({
+        notifications.undo({
           autoClose: 8000,
-          withAction: true,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Deleted saved filter {name}.</Trans>
-              </Text>
-              <Button
-                size="xs"
-                variant="subtle"
-                style={{ flexShrink: 0 }}
-                onClick={() => {
-                  notifications.hide(toastId)
-                  restore.mutate(
-                    { name: preset.name, spec: preset.spec },
-                    {
-                      onError: (err) => {
-                        const detail = errorText(err)
-                        notifications.show({ color: 'var(--danger)', message: now`Failed to restore filter: ${detail}` })
-                      },
-                    },
-                  )
-                }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-          ),
+          name: preset.name,
+          icon: IconBookmark,
+          did: now`Saved filter deleted`,
+          onUndo: () => restore.mutateAsync({ name: preset.name, spec: preset.spec }),
         })
       },
     })

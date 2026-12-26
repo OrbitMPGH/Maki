@@ -1,11 +1,11 @@
-import { Box, Group, type MantineTransition, Modal, ScrollArea, Stack, Text } from '@mantine/core'
+import { Box, type MantineTransition, Modal, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
-import { DUR, EASE_ARRIVE_CSS, pacedMs } from '../lib/motion'
+import { DUR, EASE_ARRIVE_CSS, MOVE, pacedMs } from '../lib/motion'
 import { reduceMotion } from '../lib/a11yPrefs'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '../pages/settings/registry'
@@ -15,7 +15,7 @@ import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
-import { Thumb } from './ui/Thumb'
+import { SeriesLine } from './ui/SeriesLine'
 import { EmptyState } from './ui/EmptyState'
 import { Note } from './ui/Note'
 import { SearchInput } from './ui/SearchInput'
@@ -31,7 +31,7 @@ const LIST_MAX_HEIGHT = 360
 /** Mantine's `pop` with opacity listed first, the order EASE_ARRIVE_CSS is written for. */
 const PALETTE_POP: MantineTransition = {
   in: { opacity: 1, transform: 'scale(1)' },
-  out: { opacity: 0, transform: 'scale(.9) translateY(10px)' },
+  out: { opacity: 0, transform: `scale(${MOVE.open})` },
   common: { transformOrigin: 'center center' },
   transitionProperty: 'opacity, transform',
 }
@@ -51,6 +51,7 @@ type Result =
   | {
       kind: 'series'
       key: string
+      id: number
       label: string
       sub: string
       coverUrl: string | null
@@ -118,53 +119,59 @@ const PaletteRows = memo(function PaletteRows({ results, selected, highlightTerm
   onPick: (result: Result) => void
 }) {
   return results.map((r, i) => (
-    <Group
+    <Box
       key={r.key}
+      component={Link}
+      to={r.path}
+      tabIndex={-1}
       id={optionId(listId, i)}
       role="option"
       aria-selected={i === selected}
-      gap="sm"
-      wrap="nowrap"
       px="sm"
       py={8}
       className="command-palette-item"
       data-active={i === selected}
       onMouseEnter={() => onHover(i)}
-      onClick={() => onPick(r)}
-      style={{ cursor: 'pointer', borderRadius: 'var(--radius-thumb)' }}
+      // Focus stays in the search field, also when a row opens in another tab.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onPick(r)
+      }}
     >
-      {r.kind === 'nav' ? (
+      {r.kind === 'series' ? null : r.kind === 'nav' ? (
         <r.icon size={18} />
       ) : r.kind === 'setting' ? (
         <IconAdjustments size={18} />
-      ) : r.kind === 'search' ? (
-        canAdd ? (
-          <IconPlus size={18} />
-        ) : (
-          <IconSend size={18} />
-        )
-      ) : r.coverUrl ? (
-        <Thumb src={r.coverUrl} size="sm" aria-hidden />
+      ) : canAdd ? (
+        <IconPlus size={18} />
       ) : (
-        <IconBooks size={18} />
+        <IconSend size={18} />
       )}
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <Text
-          {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}
-        >
-          {/* The fallback's label is the query itself, so marking it would mark all of it. */}
-          {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
-        </Text>
-        {r.kind === 'series' && r.alt && (
-          <Text size="xs" c="var(--ink-3)" truncate>
-            {markMatches(r.alt, highlightTerms)}
+      {r.kind === 'series' ? (
+        <SeriesLine
+          size="sm"
+          link={false}
+          seriesId={r.id}
+          title={markMatches(r.label, highlightTerms)}
+          coverUrl={r.coverUrl}
+          visual={r.coverUrl ? undefined : <IconBooks size={18} />}
+          meta={[r.alt && <span key="alt">{markMatches(r.alt, highlightTerms)}</span>]}
+          keep={r.sub}
+        />
+      ) : (
+        <Stack gap={0} style={{ minWidth: 0 }}>
+          <Text size="sm" fw={600} truncate>
+            {/* The fallback's label is the query itself, so marking it would mark all of it. */}
+            {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
           </Text>
-        )}
-        <Text size="xs" c="var(--ink-3)" truncate>
-          {r.sub}
-        </Text>
-      </Stack>
-    </Group>
+          <Text size="xs" c="var(--ink-3)" truncate>
+            {r.sub}
+          </Text>
+        </Stack>
+      )}
+    </Box>
   ))
 })
 
@@ -305,6 +312,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
           .map((s) => ({
             kind: 'series' as const,
             key: `series-${s.id}`,
+            id: s.id,
             label: s.displayTitle,
             sub: s.archivedAt != null ? archivedLabel : renderLabel(seriesStatusVisual(s.status).label),
             coverUrl: s.coverUrl,

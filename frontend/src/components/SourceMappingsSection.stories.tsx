@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, hoursAgo } from '../../.storybook/mocks/api'
-import { directReleases, mappingsFor, seriesMsw, sourceOrderFor } from '../../.storybook/mocks/series'
+import { api, failWith, hoursAgo, neverResolve } from '../../.storybook/mocks/api'
+import { directReleases, mappingsFor, seriesMsw, sourceOrderFor, sourceRemoval } from '../../.storybook/mocks/series'
 import { settingsHandlers } from '../../.storybook/mocks/settings'
 import type { ScoutSnapshot, SourceOrderDto } from '../api/upgrades'
 import { SourceMappingsSection } from './SourceMappingsSection'
@@ -271,13 +271,92 @@ export const SourceSwitchedOffGlobally: Story = {
   },
 }
 
+const openRemoval = async ({ canvas, canvasElement, userEvent }: Parameters<NonNullable<Story['play']>>[0]) => {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Remove mapping for MangaDex' }))
+  return within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Remove MangaDex?' }))
+}
+
 export const RemoveAsksForCleanup: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const buttons = await canvas.findAllByRole('button', { name: /^Remove mapping/ })
-    await userEvent.click(buttons[0])
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await waitFor(() => expect(dialog).toHaveTextContent(/Remove/))
-    await expect(await within(dialog).findByRole('button', { name: 'Remove and clean up' })).toBeVisible()
+  play: async (ctx) => {
+    const dialog = await openRemoval(ctx)
+    await expect(await dialog.findByText('12 chapters only MangaDex lists')).toBeVisible()
+    await expect(dialog.getByText('142 chapters stay')).toBeVisible()
+    await expect(dialog.getByText('From Lanterns Over Kasumi, 2 other sources stay')).toBeVisible()
+    await expect(dialog.getByText('They stay in the Files tab.')).toBeVisible()
+    await ctx.userEvent.click(dialog.getByRole('radio', { name: 'Delete' }))
+    await expect(await dialog.findByText('8 files are deleted')).toBeVisible()
+    await expect(await dialog.findByText('They go to the recycle bin for 14 days.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Remove and clean up' })).toBeEnabled()
+  },
+}
+
+export const RemoveStillCounting: Story = {
+  parameters: { msw: seriesMsw(http.get(api('/sourcemapping/:id/removal'), () => neverResolve())) },
+  play: async (ctx) => {
+    await openRemoval(ctx)
+  },
+}
+
+/** Nothing goes: the lines keep their places and say so. */
+export const RemoveTakesNothing: Story = {
+  parameters: { msw: seriesMsw(sourceRemoval({ removedChapters: 0, detachedFiles: 0 })) },
+  play: async (ctx) => {
+    const dialog = await openRemoval(ctx)
+    await expect(await dialog.findByText('No chapter goes')).toBeVisible()
+    await expect(dialog.getByText('No file changes')).toBeVisible()
+    await expect(dialog.queryByRole('radio')).toBeNull()
+  },
+}
+
+/** Until the other sources have a chapter snapshot nothing can be counted or cleaned up. */
+export const RemoveNeedsRefresh: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/sourcemapping'), () =>
+        HttpResponse.json(mappingsFor(1).map((m) => (m.sourceName === 'mangadex' ? m : { ...m, enabled: true, chapterSnapshotAt: null }))),
+      ),
+      http.get(api('/sourcemapping/:id/removal'), () => failWith(409, 'A refresh comes first')),
+    ),
+  },
+  play: async (ctx) => {
+    const dialog = await openRemoval(ctx)
+    await expect(await dialog.findByText('One refresh required')).toBeVisible()
+    await expect(dialog.getByText('Chapters only MangaDex lists')).toBeVisible()
+    await expect(dialog.getByText('Files become unlinked')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Remove and clean up' })).toBeDisabled()
+  },
+}
+
+/** The recycle bin can't take the files: nothing is removed until the reader says permanently, or keeps them. */
+export const RemoveBinRefuses: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.post(api('/sourcemapping/:id/remove'), () =>
+        HttpResponse.json({ code: 'error.recycleBin.unavailable', error: 'No recycle bin', permanentDeleteAvailable: true }, { status: 400 }),
+      ),
+    ),
+  },
+  play: async (ctx) => {
+    const dialog = await openRemoval(ctx)
+    await dialog.findByText('12 chapters only MangaDex lists')
+    await ctx.userEvent.click(dialog.getByRole('radio', { name: 'Delete' }))
+    await ctx.userEvent.click(dialog.getByRole('button', { name: 'Remove and clean up' }))
+    await expect(await dialog.findByRole('button', { name: 'Delete permanently' })).toBeVisible()
+    await expect(dialog.getByText('They are deleted for good.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Remove and clean up' })).toBeDisabled()
+    await ctx.userEvent.click(dialog.getByRole('radio', { name: 'Keep' }))
+    await expect(dialog.getByRole('button', { name: 'Remove and clean up' })).toBeEnabled()
+  },
+}
+
+export const RemoveOnlyUnlinks: Story = {
+  play: async (ctx) => {
+    const dialog = await openRemoval(ctx)
+    await ctx.userEvent.click(dialog.getByRole('button', { name: 'Only unlink' }))
+    const second = within(
+      await within(ctx.canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Only unlink MangaDex?' }),
+    )
+    await expect(second.getByRole('button', { name: 'Remove source only' })).toBeVisible()
   },
 }
 

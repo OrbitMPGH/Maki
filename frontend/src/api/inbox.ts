@@ -521,6 +521,23 @@ export function useDismissInbox() {
   })
 }
 
+/** Undo for `useDismissInbox`. The server keeps a dismissed notification for a day. */
+export function useRestoreInbox() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => apiPost<void>(`/inbox/${id}/restore`),
+    onMutate: () => {
+      activeInboxMutations++
+    },
+    // The Undo shows its own failure.
+    meta: { silent: true },
+    onSettled: () => {
+      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+      if (activeInboxMutations === 0) invalidateInbox(queryClient)
+    },
+  })
+}
+
 export function useClearInbox() {
   const queryClient = useQueryClient()
   return useMutation({

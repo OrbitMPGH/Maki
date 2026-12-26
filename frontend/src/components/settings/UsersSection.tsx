@@ -381,9 +381,20 @@ export function UsersSection() {
             onSuccess: () => setDeleting(null),
           })
         }
-      >
-        <Trans>They will no longer be able to sign in. This can't be undone.</Trans>
-      </ConfirmDialog>
+        items={[
+          {
+            effect: 'goes',
+            label: <Trans>Their account, reading progress, bookmarks and ratings</Trans>,
+            note: <Trans>This can't be undone.</Trans>,
+          },
+          { effect: 'goes', label: <Trans>Their notes and replies</Trans> },
+          {
+            effect: 'stays',
+            label: <Trans>Shared notes others replied to</Trans>,
+            note: <Trans>The text is cleared, the replies stay.</Trans>,
+          },
+        ]}
+      />
     </SettingsSection>
   )
 }
