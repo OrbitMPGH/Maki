@@ -151,7 +151,9 @@ public record QueueHistoryGroupsDto(
 /// <param name="Active">Items still working: everything not settled, failed, waiting out early access or parked for an import decision.</param>
 /// <param name="Waiting">Items waiting out early access: claimable again once their time comes, so the queue is not idle.</param>
 /// <param name="Queued">Of <paramref name="Active"/>, the rows still waiting their turn (status Queued).</param>
-public record QueueSummaryDto(int Active, int AwaitingImport, int Failed, int Waiting, int Queued = 0);
+/// <param name="ImportingReleases">Of the active rows, the releases being imported, which clearing the queue lets finish.</param>
+public record QueueSummaryDto(
+    int Active, int AwaitingImport, int Failed, int Waiting, int Queued = 0, int ImportingReleases = 0);
 
 /// <summary>One active queue row of a series, enough to mark its chapter queued, downloading or failed.</summary>
 public record QueueChapterStateDto(int Id, int ChapterId, string Status);

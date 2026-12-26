@@ -55,7 +55,7 @@ export interface UndoToastData {
   onUndo?: () => unknown
   /** After a run of Undo, whether or not all of it came back. */
   afterUndo?: () => void
-  /** Runs once when the toast goes any other way: closed, swiped or timed out. */
+  /** Runs once when the toast goes any other way: closed, swiped or timed out, also after an Undo that failed. */
   onKeep?: (by: KeptBy) => void
   /** The same action again, while the toast is open, joins it: `did` then speaks for all of them. */
   join?: { action: string; did: (count: number) => string }

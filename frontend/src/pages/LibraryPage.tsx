@@ -1389,8 +1389,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // This page stays in memory (KeptPages), so an address can also arrive after it was first opened.
   const visitedEntry = useRef<string | null>(null)
   const ownEntry = useRef<string | null>(null)
-  /** The filters each history entry showed last, for Back. */
-  const entryFilters = useRef(new Map<string, string>())
+  /** The filters and the view each history entry showed last, for Back. */
+  const entryStates = useRef(new Map<string, { filters: string; view: ViewMode }>())
   // Ahead of `applied` while a view an address asked for is not on screen yet: until then the old one
   // must not be written over that address.
   const asked = useRef(0)
@@ -1402,21 +1402,21 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       ownEntry.current = null
       return
     }
-    const left = entryFilters.current.get(entryKey)
+    const left = entryStates.current.get(entryKey)
     const next = specForVisit({
       address: searchParams,
-      left,
+      left: left?.filters,
       shown: shownFilters,
       sorts: scopeSorts,
       defaults: scopeDefaults,
     })
-    const linkView = left === undefined ? viewFromParams(searchParams, VIEW_MODES) : null
-    if (next === null && (linkView === null || linkView === viewMode)) return
+    const nextView = left ? left.view : viewFromParams(searchParams, VIEW_MODES)
+    if (next === null && (nextView === null || nextView === viewMode)) return
     if (next !== null) {
       applySpec(next, null)
       if (left === undefined) setOnDeviceOnly(false)
     }
-    if (linkView !== null) setViewMode(linkView)
+    if (nextView !== null) setViewMode(nextView)
     asked.current += 1
     setApplied(asked.current)
   }, [entryKey])
@@ -1425,16 +1425,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // settled so typing does not rewrite it on every keystroke.
   useEffect(() => {
     if (applied !== asked.current) return
-    entryFilters.current.set(entryKey, shownFilters)
+    entryStates.current.set(entryKey, { filters: shownFilters, view: viewMode })
     if (query !== debouncedQuery) return
     // A card clicked right after typing has already changed the address while this page is still up
     // (pageTransition.ts holds the switch back), and writing now would undo that click.
     if (router.location.pathname !== pathname) return
     if (viewParams === searchParams.toString()) return
-    entryFilters.current.delete(entryKey)
+    entryStates.current.delete(entryKey)
     setSearchParams(new URLSearchParams(viewParams), { replace: true })
     ownEntry.current = router.location.key
-  }, [viewParams, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
+  }, [viewParams, viewMode, applied, entryKey, query, debouncedQuery, setSearchParams, router, pathname])
 
   const moveSavedFilter = (f: SavedFilterDto, by: -1 | 1) => {
     const ids = (savedFilters ?? []).map((x) => x.id)

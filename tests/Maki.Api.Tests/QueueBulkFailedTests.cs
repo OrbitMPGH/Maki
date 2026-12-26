@@ -208,6 +208,19 @@ public class QueueBulkFailedTests : IDisposable
     }
 
     [Fact]
+    public async Task The_summary_counts_the_releases_that_clearing_the_queue_leaves_alone()
+    {
+        SeedTorrent("g1", QueueStatus.Importing, errorKey: null);
+        SeedTorrent("g2", QueueStatus.Queued, errorKey: null);
+        SeedScraper("alpha", null, QueueStatus.Importing);
+
+        var summary = Assert.IsType<QueueSummaryDto>(Assert.IsType<OkObjectResult>(
+            await Controller().Summary(CancellationToken.None)).Value);
+
+        Assert.Equal((3, 1), (summary.Active, summary.ImportingReleases));
+    }
+
+    [Fact]
     public async Task Remove_failed_blocks_the_torrent_releases_it_removes()
     {
         SeedTorrent("g1");

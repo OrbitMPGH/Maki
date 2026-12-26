@@ -708,12 +708,6 @@ msgstr "{0, plural, one {Добавит # главу, для которой в �
 msgid "{0, plural, one {Clean up read files for # series} other {Clean up read files for # series}}"
 msgstr "{0, plural, one {Очистить прочитанные файлы для # серии} few {Очистить прочитанные файлы для # серий} many {Очистить прочитанные файлы для # серий} other {Очистить прочитанные файлы для # серии}}"
 
-#. placeholder {0}: queue?.total ?? 0
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
-msgstr "{0, plural, one {Очистить очередь загрузок для # элемента?} few {Очистить очередь загрузок для # элементов?} many {Очистить очередь загрузок для # элементов?} other {Очистить очередь загрузок для # элемента?}}"
-
 #. placeholder {0}: foldCheck.hashed
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
@@ -958,6 +952,11 @@ msgstr "{0, plural, one {Восстановлен и привязан к # гл�
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Восстановлено. # файл вернулся без привязки, Здоровье сможет его импортировать.} few {Восстановлено. # файла вернулись без привязки, Здоровье сможет их импортировать.} many {Восстановлено. # файлов вернулись без привязки, Здоровье сможет их импортировать.} other {Восстановлено. # файла вернулись без привязки, Здоровье сможет их импортировать.}}"
+
+#. placeholder {0}: result.unlinkedInSeries
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{0, plural, one {Restored. # file came back unlinked, in the series' Files tab.} other {Restored. # files came back unlinked, in the series' Files tab.}}"
+msgstr ""
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
@@ -1548,6 +1547,10 @@ msgstr "Прочитано {chaptersRead} из {seriesChapterCount} загруж
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "Прочитано {chaptersRead} из {seriesChapterCount} загруженных глав, в серии: {seriesWantedCount}"
+
+#: src/pages/ActivityPage.tsx
+msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -7684,6 +7687,14 @@ msgstr "Любой, у кого есть адрес ленты, может чи�
 #, fuzzy
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "Каждый, кто входит через вашего провайдера, получает аккаунт без доступа к библиотеке."
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in its folder goes too, unless another series uses it."
+msgstr ""
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in their folders goes too, unless another series uses it."
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -14066,10 +14077,6 @@ msgstr "Все, кто видит эту серию"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Everyone's read history goes too. This can't be undone."
-msgstr ""
-
-#: src/components/SourceMappingsSection.tsx
-msgid "Everyone's reading progress and bookmarks go too. This can't be undone."
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
@@ -27644,6 +27651,10 @@ msgstr "Вернуть в библиотеку?"
 #, fuzzy
 msgid "Restored"
 msgstr "Восстановлено"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restored as an unlinked file, in the series' Files tab."
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy

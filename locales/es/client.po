@@ -708,12 +708,6 @@ msgstr "{0, plural, one {Trae # capítulo para el que la serie no tiene archivo.
 msgid "{0, plural, one {Clean up read files for # series} other {Clean up read files for # series}}"
 msgstr "{0, plural, one {Limpiar los archivos leídos de # serie} many {Limpiar los archivos leídos de # series} other {Limpiar los archivos leídos de # series}}"
 
-#. placeholder {0}: queue?.total ?? 0
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
-msgstr "{0, plural, one {¿Vaciar # descarga en cola?} many {¿Vaciar # descargas en cola?} other {¿Vaciar # descargas en cola?}}"
-
 #. placeholder {0}: foldCheck.hashed
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
@@ -958,6 +952,11 @@ msgstr "{0, plural, one {Restaurado y vinculado a # capítulo} many {Restaurados
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Restaurado. # archivo volvió sin vincular, Estado puede importarlo.} many {Restaurados. # archivos volvieron sin vincular, Estado puede importarlos.} other {Restaurados. # archivos volvieron sin vincular, Estado puede importarlos.}}"
+
+#. placeholder {0}: result.unlinkedInSeries
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{0, plural, one {Restored. # file came back unlinked, in the series' Files tab.} other {Restored. # files came back unlinked, in the series' Files tab.}}"
+msgstr ""
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
@@ -1548,6 +1547,10 @@ msgstr "{chaptersRead} de {seriesChapterCount} capítulos descargados leídos"
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{chaptersRead} de {seriesChapterCount} capítulos descargados leídos, {seriesWantedCount} en la serie"
+
+#: src/pages/ActivityPage.tsx
+msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -7684,6 +7687,14 @@ msgstr "Cualquiera con la URL del feed puede leer todo lo que puede leer tu cuen
 #, fuzzy
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "Cualquiera que inicie sesión con tu proveedor obtiene una cuenta, sin acceso a la biblioteca."
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in its folder goes too, unless another series uses it."
+msgstr ""
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in their folders goes too, unless another series uses it."
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -14066,10 +14077,6 @@ msgstr "Todos los que pueden ver esta serie"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Everyone's read history goes too. This can't be undone."
-msgstr ""
-
-#: src/components/SourceMappingsSection.tsx
-msgid "Everyone's reading progress and bookmarks go too. This can't be undone."
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
@@ -27644,6 +27651,10 @@ msgstr "¿Restaurar en la biblioteca?"
 #, fuzzy
 msgid "Restored"
 msgstr "Restaurado"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restored as an unlinked file, in the series' Files tab."
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy

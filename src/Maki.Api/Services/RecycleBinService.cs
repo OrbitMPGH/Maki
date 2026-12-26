@@ -133,7 +133,8 @@ public class RecycleBinService(
         Failed
     }
 
-    public sealed record RestoreResult(RestoreStatus Status, int ChaptersLinked = 0);
+    /// <param name="InSeries">The file's record is back in its series, which an unlinked file's need not be.</param>
+    public sealed record RestoreResult(RestoreStatus Status, int ChaptersLinked = 0, bool InSeries = false);
 
     public enum DeleteStatus
     {
@@ -415,9 +416,10 @@ public class RecycleBinService(
         // or a bin delete may have taken it meanwhile, and that must not cost the relink.
         var linked = 0;
         var relinked = false;
+        var inSeries = false;
         try
         {
-            (relinked, linked) = await RelinkAsync(entry, relativePath, ct);
+            (relinked, linked, inSeries) = await RelinkAsync(entry, relativePath, ct);
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -425,6 +427,7 @@ public class RecycleBinService(
             logger.LogError(ex, "Restored {File} to disk but could not update its records", target);
             db.ChangeTracker.Clear();
             relinked = false;
+            inSeries = false;
         }
 
         try
@@ -436,8 +439,8 @@ public class RecycleBinService(
             logger.LogError(ex, "Restored {File} to disk but could not remove its recycle bin entry", target);
         }
 
-        await QueueHealthScanAsync(entry, relinked);
-        return new RestoreResult(relinked ? RestoreStatus.Linked : RestoreStatus.Unlinked, linked);
+        await QueueHealthScanAsync(entry, inSeries);
+        return new RestoreResult(relinked ? RestoreStatus.Linked : RestoreStatus.Unlinked, linked, inSeries);
     }
 
     /// <summary>
@@ -477,14 +480,14 @@ public class RecycleBinService(
             : [entry.RelativePath];
     }
 
-    private async Task<(bool Relinked, int Chapters)> RelinkAsync(
+    private async Task<(bool Relinked, int Chapters, bool InSeries)> RelinkAsync(
         RecycleBinEntry entry, string relativePath, CancellationToken ct)
     {
         var series = await db.Series.IgnoreQueryFilters()
             .FirstOrDefaultAsync(s => s.Id == entry.SeriesId && s.RootFolderId == entry.RootFolderId, ct);
         if (series is null)
         {
-            return (false, 0);
+            return (false, 0, false);
         }
 
         var key = LibraryPaths.ComparisonKey(relativePath);
@@ -493,12 +496,12 @@ public class RecycleBinService(
         if (rows.FirstOrDefault(f => f.Id == entry.ChapterFileId) is { } kept &&
             LibraryPaths.ComparisonKey(kept.RelativePath) == key)
         {
-            return (entry.Reason != RecycleReason.SourceRemoval, 0);
+            return (entry.Reason != RecycleReason.SourceRemoval, 0, true);
         }
 
         if (entry.FileJson is null || JsonSerializer.Deserialize<ChapterFile>(entry.FileJson, Json) is not { } snapshot)
         {
-            return (false, 0);
+            return (false, 0, false);
         }
 
         // Removing a source took the file off its chapters because it may be another series' content, and a
@@ -510,7 +513,7 @@ public class RecycleBinService(
             .ToListAsync(ct);
         if (chapters.Count == 0 && !unlinkedOnly)
         {
-            return (false, 0);
+            return (false, 0, false);
         }
 
         var file = rows.FirstOrDefault(f => LibraryPaths.ComparisonKey(f.RelativePath) == key);
@@ -529,14 +532,14 @@ public class RecycleBinService(
             chapter.ChapterFile = file;
         }
 
-        return (chapters.Count > 0, chapters.Count);
+        return (chapters.Count > 0, chapters.Count, true);
     }
 
     /// <summary>
     /// A series scan rebinds the inventory row to the recreated record; a root scan is what finds an
     /// unlinked archive, which is how a file whose series is gone reaches Health's import.
     /// </summary>
-    private async Task QueueHealthScanAsync(RecycleBinEntry entry, bool relinked)
+    private async Task QueueHealthScanAsync(RecycleBinEntry entry, bool inSeries)
     {
         try
         {
@@ -545,7 +548,7 @@ public class RecycleBinService(
                 return;
             }
 
-            int? seriesId = relinked ? entry.SeriesId : null;
+            int? seriesId = inSeries ? entry.SeriesId : null;
             if (await db.HealthScans.AnyAsync(s => s.Status == "pending" && s.RootFolderId == entry.RootFolderId &&
                                                    s.SeriesId == seriesId && s.FileIdsJson == "[]"))
             {

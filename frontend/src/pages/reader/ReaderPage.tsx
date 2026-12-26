@@ -1708,10 +1708,14 @@ export default function ReaderPage() {
   // before that its prefs and position are a snapshot of the previous visit.
   // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
   const guessing = autoWanted && webtoon === undefined
-  // The strip opens as it always has, and a failure has something of its own to show.
+  // The strip opens as it always has, a failure has something of its own to show, and a chapter
+  // without pages has none to wait for.
   useEffect(() => {
-    if (isError || (chapterOpen && !guessing && mode === 'vertical')) releasePicture()
-  }, [isError, chapterOpen, guessing, mode, releasePicture])
+    // The end screen of a chapter whose only page never got drawn takes the place of that page.
+    const ended = atEnd && endChapter === chapterId
+    const undrawn = mode === 'vertical' || urls.length === 0
+    if (isError || ended || (chapterOpen && !guessing && undrawn)) releasePicture()
+  }, [isError, atEnd, endChapter, chapterId, chapterOpen, guessing, mode, urls.length, releasePicture])
   const heldPage = held && <HeldPage key="held" picture={held} />
   // One card from the moment the chapter is asked for: it says it is loading, then which chapter this is.
   const banner = opening ? (

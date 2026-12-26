@@ -45,7 +45,7 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
 import { usePausePageConversion } from '../api/pageConversion'
 import { chapterRangeLabel } from '../api/requests'
@@ -394,6 +394,15 @@ function HealthNotes({ overview, files }: { overview: HealthOverview | undefined
   )
 }
 
+/** What the Files tab lists, beside the state that is in the address. */
+interface ListedFiles {
+  search: string
+  root: string | null
+  kind: string | null
+  fileCase: UnlinkedCase | null
+  page: number
+}
+
 export default function HealthPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -410,6 +419,8 @@ export default function HealthPage() {
   const [search, setSearch] = useState('')
   const [root, setRoot] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
+  // Under the Unlinked filter, one case of it.
+  const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
   const state = stateFromAddress(params.get('state'))
   const [page, setPage] = useState(1)
   // Value is the file's displayed version at the moment it was selected, so a bulk delete can
@@ -423,12 +434,29 @@ export default function HealthPage() {
     setPage(1)
     setSelected(new Map())
   }
+  // The rest of the filters are not in the address, so Back takes them from what the entry showed last.
+  const { key: entryKey } = useLocation()
+  const [entryLists] = useState(() => new Map<string, ListedFiles>())
+  const [shownEntry, setShownEntry] = useState(entryKey)
+  if (shownEntry !== entryKey) {
+    setShownEntry(entryKey)
+    const left = entryLists.get(entryKey)
+    if (left) {
+      setSearch(left.search)
+      setRoot(left.root)
+      setKind(left.kind)
+      setFileCase(left.fileCase)
+      setPage(left.page)
+      setSelected(new Map())
+    }
+  }
+  useEffect(() => {
+    entryLists.set(entryKey, { search, root, kind, fileCase, page })
+  }, [entryLists, entryKey, search, root, kind, fileCase, page])
   // What the bulk delete dialog will remove. `spares` words it for identical copies, where nothing is lost.
   const [deleteTargets, setDeleteTargets] = useState<{ files: FileRef[]; spares: boolean } | null>(null)
   // What a bulk action could not do, kept on screen until dismissed.
   const [report, setReport] = useState<{ summary: string; failures: DeleteReport['failures'] } | null>(null)
-  // Under the Unlinked filter, one case of it.
-  const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
   const [repairPage, setRepairPage] = useState(1)
 
@@ -463,7 +491,7 @@ export default function HealthPage() {
     false,
     true,
   )
-  useClampedPage(page, setPage, files.data?.total)
+  useClampedPage(page, setPage, currentFiles?.total)
   useClampedPage(repairPage, setRepairPage, operations.data?.total)
   useClampedPage(historyPage, setHistoryPage, history.data?.total)
 

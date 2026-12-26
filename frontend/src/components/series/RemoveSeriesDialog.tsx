@@ -53,7 +53,7 @@ export function RemoveSeriesDialog({
     return read ? t`${label}, ${read} read` : label
   }
   const filesLabel = (n: number | undefined) => {
-    // Nothing on record can still mean files in the folder, and those go too.
+    // Counted from the records: the files the folder holds besides them are named in the note.
     if (!n) return t`Files on disk`
     return size
       ? plural(n, { one: `# file, ${size}`, other: `# files, ${size}` })
@@ -87,7 +87,14 @@ export function RemoveSeriesDialog({
           count: isPending ? 'counting' : data?.files,
           label: filesLabel,
           note: deleteFiles ? (
-            <BinNote refused={onConfirmPermanent !== undefined} one={data?.files === 1} />
+            <>
+              <BinNote refused={onConfirmPermanent !== undefined} one={data?.files === 1} />{' '}
+              {several ? (
+                <Trans>Anything else in their folders goes too, unless another series uses it.</Trans>
+              ) : (
+                <Trans>Anything else in its folder goes too, unless another series uses it.</Trans>
+              )}
+            </>
           ) : (
             <Plural value={data?.files || 2} one="It stays on disk." other="They stay on disk." />
           ),

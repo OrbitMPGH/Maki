@@ -1040,11 +1040,12 @@ export default function ActivityPage() {
   }, [queue, queueCounts])
   // What "Clear queue" takes, from the summary alone: the server clears failed and parked rows along with
   // the waiting ones, and lets a release that is being imported finish.
-  const importingReleases = queueItems.filter((q) => q.status === 'Importing' && (q.protocol ?? 'scraper') !== 'scraper').length
+  const importingReleases = summary?.importingReleases ?? 0
   const clearing = summary && {
     waiting: (summary.queued ?? 0) + (summary.waiting ?? 0) + summary.failed + summary.awaitingImport,
     running: Math.max(0, queueDownloading(summary) - importingReleases),
   }
+  const clearable = clearing ? clearing.waiting + clearing.running : (queue?.total ?? 0)
   const tabSwitched = useTabSwitched(tab)
 
   return (
@@ -1056,7 +1057,7 @@ export default function ActivityPage() {
           canManageQueue ? (
             <Group gap="xs">
               <QueuePauseButton />
-              <QueueActions onClearQueue={queue && queue.total > 0 ? () => setClearConfirmOpen(true) : undefined} />
+              <QueueActions onClearQueue={clearable > 0 ? () => setClearConfirmOpen(true) : undefined} />
             </Group>
           ) : undefined
         }
@@ -1233,7 +1234,7 @@ export default function ActivityPage() {
         onClose={() => setClearConfirmOpen(false)}
         title={
           <Plural
-            value={queue?.total ?? 0}
+            value={clearable}
             one="Clear # queued download?"
             other="Clear # queued downloads?"
           />

@@ -299,7 +299,7 @@ export const RemoveStillCounting: Story = {
 
 /** Nothing goes: the lines keep their places and say so. */
 export const RemoveTakesNothing: Story = {
-  parameters: { msw: seriesMsw(sourceRemoval({ removedChapters: 0, removedNotes: 0, detachedFiles: 0 })) },
+  parameters: { msw: seriesMsw(sourceRemoval({ removedChapters: 0, detachedFiles: 0 })) },
   play: async (ctx) => {
     const dialog = await openRemoval(ctx)
     await expect(await dialog.findByText('No chapter goes')).toBeVisible()

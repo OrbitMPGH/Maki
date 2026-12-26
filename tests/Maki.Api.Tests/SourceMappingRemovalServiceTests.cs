@@ -665,7 +665,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
         {
             using var db = _db.NewContext();
             var restored = await TestRecycleBin.For(db).RestoreAsync(entry.Id, CancellationToken.None);
-            Assert.Equal((RecycleBinService.RestoreStatus.Unlinked, 0), (restored.Status, restored.ChaptersLinked));
+            Assert.Equal((RecycleBinService.RestoreStatus.Unlinked, 0, true), (restored.Status, restored.ChaptersLinked, restored.InSeries));
         }
 
         Assert.True(File.Exists(shared));
@@ -1054,7 +1054,7 @@ public class SourceMappingRemovalServiceTests : IDisposable
 
         // Chapters 2 (read), 3 (started, with a bookmark) and 5 (two bookmarks).
         Assert.Equal(new SourceMappingRemovalPreview(
-            RemovedChapters: 6, RemovedWithProgress: 3, RemovedNotes: 2, RetainedChapters: 1, DetachedFiles: 0), preview);
+            RemovedChapters: 6, RemovedWithProgress: 3, RetainedChapters: 1, DetachedFiles: 0), preview);
 
         await RemoveAsPreviewedAsync(wrongId, deleteFiles: false);
         using var check = _db.NewContext(caller);

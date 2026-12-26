@@ -242,7 +242,7 @@ public class InboxController(
     }
 
     /// <summary>
-    /// Puts back a notification dismissed in the last few minutes, under its old id and so in its old
+    /// Puts back a notification dismissed in the last day, under its old id and so in its old
     /// place in the feed. Only the user who dismissed it can.
     /// </summary>
     [HttpPost("{id:int}/restore")]

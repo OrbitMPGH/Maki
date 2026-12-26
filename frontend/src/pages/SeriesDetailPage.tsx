@@ -2540,7 +2540,7 @@ function SeriesDetailBody() {
         did: message,
         onUndo: () => {
           ratingToast.current = null
-          undo()
+          return undo()
         },
       })
     })

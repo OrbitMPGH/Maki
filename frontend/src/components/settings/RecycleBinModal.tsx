@@ -118,7 +118,12 @@ function bulkToast(result: BulkResult, restored: boolean) {
             one: 'Restored. # file came back unlinked, Health can import it.',
             other: 'Restored. # files came back unlinked, Health can import them.',
           })
-        : plural(result.done, { one: 'Restored # file', other: 'Restored # files' }),
+        : result.unlinkedInSeries > 0
+          ? plural(result.unlinkedInSeries, {
+              one: "Restored. # file came back unlinked, in the series' Files tab.",
+              other: "Restored. # files came back unlinked, in the series' Files tab.",
+            })
+          : plural(result.done, { one: 'Restored # file', other: 'Restored # files' }),
   })
 }
 
@@ -498,7 +503,9 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
                 one: 'Restored and linked to # chapter',
                 other: 'Restored and linked to # chapters',
               })
-            : now`Restored as an unlinked file. Health can import it.`,
+            : r.inSeries
+              ? now`Restored as an unlinked file, in the series' Files tab.`
+              : now`Restored as an unlinked file. Health can import it.`,
         }),
     })
 

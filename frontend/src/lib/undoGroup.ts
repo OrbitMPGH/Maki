@@ -64,8 +64,9 @@ export class UndoGroup {
     this.onChange()
   }
 
+  /** After a failed undo it keeps what did not come back. */
   keep(by: KeptBy) {
-    if (this.phase !== 'open') return
+    if (this.phase !== 'open' && this.phase !== 'failed') return
     this.phase = 'settled'
     for (const entry of this.entries) entry.keep?.(by)
   }

@@ -2,4 +2,4 @@
 type: improvement
 section: Reader
 ---
-The last page stays on screen until the next chapter is ready, instead of an empty page in between. If that takes a moment, the page dims and a card says which chapter is loading.
+When a chapter takes a moment to open, a card says which one is loading. Reading one or two pages at a time, the last page stays behind it, dimmed, instead of an empty page.

@@ -4,13 +4,13 @@ using Maki.Core.Entities;
 namespace Maki.Api.Services;
 
 /// <summary>
-/// Notifications someone dismissed one at a time, kept for a few minutes so Undo can put them back where
+/// Notifications someone dismissed one at a time, kept for a day so Undo can put them back where
 /// they were. In memory only; a restart forgets them, and so does taking one back.
 /// </summary>
 public sealed class RemovedInboxRows(TimeProvider time)
 {
-    /// <summary>Longer than the Undo toast can stay up, even lengthened and paused on hover.</summary>
-    internal static readonly TimeSpan Keep = TimeSpan.FromMinutes(10);
+    /// <summary>The Undo toast stops its clock in a tab left in the background, so it can be up for hours.</summary>
+    internal static readonly TimeSpan Keep = TimeSpan.FromDays(1);
 
     /// <summary>More than anyone dismisses one at a time in <see cref="Keep"/>; past it the oldest go first.</summary>
     internal const int MaxEntries = 200;

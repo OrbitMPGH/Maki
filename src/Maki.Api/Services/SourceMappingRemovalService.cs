@@ -33,13 +33,11 @@ public record SourceMappingRemovalResult(
 
 /// <summary>
 /// What removing the mapping would do right now. <c>RemovedWithProgress</c> (chapters that go with progress
-/// or a bookmark on them) and <c>RemovedNotes</c> count only what the caller can see; the removal takes
-/// every reader's.
+/// or a bookmark on them) counts only the caller's; the removal takes every reader's.
 /// </summary>
 public record SourceMappingRemovalPreview(
     int RemovedChapters,
     int RemovedWithProgress,
-    int RemovedNotes,
     int RetainedChapters,
     int DetachedFiles);
 
@@ -88,14 +86,9 @@ public class SourceMappingRemovalService(
                 .ToListAsync(ct))
             .Distinct()
             .Count(removedIds.Contains);
-        var notes = (await db.ChapterNotes
-                .Where(n => n.SeriesId == seriesId && n.DeletedAt == null)
-                .Select(n => n.ChapterId)
-                .ToListAsync(ct))
-            .Count(removedIds.Contains);
 
         return new SourceMappingRemovalPreview(
-            plan.Removed.Count, withProgress, notes, plan.Retained.Count, plan.DetachedFileIds.Count);
+            plan.Removed.Count, withProgress, plan.Retained.Count, plan.DetachedFileIds.Count);
     }
 
     private Task<int?> SeriesIdAsync(int mappingId, CancellationToken ct) =>

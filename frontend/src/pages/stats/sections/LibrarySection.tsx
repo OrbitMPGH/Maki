@@ -57,7 +57,8 @@ function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
       loading={!totals}
       className="stats-figures"
       figures={[
-        { label: t`Series`, value: series, to: '/library', action: t`Open library` },
+        // The filter that hides nothing: a bare /library keeps the ones it last had.
+        { label: t`Series`, value: series, to: '/library?monitored=all', action: t`Open library` },
         { label: t`Chapters`, value: chapters },
         { label: t`Downloaded`, value: downloaded, share: { value: downloaded, total: chapters } },
         { label: t`Disk used`, value: formatBytes(bytes), zero: bytes === 0 },

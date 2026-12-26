@@ -95,7 +95,7 @@ export const BinOff: Story = {
   parameters: { msw: [retention(0), removalPreview()] },
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByText('They are deleted for good.')).toBeVisible()
+    await expect(await within(dialog).findByText(/^They are deleted for good\./)).toBeVisible()
     await expect(within(dialog).queryByText(/recycle bin/)).toBeNull()
   },
 }
@@ -107,7 +107,7 @@ export const BinUnavailable: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByText('They are deleted for good.')).toBeVisible()
+    await expect(await within(dialog).findByText(/^They are deleted for good\./)).toBeVisible()
     await expect(within(dialog).getByRole('button', { name: 'Delete permanently' })).toBeVisible()
   },
 }

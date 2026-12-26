@@ -134,6 +134,8 @@ export class Reflow extends Component<ReflowProps> {
     const live = this.props.order !== undefined && previous.order !== undefined && this.props.order !== previous.order
     for (const [id, found] of this.out) if (!isFresh(found)) this.out.delete(id)
     if (!root || !(live || this.out.size > 0 || marksPending())) return null
+    // On a page kept in memory behind another one there is nothing to see, and the focus is elsewhere.
+    if (root.getClientRects().length === 0) return null
 
     const items = itemsOf(root)
     const ids = items.map((item) => item.dataset.reflow!)

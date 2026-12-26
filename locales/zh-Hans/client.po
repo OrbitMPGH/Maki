@@ -708,12 +708,6 @@ msgstr "{0, plural, other {将带来 # 个系列尚无文件的章节。}}"
 msgid "{0, plural, one {Clean up read files for # series} other {Clean up read files for # series}}"
 msgstr "{0, plural, other {清理 # 个系列的已读文件}}"
 
-#. placeholder {0}: queue?.total ?? 0
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
-msgstr "{0, plural, other {清除队列中的 # 个下载？}}"
-
 #. placeholder {0}: foldCheck.hashed
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
@@ -958,6 +952,11 @@ msgstr "{0, plural, other {已恢复并关联到 # 个章节}}"
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, other {已还原。# 个文件已恢复为未关联状态，健康检查可以导入它们。}}"
+
+#. placeholder {0}: result.unlinkedInSeries
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{0, plural, one {Restored. # file came back unlinked, in the series' Files tab.} other {Restored. # files came back unlinked, in the series' Files tab.}}"
+msgstr ""
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
@@ -1548,6 +1547,10 @@ msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}"
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}，系列共需 {seriesWantedCount} 个"
+
+#: src/pages/ActivityPage.tsx
+msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
+msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -7684,6 +7687,14 @@ msgstr "拥有订阅地址的人都能读取你账户能读取的全部内容。
 #, fuzzy
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "你的登录提供方允许登录的任何人都会获得账户，但无法访问资料库。"
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in its folder goes too, unless another series uses it."
+msgstr ""
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in their folders goes too, unless another series uses it."
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -14066,10 +14077,6 @@ msgstr "所有能看到此系列的人"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Everyone's read history goes too. This can't be undone."
-msgstr ""
-
-#: src/components/SourceMappingsSection.tsx
-msgid "Everyone's reading progress and bookmarks go too. This can't be undone."
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
@@ -27644,6 +27651,10 @@ msgstr "要恢复到资料库吗？"
 #, fuzzy
 msgid "Restored"
 msgstr "已恢复"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restored as an unlinked file, in the series' Files tab."
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy

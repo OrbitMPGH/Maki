@@ -85,7 +85,6 @@ export const sourceRemoval = (preview: Partial<SourceMappingRemovalPreview> = {}
     HttpResponse.json({
       removedChapters: 12,
       removedWithProgress: 4,
-      removedNotes: 2,
       retainedChapters: 142,
       detachedFiles: 8,
       ...preview,

@@ -521,7 +521,7 @@ export function useDismissInbox() {
   })
 }
 
-/** Undo for `useDismissInbox`. The server keeps a dismissed notification for a few minutes. */
+/** Undo for `useDismissInbox`. The server keeps a dismissed notification for a day. */
 export function useRestoreInbox() {
   const queryClient = useQueryClient()
   return useMutation({

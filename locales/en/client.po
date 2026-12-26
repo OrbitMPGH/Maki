@@ -606,11 +606,6 @@ msgstr "{0, plural, one {Brings # chapter the series has no file for.} other {Br
 msgid "{0, plural, one {Clean up read files for # series} other {Clean up read files for # series}}"
 msgstr "{0, plural, one {Clean up read files for # series} other {Clean up read files for # series}}"
 
-#. placeholder {0}: queue?.total ?? 0
-#: src/pages/ActivityPage.tsx
-msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
-msgstr "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
-
 #. placeholder {0}: foldCheck.hashed
 #: src/components/SourceMeasurePanel.tsx
 msgid "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
@@ -819,6 +814,11 @@ msgstr "{0, plural, one {Restored and linked to # chapter} other {Restored and l
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
+
+#. placeholder {0}: result.unlinkedInSeries
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{0, plural, one {Restored. # file came back unlinked, in the series' Files tab.} other {Restored. # files came back unlinked, in the series' Files tab.}}"
+msgstr "{0, plural, one {Restored. # file came back unlinked, in the series' Files tab.} other {Restored. # files came back unlinked, in the series' Files tab.}}"
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
@@ -1306,6 +1306,10 @@ msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
+
+#: src/pages/ActivityPage.tsx
+msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
+msgstr "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "{clientName} has no seed limits set, so there are no targets"
@@ -6322,6 +6326,14 @@ msgstr "Anyone with the feed URL can read everything your account can."
 #: src/components/settings/SecuritySection.tsx
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "Anyone your provider signs in gets an account, with no library access."
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in its folder goes too, unless another series uses it."
+msgstr "Anything else in its folder goes too, unless another series uses it."
+
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Anything else in their folders goes too, unless another series uses it."
+msgstr "Anything else in their folders goes too, unless another series uses it."
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Anything Relink can't place you can link by hand."
@@ -11553,10 +11565,6 @@ msgstr "Everyone who can see this series"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Everyone's read history goes too. This can't be undone."
 msgstr "Everyone's read history goes too. This can't be undone."
-
-#: src/components/SourceMappingsSection.tsx
-msgid "Everyone's reading progress and bookmarks go too. This can't be undone."
-msgstr "Everyone's reading progress and bookmarks go too. This can't be undone."
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Everyone's reading progress and bookmarks stay."
@@ -22661,6 +22669,10 @@ msgstr "Restore to the library?"
 #: src/pages/discover/FeedbackLab.tsx
 msgid "Restored"
 msgstr "Restored"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restored as an unlinked file, in the series' Files tab."
+msgstr "Restored as an unlinked file, in the series' Files tab."
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "Restored as an unlinked file. Health can import it."

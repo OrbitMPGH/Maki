@@ -172,7 +172,7 @@ export default function NotificationsPage() {
               await restore.mutateAsync(item.id)
             } catch {
               forget(`inbox:${item.id}`)
-              // Past the few minutes the server keeps it, or a restart.
+              // Past the day the server keeps it, or a restart.
               throw new Error(t`Couldn't bring this notification back.`)
             }
           },

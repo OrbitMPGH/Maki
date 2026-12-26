@@ -340,7 +340,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         document.documentElement.hasAttribute('data-reduce-motion') ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]'))
+      // Not a removed row, which `Reflow` keeps in the table while it fades.
+      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]:not([inert])'))
       const nextSources = rows.map((tr) => tr.dataset.source).filter((s): s is string => !!s)
       const prevTops = prevRowTopsRef.current
       const sameRowSet =
@@ -436,10 +437,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 one: `# chapter only ${removingSourceName} lists`,
                 other: `# chapters only ${removingSourceName} lists`,
               }),
-        note:
-          counted?.removedNotes === 0
-            ? t`Everyone's reading progress and bookmarks go too. This can't be undone.`
-            : t`Everyone's reading progress, bookmarks and notes go too. This can't be undone.`,
+        note: t`Everyone's reading progress, bookmarks and notes go too. This can't be undone.`,
       })
     }
     if (counted?.retainedChapters === 0) {

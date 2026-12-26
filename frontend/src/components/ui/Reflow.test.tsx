@@ -153,3 +153,12 @@ it('only points under reduced motion', async () => {
   expect(moving('b')).toBe(false)
   expect(item('b').getAttribute('data-reflow-back')).toBe('row')
 })
+
+it('leaves a list alone on a page that is not on screen', async () => {
+  button('b').focus()
+  host.style.display = 'none'
+  willLeave(id('b'))
+  await show(ALL.filter((name) => name !== 'b'))
+  expect(ghosts()).toHaveLength(0)
+  expect(live()).toEqual(ALL.filter((name) => name !== 'b').map(id))
+})

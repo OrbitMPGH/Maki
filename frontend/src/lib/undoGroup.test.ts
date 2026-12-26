@@ -74,6 +74,22 @@ it('gives each entry one answer, undo or keep', async () => {
   expect(keep).not.toHaveBeenCalled()
 })
 
+it('keeps what a failed undo left once the toast goes', async () => {
+  const keep = vi.fn()
+  const back = vi.fn()
+  const fails = () => {
+    throw new Error('No connection')
+  }
+  const group = new UndoGroup([entry('a', { keep: back }), entry('b', { keep, undo: fails })], () => undefined)
+  await group.undo()
+  expect(group.phase).toBe('failed')
+  group.keep('closed')
+  group.keep('closed')
+  expect(keep).toHaveBeenCalledExactlyOnceWith('closed')
+  expect(back).not.toHaveBeenCalled()
+  expect(group.phase).toBe('settled')
+})
+
 it('takes no more once Undo was pressed', async () => {
   const group = new UndoGroup([entry('a')], () => undefined)
   const running = group.undo()

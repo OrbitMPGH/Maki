@@ -147,9 +147,7 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
       const scrollTop = overrideScrollTop ?? pendingScrollRestore() ?? currentScrollTop
       const top = wrapper.getBoundingClientRect().top + currentScrollTop
       if (metrics.perRow === 1 && container) {
-        for (const [i, child] of Array.from(container.children).entries()) {
-          // A removed row, kept at the end by `Reflow` while it fades.
-          if (child.hasAttribute('inert')) continue
+        for (const [i, child] of itemsIn(container).entries()) {
           heights.set(sliceStart.current + i, child.getBoundingClientRect().height)
         }
       }
@@ -185,7 +183,7 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
       if (!(target instanceof Element) || !container.contains(target) || !focusVisible(target)) return
       let item: Node | null = target
       while (item && item.parentNode !== container) item = item.parentNode
-      const index = item ? Array.prototype.indexOf.call(container.children, item) : -1
+      const index = item instanceof Element ? itemsIn(container).indexOf(item) : -1
       if (index >= 0) setFocusedRow(Math.floor((sliceStart.current + index) / perRow.current))
     }
 
@@ -245,6 +243,9 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
 
   return { outerRef: setWrapper, innerRef: setContainer, ...result }
 }
+
+/** The mounted items in order, without a removed one that `Reflow` keeps among them while it fades. */
+const itemsIn = (container: Element) => [...container.children].filter((child) => !child.hasAttribute('inert'))
 
 /** Where a row starts, from the top of row 0. */
 function rowTop(row: number, { perRow, rowHeight, gap }: Metrics, heights: ReadonlyMap<number, number>): number {
