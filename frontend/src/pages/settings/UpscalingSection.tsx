@@ -10,6 +10,7 @@ import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect } from '../../components/settings/SettingControls'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { useInstantSave } from '../../components/settings/useInstantSave'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { useDrillPages } from '../../components/ui/DrillPanel'
 import { Panel } from '../../components/ui/Panel'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
@@ -155,7 +156,7 @@ export function UpscalingSection() {
       savedAt={save.isSuccess ? save.submittedAt : 0}
       // The server refuses an empty model list (error.upscaling.noModel).
       saveDisabled={current?.models.length === 0}
-      onSave={() => save.mutate(draft, { onSuccess: () => setDraft({}) })}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
       onDiscard={() => {
         setDraft({})
         save.reset()

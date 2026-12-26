@@ -845,24 +845,6 @@ msgstr "{0, plural, one {Mantido por # dia} many {Mantido por # dias} other {Man
 msgid "{0, plural, one {Lock after # failed sign-in} other {Lock after # failed sign-ins}}"
 msgstr "{0, plural, one {Bloquear após # tentativa de login falha} many {Bloquear após # tentativas de login falhas} other {Bloquear após # tentativas de login falhas}}"
 
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
-msgstr "{0, plural, one {Marcado como lido: # capítulo} many {Marcados como lidos: # capítulos}other {Marcados como lidos: # capítulos}}"
-
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked unread: # chapter} other {Marked unread: # chapters}}"
-msgstr "{0, plural, one {Marcado como não lido: # capítulo} many {Marcados como não lidos: # capítulos}other {Marcados como não lidos: # capítulos}}"
-
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked watched: # chapter} other {Marked watched: # chapters}}"
-msgstr "{0, plural, one {Marcado como assistido: # capítulo} many {Marcados como assistidos: # capítulos}other {Marcados como assistidos: # capítulos}}"
-
 #. placeholder {0}: r.deleted
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -4634,6 +4616,10 @@ msgstr "{title} está acessível"
 msgid "{title}, {spokenState}"
 msgstr "{title}, {spokenState}"
 
+#: src/components/ui/PageBar.tsx
+msgid "{title}, back to the top"
+msgstr ""
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{title}, stopped {stopped} in"
@@ -4953,6 +4939,18 @@ msgstr "{unusedName} não está em uso."
 #, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, one {# arquivo atualizado} many {# arquivos atualizados} other {# arquivos atualizados}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked unread: # chapter} other {Marked unread: # chapters}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked watched: # chapter} other {Marked watched: # chapters}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy

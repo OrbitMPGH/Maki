@@ -13,7 +13,8 @@ Use this page to find where a control lives. Each row is one card.
   linked to where it normally lives, and those settings carry a **New** pill on their usual tab. Both
   stay until the next upgrade, and a fresh install doesn't show them.
 - A switch or a choice saves at once and offers **Undo** beside it. Typed values wait for **Save**, and
-  the card's heading names what isn't saved.
+  so does what can delete or move files or lock you out, such as **Require HTTPS**. The card's heading
+  names what isn't saved.
 - **Admin** cards change the server. Admin cards and cards that need a permission are hidden from accounts without it.
 
 ## Account

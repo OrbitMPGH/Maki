@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPicks, deleteCalls, planDelete, runDeletes, type HealthPick } from './healthPicks'
+import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type HealthPick } from './healthPicks'
 import { addShown, allShownPicked, dropGone, hiddenPicks, removeShown } from './selection'
 
 describe('selection', () => {
@@ -91,6 +91,12 @@ describe('Health picks', () => {
       [false, [2]],
       [true, [1]],
     ])
+  })
+
+  it('an action takes only what it handled, and leaves what was picked while it ran', () => {
+    const picked = new Map([1, 2, 3].map((id): [number, HealthPick] => [id, pick()]))
+    const meanwhile = addPicks(picked, [[4, pick()]])
+    expect([...withoutPicks(meanwhile, [1, 3]).keys()]).toEqual([2, 4])
   })
 
   it('250 files give three calls', () => {

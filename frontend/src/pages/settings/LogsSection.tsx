@@ -9,6 +9,7 @@ import { SettingSelect } from '../../components/settings/SettingControls'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { useInstantSave } from '../../components/settings/useInstantSave'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { LogViewerModal } from '../../components/settings/LogViewerModal'
 import { MonoValue } from '../../components/ui/MonoValue'
 import {
@@ -52,7 +53,7 @@ export function LogsSection() {
         setDraft({})
         save.reset()
       }}
-      onSave={() => save.mutate(draft, { onSuccess: () => setDraft({}) })}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
       panelProps={{ p: 0 }}
     >
       <SettingsRowsBlock>

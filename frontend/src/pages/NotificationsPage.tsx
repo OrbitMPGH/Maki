@@ -145,12 +145,13 @@ export default function NotificationsPage() {
     if (!item.read) markRead.mutate(item.id)
   }
 
-  function remove(item: InboxItem, group: NotificationDateGroup) {
+  /** Answers whether it went. A failure has its toast already. */
+  function remove(item: InboxItem, group: NotificationDateGroup): Promise<boolean> {
     const listed = [`inbox:${item.id}`]
     if (group.items.length === 1) listed.push(`day:${group.key}`)
     willLeave(...listed)
-    dismiss.mutateAsync(item.id).then(
-      () =>
+    return dismiss.mutateAsync(item.id).then(
+      () => {
         notifications.undo({
           name: item.title,
           cover: item.coverUrl,
@@ -170,8 +171,13 @@ export default function NotificationsPage() {
               throw new Error(t`Couldn't bring this notification back.`)
             }
           },
-        }),
-      () => forget(...listed),
+        })
+        return true
+      },
+      () => {
+        forget(...listed)
+        return false
+      },
     )
   }
 
@@ -388,7 +394,7 @@ function Row({
   item: InboxItem
   phone: boolean
   onOpen: (item: InboxItem) => void
-  onDismiss: () => void
+  onDismiss: () => Promise<boolean>
 }) {
   const { t } = useLingui()
   const { title } = item
@@ -435,7 +441,7 @@ function Row({
               onClick={() => {
                 // Back in the row before it goes, so the focus moves on to the next one.
                 more.current?.focus({ preventScroll: true })
-                onDismiss()
+                void onDismiss()
               }}
             >
               <Trans>Dismiss</Trans>
@@ -449,7 +455,7 @@ function Row({
             color="var(--neutral)"
             data-reflow-focus
             aria-label={t`Dismiss notification`}
-            onClick={onDismiss}
+            onClick={() => void onDismiss()}
             m="sm"
           >
             <IconX size={16} />

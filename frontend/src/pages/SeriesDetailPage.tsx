@@ -159,7 +159,7 @@ import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { useDocumentTitle } from '../lib/documentTitle'
-import { usePageLabel, useScrollReturn } from '../lib/navHistory'
+import { useKeptWithScroll, usePageLabel, useScrollReturn } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
 import { EditChaptersModal } from '../components/EditChaptersModal'
@@ -971,11 +971,12 @@ function SeriesDetailBody() {
     setChapterPageSizePreference(next)
     writeStored(CHAPTER_PAGE_SIZE_STORAGE_KEY, next)
   }
-  // Null until the reader turns to a page or touches the table: until then it opens at the next chapter.
-  const [chosenPage, setChapterPage] = useState<number | null>(null)
-  const [opening, setOpening] = useState<{ chapterId: number | null } | null>(null)
   const cameBack = useScrollReturn()
   const [arrivedOnChapters] = useState(tab === 'chapters')
+  const [pageLeftOn, keepChapterPage] = useKeptWithScroll('chapters')
+  // Null until the reader turns to a page or touches the table: until then it opens at the next chapter.
+  const [chosenPage, setChapterPage] = useState<number | null>(arrivedOnChapters ? pageLeftOn : null)
+  const [opening, setOpening] = useState<{ chapterId: number | null } | null>(null)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   /** "2 hidden" pressed: the table shows the picks and nothing else, whatever the filter and search say. */
@@ -1726,6 +1727,11 @@ function SeriesDetailBody() {
     if (chapters !== undefined && chosenPage === null) setChapterPage(chapterPage)
   }
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
+  // Not while a search or the picks stand in for the list, which Back does not bring back.
+  const pageToKeep = tab === 'chapters' && chapters !== undefined && chapterSearch === '' && !picksShown ? currentChapterPage : null
+  useEffect(() => {
+    if (pageToKeep !== null) keepChapterPage(pageToKeep)
+  }, [pageToKeep, keepChapterPage])
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
   const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
   const layoutResetKey = `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`
@@ -1802,11 +1808,18 @@ function SeriesDetailBody() {
 
   // The page a search started from, to go back to once it is cleared; null while none is typed.
   const pageBeforeSearch = useRef<number | null>(null)
+  // The first view is where the table opens, and grouping is only known with the chapters: neither turns the page.
+  const view = chapters === undefined ? null : `${chapterFilter}|${chapterSort}|${chapterPageSizePreference}|${groupingActive}`
+  const lastView = useRef(view)
   useEffect(() => {
+    if (view === null || view === lastView.current) return
+    const opened = lastView.current === null
+    lastView.current = view
+    if (opened) return
     setChapterPage((page) => (page === null ? null : 1))
     if (pageBeforeSearch.current !== null) pageBeforeSearch.current = 1
     selectAnchor.current = null
-  }, [chapterFilter, chapterSort, chapterPageSizePreference, groupingActive])
+  }, [view])
 
   /** The page and scroll the list had before it showed only the picks. */
   const listPlace = useRef<{ page: number; scroll: number } | null>(null)
@@ -1859,9 +1872,9 @@ function SeriesDetailBody() {
 
   useEffect(() => {
     // The rows follow the deferred search, so a page count from before the clear says nothing.
-    if (deferredChapterSearch !== chapterSearch) return
+    if (deferredChapterSearch !== chapterSearch || chapterRowsLoading) return
     if (chapterPage > chapterPageCount) setChapterPage(chapterPageCount)
-  }, [chapterPage, chapterPageCount, chapterSearch, deferredChapterSearch])
+  }, [chapterPage, chapterPageCount, chapterSearch, deferredChapterSearch, chapterRowsLoading])
 
   /**
    * "Show in Chapters" from the chapter map: the Chapters tab, at that chapter's row. A filter or a
@@ -2096,31 +2109,28 @@ function SeriesDetailBody() {
    * and the row menus so they can't drift on which queries get invalidated. On more than one chapter
    * the toast offers Undo, which puts back the rows as the server found them.
    */
-  const applyReadState = (chapterIds: number[], state: ChapterReadState, done?: () => void) => {
+  const applyReadState = (chapterIds: number[], state: ChapterReadState) => {
     if (chapterIds.length === 0) return
-    setChaptersState.mutate(
-        { chapterIds, state },
-        {
-          onSuccess: (r) => {
-            const message =
-                state === 'watched'
-                    ? plural(r.updated, { one: 'Marked watched: # chapter', other: 'Marked watched: # chapters' })
-                    : state === 'read'
-                        ? plural(r.updated, { one: 'Marked read: # chapter', other: 'Marked read: # chapters' })
-                        : plural(r.updated, { one: 'Marked unread: # chapter', other: 'Marked unread: # chapters' })
-            const { before } = r
-            if (chapterIds.length > 1 && before.length > 0) {
-              notifications.undo({
-                autoClose: 8000,
-                name: series?.displayTitle,
-                cover: series?.coverUrl,
-                did: message,
-                onUndo: () => restoreChaptersState.mutateAsync(before),
-              })
-            } else notify.ok(message)
-            done?.()
-          },
+    // `mutate` only answers for the last of two calls, and the first one's Undo would never show.
+    setChaptersState.mutateAsync({ chapterIds, state }).then(
+        ({ updated, before }) => {
+          const message =
+              state === 'watched'
+                  ? plural(updated, { one: 'Marked watched: # chapter', other: 'Marked watched: # chapters' })
+                  : state === 'read'
+                      ? plural(updated, { one: 'Marked read: # chapter', other: 'Marked read: # chapters' })
+                      : plural(updated, { one: 'Marked unread: # chapter', other: 'Marked unread: # chapters' })
+          if (chapterIds.length > 1 && before.length > 0) {
+            notifications.undo({
+              autoClose: 8000,
+              name: series?.displayTitle,
+              cover: series?.coverUrl,
+              did: message,
+              onUndo: () => restoreChaptersState.mutateAsync(before),
+            })
+          } else notify.ok(message)
         },
+        () => {}, // the global handler has said why
     )
   }
 

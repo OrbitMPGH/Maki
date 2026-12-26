@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { apiPut, useApiQuery } from './apiHelpers'
+import { useApiQuery } from './apiHelpers'
 import { api, getInitialize } from './client'
+import { useSaveSettingsRecord } from './settingsRecord'
 
 export type LogLevelCode = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
 
@@ -76,15 +76,7 @@ export function useLogSettings() {
 }
 
 export function useSaveLogSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    // One after the other, each over what the last one stored: the card's rows save on their own.
-    scope: { id: 'log-settings' },
-    meta: { silent: true },
-    mutationFn: (patch: Partial<LogSettings>) =>
-      apiPut<LogSettings>('/logs/settings', { ...queryClient.getQueryData<LogSettings>(['logs', 'settings']), ...patch }),
-    onSuccess: (saved) => queryClient.setQueryData(['logs', 'settings'], saved),
-  })
+  return useSaveSettingsRecord<LogSettings>(['logs', 'settings'], '/logs/settings', undefined, { meta: { silent: true } })
 }
 
 /**

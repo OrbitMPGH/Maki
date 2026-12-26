@@ -845,24 +845,6 @@ msgstr "{0, plural, one {# gün saklandı} other {# gün saklandı}}"
 msgid "{0, plural, one {Lock after # failed sign-in} other {Lock after # failed sign-ins}}"
 msgstr "{0, plural, one {# başarısız girişten sonra kilitle} other {# başarısız girişten sonra kilitle}}"
 
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
-msgstr "{0, plural, one {Okundu işaretlendi: # bölüm} other {Okundu işaretlendi: # bölüm}}"
-
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked unread: # chapter} other {Marked unread: # chapters}}"
-msgstr "{0, plural, one {Okunmadı işaretlendi: # bölüm} other {Okunmadı işaretlendi: # bölüm}}"
-
-#. placeholder {0}: r.updated
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{0, plural, one {Marked watched: # chapter} other {Marked watched: # chapters}}"
-msgstr "{0, plural, one {İzlendi işaretlendi: # bölüm} other {İzlendi işaretlendi: # bölüm}}"
-
 #. placeholder {0}: r.deleted
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -4634,6 +4616,10 @@ msgstr "{title} erişilebilir durumda"
 msgid "{title}, {spokenState}"
 msgstr "{title}, {spokenState}"
 
+#: src/components/ui/PageBar.tsx
+msgid "{title}, back to the top"
+msgstr ""
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{title}, stopped {stopped} in"
@@ -4953,6 +4939,18 @@ msgstr "{unusedName} kullanılmıyor."
 #, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, one {# dosya güncellendi} other {# dosya güncellendi}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked unread: # chapter} other {Marked unread: # chapters}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {Marked watched: # chapter} other {Marked watched: # chapters}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy

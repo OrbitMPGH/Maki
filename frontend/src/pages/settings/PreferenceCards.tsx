@@ -239,11 +239,11 @@ export function HomeSectionsSection() {
     save: (next) => mutateAsync({ startPage: next }),
   })
   // Without Home the server moves a start page of Home to Library, so turning Home back on, by Undo
-  // above all, sends the start page it had along.
+  // above all, sends the start page it had along. One chosen in the meantime stays.
   const home = useInstantSave({
     value: { enabled: ui?.homeLayout.enabled ?? true, startPage: storedStart },
     save: ({ enabled, startPage: next }) =>
-      mutateAsync(enabled ? { homeLayout: { enabled }, startPage: next } : { homeLayout: { enabled } }),
+      mutateAsync({ homeLayout: { enabled }, ...(enabled && storedStart === 'library' && { startPage: next }) }),
   })
   const homeEnabled = home.value.enabled
 

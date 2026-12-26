@@ -91,6 +91,7 @@ export function PageBar({
   watch: RefObject<HTMLElement | null>
   content?: RefObject<HTMLElement | null>
 }) {
+  const { t } = useLingui()
   const host = useRef<HTMLDivElement>(null)
   // `still`: it stands there at once, for a page opened or restored further down.
   const [state, setState] = useState({ shown: false, still: true })
@@ -189,15 +190,15 @@ export function PageBar({
         inert={!state.shown}
       >
         <div className="page-bar-row">
-          {/* Not a heading and not a control for a screen reader, which has the page's own title. */}
-          <div
+          <button
+            type="button"
             className="page-bar-lead"
-            aria-hidden
+            aria-label={t`${title}, back to the top`}
             onClick={() => (pageScroller() ?? window).scrollTo({ top: 0, behavior: scrollBehavior() })}
           >
             {cover}
             <span className="page-bar-title">{title}</span>
-          </div>
+          </button>
           {tabs && (
             <nav className="series-tabs page-bar-tabs" aria-label={title}>
               {tabs.map((tab) => (

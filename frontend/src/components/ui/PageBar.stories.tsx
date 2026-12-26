@@ -187,11 +187,13 @@ export const JumpedPast: Story = {
 
 export const OnlyTheTitle: Story = {
   args: { full: false, title: 'Aoi Mizuhara' },
-  play: async ({ canvasElement, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await scrolled(canvasElement)
-    await userEvent.click(within(boxOf(canvasElement)).getByText('Aoi Mizuhara'))
+    await userEvent.click(within(boxOf(canvasElement)).getByRole('button', { name: 'Aoi Mizuhara, back to the top' }))
     await waitFor(() => expect(window.scrollY).toBe(0))
     await waitFor(() => expect(boxOf(canvasElement)).not.toHaveAttribute('data-shown'))
+    // The button is gone with the bar, so the focus is on the title it led to.
+    await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus())
   },
 }
 

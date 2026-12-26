@@ -840,6 +840,28 @@ export const DownloadClientSwitchesSaveAtOnce: Story = {
   },
 }
 
+/** Two rows, one stored value: only the newest change can be undone, so removal stays off. */
+export const DownloadClientOneUndoForRemoval: Story = {
+  ...onQueue,
+  render: () => <DownloadClientCard />,
+  play: async ({ canvas, userEvent }) => {
+    await openRow(canvas, userEvent, /^Finished torrents/)
+    const remove = await canvas.findByRole('switch', { name: 'Remove torrents from the download client after import' })
+    await waitFor(() => expect(remove).toBeChecked())
+    await userEvent.click(canvas.getByRole('radio', { name: 'Right after import' }))
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('afterimport'))
+    await userEvent.hover(await canvas.findByRole('button', { name: 'Undo' }))
+    await userEvent.click(remove)
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('never'))
+    // Gone at once, not only when its two seconds are over.
+    const when = canvas.getByRole('radio', { name: 'After seeding' }).closest<HTMLElement>('.setting-row')!
+    await expect(within(when).queryByRole('button', { name: 'Undo' })).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(queue.stored().removeCompleted).toBe('afterimport'))
+    await waitFor(() => expect(remove).toBeChecked())
+  },
+}
+
 export const DownloadClientWithoutSeedTargets: Story = {
   render: () => <DownloadClientCard />,
   parameters: {

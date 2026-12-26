@@ -20,7 +20,7 @@ const FLICK_WINDOW = 100
 /**
  * A row a finger can swipe away toward the start edge. Touch only: a mouse and a keyboard need another
  * way to the same thing, which the row has to offer itself. `onSwipe` runs once the row is out of sight,
- * and is expected to take it out of the list.
+ * and is expected to take it out of the list. When it answers false the row stays, and slides back.
  */
 export function SwipeRow({
   behind,
@@ -31,7 +31,7 @@ export function SwipeRow({
 }: {
   /** What stands behind the row while it moves: the action's icon and its word. */
   behind: ReactNode
-  onSwipe: () => void
+  onSwipe: () => void | Promise<boolean>
 } & ComponentPropsWithoutRef<'div'>) {
   const front = useRef<HTMLDivElement>(null)
   const touch = useRef<Touch | null>(null)
@@ -70,28 +70,37 @@ export function SwipeRow({
     place(t)
   }
 
-  const settle = (t: Touch, gone: boolean) => {
-    const el = front.current
-    if (!el) return
+  const slide = (el: HTMLElement, to: string, then: () => void) => {
     const from = el.style.translate
-    const width = el.offsetWidth
-    const done = () => {
-      settling.current = false
-      if (gone) onSwipe()
-      else {
-        el.style.translate = ''
-        setSwiping(false)
-      }
-    }
-    el.style.translate = gone ? `${t.rtl ? width : -width}px 0` : '0px 0'
-    if (reduceMotion()) return done()
+    el.style.translate = to
     settling.current = true
-    const run = el.animate([{ translate: from }, { translate: el.style.translate }], {
+    if (reduceMotion()) return then()
+    const run = el.animate([{ translate: from }, { translate: to }], {
       duration: pacedMs(DUR.medium),
       easing: EASE_MOVE_CSS,
     })
-    run.onfinish = done
-    run.oncancel = done
+    run.onfinish = then
+    run.oncancel = then
+  }
+
+  const back = (el: HTMLElement) =>
+    slide(el, '0px 0', () => {
+      settling.current = false
+      el.style.translate = ''
+      setSwiping(false)
+    })
+
+  const settle = (t: Touch, gone: boolean) => {
+    const el = front.current
+    if (!el) return
+    if (!gone) return back(el)
+    const width = el.offsetWidth
+    slide(el, `${t.rtl ? width : -width}px 0`, () => {
+      void Promise.resolve(onSwipe()).then((left) => {
+        settling.current = false
+        if (left === false) back(el)
+      })
+    })
   }
 
   const up = (e: PointerEvent, cancelled: boolean) => {

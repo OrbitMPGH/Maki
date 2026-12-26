@@ -84,6 +84,23 @@ export const Busy: Story = {
   },
 }
 
+/** Between the width where four actions fit and the one where the last does too, the menu holds the last one. */
+export const TheLastActionStaysInReach: Story = {
+  args: { more: [], last: action('archive', 'Archive', IconBookmark) },
+  play: async ({ args, canvasElement, userEvent }) => {
+    const bar = await selectionBar(canvasElement)
+    const room = bar.parentElement!
+    for (const width of ['80rem', '68rem', '50rem', '40rem', '25rem']) {
+      room.style.width = width
+      const inBar = [...bar.querySelectorAll<HTMLElement>('[data-action="archive"]')].some((el) => el.getClientRects().length > 0)
+      const menu = [...bar.querySelectorAll<HTMLElement>('.selection-bar-more')].some((el) => el.getClientRects().length > 0)
+      await expect({ width, reach: inBar || menu, both: inBar && menu }).toEqual({ width, reach: true, both: false })
+    }
+    await pressInBar(canvasElement, userEvent, 'Archive')
+    await expect(args.last!.onRun).toHaveBeenCalledTimes(1)
+  },
+}
+
 /** What the width keeps out of the bar leads its menu. */
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },

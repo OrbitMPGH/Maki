@@ -15,6 +15,7 @@ import { SettingsRows, SettingsRowsBlock } from '../../components/settings/Setti
 import { DrillChoices, useDrillPages } from '../../components/ui/DrillPanel'
 import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { formatDateTime } from '../../format'
 import { IconClock, IconCopy, IconFolder, IconFolderDown, IconFolderSearch, IconRefresh } from '../../lib/icons'
 import { SettingsSection } from './SettingsSection'
@@ -78,7 +79,7 @@ export function DropFolderSection() {
       saving={save.isPending}
       saveError={save.error}
       savedAt={save.isSuccess ? save.submittedAt : 0}
-      onSave={() => save.mutate(draft, { onSuccess: () => setDraft({}) })}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
       onDiscard={() => {
         setDraft({})
         save.reset()

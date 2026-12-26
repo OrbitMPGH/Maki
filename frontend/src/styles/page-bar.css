@@ -55,6 +55,12 @@
   gap: 10px;
   min-width: 0;
   max-width: 34cqi;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: none;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
 }
 .page-bar-title {

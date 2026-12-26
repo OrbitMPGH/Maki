@@ -1485,6 +1485,35 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Null(RowOf(chapters[2m]));
     }
 
+    /// <summary>
+    /// A read made offline before the mark and sent after it moves neither the position nor
+    /// <see cref="ChapterProgress.UpdatedAt"/>, so the row still looks like the one the mark wrote.
+    /// </summary>
+    [Theory]
+    [InlineData("read", true)]
+    [InlineData("watched", true)]
+    [InlineData("read", false)]
+    [InlineData("watched", false)]
+    public async Task RestoringKeepsWhatWasReadOffline(string state, bool finished)
+    {
+        var (_, chapters) = SeedFromCbz("restoreoffline.cbz", ["001.jpg", "002.jpg", "003.jpg"], [(1m, null)]);
+        var id = chapters[1m];
+        var readAt = DateTime.UtcNow.AddMinutes(-5);
+        var before = new List<ReadMark>();
+        await MarkAsync(Reader(), state, [id], before);
+        await Reader().SaveProgressAsync((await Reader().SliceAsync(id, default))!, finished ? 2 : 1, finished,
+            new ReaderService.TimeReport(40, false), default, clientTime: readAt);
+
+        Assert.Equal(finished ? 0 : 1, await Reader().RestoreMarksAsync(before, default));
+
+        using var db = _db.NewContext(TestUser);
+        var row = db.ChapterProgress.Single(p => p.ChapterId == id);
+        Assert.Equal(finished, row.Completed);
+        Assert.False(row.Watched);
+        Assert.False(row.BulkMarked);
+        Assert.Equal(40, row.ReadSeconds);
+    }
+
     [Fact]
     public async Task RestoringIsNotReading()
     {

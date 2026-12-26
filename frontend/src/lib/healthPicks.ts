@@ -31,6 +31,13 @@ export function addPicks(selected: ReadonlyMap<number, HealthPick>, entries: Ite
   return next
 }
 
+/** Takes out what an action handled. What it was not given, or was picked while it ran, stays. */
+export function withoutPicks(selected: ReadonlyMap<number, HealthPick>, handled: Iterable<number>) {
+  const next = new Map(selected)
+  for (const id of handled) next.delete(id)
+  return next
+}
+
 export const isDeletable = (pick: HealthPick) => !pick.fromDuplicates || pick.spare
 
 export interface DeletePlan {

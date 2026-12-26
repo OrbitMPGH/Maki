@@ -107,7 +107,7 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { goToOnPage } from '../lib/pageScroll'
 import { usePhoneWidth } from '../lib/phoneWidth'
-import { addPicks, deleteCalls, planDelete, runDeletes, type DeletePlan, type HealthPick } from '../lib/healthPicks'
+import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type DeletePlan, type HealthPick } from '../lib/healthPicks'
 import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { ProgressBar } from '../components/ui/ProgressBar'
 
@@ -551,19 +551,20 @@ export default function HealthPage() {
     })
     setAddress({ tab: 'files', state: 'open' }, tab === 'files')
   }
-  const bulk = (path: string, body: object) =>
-    action.mutate({ path, body }, { onSuccess: () => setSelected(new Map()) })
+  const bulk = (path: string, body: { fileIds: number[]; [option: string]: unknown }) =>
+    action.mutate({ path, body }, { onSuccess: () => setSelected((now) => withoutPicks(now, body.fileIds)) })
   const keepPicked = (keep: ReadonlySet<number>) =>
     setSelected((now) => new Map([...now].filter(([id]) => keep.has(id))))
   // A bulk action that reports what it could not do: a toast when everything went, the list otherwise.
-  // `unsent` is given when it acts on the selection: those and what was refused stay picked.
-  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string, unsent?: number[]) =>
+  // `sent` is given when it acts on the selection: those go, except what was refused.
+  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string, sent: number[] = []) =>
     action.mutate(
       { path, body },
       {
         onSuccess: (raw) => {
           const result = raw as unknown as BulkResult
-          if (unsent) keepPicked(new Set([...unsent, ...(result.failures ?? []).map((failure) => failure.id)]))
+          const refused = new Set((result.failures ?? []).map((failure) => failure.id))
+          setSelected((now) => withoutPicks(now, sent.filter((id) => !refused.has(id))))
           const summary = summarize(result)
           if (result.failures?.length) setReport({ summary, failures: result.failures })
           else {
@@ -774,7 +775,7 @@ export default function HealthPage() {
                     ? t`Requested ${requested}. ${verifying} only indexed so far are being read in full first; request those again once that finishes.`
                     : plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' })
                 },
-                damaged.slice(damagedMax).map(([id]) => id),
+                damagedNow.map(([id]) => id),
               ),
             loading: bulkPending('/repairs/bulk'),
           },
@@ -791,7 +792,7 @@ export default function HealthPage() {
                 '/records/refresh',
                 { fileIds: resized.map(([id]) => id) },
                 ({ updated = 0 }) => plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
-                [],
+                resized.map(([id]) => id),
               ),
             loading: bulkPending('/records/refresh'),
             reason: tooMany(resizedCount),

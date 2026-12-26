@@ -14,8 +14,9 @@ interface SettingsRecordOptions<T> {
 /**
  * Saves part of a settings record that several cards edit but the server takes as one PUT of the
  * whole thing. Saves to one record run one at a time, and each merges its patch over a fresh read
- * of the record when it actually runs, so neither another card's in-flight save nor another tab's
- * save is reverted. The server's answer goes straight into the cache.
+ * of the record when it runs, so no other card's save and nothing older this tab still holds is sent
+ * back. Two browsers saving in the same instant can still overwrite each other. The server's answer
+ * goes straight into the cache.
  */
 export function useSaveSettingsRecord<T extends object>(
   queryKey: QueryKey,
@@ -45,14 +46,15 @@ export function useSaveSettingsRecord<T extends object>(
           if (!othersPending() && context?.previous) queryClient.setQueryData(queryKey, context.previous)
         }
       : undefined,
-    onSettled: optimistic
-      ? () => {
-          if (!othersPending()) void queryClient.invalidateQueries({ queryKey })
-        }
-      : undefined,
-    onSuccess: (saved) => {
-      // While later saves are queued the cache already shows their values; this answer would undo them.
-      if (!optimistic || !othersPending()) queryClient.setQueryData(queryKey, saved)
+    // After a failure whichever kind of save came last: the one before it may have left its value behind.
+    onSettled: (_saved, error) => {
+      if ((optimistic || error) && !othersPending()) void queryClient.invalidateQueries({ queryKey })
+    },
+    onSuccess: (saved, patch) => {
+      // While later saves are queued the cache already shows their values, which this answer would undo.
+      // So a form then only adds what it stored itself; a quick change is there already.
+      if (!othersPending()) queryClient.setQueryData(queryKey, saved)
+      else if (!optimistic) queryClient.setQueryData<T>(queryKey, (old) => (old ? merge(old, patch) : saved))
       onSaved?.()
     },
   })

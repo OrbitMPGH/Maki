@@ -1325,7 +1325,9 @@ public class ReaderService(
 
     /// <summary>
     /// Puts back what a bulk mark changed: the row as it was, or no row where there was none. A row
-    /// written since, by reading the chapter for example, is left alone.
+    /// written since, by reading the chapter for example, is left alone. So is one finished by a write
+    /// made offline before the mark and sent after it, which keeps <see cref="ChapterProgress.UpdatedAt"/>
+    /// as it was; time read that way stays when the rest is put back.
     /// <para>
     /// Not a read, so no event and no status change. The forward-only mark
     /// (<see cref="ReadingState"/>) and what trackers and Kavita were told stay, as with mark-unread.
@@ -1344,17 +1346,22 @@ public class ReaderService(
         var restored = 0;
         foreach (var mark in marks)
         {
-            if (!rows.TryGetValue(mark.ChapterId, out var row) || row.UpdatedAt.Ticks != mark.MarkedAt.Ticks)
+            // Completed, but neither ticked off in bulk nor watched: no mark leaves a row like that,
+            // only finishing the chapter does.
+            if (!rows.TryGetValue(mark.ChapterId, out var row) || row.UpdatedAt.Ticks != mark.MarkedAt.Ticks ||
+                row is { Completed: true, BulkMarked: false, Watched: false })
             {
                 continue;
             }
 
-            if (mark.Row is not { } was)
+            if (mark.Row is null && row.ReadSeconds == 0)
             {
                 db.ChapterProgress.Remove(row);
             }
             else
             {
+                var was = mark.Row ?? new ReadMark.State(0, 0, row.PageCount, Completed: false, External: false,
+                    Watched: false, BulkMarked: false, CompletedAt: null, UnreadAt: null, mark.MarkedAt);
                 row.PageIndex = Math.Max(0, was.PageIndex);
                 row.PageOffset = Math.Clamp(was.PageOffset, 0, 1);
                 row.PageCount = Math.Max(0, was.PageCount);

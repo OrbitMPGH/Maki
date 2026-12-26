@@ -66,6 +66,7 @@ import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/setti
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { useInstantSave } from '../../components/settings/useInstantSave'
+import { stillWaiting } from '../../components/settings/useWaitingFields'
 import { useDrillPages } from '../../components/ui/DrillPanel'
 import { useHealthData, useSaveHealthOptions, type HealthOptions } from '../../api/health'
 import { TimeAgo } from '../../components/ui/TimeAgo'
@@ -782,7 +783,7 @@ export function HealthSettingsSection() {
         setDraft({})
         save.reset()
       }}
-      onSave={() => save.mutate(draft, { onSuccess: () => setDraft({}) })}
+      onSave={() => save.mutate(draft, { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) })}
       panelProps={{ p: 0 }}
     >
       <SettingsRows>

@@ -132,7 +132,7 @@ const BarContent = memo(
     const groups = more.filter((group) => group.length > 0)
     const inMenu = actions.filter((action, i) => i >= IN_BAR || overflow.includes(action.key))
     const lastInMenu = last && overflow.includes(last.key) ? last : undefined
-    const menuActions = [...actions, ...groups.flat()]
+    const hasActions = actions.length > 0 || groups.length > 0 || Boolean(last)
     const none = count === 0
     // One of the menu's actions is running: its own button isn't in the bar to show it.
     const menuLoading = [...actions.slice(IN_BAR), ...groups.flat()].some((action) => action.loading)
@@ -197,7 +197,7 @@ const BarContent = memo(
             </Menu>
           )}
         </span>
-        {(menuActions.length > 0 || danger.length > 0) && <span className="selection-bar-line" aria-hidden />}
+        {(hasActions || danger.length > 0) && <span className="selection-bar-line" aria-hidden />}
         {none ? (
           <span className="selection-bar-hint">
             <span data-for="mouse">
@@ -212,7 +212,7 @@ const BarContent = memo(
             {inBar.map((action, i) => (
               <BarButton key={action.key} action={action} slot={i + 1} busy={busy} />
             ))}
-            {menuActions.length > 0 && (
+            {hasActions && (
               <Menu
                 position="top-end"
                 withinPortal
@@ -229,7 +229,9 @@ const BarContent = memo(
                     className="selection-bar-more"
                     size={32}
                     // Nothing of its own to hold: it is only there while the width keeps actions out.
-                    data-overflow-only={actions.length <= IN_BAR && groups.length === 0 ? actions.length : undefined}
+                    data-overflow-only={
+                      actions.length <= IN_BAR && groups.length === 0 ? (last ? 'last' : actions.length) : undefined
+                    }
                     loading={menuLoading}
                     disabled={busy}
                   />
@@ -242,13 +244,13 @@ const BarContent = memo(
                     (i > 0 || inMenu.length > 0) && <Menu.Divider key={`line-${group[0].key}`} />,
                     ...group.map((action) => <MenuEntry key={action.key} action={action} />),
                   ])}
-                  {lastInMenu && <Menu.Divider />}
+                  {lastInMenu && inMenu.length + groups.length > 0 && <Menu.Divider />}
                   {lastInMenu && <MenuEntry action={lastInMenu} />}
                 </Menu.Dropdown>
               </Menu>
             )}
             {last && <BarButton action={last} slot="last" busy={busy} />}
-            {danger.length > 0 && menuActions.length > 0 && <span className="selection-bar-line" aria-hidden />}
+            {danger.length > 0 && hasActions && <span className="selection-bar-line" aria-hidden />}
             {danger.length === 1 && <BarButton action={danger[0]} danger busy={busy} />}
             {danger.length > 1 && (
               <Menu position="top-end" withinPortal>

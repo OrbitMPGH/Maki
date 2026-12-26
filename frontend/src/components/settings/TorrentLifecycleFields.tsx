@@ -10,7 +10,7 @@ import { SettingsHelp } from './SettingsHelp'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingRow } from './SettingRow'
 import { SettingsRows } from './SettingsRow'
-import { useInstantSave } from './useInstantSave'
+import { useInstantSave, type SaveCueState } from './useInstantSave'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 import { targetOf, type TorrentLifecycleForm } from './useTorrentLifecycleForm'
 import { NewSettingPill } from './NewSettingPill'
@@ -105,6 +105,9 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
   )
 }
 
+/** For the row that was not used. */
+const NO_CUE: SaveCueState = { phase: 'idle', hold: () => {}, release: () => {} }
+
 type LifecyclePage = 'main' | 'finished' | 'stalled'
 const LIFECYCLE_PARENTS: Record<LifecyclePage, LifecyclePage> = { main: 'main', finished: 'main', stalled: 'main' }
 
@@ -130,15 +133,15 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
     value: settings?.useHardlinks ?? true,
     save: (useHardlinks) => mutateAsync({ useHardlinks }),
   })
-  // The switch and the choice write the same field, and each answers in its own row.
-  const saveMode = (removeCompleted: TorrentRemovalMode) => mutateAsync({ removeCompleted })
-  const removal = useInstantSave({ value: savedMode, save: saveMode })
-  const when = useInstantSave({ value: savedMode, save: saveMode })
+  // The switch and the choice write the same field, so they share one save and one Undo: with one
+  // each, the older Undo would turn removal back on. The row that was used answers.
+  const removal = useInstantSave({ value: savedMode, save: (removeCompleted) => mutateAsync({ removeCompleted }) })
+  const [answering, setAnswering] = useState<'switch' | 'when'>('switch')
   const removeData = useInstantSave({
     value: settings?.removeData ?? true,
     save: (data) => mutateAsync({ removeData: data }),
   })
-  const mode = savedMode
+  const mode = removal.value
   const removing = mode !== 'never'
   const lastMode: TorrentRemovalMode = chosenMode ?? (savedMode !== 'never' ? savedMode : 'afterimport')
   const notRemoving = !settings || (!removing && t`Only when torrents are removed after import.`)
@@ -230,13 +233,14 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
                 />
                 <SettingRow
                   label={t`Remove torrents from the download client after import`}
-                  cue={removal.cue}
+                  cue={answering === 'switch' ? removal.cue : NO_CUE}
                   disabled={!settings}
                   control={
                     <Switch
                       checked={removing}
                       onChange={(e) => {
                         if (removing) setLastMode(mode)
+                        setAnswering('switch')
                         removal.change(e.currentTarget.checked ? lastMode : 'never')
                       }}
                     />
@@ -249,14 +253,15 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
                       <NewSettingPill id="remove-after-seeding" />
                     </>
                   }
-                  cue={when.cue}
+                  cue={answering === 'when' ? removal.cue : NO_CUE}
                   disabled={notRemoving}
                   control={
                     <SegmentedControl
                       value={removing ? mode : lastMode}
                       onChange={(value) => {
                         setLastMode(value as TorrentRemovalMode)
-                        when.change(value as TorrentRemovalMode)
+                        setAnswering('when')
+                        removal.change(value as TorrentRemovalMode)
                       }}
                       data={[
                         { value: 'afterimport', label: t`Right after import` },

@@ -233,6 +233,26 @@ export const HomeOffAndBack: Story = {
   },
 }
 
+/** A start page chosen while Home is off is newer than the one Undo remembers. */
+export const HomeBackKeepsANewStartPage: Story = {
+  render: () => <HomeSectionsSection />,
+  parameters: { msw: settingsMsw(...homeFirst.handlers) },
+  beforeEach: homeFirst.reset,
+  play: async ({ canvas, userEvent }) => {
+    const toggle = await canvas.findByRole('switch', { name: 'Show the Home page' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await userEvent.click(toggle)
+    await waitFor(() => expect(homeFirst.stored().startPage).toBe('library'))
+    const undo = await canvas.findByRole('button', { name: 'Undo' })
+    await userEvent.hover(undo)
+    await userEvent.click(canvas.getByRole('radio', { name: 'Discover' }))
+    await waitFor(() => expect(homeFirst.stored().startPage).toBe('discover'))
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Undo' }).at(-1)!)
+    await waitFor(() => expect(homeFirst.stored().homeLayout.enabled).toBe(true))
+    await expect(homeFirst.stored().startPage).toBe('discover')
+  },
+}
+
 export const HomeAndStartPage: Story = {
   render: () => <HomeSectionsSection />,
   play: async ({ canvas }) => {

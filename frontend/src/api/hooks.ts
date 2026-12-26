@@ -3737,8 +3737,14 @@ export function useSaveOpdsSettings({ silent = false }: { silent?: boolean } = {
     },
     onSuccess: (data) => {
       // The PUT mints the token on first enable, so seed the cache from the response rather
-      // than refetching, otherwise the URL box stays empty until the round-trip lands.
-      queryClient.setQueryData(['settings', 'opds'], data)
+      // than refetching, otherwise the URL box stays empty until the round-trip lands. The switches
+      // stay as they are while a later one is still on its way.
+      const othersPending = queryClient.isMutating({ predicate: (m) => m.options.scope?.id === '/settings/opds' }) > 1
+      queryClient.setQueryData<OpdsSettings>(['settings', 'opds'], (old) =>
+        old && othersPending
+          ? { ...data, enabled: old.enabled, trackProgress: old.trackProgress, komga: old.komga }
+          : data,
+      )
     },
   })
 }
@@ -5402,9 +5408,8 @@ export function useImportLists() {
 }
 
 /**
- * Each save sends the whole record, so two quick edits built from the same fetched prefs would
- * undo each other. The patch goes into the cache straight away, saves run one at a time, and each
- * one sends the cached record, which by then holds every edit made so far.
+ * `useSaveSettingsRecord` for one tracker's prefs, which are read inside a bigger answer: the change
+ * shows straight away, saves run one at a time, and each puts its change over a fresh read.
  */
 export function useSaveImportListPrefs({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
@@ -5414,10 +5419,9 @@ export function useSaveImportListPrefs({ silent = false }: { silent?: boolean } 
     mutationKey,
     meta: { silent },
     scope: { id: 'importlists-prefs' },
-    mutationFn: ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
-      const current = queryClient
-        .getQueryData<ImportListsStatusDto>(key)
-        ?.trackers.find((t) => t.service === service)?.prefs
+    mutationFn: async ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
+      const { trackers } = await api<ImportListsStatusDto>('/importlists')
+      const current = trackers.find((t) => t.service === service)?.prefs
       return apiPut<void>('/importlists/prefs', { service, ...current, ...patch })
     },
     onMutate: async ({ service, patch }) => {

@@ -9,6 +9,7 @@ import { SettingRow } from './SettingRow'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsRows } from './SettingsRow'
 import { useInstantSave } from './useInstantSave'
+import { stillWaiting } from './useWaitingFields'
 
 const DEFAULT_HOLD_DAYS = 30
 const DEFAULT_DROP_DAYS = 90
@@ -85,7 +86,7 @@ export function ReadingStatusSection() {
             ...(waits('autoHoldDays') && { autoHoldDays: draft.autoHoldDays }),
             ...(waits('autoDropDays') && { autoDropDays: draft.autoDropDays }),
           },
-          { onSuccess: () => setDraft({}) },
+          { onSuccess: () => setDraft((d) => stillWaiting(d, draft)) },
         )
       }
       panelProps={{ p: 0 }}

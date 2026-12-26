@@ -219,9 +219,15 @@
     display: none;
   }
 }
-/* A menu that only holds what didn't fit goes when everything does. */
-@container (min-width: 66rem) {
+/* A menu that only holds what didn't fit goes when everything does. The last action is the first to leave
+   the bar and the last to come back, so with one the menu stays until 72rem. */
+@container (min-width: 72rem) {
   .selection-bar-more[data-overflow-only] {
+    display: none;
+  }
+}
+@container (min-width: 66rem) {
+  .selection-bar-more[data-overflow-only]:not([data-overflow-only='last']) {
     display: none;
   }
 }
@@ -231,7 +237,7 @@
   }
 }
 @container (min-width: 33rem) and (max-width: 45.99rem) {
-  .selection-bar-more[data-overflow-only] {
+  .selection-bar-more[data-overflow-only]:not([data-overflow-only='last']) {
     display: none;
   }
 }

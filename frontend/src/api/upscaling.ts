@@ -265,8 +265,13 @@ export function useSaveUpscaling({ optimistic = false }: { optimistic?: boolean 
     onError: (_error, _patch, context) => {
       if (!othersPending() && context?.previous) queryClient.setQueryData(key, context.previous)
     },
-    onSuccess: (state) => {
-      if (!optimistic || !othersPending()) queryClient.setQueryData(key, state)
+    onSuccess: (state, patch) => {
+      if (!othersPending()) queryClient.setQueryData(key, state)
+      else if (!optimistic) {
+        queryClient.setQueryData<UpscalingState>(key, (old) =>
+          old ? { ...old, settings: mergeUpscaling(old.settings, patch) } : state,
+        )
+      }
     },
     onSettled: () => {
       if (!othersPending()) void queryClient.invalidateQueries({ queryKey: key })

@@ -1,6 +1,6 @@
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../auth/AuthProvider', () => ({ AuthProvider: () => null, useAuth: () => ({ can: () => true }) }))
@@ -39,6 +39,7 @@ import {
   useSaveSourceLanguages,
   useSaveUiSettings,
 } from './hooks'
+import { useSaveLogSettings } from './logs'
 import { useSaveRatingSettings } from './ratings'
 import { useSaveReaderSettings } from './reader'
 import { useSaveUpgradeSettings } from './upgrades'
@@ -174,6 +175,16 @@ const records: Record[] = [
   },
 ]
 
+/** Only shows a change once it is stored, so it is not among the ones above that show it at once. */
+const logs: Record = {
+  name: 'logs',
+  useSave: useSaveLogSettings,
+  key: ['logs', 'settings'],
+  stored: { level: 'Debug', fileSizeMb: 25, retainedFiles: 9, slowRequestMs: 750 },
+  first: { level: 'Warning' },
+  second: { retainedFiles: 14 },
+}
+
 let root: Root
 let client: QueryClient
 
@@ -186,7 +197,7 @@ beforeEach(() => {
 afterEach(() => act(async () => root.unmount()))
 
 /** Two controls of one record, each with a save of its own, as two cards or a row and a form have. */
-async function mount({ useSave, key, stored, readOnly = {} }: Record) {
+async function mount({ useSave, key, stored, readOnly = {} }: Record, beside?: ReactNode) {
   server.stored = { ...stored, ...readOnly }
   server.readOnly = readOnly
   client.setQueryData(key, structuredClone(server.stored))
@@ -201,6 +212,7 @@ async function mount({ useSave, key, stored, readOnly = {} }: Record) {
       <QueryClientProvider client={client}>
         <Control at={0} />
         <Control at={1} />
+        {beside}
       </QueryClientProvider>,
     ),
   )
@@ -208,6 +220,56 @@ async function mount({ useSave, key, stored, readOnly = {} }: Record) {
 }
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
+
+it('sends log settings over what is stored, not over an older copy', async () => {
+  const [one] = await mount(logs)
+  server.stored = { ...logs.stored, ...logs.second }
+  await act(async () => void (await one(logs.first)))
+  expect(server.sent).toEqual([{ ...logs.stored, ...logs.first, ...logs.second }])
+})
+
+it('shows what is stored again after a quick change and a form behind it are both refused', async () => {
+  const record = records.find(({ name }) => name === 'download')!
+  let form!: (patch: object) => Promise<unknown>
+  function Form() {
+    const { mutateAsync } = useSaveDownloadSettings()
+    form = (patch) => mutateAsync(patch as never)
+    return null
+  }
+  const [quick] = await mount(record, <Form />)
+  // A query on screen refetches when it is told to; one nobody watches would only be marked stale.
+  const stop = new QueryObserver(client, {
+    queryKey: record.key,
+    queryFn: () => structuredClone(server.stored),
+  }).subscribe(() => {})
+  server.answers = ['refused', 'refused']
+  await act(async () => void (await Promise.allSettled([quick(record.first), form(record.second)])))
+  await settle()
+  expect(client.getQueryData(record.key)).toEqual(record.stored)
+  stop()
+})
+
+it('keeps a quick change on show when the form before it is stored', async () => {
+  const record = records.find(({ name }) => name === 'download')!
+  let form!: (patch: object) => Promise<unknown>
+  function Form() {
+    const { mutateAsync } = useSaveDownloadSettings()
+    form = (patch) => mutateAsync(patch as never)
+    return null
+  }
+  const [quick] = await mount(record, <Form />)
+  server.answers = ['late', 'late']
+  const saves = [form(record.second), quick(record.first)]
+  await settle()
+  server.release()
+  await settle()
+  expect(server.sent).toHaveLength(2)
+  expect(client.getQueryData(record.key)).toEqual({ ...record.stored, ...record.first, ...record.second })
+  await act(async () => {
+    server.release()
+    await Promise.all(saves)
+  })
+})
 
 describe.each(records)('saving $name', (record) => {
   const { key, stored, first, second } = record
@@ -227,6 +289,21 @@ describe.each(records)('saving $name', (record) => {
     })
     expect(server.sent).toEqual([afterFirst, both])
     expect(client.getQueryData(key)).toMatchObject(both)
+  })
+
+  it('still shows the second change once the first is stored', async () => {
+    const [one, two] = await mount(record)
+    server.answers = ['late', 'late']
+    const saves = [one(first), two(second)]
+    await settle()
+    server.release()
+    await settle()
+    expect(server.sent).toHaveLength(2)
+    expect(client.getQueryData(key)).toMatchObject(both)
+    await act(async () => {
+      server.release()
+      await Promise.all(saves)
+    })
   })
 
   it('takes back only the change that was refused', async () => {

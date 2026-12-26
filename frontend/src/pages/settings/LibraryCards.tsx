@@ -697,7 +697,14 @@ export function NamingSection() {
             ...(chapterDraft !== null && { chapterFormat: chapterDraft }),
             ...(chapterTitleDraft !== null && { chapterTitleFormat: chapterTitleDraft.trim() }),
           },
-          { onSuccess: discard },
+          {
+            // A format typed on while this one was being saved keeps waiting.
+            onSuccess: () => {
+              setFolderDraft((now) => (now === folderDraft ? null : now))
+              setChapterDraft((now) => (now === chapterDraft ? null : now))
+              setChapterTitleDraft((now) => (now === chapterTitleDraft ? null : now))
+            },
+          },
         )
       }
       onDiscard={() => {

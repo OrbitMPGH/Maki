@@ -36,9 +36,9 @@ export function saveErrorReason(error: unknown): string {
  *
  * `save` returns its promise (`mutateAsync`, never `mutate`), or nothing when it is stored on this
  * device. Its mutation needs `meta: { silent: true }`, since the row says what went wrong. When
- * several controls share one record, the mutation takes a patch, merges it over the cached record
- * inside `mutationFn`, and has a `scope`, so two rows saving at once cannot undo each other
- * (`useSaveLogSettings`).
+ * several controls share one record, save through `useSaveSettingsRecord`, so two rows saving at once
+ * cannot undo each other. Two controls that write the same field share one `useInstantSave`: with one
+ * each, the older Undo would take back the newer change (`TorrentLifecycleFields`).
  */
 export function useInstantSave<T>({
   value,
