@@ -184,7 +184,10 @@ export const OpensAtTheNextChapter: Story = {
     const pages = canvasElement.querySelectorAll<HTMLElement>('.mantine-Pagination-control')
     await userEvent.click([...pages].find((p) => /^Chapters 1\D/.test(p.getAttribute('aria-label') ?? ''))!)
     await canvas.findByRole('button', { name: 'Collapse Volume 1' })
-    await userEvent.click(await canvas.findByRole('button', { name: 'Go to ch. 132' }))
+    // The button is always there, and inert until the table has been measured.
+    const back = await canvas.findByRole('button', { name: 'Go to ch. 132' })
+    await waitFor(() => expect(back.closest('[inert]')).toBeNull())
+    await userEvent.click(back)
     await expect(await canvas.findByText('Next')).toBeVisible()
   },
 }
