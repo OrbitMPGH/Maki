@@ -1,10 +1,7 @@
 import { useReduceMotion } from '../../lib/a11yPrefs'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
-
-/** In percent of the pane, which is narrow and clipped, so a page seems to come from its edge. */
-const SHIFT = 24
-const shift = (dir: number) => (document.documentElement.dir === 'rtl' ? -dir : dir) * SHIFT
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { slideIn, slideOut } from './drillMotion'
 
 interface PaneEntry {
   id: number
@@ -31,24 +28,8 @@ function DrillPaneItem({
   // Enter animation runs once on mount for panes navigated into (not the initial pane).
   useLayoutEffect(() => {
     const el = ref.current
-    if (!entry.animateIn || entry.exiting || still || !el || typeof el.animate !== 'function') return
-    const slideMs = pacedMs(DUR.slide)
-    const fadeMs = pacedMs(DUR.medium)
-    const delayMs = pacedMs(DUR.fast / 2)
-    const move = el.animate(
-      [{ transform: `translateX(${shift(entry.dir)}%)` }, { transform: 'translateX(0)' }],
-      { duration: slideMs, easing: EASE_CSS },
-    )
-    const fade = el.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: fadeMs,
-      delay: delayMs,
-      fill: 'backwards',
-      easing: EASE_MOVE_CSS,
-    })
-    return () => {
-      move.cancel()
-      fade.cancel()
-    }
+    if (!entry.animateIn || entry.exiting || still || !el) return
+    return slideIn(el, entry.dir)
     // Only animate on initial mount of the entering pane.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -58,31 +39,11 @@ function DrillPaneItem({
   useLayoutEffect(() => {
     if (!entry.exiting) return
     const el = ref.current
-    if (still || !el || typeof el.animate !== 'function') {
+    if (still || !el) {
       exitedRef.current(entry.id)
       return
     }
-    const slideMs = pacedMs(DUR.slide)
-    const fadeMs = pacedMs(DUR.fast)
-    const move = el.animate(
-      [{ transform: 'translateX(0)' }, { transform: `translateX(${shift(-entry.dir)}%)` }],
-      { duration: slideMs, easing: EASE_CSS, fill: 'forwards' },
-    )
-    const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: fadeMs,
-      easing: EASE_MOVE_CSS,
-      fill: 'forwards',
-    })
-    let cancelled = false
-    const finish = () => {
-      if (!cancelled) exitedRef.current(entry.id)
-    }
-    void move.finished.then(finish, finish)
-    return () => {
-      cancelled = true
-      move.cancel()
-      fade.cancel()
-    }
+    return slideOut(el, entry.dir, () => exitedRef.current(entry.id))
   }, [entry.exiting, entry.dir, entry.id, still])
 
   return (
@@ -174,7 +135,10 @@ export function DrillPanes({
   useLayoutEffect(() => {
     const inner = innerRef.current
     if (!inner || !easeHeight) return
-    const observer = new ResizeObserver(() => setHeight(inner.offsetHeight))
+    // Hidden, it measures nothing: the height it had is the one it comes back with.
+    const observer = new ResizeObserver(() => {
+      if (inner.getClientRects().length > 0) setHeight(inner.offsetHeight)
+    })
     observer.observe(inner)
     return () => observer.disconnect()
   }, [easeHeight])

@@ -1,44 +1,44 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Stack } from '@mantine/core'
 import { DrillPanes } from '../ui/DrillPanes'
+import { SettingsDrillPageContext, SettingsPaneContext, useDrillBack } from './settingsPlace'
+import { useDrillTargets, type DrillTargets } from './settingsTarget'
 
-/** Sent on `document` with a setting id as its detail just before Settings scrolls to that setting. */
-export const SETTINGS_TARGET_EVENT = 'maki:settings-target'
+export { SETTINGS_TARGET_EVENT } from './settingsTarget'
+
+export interface SettingsDrillProps<P extends string = string> extends DrillTargets<P> {
+  page: P
+  depth: number
+  children: ReactNode
+}
 
 /**
  * Drill rows inside a Settings card: rows that show a setting's current value on the first page,
  * each opening a page of fields that slides in. The card's own Save covers every page.
  */
-export function SettingsDrill({
-  page,
-  depth,
-  targets = [],
-  onTarget,
-  children,
-}: {
-  page: string
-  depth: number
-  /** Setting ids anchored on this drill's first page. A deep link to one goes back there first. */
-  targets?: string[]
-  onTarget?: () => void
-  children: ReactNode
-}) {
-  const latest = useRef({ targets, onTarget })
-  latest.current = { targets, onTarget }
-  useEffect(() => {
-    const listener = (event: Event) => {
-      const id = (event as CustomEvent<string>).detail
-      if (latest.current.targets.includes(id)) latest.current.onTarget?.()
-    }
-    document.addEventListener(SETTINGS_TARGET_EVENT, listener)
-    return () => document.removeEventListener(SETTINGS_TARGET_EVENT, listener)
-  }, [])
+export function SettingsDrill<P extends string>({ page, depth, children, ...targets }: SettingsDrillProps<P>) {
+  useDrillTargets(page, targets)
+
+  // On a page of a group, Back goes through the drill's pages before it closes that page.
+  const pane = useContext(SettingsPaneContext)
+  const id = useId()
+  const { current: pageBack, register } = useDrillBack()
+  const toFirst = useRef(targets.onTarget)
+  toFirst.current = targets.onTarget
+  useLayoutEffect(() => {
+    if (!pane || !(pageBack.current ?? toFirst.current)) return
+    pane.report(id, depth, () => (pageBack.current ?? toFirst.current)?.())
+    return () => pane.report(id, 0, () => {})
+  }, [pane, id, depth, pageBack])
+  const forPages = useMemo(() => ({ register }), [register])
 
   return (
     <div className="settings-drill">
-      <DrillPanes page={page} depth={depth} bleed={6}>
-        {children}
-      </DrillPanes>
+      <SettingsDrillPageContext value={forPages}>
+        <DrillPanes page={page} depth={depth} bleed={6}>
+          {children}
+        </DrillPanes>
+      </SettingsDrillPageContext>
     </div>
   )
 }

@@ -2879,18 +2879,19 @@ body.column-resizing * {
   border-radius: var(--mantine-radius-md);
   animation: settings-flash var(--dur-highlight) var(--ease-move);
 }
+/* `--flash-inset` is `inset` for a row or page that a panel cuts to its corners (SettingsGroup). */
 @keyframes settings-flash {
   0%,
   60% {
-    box-shadow: 0 0 0 2px var(--brand);
+    box-shadow: var(--flash-inset,) 0 0 0 2px var(--brand);
   }
   100% {
-    box-shadow: 0 0 0 2px transparent;
+    box-shadow: var(--flash-inset,) 0 0 0 2px transparent;
   }
 }
 :root[data-reduce-motion] .settings-flash {
   animation: none;
-  box-shadow: 0 0 0 2px var(--brand);
+  box-shadow: var(--flash-inset,) 0 0 0 2px var(--brand);
 }
 /* Sentence case, so a rule after the label does the work the capitals did: it marks where each
    section starts. */

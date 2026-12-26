@@ -1,0 +1,253 @@
+/* --- A section of a Settings tab (SettingsGroup) ------------------------------
+   One heading and one panel for several cards. The panel holds the cards' rows and, beside them, the page
+   that a row opened; only one of the two is on screen. */
+.settings-group {
+  --flash-inset: inset;
+  scroll-margin-top: calc(var(--page-top-edge) + var(--settings-jump-h, 0px) + 22px);
+}
+.settings-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 30px;
+  padding-block: 6px;
+  margin-top: -6px;
+}
+.settings-group-icon {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.settings-group-end,
+.settings-group-tools,
+.settings-group-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+}
+.settings-group-end {
+  margin-inline-start: auto;
+}
+.settings-group-slot:empty,
+.settings-group-tools:not(:has(> :not(:empty))) {
+  display: none;
+}
+.settings-group-tools {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.settings-group-tools[inert] {
+  opacity: 0;
+}
+.settings-group-device {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+/* --- Rows and pages ----------------------------------------------------------- */
+/* The rows' fill and the page's head are cut to the panel's corners. */
+.settings-group > .panel {
+  overflow: clip;
+}
+.settings-group-panes {
+  position: relative;
+  overflow: clip;
+}
+.settings-group-panes > [data-leaving],
+.settings-group-page[data-leaving] {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  pointer-events: none;
+}
+.settings-place:empty {
+  display: none;
+}
+/* A card that has nothing to show leaves no line behind. */
+.settings-place:not(:empty) ~ .settings-place:not(:empty) {
+  border-top: 1px solid var(--hairline);
+}
+/* The text block of a row keeps a second line free for a hint or an answer. A row that never has either is
+   lower; one that can answer keeps the height it needs for it. */
+.settings-group .setting-row-text[data-lone]:not([data-cue]) {
+  grid-template-rows: auto 0;
+}
+.settings-group .setting-row-text[data-lone]:not([data-cue]) .setting-row-line {
+  translate: none;
+}
+.settings-group .setting-row:has(> .setting-row-text[data-lone]:not([data-cue])) {
+  min-height: 48px;
+}
+.settings-group .setting-row:has(> .setting-row-text:not([data-lone])) {
+  min-height: 60px;
+}
+/* The focus and a link land on a row clear of what is pinned above it. */
+.settings-group :is(.setting-row-open, .settings-place, .setting-row, .settings-group-page) {
+  scroll-margin-top: calc(var(--page-top-edge) + var(--settings-jump-h, 0px) + 22px);
+}
+/* Title and value on two lines when they don't fit on one, both from the start, the arrow at the row's end. */
+@container setting-row (max-width: 45.99rem) {
+  .settings-place .setting-row-value,
+  .settings-group-page .setting-row-value {
+    justify-content: space-between;
+  }
+  .settings-place .setting-row-value-text,
+  .settings-group-page .setting-row-value-text {
+    text-align: start;
+  }
+  /* Under the title, not under its icon. */
+  .settings-place .setting-row-icon ~ .setting-row-value,
+  .settings-group-page .setting-row-icon ~ .setting-row-value {
+    margin-inline-start: 28px;
+  }
+}
+
+/* --- A page ------------------------------------------------------------------- */
+/* Pinned while its page is on screen, with the card's Save. As tall with it as without, so nothing below
+   moves when the first letter is typed. */
+.settings-group .settings-page-head {
+  position: sticky;
+  top: calc(var(--page-top-edge) + var(--settings-jump-h, 0px));
+  z-index: 3;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 56px;
+  padding: 7px var(--mantine-spacing-lg) 7px calc(var(--mantine-spacing-lg) - 5px);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.settings-group .settings-page-head > .drill-panel-back {
+  flex: 1 1 9.5rem;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+.settings-page-head > .settings-page-actions {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.settings-page-actions,
+.settings-place-strip,
+.settings-fold-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.settings-page-help {
+  max-width: 68ch;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+}
+.settings-page-help:has(+ .settings-rows, + .settings-rows-drill) {
+  padding-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--hairline);
+}
+@media (max-width: 47.9375em) {
+  /* The sentence beside Save gets a line of its own under both, in room the head always has. */
+  .settings-group .settings-page-head {
+    min-height: 64px;
+  }
+  .settings-group .settings-page-head[data-dirty] {
+    padding-block: 2px 23px;
+  }
+  .settings-page-head[data-dirty] .settings-section-status {
+    display: none;
+  }
+  .settings-page-head[data-dirty] .drill-back > span:last-child {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .settings-page-head[data-dirty] .save-control-hint {
+    position: absolute;
+    bottom: 5px;
+    inset-inline: var(--mantine-spacing-lg);
+    line-height: 1.2;
+  }
+  .settings-page-head[data-dirty] .save-control-hint > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* --- Rows that wait for a Save, and a row that opens in place ------------------ */
+.settings-place-strip {
+  position: sticky;
+  top: calc(var(--page-top-edge) + var(--settings-jump-h, 0px));
+  z-index: 2;
+  min-height: 48px;
+  padding: 6px var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+.settings-fold-body {
+  border-top: 1px solid var(--hairline);
+}
+.settings-fold-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+}
+.settings-fold-top > .settings-page-actions {
+  margin-inline-start: auto;
+}
+.settings-fold-top:has(+ .settings-rows, + .settings-rows-drill) {
+  padding-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--hairline);
+}
+/* At the end of the body, and above the window's lower edge while that is further down. */
+.settings-fold-foot {
+  position: sticky;
+  z-index: 3;
+  margin: 0 var(--mantine-spacing-sm) var(--mantine-spacing-sm);
+  padding: 8px var(--mantine-spacing-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-object);
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+/* A field that takes the focus stops above the bar. */
+.settings-fold-body :is(input, textarea, button) {
+  scroll-margin-bottom: calc(var(--phone-bar-h) + 96px);
+}
+.settings-place .setting-row-chevron {
+  transition: transform var(--dur-medium) var(--ease-move);
+}
+.settings-place .setting-row-chevron[data-open] {
+  transform: rotate(180deg);
+}
+
+/* --- What a closed row says ---------------------------------------------------- */
+.settings-place .setting-row-value-text > .settings-section-status {
+  margin-inline-end: 0;
+}
+.settings-place .setting-row-value-text > .settings-section-status ~ * {
+  margin-inline-start: 14px;
+}
+.settings-place .setting-row-label .new-setting-pill {
+  vertical-align: middle;
+}
+.settings-summary-wait {
+  display: inline-block;
+  width: 7rem;
+  height: 0.75rem;
+  vertical-align: middle;
+}
+.settings-summary-failed {
+  color: var(--danger);
+}

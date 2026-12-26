@@ -2,6 +2,7 @@ import '../../styles/settings.css'
 import {
   cloneElement,
   isValidElement,
+  useContext,
   useId,
   useLayoutEffect,
   type ComponentType,
@@ -12,10 +13,11 @@ import {
 import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
-import { IconChevronRight } from '../../lib/icons'
+import { IconChevronDown, IconChevronRight } from '../../lib/icons'
 import { useNewControlMark } from '../../pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
 import { SaveCue, saveCueSays } from './SaveCue'
+import { SettingsAwayContext } from './settingsPlace'
 import { useCutTip } from './useCutTip'
 import type { SaveCueState } from './useInstantSave'
 
@@ -57,6 +59,10 @@ interface ValueRow extends SettingRowBase {
   value: ReactNode
   onOpen?: () => void
   to?: string
+  /** For a row whose content opens in place under it: whether it is open. Its chevron then points down. */
+  expanded?: boolean
+  /** The id of that content. */
+  opens?: string
   /** The button that opens it, so closing can hand focus back (`useDrillPages`' `rowRef`). */
   ref?: Ref<HTMLButtonElement>
 }
@@ -80,6 +86,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
   const noteId = `${uid}-note`
   const controlId = `${uid}-control`
   const mark = useNewControlMark(settingId ?? '')
+  const away = useContext(SettingsAwayContext)
   const said = saveCueSays(cue)
   const reason = typeof disabled === 'boolean' ? undefined : disabled
   const shownHint = reason ?? hint
@@ -104,7 +111,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
   return (
     <div
       className="settings-row setting-row"
-      id={settingId && `setting-${settingId}`}
+      id={settingId && !away ? `setting-${settingId}` : undefined}
       data-disabled={disabled ? true : undefined}
       {...mark}
     >
@@ -146,7 +153,7 @@ export function SettingRow(props: ControlRow | ValueRow) {
           {renderControl(props.control, { id: controlId, 'aria-labelledby': labelId, ...(disabled ? { disabled: true } : {}) })}
         </div>
       ) : (
-        <OpenValue value={props.value} id={`${controlId}-value`} openId={controlId} />
+        <OpenValue value={props.value} expanded={props.expanded} id={`${controlId}-value`} openId={controlId} />
       )}
     </div>
   )
@@ -168,13 +175,20 @@ function OpenButton({ row, id, labelId }: { row: ValueRow; id: string; labelId: 
     )
   }
   return (
-    <UnstyledButton ref={row.ref} disabled={Boolean(row.disabled)} onClick={row.onOpen} {...name}>
+    <UnstyledButton
+      ref={row.ref}
+      disabled={Boolean(row.disabled)}
+      onClick={row.onOpen}
+      aria-expanded={row.expanded}
+      aria-controls={row.expanded === undefined ? undefined : row.opens}
+      {...name}
+    >
       <span id={labelId}>{row.label}</span>
     </UnstyledButton>
   )
 }
 
-function OpenValue({ value, id, openId }: { value: ReactNode; id: string; openId: string }) {
+function OpenValue({ value, expanded, id, openId }: { value: ReactNode; expanded?: boolean; id: string; openId: string }) {
   const ref = useCutTip<HTMLSpanElement>(undefined)
   return (
     // Above the button's hit area, so a cut value can show its tooltip; a press goes on to the button.
@@ -182,7 +196,11 @@ function OpenValue({ value, id, openId }: { value: ReactNode; id: string; openId
       <span className="setting-row-value-text" id={id} ref={ref}>
         {value}
       </span>
-      <IconChevronRight size={16} className="setting-row-chevron" aria-hidden />
+      {expanded === undefined ? (
+        <IconChevronRight size={16} className="setting-row-chevron" aria-hidden />
+      ) : (
+        <IconChevronDown size={16} className="setting-row-chevron" data-open={expanded || undefined} aria-hidden />
+      )}
     </span>
   )
 }

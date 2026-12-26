@@ -1,6 +1,7 @@
 import '../styles/settings.css'
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
+import { SettingsShownContext } from '../components/settings/settingsPlace'
+import { announceSettingsTarget, forgetSettingsTarget, settingAnchor } from '../components/settings/settingsTarget'
 import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
@@ -29,7 +30,7 @@ import { SettingsIndex, SettingsJump } from '../components/settings/SettingsInde
 import { onPageScroll, pageScroller } from '../lib/pageScroll'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { TAB_CHUNKS, useWarmSettingsTabs } from './settings/tabChunks'
+import { TAB_CHUNKS, useTabLayout, useWarmSettingsTabs } from './settings/tabChunks'
 import AccountTabSection from './settings/tabs/AccountTabSection'
 
 const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
@@ -166,6 +167,9 @@ export default function SettingsPage() {
         : visible.filter((e) => e.tab === activeTab && !e.within),
     [visible, activeTab, newCards],
   )
+  const shown = useMemo(() => new Set(visible.map((e) => e.id)), [visible])
+  const Layout = useTabLayout(activeTab)
+
   // The tab rail scrolls sideways on a phone; the open tab is brought into view, not left off the edge.
   const tabListRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -211,7 +215,13 @@ export default function SettingsPage() {
   const awaitingTarget = target === 'kavita-sync' && readerUsedPending
   const pendingFlashCleanup = useRef<(() => void) | null>(null)
 
-  useEffect(() => () => pendingFlashCleanup.current?.(), [])
+  useEffect(
+    () => () => {
+      pendingFlashCleanup.current?.()
+      forgetSettingsTarget()
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!target || awaitingTarget) return
@@ -233,15 +243,27 @@ export default function SettingsPage() {
 
     // A control inside an editor or a row has no anchor of its own; its card does.
     const within = visible.find((e) => e.id === target)?.within
-    const locate = () =>
-      document.getElementById(`setting-${target}`) ?? (within ? document.getElementById(`setting-${within}`) : null)
-    // A card showing one of its drill pages goes back to its rows first, so the target's row is
-    // there by the time it is looked up.
-    document.dispatchEvent(new CustomEvent(SETTINGS_TARGET_EVENT, { detail: target }))
+    const locate = () => settingAnchor(target, within)
+    // Its card opens the page the target is on, so its row is there by the time it is looked up. A card
+    // that is drawn only later does so then.
+    announceSettingsTarget(target, () => {
+      window.setTimeout(() => {
+        show()
+        triggerFlash()
+      }, 0)
+    })
     // Cards above the target fill in as their queries resolve (the source table, the indexer list),
     // which pushes it down after the first scroll lands. Re-anchoring twice costs nothing and is
     // what makes a deep link arrive at the card rather than somewhere above it.
-    const show = () => locate()?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
+    const scrollTo = (el: HTMLElement) => {
+      // An opened page or card longer than the window starts at its top.
+      const long = el.closest('.settings-group') !== null && el.offsetHeight > window.innerHeight * 0.7
+      el.scrollIntoView({ block: long ? 'start' : 'center', behavior: scrollBehavior() })
+    }
+    const show = () => {
+      const el = locate()
+      if (el) scrollTo(el)
+    }
 
     let flashed = false
     let flashedEl: HTMLElement | null = null
@@ -268,7 +290,7 @@ export default function SettingsPage() {
       const el = locate()
       if (!el) return
       const behavior = scrollBehavior()
-      el.scrollIntoView({ block: 'center', behavior })
+      scrollTo(el)
       if (behavior === 'auto') {
         triggerFlash()
         return
@@ -367,18 +389,24 @@ export default function SettingsPage() {
                 <div className="settings-layout">
                   <SettingsJump entries={tabEntries} />
                   <Stack className="settings-content" gap="xl">
-                    {tabEntries.map((entry) => (
-                      <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
-                        {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
-                        {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
-                          <NewSettingFocus nested={newCards.get(entry.id)?.nested ?? []}>
+                    {Layout && tab.key === activeTab ? (
+                      <SettingsShownContext value={shown}>
+                        <Layout shown={shown} />
+                      </SettingsShownContext>
+                    ) : (
+                      tabEntries.map((entry) => (
+                        <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
+                          {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
+                          {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
+                            <NewSettingFocus nested={newCards.get(entry.id)?.nested ?? []}>
+                              <SettingsEntrySection entry={entry} />
+                            </NewSettingFocus>
+                          ) : (
                             <SettingsEntrySection entry={entry} />
-                          </NewSettingFocus>
-                        ) : (
-                          <SettingsEntrySection entry={entry} />
-                        )}
-                      </div>
-                    ))}
+                          )}
+                        </div>
+                      ))
+                    )}
                   </Stack>
                   <SettingsIndex entries={tabEntries} />
                 </div>
