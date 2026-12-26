@@ -19,6 +19,7 @@ import './lib/coverFallback'
 import './lib/scrollFades'
 import './lib/tabIndicator'
 import { appHistory, holdCaptureWhile, PageTransitionCommit } from './lib/pageTransition'
+import { mindModalEntries } from './lib/useModalHistory'
 import { preloadRouteAsync, reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
 import { AppI18nProvider } from './i18n-context'
@@ -34,6 +35,7 @@ import { reportUnlessShownInline } from './lib/inlineErrors'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
 
 syncSkeletonPulses()
+mindModalEntries(appHistory)
 // Replace TanStack Query's default setTimeout(cb, 0) notification scheduler with queueMicrotask
 // to avoid Chrome Windows timer-queue overhead when dozens of queries mount or settle together.
 notifyManager.setScheduler(queueMicrotask)

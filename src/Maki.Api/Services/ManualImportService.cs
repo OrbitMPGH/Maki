@@ -43,7 +43,8 @@ public class ManualImportService(
     TorrentImportService importer,
     ICurrentUser currentUser,
     ILogger<ManualImportService> logger,
-    EventBroadcaster? events = null)
+    EventBroadcaster? events = null,
+    DropFolderState? dropFolder = null)
 {
     public const string ManualSourceName = "manual";
 
@@ -264,7 +265,13 @@ public class ManualImportService(
             return null;
         }
 
-        return await ImportIntoAsync(series, fullPath, mode, skipFiles, placement, DownloadOrigin.Manual, ct);
+        var result = await ImportIntoAsync(series, fullPath, mode, skipFiles, placement, DownloadOrigin.Manual, ct);
+        if (result.Applied)
+        {
+            dropFolder?.ImportedByHand[fullPath] = DateTime.UtcNow;
+        }
+
+        return result;
     }
 
     /// <summary>The import itself, shared with the drop folder, which has already picked the series.</summary>

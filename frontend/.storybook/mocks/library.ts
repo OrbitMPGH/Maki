@@ -156,7 +156,7 @@ export const archivedLibraryHandlers: HttpHandler[] = [
 
 /**
  * Clears what the Library page remembers about the previous story (session-stored filters, the
- * localStorage view and density) and seeds the given values. Call it from a story's `beforeEach`.
+ * localStorage view, density and shelf) and seeds the given values. Call it from a story's `beforeEach`.
  */
 export function seedLibraryPrefs(options: { view?: 'grid' | 'list' | 'table'; density?: 'compact' | 'default' | 'comfortable'; page?: Record<string, unknown> } = {}) {
   try {
@@ -165,6 +165,8 @@ export function seedLibraryPrefs(options: { view?: 'grid' | 'list' | 'table'; de
     localStorage.removeItem('library-density')
     localStorage.removeItem('library-table-columns')
     localStorage.removeItem('library-collapsed-groups')
+    localStorage.removeItem('library-shelf')
+    localStorage.removeItem('library-shelf-order')
     if (options.view) localStorage.setItem('library-view', options.view)
     if (options.density) localStorage.setItem('library-density', options.density)
     for (const [key, value] of Object.entries(options.page ?? {})) {

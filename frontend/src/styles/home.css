@@ -153,6 +153,11 @@
   line-height: 0.96;
   overflow-wrap: anywhere;
 }
+@media (max-width: 47.9375em) {
+  .continue-hero-title {
+    font-size: var(--type-hero-phone);
+  }
+}
 .continue-hero-title a {
   color: inherit;
   text-decoration: none;
@@ -388,7 +393,7 @@
     display: contents;
   }
   .continue-hero-title {
-    font-size: 1.75rem;
+    font-size: var(--type-hero-phone);
   }
   .continue-hero[data-empty] .continue-hero-poster {
     grid-row: 1 / span 2;

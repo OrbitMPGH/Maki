@@ -32,6 +32,15 @@
               "Tooltip"
             ],
             "message": "Import Tooltip from components/ui/Tooltip: every tip goes through TipLayer's single bubble, so only one is ever on screen."
+          },
+          {
+            "name": "@mantine/core",
+            "importNames": [
+              "Modal",
+              "Drawer",
+              "Menu"
+            ],
+            "message": "Import Modal, Drawer and Menu from components/ui: they become sheets on a phone and ask before typed text is lost."
           }
         ]
       }
@@ -41,6 +50,9 @@
     {
       "files": [
         "src/lib/toast.tsx",
+        "src/components/ui/Modal.tsx",
+        "src/components/ui/Drawer.tsx",
+        "src/components/ui/Menu.tsx",
         "**/*.stories.tsx",
         ".storybook/**"
       ],
@@ -84,6 +96,15 @@
                   "Tooltip"
                 ],
                 "message": "Import Tooltip from components/ui/Tooltip: every tip goes through TipLayer's single bubble, so only one is ever on screen."
+              },
+              {
+                "name": "@mantine/core",
+                "importNames": [
+                  "Modal",
+                  "Drawer",
+                  "Menu"
+                ],
+                "message": "Import Modal, Drawer and Menu from components/ui: they become sheets on a phone and ask before typed text is lost."
               }
             ]
           }

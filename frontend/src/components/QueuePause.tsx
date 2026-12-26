@@ -248,9 +248,10 @@ export function QueuePauseButton({ iconOnly = false, size }: { iconOnly?: boolea
 
 /**
  * One line per active pause, each with its own Resume, plus one per root folder held for disk space,
- * which lifts by itself. Renders nothing while the queue is running.
+ * which lifts by itself. Renders nothing while the queue is running. `disk` false leaves the folders out,
+ * for a page that already says it above.
  */
-export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
+export function QueuePauseBanner({ canManage, disk = true }: { canManage: boolean; disk?: boolean }) {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const pause = useQueuePause().data
@@ -258,7 +259,7 @@ export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
   const resumeSeries = useResumeSeriesQueue()
 
   const series = pause?.series ?? []
-  const diskHolds = pause?.diskHolds ?? []
+  const diskHolds = (disk ? pause?.diskHolds : undefined) ?? []
   if (!pause || (pause.all === null && pause.sources.length === 0 && series.length === 0 && diskHolds.length === 0)) {
     return null
   }

@@ -1,0 +1,228 @@
+/* --- Needs you ------------------------------------------------------------- */
+/* The space under it is part of its height, so opening and closing it moves the page in one go. */
+.needs-group {
+  padding-bottom: var(--mantine-spacing-lg);
+}
+/* Doubled to win over the operational pages, whose headings leave the space to a stack this isn't one of. */
+.needs-group.needs-group > .section-header {
+  margin-block: 0 14px;
+}
+.needs-panel {
+  overflow: hidden;
+}
+
+.needs-row {
+  padding: 8px var(--mantine-spacing-md);
+  border-top: 1px solid var(--hairline);
+}
+.needs-list:first-child > .needs-row:first-child {
+  border-top: 0;
+}
+.needs-row-line {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 40px;
+}
+/* The words start at one line down the list, whether a row has a tile, one cover or three. */
+.needs-row-tile,
+.needs-row-covers {
+  --mark: 56px;
+  display: flex;
+  flex: none;
+}
+.needs-row-tile {
+  --tone: var(--warn);
+  position: relative;
+  align-items: center;
+  width: var(--mark);
+  height: 32px;
+  padding-inline-start: 7px;
+  color: var(--tone);
+}
+.needs-row-tile::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 32px;
+  border-radius: var(--radius-thumb);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.needs-row-tile svg {
+  position: relative;
+}
+.needs-row[data-tone='danger'] .needs-row-tile {
+  --tone: var(--danger);
+}
+.needs-row[data-tone='neutral'] .needs-row-tile {
+  --tone: var(--neutral);
+}
+.needs-row-covers {
+  width: var(--mark);
+}
+.needs-row-covers > .thumb + .thumb {
+  margin-inline-start: -20px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.needs-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.needs-row-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.needs-row-reason {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.needs-row-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.needs-row-end {
+  flex: none;
+  margin-inline-start: -6px;
+}
+
+.needs-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px var(--mantine-spacing-md);
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.needs-more:hover {
+  background: var(--surface-hover);
+}
+.needs-more svg {
+  transition: rotate var(--dur-base) var(--ease-move);
+}
+.needs-more[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+
+@media (max-width: 47.9375em) {
+  .needs-row {
+    padding-block: 12px;
+  }
+  .needs-row-line {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  /* The covers keep their own width: a phone has no room to line the words up. */
+  .needs-row-tile {
+    --mark: 32px;
+  }
+  .needs-row-covers {
+    width: auto;
+  }
+  .needs-row-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* No tip under a finger, so what one line cuts gets a second. */
+  .needs-row-reason {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .needs-row-buttons {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    order: 1;
+  }
+  .needs-row-buttons > .needs-row-button {
+    height: 44px;
+    flex: 1 1 auto;
+  }
+  /* Beside the words: under the buttons it stood alone on a line. */
+  .needs-row-end {
+    align-self: flex-start;
+    margin-inline-start: 0;
+  }
+  .needs-row-end > button {
+    width: 44px;
+    height: 44px;
+  }
+  .needs-more {
+    min-height: 44px;
+  }
+}
+
+/* The worst of it in the top bar and in the sidebar's row of buttons. */
+.needs-pill {
+  --tone: var(--warn);
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  margin-inline: 8px 4px;
+  padding-inline: 10px 12px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.needs-pill[data-tone='danger'] {
+  --tone: var(--danger);
+}
+.needs-pill:hover {
+  background: color-mix(in srgb, var(--tone) 24%, transparent);
+}
+.needs-pill svg {
+  flex: none;
+  color: var(--tone);
+}
+.needs-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The open sidebar's row of buttons and a phone have room for the triangle alone. */
+.app-navbar .needs-pill {
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.app-navbar .needs-pill-text {
+  display: none;
+}
+@media (max-width: 47.9375em) {
+  .needs-pill {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+  .needs-pill-text {
+    display: none;
+  }
+}

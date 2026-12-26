@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, type HttpHandler } from 'msw'
+import { http, HttpResponse, type HttpHandler } from 'msw'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { inboxHandlers, inboxItems, longInbox } from '../../.storybook/mocks/shell/inbox'
+import { inboxHandlers, inboxItems, longInbox, newsItems } from '../../.storybook/mocks/shell/inbox'
 import type { InboxItem } from '../api/inbox'
 import { NotificationBell } from './NotificationBell'
 
@@ -43,7 +43,7 @@ export const Open: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible())
     await expect(await body.findByText('Download failed: Iron Petal Academy')).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Show all notifications' })).toBeVisible()
+    await expect(await body.findByRole('button', { name: 'Show all' })).toBeVisible()
   },
 }
 
@@ -60,6 +60,72 @@ export const AchievementBadge: Story = {
     const title = await body.findByText('Achievement unlocked: Night Owl')
     const row = title.closest('.inbox-row') as HTMLElement
     await expect(row.querySelector('.mantine-ThemeIcon-root')).not.toBeNull()
+  },
+}
+
+const openBell = async ({ canvas, canvasElement, userEvent }: Parameters<NonNullable<Story['play']>>[0]) => {
+  await userEvent.click(await canvas.findByRole('button', { name: /^Notifications/ }))
+  return within(canvasElement.ownerDocument.body)
+}
+
+export const Chips: Story = {
+  beforeEach: withInbox(newsItems),
+  play: async (context) => {
+    const body = await openBell(context)
+    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
+    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'To read3', 'Library5', 'Server1'])
+    await context.userEvent.click(chips.getByRole('button', { name: /^To read/ }))
+    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
+    await expect(body.getAllByRole('link', { name: /^Read / })).toHaveLength(3)
+  },
+}
+
+/** Filters with nothing in them aren't there. */
+export const OnlyServerNews: Story = {
+  beforeEach: withInbox(newsItems.filter((i) => i.type === 'backupFinished')),
+  play: async (context) => {
+    const body = await openBell(context)
+    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
+    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Server1'])
+  },
+}
+
+export const NothingToFilter: Story = {
+  beforeEach: withInbox(newsItems.filter((i) => i.type === 'achievementUnlocked')),
+  play: async (context) => {
+    const body = await openBell(context)
+    await expect(await body.findByText('Achievement unlocked')).toBeVisible()
+    await expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull()
+  },
+}
+
+/** The only chapter to read was read in another tab: its filter goes, and the bell shows everything. */
+export const ReadMeanwhile: Story = {
+  beforeEach: layerHandlers(() => {
+    const [first, ...others] = newsItems.filter((i) => i.id === 220 || i.readChapterId == null)
+    let asked = 0
+    return [
+      http.get(api('/inbox'), () =>
+        HttpResponse.json({
+          items: [{ ...first, readChapterId: asked++ === 0 ? first.readChapterId : null, read: asked > 1 }, ...others],
+          unread: 3,
+          nextCursor: null,
+        }),
+      ),
+      ...inboxHandlers(newsItems),
+    ]
+  }),
+  play: async (context) => {
+    const body = await openBell(context)
+    await context.userEvent.click(await body.findByRole('button', { name: /^To read/ }))
+    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
+    // Closed and opened again, which asks again.
+    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
+    await waitFor(() => expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull())
+    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
+    await expect(await body.findByText('Backup taken')).toBeVisible()
+    await expect(body.queryByRole('link', { name: /^Read / })).toBeNull()
+    await expect(body.queryByRole('button', { name: /^To read/ })).toBeNull()
   },
 }
 

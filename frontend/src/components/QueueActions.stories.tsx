@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { api, failWith } from '../../.storybook/mocks/api'
 import { singleFailureGroup } from '../../.storybook/mocks/operations/queue'
 import { QueueActions } from './QueueActions'
 
@@ -64,7 +64,7 @@ export const RemoveWithTorrents: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab removed releases again" })).toBeChecked())
     await waitFor(() => expect(within(dialog).getByText('8 failed downloads match')).toBeVisible())
-    await expect(within(dialog).getByText("They leave the queue with their failure details. This can't be undone.")).toBeVisible()
+    await expect(within(dialog).getByText("The failure details go too. This can't be undone.")).toBeVisible()
   },
 }
 
@@ -95,6 +95,37 @@ export const RemoveAsksFirst: Story = {
     await userEvent.click(within(again).getByRole('button', { name: 'Remove 8 downloads' }))
     await expect(await body.findByText('Removed 6 failed downloads')).toBeVisible()
     await expect(removeRequests).toHaveBeenCalledOnce()
+  },
+}
+
+const failedNow = fn()
+
+/** Another one fails while the question stands: nothing goes, and the question counts again. */
+export const RemoveCountsAgain: Story = {
+  beforeEach: () => {
+    failedNow.mockReset()
+    failedNow.mockReturnValue({ count: 6, idSum: 21 })
+  },
+  parameters: {
+    msw: [
+      http.get(api('/queue/failed'), () => HttpResponse.json([{ ...singleFailureGroup[0], ...failedNow() }])),
+      http.post(api('/queue/remove-failed'), async ({ request }) => {
+        const { expected } = (await request.json()) as { expected: { count: number; idSum: number } }
+        failedNow.mockReturnValue({ count: 7, idSum: 28 })
+        return expected.count === 7 && expected.idSum === 28
+          ? HttpResponse.json({ affected: 7 })
+          : failWith(409, 'Other downloads have failed by now.')
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await openMenu(canvas, userEvent)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
+    await userEvent.click(await body.findByRole('button', { name: 'Remove 6 downloads' }))
+    await expect(await body.findByText('Other downloads have failed by now.')).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Remove 7 downloads' }))
+    await expect(await body.findByText('Removed 7 failed downloads')).toBeVisible()
   },
 }
 

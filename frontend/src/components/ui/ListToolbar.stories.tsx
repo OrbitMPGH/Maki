@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { ActionIcon, Menu } from '@mantine/core'
+import { ActionIcon } from '@mantine/core'
 import { IconCircleCheck, IconListCheck, IconStack } from '../../lib/icons'
 import { FilterMenuButton, FilterToggleButton, SortControl } from '../ListControls'
 import { FilterChip, ListToolbar, type ListToolbarProps } from './ListToolbar'
 import { ViewModeToggle } from './viewPrefs'
+import { Menu } from './Menu'
 
 const statuses = [
   { value: 'done', label: 'Completed', count: 96 },

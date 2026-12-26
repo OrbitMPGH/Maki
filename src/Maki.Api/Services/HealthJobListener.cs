@@ -56,7 +56,7 @@ public class HealthJobListener(
                 });
             await db.SaveChangesAsync(cancellationToken);
             _seen[id] = (status, row.CheckedAt);
-            if (notify)
+            if (notify && !HealthTransitions.HiddenForGood(row))
             {
                 var recovered = !failed;
                 scope.ServiceProvider.GetRequiredService<InboxService>().Raise(

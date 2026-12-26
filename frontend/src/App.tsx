@@ -25,10 +25,15 @@ import { loadCommandPalette } from './components/commandPaletteChunk'
 import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
 import { retryableLazy } from './lib/retryableLazy'
 import { IconBrandMark } from './components/IconBrandMark'
+import { NeedsYouPill } from './components/needsYou/NeedsYouPill'
 import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
 import MetadataDumpProgress from './components/MetadataDumpProgress'
 import SidebarFooter from './components/layout/SidebarFooter'
+import { LastChapterStrip } from './components/layout/LastChapterStrip'
+import { PhoneBar } from './components/layout/PhoneBar'
+import type { NavBadges } from './components/layout/PhoneMenu'
+import { UserMenu } from './components/UserMenu'
 import { NavHistoryProvider, ScrollMemory } from './lib/navHistory'
 import { TipLayer } from './components/ui/TipLayer'
 import { EmptyState } from './components/ui/EmptyState'
@@ -39,7 +44,7 @@ import { ensureCatalogGroup } from './i18n'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
-import { navSections, isActive, isInSection, type NavItem } from './nav'
+import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
 import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
@@ -48,6 +53,7 @@ import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { pageTopEdge } from './lib/pageEdges'
+import { usePhoneWidth } from './lib/phoneWidth'
 import { pageScroller } from './lib/pageScroll'
 import { reduceMotion } from './lib/a11yPrefs'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from './lib/motion'
@@ -222,7 +228,7 @@ function RouteFallback() {
   return <DelayedLoader />
 }
 
-/** Whether a vertical scroller has more below, so a phone drawer can fade its foot instead of
+/** Whether a vertical scroller has more below, so a low window's drawer can fade its foot instead of
  *  cutting Settings off with nothing to say the list goes on. */
 function useScrollMore() {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -249,8 +255,7 @@ function NavLinks({
 }: {
   sections: ReturnType<typeof navSections>
   onNavigate?: () => void
-  /** Path → count. A zero or missing entry draws no badge. */
-  badges?: Record<string, { count: number; tone?: 'warn' | 'danger' }>
+  badges?: NavBadges
 }) {
   const { pathname } = useLocation()
   const { _ } = useLinguiReact()
@@ -451,6 +456,7 @@ function AppShellRoutes() {
   usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
+  const phone = usePhoneWidth()
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
   // A mouse resting on the burger opens the drawer without pinning it, and leaving the burger and
   // the drawer closes it again. Touch and keyboard never peek: a tap fires pointerenter too, and
@@ -460,7 +466,8 @@ function AppShellRoutes() {
   // How the drawer last opened, which picks its transition: a peek fades in where it stands, a
   // press slides the whole drawer in.
   const [reveal, setReveal] = useState<'hover' | 'press'>('press')
-  const opened = pinned || peeking
+  // A window made phone-narrow has no drawer left to be open.
+  const opened = !phone && (pinned || peeking)
   const close = () => {
     window.clearTimeout(peekTimer.current)
     setPeeking(false)
@@ -531,11 +538,10 @@ function AppShellRoutes() {
       /* private mode: the choice holds for this visit only */
     }
   }
-  const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
-  // The navbar is a column on desktop and a drawer on phones and when collapsed; only the drawer
-  // can be closed, and a closed one is only translated off-screen, so it has to be taken out of
-  // the tab order explicitly.
-  const drawerClosed = (navCollapsed || phone) && !opened
+  // The navbar is a column, or a drawer when it is collapsed; a phone has neither, but a bar at the
+  // bottom. Only the drawer can be closed, and a closed one is only translated off-screen, so it has
+  // to be taken out of the tab order explicitly.
+  const drawerClosed = navCollapsed && !opened
   const navbarRef = useRef<HTMLDivElement>(null)
   const burgerRef = useRef<HTMLButtonElement>(null)
   const { viewportRef: navViewportRef, more: navMore, update: updateNavMore } = useScrollMore()
@@ -576,13 +582,16 @@ function AppShellRoutes() {
     requestsVisible: !singleUser && (isAdmin || !canAdd || !can('DownloadChapters')),
   })
   const allItems: NavItem[] = sections.flatMap((s) => s.items)
-  // The places someone reads from, in the collapsed header, so the drawer is only for the rest.
-  const quickItems = allItems.filter((i) => ['/home', '/library', '/discover'].includes(i.path))
+  const quickItems = allItems.filter((i) => READING_PATHS.includes(i.path))
   const { _ } = useLinguiReact()
   const { data: pendingRequests } = usePendingRequestCount(isAdmin && !singleUser)
   const { data: health } = useHealth(isAdmin)
   const healthIssues = health?.length ?? 0
   const healthTone = health?.some((h) => h.severity === 'error') ? 'danger' : 'warn'
+  const badges: NavBadges = {
+    '/requests': { count: pendingRequests?.count ?? 0 },
+    '/health': { count: healthIssues, tone: healthTone },
+  }
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
   useShortcut('app.search', openPalette, { inFields: true })
   // Latched like the wizard's own open state, so a language pick's cache clear can't unmount it.
@@ -631,6 +640,8 @@ function AppShellRoutes() {
       const active = document.activeElement
       const inDrawer = !!active && (navbar?.contains(active) || burgerRef.current?.contains(active))
       if (!inDrawer && active && active !== document.body) return
+      // One thing at a time: a list being picked from keeps its picks (SelectionBar listens too).
+      e.preventDefault()
       window.clearTimeout(peekTimer.current)
       setPeeking(false)
       closePinned()
@@ -643,8 +654,8 @@ function AppShellRoutes() {
   return (
     <AppShell
       header={{ height: navCollapsed ? 58 : { base: 58, sm: 0 } }}
-      // Collapsed means the phone layout at every width: a breakpoint no screen reaches keeps
-      // Mantine in its mobile mode, where the navbar is an overlay and the page keeps its width.
+      // A breakpoint no screen reaches keeps Mantine in its mobile mode while the sidebar is collapsed,
+      // where the navbar is an overlay and the page keeps its width.
       navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
       transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
       // Folding the sidebar moves the page beside it; the drawer slides in from the edge.
@@ -670,40 +681,37 @@ function AppShellRoutes() {
         <Group h="100%" className="app-header-row" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" className="app-header-lead">
             {/* The Health badge sits in the drawer, out of sight while it is shut. */}
-            <span className="burger-wrap">
-              <Burger
-                ref={burgerRef}
-                opened={opened}
-                onClick={toggle}
-                onPointerEnter={peekEnter}
-                onPointerMove={peeking ? undefined : peekEnter}
-                onPointerLeave={peekLeave}
-                size="sm"
-                aria-label={
-                  healthIssues > 0 && !opened
-                    ? plural(healthIssues, { one: 'Menu, # health problem', other: 'Menu, # health problems' })
-                    : t`Menu`
-                }
-                aria-expanded={opened}
-                aria-controls="app-navbar"
-              />
-              {healthIssues > 0 && !opened && (
-                <span className="burger-dot" data-tone={healthTone} aria-hidden />
-              )}
-            </span>
-            {/* A phone has no sidebar to show where you are, so the bar names the page instead of
-                repeating the logo the drawer already carries. */}
+            {!phone && (
+              <span className="burger-wrap">
+                <Burger
+                  ref={burgerRef}
+                  opened={opened}
+                  onClick={toggle}
+                  onPointerEnter={peekEnter}
+                  onPointerMove={peeking ? undefined : peekEnter}
+                  onPointerLeave={peekLeave}
+                  size="sm"
+                  aria-label={
+                    healthIssues > 0 && !opened
+                      ? plural(healthIssues, { one: 'Menu, # health problem', other: 'Menu, # health problems' })
+                      : t`Menu`
+                  }
+                  aria-expanded={opened}
+                  aria-controls="app-navbar"
+                />
+                {healthIssues > 0 && !opened && (
+                  <span className="burger-dot" data-tone={healthTone} aria-hidden />
+                )}
+              </span>
+            )}
+            {/* Beside the sign, the page's name once its own heading has scrolled away. */}
             {phone ? (
               <span className="app-header-brand-slot" data-scrolled={showScrolledTitle || undefined}>
-                <span
-                  className="brand-mark app-header-brand"
-                  role="img"
-                  aria-label={t`Manga manager`}
-                  title={t`Manga manager`}
-                  aria-hidden={showScrolledTitle || undefined}
-                >
-                  <IconBrandMark />
-                </span>
+                <Link to="/" className="app-header-home" aria-label={t`Go to start page`}>
+                  <span className="brand-mark" aria-hidden>
+                    <IconBrandMark />
+                  </span>
+                </Link>
                 <span className="app-header-title" aria-hidden={!showScrolledTitle || undefined}>
                   {pageName ?? ''}
                 </span>
@@ -730,103 +738,96 @@ function AppShellRoutes() {
             )}
           </Group>
           <Group gap={4} wrap="nowrap" className="app-header-actions">
-            {/* A tablet has the room for the full field; a phone keeps the icon. */}
             {navCollapsed && (
               <Box visibleFrom="sm" className="app-header-search">
                 <CommandPaletteTrigger onOpen={openPalette} />
               </Box>
             )}
-            <Box hiddenFrom={navCollapsed ? 'sm' : undefined}>
-              <CommandPaletteTrigger onOpen={openPalette} variant="icon" />
-            </Box>
+            <NeedsYouPill />
             <ActivityButton />
             <NotificationBell />
+            {phone && <UserMenu compact />}
           </Group>
         </Group>
       </AppShell.Header>
 
-      {/* The mobile navbar is a drawer over the page, and Mantine ships no scrim for it: without
-          one there is nowhere to tap to dismiss it except the burger. `hiddenFrom` rather than a
-          media query so it can never appear over the desktop layout, where the navbar is a
-          column and nothing is covered. Kept mounted so opacity fades in sync with the drawer. */}
-      <Box
-        className="nav-scrim"
-        hiddenFrom={navCollapsed ? undefined : 'sm'}
-        data-open={pinned || undefined}
-        aria-hidden
-        onClick={close}
-      />
+      {/* The collapsed navbar is a drawer over the page, and Mantine ships no scrim for it: without
+          one there is nowhere to tap to dismiss it except the burger. Kept mounted so opacity fades
+          in sync with the drawer. */}
+      {navCollapsed && !phone && (
+        <Box className="nav-scrim" data-open={pinned || undefined} aria-hidden onClick={close} />
+      )}
 
-      <AppShell.Navbar
-        ref={navbarRef}
-        id="app-navbar"
-        aria-label={t`Main`}
-        className="app-navbar"
-        inert={drawerClosed}
-        data-reveal={navCollapsed || phone ? reveal : undefined}
-        data-open={opened || undefined}
-        onPointerEnter={peeking ? peekEnter : undefined}
-        onPointerLeave={peeking ? peekLeave : undefined}
-      >
-        <Group gap={10} mt={4} mb={14} px={4} mih={44} wrap="nowrap" className="nav-brand-row">
-          {/* A drawer opens under the header, which carries the mark already. */}
-          {!navCollapsed && !phone && (
-            <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
-              <IconBrandMark />
-            </span>
-          )}
-          <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
-            Maki
-          </Text>
-          <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}>
-            <ActionIcon
-              visibleFrom="sm"
-              variant="subtle"
-              color="var(--neutral)"
-              className="nav-collapse-toggle"
-              onClick={toggleNavCollapsed}
-              aria-label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}
-            >
-              {navCollapsed ? <IconLayoutSidebarLeftExpand size={19} /> : <IconLayoutSidebarLeftCollapse size={19} />}
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-        {!navCollapsed && (
-          <Box visibleFrom="sm">
-            <CommandPaletteTrigger onOpen={openPalette} />
-          </Box>
-        )}
-        <AppShell.Section
-          grow
-          ref={navViewportRef}
-          mt={{ base: 8, sm: 14 }}
-          className="nav-scroll"
-          onScroll={updateNavMore}
-          data-fade-end={navMore || undefined}
+      {!phone && (
+        <AppShell.Navbar
+          ref={navbarRef}
+          id="app-navbar"
+          aria-label={t`Main`}
+          className="app-navbar"
+          inert={drawerClosed}
+          data-reveal={navCollapsed ? reveal : undefined}
+          data-open={opened || undefined}
+          onPointerEnter={peeking ? peekEnter : undefined}
+          onPointerLeave={peeking ? peekLeave : undefined}
         >
-          <NavLinks
-            sections={sections}
-            onNavigate={close}
-            badges={{
-              '/requests': { count: pendingRequests?.count ?? 0 },
-              '/health': { count: healthIssues, tone: healthTone },
-            }}
-          />
-        </AppShell.Section>
-        <AppShell.Section>
-          <SidebarFooter
-            onNavigate={close}
-            actions={
-              navCollapsed ? undefined : (
-                <Group gap={2} wrap="nowrap" visibleFrom="sm">
-                  <ActivityButton position="top-start" />
-                  <NotificationBell position="top-start" />
-                </Group>
-              )
-            }
-          />
-        </AppShell.Section>
-      </AppShell.Navbar>
+          <Group gap={10} mt={4} mb={14} px={4} mih={44} wrap="nowrap" className="nav-brand-row">
+            {/* A drawer opens under the header, which carries the mark already. */}
+            {!navCollapsed && (
+              <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
+                <IconBrandMark />
+              </span>
+            )}
+            <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
+              Maki
+            </Text>
+            <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}>
+              <ActionIcon
+                visibleFrom="sm"
+                variant="subtle"
+                color="var(--neutral)"
+                className="nav-collapse-toggle"
+                onClick={toggleNavCollapsed}
+                aria-label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}
+              >
+                {navCollapsed ? <IconLayoutSidebarLeftExpand size={19} /> : <IconLayoutSidebarLeftCollapse size={19} />}
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+          {!navCollapsed && (
+            <Box visibleFrom="sm">
+              <CommandPaletteTrigger onOpen={openPalette} />
+            </Box>
+          )}
+          <AppShell.Section
+            grow
+            ref={navViewportRef}
+            mt={{ base: 8, sm: 14 }}
+            className="nav-scroll"
+            onScroll={updateNavMore}
+            data-fade-end={navMore || undefined}
+          >
+            <NavLinks
+              sections={sections}
+              onNavigate={close}
+              badges={badges}
+            />
+          </AppShell.Section>
+          <AppShell.Section>
+            <SidebarFooter
+              onNavigate={close}
+              actions={
+                navCollapsed ? undefined : (
+                  <Group gap={2} wrap="nowrap" visibleFrom="sm">
+                    <NeedsYouPill />
+                    <ActivityButton position="top-start" />
+                    <NotificationBell position="top-start" />
+                  </Group>
+                )
+              }
+            />
+          </AppShell.Section>
+        </AppShell.Navbar>
+      )}
 
       {/* Zeroes the shell padding on the series page, whose hero band bleeds to the window edges. */}
       <AppShell.Main
@@ -892,6 +893,13 @@ function AppShellRoutes() {
         </Suspense>
         </RouteErrorBoundary>
       </AppShell.Main>
+      {/* After the page, so Tab reaches it first. */}
+      {phone && (
+        <>
+          <LastChapterStrip />
+          <PhoneBar items={allItems} badges={badges} searchOpen={paletteOpened} onSearch={openPalette} />
+        </>
+      )}
       <div className="scroll-shield" aria-hidden />
 
       <LazyOverlay

@@ -51,11 +51,11 @@ export function LibraryGroupHeader({
     </button>
   )
   return asRow ? (
-    <div role="row" aria-rowindex={rowIndex} className="library-group library-group-row">
+    <div role="row" aria-rowindex={rowIndex} className="library-group library-group-row" data-slide={group.key}>
       <div role="cell">{button}</div>
     </div>
   ) : (
-    <div className="library-group">{button}</div>
+    <div className="library-group" data-slide={group.key}>{button}</div>
   )
 }
 

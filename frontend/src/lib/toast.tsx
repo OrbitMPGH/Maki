@@ -8,6 +8,7 @@ import {
   IconAlertCircle,
   IconAlertTriangle,
   IconArrowBackUp,
+  IconBook,
   IconCircleCheck,
   IconInfoCircle,
   IconX,
@@ -15,6 +16,7 @@ import {
 } from './icons'
 import { toastDuration, useReduceMotion } from './a11yPrefs'
 import { announce } from './announce'
+import { useBottomEdgePx, usePhoneBar } from './pageEdges'
 import { UndoClock } from './undoClock'
 import { coversOf, namesOf, UndoGroup, type KeptBy, type UndoEntry } from './undoGroup'
 
@@ -66,9 +68,22 @@ export interface UndoToastData {
   autoClose?: number
 }
 
+export interface NewsToastData {
+  /** As for `show`: replaces the toast that has it. */
+  id: string
+  /** The series. */
+  title: ReactNode
+  news: string
+  cover: string | null
+  /** A tone token such as `var(--warn)`; none takes the accent. */
+  color?: string
+  /** A chapter that can be read now. `label` is the series, for a screen reader. */
+  read?: { label: string; onClick: () => void }
+}
+
 const TOAST_DURATION = 6000
 /**
- * The least time an Undo toast stays: a keyboard or screen reader user first has to hear it and then
+ * The least time a toast with a button stays: a keyboard or screen reader user first has to hear it and then
  * reach it (Alt+T). Notification timing scales it, so Longer gives more than Standard.
  */
 const ACTION_DURATION = 30_000
@@ -95,7 +110,7 @@ const TONE_ICONS: Record<string, Icon> = {
 }
 
 /**
- * Every toast but Undo's (`showUndo`). Sonner owns the behaviour (stacking, swipe to dismiss, pausing
+ * Every toast but Undo's (`showUndo`) and a series' news (`showNews`). Sonner owns the behaviour (stacking, swipe to dismiss, pausing
  * on hover and in a hidden tab) and Mantine's Notification draws each toast, so a toast keeps Maki's
  * look and theme.css styles it as before. Every toast carries an icon in its tone: without one Mantine draws a coloured bar down
  * the left edge.
@@ -142,6 +157,60 @@ function show(data: ToastData): string {
       },
   )
   return id
+}
+
+/** A toast about a series: its cover, its title, the news, and Read when there is a chapter to read. */
+function showNews(data: NewsToastData): string {
+  const { id, read } = data
+  replaced(id)
+  entered(id)
+  toast.custom((toastId) => <NewsToast data={data} onClose={() => toast.dismiss(toastId)} />, {
+    id,
+    duration: toastDuration(TOAST_DURATION, read ? ACTION_DURATION : undefined),
+    onDismiss: () => left(id),
+    onAutoClose: () => left(id),
+  })
+  return id
+}
+
+function NewsToast({ data, onClose }: { data: NewsToastData; onClose: () => void }) {
+  const { title, news, cover, color, read } = data
+  return (
+    <div
+      className="maki-toast maki-undo"
+      role={ERROR_TONES.has(color ?? '') ? 'alert' : 'presentation'}
+      style={color ? ({ '--undo-tone': color } as CSSProperties) : undefined}
+    >
+      <Thumb src={cover} width={34} />
+      <div className="maki-undo-text">
+        <span className="maki-undo-title">{title}</span>
+        <span className="maki-undo-line">{news}</span>
+      </div>
+      {read && (
+        <Button
+          size="xs"
+          leftSection={<IconBook size={16} />}
+          aria-label={t`Read ${read.label}`}
+          onClick={() => {
+            onClose()
+            read.onClick()
+          }}
+        >
+          {t`Read`}
+        </Button>
+      )}
+      <ActionIcon
+        className="maki-undo-close"
+        variant="subtle"
+        color="var(--neutral)"
+        size="md"
+        aria-label={t`Close`}
+        onClick={onClose}
+      >
+        <IconX size={16} />
+      </ActionIcon>
+    </div>
+  )
 }
 
 interface UndoShown {
@@ -389,6 +458,7 @@ export const notifications = {
     toast.dismiss(id)
   },
   undo: showUndo,
+  news: showNews,
   /** Dismisses every toast. */
   clean: () => {
     // Settled here: with no toaster mounted nothing answers the dismiss, and a later one would join them.
@@ -405,6 +475,9 @@ export const notifications = {
  */
 export function AppToaster() {
   const { t } = useLingui()
+  const edge = useBottomEdgePx()
+  const bar = usePhoneBar()
+  const below = bar === 'none' ? `${edge}px` : `max(var(--phone-bar-h), ${edge}px)`
   return (
       <Portal>
         <Toaster
@@ -412,11 +485,12 @@ export function AppToaster() {
             duration={TOAST_DURATION}
             visibleToasts={4}
             gap={10}
-            offset={{ top: 16, right: 16, bottom: 'calc(16px + var(--page-bottom-edge))', left: 16 }}
-            mobileOffset={{ top: 12, right: 12, bottom: 'calc(var(--toast-bottom) + var(--page-bottom-edge))', left: 12 }}
+            offset={{ top: 16, right: 16, bottom: `calc(16px + ${below})`, left: 16 }}
+            mobileOffset={{ top: 12, right: 12, bottom: `calc(var(--toast-bottom) + ${below})`, left: 12 }}
             containerAriaLabel={t`Notifications`}
             className="maki-toaster"
-            style={{ '--width': '440px' } as CSSProperties}
+            // Under the dim of the phone's Menu sheet, which leaves the bar free and so the toasts' place too.
+            style={{ '--width': '440px', zIndex: bar === 'menu' ? 199 : undefined } as CSSProperties}
         />
       </Portal>
   )

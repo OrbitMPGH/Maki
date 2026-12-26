@@ -1,9 +1,10 @@
-import { ActionIcon, Box, Button, Group, Menu, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
 import { IconBell, IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { I18n } from '@lingui/core'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   visibleInboxCategories,
   useClearInbox,
@@ -17,20 +18,24 @@ import {
 } from '../api/inbox'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
-import { NotificationLine } from '../components/NotificationBell'
+import { NotificationFoldLine, NotificationFoldRows, NotificationLine } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Menu } from '../components/ui/Menu'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, listState } from '../components/ui/ListState'
 import { OverflowButton } from '../components/ui/OverflowButton'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { PageBar } from '../components/ui/PageBar'
 import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { Reflow } from '../components/ui/Reflow'
 import { relativeTime } from '../components/ui/time'
-import { formatTime } from '../format'
+import { formatNumber, formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { SwipeRow } from '../components/ui/SwipeRow'
 import { TagChip } from '../components/ui/TagChip'
+import { firstToRead, foldInbox, inboxDay, isFold, looseTail, useOpenFolds, type InboxFold } from '../lib/inboxFeed'
+import { formatList } from '../lib/listFormat'
 import { forget, useLastExit, willLeave, willReturn } from '../lib/reflow'
 import { usePhoneWidth } from '../lib/phoneWidth'
 import { notifications } from '../lib/toast'
@@ -41,12 +46,6 @@ type NotificationDateGroup = {
   key: string
   label: string
   items: InboxItem[]
-}
-
-function notificationDateKey(createdAt: string): string {
-  const date = new Date(createdAt)
-  if (Number.isNaN(date.getTime())) return 'unknown'
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 }
 
 const UNKNOWN_DATE = msg`Unknown date`
@@ -79,7 +78,7 @@ function groupNotifications(items: InboxItem[], i18n: I18n): NotificationDateGro
   const byKey = new Map<string, NotificationDateGroup>()
 
   for (const item of items) {
-    const key = notificationDateKey(item.createdAt)
+    const key = inboxDay(item.createdAt)
     let group = byKey.get(key)
     if (!group) {
       group = { key, label: notificationDateLabel(item.createdAt, i18n), items: [] }
@@ -92,6 +91,14 @@ function groupNotifications(items: InboxItem[], i18n: I18n): NotificationDateGro
   return groups
 }
 
+/** Beside the categories: rows with a chapter that can be read now. */
+const TO_READ = 'to-read'
+
+// Under an older day's heading the day is already said, and a relative time can disagree with
+// it ("yesterday" under Monday, 34 hours on), so those rows give the clock time instead.
+const rowTime = (createdAt: string) =>
+  new Date(createdAt).toDateString() === new Date().toDateString() ? relativeTime(createdAt, 'narrow') : formatTime(createdAt)
+
 /**
  * The full notification history. The bell shows the newest few; this is where somebody goes to
  * catch up on a week away, filter down to one kind of event, or empty the lot.
@@ -103,9 +110,7 @@ export default function NotificationsPage() {
   const isAdmin = can('Admin')
 
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const [category, setCategory] = useState<string | null>(null)
   // The bulk buttons act on every notification, not the filtered view, and say so while a filter is on.
-  const filtered = category !== null || unreadOnly
   const [clearing, setClearing] = useState(false)
 
   const inbox = useInbox({ unreadOnly })
@@ -117,6 +122,21 @@ export default function NotificationsPage() {
   const clear = useClearInbox()
 
   const categories = visibleInboxCategories(isAdmin, singleUser)
+  // In the address, so the bell can open the page with the filter it had on.
+  const [params, setParams] = useSearchParams()
+  const show = params.get('show')
+  const category = show === TO_READ || categories.some((c) => c.id === show) ? show : null
+  const setCategory = (value: string | null) =>
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now)
+        if (value) next.set('show', value)
+        else next.delete('show')
+        return next
+      },
+      { replace: true },
+    )
+  const filtered = category !== null || unreadOnly
   const phone = usePhoneWidth()
   const filterRail = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -127,13 +147,26 @@ export default function NotificationsPage() {
   // chip over an infinite list.
   const wanted = useMemo(
     () =>
-      category ? new Set<InboxEventType>(categories.find((c) => c.id === category)?.types ?? []) : null,
+      category && category !== TO_READ
+        ? new Set<InboxEventType>(categories.find((c) => c.id === category)?.types ?? [])
+        : null,
     [category, categories],
   )
 
   const all = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data])
   const feedRef = useRef<HTMLDivElement>(null)
-  const items = useMemo(() => (wanted ? all.filter((i) => wanted.has(i.type)) : all), [all, wanted])
+  const items = useMemo(
+    () =>
+      category === TO_READ
+        ? all.filter((i) => i.readChapterId != null)
+        : wanted
+          ? all.filter((i) => wanted.has(i.type))
+          : all,
+    [all, category, wanted],
+  )
+  const toRead = all.filter((i) => i.readChapterId != null).length
+  const primary = firstToRead(items)
+  const folds = useOpenFolds()
   const groups = groupNotifications(items, i18n)
   const unread = data?.pages[0]?.unread ?? 0
   // A category only narrows the pages loaded so far, so an empty result may still have older matches.
@@ -153,7 +186,7 @@ export default function NotificationsPage() {
     return dismiss.mutateAsync(item.id).then(
       () => {
         notifications.undo({
-          name: item.title,
+          name: item.seriesTitle ?? item.title,
           cover: item.coverUrl,
           icon: IconBell,
           did: t`Notification removed`,
@@ -181,6 +214,48 @@ export default function NotificationsPage() {
     )
   }
 
+  /** The rows of a fold go together and come back together. */
+  function removeFold(fold: InboxFold, group: NotificationDateGroup): Promise<boolean> {
+    const head = foldId(fold)
+    const listed = [head, ...fold.items.map((item) => `inbox:${item.id}`)]
+    if (group.items.length === fold.items.length) listed.push(`day:${group.key}`)
+    willLeave(...listed)
+    return Promise.allSettled(fold.items.map((item) => dismiss.mutateAsync(item.id))).then((results) => {
+      let gone = fold.items.filter((_, i) => results[i].status === 'fulfilled')
+      const all = gone.length === fold.items.length
+      if (!all) forget(...listed)
+      if (gone.length === 0) return false
+      // One undo for all of them, or they would come back one by one and close into the fold halfway.
+      notifications.undo({
+        name: formatList([...new Set(gone.map((item) => item.seriesTitle ?? item.title))]),
+        covers: gone.slice(0, 3).map((item) => item.coverUrl),
+        icon: IconBell,
+        did: plural(gone.length, { one: '# notification removed', other: '# notifications removed' }),
+        onUndo: async () => {
+          const returning = [head, ...gone.map((item) => `inbox:${item.id}`)]
+          willReturn(...returning)
+          const back = await Promise.allSettled(gone.map((item) => restore.mutateAsync(item.id)))
+          gone = gone.filter((_, i) => back[i].status === 'rejected')
+          if (gone.length === 0) return
+          forget(...returning)
+          throw new Error(
+            plural(gone.length, {
+              one: "Couldn't bring # notification back.",
+              other: "Couldn't bring # notifications back.",
+            }),
+          )
+        },
+      })
+      return all
+    })
+  }
+
+  function loadMore() {
+    // Rows in sight must not close into a fold because the next page completes it.
+    folds.keepOpen(looseTail(items))
+    void fetchNextPage()
+  }
+
   const tabFade = useTabFade(category ?? 'all')
   const changeCategory = (value: string | null) => setCategory(!value || value === 'all' ? null : value)
   const markAllAction: HeaderAction = {
@@ -203,6 +278,7 @@ export default function NotificationsPage() {
         title={t`Notifications`}
         tabs={[
           { value: 'all', label: t`All` },
+          { value: TO_READ, label: t`To read`, count: toRead > 0 ? toRead : undefined },
           ...categories.map((c) => ({ value: c.id, label: renderLabel(c.label) })),
         ]}
         value={category ?? 'all'}
@@ -239,6 +315,8 @@ export default function NotificationsPage() {
         ]}
       />
 
+      <NeedsYouGroup area="all" />
+
       {phone ? (
         <div className="chip-strip notifications-chips" role="group" aria-label={t`Filter notifications`}>
           <TagChip
@@ -251,6 +329,13 @@ export default function NotificationsPage() {
             <Trans>All</Trans>
           </TagChip>
           {unreadChip}
+          <TagChip
+            active={category === TO_READ}
+            count={toRead > 0 ? toRead : undefined}
+            onClick={() => setCategory(category === TO_READ ? null : TO_READ)}
+          >
+            <Trans>To read</Trans>
+          </TagChip>
           {categories.map((c) => (
             <TagChip key={c.id} active={category === c.id} onClick={() => setCategory(category === c.id ? null : c.id)}>
               {renderLabel(c.label)}
@@ -269,6 +354,10 @@ export default function NotificationsPage() {
             <Tabs.List>
               <Tabs.Tab value="all">
                 <Trans>All</Trans>
+              </Tabs.Tab>
+              <Tabs.Tab value={TO_READ}>
+                <Trans>To read</Trans>
+                {toRead > 0 && <span className="series-tab-count tnum">{formatNumber(toRead)}</span>}
               </Tabs.Tab>
               {categories.map((c) => (
                 <Tabs.Tab key={c.id} value={c.id}>
@@ -333,9 +422,32 @@ export default function NotificationsPage() {
                     >
                       {group.label}
                     </Text>
-                    {group.items.map((item) => (
-                      <Row key={item.id} item={item} phone={phone} onOpen={open} onDismiss={() => remove(item, group)} />
-                    ))}
+                    {foldInbox(group.items).map((entry) => {
+                      const row = (item: InboxItem) => (
+                        <Row
+                          key={item.id}
+                          item={item}
+                          phone={phone}
+                          primary={item.id === primary}
+                          onOpen={open}
+                          onDismiss={() => remove(item, group)}
+                        />
+                      )
+                      return isFold(entry) ? (
+                        <FoldRow
+                          key={foldId(entry)}
+                          fold={entry}
+                          phone={phone}
+                          open={folds.isOpen(entry)}
+                          onToggle={() => folds.toggle(entry)}
+                          onDismiss={() => removeFold(entry, group)}
+                        >
+                          {entry.items.map(row)}
+                        </FoldRow>
+                      ) : (
+                        row(entry)
+                      )
+                    })}
                   </section>
                 ))}
               </Reflow>
@@ -345,7 +457,7 @@ export default function NotificationsPage() {
 
         {hasNextPage && (
           <Group justify="center" mt="md">
-            <Button variant="subtle" size="xs" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+            <Button variant="subtle" size="xs" loading={isFetchingNextPage} onClick={loadMore}>
               <Trans>Load more</Trans>
             </Button>
           </Group>
@@ -373,7 +485,7 @@ function FeedSkeleton() {
         <Skeleton h={10} w={72} />
       </Box>
       {[64, 48, 72, 56, 44, 60].map((width, i) => (
-        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" px="md" py="sm" mih={73}>
+        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" px="md" py={8} mih={65}>
           <Skeleton w={32} h={48} radius="var(--radius-control)" style={{ flexShrink: 0 }} />
           <Stack gap={9} style={{ flex: 1 }}>
             <Skeleton h={12} w={width * 5} maw="80%" />
@@ -385,25 +497,102 @@ function FeedSkeleton() {
   )
 }
 
+const foldId = (fold: InboxFold) => `fold:${fold.items[0].id}`
+
 function Row({
   item,
   phone,
+  primary,
   onOpen,
   onDismiss,
 }: {
   item: InboxItem
   phone: boolean
+  primary: boolean
   onOpen: (item: InboxItem) => void
   onDismiss: () => Promise<boolean>
 }) {
   const { t } = useLingui()
-  const { title } = item
+  return (
+    <DismissRow
+      reflowId={`inbox:${item.id}`}
+      read={item.read}
+      name={item.seriesTitle ?? item.title}
+      label={t`Dismiss notification`}
+      phone={phone}
+      onDismiss={onDismiss}
+    >
+      <NotificationLine
+        item={item}
+        metaLines="all"
+        primary={primary}
+        onOpen={onOpen}
+        time={rowTime(item.createdAt)}
+      />
+    </DismissRow>
+  )
+}
+
+/** One line for a run of small news. Dismissing it takes all of them. */
+function FoldRow({
+  fold,
+  phone,
+  open,
+  onToggle,
+  onDismiss,
+  children,
+}: {
+  fold: InboxFold
+  phone: boolean
+  open: boolean
+  onToggle: () => void
+  onDismiss: () => Promise<boolean>
+  children: ReactNode
+}) {
+  const count = fold.items.length
+  const name = plural(count, { one: '# notification', other: '# notifications' })
+  return (
+    <div className="inbox-fold-group">
+      <DismissRow
+        reflowId={foldId(fold)}
+        read={fold.items.every((item) => item.read)}
+        name={name}
+        label={plural(count, { one: 'Dismiss # notification', other: 'Dismiss # notifications' })}
+        phone={phone}
+        onDismiss={onDismiss}
+      >
+        <NotificationFoldLine fold={fold} time={rowTime(fold.items[0].createdAt)} open={open} onToggle={onToggle} />
+      </DismissRow>
+      <NotificationFoldRows open={open}>{children}</NotificationFoldRows>
+    </div>
+  )
+}
+
+/** A row of the feed with its three ways out: a swipe, the menu of a phone, the button of a wide window. */
+function DismissRow({
+  reflowId,
+  read,
+  name,
+  label,
+  phone,
+  onDismiss,
+  children,
+}: {
+  reflowId: string
+  read: boolean
+  name: string
+  label: string
+  phone: boolean
+  onDismiss: () => Promise<boolean>
+  children: ReactNode
+}) {
+  const { t } = useLingui()
   const more = useRef<HTMLButtonElement>(null)
   return (
     <SwipeRow
       className="inbox-record"
-      data-reflow={`inbox:${item.id}`}
-      data-read={item.read ? 'true' : 'false'}
+      data-reflow={reflowId}
+      data-read={read ? 'true' : 'false'}
       behind={
         <>
           <IconX size={16} />
@@ -412,27 +601,16 @@ function Row({
       }
       onSwipe={onDismiss}
     >
-      <NotificationLine
-        item={item}
-        metaLines="all"
-        onOpen={onOpen}
-        // Under an older day's heading the day is already said, and a relative time can disagree with
-        // it ("yesterday" under Monday, 34 hours on), so those rows give the clock time instead.
-        time={
-          new Date(item.createdAt).toDateString() === new Date().toDateString()
-            ? relativeTime(item.createdAt, 'narrow')
-            : formatTime(item.createdAt)
-        }
-      />
+      {children}
       {phone ? (
-        <Menu position="bottom-end" withinPortal>
+        <Menu position="bottom-end" withinPortal sheetTitle={name}>
           <Menu.Target>
             <OverflowButton
               ref={more}
               className="inbox-more"
               data-reflow-focus
               size={36}
-              aria-label={t`More actions for ${title}`}
+              aria-label={t`More actions for ${name}`}
             />
           </Menu.Target>
           <Menu.Dropdown>
@@ -454,7 +632,7 @@ function Row({
             variant="subtle"
             color="var(--neutral)"
             data-reflow-focus
-            aria-label={t`Dismiss notification`}
+            aria-label={label}
             onClick={() => void onDismiss()}
             m="sm"
           >

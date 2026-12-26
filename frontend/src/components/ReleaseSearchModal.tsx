@@ -1,5 +1,4 @@
-import { Badge, Button, Group, Modal, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Badge, Button, Group, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import { useEffect, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -23,6 +22,7 @@ import { formatBytes } from '../format'
 import { SearchInput } from './ui/SearchInput'
 import { IconArrowUp } from '../lib/icons'
 import { EmptyState } from './ui/EmptyState'
+import { Modal } from './ui/Modal'
 import { ListError } from './ui/ListState'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -59,7 +59,6 @@ export function ReleaseSearchModal({
   const renderLabel = useLabel()
   const [input, setInput] = useState('')
   const [manualQuery, setManualQuery] = useState<string | undefined>(undefined)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const { data, isFetching, error, refetch } = useReleaseSearch(seriesId, opened, manualQuery)
   const releases = data?.releases
   const grab = useGrabRelease()
@@ -101,7 +100,7 @@ export function ReleaseSearchModal({
       opened={opened}
       onClose={onClose}
       size={narrow ? MODAL_SIZE.default : MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
       title={
         <ModalHeading
           title={<Trans>Search releases</Trans>}

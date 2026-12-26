@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Loader, Menu, Portal, UnstyledButton } from '@mantine/core'
+import { Loader, Portal, UnstyledButton } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconChevronDown, IconTrash, IconX, type Icon } from '../../lib/icons'
@@ -8,6 +8,7 @@ import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdge } from '../../lib/pageEdges'
 import { OverflowButton } from './OverflowButton'
 import '../../styles/selection-bar.css'
+import { Menu } from './Menu'
 
 export interface SelectionAction {
   key: string
@@ -216,6 +217,7 @@ const BarContent = memo(
               <Menu
                 position="top-end"
                 withinPortal
+                sheetTitle={countText}
                 onOpen={() =>
                   setOverflow(
                     [...(bar.current?.querySelectorAll<HTMLElement>('.selection-bar-button[data-slot]') ?? [])]

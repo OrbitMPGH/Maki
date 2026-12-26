@@ -83,6 +83,9 @@ public record ScrobbleCandidate(string Id, string Title, IReadOnlyList<string> A
 
 public class TrackerException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>The site turned the sign-in itself down, as opposed to being unreachable or busy.</summary>
+public class TrackerSignInRefusedException(string message) : TrackerException(message);
+
 /// <summary>
 /// The tracker is refusing calls for a while (rate limit, upstream block). The message carries no
 /// duration, since it is stored and read later; <see cref="Until"/> is the instant to render
@@ -145,6 +148,13 @@ public interface IScrobbleTracker
     Task<bool> ConfiguredAsync(CancellationToken ct = default);
     /// <summary>A usable token/PAT exists for this user.</summary>
     Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default);
+    /// <summary>
+    /// The site refused this user's saved sign-in the last time it was used, so only the user can fix it.
+    /// Remembered since startup; never asks the site. An OAuth tracker leaves an emptied token row instead.
+    /// </summary>
+    bool SignInRefused(int userId) => false;
+    /// <summary>An expired sign-in is renewed without the user. False when they have to connect again.</summary>
+    bool RenewsSignIn => true;
     Task<string?> UsernameAsync(int userId, CancellationToken ct = default);
 
     Task<RemoteEntry> GetEntryAsync(int userId, string remoteId, CancellationToken ct = default);

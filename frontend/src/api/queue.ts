@@ -2,7 +2,7 @@ import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import { chapterLabel, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
-import type { QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
+import type { QueueFailureGroupDto, QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
 const QUEUE_ORIGINS: QueueOrigin[] = [
@@ -174,6 +174,8 @@ const ERROR_LABELS: Record<string, MessageDescriptor> = {
  */
 const REASON_GROUP_LABELS: Record<string, MessageDescriptor> = {
   'error.download.rateLimited': msg`Rate limited`,
+  'error.download.earlyAccess': msg`Still early access`,
+  'error.download.torrentHeldElsewhere': msg`Another download owns the torrent`,
   'error.torrentImport.copyFailed': msg`Could not import a file`,
   'error.torrentImport.pathNotAccessible': msg`Download path not accessible from Maki`,
   'error.torrentImport.noComicsOfType': msg`No comics found in the completed download`,
@@ -225,7 +227,7 @@ export function queueItemLabel(item: QueueItemDto): string {
  * translating somebody else's error would mean parsing it first.
  */
 export function queueErrorMessage(
-  item: QueueItemDto,
+  item: Pick<QueueItemDto, 'errorKey' | 'errorParams' | 'errorMessage'>,
   render: (m: MessageDescriptor) => string,
 ): string | null {
   if (!item.errorKey) return item.errorMessage
@@ -253,3 +255,14 @@ const WITH_DETAIL = msg({
   comment: `{reason} is one of the download failure reasons above, already translated. {detail} is
     the site's own error text, an HTTP status or a file name, shown as it arrived.`,
 })
+
+export const TORRENT_SOURCE = 'torrent'
+
+/** The failures to remove. Left empty, a field means every one. */
+export interface FailedFilter {
+  reason: string | null
+  source: string | null
+}
+
+export const matchesFailure = (group: QueueFailureGroupDto, { reason, source }: FailedFilter) =>
+  (reason === null || group.reasonKey === reason) && (source === null || group.sourceName === source)

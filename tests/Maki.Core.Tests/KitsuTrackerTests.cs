@@ -169,6 +169,21 @@ public class KitsuTrackerTests
         var kitsu = Build(handler, new TokenStore());
 
         Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        Assert.False(kitsu.SignInRefused(MakiUserId));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task OnlyALoginTheSiteTurnsDownCountsAsRefused(HttpStatusCode status, bool refused)
+    {
+        var kitsu = Build(new RecordingHandler().On("/token", "{}", status), new TokenStore());
+
+        Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        Assert.Equal(refused, kitsu.SignInRefused(MakiUserId));
+
+        kitsu.Forget(MakiUserId);
+        Assert.False(kitsu.SignInRefused(MakiUserId));
     }
 
     [Fact]

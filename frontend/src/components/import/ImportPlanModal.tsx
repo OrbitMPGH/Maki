@@ -4,12 +4,10 @@ import {
   Button,
   Collapse,
   Group,
-  Modal,
   SegmentedControl,
   Skeleton,
   Stack,
   Text,
-  
   UnstyledButton,
 } from '@mantine/core'
 import { SearchInput } from '../ui/SearchInput'
@@ -28,6 +26,7 @@ import {
 import { formatBytes } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { FigureStrip, type Figure } from '../ui/FigureStrip'
+import { Modal } from '../ui/Modal'
 import { MetaList } from '../ui/MetaList'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'

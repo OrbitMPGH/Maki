@@ -6,6 +6,10 @@ Covers: `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, 
 
 Design and rationale: `docs/design-pwa.md`. Push server side is in `stats-notifications.md`, progress replay semantics in `reader-progress.md`.
 
+## Phone shell
+
+- The bar, the last-chapter strip and the Menu sheet stand outside `<main>`. The strip folds through `lib/pageScroll.ts`, never `window.scrollY`, or it doesn't move in the installed iOS app. Offline it shows only a chapter saved on the device.
+
 ## Secure context
 
 - Service workers, Cache Storage, Push, Notification and `navigator.storage` only exist on HTTPS or localhost. Most self-hosters use plain HTTP on the LAN, where all of this is absent and nothing may throw. Page code reaches these APIs only through `lib/pwa/*`; `check:secure-context` enforces it. `src/sw/**` is exempt because the worker only runs in a secure context.

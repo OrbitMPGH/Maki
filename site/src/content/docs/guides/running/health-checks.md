@@ -54,14 +54,15 @@ System checks have these buttons:
 
 - **Open** goes to where it is fixed, such as a custom source's setup wizard or a notification
   connection's settings.
-- **Acknowledge** hides the problem from the header count, and **Reopen** brings it back. It means
-  "stop telling me", not "this is fine". The check stays on the page, and counts again if its status
-  changes.
+- The crossed-out eye hides the problem from the header count: **Until it gets worse**, **For a week**
+  or **For good**. It means "stop telling me", not "this is fine". The check stays on the page under
+  Hidden, and **Show again** brings it back. A problem that was solved counts again when it returns,
+  unless you hid it for good. Only **For good** also stops its notifications.
 - **Show passing** lists the healthy checks.
 - A source outage row has **Refresh all**, which re-checks every series on that source. Use it once
   the site is back, so chapters released during the outage get queued.
 
-![A FlareSolverr: not configured warning under System checks, with Open and Acknowledge buttons and the Show passing switch](../../../../assets/ui/health/system-checks.webp)
+![A FlareSolverr: not configured warning under System checks, with an Open button and the Show passing switch](../../../../assets/ui/health/system-checks.webp)
 
 For files:
 

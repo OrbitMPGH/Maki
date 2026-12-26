@@ -5,7 +5,6 @@ import {
   Button,
   Collapse,
   Group,
-  Modal,
   Radio,
   Select,
   Stack,
@@ -66,6 +65,7 @@ import { ContentRatingCards } from './ContentRatingCards'
 import { IconBrandMark } from './IconBrandMark'
 import { MetadataDumpStatus } from './MetadataDumpProgress'
 import { StatusDot } from './ui/StatusDot'
+import { Modal } from './ui/Modal'
 import { StepStrip } from './ui/StepStrip'
 import { PriorityList } from './PriorityList'
 import { RecommendationModelSwitch } from './RecommendationModelSwitch'
@@ -918,6 +918,7 @@ function SetupGuide() {
     <Modal
       opened
       onClose={() => {}}
+      phone="own"
       fullScreen
       withCloseButton={false}
       closeOnEscape={false}

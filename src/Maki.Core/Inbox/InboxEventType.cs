@@ -84,6 +84,12 @@ public static class InboxEventTypes
     /// <summary>The message key <see cref="InboxEventType.UpgradeRestoreFailed"/> rows are raised with.</summary>
     public const string UpgradeRestoreFailedKey = "inbox.upgrade.restoreFailed";
 
+    /// <summary>One chapter arrived; the row carries its id.</summary>
+    public const string ChapterDownloadedKey = "inbox.chapter.downloaded";
+
+    /// <summary>A run of one series' chapters arrived. The row names the series only.</summary>
+    public const string ChaptersDownloadedKey = "inbox.chapters.downloaded";
+
     public static readonly InboxEventType[] All = Enum.GetValues<InboxEventType>()
         .Where(t => t != InboxEventType.Unknown)
         .ToArray();

@@ -11,7 +11,6 @@ import {
   Divider,
   FileButton,
   Group,
-  Modal,
   Skeleton,
   Stack,
   Switch,
@@ -36,6 +35,7 @@ import {
 } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { Modal } from '../../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { Note } from '../../components/ui/Note'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'

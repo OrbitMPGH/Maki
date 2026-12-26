@@ -3,9 +3,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import type { HealthCheck, HideRequest } from '../api/health'
+import { layerHandlers } from '../../.storybook/mocks/shell/use'
 import {
   errorChecks,
   groupedChecks,
+  hidingHandlers,
+  needsChecks,
+  needsEntries,
   overview,
   runningScan,
   runningWork,
@@ -150,8 +155,8 @@ export const Warnings: Story = {
   parameters: { msw: [withOverview({ checks: warningChecks, openFindings: 4, openFiles: 4 })] },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('/library/manhwa has 38 GB free (9%), below the 10% warning level')).toBeVisible()
-    await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(3)
-    await expect(await canvas.findByText(/Acknowledged, hidden from the header badge/)).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-check:not([data-hidden])')).toHaveLength(3)
+    await expect(await canvas.findByText('Hidden until it gets worse')).toBeVisible()
   },
 }
 
@@ -159,16 +164,109 @@ export const Errors: Story = {
   parameters: { msw: [withOverview({ checks: errorChecks, openFindings: 12, openFiles: 9 })] },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('The database reported a failed integrity check')).toBeVisible()
-    await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(5)
-    await expect(canvas.getByRole('button', { name: 'Acknowledge all issues' })).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-check')).toHaveLength(5)
+    await expect(canvas.getAllByText('Error')).toHaveLength(3)
   },
 }
 
-export const AcknowledgeAWarning: Story = {
-  parameters: { msw: [withOverview({ checks: warningChecks })] },
+const sent: HideRequest[] = []
+
+/** Answers the page, the group and the hide call from one list, and keeps what was asked for in `sent`. */
+const hiding = (checks: HealthCheck[], entries = needsEntries) =>
+  layerHandlers(() => {
+    sent.length = 0
+    return hidingHandlers(checks, entries, sent)
+  })
+
+const rowOf = (text: string, canvas: ReturnType<typeof within>) => canvas.getByText(text).closest('.health-check') as HTMLElement
+
+const hideFor =
+  (choice: string, how: string, words: RegExp): NonNullable<Story['play']> =>
+  async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await canvas.findByText('The metadata refresh job failed')
+    await userEvent.click(within(rowOf('The metadata refresh job failed', canvas)).getByRole('button', { name: 'Hide this problem' }))
+    await userEvent.click(await page.findByRole('menuitem', { name: choice }))
+    await waitFor(() => expect(sent).toEqual([{ ids: ['job:metadata'], for: how }]))
+    const row = () => rowOf('The metadata refresh job failed', within(canvasElement.querySelector('.health-check[data-hidden]') as HTMLElement))
+    await waitFor(() => expect(within(row()).getByText(words)).toBeVisible())
+    await userEvent.click(within(row()).getByRole('button', { name: 'Show again' }))
+    await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['job:metadata'], for: null }))
+    await waitFor(() => expect(canvasElement.querySelector('.health-check[data-hidden]')).toBeNull())
+  }
+
+export const HideUntilItGetsWorse: Story = {
+  beforeEach: hiding(needsChecks),
+  play: hideFor('Until it gets worse', 'worse', /^Hidden until it gets worse$/),
+}
+
+export const HideForAWeek: Story = {
+  beforeEach: hiding(needsChecks),
+  play: hideFor('For a week', 'week', /^Hidden until \S+ .*\d/),
+}
+
+export const HideForGood: Story = {
+  beforeEach: hiding(needsChecks),
+  play: hideFor('For good', 'good', /^Hidden for good$/),
+}
+
+/** One row of the group stands for three checks and hides all three. File problems have no Hide. */
+export const HideAGroupOfThree: Story = {
+  beforeEach: hiding(needsChecks),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    // The folder, the source, and the job in the list below.
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Hide this problem' })).toHaveLength(3))
+    await expect(canvas.queryByText('/library/manga is missing or not writable')).toBeNull()
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Hide this problem' })[0])
+    await userEvent.click(await page.findByRole('menuitem', { name: 'For good' }))
+    await waitFor(() => expect(sent).toEqual([{ ids: ['root:1', 'legacy:root:1', 'staging:1'], for: 'good' }]))
+    await expect(await canvas.findByText('/library/manga is missing or not writable')).toBeVisible()
+    await expect(await page.findByText('3 checks')).toBeVisible()
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['root:1', 'legacy:root:1', 'staging:1'], for: null }))
+    await waitFor(() => expect(canvas.queryByText('/library/manga is missing or not writable')).toBeNull())
+  },
+}
+
+const oldWeek = '2026-12-29T08:00:00Z'
+
+/** Undo sends what was there before: the rest of a week that had already begun, not a new one. */
+export const UndoSendsTheOldState: Story = {
+  beforeEach: hiding(
+    needsChecks.map((c) => (c.id === 'job:metadata' ? { ...c, acknowledged: true, hiddenFor: 'week' as const, hiddenUntil: oldWeek } : c)),
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show again' }))
+    await waitFor(() => expect(sent).toEqual([{ ids: ['job:metadata'], for: null }]))
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['job:metadata'], for: 'week', until: oldWeek }))
+  },
+}
+
+export const HideAll: Story = {
+  beforeEach: hiding(needsChecks),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'More actions for the checks' }))
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Hide all until they get worse' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    await expect(sent[0]).toEqual({ ids: needsChecks.slice(0, 5).map((c) => c.id), for: 'worse' })
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Show again' })).toHaveLength(5))
+  },
+}
+
+/** The list under a failing source of the group, and how far its refresh is. */
+export const FailingSourceInTheGroup: Story = {
+  parameters: {
+    msw: [http.get(api('/health/sources/:name'), () => HttpResponse.json({ ...sourceFailures, refreshing: true, done: 1, total: 3 }))],
+  },
+  beforeEach: hiding(needsChecks),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Acknowledge' }))[0])
-    await expect(await canvas.findByText('System checks')).toBeVisible()
+    await expect(await canvas.findByText('Refreshing 1 of 3')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
+    await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
   },
 }
 
@@ -180,10 +278,6 @@ export const GroupedWarnings: Story = {
     // The header counts what the panel lists: eight issues, not the passing check it hides.
     const header = canvas.getByText('System checks').closest('.section-header') as HTMLElement
     await expect(header.querySelector('.section-header-count')).toHaveTextContent('8')
-    // The header acts on every issue; a group's button names how many of its own it covers.
-    await expect(canvas.getByRole('button', { name: 'Acknowledge all issues' })).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Acknowledge all 4' })).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Acknowledge all 2' })).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 4 checks' }))
     await expect(await canvas.findByText('Bluefin Boys is monitored but has no enabled sources')).toBeVisible()
   },
@@ -207,7 +301,7 @@ export const GroupedRowWithItsOwnStatus: Story = {
     const matching = (await canvas.findByText('Under the Willow Gate was removed from Comick')).closest('.health-check') as HTMLElement
     const differing = canvas.getByText('Neon Shrine Maiden is failing to refresh from Comick').closest('.health-check') as HTMLElement
     await expect(matching).not.toHaveAttribute('data-own-status')
-    await expect(matching.querySelector('.status-dot')).toBeNull()
+    await expect(matching.querySelector('.status-dot, .signal-status')).toBeNull()
     await expect(differing).toHaveAttribute('data-own-status')
     await expect(within(differing).getByText('Warning')).toBeVisible()
   },

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Button, Modal, Select, Stack, Text } from '@mantine/core'
+import { Button, Select, Stack, Text } from '@mantine/core'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useAnnouncements, useSeenLanguageAnnouncement, useUiSettings } from '../api/hooks'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 /**

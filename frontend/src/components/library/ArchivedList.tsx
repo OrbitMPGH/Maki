@@ -1,5 +1,5 @@
 import { forwardRef, memo } from 'react'
-import { ActionIcon, Button, Menu } from '@mantine/core'
+import { ActionIcon, Button } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -10,6 +10,7 @@ import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
 import { SeriesLine } from '../ui/SeriesLine'
 
@@ -155,7 +156,7 @@ const ArchivedRow = memo(function ArchivedRow({
         )}
         {/* The two permanent actions wait in a menu, as on the archived card, so the row shows no red. */}
         {((canRemoveFiles && kept) || canDelete) && (
-          <Menu withinPortal position="bottom-end" shadow="md">
+          <Menu withinPortal sheetTitle={displayTitle} position="bottom-end" shadow="md">
             <Menu.Target>
               <OverflowButton aria-label={t`Actions for ${displayTitle}`} />
             </Menu.Target>

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Autocomplete, Badge, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Autocomplete, Badge, Button, Group, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconBan, IconChevronDown, IconChevronUp, IconX } from '../lib/icons'
 import { DelayedLoader } from './ui/DelayedLoader'
+import { Modal } from './ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { errorText } from '../api/errorText'
 import {
@@ -260,9 +261,10 @@ function useDraft(source: ScanlationGroupLists | undefined, opened: boolean) {
   return { draft, setDraft, dirty }
 }
 
-function Shell({ opened, onClose, description, children, footer }: {
+function Shell({ opened, onClose, dirty, description, children, footer }: {
   opened: boolean
   onClose: () => void
+  dirty: boolean
   description: ReactNode
   children: ReactNode
   footer: ReactNode
@@ -272,6 +274,7 @@ function Shell({ opened, onClose, description, children, footer }: {
     <Modal
       opened={opened}
       onClose={onClose}
+      dirty={dirty}
       size={MODAL_SIZE.default}
       closeButtonProps={{ 'aria-label': t`Close` }}
       title={<ModalHeading title={<Trans>Scanlation groups</Trans>} description={description} />}
@@ -297,6 +300,7 @@ export function GlobalScanlationGroupsModal({ opened, onClose, onSaved }: {
     <Shell
       opened={opened}
       onClose={onClose}
+      dirty={dirty}
       description={<Trans>Which group's upload Maki takes when a source has several. Applies to every series.</Trans>}
       footer={
         <ModalFooter status={<Trans>Takes effect at each series' next chapter refresh.</Trans>}>
@@ -336,6 +340,7 @@ export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved
     <Shell
       opened={opened}
       onClose={onClose}
+      dirty={dirty}
       description={<Trans>For this series only. Its preferred list replaces the global one; blocked groups add to it.</Trans>}
       footer={
         <ModalFooter status={sources ? <Trans>Applies to {sources}.</Trans> : undefined}>

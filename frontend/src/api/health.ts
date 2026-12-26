@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
-import { useApiMutation, useApiQuery } from './apiHelpers'
+import { apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import { useSaveSettingsRecord } from './settingsRecord'
 
@@ -13,7 +13,21 @@ export interface HealthCheck {
   message: string
   url?: string
   checkedAt: string
+  /** Hidden now. The two below say for how long. */
   acknowledged: boolean
+  hiddenFor?: HideFor | null
+  /** Only for a week: when it is over. */
+  hiddenUntil?: string | null
+}
+
+/** Until it gets worse, for a week, or for good. */
+export type HideFor = 'worse' | 'week' | 'good'
+
+/** Null shows them again. `until` is the end of a week that is brought back, which never starts it anew. */
+export interface HideRequest {
+  ids: string[]
+  for: HideFor | null
+  until?: string
 }
 
 export interface HealthFinding {
@@ -365,7 +379,16 @@ export function useHealthAction() {
   return useApiMutation(
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
-    { meta: { silent: true }, invalidates: ['health-workspace', 'health'] },
+    { meta: { silent: true }, invalidates: ['health-workspace', 'health', 'needs-you'] },
+  )
+}
+
+/** Takes checks out of the counts, the header's badge and Needs you, or shows them again. One request per way of hiding. */
+export function useHideChecks({ silent = false }: { silent?: boolean } = {}) {
+  return useApiMutation(
+    (requests: HideRequest[]) =>
+      Promise.all(requests.map((request) => apiPost<{ updated: number }>('/health/checks/hide', request))),
+    { meta: { silent }, invalidates: ['health-workspace', 'health', 'needs-you'] },
   )
 }
 

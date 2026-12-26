@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Group, Modal, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconBan,
   IconEye,
@@ -40,11 +40,13 @@ import { ManualImport } from '../components/import/ManualImport'
 import { MihonImport } from '../components/import/MihonImport'
 import { RecentImports, UndoBatchButton } from '../components/import/RecentImports'
 import { StepStrip, type Step } from '../components/ui/StepStrip'
+import { Modal } from '../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
 import { Thumb } from '../components/ui/Thumb'
@@ -214,6 +216,7 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
+      <NeedsYouGroup area="import" />
       <div className="tab-panel-stage" {...tabFade}>
         {mihonMode ? (
           <MihonImport />

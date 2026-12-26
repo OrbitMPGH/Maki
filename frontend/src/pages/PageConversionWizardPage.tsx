@@ -1,6 +1,6 @@
 import '../styles/page-conversion.css'
 import { useMemo, useRef, useState } from 'react'
-import { Button, Group, Menu, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
+import { Button, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconArrowLeft, IconChevronDown, IconPlus } from '../lib/icons'
 import { useNavigate } from 'react-router-dom'
@@ -45,6 +45,8 @@ import { FORMAT_LABELS, STOP_LABELS } from '../components/pageconversion/labels'
 import { SelectCards } from '../components/SelectCards'
 import { RULE_TEMPLATES, newRuleDraft, toRuleDraft, toRuleDtos, type RuleDraft } from '../components/pageconversion/ruleTemplates'
 import { PageHeader } from '../components/ui/PageHeader'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -383,7 +385,7 @@ function Plan({
         </Panel>
       )}
 
-      <div className="pc-plan-footer">
+      <div className="pc-plan-footer above-bottom-edge">
         <FooterSummary on={!!format} estimate={estimate} />
         <Group gap="sm" justify="flex-end" ml="auto">
           {format && (estimate.result || estimate.broken || estimate.startFailed) && (

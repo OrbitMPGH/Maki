@@ -110,6 +110,7 @@ export function AnimeResumeCallout({
           icon={IconDeviceTv}
           loading={pending === 'mark'}
           onConfirm={confirmMark}
+          dirty={false}
         >
           <Stack gap="sm">
             <NumberInput

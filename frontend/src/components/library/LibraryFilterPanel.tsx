@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Drawer, NumberInput, SegmentedControl } from '@mantine/core'
+import { NumberInput, SegmentedControl } from '@mantine/core'
 import { Plural, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -31,6 +31,7 @@ import {
 import { formatDecimal } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
 import { DrillPanes } from '../ui/DrillPanes'
+import { Drawer } from '../ui/Drawer'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '../ui/DrillPanel'
 import {
   DrillFooter,
@@ -601,6 +602,7 @@ export function LibraryFilterPanel({
       size="sm"
       title={t`Filters`}
       closeOnEscape={page === 'root'}
+      dirty={false}
       classNames={{ content: 'library-filter-drawer', body: 'library-filter-drawer-body' }}
     >
       <div className="library-filter-frame">

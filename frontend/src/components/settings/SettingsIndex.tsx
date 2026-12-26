@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Menu, UnstyledButton } from '@mantine/core'
+import { UnstyledButton } from '@mantine/core'
 import { IconCheck, IconChevronDown, IconListDetails } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import type { SettingsEntry } from '../../pages/settings/registry'
 import { pageTopEdge } from '../../lib/pageEdges'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { Menu } from '../ui/Menu'
 
 /**
  * Whichever card crosses a band of the viewport that starts `offset` px below the page's top edge and
@@ -110,7 +111,7 @@ export function SettingsJump({ entries }: { entries: SettingsEntry[] }) {
 
   return (
     <nav className="settings-jump" aria-label={t`Sections on this tab`}>
-      <Menu position="bottom-start" width="target" withinPortal>
+      <Menu position="bottom-start" width="target" withinPortal sheetTitle={t`Jump to a section`}>
         <Menu.Target>
           <UnstyledButton className="settings-jump-button">
             <IconListDetails size={16} className="settings-jump-icon" aria-hidden />

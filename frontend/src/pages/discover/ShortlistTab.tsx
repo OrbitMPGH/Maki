@@ -5,7 +5,7 @@ import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
-import { ActionIcon, Button, Group, Menu, Skeleton, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Group, Skeleton, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconAlertCircle,
   IconBookmark,
@@ -45,6 +45,7 @@ import { PreviewChapterButton } from '../../components/discover/PreviewChapterBu
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
 import { Disclosure } from '../../components/ui/Disclosure'
+import { Menu } from '../../components/ui/Menu'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
@@ -379,7 +380,7 @@ function ShortlistRow({
           </Tooltip>
 
           {item && !inLibrary && (
-            <Menu withinPortal position="bottom-end" width={220}
+            <Menu withinPortal sheetTitle={title} position="bottom-end" width={220}
               // Not transitionProps.onExited: a transitionProps object replaces the house transition.
               onExitTransitionEnd={() => {
                 if (!editAfterMenu.current) return

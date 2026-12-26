@@ -5,6 +5,7 @@ import type {
   DuplicateCopy,
   FileDetail,
   HealthCheck,
+  HideRequest,
   HealthFile,
   HealthFilesPage,
   MissingSummary,
@@ -20,7 +21,8 @@ import type {
   ScheduledJob,
   SourceFailures,
 } from '../../../src/api/health'
-import { api, cover, daysAgo, hoursAgo, minutesAgo, NOW } from '../api'
+import type { NeedsYouEntry } from '../../../src/api/needsYou'
+import { api, cover, daysAgo, daysAhead, hoursAgo, minutesAgo, NOW } from '../api'
 
 const check = (id: string, category: string, status: string, message: string, over: Partial<HealthCheck> = {}): HealthCheck => ({
   id,
@@ -47,7 +49,7 @@ export const passingChecks: HealthCheck[] = [
 export const warningChecks: HealthCheck[] = [
   check('storage:root:2', 'storage', 'warning', '/library/manhwa has 38 GB free (9%), below the 10% warning level'),
   check('storage:backup', 'storage', 'warning', 'The last backup was 11 days ago', { url: '/settings?tab=system' }),
-  check('job:metadata', 'job', 'warning', 'The metadata refresh job has not finished in 3 days', { acknowledged: true }),
+  check('job:metadata', 'job', 'warning', 'The metadata refresh job has not finished in 3 days', { acknowledged: true, hiddenFor: 'worse' }),
   check('connections:flaresolverr', 'connections', 'unavailable', 'FlareSolverr is not configured, 1 source needs it', {
     url: '/settings?tab=downloads',
   }),
@@ -65,11 +67,77 @@ export const groupedChecks: HealthCheck[] = [
   ...['Bluefin Boys', 'Snowfield Letters', 'The Ninth Kitchen', 'Clockwork Tea House'].map((name, i) =>
     check(`legacy:series:${i + 1}`, 'library', 'warning', `${name} is monitored but has no enabled sources`),
   ),
-  check('legacy:mapping:1', 'library', 'warning', 'Lanterns Over Kasumi is failing to refresh from Comick', { acknowledged: true }),
+  check('legacy:mapping:1', 'library', 'warning', 'Lanterns Over Kasumi is failing to refresh from Comick'),
   check('legacy:mapping:2', 'library', 'warning', 'Neon Shrine Maiden is failing to refresh from Comick'),
   check('legacy:mapping:3', 'library', 'warning', 'Under the Willow Gate is failing to refresh from Comick'),
   check('storage:root:1', 'storage', 'healthy', '/library/manga has 842 GB free (71%)'),
 ]
+
+/** A row of Needs you with the checks behind it, as the server sends them. */
+const needsEntry = (id: string, kind: string, checkIds: string[], over: Record<string, unknown> = {}) => {
+  const { facts, ...rest } = over
+  const open = { code: 'open', permission: 'Admin', args: { path: '/settings?tab=library&s=root-folders' } }
+  return {
+    id,
+    kind,
+    area: 'health',
+    severity: 'attention',
+    count: 1,
+    since: hoursAgo(30),
+    examples: [],
+    detail: null,
+    action: open,
+    actions: [open],
+    ...rest,
+    facts: { checkIds, ...(facts as object | undefined) },
+  } as unknown as NeedsYouEntry
+}
+
+/** Three drives behind one row, a failing source, a file problem, and one check nobody can settle. */
+export const needsChecks: HealthCheck[] = [
+  check('root:1', 'storage', 'error', '/library/manga is missing or not writable'),
+  check('legacy:root:1', 'library', 'error', 'Root folder is not reachable: /library/manga'),
+  check('staging:1', 'storage', 'unavailable', 'The download folder could not be measured'),
+  check('legacy:source:comick', 'library', 'warning', 'Comick is failing to refresh 3 series'),
+  check('job:metadata', 'job', 'warning', 'The metadata refresh job failed'),
+  check('system:database', 'system', 'healthy', 'The database passed its integrity check'),
+]
+
+export const needsEntries: NeedsYouEntry[] = [
+  needsEntry('folder-offline:1', 'folder-offline', ['root:1', 'legacy:root:1', 'staging:1'], { severity: 'blocked', count: 58 }),
+  needsEntry('source-failing:comick', 'source-failing', ['legacy:source:comick'], { count: 3, facts: { source: 'comick' } }),
+  { ...needsEntry('file-problem:missing', 'file-problem', []), facts: { problem: 'missing' } },
+]
+
+/**
+ * Checks that can be hidden: the page, the Needs you group and the hide call answer from the same list.
+ * `sent` collects what the page asked for.
+ */
+export function hidingHandlers(checks: HealthCheck[], entries: NeedsYouEntry[], sent: HideRequest[]) {
+  let live = checks.map((c) => ({ ...c }))
+  const idsOf = (entry: NeedsYouEntry) => (entry.facts.checkIds as string[] | undefined) ?? []
+  return [
+    http.get(api('/health'), () => HttpResponse.json(overview({ checks: live }))),
+    http.get(api('/needs-you'), () =>
+      HttpResponse.json(entries.filter((e) => idsOf(e).length === 0 || idsOf(e).some((id) => live.some((c) => c.id === id && !c.acknowledged)))),
+    ),
+    http.post(api('/health/checks/hide'), async ({ request }) => {
+      const body = (await request.json()) as HideRequest
+      sent.push(body)
+      live = live.map((c) =>
+        body.ids.includes(c.id)
+          ? {
+              ...c,
+              acknowledged: body.for !== null,
+              hiddenFor: body.for,
+              hiddenUntil: body.for === 'week' ? (body.until ?? daysAhead(7)) : null,
+            }
+          : c,
+      )
+      return HttpResponse.json({ updated: body.ids.length })
+    }),
+  ]
+}
 
 export const runningScan: HealthScan = { id: 7, status: 'running', completed: 1840, total: 6200, verify: false }
 export const verifyScan: HealthScan = { id: 8, status: 'pending', completed: 0, total: 6200, verify: true }
@@ -768,8 +836,7 @@ export const healthHandlers = [
   http.post(api('/health/refresh'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/scans'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/scans/:id/cancel'), () => HttpResponse.json(operations[0])),
-  http.post(api('/health/checks/acknowledge'), () => HttpResponse.json(operations[0])),
-  http.post(api('/health/checks/acknowledge/bulk'), () => HttpResponse.json(operations[0])),
+  http.post(api('/health/checks/hide'), () => HttpResponse.json({ updated: 1 })),
   http.post(api('/health/findings/review'), () => HttpResponse.json(operations[0])),
   http.put(api('/health/findings/:id'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/repairs'), () => HttpResponse.json(operations[0])),

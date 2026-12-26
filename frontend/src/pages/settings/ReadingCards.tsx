@@ -8,7 +8,6 @@ import {
   Code,
   Group,
   List,
-  Modal,
   Stack,
   Switch,
   Text,
@@ -29,6 +28,7 @@ import {
   type KavitaLiveStatus,
 } from '../../api/reader'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
+import { Modal } from '../../components/ui/Modal'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from '../../components/settings/MintConfirmation'
 import { Callout } from '../../components/ui/Callout'

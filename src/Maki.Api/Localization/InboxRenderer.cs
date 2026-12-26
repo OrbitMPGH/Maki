@@ -36,6 +36,39 @@ public sealed class InboxRenderer(ILocalizer localizer)
             return (storedTitle, storedBody);
         }
 
+        var args = Arguments(locale, paramsJson, seriesTitle);
+        var title = localizer.GetFor(locale, $"{messageKey}.title", args);
+        var body = localizer.GetFor(locale, $"{messageKey}.body", args);
+
+        // A free-text note somebody typed (an admin's reason for declining a request). It is their
+        // words, in whatever language they wrote them, so it is appended rather than translated.
+        if (args.TryGetValue("note", out var note) && note is string { Length: > 0 } text)
+        {
+            body = $"{body}. {text}";
+        }
+
+        return (title, body);
+    }
+
+    /// <summary>
+    /// The body without the series in front of it, for a row that already leads with the title. Null
+    /// for a row with no key or no series left, and for a message that names no series.
+    /// </summary>
+    public string? RenderNews(string locale, string? messageKey, string? paramsJson, string? seriesTitle)
+    {
+        if (string.IsNullOrEmpty(messageKey) || seriesTitle is null)
+        {
+            return null;
+        }
+
+        var key = $"{messageKey}.news";
+        var news = localizer.GetForOrKey(locale, key, Arguments(locale, paramsJson, seriesTitle));
+        return news == key ? null : news;
+    }
+
+    /// <summary>A row's stored parameters as its message wants them, worded in the reader's language.</summary>
+    private Dictionary<string, object?> Arguments(string locale, string? paramsJson, string? seriesTitle)
+    {
         var args = Parse(paramsJson);
 
         // Never stored on the row: this app resolves a series' display title per user, so somebody
@@ -103,17 +136,7 @@ public sealed class InboxRenderer(ILocalizer localizer)
                 new Dictionary<string, object?> { ["value"] = value.ToString(gigabytes ? "0.0" : "0", Culture(locale)) });
         }
 
-        var title = localizer.GetFor(locale, $"{messageKey}.title", args);
-        var body = localizer.GetFor(locale, $"{messageKey}.body", args);
-
-        // A free-text note somebody typed (an admin's reason for declining a request). It is their
-        // words, in whatever language they wrote them, so it is appended rather than translated.
-        if (args.TryGetValue("note", out var note) && note is string { Length: > 0 } text)
-        {
-            body = $"{body}. {text}";
-        }
-
-        return (title, body);
+        return args;
     }
 
     private static System.Globalization.CultureInfo Culture(string locale)

@@ -4,12 +4,15 @@ import {
   IconHistory,
   IconHeartbeat,
   IconHome,
+  IconHomeFilled,
   IconInbox,
   IconLibrary,
+  IconLibraryFilled,
   IconPlus,
   IconRefreshDot,
   IconSettings,
   IconCompass,
+  IconCompassFilled,
   type Icon,
 } from './lib/icons'
 import { msg } from '@lingui/core/macro'
@@ -24,6 +27,8 @@ export interface NavItem {
   label: MessageDescriptor
   path: string
   icon: Icon
+  /** Drawn in the phone bar while this page is open. */
+  iconOpen?: Icon
   end?: boolean
   /** Pages reached from this one that have no nav item of their own; they light it as its section. */
   within?: string[]
@@ -36,10 +41,10 @@ export const NAV_SECTIONS: { label: MessageDescriptor; items: NavItem[] }[] = [
       // Both carry real paths of their own; "/" is a redirect to whichever the user chose as
       // their start page (see StartPageRedirect in App.tsx), not a page. That's also why neither
       // needs `end` any more, since nothing here prefix-matches anything else.
-      { label: msg`Home`, path: '/home', icon: IconHome },
-      { label: msg`Library`, path: '/library', icon: IconLibrary, within: ['/series/'] },
+      { label: msg`Home`, path: '/home', icon: IconHome, iconOpen: IconHomeFilled },
+      { label: msg`Library`, path: '/library', icon: IconLibrary, iconOpen: IconLibraryFilled, within: ['/series/'] },
       { label: msg`Add series`, path: '/add', icon: IconPlus },
-      { label: msg`Discover`, path: '/discover', icon: IconCompass, within: ['/creator/'] },
+      { label: msg`Discover`, path: '/discover', icon: IconCompass, iconOpen: IconCompassFilled, within: ['/creator/'] },
       { label: msg`Import`, path: '/import', icon: IconFolderDown },
       // "Stats" rather than "Rewind": the page is a standing reading dashboard, and Rewind is the
       // year playback it launches. Naming the whole thing after the once-a-year part is what made
@@ -60,6 +65,12 @@ export const NAV_SECTIONS: { label: MessageDescriptor; items: NavItem[] }[] = [
     items: [{ label: msg`Health`, path: '/health', icon: IconHeartbeat }, { label: msg`Settings`, path: '/settings', icon: IconSettings }],
   },
 ]
+
+/**
+ * The places someone reads from: in the bar at the bottom of a phone, and in the top bar while the
+ * sidebar is folded. Everything else is one press further, in the Menu sheet or the drawer.
+ */
+export const READING_PATHS = ['/home', '/library', '/discover']
 
 export const ALL_ITEMS = NAV_SECTIONS.flatMap((s) => s.items)
 

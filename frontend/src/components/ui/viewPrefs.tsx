@@ -1,5 +1,5 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { ActionIcon, Menu, SegmentedControl, useMatches } from '@mantine/core'
+import { ActionIcon, SegmentedControl, useMatches } from '@mantine/core'
 import { IconCheck, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
@@ -8,6 +8,7 @@ import { useLingui } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
 import { OverflowButton } from './OverflowButton'
 import { Tooltip } from './Tooltip'
+import { Menu } from './Menu'
 
 /**
  * The grid/list and density controls shared by Library, Discover, Add series and the creator page.

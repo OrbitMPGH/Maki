@@ -73,6 +73,12 @@ already in your library before v0.37.0 don't announce the related works they alr
 Weekly is ready** tells you when your picks for the week are in. It is off by default and never
 names the titles.
 
+A finished download has a **Read** button that opens the chapter, in the bell, on the Notifications page
+and in the popup. In the bell, **To read**, **Library** and **Server** show only one kind.
+
+Three or more status changes, new sources or better copies in a row on one day fold into one line.
+Press it to see each series.
+
 Repeated notifications of the same kind about one series stack into one, as long as each comes within
 12 hours of the last. While you read, finished downloads add up to
 a single unread entry, such as "20 chapters ready to read", marked ×3. A push notification or open
