@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { useLingui } from '@lingui/react/macro'
 import { api } from '../../api/client'
 import { errorText } from '../../api/errorText'
 import { readingStatusVersion, useSetReadingStatus, type BehaviourSeries } from '../../api/hooks'
@@ -38,7 +38,7 @@ export function useDropQuietSeries() {
       queryClient.invalidateQueries({ queryKey: ['reading-behaviour'] }),
     ])
 
-  const drop = async ({ seriesId, title: seriesTitle }: BehaviourSeries) => {
+  const drop = async ({ seriesId, title: seriesTitle, coverUrl }: BehaviourSeries) => {
     mark(seriesId, true)
     let previous: ReadingStatus
     try {
@@ -57,18 +57,15 @@ export function useDropQuietSeries() {
     void refresh()
     const applied = readingStatusVersion(seriesId)
     notifications.undo({
-      message: <Trans>Dropped {seriesTitle}.</Trans>,
-      onUndo: () => {
+      name: seriesTitle,
+      cover: coverUrl,
+      did: t`Dropped`,
+      onUndo: async () => {
         // Another status change since this toast appeared wins.
         if (readingStatusVersion(seriesId) !== applied) return
-        setStatus
-          .mutateAsync({ seriesId, status: previous })
-          .then(refresh)
-          .then(() => mark(seriesId, false))
-          .catch((error: unknown) => {
-            const reason = errorText(error)
-            notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })
-          })
+        await setStatus.mutateAsync({ seriesId, status: previous })
+        await refresh()
+        mark(seriesId, false)
       },
     })
   }

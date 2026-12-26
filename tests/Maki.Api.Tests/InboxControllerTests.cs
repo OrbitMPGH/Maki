@@ -24,9 +24,12 @@ public class InboxControllerTests : IDisposable
     private readonly TestDb _db = new();
     private readonly int _alice;
     private readonly int _bob;
+    private readonly Clock _clock = new();
+    private readonly RemovedInboxRows _removed;
 
     public InboxControllerTests()
     {
+        _removed = new RemovedInboxRows(_clock);
         _alice = _db.SeedUser("alice", MakiPermission.Admin);
         _bob = _db.SeedUser("bob", MakiPermission.None);
     }
@@ -94,6 +97,79 @@ public class InboxControllerTests : IDisposable
 
         using var db = _db.NewContext();
         Assert.True(db.UserNotifications.IgnoreQueryFilters().Any(n => n.Id == bobsRow));
+    }
+
+    [Fact]
+    public async Task Undo_puts_a_dismissed_notification_back_as_it_was()
+    {
+        var older = Seed(_alice, "Older");
+        var row = Seed(_alice, "Alice one", read: true, seriesId: 7);
+        Seed(_alice, "Newer");
+        using (var before = _db.NewContext())
+        {
+            before.UserNotifications.IgnoreQueryFilters().Where(n => n.Id == row)
+                .ExecuteUpdate(s => s.SetProperty(n => n.RepeatCount, 3));
+        }
+
+        await Controller(_alice).Dismiss(row, default);
+        Assert.IsType<NoContentResult>(await Controller(_alice).Restore(row, default));
+
+        // Under its old id, so the feed shows it in its old place.
+        var page = Ok<InboxPageDto>(await Controller(_alice).List());
+        Assert.Equal(["Newer", "Alice one", "Older"], page.Items.Select(i => i.Title));
+        var back = page.Items[1];
+        Assert.Equal(row, back.Id);
+        Assert.NotEqual(older, back.Id);
+        Assert.True(back.Read);
+        Assert.Equal(3, back.RepeatCount);
+        Assert.Equal(7, back.SeriesId);
+    }
+
+    [Fact]
+    public async Task Undo_brings_a_notification_back_once()
+    {
+        var row = Seed(_alice, "Alice one");
+        await Controller(_alice).Dismiss(row, default);
+
+        await Controller(_alice).Restore(row, default);
+
+        Assert.IsType<NotFoundResult>(await Controller(_alice).Restore(row, default));
+        using var db = _db.NewContext();
+        Assert.Single(db.UserNotifications.IgnoreQueryFilters());
+    }
+
+    [Fact]
+    public async Task One_user_cannot_bring_back_what_another_dismissed()
+    {
+        var row = Seed(_bob, "Bob one");
+        await Controller(_bob).Dismiss(row, default);
+
+        Assert.IsType<NotFoundResult>(await Controller(_alice).Restore(row, default));
+        Assert.IsType<NoContentResult>(await Controller(_bob).Restore(row, default));
+    }
+
+    [Fact]
+    public async Task Undo_of_a_dismissed_notification_expires()
+    {
+        var row = Seed(_alice, "Alice one");
+        await Controller(_alice).Dismiss(row, default);
+        _clock.Now += RemovedInboxRows.Keep;
+
+        Assert.IsType<NotFoundResult>(await Controller(_alice).Restore(row, default));
+    }
+
+    [Fact]
+    public void Dismissed_rows_are_capped_oldest_first()
+    {
+        for (var i = 1; i <= RemovedInboxRows.MaxEntries + 1; i++)
+        {
+            _removed.Remember(i, new UserNotification { Id = i, UserId = _alice });
+            _clock.Now += TimeSpan.FromMilliseconds(1);
+        }
+
+        Assert.Null(_removed.Take(_alice, 1));
+        Assert.NotNull(_removed.Take(_alice, 2));
+        Assert.NotNull(_removed.Take(_alice, RemovedInboxRows.MaxEntries + 1));
     }
 
     [Fact]
@@ -292,7 +368,7 @@ public class InboxControllerTests : IDisposable
         return new InboxController(
             db, new UserSettingsService(db, user), user,
             new InboxRenderer(new TestLocalizer()), new TestRequestLocale(), new StoppedClock(T0),
-            new TestLocalizer());
+            new TestLocalizer(), removedRows: _removed);
     }
 
     private int Seed(
@@ -324,4 +400,11 @@ public class InboxControllerTests : IDisposable
     /// <summary>Digs the count out of the anonymous `{ count }` the endpoint returns.</summary>
     private static int Unread(object payload) =>
         (int)payload.GetType().GetProperty("count")!.GetValue(payload)!;
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = T0;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }

@@ -1,10 +1,22 @@
-import { Button, Group, Notification, Portal, Text } from '@mantine/core'
-import { t } from '@lingui/core/macro'
+import { ActionIcon, Button, Notification, Portal } from '@mantine/core'
+import { plural, t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
-import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconInfoCircle, type Icon } from './icons'
-import { toastDuration } from './a11yPrefs'
+import { Thumb } from '../components/ui/Thumb'
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconArrowBackUp,
+  IconCircleCheck,
+  IconInfoCircle,
+  IconX,
+  type Icon,
+} from './icons'
+import { toastDuration, useReduceMotion } from './a11yPrefs'
+import { announce } from './announce'
+import { UndoClock } from './undoClock'
+import { coversOf, namesOf, UndoGroup, type KeptBy, type UndoEntry } from './undoGroup'
 
 export interface ToastData {
   /** Showing a toast with an id that is already up replaces it in place. */
@@ -17,11 +29,6 @@ export interface ToastData {
   loading?: boolean
   /** Milliseconds on screen, or false to stay until dismissed. Settings > Accessibility can lengthen it. */
   autoClose?: number | false
-  /**
-   * The toast holds a control someone may need, such as Undo. It stays at least `ACTION_DURATION`,
-   * since a keyboard or screen reader user first has to hear it and then reach it (Alt+T).
-   */
-  withAction?: boolean
   withCloseButton?: boolean
   /** Runs however the toast goes: its close button, a swipe, or `hide`. Not on timing out. */
   onClose?: () => void
@@ -30,19 +37,54 @@ export interface ToastData {
 }
 
 export interface UndoToastData {
-  message: ReactNode
-  onUndo: () => void
+  /** What was acted on: a series, a saved filter. */
+  name?: string
+  /** What happened to it, in one line without a full stop. */
+  did: string
+  cover?: string | null
+  /** For one action on several titles, in place of `cover`. */
+  covers?: readonly (string | null | undefined)[]
+  /** One action on several titles that come back one by one, in place of `name`, `cover` and `onUndo`. */
+  items?: readonly { name: string; cover?: string | null; onUndo: () => unknown }[]
+  /** Stands in for the cover where there is none. */
+  icon?: Icon
+  /**
+   * May return a promise: the toast stays until it settles. When it rejects, the toast says why and
+   * offers another try, so the mutation behind it needs `meta.silent`.
+   */
+  onUndo?: () => unknown
+  /** After a run of Undo, whether or not all of it came back. */
+  afterUndo?: () => void
   /** Runs once when the toast goes any other way: closed, swiped or timed out. */
-  onKeep?: () => void
+  onKeep?: (by: KeptBy) => void
+  /** The same action again, while the toast is open, joins it: `did` then speaks for all of them. */
+  join?: { action: string; did: (count: number) => string }
+  /** Other answers to the same question, beside Undo. Each closes the toast. */
+  also?: readonly { label: string; icon: Icon; onClick: () => void }[]
+  /** As for `show`: replaces the toast that has it. The replaced one's action is kept. */
+  id?: string
   autoClose?: number
 }
 
 const TOAST_DURATION = 6000
+/**
+ * The least time an Undo toast stays: a keyboard or screen reader user first has to hear it and then
+ * reach it (Alt+T). Notification timing scales it, so Longer gives more than Standard.
+ */
 const ACTION_DURATION = 30_000
 
 // Sonner numbers toasts with no id itself, and `hide` takes the string `show` returned, which would
 // never match a numeric id. Every toast gets a string one here instead.
 let nextId = 0
+
+/** The toasts on screen, oldest first. */
+let onScreen: string[] = []
+const left = (id: string) => {
+  onScreen = onScreen.filter((other) => other !== id)
+}
+const entered = (id: string) => {
+  if (!onScreen.includes(id)) onScreen.push(id)
+}
 
 const ERROR_TONES = new Set(['var(--danger)'])
 
@@ -53,9 +95,9 @@ const TONE_ICONS: Record<string, Icon> = {
 }
 
 /**
- * Sonner owns the behaviour (stacking, swipe to dismiss, pausing on hover and in a hidden tab) and
- * Mantine's Notification draws each toast, so a toast keeps Maki's look and theme.css styles it as
- * before. Every toast carries an icon in its tone: without one Mantine draws a coloured bar down
+ * Every toast but Undo's (`showUndo`). Sonner owns the behaviour (stacking, swipe to dismiss, pausing
+ * on hover and in a hidden tab) and Mantine's Notification draws each toast, so a toast keeps Maki's
+ * look and theme.css styles it as before. Every toast carries an icon in its tone: without one Mantine draws a coloured bar down
  * the left edge.
  *
  * Sonner's list is already a polite live region, so only an error keeps Mantine's `role="alert"`;
@@ -67,9 +109,10 @@ function show(data: ToastData): string {
   const id = data.id ?? `toast-${++nextId}`
   // A loading toast stays until the call that started it replaces or hides it.
   const asked = data.autoClose ?? (data.loading ? false : TOAST_DURATION)
-  // The Notification timing choice applies here, once, so no call site has to know about it. It
-  // scales the action floor too, so Longer gives an Undo more time than Standard.
-  const duration = asked === false ? Infinity : toastDuration(asked, data.withAction ? ACTION_DURATION : 0)
+  // The Notification timing choice applies here, once, so no call site has to know about it.
+  const duration = asked === false ? Infinity : toastDuration(asked)
+  replaced(id)
+  entered(id)
   toast.custom(
       (toastId) => (
           <Notification
@@ -88,44 +131,252 @@ function show(data: ToastData): string {
       {
         id,
         duration,
-        onDismiss: data.onClose,
-        onAutoClose: data.onTimeout,
+        onDismiss: () => {
+          left(id)
+          data.onClose?.()
+        },
+        onAutoClose: () => {
+          left(id)
+          data.onTimeout?.()
+        },
       },
   )
   return id
 }
 
-/** A toast with an Undo button. Exactly one of `onUndo` and `onKeep` runs. */
-function showUndo({ message, onUndo, onKeep, autoClose }: UndoToastData): string {
-  let settled = false
-  const settle = (undo: boolean) => {
-    if (settled) return
-    settled = true
-    if (undo) onUndo()
-    else onKeep?.()
+interface UndoShown {
+  id: string
+  data: UndoToastData
+  group: UndoGroup
+  clock: UndoClock
+}
+
+/** The Undo toasts on screen, by toast id. */
+const undos = new Map<string, UndoShown>()
+
+/** A toast is about to take the place of the one with this id, if there is one. */
+function replaced(id: string) {
+  const shown = undos.get(id)
+  if (!shown) return
+  undos.delete(id)
+  shown.clock.stop()
+  shown.group.keep('closed')
+}
+
+function close(shown: UndoShown, by: KeptBy) {
+  shown.clock.stop()
+  shown.group.keep(by)
+  toast.dismiss(shown.id)
+}
+
+/** Draws the toast, or draws it again: Sonner measures a toast anew only when it is given a new one. */
+function draw(shown: UndoShown) {
+  const { id } = shown
+  undos.set(id, shown)
+  entered(id)
+  toast.custom(() => <UndoToast shown={shown} />, {
+    id,
+    // Its own clock closes it, so the ring and the end are one.
+    duration: Infinity,
+    onDismiss: () => {
+      left(id)
+      if (undos.get(id) !== shown) return
+      undos.delete(id)
+      shown.clock.stop()
+      shown.group.keep('closed')
+    },
+  })
+}
+
+/** Under a new id at the front, since Sonner stacks toasts in the order they first came up. */
+function drawInFront(shown: UndoShown) {
+  if (onScreen.at(-1) !== shown.id) {
+    const old = shown.id
+    undos.delete(old)
+    shown.id = `toast-${++nextId}`
+    toast.dismiss(old)
   }
-  const id = show({
-    autoClose,
-    withAction: true,
-    onClose: () => settle(false),
-    onTimeout: () => settle(false),
-    message: (
-        <Group gap="xs" wrap="wrap">
-          <Text size="sm">{message}</Text>
-          <Button
+  draw(shown)
+}
+
+/**
+ * A toast with Undo: what was acted on, what happened to it, and a button whose ring is the time
+ * left. Every Undo in a toast comes through here.
+ */
+function showUndo(data: UndoToastData): string {
+  const entries: UndoEntry[] = data.items
+    ? data.items.map((item) => ({ name: item.name, covers: [item.cover], undo: item.onUndo }))
+    : [{ name: data.name ?? '', covers: data.covers ?? [data.cover], undo: () => data.onUndo?.(), keep: data.onKeep }]
+
+  if (data.join) {
+    for (const shown of undos.values()) {
+      if (shown.data.join?.action !== data.join.action || !shown.group.join(...entries)) continue
+      shown.clock.restart()
+      drawInFront(shown)
+      return shown.id
+    }
+  }
+
+  const id = data.id ?? `toast-${++nextId}`
+  replaced(id)
+  const shown: UndoShown = {
+    id,
+    data,
+    group: new UndoGroup(entries, () => changed(shown)),
+    clock: new UndoClock(toastDuration(data.autoClose ?? TOAST_DURATION, ACTION_DURATION), () => close(shown, 'timeout')),
+  }
+  draw(shown)
+  announce(`${undoText(shown).title}. ${data.did}`)
+  return id
+}
+
+function changed(shown: UndoShown) {
+  const { phase } = shown.group
+  // A join draws the toast itself, once its clock has started again.
+  if (phase === 'open') return
+  shown.clock.stop()
+  if (phase !== 'undoing') shown.data.afterUndo?.()
+  if (phase === 'settled') toast.dismiss(shown.id)
+  else if (undos.get(shown.id) === shown) draw(shown)
+  // Closed while the undo was still running: a failure brings it back.
+  else if (phase === 'failed') drawInFront(shown)
+}
+
+/** The two lines of an Undo toast. */
+function undoText({ data, group }: UndoShown): { title: string; line: string } {
+  const { first, more } = namesOf(group.entries)
+  const names = more > 0 ? plural(more, { one: `${first} and # more`, other: `${first} and # more` }) : first
+  const count = group.entries.length
+  if (group.phase === 'failed') {
+    const { reason, restored } = group
+    if (count + restored === 1) return { title: names, line: t`Undo failed: ${reason}` }
+    return { title: t`${restored} came back, ${count} did not`, line: `${names}: ${reason}` }
+  }
+  if (count === 1 || !data.join) return { title: names, line: data.did }
+  return { title: data.join.did(count), line: names }
+}
+
+/** Runs down with the clock. Steps once a second under reduced motion. */
+function UndoRing({ clock }: { clock: UndoClock }) {
+  const arc = useRef<SVGCircleElement>(null)
+  const still = useReduceMotion()
+  useLayoutEffect(() => {
+    const run = arc.current?.animate([{ strokeDashoffset: '0' }, { strokeDashoffset: '100' }], {
+      duration: clock.total,
+      fill: 'both',
+      easing: still ? `steps(${Math.max(1, Math.round(clock.total / 1000))})` : 'linear',
+    })
+    if (!run) return
+    const follow = () => {
+      run.currentTime = clock.total - clock.remaining
+      if (clock.running) run.play()
+      else run.pause()
+    }
+    follow()
+    const off = clock.subscribe(follow)
+    return () => {
+      off()
+      run.cancel()
+    }
+  }, [clock, still])
+  return (
+    <svg className="maki-undo-ring" width={18} height={18} viewBox="0 0 20 20" aria-hidden>
+      <circle cx={10} cy={10} r={8} />
+      <circle ref={arc} cx={10} cy={10} r={8} pathLength={100} />
+    </svg>
+  )
+}
+
+/** The pointer or focus on the toast, or a hidden tab, stops its clock. */
+function useHeldClock(clock: UndoClock) {
+  // A toast redrawn in front is on screen twice for a moment, so each one lets go only of its own.
+  const own = useId()
+  useEffect(() => {
+    const hidden = () => (document.hidden ? clock.hold(`${own}tab`) : clock.release(`${own}tab`))
+    hidden()
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      for (const by of ['tab', 'pointer', 'focus']) clock.release(`${own}${by}`)
+    }
+  }, [clock, own])
+  return {
+    onPointerEnter: () => clock.hold(`${own}pointer`),
+    onPointerLeave: () => clock.release(`${own}pointer`),
+    onPointerCancel: () => clock.release(`${own}pointer`),
+    onFocus: () => clock.hold(`${own}focus`),
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) clock.release(`${own}focus`)
+    },
+  }
+}
+
+function UndoToast({ shown }: { shown: UndoShown }) {
+  const { data, group, clock } = shown
+  const held = useHeldClock(clock)
+  const covers = coversOf(group.entries)
+  const failed = group.phase === 'failed'
+  const { title, line } = undoText(shown)
+  const Glyph = failed ? IconAlertCircle : (data.icon ?? IconArrowBackUp)
+  return (
+    // Not read out from Sonner's live region, where every join would be: `announce` says it once.
+    <div className="maki-toast maki-undo" role="group" aria-label={title} aria-live="off" data-failed={failed || undefined} {...held}>
+      {covers.length > 0 ? (
+        <span className="maki-undo-covers">
+          {covers.map((cover) => (
+            <Thumb key={cover} src={cover} width={34} />
+          ))}
+        </span>
+      ) : (
+        <span className="maki-undo-icon" aria-hidden>
+          <Glyph size={18} />
+        </span>
+      )}
+      <div className="maki-undo-text" role={failed ? 'alert' : undefined} key={failed ? 'failed' : 'open'}>
+        <span className="maki-undo-title">{title}</span>
+        <span className="maki-undo-line">{line}</span>
+      </div>
+      <Button
+        className="maki-undo-button"
+        size="xs"
+        variant="default"
+        leftSection={!failed && Number.isFinite(clock.total) ? <UndoRing clock={clock} /> : undefined}
+        loading={group.phase === 'undoing'}
+        onClick={() => void group.undo()}
+      >
+        {failed ? t`Try again` : t`Undo`}
+      </Button>
+      <ActionIcon
+        className="maki-undo-close"
+        variant="subtle"
+        color="var(--neutral)"
+        size="md"
+        aria-label={t`Close`}
+        onClick={() => close(shown, 'closed')}
+      >
+        <IconX size={16} />
+      </ActionIcon>
+      {data.also && !failed && group.entries.length === 1 && (
+        <div className="maki-undo-also">
+          {data.also.map(({ label, icon: AlsoIcon, onClick }) => (
+            <Button
+              key={label}
               size="xs"
               variant="subtle"
+              leftSection={<AlsoIcon size={16} />}
+              disabled={group.phase === 'undoing'}
               onClick={() => {
-                settle(true)
-                toast.dismiss(id)
+                close(shown, 'closed')
+                onClick()
               }}
-          >
-            {t`Undo`}
-          </Button>
-        </Group>
-    ),
-  })
-  return id
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** Import this, never `sonner` directly, so every toast goes through the same look. */
@@ -139,6 +390,9 @@ export const notifications = {
   undo: showUndo,
   /** Dismisses every toast. */
   clean: () => {
+    // Settled here: with no toaster mounted nothing answers the dismiss, and a later one would join them.
+    for (const id of [...undos.keys()]) replaced(id)
+    onScreen = []
     toast.dismiss()
   },
 }
@@ -158,7 +412,7 @@ export function AppToaster() {
             visibleToasts={4}
             gap={10}
             offset={16}
-            mobileOffset={12}
+            mobileOffset={{ top: 12, right: 12, bottom: 'var(--toast-bottom)', left: 12 }}
             containerAriaLabel={t`Notifications`}
             className="maki-toaster"
             style={{ '--width': '440px' } as CSSProperties}

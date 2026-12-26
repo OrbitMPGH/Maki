@@ -592,7 +592,7 @@ export function DiscoverDetailModal({
                   />
                 )}
                 {inLibrarySeriesId == null && (
-                  <ShortlistButton compact providerId={item.providerId} title={title} source={savedFrom} />
+                  <ShortlistButton compact providerId={item.providerId} title={title} cover={item.thumbUrl ?? cover} source={savedFrom} />
                 )}
                 {/* The add panel portals its own primary action in here, so the bar's button is the
                     same add with the same settings, not a second copy of the form's state. */}
@@ -788,10 +788,16 @@ export function DiscoverDetailModal({
                             compact
                             providerId={item.providerId}
                             title={title}
+                            cover={item.thumbUrl ?? cover}
                             source={savedFrom}
                           />
                         )}
-                        <RecommendationFeedbackMenu providerId={item.providerId} compact />
+                        <RecommendationFeedbackMenu
+                          providerId={item.providerId}
+                          title={title}
+                          cover={item.thumbUrl ?? cover}
+                          compact
+                        />
                         {!whereNextEmpty && (
                           <Button
                             className="where-next-jump"

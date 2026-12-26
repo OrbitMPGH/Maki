@@ -750,6 +750,7 @@ function SeriesDetailBody() {
   const dismissCompleteHint = useDismissCompleteHint()
   const dismissRateHint = useDismissRateHint()
   const restoreSeries = useRestoreSeries()
+  const undoArchive = useRestoreSeries({ silent: true })
   const removeArchivedFiles = useRemoveArchivedFiles()
   const refresh = useRefreshSeries()
   const refreshMetadata = useRefreshMetadata()
@@ -2523,28 +2524,15 @@ function SeriesDetailBody() {
         notify.ok(message)
         return
       }
-      const id = notifications.show({
-        color: 'var(--ok)',
-        withAction: true,
-        message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">{message}</Text>
-              <Button
-                  size="xs"
-                  variant="subtle"
-                  style={{ flexShrink: 0 }}
-                  onClick={() => {
-                    notifications.hide(id)
-                    ratingToast.current = null
-                    undo()
-                  }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-        ),
+      ratingToast.current = notifications.undo({
+        name: series.displayTitle,
+        cover: series.coverUrl,
+        did: message,
+        onUndo: () => {
+          ratingToast.current = null
+          undo()
+        },
       })
-      ratingToast.current = id
     })
   }
 
@@ -2601,59 +2589,12 @@ function SeriesDetailBody() {
       return
     }
 
-    // Kept open (not hidden) until the undo mutation actually resolves, so a failure has
-    // somewhere to show a retry rather than silently vanishing along with the toast.
-    const performUndo = async () => {
-      notifications.update({
-        id,
-        autoClose: false,
-        message: (
-          <Group gap="xs" wrap="nowrap" justify="space-between">
-            <Text size="sm">
-              <Trans>Won't suggest resuming from this anime again.</Trans>
-            </Text>
-            <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} loading disabled>
-              <Trans>Undo</Trans>
-            </Button>
-          </Group>
-        ),
-      })
-      try {
-        await dismissAnimeResumeMutation.mutateAsync({ undo: true })
-        notifications.hide(id)
-      } catch (error) {
-        const reason = errorText(error)
-        notifications.update({
-          id,
-          color: 'var(--danger)',
-          autoClose: false,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Undo failed: {reason}</Trans>
-              </Text>
-              <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={performUndo}>
-                <Trans>Retry</Trans>
-              </Button>
-            </Group>
-          ),
-        })
-      }
-    }
-
-    const id = notifications.show({
+    notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            <Trans>Won't suggest resuming from this anime again.</Trans>
-          </Text>
-          <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={performUndo}>
-            <Trans>Undo</Trans>
-          </Button>
-        </Group>
-      ),
+      name: series?.displayTitle,
+      cover: series?.coverUrl,
+      did: staticT`Won't suggest resuming from this anime again`,
+      onUndo: () => dismissAnimeResumeMutation.mutateAsync({ undo: true }),
     })
   }
 
@@ -2882,30 +2823,17 @@ function SeriesDetailBody() {
   const chapterMoreBusy = chapterMoreGroups.some((g) => g.some((a) => a.loading))
 
   const showArchivedToast = (filesKept: boolean) => {
-    const id = notifications.show({
-      color: 'var(--ok)',
-      autoClose: filesKept ? 8000 : 4000,
-      withAction: filesKept,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            <Trans context="series">Archived</Trans>
-          </Text>
-          {filesKept && (
-            <Button
-              size="xs"
-              variant="subtle"
-              style={{ flexShrink: 0 }}
-              onClick={() => {
-                notifications.hide(id)
-                restoreArchived(false)
-              }}
-            >
-              <Trans>Undo</Trans>
-            </Button>
-          )}
-        </Group>
-      ),
+    const did = staticT({ message: 'Archived', context: 'series' })
+    if (!filesKept) {
+      notifications.show({ color: 'var(--ok)', autoClose: 4000, message: did })
+      return
+    }
+    notifications.undo({
+      autoClose: 8000,
+      name: series.displayTitle,
+      cover: series.coverUrl,
+      did,
+      onUndo: () => undoArchive.mutateAsync({ id: series.id }),
     })
   }
 

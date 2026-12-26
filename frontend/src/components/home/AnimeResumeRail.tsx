@@ -2,13 +2,14 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
-import { Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
+import { Button, Group, Menu, Modal, SimpleGrid } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconClock, IconDeviceTv, IconEyeOff, IconPlus } from '../../lib/icons'
 import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '../../api/animeResume'
 import { errorText } from '../../api/errorText'
 import { notifications } from '../../lib/toast'
 import type { RecommendationItem } from '../../api/hooks'
+import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { PosterSkeletons } from '../PosterSkeletons'
 import { EmptyState } from '../ui/EmptyState'
@@ -16,9 +17,11 @@ import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Rail } from '../ui/Rail'
+import { Reflow } from '../ui/Reflow'
 import { DensityMenu, useDensityPref } from '../ui/viewPrefs'
 import { chapterLabel, serverChapterLabel } from '../../format'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { forget, willLeave, willReturn } from '../../lib/reflow'
 
 /**
  * Horizontal rail of series whose anime the reader finished but the manga hasn't caught up to.
@@ -39,7 +42,7 @@ export function AnimeResumeRail({
   return (
     <Rail>
       {items.map((item) => (
-        <div key={item.mangaBakaId} className="discover-rail-item reading-card">
+        <div key={item.mangaBakaId} className="discover-rail-item reading-card" data-reflow={`title:${item.mangaBakaId}`}>
           <AnimeResumeCard item={item} onOpen={onOpen} />
           <AnimeResumeCardMenu item={item} />
         </div>
@@ -63,6 +66,7 @@ export function AnimeResumeExpandModal({
   const { density, setDensity, cols } = useDensityPref('fromanime-expand')
   const items = data?.items
   const phone = useMediaQuery('(max-width: 48em)') ?? false
+  const gridRef = useRef<HTMLDivElement>(null)
 
   return (
     <Modal
@@ -86,14 +90,18 @@ export function AnimeResumeExpandModal({
           <Group justify="flex-end" mb="sm">
             <DensityMenu value={density} onChange={setDensity} />
           </Group>
-          <SimpleGrid cols={cols} spacing="md">
-            {items.map((item) => (
-              <div key={item.mangaBakaId} className="reading-card">
-                <AnimeResumeCard item={item} onOpen={onOpen} />
-                <AnimeResumeCardMenu item={item} />
-              </div>
-            ))}
-          </SimpleGrid>
+          <div ref={gridRef}>
+            <SimpleGrid cols={cols} spacing="md">
+              <Reflow within={gridRef} kind="card">
+                {items.map((item) => (
+                  <div key={item.mangaBakaId} className="reading-card" data-reflow={`title:${item.mangaBakaId}`}>
+                    <AnimeResumeCard item={item} onOpen={onOpen} />
+                    <AnimeResumeCardMenu item={item} />
+                  </div>
+                ))}
+              </Reflow>
+            </SimpleGrid>
+          </div>
         </>
       )}
       <ModalFooter
@@ -174,44 +182,37 @@ function AnimeResumeCardMenuDropdown({
   const { t } = useLingui()
   const dismiss = useDismissFromAnimeRail()
   const { mangaBakaId, seriesTitle, coveredTo } = item
+  const listed = `title:${mangaBakaId}`
 
   // mutateAsync for the same reason as ReadingCardMenu: the optimistic update unmounts this card.
   const remove = async (untilNewSeason: boolean) => {
+    willLeave(listed)
     try {
       await dismiss.mutateAsync({ mangaBakaId, coveredTo: untilNewSeason ? coveredTo : null })
     } catch (error) {
+      forget(listed)
       const reason = errorText(error)
       notifications.show({ color: 'var(--danger)', message: t`Could not remove ${seriesTitle}: ${reason}` })
       return
     }
-    const id = notifications.show({
+    notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="nowrap" justify="space-between">
-          <Text size="sm">
-            {untilNewSeason ? (
-              <Trans>Hid {seriesTitle}. It comes back when you finish a new season.</Trans>
-            ) : (
-              <Trans>Removed {seriesTitle}. It won't be suggested here again.</Trans>
-            )}
-          </Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            style={{ flexShrink: 0 }}
-            onClick={() => {
-              notifications.hide(id)
-              dismiss.mutateAsync({ mangaBakaId, restore: true }).catch((error: unknown) => {
-                const reason = errorText(error)
-                notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })
-              })
-            }}
-          >
-            <Trans>Undo</Trans>
-          </Button>
-        </Group>
-      ),
+      name: seriesTitle,
+      cover: item.coverUrl,
+      did: untilNewSeason ? t`Hidden until you finish a new season` : t`Won't be suggested here again`,
+      join: untilNewSeason
+        ? {
+            action: 'anime-resume-hide',
+            did: (count) => plural(count, { one: '# hidden until a new season', other: '# hidden until a new season' }),
+          }
+        : {
+            action: 'anime-resume-remove',
+            did: (count) => plural(count, { one: '# no longer suggested', other: '# no longer suggested' }),
+          },
+      onUndo: () => {
+        willReturn(listed)
+        return dismiss.mutateAsync({ mangaBakaId, restore: true })
+      },
     })
   }
 

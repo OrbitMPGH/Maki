@@ -148,6 +148,8 @@ export function useWindowedRows(count: number, enabled: boolean, initialItems = 
       const top = wrapper.getBoundingClientRect().top + currentScrollTop
       if (metrics.perRow === 1 && container) {
         for (const [i, child] of Array.from(container.children).entries()) {
+          // A removed row, kept at the end by `Reflow` while it fades.
+          if (child.hasAttribute('inert')) continue
           heights.set(sliceStart.current + i, child.getBoundingClientRect().height)
         }
       }

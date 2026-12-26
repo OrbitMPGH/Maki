@@ -14,19 +14,22 @@ import { useShortlistToggle } from './shortlistActions'
 export function ShortlistButton({
   providerId,
   title,
+  cover,
   source,
   compact = false,
   inline = false,
 }: {
   providerId: string
   title: string
+  /** Shown on the Undo toast when the title is taken off again. */
+  cover?: string | null
   source?: ShortlistSource
   /** The quiet footer variant: no border until pressed, sized to its label. */
   compact?: boolean
   /** The full-size button sized to its label, for a row of buttons rather than a stacked panel. */
   inline?: boolean
 }) {
-  const { saved, usable, toggle } = useShortlistToggle(providerId, title, source)
+  const { saved, usable, toggle } = useShortlistToggle(providerId, title, source, cover)
   const [pop, setPop] = useState<{ id: string; tick: number }>({ id: providerId, tick: 0 })
   if (!usable) return null
   const popTick = pop.id === providerId ? pop.tick : 0

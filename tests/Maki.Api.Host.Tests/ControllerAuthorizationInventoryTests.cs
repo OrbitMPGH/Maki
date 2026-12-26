@@ -161,6 +161,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "InboxController.Dismiss",
         "InboxController.MarkAllRead",
         "InboxController.MarkRead",
+        "InboxController.Restore",
         "InboxController.SavePrefs",
         "LibraryFiltersController.Create",
         "LibraryFiltersController.Delete",

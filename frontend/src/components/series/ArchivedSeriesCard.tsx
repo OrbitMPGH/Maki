@@ -147,7 +147,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   )
 
   return (
-    <div className="archived-card">
+    <div className="archived-card" data-reflow={`archived:${series.id}`}>
       <CoverCard
         series={series}
         selectMode={selectMode}

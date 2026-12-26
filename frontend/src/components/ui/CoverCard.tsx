@@ -288,7 +288,7 @@ export const CoverCard = memo(function CoverCard({
 
   if (!menu) return card
   return (
-    <div className="reading-card library-card">
+    <div className="reading-card library-card" data-reflow={`series:${series.id}`}>
       {card}
       {!selectMode && !offline && <CoverCardMenu series={series} />}
     </div>

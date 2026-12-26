@@ -4,6 +4,7 @@ import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import { ApiError } from '../../api/client'
+import { forget, willLeave, willReturn } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 import {
   IconEye,
@@ -12,6 +13,7 @@ import {
   IconThumbUp,
   IconThumbDown,
 } from '../../lib/icons'
+import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   useFeedbackState, useMutateFeedback, useMutateFranchiseFeedback, useUndoFeedback,
@@ -37,9 +39,14 @@ type Command = {
  */
 export function RecommendationFeedbackMenu({
   providerId,
+  title,
+  cover,
   compact = false,
 }: {
   providerId: string
+  /** For the Undo toast; the server's answer names the title without them. */
+  title?: string
+  cover?: string | null
   /** Borderless icons for a card footer; a pressed thumb still fills. */
   compact?: boolean
 }) {
@@ -75,6 +82,9 @@ export function RecommendationFeedbackMenu({
   const suppressed = suppression === 'hidden' || suppression === 'dismissed'
   const exposed = (state?.exposure.length ?? 0) > 0
 
+  // Where the title may be on screen: the rails, and the reader's shortlist.
+  const listed = [`title:${id}`, `shortlist:${id}`]
+
   function queueOrSubmitThumb(target: 'like' | 'dislike') {
     const nextAction =
       (target === 'like' && sentiment === 'liked') || (target === 'dislike' && sentiment === 'disliked')
@@ -100,6 +110,9 @@ export function RecommendationFeedbackMenu({
       clientMutationId: randomUUID(),
     }
     let nextRevision: number | null = null
+    const removes = !command.action.startsWith('clear-')
+    if (removes) willLeave(...listed)
+    else willReturn(...listed)
     try {
       const result = await mutation.mutateAsync(command)
       nextRevision = result.state.revision
@@ -122,37 +135,47 @@ export function RecommendationFeedbackMenu({
       const revision = result.state.revision
       // Seen is neutral on purpose, so the opinion is offered here as a follow-up.
       const offerOpinion = command.action === 'mark-exposed' && result.state.sentiment === 'none'
-      const opinion = (action: 'like' | 'dislike') => {
-        notifications.hide(toast)
+      const opinion = (action: 'like' | 'dislike') =>
         void submit(action, undefined, {
           id, action, expectedRevision: revision, clientMutationId: randomUUID(),
         })
+      const did = result.shortlistRemoved
+        ? `${describe(result.feedbackEffect, result.queueEffect)} · ${t`Left your shortlist`}`
+        : describe(result.feedbackEffect, result.queueEffect)
+      if (!eventId) {
+        notifications.show({ message: did, autoClose: 8000 })
+        return
       }
-      const toast = notifications.show({
-        message: <Group gap="xs" wrap="wrap">
-          <Text size="sm">{describe(result.feedbackEffect, result.queueEffect, result.shortlistRemoved)}</Text>
-          {offerOpinion && <>
-            <Button size="xs" variant="subtle" leftSection={<IconThumbUp size={16} />} onClick={() => opinion('like')}>
-              <Trans>Liked it</Trans>
-            </Button>
-            <Button size="xs" variant="subtle" leftSection={<IconThumbDown size={16} />} onClick={() => opinion('dislike')}>
-              <Trans>Disliked it</Trans>
-            </Button>
-          </>}
-          {eventId && <Button size="xs" variant="subtle" onClick={() => {
-            undo.mutateAsync({
-              eventId, expectedRevision: revision,
-              clientMutationId: randomUUID(),
-            }).catch((error: unknown) => {
-              const reason = errorText(error)
-              notifications.show({ color: 'var(--danger)', message: t`Could not undo: ${reason}` })
-            })
-          }}><Trans>Undo</Trans></Button>}
-        </Group>,
+      notifications.undo({
         autoClose: 8000,
-        withAction: true,
+        name: title ?? result.state.title ?? t`This title`,
+        cover: cover ?? result.state.coverUrl,
+        did,
+        join: command.action === 'dismiss'
+          ? {
+              action: 'feedback-dismiss',
+              did: (count) => plural(count, { one: '# dismissed for 30 days', other: '# dismissed for 30 days' }),
+            }
+          : command.action === 'hide'
+            ? {
+                action: 'feedback-hide',
+                did: (count) =>
+                  plural(count, { one: '# hidden from recommendations', other: '# hidden from recommendations' }),
+              }
+            : undefined,
+        also: offerOpinion
+          ? [
+              { label: t`Liked it`, icon: IconThumbUp, onClick: () => opinion('like') },
+              { label: t`Disliked it`, icon: IconThumbDown, onClick: () => opinion('dislike') },
+            ]
+          : undefined,
+        onUndo: () => {
+          if (removes) willReturn(...listed)
+          return undo.mutateAsync({ eventId, expectedRevision: revision, clientMutationId: randomUUID() })
+        },
       })
     } catch (error) {
+      forget(...listed)
       queuedActionRef.current = null
       if (mountedRef.current) setQueuedSentiment(null)
       const reason = errorText(error)
@@ -196,6 +219,7 @@ export function RecommendationFeedbackMenu({
         id, action: 'hide', clientMutationId: randomUUID(),
       })
       const count = result.changed
+      willLeave(...result.titles.flatMap((entry) => [`title:${entry.mangaBakaId}`, `shortlist:${entry.mangaBakaId}`]))
       notifications.show({
         message: count === 0
           ? t`No change: the whole franchise was already hidden.`
@@ -293,37 +317,20 @@ export function RecommendationFeedbackMenu({
 
 function useDescribe() {
   const { t } = useLingui()
-  return (feedbackEffect: string, queueEffect: string, shortlistRemoved: boolean): string => {
+  return (feedbackEffect: string, queueEffect: string): string => {
     switch (feedbackEffect) {
       case 'positive-title':
-        return shortlistRemoved
-          ? t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist.`
-          : t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you.`
+        return t`Thumbs up, so it steers your recommendations`
       case 'negative-taste':
-        return shortlistRemoved
-          ? t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist.`
-          : t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower.`
+        return t`Thumbs down, so titles close to it rank lower`
       case 'negative-title':
-        return shortlistRemoved
-          ? t`Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist.`
-          : t`Removed from recommendations. Only this title: its genres and author are unaffected.`
+        return t`Hidden from recommendations`
       case 'temporary':
-        return shortlistRemoved
-          ? t`Dismissed for 30 days. It comes back on its own. It also left your shortlist.`
-          : t`Dismissed for 30 days. It comes back on its own.`
+        return t`Dismissed for 30 days`
       case 'neutral-exposure':
-        return shortlistRemoved
-          ? t`Marked as already read or seen. Your taste profile was not changed. It also left your shortlist.`
-          : t`Marked as already read or seen. Your taste profile was not changed.`
+        return t`Marked as read or seen`
       default:
-        if (queueEffect === 'suppressed') {
-          return shortlistRemoved
-            ? t`Updated. This title stays out of recommendations. It also left your shortlist.`
-            : t`Updated. This title stays out of recommendations.`
-        }
-        return shortlistRemoved
-          ? t`Updated. This title can appear in recommendations again. It also left your shortlist.`
-          : t`Updated. This title can appear in recommendations again.`
+        return queueEffect === 'suppressed' ? t`Stays out of recommendations` : t`Can be recommended again`
     }
   }
 }

@@ -153,23 +153,15 @@ export function KeyboardShortcutsSection() {
     setStatus(t`Every shortcut is back to its default keys`)
     commit(resolveBindings(undefined), 'first')
     setUndoFrom(previous)
-    const toast = (undoToast.current = notifications.show({
+    const toast = (undoToast.current = notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="wrap">
-          <Text size="sm">{now`Every shortcut is back to its default keys.`}</Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            onClick={() => undoReset(previous)}
-          >
-            {now`Undo`}
-          </Button>
-        </Group>
-      ),
-      onClose: () => {
-        if (undoToast.current !== toast) return
+      name: now`Keyboard shortcuts`,
+      icon: IconKeyboard,
+      did: now`Every shortcut is back to its default keys`,
+      onUndo: () => undoReset(previous),
+      // After it times out, the footer goes on offering it.
+      onKeep: (by) => {
+        if (by !== 'closed' || undoToast.current !== toast) return
         undoToast.current = null
         setUndoFrom(null)
       },

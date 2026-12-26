@@ -361,7 +361,6 @@ const MOVEMENTS = new Set(['mv-fade', 'mv-fade-again', 'mv-fade-out', 'mv-rise',
  * Keyframes that are not one of the movements: [name, reason]. An entry nothing uses any more fails.
  */
 const WAITS = 'loops while something is waiting or running'
-const LEAVES_LIST = 'a row leaving its list, part of Reflow'
 const KEYFRAME_EXCEPTIONS = [
   ['pending-dots', WAITS],
   ['progress-stripes', WAITS],
@@ -377,9 +376,8 @@ const KEYFRAME_EXCEPTIONS = [
   ['reader-enhance-spin', WAITS],
   ['shortcut-recording', 'loops while a key press is awaited'],
   ['busy-fade', 'shows a wait only once it has lasted a moment'],
-  ['queue-row-leaving', LEAVES_LIST],
-  ['source-row-leaving', LEAVES_LIST],
-  ['source-row-leaving-reduced', LEAVES_LIST],
+  ['reflow-back-card', 'a Tint drawn as a ring, because a card has a surface of its own'],
+  ['reflow-back-pinned', "a Tint for the library table's pinned title cell, which paints its own ground"],
   ['rating-quick-open', 'Grow between the pill and the buttons, each measured in place'],
   ['rating-quick-close', 'Grow between the pill and the buttons, each measured in place'],
   ['settings-flash', 'a Tint drawn as a ring, because a card has a surface of its own'],

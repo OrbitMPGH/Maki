@@ -55,6 +55,7 @@ const ArchivedRow = memo(function ArchivedRow({
     <div
       className="archived-row"
       data-series-id={series.id}
+      data-reflow={`archived:${series.id}`}
       data-selected={selected || undefined}
       data-select-mode={selectMode || undefined}
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}

@@ -10,6 +10,7 @@ import { SeriesLine } from '../ui/SeriesLine'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { serverChapterLabel } from '../../format'
 import { ProgressBar } from '../ui/ProgressBar'
+import { Reflow } from '../ui/Reflow'
 
 /**
  * Next up as a list of rows in a card beside the Continue hero: thumb, title, chapter and recency,
@@ -64,9 +65,11 @@ export function NextUpList({ items }: { items: HomeReadingItem[] }) {
         data-fade-start={reach.up || undefined}
         data-fade-end={reach.down || undefined}
       >
-        {items.map((item) => (
-          <NextUpRow key={item.chapterId} item={item} />
-        ))}
+        <Reflow within={listRef} kind="row">
+          {items.map((item) => (
+            <NextUpRow key={item.chapterId} item={item} />
+          ))}
+        </Reflow>
       </div>
     </section>
   )
@@ -82,6 +85,7 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
   return (
     <SeriesLine
       className="next-up-item"
+      data-reflow={`series:${item.seriesId}`}
       seriesId={item.seriesId}
       to={`/read/${item.chapterId}`}
       onPointerEnter={() => warmReaderCredits(item.chapterId)}

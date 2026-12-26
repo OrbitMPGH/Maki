@@ -64,6 +64,7 @@ import { useIncognitoOptions } from '../components/ui/incognito'
 import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
 import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
 import { STOP_HINTS, STOP_LABELS } from '../components/pageconversion/labels'
+import { forget, willLeave, willReturn } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useSeriesNotificationHelp,
@@ -1551,34 +1552,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
       onSuccess: () => {
-        const name = f.name
-        const toastId = notifications.show({
+        notifications.undo({
           autoClose: 8000,
-          withAction: true,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Deleted saved filter {name}.</Trans>
-              </Text>
-              <Button
-                size="xs"
-                variant="subtle"
-                style={{ flexShrink: 0 }}
-                onClick={() => {
-                  notifications.hide(toastId)
-                  restoreSavedFilter.mutate(f, {
-                    onError: (err) =>
-                      notifications.show({
-                        color: 'var(--danger)',
-                        message: now`Failed to restore filter: ${errorText(err)}`,
-                      }),
-                  })
-                }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-          ),
+          name: f.name,
+          icon: IconBookmark,
+          did: now`Saved filter deleted`,
+          onUndo: () => restoreSavedFilter.mutateAsync(f),
         })
       },
     })
@@ -1699,7 +1678,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const { mutate: restoreMutate } = restoreSeries
   const restoreOne = useCallback(
-    (id: number, redownloadRemoved: boolean) =>
+    (id: number, redownloadRemoved: boolean) => {
+      willLeave(`archived:${id}`)
       restoreMutate(
         { id, redownloadRemoved },
         {
@@ -1707,8 +1687,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             setRestoreAsk(null)
             showRestoreResult(result, redownloadRemoved)
           },
+          onError: () => forget(`archived:${id}`),
         },
-      ),
+      )
+    },
     [restoreMutate],
   )
 
@@ -1721,6 +1703,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         `/series/${id}/restore`,
         { redownloadRemoved: redownload && needsRedownloadChoice(seriesById(id)) },
       )
+      willLeave(`archived:${id}`)
       queued += result.queued
       queueError ??= result.queueError
     }).then(() => {
@@ -1796,6 +1779,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const deleteOneNow = (permanent: boolean) => {
     if (!deleteOne) return
     const target = deleteOne.series
+    willLeave(`archived:${target.id}`)
     deleteSeries.mutate(
       { id: target.id, deleteFiles: deleteOneFiles, permanent },
       {
@@ -1804,28 +1788,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           notifications.show({ color: 'var(--ok)', message: now`Series removed` })
         },
         onError: (err) => {
+          forget(`archived:${target.id}`)
           if (offersPermanentDelete(err)) setDeleteOne({ series: target, binRefused: true })
         },
       },
     )
   }
 
-  /** Undo for a bulk archive that kept the files: puts each one back, stopping at the first failure. */
-  const undoArchive = async (ids: number[]) => {
-    try {
-      for (const id of ids) {
-        await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
-      }
-    } catch (err) {
-      notifications.show({ color: 'var(--danger)', message: errorText(err) })
-    }
-    invalidateKeys(queryClient, ['series', 'chapters'])
-    invalidateArchiveSide()
-  }
-
   const archiveSelected = (permanent = false) => {
     const ids = permanent ? archiveBinRefused : [...selected]
     const removeFiles = archiveRemoveFiles && canDelete
+    // Read now: once archived they are no longer in the list.
+    const picked = new Map(ids.map((id) => [id, seriesById(id)]))
+    willLeave(...ids.map((id) => `series:${id}`))
     bulkArchive.mutate(
       { seriesIds: ids, removeFiles, permanent },
       {
@@ -1833,6 +1808,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           const archived = results.filter((r) => r.ok).map((r) => r.seriesId)
           const binRefused = results.filter((r) => !r.ok && r.permanentDeleteAvailable).map((r) => r.seriesId)
           const refused = results.filter((r) => !r.ok && !r.permanentDeleteAvailable)
+          forget(...results.filter((r) => !r.ok).map((r) => `series:${r.seriesId}`))
           setArchiveBinRefused(binRefused)
           if (binRefused.length === 0) {
             setArchiveModalOpen(false)
@@ -1852,30 +1828,29 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`,
             })
           } else if (ok > 0) {
-            const toastId = notifications.show({
-              color: 'var(--ok)',
-              autoClose: removeFiles ? 4000 : 8000,
-              withAction: !removeFiles,
-              message: (
-                <Group gap="xs" wrap="nowrap" justify="space-between">
-                  <Text size="sm">
-                    <Plural value={ok} one="Archived # series" other="Archived # series" />
-                  </Text>
-                  {!removeFiles && (
-                    <Button
-                      size="xs"
-                      variant="subtle"
-                      style={{ flexShrink: 0 }}
-                      onClick={() => {
-                        notifications.hide(toastId)
-                        void undoArchive(archived)
-                      }}
-                    >
-                      <Trans>Undo</Trans>
-                    </Button>
-                  )}
-                </Group>
-              ),
+            if (removeFiles) {
+              notifications.show({
+                color: 'var(--ok)',
+                autoClose: 4000,
+                message: plural(ok, { one: 'Archived # series', other: 'Archived # series' }),
+              })
+              return
+            }
+            notifications.undo({
+              autoClose: 8000,
+              did: now({ message: 'Archived', context: 'series' }),
+              items: archived.map((id) => ({
+                name: picked.get(id)?.displayTitle ?? `#${id}`,
+                cover: picked.get(id)?.coverUrl,
+                onUndo: async () => {
+                  await apiPost(`/series/${id}/restore`, { redownloadRemoved: false })
+                  willReturn(`series:${id}`)
+                },
+              })),
+              afterUndo: () => {
+                invalidateKeys(queryClient, ['series', 'chapters'])
+                invalidateArchiveSide()
+              },
             })
           }
         },
@@ -2521,6 +2496,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <Link
             to="/add"
             className="library-add-cell"
+            data-reflow="add"
             aria-label={can('AddSeries') ? t`Add a series` : t`Request series`}
           >
             <IconPlus size={24} aria-hidden />
@@ -2532,7 +2508,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   const itemsBody =
     groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn} inView={inView}>
+      <WindowedItems items={visible} enabled={windowOn} inView={inView} reflow={shownView === 'grid' ? 'card' : 'row'}>
         {(slice, innerRef, start) => renderItems(slice, innerRef, true, 2 + start)}
       </WindowedItems>
     ) : (
@@ -2549,7 +2525,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 rowIndex={groupRows[i]}
               />
               {!folded && (
-                <WindowedItems items={group.items} enabled={windowOn} inView={inView}>
+                <WindowedItems
+                  items={group.items}
+                  enabled={windowOn}
+                  inView={inView}
+                  reflow={shownView === 'grid' ? 'card' : 'row'}
+                >
                   {(slice, innerRef, start) =>
                     renderItems(slice, innerRef, i === groups.length - 1, groupRows[i] + 1 + start)
                   }
@@ -3550,8 +3531,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
               setDeleteModalOpen(false)
-              void runBulk(removeKey, (id) => apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`),
-              ).then(() => exitSelectMode())
+              void runBulk(removeKey, async (id) => {
+                await apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`)
+                willLeave(`${archivedScope ? 'archived' : 'series'}:${id}`)
+              }).then(() => exitSelectMode())
             }}
           >
             <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>

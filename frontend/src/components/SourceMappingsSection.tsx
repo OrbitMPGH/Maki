@@ -42,8 +42,9 @@ import {
   IconTrash,
   IconWand,
 } from '../lib/icons'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useTimeout } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
+import { forget, markOf, willLeave } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useAutoMatchSources,
@@ -84,6 +85,7 @@ import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
+import { Reflow } from './ui/Reflow'
 import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
 import { SeriesLine } from './ui/SeriesLine'
@@ -264,8 +266,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     unmappedSources?.some((s) => s.name === n.sourceName),
   )
 
-  // Sources whose row has finished fading out. Kept here rather than derived, because "the exit
-  // animation has played" is a fact about this table and nothing else knows it.
+  // Sources whose "No match" has been up long enough to read. Kept here rather than derived, because
+  // nothing else knows that this table has shown it.
   const [faded, setFaded] = useState<Record<string, true>>({})
   const hasProgress = Object.keys(progress ?? {}).length > 0
   // Cleared off the back of the progress map emptying, which `sourceMatchFinished` does. Hanging it
@@ -337,7 +339,11 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       const prevTops = prevRowTopsRef.current
       const sameRowSet =
         prevTops.size === nextSources.length && nextSources.every((source) => prevTops.has(source))
-      const shouldFlip = prevPendingRef.current.size > 0 || sameRowSet
+      // Reflow slides the rest up behind a row that leaves on a mark.
+      const reflowed = [...prevTops.keys()].some(
+        (source) => !nextSources.includes(source) && markOf(`source:${source}`)?.kind === 'leave',
+      )
+      const shouldFlip = !reflowed && (prevPendingRef.current.size > 0 || sameRowSet)
 
       rows.forEach((tr) => {
         const source = tr.dataset.source
@@ -373,6 +379,15 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     prevRowTopsRef.current = nextTops
     prevPendingRef.current = currentPending
   }, [orderedMappings, pendingRows])
+
+  const removingSource = removing?.sourceName
+  useEffect(() => {
+    if (!removingSource) return
+    const listed = [`source:${removingSource}`, `source-details:${removingSource}`]
+    if (removeMapping.isPending) willLeave(...listed)
+    else if (removeMapping.isError) forget(...listed)
+  }, [removingSource, removeMapping.isPending, removeMapping.isError])
+
   // Both switches, as everywhere else: a mapping is only live if its own toggle is on *and* the
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
@@ -711,6 +726,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             </Table.Tr>
             </Table.Thead>
             <Table.Tbody ref={tbodyRef}>
+              <Reflow within={tbodyRef} kind="row">
               {(orderedMappings ?? []).map((m, index) => {
               const { sourceName: sourceKey } = m
               const sourceName = sourceLabel(sourceKey)
@@ -726,7 +742,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.sourceName}>
-              <Table.Tr data-source={m.sourceName} {...(byQuality ? {} : reorder.rowProps(index))}>
+              <Table.Tr data-source={m.sourceName} data-reflow={`source:${m.sourceName}`} {...(byQuality ? {} : reorder.rowProps(index))}>
                 <Table.Td data-stack="start">
                   {byQuality ? (
                     tryOrder.has(m.id) && (
@@ -923,6 +939,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       variant="subtle"
                       color="var(--danger)"
                       data-row-action="danger"
+                      data-reflow-focus
                       onClick={() => {
                         setRemoving(m)
                         setDeleteFiles(false)
@@ -936,7 +953,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 </Table.Td>
               </Table.Tr>
               {open && (
-                <Table.Tr id={detailsId} className="sources-table-details">
+                <Table.Tr id={detailsId} className="sources-table-details" data-reflow={`source-details:${m.sourceName}`}>
                   <Table.Td colSpan={6}>
                     <SourceMappingDetails mapping={m} />
                     {volumes.length > 0 && (
@@ -958,21 +975,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 <Table.Tr
                   key={name}
                   data-source={name}
-                  className={
-                    state === 'NoMatch'
-                      ? 'source-row-leaving'
-                      : state === 'Matched'
-                        ? 'source-row-found'
-                        : undefined
-                  }
-                  onAnimationEnd={(e) => {
-                    // Animation events bubble, so check which one ended: a Skeleton's shimmer
-                    // reaching its end would otherwise retire the row before it had faded.
-                    if (state !== 'NoMatch' || !e.animationName.startsWith('source-row-leaving')) {
-                      return
-                    }
-                    setFaded((prev) => ({ ...prev, [name]: true }))
-                  }}
+                  data-reflow={`source:${name}`}
+                  className={state === 'Matched' ? 'source-row-found' : undefined}
                 >
                   <Table.Td data-stack="start">
                     <Skeleton height={14} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
@@ -1001,6 +1005,12 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                         ) : state === 'NoMatch' ? (
                           <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                             <Trans>No match</Trans>
+                            <LeavesOnceRead
+                              onRead={() => {
+                                willLeave(`source:${name}`)
+                                setFaded((prev) => ({ ...prev, [name]: true }))
+                              }}
+                            />
                           </StatusDot>
                         ) : state === 'Failed' ? (
                           <StatusDot tone="warn" style={{ flexShrink: 0 }}>
@@ -1031,6 +1041,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                   </Table.Td>
                 </Table.Tr>
               ))}
+              </Reflow>
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
@@ -1417,6 +1428,15 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     </>
   )
 })
+
+/** Reading time, so not shortened by Faster animations. */
+const NO_MATCH_MS = 1000
+
+/** Drawn with a result that is only there to be read. */
+function LeavesOnceRead({ onRead }: { onRead: () => void }) {
+  useTimeout(onRead, NO_MATCH_MS, { autoInvoke: true })
+  return null
+}
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */
 function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {

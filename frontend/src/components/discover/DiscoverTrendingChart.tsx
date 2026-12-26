@@ -80,7 +80,7 @@ export function DiscoverTrendingChart({
                 <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}>
                   {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
                 </Button>
-                <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />
+                <ShortlistButton providerId={first.providerId} title={first.title} cover={first.thumbUrl ?? first.coverUrl} source={source} compact />
               </>
             )}
           </div>

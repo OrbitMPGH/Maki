@@ -145,7 +145,7 @@ export const WhereNext = forwardRef<
             inert={stale}
           >
             {shown.map(({ lens: from, item }) => (
-              <div key={item.providerId} className="discover-rail-item">
+              <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
                 <EngineCard
                   item={item}
                   inLibrarySeriesId={seriesIdFor(item)}

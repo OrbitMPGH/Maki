@@ -8,6 +8,7 @@ import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useCoverTint } from '../../lib/coverTint'
+import { markOf, marksPending, useLastExit } from '../../lib/reflow'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
@@ -55,18 +56,19 @@ export const ContinueHero = memo(function ContinueHero({
   const [lead, ...rest] = items
   const { t } = useLingui()
   useCoverTint(lead?.coverUrl)
+  const showRest = useLastExit(rest.length)
   if (!lead) return null
 
   const lane =
     queue === 'beside' ? (
-      <div className="continue-lead" data-queue="beside" data-solo={rest.length === 0 || undefined}>
-        <ContinueHeroCard item={lead} glance={glance} />
-        {rest.length > 0 && <NextUpList items={rest} />}
+      <div className="continue-lead" data-queue="beside" data-solo={!showRest || undefined}>
+        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
+        {showRest && <NextUpList items={rest} />}
       </div>
     ) : (
       <div className="continue-lead">
-        <ContinueHeroCard item={lead} glance={glance} />
-        {rest.length > 0 && (
+        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
+        {showRest && (
           <div className="continue-tray">
             <SectionHeader icon={IconPlayerTrackNext} title={t`Next up`} count={rest.length} />
             <ReadingRail items={rest} />
@@ -88,6 +90,15 @@ export const ContinueHero = memo(function ContinueHero({
  * goes, so the glance keeps its place in the hero instead of standing alone above a loose line of text.
  */
 export function ContinueHeroEmpty({ tracking, glance }: { tracking: boolean; glance?: ReactNode }) {
+  // The last one was just removed, and the focus with it.
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!marksPending('leave')) return
+    const timer = window.setTimeout(() => {
+      if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [])
   return (
     <div className="continue-section">
       <div className="continue-lead">
@@ -97,7 +108,7 @@ export function ContinueHeroEmpty({ tracking, glance }: { tracking: boolean; gla
               <IconBrandMark mood="asleep" size={72} />
             </div>
             <div className="continue-hero-copy">
-              <h2 className="continue-hero-title">
+              <h2 ref={titleRef} tabIndex={-1} className="continue-hero-title">
                 <Trans>Nothing to pick up right now</Trans>
               </h2>
               <p className="continue-hero-note">
@@ -189,9 +200,12 @@ function shortChapterLabel(label: string | null | undefined): string | null {
 
 const ContinueHeroCard = memo(function ContinueHeroCard({
   item,
+  next,
   glance,
 }: {
   item: HomeReadingItem
+  /** The series after it, which takes over when this one is removed. */
+  next?: number
   glance?: ReactNode
 }) {
   const { t } = useLingui()
@@ -277,6 +291,20 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
     }
   }, [leadKey])
 
+  // The menu the last lead was removed from went with it, so the focus goes to the new one's.
+  const heroRef = useRef<HTMLDivElement>(null)
+  const leadRef = useRef(item.seriesId)
+  useEffect(() => {
+    const before = leadRef.current
+    leadRef.current = item.seriesId
+    if (before === item.seriesId || markOf(`series:${before}`)?.kind !== 'leave') return
+    const timer = window.setTimeout(() => {
+      if (document.activeElement !== document.body) return
+      heroRef.current?.querySelector<HTMLElement>('.continue-hero-menu')?.focus({ preventScroll: true })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [item.seriesId])
+
   // Kavita-imported rows carry no slice length, so there is no honest fraction to draw.
   const moment = heroMoment(item)
   const started = moment === 'resume'
@@ -291,6 +319,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
 
   return (
     <div
+      ref={heroRef}
       className={item.coverAccent ? 'continue-hero has-accent' : 'continue-hero'}
       style={accentStyle(item)}
       data-glance={glance ? '' : undefined}
@@ -396,7 +425,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
                   <Trans>Open series</Trans>
                 </Button>
               )}
-              <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
+              <ReadingCardMenu key={item.seriesId} item={item} next={next} className="continue-hero-menu" variant="default" size={36} />
             </div>
           </div>
         </div>

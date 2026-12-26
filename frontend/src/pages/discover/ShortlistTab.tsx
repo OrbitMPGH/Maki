@@ -48,6 +48,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
+import { Reflow } from '../../components/ui/Reflow'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { seriesStatusVisual, statusToken } from '../../components/ui/status'
 import { ScoreInline } from '../../components/ui/ScoreInline'
@@ -56,6 +57,7 @@ import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { relativeTime } from '../../components/ui/time'
 import { useLabel } from '../../i18n-context'
 import { usePageState } from '../../lib/pageState'
+import { forget, useLastExit, willLeave } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 import { randomUUID } from '../../lib/uuid'
 import { Callout } from '../../components/ui/Callout'
@@ -175,6 +177,8 @@ function ShortlistRow({
   }
 
   const leave = async (action: 'dislike' | 'hide') => {
+    const listed = [`shortlist:${feedbackId}`, `title:${feedbackId}`]
+    willLeave(...listed)
     try {
       const expectedRevision = await currentFeedbackRevision(queryClient, feedbackId)
       await feedback.mutateAsync({ id: feedbackId, action, expectedRevision, clientMutationId: randomUUID() })
@@ -185,6 +189,7 @@ function ShortlistRow({
             : t`${title} is hidden from your recommendations and left your shortlist.`,
       })
     } catch (error) {
+      forget(...listed)
       const reason = errorText(error)
       notifications.show({ color: 'var(--danger)', message: t`Could not update feedback: ${reason}` })
     }
@@ -213,7 +218,7 @@ function ShortlistRow({
   )
 
   return (
-    <Panel className="shortlist-row" p="md">
+    <Panel className="shortlist-row" p="md" data-reflow={`shortlist:${feedbackId}`}>
       {item ? (
         <button
           type="button"
@@ -359,7 +364,15 @@ function ShortlistRow({
               variant="subtle"
               color="var(--brand)"
               aria-label={t`Remove ${title} from your shortlist`}
-              onClick={() => removeWithUndo(entry.mangaBakaId, title)}
+              onClick={() =>
+                removeWithUndo({
+                  id: entry.mangaBakaId,
+                  title,
+                  cover: item && (item.thumbUrl ?? item.thumbUrlHiDpi ?? item.coverUrl),
+                  shownAs: feedbackId,
+                })
+              }
+              data-reflow-focus
             >
               <IconBookmarkFilled size={20} />
             </ActionIcon>
@@ -513,6 +526,8 @@ export function ShortlistTab() {
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
   const [preview, setPreview] = useState<ShortlistEntry | null>(null)
   const previewItem = preview?.item ?? null
+  const listRef = useRef<HTMLDivElement>(null)
+  const hasEntries = useLastExit(entries?.length ?? 0)
 
   const requestedIds = useMemo(
     () =>
@@ -600,7 +615,7 @@ export function ShortlistTab() {
       </Callout>
     )
   }
-  if (all.length === 0) return <EmptyShortlist />
+  if (!hasEntries) return <EmptyShortlist />
 
   const rowProps = (e: ShortlistEntry) => ({
     entry: e,
@@ -637,25 +652,33 @@ export function ShortlistTab() {
         <SortControl value={sort} options={sortOptions} onChange={setSort} />
       </div>
 
-      {changedRows.length > 0 && (
-        <Stack gap="sm">
-          <SectionHeader icon={IconHistory} title={t`Changed since you saved them`} count={changedRows.length} />
-          {changedRows.map((e) => (
-            <ShortlistRow key={e.mangaBakaId} {...rowProps(e)} />
-          ))}
-        </Stack>
-      )}
+      <Stack ref={listRef} gap="lg">
+        <Reflow within={listRef} kind="row">
+          {changedRows.length > 0 && (
+            <Stack gap="sm">
+              <div data-reflow="head:changed">
+                <SectionHeader icon={IconHistory} title={t`Changed since you saved them`} count={changedRows.length} />
+              </div>
+              {changedRows.map((e) => (
+                <ShortlistRow key={e.mangaBakaId} {...rowProps(e)} />
+              ))}
+            </Stack>
+          )}
 
-      {restRows.length > 0 && (
-        <Stack gap="sm">
-          <SectionHeader icon={IconBookmark} title={t`Waiting for you`} count={restRows.length} />
-          {restRows.map((e) => (
-            <ShortlistRow key={e.mangaBakaId} {...rowProps(e)} />
-          ))}
-        </Stack>
-      )}
+          {restRows.length > 0 && (
+            <Stack gap="sm">
+              <div data-reflow="head:waiting">
+                <SectionHeader icon={IconBookmark} title={t`Waiting for you`} count={restRows.length} />
+              </div>
+              {restRows.map((e) => (
+                <ShortlistRow key={e.mangaBakaId} {...rowProps(e)} />
+              ))}
+            </Stack>
+          )}
+        </Reflow>
+      </Stack>
 
-      {changedRows.length + restRows.length === 0 && (
+      {all.length > 0 && changedRows.length + restRows.length === 0 && (
         <EmptyState
           compact
           framed

@@ -308,7 +308,7 @@ export const RemoveOneDownloadUndo: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.queryByRole('dialog')).toBeNull()
-    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await expect(await body.findByText('Removed from the queue')).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },

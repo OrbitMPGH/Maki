@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Button, Group, Text } from '@mantine/core'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { Button, Group } from '@mantine/core'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { cover } from '../../.storybook/mocks/api'
+import { IconBookmark, IconThumbDown, IconThumbUp } from './icons'
 import { notifications } from './toast'
 import { setA11yPref, toastDuration } from './a11yPrefs'
 
@@ -62,22 +64,123 @@ export const WithTitle: Story = {
   },
 }
 
-export const UndoAction: Story = {
+const undone = fn()
+
+const dismissed = (name: string, id: number, onUndo: () => unknown = () => undone(name)) =>
+  notifications.undo({
+    name,
+    cover: cover(id),
+    did: 'Dismissed for 30 days',
+    join: { action: 'story-dismiss', did: (count) => `${count} dismissed for 30 days` },
+    onUndo,
+  })
+
+export const UndoOne: Story = {
+  beforeEach: () => {
+    undone.mockClear()
+  },
   play: async () => {
-    const id = notifications.show({
-      autoClose: 8000,
-      message: (
-        <Group gap="xs" wrap="wrap">
-          <Text size="sm">Hidden from recommendations.</Text>
-          <Button size="xs" variant="subtle" onClick={() => notifications.show({ message: 'Restored.', color: 'var(--ok)' })}>
-            Undo
-          </Button>
-        </Group>
-      ),
-    })
+    dismissed('Pick Me Up', 1)
+    await body().findByText('Pick Me Up', { selector: '.maki-undo-title' })
     await userEvent.click(await body().findByRole('button', { name: 'Undo' }))
-    await body().findByText('Restored.')
-    notifications.hide(id)
+    await waitFor(() => expect(undone).toHaveBeenCalledOnce())
+    await waitFor(() => expect(body().queryByRole('button', { name: 'Undo' })).toBeNull())
+  },
+}
+
+/** The same action again joins the open toast, and Undo takes them back newest first. */
+export const UndoThree: Story = {
+  beforeEach: () => {
+    undone.mockClear()
+  },
+  play: async () => {
+    dismissed('Pick Me Up', 1)
+    dismissed('Iron Petal Academy', 3)
+    dismissed('Clockwork Tea House', 7)
+    await body().findByText('3 dismissed for 30 days')
+    await expect(await body().findByText('Pick Me Up and 2 more')).toBeVisible()
+    await waitFor(() => expect(body().getAllByRole('button', { name: 'Undo' })).toHaveLength(1))
+    await userEvent.click(body().getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(undone.mock.calls.flat()).toEqual(['Clockwork Tea House', 'Iron Petal Academy', 'Pick Me Up']))
+  },
+}
+
+const answered = fn()
+
+export const UndoWithOtherAnswers: Story = {
+  beforeEach: () => {
+    answered.mockClear()
+  },
+  play: async () => {
+    notifications.undo({
+      name: 'Lanterns Over Kasumi',
+      cover: cover(1),
+      did: 'Marked as seen',
+      onUndo: undone,
+      also: [
+        { label: 'Liked it', icon: IconThumbUp, onClick: () => answered('liked') },
+        { label: 'Disliked it', icon: IconThumbDown, onClick: () => answered('disliked') },
+      ],
+    })
+    await body().findByRole('button', { name: 'Disliked it' })
+    await userEvent.click(await body().findByRole('button', { name: 'Liked it' }))
+    await waitFor(() => expect(answered).toHaveBeenCalledWith('liked'))
+    await waitFor(() => expect(body().queryByRole('button', { name: 'Undo' })).toBeNull())
+  },
+}
+
+/** Two came back, one did not: the toast stays for that one, with no time limit. */
+export const UndoPartlyFails: Story = {
+  play: async () => {
+    let reachable = false
+    dismissed('Pick Me Up', 1)
+    dismissed('Iron Petal Academy', 3, () => {
+      if (!reachable) throw new Error('Could not reach the server.')
+    })
+    dismissed('Clockwork Tea House', 7)
+    await userEvent.click(await body().findByRole('button', { name: 'Undo' }))
+    await body().findByText('2 came back, 1 did not')
+    await expect(await body().findByText('Iron Petal Academy: Could not reach the server.')).toBeVisible()
+    reachable = true
+    await userEvent.click(await body().findByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(body().queryByRole('button', { name: 'Try again' })).toBeNull())
+  },
+}
+
+export const UndoWithoutCover: Story = {
+  play: async () => {
+    notifications.undo({ name: 'Ongoing and behind', icon: IconBookmark, did: 'Saved filter deleted', onUndo: undone })
+    await body().findByText('Saved filter deleted')
+    await expect(document.querySelector('.maki-undo-icon svg')).toBeVisible()
+  },
+}
+
+/** Longer words, on a title that needs both its lines. */
+export const UndoGerman: Story = {
+  globals: { locale: 'de' },
+  play: async () => {
+    notifications.undo({
+      name: 'Die unglaublich lange Geschichte vom Grabräuber der siebten Halle und seinen Laternen',
+      cover: cover(1),
+      did: 'Aus der Warteschlange entfernt, bis du wieder weiterliest',
+      onUndo: undone,
+    })
+    await expect(await body().findByRole('button', { name: 'Rückgängig' })).toBeVisible()
+  },
+}
+
+export const UndoRightToLeft: Story = {
+  beforeEach: () => {
+    document.documentElement.dir = 'rtl'
+    return () => {
+      document.documentElement.removeAttribute('dir')
+    }
+  },
+  play: async () => {
+    dismissed('Pick Me Up', 1)
+    dismissed('Iron Petal Academy', 3)
+    dismissed('Clockwork Tea House', 7)
+    await body().findByText('3 dismissed for 30 days')
   },
 }
 

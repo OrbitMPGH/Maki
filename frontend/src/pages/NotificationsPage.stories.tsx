@@ -160,6 +160,23 @@ export const DismissOne: Story = {
   },
 }
 
+/** Two dismissed in a row share one toast, and its Undo brings back both. */
+export const DismissTwoAndUndo: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    for (const title of ['New chapters: Lanterns Over Kasumi', 'Downloaded: Summer at Shiokaze Station']) {
+      const row = (await canvas.findByText(title)).closest<HTMLElement>('.inbox-record')!
+      await userEvent.click(within(row).getByRole('button', { name: 'Dismiss notification' }))
+      await waitFor(() => expect(canvas.queryByText(title)).toBeNull())
+    }
+    await expect(await page.findByText('2 notifications removed')).toBeVisible()
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await expect(await canvas.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible()
+    await expect(await canvas.findByText('Downloaded: Summer at Shiokaze Station')).toBeVisible()
+    await waitFor(() => expect(page.queryByRole('button', { name: 'Undo' })).toBeNull())
+  },
+}
+
 export const ClearAll: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByText('New chapters: Lanterns Over Kasumi')

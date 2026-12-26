@@ -2062,9 +2062,11 @@ export function useBulkArchiveSeries() {
   })
 }
 
-export function useRestoreSeries() {
+/** `silent` for a caller that shows the failure itself. */
+export function useRestoreSeries({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) =>
       apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
@@ -3604,7 +3606,7 @@ export function useReorderSavedFilters() {
 export function useRestoreSavedFilter() {
   return useApiMutation(
     (filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter),
-    { invalidates: ['library-filters', 'custom-rail-items'] },
+    { invalidates: ['library-filters', 'custom-rail-items'], meta: { silent: true } },
   )
 }
 

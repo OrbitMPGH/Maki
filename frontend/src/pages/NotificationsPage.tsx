@@ -1,9 +1,9 @@
 import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
-import { IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
+import { IconBell, IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { msg } from '@lingui/core/macro'
+import { msg, plural } from '@lingui/core/macro'
 import type { I18n } from '@lingui/core'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 import { Link } from 'react-router-dom'
 import {
@@ -13,6 +13,7 @@ import {
   useInbox,
   useMarkAllInboxRead,
   useMarkInboxRead,
+  useRestoreInbox,
   type InboxEventType,
   type InboxItem,
 } from '../api/inbox'
@@ -24,11 +25,12 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
+import { Reflow } from '../components/ui/Reflow'
 import { relativeTime } from '../components/ui/time'
 import { formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, pacedMs } from '../lib/motion'
+import { forget, useLastExit, willLeave, willReturn } from '../lib/reflow'
+import { notifications } from '../lib/toast'
 import { useTabFade } from '../lib/useTabSwitch'
 import { Tooltip } from '../components/ui/Tooltip'
 
@@ -108,6 +110,7 @@ export default function NotificationsPage() {
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
   const dismiss = useDismissInbox()
+  const restore = useRestoreInbox()
   const clear = useClearInbox()
 
   const categories = visibleInboxCategories(isAdmin, singleUser)
@@ -136,84 +139,46 @@ export default function NotificationsPage() {
 
   const all = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data])
   const feedRef = useRef<HTMLDivElement>(null)
-  const [leaving, setLeaving] = useState<Array<{ item: InboxItem; index: number }>>([])
-  const leaveTimersRef = useRef<Map<number, number>>(new Map())
-
-  const clearLeaving = useCallback((id: number) => {
-    const timer = leaveTimersRef.current.get(id)
-    if (timer !== undefined) {
-      window.clearTimeout(timer)
-      leaveTimersRef.current.delete(id)
-    }
-    setLeaving((prev) => (prev.some((entry) => entry.item.id === id) ? prev.filter((entry) => entry.item.id !== id) : prev))
-  }, [])
-
-  useEffect(() => {
-    const timers = leaveTimersRef.current
-    return () => {
-      for (const timer of timers.values()) window.clearTimeout(timer)
-      timers.clear()
-    }
-  }, [])
-
-  // If a dismissed row rolls back on error, immediately cancel its exit state.
-  useEffect(() => {
-    if (leaving.length === 0) return
-    const liveIds = new Set(all.map((i) => i.id))
-    for (const entry of leaving) {
-      if (liveIds.has(entry.item.id)) clearLeaving(entry.item.id)
-    }
-  }, [all, leaving, clearLeaving])
-
-  const focusAdjacentNotification = useCallback((dismissingId: number) => {
-    const container = feedRef.current
-    if (!container) return
-    const liveRows = Array.from(container.querySelectorAll<HTMLElement>('.inbox-record:not([data-leaving])'))
-    const idx = liveRows.findIndex((el) => Number(el.dataset.inboxId) === dismissingId)
-    if (idx === -1) return
-    const nextRow = liveRows[idx + 1] ?? liveRows[idx - 1]
-    nextRow?.querySelector<HTMLElement>('[data-inbox-dismiss]')?.focus()
-  }, [])
-
-  const dismissItem = useCallback(
-    (item: InboxItem, index: number, button: HTMLButtonElement) => {
-      if (document.activeElement === button) focusAdjacentNotification(item.id)
-      if (!reduceMotion()) {
-        setLeaving((prev) => (prev.some((e) => e.item.id === item.id) ? prev : [...prev, { item, index }]))
-        const existing = leaveTimersRef.current.get(item.id)
-        if (existing !== undefined) window.clearTimeout(existing)
-        leaveTimersRef.current.set(
-          item.id,
-          window.setTimeout(() => clearLeaving(item.id), pacedMs(DUR.base) + 120),
-        )
-      }
-      dismiss.mutate(item.id)
-    },
-    [clearLeaving, dismiss, focusAdjacentNotification],
-  )
-
-  const liveItems = useMemo(() => (wanted ? all.filter((i) => wanted.has(i.type)) : all), [all, wanted])
-  const leavingIds = useMemo(() => new Set(leaving.map((e) => e.item.id)), [leaving])
-  const items = useMemo(() => {
-    if (leaving.length === 0) return liveItems
-    const liveIds = new Set(liveItems.map((i) => i.id))
-    const merged = [...liveItems]
-    const pending = [...leaving]
-      .filter((e) => !liveIds.has(e.item.id) && (!wanted || wanted.has(e.item.type)))
-      .sort((a, b) => a.index - b.index)
-    for (const entry of pending) {
-      merged.splice(Math.min(entry.index, merged.length), 0, entry.item)
-    }
-    return merged
-  }, [liveItems, leaving, wanted])
+  const items = useMemo(() => (wanted ? all.filter((i) => wanted.has(i.type)) : all), [all, wanted])
   const groups = groupNotifications(items, i18n)
   const unread = data?.pages[0]?.unread ?? 0
   // A category only narrows the pages loaded so far, so an empty result may still have older matches.
   const phase = listState(inbox, items.length)
+  const showFeed = useLastExit(items.length)
   const olderMayMatch = category !== null && hasNextPage
 
   function open(item: InboxItem) {
     if (!item.read) markRead.mutate(item.id)
+  }
+
+  function remove(item: InboxItem, group: NotificationDateGroup) {
+    const listed = [`inbox:${item.id}`]
+    if (group.items.length === 1) listed.push(`day:${group.key}`)
+    willLeave(...listed)
+    dismiss.mutateAsync(item.id).then(
+      () =>
+        notifications.undo({
+          name: item.title,
+          cover: item.coverUrl,
+          icon: IconBell,
+          did: t`Notification removed`,
+          join: {
+            action: 'inbox-dismiss',
+            did: (count) => plural(count, { one: '# notification removed', other: '# notifications removed' }),
+          },
+          onUndo: async () => {
+            willReturn(`inbox:${item.id}`)
+            try {
+              await restore.mutateAsync(item.id)
+            } catch {
+              forget(`inbox:${item.id}`)
+              // Past the few minutes the server keeps it, or a restart.
+              throw new Error(t`Couldn't bring this notification back.`)
+            }
+          },
+        }),
+      () => forget(...listed),
+    )
   }
 
   const tabFade = useTabFade(category ?? 'all')
@@ -288,7 +253,7 @@ export default function NotificationsPage() {
           <Panel className="notifications-feed" p="md">
             <ListError title={t`Couldn't load your notifications`} error={error} onRetry={refetch} />
           </Panel>
-        ) : phase === 'empty' ? (
+        ) : phase === 'empty' && !showFeed ? (
           <EmptyState
             compact
             framed
@@ -310,35 +275,27 @@ export default function NotificationsPage() {
             aria-busy={inbox.isPlaceholderData || undefined}
           >
             <Stack ref={feedRef} gap={0}>
-              {groups.map((group) => (
-                <section
-                  className="notification-date-group"
-                  key={group.key}
-                  aria-labelledby={`notification-date-${group.key}`}
-                >
-                  <Text
-                    className="notification-date-label"
-                    component="h2"
-                    id={`notification-date-${group.key}`}
+              <Reflow within={feedRef} kind="row">
+                {groups.map((group) => (
+                  <section
+                    className="notification-date-group"
+                    key={group.key}
+                    aria-labelledby={`notification-date-${group.key}`}
                   >
-                    {group.label}
-                  </Text>
-                  {group.items.map((item) => {
-                    const isLeaving = leavingIds.has(item.id)
-                    const liveIndex = liveItems.findIndex((i) => i.id === item.id)
-                    return (
-                      <Row
-                        key={item.id}
-                        item={item}
-                        leaving={isLeaving}
-                        onLeaveEnd={() => clearLeaving(item.id)}
-                        onOpen={open}
-                        onDismiss={(button) => dismissItem(item, liveIndex < 0 ? 0 : liveIndex, button)}
-                      />
-                    )
-                  })}
-                </section>
-              ))}
+                    <Text
+                      className="notification-date-label"
+                      component="h2"
+                      id={`notification-date-${group.key}`}
+                      data-reflow={`day:${group.key}`}
+                    >
+                      {group.label}
+                    </Text>
+                    {group.items.map((item) => (
+                      <Row key={item.id} item={item} onOpen={open} onDismiss={() => remove(item, group)} />
+                    ))}
+                  </section>
+                ))}
+              </Reflow>
             </Stack>
           </Panel>
         )}
@@ -387,33 +344,19 @@ function FeedSkeleton() {
 
 function Row({
   item,
-  leaving,
-  onLeaveEnd,
   onOpen,
   onDismiss,
 }: {
   item: InboxItem
-  leaving: boolean
-  onLeaveEnd: () => void
   onOpen: (item: InboxItem) => void
-  onDismiss: (button: HTMLButtonElement) => void
+  onDismiss: () => void
 }) {
   const { t } = useLingui()
   return (
     <Group
       className="inbox-record"
-      data-inbox-id={item.id}
+      data-reflow={`inbox:${item.id}`}
       data-read={item.read ? 'true' : 'false'}
-      data-leaving={leaving || undefined}
-      aria-hidden={leaving || undefined}
-      inert={leaving || undefined}
-      onAnimationEnd={
-        leaving
-          ? (e) => {
-              if (e.target === e.currentTarget) onLeaveEnd()
-            }
-          : undefined
-      }
       gap={0}
       wrap="nowrap"
       align="stretch"
@@ -434,10 +377,9 @@ function Row({
         <ActionIcon
           variant="subtle"
           color="var(--neutral)"
-          data-inbox-dismiss=""
-          disabled={leaving}
+          data-reflow-focus
           aria-label={t`Dismiss notification`}
-          onClick={(e) => onDismiss(e.currentTarget)}
+          onClick={onDismiss}
           m="sm"
         >
           <IconX size={16} />

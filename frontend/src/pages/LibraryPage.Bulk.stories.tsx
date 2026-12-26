@@ -69,7 +69,7 @@ export const DeleteSavedFilter: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Options for Ongoing and behind' }))
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Delete' }))
-    await expect(await body(canvasElement).findByText(/Deleted saved filter Ongoing and behind/)).toBeVisible()
+    await expect(await body(canvasElement).findByText('Saved filter deleted')).toBeVisible()
     await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()
   },
 }
