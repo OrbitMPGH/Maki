@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -135,8 +136,17 @@ internal readonly record struct WatermarkMatch(float Score, float Share, int X, 
 /// <summary>The edges every copy of a mark has in common; zero where the copies differ or have no edge.</summary>
 internal sealed class WatermarkStamp
 {
-    private readonly float[] _mask;
+    /// <summary>From this many offsets in a row on, a search first sums up the page's rows.</summary>
+    private const int Wide = 32;
+
+    /// <summary>Vectors of offsets a wide search takes at a time.</summary>
+    private const int Block = 8;
+
     private readonly float[] _sums;
+
+    /// <summary>The pixels that have an edge, and the stretches they form in each row.</summary>
+    private readonly (int Row, int Column, float X, float Y)[] _on;
+    private readonly (int Row, int From, int To)[] _runs;
 
     public int Width { get; }
     public int Height { get; }
@@ -146,7 +156,8 @@ internal sealed class WatermarkStamp
     public WatermarkStamp(int width, int height, float[] x, float[] y)
     {
         (Width, Height, X, Y) = (width, height, x, y);
-        _mask = new float[x.Length];
+        var on = new List<(int, int, float, float)>();
+        var runs = new List<(int Row, int From, int To)>();
         _sums = new float[(width + 1) * (height + 1)];
         for (var row = 0; row < height; row++)
         {
@@ -155,11 +166,25 @@ internal sealed class WatermarkStamp
             {
                 var at = row * width + column;
                 var weight = x[at] * x[at] + y[at] * y[at];
-                _mask[at] = weight > 0 ? 1 : 0;
+                if (weight > 0)
+                {
+                    on.Add((row, column, x[at], y[at]));
+                    if (runs is [.., var run] && run.Row == row && run.To == column)
+                    {
+                        runs[^1] = run with { To = column + 1 };
+                    }
+                    else
+                    {
+                        runs.Add((row, column, column + 1));
+                    }
+                }
+
                 sum += weight;
                 _sums[(row + 1) * (width + 1) + column + 1] = _sums[row * (width + 1) + column + 1] + sum;
             }
         }
+
+        (_on, _runs) = ([.. on], [.. runs]);
     }
 
     /// <summary>The stamp seen in a mirror: no page has it, so what it still matches is chance.</summary>
@@ -215,113 +240,223 @@ internal sealed class WatermarkStamp
     {
         var (columns, rows) = (x1 - x0 + 1, y1 - y0 + 1);
         var scores = new float[columns * rows];
-        var product = new float[columns];
-        var energy = new float[columns];
+        var wide = columns >= Wide;
+        var step = Vector<float>.Count * (wide ? Block : 1);
+        var lanes = (columns + step - 1) / step * step;
+        var (product, energy) = (new float[lanes], new float[lanes]);
+
+        // Past the page there are no edges: a search that reaches there runs on a copy with zeros round it. So does a wide
+        // one, whose copy has the running sum of each row in place of the strength, which a stretch of pixels then takes two reads of.
+        var (left, top, right, bottom) = (x0, y0, x0 + lanes + Width + 1, y1 + Height);
+        var inside = !wide && left >= page.Left && top >= page.Top && right <= page.Left + page.Width && bottom <= page.Top + page.Height;
+        var (width, size) = (right - left, (right - left) * (bottom - top));
+        var room = inside ? [] : ArrayPool<float>.Shared.Rent(3 * size);
+        ReadOnlySpan<float> x = page.X, y = page.Y, all = page.Energy;
+        if (inside)
+        {
+            width = page.Width;
+        }
+        else
+        {
+            Copy(page.X, page, room.AsSpan(0, size), left, top, width);
+            Copy(page.Y, page, room.AsSpan(size, size), left, top, width);
+            Copy(page.Energy, page, room.AsSpan(2 * size, size), left, top, width);
+            for (var row = 0; wide && row < bottom - top; row++)
+            {
+                var sum = 0f;
+                foreach (ref var value in room.AsSpan(2 * size + row * width, width))
+                {
+                    (value, sum) = (sum, sum + value);
+                }
+            }
+
+            x = room.AsSpan(0, size);
+            y = room.AsSpan(size, size);
+            all = room.AsSpan(2 * size, size);
+        }
+
+        var on = ArrayPool<int>.Shared.Rent(_on.Length);
+        for (var i = 0; i < _on.Length; i++)
+        {
+            on[i] = _on[i].Row * width + _on[i].Column;
+        }
+
+        // Offsets that have the whole stamp on the page share their weight.
+        var (from, to) = (Math.Clamp(page.Left - x0, 0, columns), Math.Clamp(page.Left + page.Width - Width - x0 + 1, 0, columns));
         for (var row = 0; row < rows; row++)
         {
-            var y = y0 + row;
-            if (columns < 32)
+            var first = inside ? (y0 + row - page.Top) * width + x0 - page.Left : row * width;
+            if (wide)
             {
-                Dots(page, x0, y, product, energy);
+                Products(x, y, first, on, width, product);
+                Stretches(all, first, width, energy);
             }
             else
             {
-                Sweep(page, x0, y, product, energy);
+                Both(x, y, all, first, on, width, product, energy);
             }
 
+            var into = scores.AsSpan(row * columns, columns);
+            var whole = y0 + row >= page.Top && y0 + row + Height <= page.Top + page.Height && to > from;
             for (var column = 0; column < columns; column++)
             {
-                scores[row * columns + column] = Weigh(product[column], energy[column], Share(page, x0 + column, y));
+                if (whole && column == from)
+                {
+                    Weigh(product.AsSpan(from..to), energy.AsSpan(from..to), into[from..to]);
+                    column = to - 1;
+                    continue;
+                }
+
+                into[column] = Weigh(product[column], energy[column], Share(page, x0 + column, y0 + row));
             }
+        }
+
+        ArrayPool<int>.Shared.Return(on);
+        if (!inside)
+        {
+            ArrayPool<float>.Shared.Return(room);
         }
 
         return scores;
     }
 
-    /// <summary>One row of offsets, one offset at a time: best for a few.</summary>
-    private void Dots(WatermarkEdges page, int x0, int y, float[] product, float[] energy)
+    /// <summary><see cref="Weigh(float, float, float)"/> for offsets with the whole stamp on the page.</summary>
+    private void Weigh(ReadOnlySpan<float> product, ReadOnlySpan<float> energy, Span<float> scores)
     {
-        for (var column = 0; column < product.Length; column++)
+        var all = Math.Max(_sums[^1] / Math.Max(1e-3f, _sums[^1]) * _sums[^1], 1e-3f);
+        var i = 0;
+        for (; i + Vector<float>.Count <= scores.Length; i += Vector<float>.Count)
         {
-            var x = x0 + column - page.Left;
-            var (from, to) = (Math.Max(0, -x), Math.Min(Width, page.Width - x));
-            var (sum, all) = (0f, 0f);
-            for (var line = Math.Max(0, page.Top - y); to > from && line < Math.Min(Height, page.Top + page.Height - y); line++)
+            var strength = Vector.Max(new Vector<float>(energy[i..]), new Vector<float>(1e-3f)) * all;
+            (new Vector<float>(product[i..]) / Vector.SquareRoot(strength)).CopyTo(scores[i..]);
+        }
+
+        for (; i < scores.Length; i++)
+        {
+            scores[i] = product[i] / MathF.Sqrt(Math.Max(energy[i], 1e-3f) * all);
+        }
+    }
+
+    /// <summary>Part of a plane of the page, zero where it lies past the page.</summary>
+    private static void Copy(float[] plane, WatermarkEdges page, Span<float> into, int left, int top, int width)
+    {
+        into.Clear();
+        var (from, to) = (Math.Max(left, page.Left), Math.Min(left + width, page.Left + page.Width));
+        for (var row = Math.Max(0, page.Top - top); from < to && row < Math.Min(into.Length / width, page.Top + page.Height - top); row++)
+        {
+            plane.AsSpan((top + row - page.Top) * page.Width + from - page.Left, to - from).CopyTo(into[(row * width + from - left)..]);
+        }
+    }
+
+    /// <summary>
+    /// The product of the stamp with the page at a wide row of offsets from <paramref name="first"/> on. 8 vectors of
+    /// offsets at a time go over the stamp's pixels (<paramref name="on"/> says where those lie), with their sums kept in registers.
+    /// </summary>
+    private void Products(ReadOnlySpan<float> x, ReadOnlySpan<float> y, int first, int[] on, int width, Span<float> product)
+    {
+        CheckRange(first, width, product.Length, Math.Min(x.Length, y.Length));
+        ref var xs = ref MemoryMarshal.GetReference(x);
+        ref var ys = ref MemoryMarshal.GetReference(y);
+        var pixels = _on;
+        var step = Vector<float>.Count;
+        var n = (nuint)step;
+        for (var column = 0; column < product.Length; column += Block * step)
+        {
+            var (a, b, c, d) = (Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero);
+            var (e, f, g, h) = (Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero);
+            for (var i = 0; i < pixels.Length; i++)
             {
-                var mine = line * Width + from;
-                var there = (y + line - page.Top) * page.Width + x + from;
-                var length = to - from;
-                sum += Dot(X.AsSpan(mine, length), page.X.AsSpan(there, length)) + Dot(Y.AsSpan(mine, length), page.Y.AsSpan(there, length));
-                all += Dot(_mask.AsSpan(mine, length), page.Energy.AsSpan(there, length));
+                var at = (nuint)(first + column + on[i]);
+                var (byX, byY) = (new Vector<float>(pixels[i].X), new Vector<float>(pixels[i].Y));
+                a += Vector.LoadUnsafe(ref xs, at) * byX + Vector.LoadUnsafe(ref ys, at) * byY;
+                b += Vector.LoadUnsafe(ref xs, at + n) * byX + Vector.LoadUnsafe(ref ys, at + n) * byY;
+                c += Vector.LoadUnsafe(ref xs, at + 2 * n) * byX + Vector.LoadUnsafe(ref ys, at + 2 * n) * byY;
+                d += Vector.LoadUnsafe(ref xs, at + 3 * n) * byX + Vector.LoadUnsafe(ref ys, at + 3 * n) * byY;
+                e += Vector.LoadUnsafe(ref xs, at + 4 * n) * byX + Vector.LoadUnsafe(ref ys, at + 4 * n) * byY;
+                f += Vector.LoadUnsafe(ref xs, at + 5 * n) * byX + Vector.LoadUnsafe(ref ys, at + 5 * n) * byY;
+                g += Vector.LoadUnsafe(ref xs, at + 6 * n) * byX + Vector.LoadUnsafe(ref ys, at + 6 * n) * byY;
+                h += Vector.LoadUnsafe(ref xs, at + 7 * n) * byX + Vector.LoadUnsafe(ref ys, at + 7 * n) * byY;
             }
 
-            (product[column], energy[column]) = (sum, all);
+            a.CopyTo(product[column..]);
+            b.CopyTo(product[(column + step)..]);
+            c.CopyTo(product[(column + 2 * step)..]);
+            d.CopyTo(product[(column + 3 * step)..]);
+            e.CopyTo(product[(column + 4 * step)..]);
+            f.CopyTo(product[(column + 5 * step)..]);
+            g.CopyTo(product[(column + 6 * step)..]);
+            h.CopyTo(product[(column + 7 * step)..]);
         }
     }
 
-    /// <summary>One row of offsets, one pixel of the stamp at a time over all of them: best for many.</summary>
-    private void Sweep(WatermarkEdges page, int x0, int y, float[] product, float[] energy)
+    /// <summary>The product and the page's own strength under the stamp at a few offsets, two vectors of them at a time.</summary>
+    private void Both(ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> all, int first, int[] on, int width, Span<float> product, Span<float> energy)
     {
-        Array.Clear(product);
-        Array.Clear(energy);
-        for (var line = Math.Max(0, page.Top - y); line < Math.Min(Height, page.Top + page.Height - y); line++)
+        CheckRange(first, width, product.Length, Math.Min(all.Length, Math.Min(x.Length, y.Length)));
+        ref var xs = ref MemoryMarshal.GetReference(x);
+        ref var ys = ref MemoryMarshal.GetReference(y);
+        ref var alls = ref MemoryMarshal.GetReference(all);
+        var pixels = _on;
+        var step = Vector<float>.Count;
+        var n = (nuint)step;
+        var column = 0;
+        for (; column + 2 * step <= product.Length; column += 2 * step)
         {
-            var there = (y + line - page.Top) * page.Width;
-            for (var column = 0; column < Width; column++)
+            var (a, b, c, d) = (Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero, Vector<float>.Zero);
+            for (var i = 0; i < pixels.Length; i++)
             {
-                var mine = line * Width + column;
-                var x = x0 + column - page.Left;
-                var (from, to) = (Math.Max(0, -x), Math.Min(product.Length, page.Width - x));
-                if (_mask[mine] == 0 || to <= from)
-                {
-                    continue;
-                }
-
-                var length = to - from;
-                Add(product.AsSpan(from, length), energy.AsSpan(from, length), page.X.AsSpan(there + x + from, length), X[mine],
-                    page.Y.AsSpan(there + x + from, length), Y[mine], page.Energy.AsSpan(there + x + from, length));
+                var at = (nuint)(first + column + on[i]);
+                var (byX, byY) = (new Vector<float>(pixels[i].X), new Vector<float>(pixels[i].Y));
+                a += Vector.LoadUnsafe(ref xs, at) * byX + Vector.LoadUnsafe(ref ys, at) * byY;
+                b += Vector.LoadUnsafe(ref xs, at + n) * byX + Vector.LoadUnsafe(ref ys, at + n) * byY;
+                c += Vector.LoadUnsafe(ref alls, at);
+                d += Vector.LoadUnsafe(ref alls, at + n);
             }
+
+            a.CopyTo(product[column..]);
+            b.CopyTo(product[(column + step)..]);
+            c.CopyTo(energy[column..]);
+            d.CopyTo(energy[(column + step)..]);
+        }
+
+        if (column < product.Length)
+        {
+            var (a, c) = (Vector<float>.Zero, Vector<float>.Zero);
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var at = (nuint)(first + column + on[i]);
+                a += Vector.LoadUnsafe(ref xs, at) * pixels[i].X + Vector.LoadUnsafe(ref ys, at) * pixels[i].Y;
+                c += Vector.LoadUnsafe(ref alls, at);
+            }
+
+            a.CopyTo(product[column..]);
+            c.CopyTo(energy[column..]);
         }
     }
 
-    private static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    /// <summary>The page's own strength under the stamp from the running sum of each row.</summary>
+    private void Stretches(ReadOnlySpan<float> sums, int first, int width, Span<float> energy)
     {
-        var first = MemoryMarshal.Cast<float, Vector<float>>(a);
-        var second = MemoryMarshal.Cast<float, Vector<float>>(b);
-        var sum = Vector<float>.Zero;
-        for (var i = 0; i < first.Length; i++)
+        CheckRange(first, width, energy.Length + 1, sums.Length);
+        ref var all = ref MemoryMarshal.GetReference(sums);
+        for (var column = 0; column < energy.Length; column += Vector<float>.Count)
         {
-            sum += first[i] * second[i];
-        }
+            var sum = Vector<float>.Zero;
+            foreach (var (row, from, to) in _runs)
+            {
+                var at = first + column + row * width;
+                sum += Vector.LoadUnsafe(ref all, (nuint)(at + to)) - Vector.LoadUnsafe(ref all, (nuint)(at + from));
+            }
 
-        var total = Vector.Sum(sum);
-        for (var i = first.Length * Vector<float>.Count; i < a.Length; i++)
-        {
-            total += a[i] * b[i];
+            sum.CopyTo(energy[column..]);
         }
-
-        return total;
     }
 
-    private static void Add(
-        Span<float> product, Span<float> energy, ReadOnlySpan<float> x, float byX, ReadOnlySpan<float> y, float byY, ReadOnlySpan<float> all)
+    /// <summary>The sums above read without a check of their own.</summary>
+    private void CheckRange(int first, int width, int offsets, int length)
     {
-        var sums = MemoryMarshal.Cast<float, Vector<float>>(product);
-        var energies = MemoryMarshal.Cast<float, Vector<float>>(energy);
-        var xs = MemoryMarshal.Cast<float, Vector<float>>(x);
-        var ys = MemoryMarshal.Cast<float, Vector<float>>(y);
-        var alls = MemoryMarshal.Cast<float, Vector<float>>(all);
-        for (var i = 0; i < sums.Length; i++)
-        {
-            sums[i] += xs[i] * byX + ys[i] * byY;
-            energies[i] += alls[i];
-        }
-
-        for (var i = sums.Length * Vector<float>.Count; i < product.Length; i++)
-        {
-            product[i] += x[i] * byX + y[i] * byY;
-            energy[i] += all[i];
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(first + (Height - 1) * width + Width - 1 + offsets, length);
     }
 
     /// <summary>The best offsets in a range, best first, with none within <paramref name="apartX"/> and <paramref name="apartY"/> of a better one.</summary>
@@ -331,28 +466,57 @@ internal sealed class WatermarkStamp
         var columns = x1 - x0 + 1;
         var rows = y1 - y0 + 1;
         var found = new List<WatermarkMatch>();
+        var most = new float[rows];
+        for (var y = 0; y < rows; y++)
+        {
+            most[y] = Most(scores.AsSpan(y * columns, columns));
+        }
+
         while (found.Count < count)
         {
-            var at = 0;
-            for (var i = 1; i < scores.Length; i++)
-            {
-                at = scores[i] > scores[at] ? i : at;
-            }
-
-            if (scores[at] < floor)
+            var score = Most(most);
+            if (score < floor)
             {
                 break;
             }
 
-            var (row, column) = Math.DivRem(at, columns);
-            found.Add(new WatermarkMatch(scores[at], Share(page, x0 + column, y0 + row), x0 + column, y0 + row));
+            var row = most.AsSpan().IndexOf(score);
+            var column = scores.AsSpan(row * columns, columns).IndexOf(score);
+            found.Add(new WatermarkMatch(score, Share(page, x0 + column, y0 + row), x0 + column, y0 + row));
             for (var y = Math.Max(0, row - apartY); y <= Math.Min(rows - 1, row + apartY); y++)
             {
                 var from = Math.Max(0, column - apartX);
                 scores.AsSpan(y * columns + from, Math.Min(columns - 1, column + apartX) - from + 1).Clear();
+                most[y] = Most(scores.AsSpan(y * columns, columns));
             }
         }
 
         return found;
+    }
+
+    private static float Most(ReadOnlySpan<float> values)
+    {
+        var most = float.MinValue;
+        var i = 0;
+        if (values.Length >= Vector<float>.Count)
+        {
+            var all = new Vector<float>(values);
+            for (i = Vector<float>.Count; i + Vector<float>.Count <= values.Length; i += Vector<float>.Count)
+            {
+                all = Vector.Max(all, new Vector<float>(values[i..]));
+            }
+
+            for (var lane = 0; lane < Vector<float>.Count; lane++)
+            {
+                most = Math.Max(most, all[lane]);
+            }
+        }
+
+        for (; i < values.Length; i++)
+        {
+            most = Math.Max(most, values[i]);
+        }
+
+        return most;
     }
 }
