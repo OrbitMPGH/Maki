@@ -5,15 +5,19 @@ import { api, failWith } from '../../.storybook/mocks/api'
 import { chaptersFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
 import { volumeInPlaceItem } from '../../.storybook/mocks/operations/queue'
 import SeriesDetailPage from './SeriesDetailPage'
+import { expectPicked } from '../../.storybook/selectionBar'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
 const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
+
+/** Read to the end, so the table opens at its start. */
+const fromTheStart = http.get(api('/reader/series/:id/continue'), () => HttpResponse.json(null))
 
 const meta = {
   title: 'Pages/SeriesDetailPage/Chapters',
   component: SeriesDetailPage,
   tags: ['ai-generated'],
-  parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw() },
+  parameters: { layout: 'fullscreen', ...at(1), msw: seriesMsw(fromTheStart) },
 } satisfies Meta<typeof SeriesDetailPage>
 
 export default meta
@@ -67,8 +71,9 @@ export const ShowInChaptersKeepsTheSavedFilter: Story = {
 
 export const ChapterFilterMissing: Story = {
   parameters: at(1, '?tab=chapters'),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('radio', { name: /^Not downloaded/ }))
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show' }))
+    await userEvent.click(await body(canvasElement).findByRole('menuitemradio', { name: /^Not downloaded/ }))
     await expect((await canvas.findAllByText(/Ch\. 17\b/))[0]).toBeVisible()
   },
 }
@@ -154,7 +159,7 @@ export const ChaptersGroupingOff: Story = {
 
 export const VolumeShiftRangeAcrossGroups: Story = {
   parameters: at(1, '?tab=chapters'),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
     const rows = await canvas.findAllByRole('row', { selected: false })
     const first = rows.find((r) => /Ch\. 8(?![\d.])/.test(r.textContent ?? ''))!
@@ -164,6 +169,38 @@ export const VolumeShiftRangeAcrossGroups: Story = {
     await userEvent.click(last)
     await userEvent.keyboard('{/Shift}')
     // 8, 9, 10, the 10.5 special and 11: the range runs through the Vol. 2 header.
-    await waitFor(() => expect(canvas.getByText(/^\d+ selected$/).textContent).toBe('5 selected'))
+    await expectPicked(canvasElement, '5 selected')
+  },
+}
+
+/** A series being read opens the table on the page with its next chapter, marked in its row. */
+export const OpensAtTheNextChapter: Story = {
+  parameters: { ...at(1, '?tab=chapters'), msw: seriesMsw() },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const row = (await canvas.findByText('Next')).closest('tr')!
+    await expect(row).toHaveTextContent(/Ch\. 132(?![\d.])/)
+    await expect(canvas.queryByRole('button', { name: 'Collapse Volume 1' })).toBeNull()
+    // From another page a button leads back to it.
+    const pages = canvasElement.querySelectorAll<HTMLElement>('.mantine-Pagination-control')
+    await userEvent.click([...pages].find((p) => /^Chapters 1\D/.test(p.getAttribute('aria-label') ?? ''))!)
+    await canvas.findByRole('button', { name: 'Collapse Volume 1' })
+    await userEvent.click(await canvas.findByRole('button', { name: 'Go to ch. 132' }))
+    await expect(await canvas.findByText('Next')).toBeVisible()
+  },
+}
+
+/** A remembered filter with nothing in this series stays in use, and the empty table offers the way out. */
+export const RememberedFilterWithNothing: Story = {
+  parameters: at(2, '?tab=chapters'),
+  beforeEach: () => {
+    localStorage.setItem('series-chapter-filter', 'fileMissing')
+    return () => localStorage.removeItem('series-chapter-filter')
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('No chapters match this search and filter.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /File missing$/ })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }))
+    await expect(await canvas.findByRole('button', { name: 'Show' })).toBeVisible()
+    await expect((await canvas.findAllByText(/Ch\. 1(?![\d.])/))[0]).toBeVisible()
   },
 }

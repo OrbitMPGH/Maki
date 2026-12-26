@@ -5,7 +5,7 @@ import { useLabel } from '../../i18n-context'
 import { monthName } from '../../format'
 import { RANGE_OPTIONS, type RangePreset } from './StatsRange'
 
-/** The window picker: presets, and the year and month drill-down when Year is picked. */
+/** The window picker: presets, and the year and month drill-down when Year is picked. A phone has `RangeMenu`. */
 export function RangeControl({
   preset,
   onPresetChange,
@@ -39,13 +39,7 @@ export function RangeControl({
           onChange={(v) => onPresetChange(v as RangePreset)}
           data={RANGE_OPTIONS.map((option) => ({
             value: option.value,
-            // theme.css swaps in the short form on a phone; the full one stays the accessible name.
-            label: (
-              <>
-                <span className="stats-range-full">{label(option.label)}</span>
-                <span className="stats-range-short" aria-hidden>{label(option.short)}</span>
-              </>
-            ),
+            label: label(option.label),
           }))}
           aria-label={t`Time range`}
         />

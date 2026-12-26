@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { useNavigate } from 'react-router-dom'
@@ -13,6 +13,7 @@ import {
 } from '../../.storybook/mocks/operations/health'
 import { AfterSignIn } from '../../.storybook/AfterSignIn'
 import { monoText } from '../../.storybook/monoText'
+import { expectPicked, pressInBar, selectionBar } from '../../.storybook/selectionBar'
 import HealthPage from './HealthPage'
 
 const meta = {
@@ -86,7 +87,7 @@ export const FilesEmpty: Story = {
   parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('No open file problems')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Corrupt' }))
+    await filterBy(canvas, (el) => userEvent.click(el), 'Corrupt')
     await expect(await canvas.findByText('No corrupt files')).toBeVisible()
     await expect(await canvas.findByText('All 6,200 files were scanned 3 hours ago.')).toBeVisible()
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search file paths' }), 'Starlit')
@@ -159,8 +160,8 @@ export const BulkSelectAndDelete: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select every file on this page' }))
-    await expect(await canvas.findByText('5 selected')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
+    await expectPicked(canvasElement, '5 selected')
+    await pressInBar(canvasElement, userEvent, 'Delete 5 archives')
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Delete 5 archives?' })
     const confirm = await within(dialog).findByRole('button', { name: 'Delete 5 archives' })
@@ -169,6 +170,8 @@ export const BulkSelectAndDelete: Story = {
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'I confirm permanent deletion of 5 archives.' }))
     await userEvent.click(confirm)
     await expect(await canvas.findByText('4 deleted, 1 refused:')).toBeVisible()
+    // The refused one is still there to try again.
+    await expectPicked(canvasElement, '1 selected')
   },
 }
 
@@ -214,12 +217,13 @@ export const ReviewDuplicateAgainstLinkedFile: Story = {
 }
 
 const filterBy = async (
-  canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> },
+  canvas: { findByRole: (role: string, options: { name: RegExp }) => Promise<HTMLElement> },
   click: (el: HTMLElement) => Promise<void>,
   finding: string,
 ) => {
-  const group = await canvas.findByRole('group', { name: 'Filter by finding' })
-  await click(await within(group).findByRole('button', { name: finding }))
+  const button = await canvas.findByRole('button', { name: /^Finding/ })
+  await click(button)
+  await click(await within(button.ownerDocument.body).findByRole('menuitemradio', { name: finding }))
 }
 const filterDuplicates = (
   canvas: Parameters<typeof filterBy>[0],
@@ -263,7 +267,7 @@ export const BulkGetNewCopies: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select every file on this page' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Get a new copy' }))
+    await pressInBar(canvasElement, userEvent, 'Get a new copy')
     await expect(await within(canvasElement.ownerDocument.body).findByText('Requested 1 replacement')).toBeVisible()
   },
 }
@@ -282,6 +286,7 @@ export const FilesDuplicateGroups: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete the spare copy' }))
     const dialog = await body.findByRole('dialog', { name: 'Delete 1 spare copy?' })
     await expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    await expect(within(dialog).getByText('1 spare copy, nothing is lost')).toBeVisible()
     const confirm = await within(dialog).findByRole('button', { name: 'Delete spare copy' })
     await waitFor(() => expect(confirm).toBeEnabled())
   },
@@ -290,14 +295,62 @@ export const FilesDuplicateGroups: Story = {
 /** Selecting a set selects every copy, but delete only ever offers the spares. */
 export const FilesDuplicateSelection: Story = {
   parameters: tab('files'),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await filterDuplicates(canvas, (el) => userEvent.click(el))
     await userEvent.click(
       await canvas.findByRole('checkbox', { name: 'Select every copy of Ashen Crown Regression/Ashen Crown Regression v10.cbz' }),
     )
-    await expect(await canvas.findByText('2 selected')).toBeVisible()
-    const remove = await canvas.findByRole('button', { name: 'Delete 1 spare copy' })
-    await waitFor(() => expect(remove).toBeEnabled())
+    await expectPicked(canvasElement, '2 selected')
+    await expect(within(await selectionBar(canvasElement)).getByRole('button', { name: 'Delete 1 archive' })).toBeVisible()
+  },
+}
+
+const onDeletions = fn()
+
+/**
+ * What was picked as a duplicate stays one after the filter changes: its kept copy is never deleted. With
+ * other files picked too, those go in a call of their own, before the spares.
+ */
+export const DuplicatePicksKeepTheirSense: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.post(api('/health/deletions/bulk'), async ({ request }) => {
+        const call = (await request.json()) as { files: { fileId: number }[]; spares: boolean }
+        onDeletions({ ids: call.files.map((f) => f.fileId), spares: call.spares })
+        return HttpResponse.json({ deleted: call.files.length, failures: [] })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    onDeletions.mockClear()
+    const page = within(canvasElement.ownerDocument.body)
+    await filterDuplicates(canvas, (el) => userEvent.click(el))
+    await userEvent.click(
+      await canvas.findByRole('checkbox', { name: 'Select every copy of Ashen Crown Regression/Ashen Crown Regression v10.cbz' }),
+    )
+    await filterBy(canvas, (el) => userEvent.click(el), 'All findings')
+    await expect(await page.findByText('0 on this page')).toBeVisible()
+    const bar = within(await selectionBar(canvasElement))
+    await userEvent.click(bar.getByRole('button', { name: 'Delete 1 archive' }))
+    const first = await page.findByRole('dialog', { name: 'Delete 1 spare copy?' })
+    await expect(within(first).getByText('1 spare copy, nothing is lost')).toBeVisible()
+    await expect(within(first).getByText('1 kept copy stays')).toBeVisible()
+    await userEvent.click(within(first).getByRole('button', { name: 'Cancel' }))
+
+    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select every file on this page' }))
+    await expect(await bar.findByText('5 on this page')).toBeVisible()
+    await userEvent.click(bar.getByRole('button', { name: 'Delete 6 archives' }))
+    const both = await page.findByRole('dialog', { name: 'Delete 6 archives?' })
+    await expect(within(both).getByText('5 archives')).toBeVisible()
+    await expect(within(both).getByText('1 spare copy')).toBeVisible()
+    await expect(within(both).queryByText(/nothing is lost/)).toBeNull()
+    await userEvent.click(within(both).getByRole('checkbox', { name: 'I confirm permanent deletion of 6 archives.' }))
+    await userEvent.click(within(both).getByRole('button', { name: 'Delete 6 archives' }))
+    await expect(await page.findByText('Deleted 6 archives')).toBeVisible()
+    await expect(onDeletions.mock.calls.map(([call]) => (call as { spares: boolean }).spares)).toEqual([false, true])
+    await expect(onDeletions).toHaveBeenLastCalledWith({ ids: [8], spares: true })
+    await waitFor(() => expect(page.queryByRole('toolbar', { name: 'Selected files' })).toBeNull())
   },
 }
 

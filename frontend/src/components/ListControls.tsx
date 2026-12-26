@@ -81,6 +81,8 @@ export interface ChoiceOption {
   value: string
   label: string
   count?: number
+  /** What the choice means, on hover and focus, where its name alone doesn't say. */
+  tip?: string
 }
 
 function ChoiceLabel({ option }: { option: ChoiceOption }) {
@@ -193,7 +195,7 @@ export function FilterMenuButton({
             </Menu.RadioItem>
           )}
           {options.map((o) => (
-            <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick>
+            <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick data-tip={o.tip}>
               <ChoiceLabel option={o} />
             </Menu.RadioItem>
           ))}
@@ -252,5 +254,30 @@ export function FilterMultiMenuButton({
         )}
       </Menu.Dropdown>
     </Menu>
+  )
+}
+
+/** A filter with two states, as a pill in the row of the menus: pressed while it is on. */
+export function FilterToggleButton({
+  icon: ToggleIcon,
+  label,
+  pressed,
+  onChange,
+}: {
+  icon: Icon
+  label: string
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+}) {
+  return (
+    <UnstyledButton
+      className="filter-bar-button"
+      data-active={pressed || undefined}
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+    >
+      <ToggleIcon size={16} aria-hidden className="filter-bar-button-icon" />
+      <span>{label}</span>
+    </UnstyledButton>
   )
 }

@@ -1,14 +1,15 @@
 import { LazyOverlay } from '../components/LazyOverlay'
-import { SearchInput } from '../components/ui/SearchInput'
+import { hiddenPicksItem } from '../components/ui/hiddenPicks'
+import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { pruneSelection } from '../lib/pruneSelection'
+import { Suspense, startTransition, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { addShown, allShownPicked, dropGone, hiddenPicks, removeShown } from '../lib/selection'
 import { queueByChapter, queueChapterIds } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
+import { useKeptValue } from '../lib/useKeptValue'
 import { whenIdle } from '../lib/routePreload'
-import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
-import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
+import type { ComponentProps, CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -47,7 +48,6 @@ import {
   IconFilter,
   IconCircleCheck,
   IconDownload,
-  IconEye,
   IconEyeCheck,
   IconHistory,
   IconLink,
@@ -70,10 +70,12 @@ import {
   IconDatabase,
   IconFileText,
   IconFileUnknown,
+  IconMinus,
+  IconPlus,
+  IconStar,
 } from '../lib/icons'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
-import { onRovingKeyDown } from '../lib/rovingFocus'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   useChapters,
@@ -127,6 +129,7 @@ import {
   useReadTracking,
   useSeriesReadProgress,
   useSetChapterRead,
+  useRestoreChaptersState,
   useSetChaptersState,
   warmReaderCredits,
   type ChapterProgressDto,
@@ -156,7 +159,7 @@ import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { useDocumentTitle } from '../lib/documentTitle'
-import { usePageLabel } from '../lib/navHistory'
+import { usePageLabel, useScrollReturn } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
 import { EditChaptersModal } from '../components/EditChaptersModal'
@@ -168,7 +171,9 @@ import { SimilarSeriesSection } from '../components/SimilarSeriesSection'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { RequestForm } from '../components/RequestForm'
 import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
-import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
+import { ChapterViewMenu, ChapterViewMenuItems } from '../components/series/ChapterViewMenu'
+import { NextChapterButton } from '../components/series/NextChapterButton'
+import { openingChapter, openPage, placeOfChapter } from '../components/series/nextChapterRow'
 import { ChapterTableBody, type RenderedRow } from '../components/series/ChapterTableBody'
 import {
   type ChapterRowActions,
@@ -185,6 +190,7 @@ import {
   isReleaseSort,
   isSkipped,
   mostHaveVolumes,
+  offeredFilters,
   parseHiddenColumns,
   readLanguagesOf,
   readStateOf,
@@ -231,18 +237,23 @@ import {
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { MonoValue } from '../components/ui/MonoValue'
 import { Callout } from '../components/ui/Callout'
+import { FilterMenuButton } from '../components/ListControls'
+import { ListToolbar } from '../components/ui/ListToolbar'
 import { parseNumberingClash } from '../lib/numberingClash'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { MetaList } from '../components/ui/MetaList'
+import { ProgressBar } from '../components/ui/ProgressBar'
 import { SectionHeader } from '../components/ui/SectionHeader'
+import { Thumb } from '../components/ui/Thumb'
 import { useColumnWidths, type ColumnSpec } from '../lib/useColumnWidths'
 import { useStableActions } from '../lib/useStableActions'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError } from '../components/ui/ListState'
 import { FigureStripReveal, HintLabel } from '../components/ui/FigureStrip'
+import { PageBar } from '../components/ui/PageBar'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
 import { LuckyButton } from '../components/LuckyButton'
@@ -667,7 +678,7 @@ function SeriesDetailBody() {
   const readTracking = useReadTracking()
   const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
   const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
-  const { data: continueAt } = useContinueReading(seriesId, bundleReady)
+  const { data: continueAt, isFetched: continueKnown } = useContinueReading(seriesId, bundleReady)
   // The band's two-column layout, where the action row folds its labels to stay on one line.
   const heroBeside = useMediaQuery('(min-width: 68.8125em)') ?? false
   const lastPages = useSeriesLastPages(seriesId, series?.contentRating, bundleReady && Boolean(continueAt))
@@ -872,14 +883,6 @@ function SeriesDetailBody() {
   const deleteChapters = useDeleteChapters()
   const deleteChapterFiles = useDeleteChapterFiles()
   const [releaseModalOpen, setReleaseModalOpen] = useState(false)
-  // A series with no upgrade profile (own or default) never gets a cutoffMet verdict at all, so the
-  // "Cutoff unmet" chip disappears rather than sitting at "(0)" forever. The effective filter below
-  // falls back to All when the chip is hidden, so a remembered or active cutoffUnmet never leaves
-  // the table stuck on a filter with no chip showing it.
-  const cutoffUnmetChipVisible = useMemo(
-    () => (chapters ?? []).some((c) => c.fileQuality?.cutoffMet != null || chapterFilters.cutoffUnmet(c)),
-    [chapters],
-  )
   // Remembered across series, so someone who never wants specials picks Main once rather than on
   // every series they open.
   const [chapterFilterPreference, setChapterFilterPreference] = useState<ChapterFilter>(() =>
@@ -968,29 +971,23 @@ function SeriesDetailBody() {
     setChapterPageSizePreference(next)
     writeStored(CHAPTER_PAGE_SIZE_STORAGE_KEY, next)
   }
-  const [chapterPage, setChapterPage] = useState(1)
+  // Null until the reader turns to a page or touches the table: until then it opens at the next chapter.
+  const [chosenPage, setChapterPage] = useState<number | null>(null)
+  const [opening, setOpening] = useState<{ chapterId: number | null } | null>(null)
+  const cameBack = useScrollReturn()
+  const [arrivedOnChapters] = useState(tab === 'chapters')
   const [selectMode, setSelectMode] = useState(false)
-  const [selectionMounted, setSelectionMounted] = useState(false)
-  const [selectionOpen, setSelectionOpen] = useState(false)
-  useEffect(() => {
-    if (selectMode) {
-      setSelectionMounted(true)
-      if (reduceMotion()) {
-        setSelectionOpen(true)
-        return
-      }
-      const raf = requestAnimationFrame(() => setSelectionOpen(true))
-      return () => cancelAnimationFrame(raf)
-    }
-    setSelectionOpen(false)
-    if (reduceMotion()) {
-      setSelectionMounted(false)
-      return
-    }
-    const timer = window.setTimeout(() => setSelectionMounted(false), pacedMs(DUR.slide) + 40)
-    return () => window.clearTimeout(timer)
-  }, [selectMode])
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  /** "2 hidden" pressed: the table shows the picks and nothing else, whatever the filter and search say. */
+  const [showPicks, setShowPicks] = useState(false)
+  const picksShown = selectMode && showPicks
+  // Another series on the same page: its chapters are other chapters.
+  const [selectingIn, setSelectingIn] = useState(seriesId)
+  if (selectingIn !== seriesId) {
+    setSelectingIn(seriesId)
+    setSelectMode(false)
+    setSelected(new Set())
+  }
   // Only notes the viewer can see; other people's private notes are not announced.
   const selectedNoteCount = useMemo(() => {
     let total = 0
@@ -1014,6 +1011,7 @@ function SeriesDetailBody() {
   // Chapter ids the "Delete files" dialog is working on; null keeps it closed. Set from the
   // selection bar or from a single row's menu.
   const [deleteFileIds, setDeleteFileIds] = useState<number[] | null>(null)
+  const shownDeleteFileIds = useKeptValue(deleteFileIds)
   const [deleteSeriesModalOpen, setDeleteSeriesModalOpen] = useState(false)
   const [deleteSeriesFiles, setDeleteSeriesFiles] = useState(false)
   const [archiveModalOpen, setArchiveModalOpen] = useState(false)
@@ -1086,6 +1084,13 @@ function SeriesDetailBody() {
     setSelected(new Set())
     selectAnchor.current = null
   }
+  const restoreSelectFocus = useRef(false)
+  const closeSelection = useCallback((restoreFocus: boolean) => {
+    restoreSelectFocus.current = restoreFocus
+    selectAnchor.current = null
+    setSelectMode(false)
+    setSelected(new Set())
+  }, [])
 
   const tagListRef = useRef<HTMLDivElement>(null)
 
@@ -1106,21 +1111,11 @@ function SeriesDetailBody() {
   )
 
   const hasSpecials = useMemo(() => (chapters ?? []).some(isSpecial), [chapters])
-  const canFilterUnread = readTracking && progress.obtained > 0
-  const rememberedFilterMatchesNothing = useMemo(
-      () =>
-          chapterFilterPreference !== 'all' &&
-          !(chapters ?? []).some(filters[chapterFilterPreference] ?? filters.all),
-      [chapters, filters, chapterFilterPreference],
-  )
-  // The remembered filter may not be offered on this series, or may match nothing on it, and either
-  // would show an empty table with nothing on screen saying why.
+  // Without a special to hide, "Main" is "All" under a second name, and the read filters mean nothing
+  // while reading isn't tracked. Any other remembered filter holds, even with nothing in this series.
   const chapterFilter: ChapterFilter =
       (chapterFilterPreference === 'main' && !hasSpecials) ||
-      (chapterFilterPreference === 'unread' && !canFilterUnread) ||
-      (chapterFilterPreference === 'cutoffUnmet' && !cutoffUnmetChipVisible) ||
-      (chapterFilterPreference === 'skipped' && !readTracking) ||
-      rememberedFilterMatchesNothing
+      (!readTracking && (chapterFilterPreference === 'unread' || chapterFilterPreference === 'skipped'))
           ? 'all'
           : chapterFilterPreference
 
@@ -1129,14 +1124,13 @@ function SeriesDetailBody() {
   const readActiveFilter = chapterFilterNeedsRead ? filters[chapterFilter] : null
 
   /**
-   * The rows the table is currently showing. Shift-ranges and "Select all" both work over this
-   * rather than the full chapter list: with a filter active, a range drawn between two visible
-   * rows would otherwise sweep in every hidden chapter numbered between them.
+   * What the filter and search leave. "All" picks from this rather than the full chapter list, and a
+   * pick outside it is a hidden one.
    *
    * Decoupled from `readProgress` whenever the active filter does not inspect read state, so
    * toggling Read on one chapter does not re-sort and re-group 600 rows under the default filter.
    */
-  const visibleChapters = useMemo(() => {
+  const filteredChapters = useMemo(() => {
     const query = deferredChapterSearch.trim().toLocaleLowerCase()
     const numberQuery = query.match(/^(?:ch(?:apter)?\.?\s*)?(\d+(?:\.\d+)?)$/)?.[1]
     const activeFilter = readActiveFilter ?? chapterFilters[chapterFilter] ?? chapterFilters.all
@@ -1153,19 +1147,18 @@ function SeriesDetailBody() {
         })
   }, [chapters, chapterSort, readActiveFilter, chapterFilter, deferredChapterSearch, i18n.locale])
 
-  // "Main" is everything that isn't a decimal-numbered special, so one-shots land there rather
-  // than in neither bucket, where the dropdown could never reach them.
-  const visibleSpecials = useMemo(() => visibleChapters.filter(isSpecial), [visibleChapters])
-  const visibleMain = useMemo(() => visibleChapters.filter((c) => !isSpecial(c)), [visibleChapters])
+  /** The rows the table is currently showing, which shift-ranges run over. */
+  const picksOnly = picksShown ? selected : null
+  const visibleChapters = useMemo(
+      () =>
+          picksOnly
+              ? sortChapters(chapters ?? [], chapterSort).filter((c) => picksOnly.has(c.id))
+              : filteredChapters,
+      [picksOnly, filteredChapters, chapters, chapterSort],
+  )
 
   /** Where the last plain click landed, i.e. the fixed end of a shift-range. */
   const selectAnchor = useRef<number | null>(null)
-
-  /** Replaces the selection with the visible rows matching `pick`. */
-  const selectAll = (pick: (c: ChapterDto) => boolean) => {
-    selectAnchor.current = null
-    setSelected(new Set(visibleChapters.filter(pick).map((c) => c.id)))
-  }
 
   const clickChapterRow = (id: number, shiftKey: boolean) => {
     // Ranges walk the *rendered* rows, so a folded season counts as one step and drags in every
@@ -1184,12 +1177,25 @@ function SeriesDetailBody() {
       const range = units.slice(lo, hi + 1).flatMap((u) => u.ids)
       // The anchor stays put, so walking the far end of the range up and down re-draws it from
       // the same start instead of ratcheting forward one row at a time.
-      setSelected((s) => new Set([...s, ...range]))
+      setSelected((s) => addShown(s, range))
       return
     }
 
     selectAnchor.current = id
     toggleChapterSelected(id)
+  }
+
+  /** The tick box of a folded season or a volume heading, for every chapter it stands for. */
+  const togglePicks = (ids: number[]) => {
+    selectAnchor.current = ids[0] ?? null
+    setSelected((s) => (allShownPicked(s, ids) ? removeShown(s, ids) : addShown(s, ids)))
+  }
+
+  /** "Select these chapters" starts a selection. In one that is already on it adds to it. */
+  const selectChapters = (ids: number[]) => {
+    selectAnchor.current = null
+    setSelected((s) => addShown(selectMode ? s : new Set<number>(), ids))
+    setSelectMode(true)
   }
 
   // What "Download all wanted" would actually queue, so the button can say so rather than making
@@ -1359,6 +1365,11 @@ function SeriesDetailBody() {
   // transition never re-render the page.
   const [chapterHead, setChapterHead] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
+    if (selectMode || !restoreSelectFocus.current) return
+    restoreSelectFocus.current = false
+    chapterHead?.querySelector<HTMLElement>('[data-select-button]')?.focus({ preventScroll: true })
+  }, [selectMode, chapterHead])
+  useEffect(() => {
     if (!chapterHead || !chapterTable) return
     let lastHeight = -1
     const sync = () => {
@@ -1367,7 +1378,7 @@ function SeriesDetailBody() {
       if (Math.abs(height - lastHeight) < 0.25 || !stickyStyleRef.current) return
       lastHeight = height
       stickyStyleRef.current.textContent =
-          `.${chapterScope} .chapter-volume-row{--chapter-sticky-top:calc(var(--app-shell-header-offset, 0px) + ${height}px)}`
+          `.${chapterScope} .chapter-volume-row{--chapter-sticky-top:calc(var(--page-top-edge) + ${height}px)}`
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -1435,7 +1446,9 @@ function SeriesDetailBody() {
   // Volumes follow chapter order, so sorting by release date keeps the table flat. Anime seasons
   // stay as badges and lines inside the volumes; only their folding waits for the flat view.
   const groupingBlockedBy = chapterSortedByRelease ? 'release' : null
-  const groupingActive = groupingChosen && hasVolumes && groupingBlockedBy === null
+  const groupingInList = groupingChosen && hasVolumes && groupingBlockedBy === null
+  // The picks alone are a flat list: a closed volume would hide some of them again.
+  const groupingActive = groupingInList && !picksShown
   const setChapterGrouping = (on: boolean) => {
     const next = on ? 'on' : 'off'
     setChapterGroupingPref(next)
@@ -1570,7 +1583,7 @@ function SeriesDetailBody() {
         }))
         .filter((s) => s.rows.length > 0)
 
-    const foldedNow = visibleSpans.filter((s) => foldedSpans.has(s.span.key))
+    const foldedNow = picksShown ? [] : visibleSpans.filter((s) => foldedSpans.has(s.span.key))
     const emitted = new Set<string>()
     const swallowed = new Set<number>()
     for (const { rows } of foldedNow) {
@@ -1594,26 +1607,33 @@ function SeriesDetailBody() {
     }
 
     return { rows: out, volumeKeys: NO_VOLUME_KEYS }
-  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
+  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes, picksShown])
 
-  // Chapters a filter, a search or a volume collapse hides drop out of the selection, so the bulk
-  // actions only act on rows the user can see. A folded season keeps its chapters, since its summary
-  // row stands in for them, and so does a shift-range drawn across a collapsed volume afterwards.
-  const pruneCollapseRef = useRef({ collapsedVolumes, groupingActive })
-  useEffect(() => {
-    const prev = pruneCollapseRef.current
-    const collapseChanged = prev.collapsedVolumes !== collapsedVolumes || prev.groupingActive !== groupingActive
-    pruneCollapseRef.current = { collapsedVolumes, groupingActive }
-    const hidden = new Set<number>()
-    if (collapseChanged) {
-      for (const group of volumeGroups) {
-        if (collapsedVolumes.has(group.key)) for (const c of group.chapters) hidden.add(c.id)
-      }
+  /**
+   * What the list shows on all of its pages, which is what "All" picks. A closed volume hides its
+   * chapters; a folded season's row stands in for them.
+   */
+  const listedChapters = useMemo(() => {
+    if (!selectMode || !groupingInList || collapsedVolumes.size === 0) return filteredChapters
+    const closed = new Set<number>()
+    for (const group of groupByVolume(filteredChapters, chapterSortDescending)) {
+      if (collapsedVolumes.has(group.key)) for (const c of group.chapters) closed.add(c.id)
     }
-    const shown = new Set<number>()
-    for (const c of visibleChapters) if (!hidden.has(c.id)) shown.add(c.id)
-    setSelected((s) => pruneSelection(s, shown))
-  }, [visibleChapters, volumeGroups, collapsedVolumes, groupingActive])
+    return filteredChapters.filter((c) => !closed.has(c.id))
+  }, [selectMode, groupingInList, collapsedVolumes, filteredChapters, chapterSortDescending])
+  const hiddenIds = useMemo(
+      () => (selected.size === 0 ? [] : hiddenPicks(selected, new Set(listedChapters.map((c) => c.id)))),
+      [selected, listedChapters],
+  )
+  const hiddenCount = hiddenIds.length
+  if (showPicks && (!selectMode || hiddenCount === 0)) setShowPicks(false)
+
+  // Only a chapter that no longer exists is no pick any more. Hidden ones stay, and the bar counts them.
+  useEffect(() => {
+    if (!chapters) return
+    const existing = new Set(chapters.map((c) => c.id))
+    setSelected((s) => dropGone(s, existing))
+  }, [chapters])
 
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's
@@ -1629,6 +1649,9 @@ function SeriesDetailBody() {
     }
     return max
   }, [chapters, readStateFor, chapterSummary?.highestReadChapter])
+
+  /** The row to bring into view, from the chapter map or a cleared search. */
+  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll'; keepFocus?: boolean } | null>(null)
 
   const chapterPageSize =
       chapterPageSizePreference === 'all'
@@ -1683,6 +1706,25 @@ function SeriesDetailBody() {
       return first === last ? String(first) : `${first}–${last}`
     })
   }, [chapterPages, chapterPageCount, t, i18n.locale])
+  const readingStarted = readTracking && ((series?.progressRead ?? series?.readChapterCount ?? 0) > 0 || (continueAt?.page ?? 0) > 0)
+  const openingId = opening
+      ? opening.chapterId
+      : openingChapter({
+          next: continueAt?.chapterId ?? null,
+          started: readingStarted,
+          named: revealChapter !== null,
+          restored: cameBack && arrivedOnChapters,
+        })
+  const chapterPage = useMemo(() => openPage(chosenPage, chapterPages, openingId), [chosenPage, chapterPages, openingId])
+  // Settled once the rows are there, so reading on somewhere else doesn't turn the page under the reader.
+  const openingKnown = tab === 'chapters' && chapters !== undefined && series !== undefined && continueKnown && revealChapter === null
+  useEffect(() => {
+    if (openingKnown && opening === null) setOpening({ chapterId: openingId })
+  }, [openingKnown, opening, openingId])
+  // From the first touch the page on show is the reader's own, and only they turn it.
+  const holdChapterPage = () => {
+    if (chapters !== undefined && chosenPage === null) setChapterPage(chapterPage)
+  }
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
   const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
@@ -1758,15 +1800,43 @@ function SeriesDetailBody() {
   }, [chapterTable, groupingActive, shownRows])
   const chapterRowsLoading = chapters === undefined
 
-  /** The row to bring into view, from the chapter map or a cleared search. */
-  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll'; keepFocus?: boolean } | null>(null)
   // The page a search started from, to go back to once it is cleared; null while none is typed.
   const pageBeforeSearch = useRef<number | null>(null)
   useEffect(() => {
-    setChapterPage(1)
+    setChapterPage((page) => (page === null ? null : 1))
     if (pageBeforeSearch.current !== null) pageBeforeSearch.current = 1
     selectAnchor.current = null
   }, [chapterFilter, chapterSort, chapterPageSizePreference, groupingActive])
+
+  /** The page and scroll the list had before it showed only the picks. */
+  const listPlace = useRef<{ page: number; scroll: number } | null>(null)
+  const picksWereShown = useRef(picksShown)
+  const toggleShowPicks = () => {
+    if (!showPicks) listPlace.current = { page: chapterPage, scroll: pageScrollTop() }
+    selectAnchor.current = null
+    setShowPicks(!showPicks)
+  }
+  // After the effect above, which goes to the first page when the grouping changes with this.
+  useEffect(() => {
+    if (picksWereShown.current === picksShown) return
+    picksWereShown.current = picksShown
+    const place = listPlace.current
+    if (picksShown || !place) {
+      setChapterPage(1)
+      return
+    }
+    listPlace.current = null
+    setChapterPage(place.page)
+    let frame = 0
+    let tries = 0
+    // The rows of that page need a frame or two to be as tall as they were.
+    const restore = () => {
+      scrollPageTo(place.scroll)
+      if (++tries < 12 && Math.abs(pageScrollTop() - place.scroll) > 2) frame = requestAnimationFrame(restore)
+    }
+    frame = requestAnimationFrame(restore)
+    return () => cancelAnimationFrame(frame)
+  }, [picksShown])
 
   // Held by its previous value rather than by the ref above, so an effect run twice changes nothing.
   const lastSearch = useRef('')
@@ -1828,9 +1898,9 @@ function SeriesDetailBody() {
       return
     }
     const page = chapterPages.findIndex((rowsOnPage) => rowsOnPage.some((r) => r.key === key))
-    if (page >= 0 && page + 1 !== chapterPage) setChapterPage(page + 1)
+    if (page >= 0) setChapterPage(page + 1)
     setRevealChapter({ ...revealChapter, phase: 'scroll' })
-  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, deferredChapterSearch, toggleVolume, toggleSpanFold, chapterTable])
+  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterFilter, chapterSearch, deferredChapterSearch, toggleVolume, toggleSpanFold, chapterTable])
   useEffect(() => {
     if (!revealChapter || revealChapter.phase !== 'scroll' || !chapterTbody) return
     const index = shownRows.findIndex((r) => r.key === `chapter:${revealChapter.id}`)
@@ -2018,27 +2088,13 @@ function SeriesDetailBody() {
     }
   }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
 
-  // On a desktop the search sits in the Chapters heading beside Select. On a phone only the toolbar
-  // stays pinned and the search scrolls away with the page, or the two together cover a third of
-  // the screen.
-  const chapterSearchInput = chapters && chapters.length > 0 && (
-      <SearchInput
-          className="chapter-search"
-          size={isMobile ? undefined : 'xs'}
-          mt={isMobile ? -8 : undefined}
-          value={chapterSearch}
-          onChange={(event) => setChapterSearch(event.currentTarget.value)}
-          onClear={() => setChapterSearch('')}
-          placeholder={t`Search by chapter number or title`}
-          aria-label={t`Search chapters`}
-      />
-  )
-
   const setChaptersState = useSetChaptersState(seriesId)
+  const restoreChaptersState = useRestoreChaptersState(seriesId)
 
   /**
-   * Applies a read state to a set of chapters and reports what happened. Shared by the select-mode
-   * toolbar and the per-span menu so the two can't drift on which queries get invalidated.
+   * Applies a read state to a set of chapters and reports what happened. Shared by the selection bar
+   * and the row menus so they can't drift on which queries get invalidated. On more than one chapter
+   * the toast offers Undo, which puts back the rows as the server found them.
    */
   const applyReadState = (chapterIds: number[], state: ChapterReadState, done?: () => void) => {
     if (chapterIds.length === 0) return
@@ -2052,7 +2108,16 @@ function SeriesDetailBody() {
                     : state === 'read'
                         ? plural(r.updated, { one: 'Marked read: # chapter', other: 'Marked read: # chapters' })
                         : plural(r.updated, { one: 'Marked unread: # chapter', other: 'Marked unread: # chapters' })
-            notify.ok(message)
+            const { before } = r
+            if (chapterIds.length > 1 && before.length > 0) {
+              notifications.undo({
+                autoClose: 8000,
+                name: series?.displayTitle,
+                cover: series?.coverUrl,
+                did: message,
+                onUndo: () => restoreChaptersState.mutateAsync(before),
+              })
+            } else notify.ok(message)
             done?.()
           },
         },
@@ -2131,17 +2196,22 @@ function SeriesDetailBody() {
       removeOfflineChapter(chapterId, label, series?.displayTitle ?? '')
     },
     openNotes: (chapterId) => setNotesPanel({ chapterId, open: true }),
+    unreadUpTo: (chapterId) => {
+      const upTo = chapters?.find((c) => c.id === chapterId)?.number
+      if (upTo == null) return []
+      return (chapters ?? [])
+        .filter((c) => c.number !== null && c.number <= upTo && c.hasFile && !readStateFor(c).read)
+        .map((c) => c.id)
+    },
+    markRead: (chapterIds) => applyReadState(chapterIds, 'read'),
     toggleSpanFold,
     setMarkerRef,
   })
   const spanRowActions = useStableActions<ChapterSpanRowActions>({
     applyWanted,
     applyReadState,
-    selectChapters: (ids) => {
-      setSelectMode(true)
-      selectAnchor.current = null
-      setSelected(new Set(ids))
-    },
+    selectChapters,
+    togglePicks,
     toggleSpanFold,
   })
 
@@ -2157,11 +2227,8 @@ function SeriesDetailBody() {
             : notify.info(r.error ?? staticT`Nothing to queue, those chapters are already on disk`),
       })
     },
-    selectChapters: (ids) => {
-      setSelectMode(true)
-      selectAnchor.current = null
-      setSelected(new Set(ids))
-    },
+    selectChapters,
+    togglePicks,
     toggleVolume,
   })
 
@@ -2185,6 +2252,8 @@ function SeriesDetailBody() {
   // "9 wanted", the Read button to its chapter, then the download count alone. Each folded label
   // keeps its full name as a tooltip and accessible name.
   const actionRow = useRef<HTMLDivElement>(null)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const tabStage = useRef<HTMLDivElement>(null)
   const downloadName = missingWanted > 0 ? t`Download ${missingWanted} wanted` : t`Download all wanted`
   const fold = useRowFold(
     actionRow,
@@ -2283,7 +2352,7 @@ function SeriesDetailBody() {
 
   if (isLoading) {
     return (
-        <SurfaceFrame width="full" pageStyle="editorial" className="series-page">
+        <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar>
           <SeriesHeroSkeleton />
           {luckyPill}
         </SurfaceFrame>
@@ -2397,36 +2466,34 @@ function SeriesDetailBody() {
   const notesChapter = notesPanel ? chapters?.find((c) => c.id === notesPanel.chapterId) : undefined
   const notesChapterRead = notesChapter ? readStateFor(notesChapter) : null
   const visibleAllCount = visibleChapters.length
-  const visibleMainCount = visibleMain.length
-  const visibleSpecialsCount = visibleSpecials.length
   const currentPageLabel = chapterPageLabels[currentChapterPage - 1]
-  const chapterFilterData = chapters
-      ? [
-        { value: 'all', label: t`All` },
-        { value: 'wanted', label: t`Wanted (${wantedFilterCount})` },
-        { value: 'missing', label: t`Not downloaded (${missingFilterCount})` },
-        ...(fileMissingFilterCount > 0
-            ? [{ value: 'fileMissing', label: t`File missing (${fileMissingFilterCount})` }]
-            : []),
-        ...(delistedFilterCount > 0
-            ? [{ value: 'delisted', label: t`Delisted (${delistedFilterCount})` }]
-            : []),
-        { value: 'downloaded', label: t`Downloaded (${downloadedFilterCount})` },
+  const chapterFilterTips: Record<string, string> = {
+    wanted: t`Chapters with Wanted switched on, downloaded or not.`,
+    missing: t`Chapters with no file on disk, leaving out files that were deleted on purpose.`,
+    fileMissing: t`Chapters whose file the last health scan couldn't find on disk.`,
+  }
+  const chapterFilterData = offeredFilters(
+      [
+        { value: 'wanted', label: t`Wanted`, count: wantedFilterCount },
+        { value: 'missing', label: t`Not downloaded`, count: missingFilterCount },
+        { value: 'fileMissing', label: t`File missing`, count: fileMissingFilterCount },
+        { value: 'delisted', label: t`Delisted`, count: delistedFilterCount },
+        { value: 'downloaded', label: t`Downloaded`, count: downloadedFilterCount },
         // Read state comes from its own query; until it lands every chapter would count as unread.
-        ...(canFilterUnread
-            ? [{ value: 'unread', label: progressRows ? t`Unread (${unreadFilterCount})` : t`Unread` }]
+        ...(readTracking
+            ? [{ value: 'unread', label: t`Unread`, count: progress.obtained > 0 && !progressRows ? undefined : unreadFilterCount }]
             : []),
-        // Without a special to hide, "Main" is "All" under a second name.
-        ...(hasSpecials ? [{ value: 'main', label: t`Main (${mainFilterCount})` }] : []),
-        { value: 'specials', label: t`Specials (${specialsFilterCount})` },
-        ...(cutoffUnmetChipVisible
-            ? [{ value: 'cutoffUnmet', label: t`Cutoff unmet (${cutoffUnmetFilterCount})` }]
-            : []),
-        ...(readTracking && skippedFilterCount > 0
-            ? [{ value: 'skipped', label: t`Skipped (${skippedFilterCount})` }]
-            : []),
-      ]
-      : []
+        ...(hasSpecials ? [{ value: 'main', label: t`Main`, count: mainFilterCount }] : []),
+        { value: 'specials', label: t`Specials`, count: specialsFilterCount },
+        { value: 'cutoffUnmet', label: t`Cutoff unmet`, count: cutoffUnmetFilterCount },
+        ...(readTracking ? [{ value: 'skipped', label: t`Skipped`, count: skippedFilterCount }] : []),
+      ],
+      chapterFilter,
+  ).map((o) => ({ ...o, tip: chapterFilterTips[o.value] }))
+  const chaptersNarrowed = chapterFilter !== 'all' || deferredChapterSearch.trim() !== ''
+  const chapterSortLabel = chapterSortedByRelease
+      ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
+      : chapterSortDescending ? t`Newest first` : t`Oldest first`
   const { total: chaptersCounted } = progress
   // The tab counts every listed chapter and this the ones wanted or already here, so where they
   // differ the heading says both. As on the hero's bar, "wanted" only when every one of them is.
@@ -2452,34 +2519,28 @@ function SeriesDetailBody() {
   const chaptersHave = Math.max(0, progress.have - fileMissingFilterCount)
   const readInTotal = readFilterCount
   const wantedColumnTip = t`Switch on for chapters you want. They count toward the series total and can be downloaded. Chapters you already have count either way.`
-  const chapterFilterTips: Record<string, string> = {
-    wanted: t`Chapters with Wanted switched on, downloaded or not.`,
-    missing: t`Chapters with no file on disk, leaving out files that were deleted on purpose.`,
-    fileMissing: t`Chapters whose file the last health scan couldn't find on disk.`,
+  const chapterView: ComponentProps<typeof ChapterViewMenu> = {
+    sortKey: chapterSortedByRelease ? 'released' : 'number',
+    onSortKey: chooseChapterSortKey,
+    hidden: hiddenChapterColumns,
+    onToggleColumn: toggleChapterColumn,
+    grouping: {
+      checked: groupingChosen && hasVolumes,
+      blockedBy: hasVolumes ? groupingBlockedBy : 'none',
+      onChange: setChapterGrouping,
+      active: groupingActive,
+      onCollapseAll: () => setCollapsedVolumes(new Set(renderedRows.volumeKeys)),
+      onExpandAll: () => setCollapsedVolumes(new Set()),
+    },
   }
-  const chapterFilterChips = chapterFilterData.map((o) => {
-    const active = o.value === chapterFilter
-    const chip = (
-        <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            tabIndex={active ? 0 : -1}
-            className="tag-chip"
-            data-interactive
-            data-active={active || undefined}
-            onClick={() => setChapterFilter(o.value)}
-        >
-          {o.label}
-        </button>
-    )
-    return chapterFilterTips[o.value] ? (
-        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} maw={260}>
-          {chip}
-        </HoverTooltip>
-    ) : chip
-  })
+  const toggleSelectMode = () => (selectMode ? exitSelectMode() : setSelectMode(true))
+  const chaptersAwaited = !chapters && !chaptersFailed && (series?.knownChapterCount ?? 0) > 0
+  const shownChaptersText = formatNumber(visibleAllCount)
+  const allChaptersText = formatNumber(chapters?.length ?? 0)
+  const nextRow = chapters?.find((c) => c.id === continueAt?.chapterId)
+  const nextPlace = placeOfChapter(chapterPages, nextRow?.id ?? null)
+  const nextNumber = nextRow && !nextRow.isOneShot && nextRow.number !== null ? formatDecimal(nextRow.number) : null
+  const nextLabel = nextRow ? chapterLabel(nextRow) : ''
 
   const queuedWithVolumes = ({ queued, volumes }: QueuedDownloads) =>
       queued > 0
@@ -2626,6 +2687,10 @@ function SeriesDetailBody() {
       },
     )
 
+  /** Whether a window that is done acted on the picks. One opened from a single row leaves them alone. */
+  const wasOnPicks = (ids: number[] | null) =>
+    selectMode && ids?.length === selected.size && ids.every((id) => selected.has(id))
+
   const closeDeleteFiles = () => {
     setDeleteFileIds(null)
     setBinRefused(null)
@@ -2653,7 +2718,16 @@ function SeriesDetailBody() {
             )
           }
           closeDeleteFiles()
-          if (selectMode) exitSelectMode()
+          if (!wasOnPicks(deleteFileIds)) return
+          if (r.failed === 0) exitSelectMode()
+          else {
+            // The server says how many it refused, not which: those are the picks that still have a file.
+            void refetchChapters().then(({ data }) => {
+              if (!data) return
+              const onDisk = new Set(data.filter((c) => c.hasFile).map((c) => c.id))
+              setSelected((s) => dropGone(s, onDisk))
+            })
+          }
         },
         onError: onBinRefused('files'),
       },
@@ -2711,25 +2785,17 @@ function SeriesDetailBody() {
   const archivedBy =
     archived && !singleUser && me != null && series.archivedByUserId === me.id ? (me.displayName ?? me.userName) : null
 
-  type ChapterBulkAction = {
-    key: string
-    label: ReactNode
-    icon: ReactNode
-    run: () => void
-    loading?: boolean
-    disabled?: boolean
-  }
-  // Accent buttons for the everyday three, everything else in More, and the destructive pair behind
-  // one red menu. A colour per action read as a row of unrelated badges.
-  const chapterPrimaryActions: ChapterBulkAction[] = [
+  // The everyday three first, everything else in the menu, and the destructive pair behind one red one.
+  // All of them act on `selected`, hidden picks included.
+  const chapterPrimaryActions: SelectionAction[] = [
     ...(canDownload
       ? [{
           key: 'download',
-          label: <Trans>Download</Trans>,
-          icon: <IconDownload size={16} />,
-          disabled: archived,
+          label: t`Download`,
+          icon: IconDownload,
+          reason: archivedReason ?? undefined,
           loading: downloadChapters.isPending,
-          run: () => {
+          onRun: () => {
             if (archived) return
             downloadChapters.mutate([...selected], {
               onSuccess: (r) =>
@@ -2743,38 +2809,38 @@ function SeriesDetailBody() {
     ...(readTracking
       ? [{
           key: 'read',
-          label: <Trans>Mark read</Trans>,
-          icon: <IconEyeCheck size={16} />,
+          label: t`Mark read`,
+          icon: IconEyeCheck,
           loading: setChaptersState.isPending && setChaptersState.variables?.state === 'read',
-          run: () => applyReadState([...selected], 'read'),
+          onRun: () => applyReadState([...selected], 'read'),
         }]
       : []),
     ...(canEditMetadata
       ? [{
           key: 'want',
-          label: <Trans>Want</Trans>,
-          icon: <IconEye size={16} />,
+          label: t`Want`,
+          icon: IconPlus,
           loading: setChaptersWanted.isPending && setChaptersWanted.variables?.wanted === true,
-          run: () => applyWanted([...selected], true),
+          onRun: () => applyWanted([...selected], true),
         }]
       : []),
   ]
-  const chapterMoreGroups: ChapterBulkAction[][] = [
+  const chapterMoreGroups: SelectionAction[][] = [
     readTracking
       ? [
           {
             key: 'unread',
-            label: <Trans>Mark unread</Trans>,
-            icon: <IconEyeOff size={16} />,
+            label: t`Mark unread`,
+            icon: IconEyeOff,
             loading: setChaptersState.isPending && setChaptersState.variables?.state === 'unread',
-            run: () => applyReadState([...selected], 'unread'),
+            onRun: () => applyReadState([...selected], 'unread'),
           },
           {
             key: 'watched',
-            label: <Trans>Mark watched</Trans>,
-            icon: <IconDeviceTv size={16} />,
+            label: t`Mark watched`,
+            icon: IconDeviceTv,
             loading: setChaptersState.isPending && setChaptersState.variables?.state === 'watched',
-            run: () => applyReadState([...selected], 'watched'),
+            onRun: () => applyReadState([...selected], 'watched'),
           },
         ]
       : [],
@@ -2782,10 +2848,10 @@ function SeriesDetailBody() {
       ? [
           {
             key: 'unwant',
-            label: <Trans>Don't want</Trans>,
-            icon: <IconEyeOff size={16} />,
+            label: t`Don't want`,
+            icon: IconMinus,
             loading: setChaptersWanted.isPending && setChaptersWanted.variables?.wanted === false,
-            run: () => applyWanted([...selected], false),
+            onRun: () => applyWanted([...selected], false),
           },
         ]
       : [],
@@ -2793,10 +2859,10 @@ function SeriesDetailBody() {
       ? [
           {
             key: 'keepDelisted',
-            label: <Trans>Keep delisted chapters</Trans>,
-            icon: <IconCircleCheck size={16} />,
+            label: t`Keep delisted chapters`,
+            icon: IconCircleCheck,
             loading: clearDelisted.isPending && keepingFrom === 'select',
-            run: () => keepDelisted([...selected], 'select'),
+            onRun: () => keepDelisted([...selected], 'select'),
           },
         ]
       : [],
@@ -2804,22 +2870,22 @@ function SeriesDetailBody() {
       ? [
           {
             key: 'edit',
-            label: selected.size === 1 ? <Trans>Edit chapter</Trans> : <Trans>Renumber</Trans>,
-            icon: <IconPencil size={16} />,
-            run: () => setEditChapterIds([...selected]),
+            label: selected.size === 1 ? t`Edit chapter` : t`Renumber`,
+            icon: IconPencil,
+            onRun: () => setEditChapterIds([...selected]),
           },
           {
             key: 'link',
-            label: <Trans>Link to file</Trans>,
-            icon: <IconLink size={16} />,
-            run: () => setLinkChapterIds([...selected]),
+            label: t`Link to file`,
+            icon: IconLink,
+            onRun: () => setLinkChapterIds([...selected]),
           },
           {
             key: 'unlink',
-            label: <Trans>Unlink</Trans>,
-            icon: <IconLinkOff size={16} />,
+            label: t`Unlink`,
+            icon: IconLinkOff,
             loading: unlinkChapters.isPending,
-            run: () =>
+            onRun: () =>
               unlinkChapters.mutate([...selected], {
                 onSuccess: (r) => {
                   notify.ok(plural(r.unlinked, { one: 'Unlinked # chapter', other: 'Unlinked # chapters' }))
@@ -2830,7 +2896,29 @@ function SeriesDetailBody() {
         ]
       : [],
   ].filter((g) => g.length > 0)
-  const chapterMoreBusy = chapterMoreGroups.some((g) => g.some((a) => a.loading))
+  const selectionBusy =
+    [...chapterPrimaryActions, ...chapterMoreGroups.flat()].some((a) => a.loading) ||
+    deleteChapters.isPending ||
+    deleteChapterFiles.isPending
+  const pickable = picksShown ? visibleChapters : listedChapters
+  const pickableIds = pickable.map((c) => c.id)
+  const pickableSpecials = pickable.filter(isSpecial)
+  // "Main" is everything that isn't a decimal-numbered special, so one-shots land there rather than in
+  // neither, where the menu could never reach them.
+  const pickableMain = pickable.filter((c) => !isSpecial(c))
+  const pickChapters = (list: ChapterDto[]) => {
+    selectAnchor.current = null
+    setSelected((s) => addShown(s, list.map((c) => c.id)))
+  }
+  const allPicked = allShownPicked(selected, pickableIds)
+  const mainCount = pickableMain.length
+  const specialsCount = pickableSpecials.length
+  const nameOfChapter = (id: number) => {
+    const chapter = chapters?.find((c) => c.id === id)
+    return chapter ? chapterLabel(chapter) : `#${id}`
+  }
+  const hiddenNames = hiddenIds.map(nameOfChapter)
+  const hiddenDeleteFileNames = hiddenIds.filter((id) => deleteFileIds?.includes(id)).map(nameOfChapter)
 
   const showArchivedToast = (filesKept: boolean) => {
     const did = staticT({ message: 'Archived', context: 'series' })
@@ -2884,8 +2972,18 @@ function SeriesDetailBody() {
     })
   }
 
+  const readName =
+    continueAt && continueAt.page > 0
+      ? nextChapter
+        ? t`Continue reading ${nextChapter}`
+        : t`Continue reading`
+      : nextChapter
+        ? t`Read ${nextChapter}`
+        : t`Read`
+  const readOfDownloaded = progress.read === null ? null : Math.min(progress.read, progress.readable)
+
   return (
-    <SurfaceFrame width="full" pageStyle="editorial" className="series-page">
+    <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar>
       <Tabs
           className="series-detail-surface"
           data-tab={tab}
@@ -2928,14 +3026,6 @@ function SeriesDetailBody() {
             actions={
               <>
                 {continueAt && (() => {
-                  const readName =
-                    continueAt.page > 0
-                      ? nextChapter
-                        ? t`Continue reading ${nextChapter}`
-                        : t`Continue reading`
-                      : nextChapter
-                        ? t`Read ${nextChapter}`
-                        : t`Read`
                   const readFolded = fold >= 3 && nextChapter !== null
                   const read = (
                     <Button
@@ -3250,7 +3340,7 @@ function SeriesDetailBody() {
               </>
             }
             tabs={
-              <Tabs.List>
+              <Tabs.List ref={tabRow}>
                 <Tabs.Tab value="details"><Trans>Details</Trans></Tabs.Tab>
                 <Tabs.Tab value="chapters" onPointerEnter={prefetchChaptersTab} onFocus={prefetchChaptersTab}>
                   <Trans>Chapters</Trans>
@@ -3264,7 +3354,48 @@ function SeriesDetailBody() {
             }
         />
 
-        <div className="series-tab-stage" data-tab-switched={tabSwitched || undefined}>
+        <PageBar
+          title={series.displayTitle}
+          cover={<Thumb src={series.coverUrl} size="sm" />}
+          tabs={[
+            { value: 'details', label: t`Details` },
+            { value: 'chapters', label: t`Chapters`, count: series.knownChapterCount },
+            { value: 'files', label: t`Files`, count: filesSummary?.count },
+          ]}
+          value={tab}
+          onChange={changeTab}
+          watch={tabRow}
+          content={tabStage}
+          meta={
+            readOfDownloaded !== null && (
+              <>
+                <VisuallyHidden>
+                  <Trans>Read</Trans>
+                </VisuallyHidden>
+                <span>
+                  {readOfDownloaded} / {progress.readable}
+                </span>
+                <ProgressBar kind="read" value={readOfDownloaded} max={progress.readable} className="page-bar-progress" />
+              </>
+            )
+          }
+          actions={
+            continueAt && (
+              <Button
+                component={Link}
+                to={`/read/${continueAt.chapterId}`}
+                size="xs"
+                leftSection={<IconBook size={16} />}
+                aria-label={readName}
+              >
+                <span className="page-bar-full">{readName}</span>
+                <span className="page-bar-short">{nextChapter ?? readName}</span>
+              </Button>
+            )
+          }
+        />
+
+        <div className="series-tab-stage" ref={tabStage} data-tab-switched={tabSwitched || undefined}>
         {/* One hint at a time: rating comes first, then "done with it?", then the archive offer. */}
         {series.rateHintEligible ? (
           <RateHint
@@ -3969,314 +4100,203 @@ function SeriesDetailBody() {
 
 
         <Tabs.Panel value="chapters">
-          <Stack className="series-detail-chapters" gap="lg">
-            <div
-                className="series-detail-chapter-head"
-                data-sticky
-                data-grouped={groupingActive || undefined}
-                ref={setChapterHead}
-            >
-              <Stack className="series-detail-chapter-toolbar" gap="sm">
-                <SectionHeader
-                    icon={IconBook}
-                    title={t`Chapters`}
-                    count={chapters ? chaptersHeading : undefined}
-                    action={chapters && chapters.length > 0 && (
-                      isMobile ? (
-                          !selectMode && (
-                              <ActionIcon
-                                  size="input-xs"
-                                  variant="default"
-                                  aria-label={t`Select`}
-                                  onClick={() => setSelectMode(true)}
-                              >
-                                <IconListCheck size={16} />
-                              </ActionIcon>
-                          )
-                      ) : (
-                          <Group gap="xs" wrap="nowrap">
-                            {chapterSearchInput}
-                            {!selectMode && (
-                                <Button
-                                    size="xs"
-                                    variant="default"
-                                    leftSection={<IconListCheck size={16} />}
-                                    onClick={() => setSelectMode(true)}
-                                >
-                                  <Trans>Select</Trans>
-                                </Button>
-                            )}
-                          </Group>
-                      )
-                    )}
-                />
-                {/* The counts line and filter row hold their place while the chapters load, so the
-                    notes and table below do not drop when they land. */}
-                {!chapters && !chaptersFailed && (series?.knownChapterCount ?? 0) > 0 && (
-                    <>
-                      <Skeleton h={12} w={160} my={5} aria-hidden />
-                      <Skeleton h={30} w={640} maw="100%" radius="sm" aria-hidden />
-                    </>
-                )}
-                {chapters && (
-                    <Text component="div" size="sm" c="var(--ink-3)">
-                      <MetaList
-                          items={[
-                            <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
-                            readTracking && progress.obtained > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
-                          ]}
-                      />
-                    </Text>
-                )}
-                {chapters && chapters.length > 0 && (
-                    // One row on a phone: the filter takes what the fixed-width controls leave.
-                    <Group gap="xs" wrap={isMobile ? 'nowrap' : 'wrap'}>
-                      {isMobile ? (
-                          <Select
-                              size="xs"
-                              aria-label={t`Filter chapters`}
-                              data={chapterFilterData}
-                              value={chapterFilter}
-                              onChange={(value) => value && setChapterFilter(value)}
-                              allowDeselect={false}
-                              style={{ flex: 1, minWidth: 0 }}
-                          />
-                      ) : (
-                          <div
-                              className="chapter-filter-chips"
-                              role="radiogroup"
-                              aria-label={t`Filter chapters`}
-                              onKeyDown={onRovingKeyDown}
-                          >
-                            {chapterFilterChips}
-                          </div>
-                      )}
-                      <HoverTooltip
-                          label={
-                            chapterSortedByRelease
-                                ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
-                                : chapterSortDescending ? t`Newest first` : t`Oldest first`
-                          }
-                      >
-                        <ActionIcon
-                            size="input-xs"
-                            variant="default"
-                            aria-label={
-                              chapterSortedByRelease
-                                  ? chapterSortDescending ? t`Sort oldest release first` : t`Sort newest release first`
-                                  : chapterSortDescending ? t`Sort oldest first` : t`Sort newest first`
+          <Stack
+              className="series-detail-chapters"
+              gap="lg"
+              onPointerDownCapture={holdChapterPage}
+              onKeyDownCapture={holdChapterPage}
+              onWheelCapture={holdChapterPage}
+          >
+            <Stack className="series-detail-chapter-intro" gap="sm">
+              <SectionHeader
+                  icon={IconBook}
+                  title={t`Chapters`}
+                  count={chapters ? chaptersHeading : undefined}
+              />
+              {/* The counts line and the toolbar hold their place while the chapters load, so the
+                  notes and table below do not drop when they land. */}
+              {chaptersAwaited && <Skeleton h={12} w={160} my={5} aria-hidden />}
+              {chapters && (
+                  <Text component="div" size="sm" c="var(--ink-3)">
+                    <MetaList
+                        items={[
+                          <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
+                          readTracking && progress.obtained > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
+                        ]}
+                    />
+                  </Text>
+              )}
+            </Stack>
+            {(chaptersAwaited || (chapters && chapters.length > 0)) && (
+                <div
+                    className="series-detail-chapter-head"
+                    data-sticky
+                    data-grouped={groupingActive || undefined}
+                    ref={setChapterHead}
+                >
+                  <Stack className="series-detail-chapter-toolbar" gap="sm">
+                    {chaptersAwaited && <Skeleton h={36} radius="sm" aria-hidden />}
+                    {chapters && (
+                        <ListToolbar
+                            label={t`Search, filter and sort chapters`}
+                            search={{
+                              value: chapterSearch,
+                              onChange: setChapterSearch,
+                              onClear: () => setChapterSearch(''),
+                              placeholder: t`Search by chapter number or title`,
+                              label: t`Search chapters`,
+                              pending: deferredChapterSearch !== chapterSearch,
+                            }}
+                            filters={
+                              <FilterMenuButton
+                                  icon={IconFilter}
+                                  label={t`Show`}
+                                  anyLabel={t`All`}
+                                  options={chapterFilterData}
+                                  value={chapterFilter === 'all' ? null : chapterFilter}
+                                  onChange={(value) => setChapterFilter(value ?? 'all')}
+                              />
                             }
-                            onClick={toggleChapterSort}
-                        >
-                          {chapterSortedByRelease
-                              ? chapterSortDescending ? <IconSortDescending size={16} /> : <IconSortAscending size={16} />
-                              : chapterSortDescending
-                                  ? <IconSortDescendingNumbers size={16} />
-                                  : <IconSortAscendingNumbers size={16} />}
-                        </ActionIcon>
-                      </HoverTooltip>
-                      <ChapterViewMenu
-                          sortKey={chapterSortedByRelease ? 'released' : 'number'}
-                          onSortKey={chooseChapterSortKey}
-                          hidden={hiddenChapterColumns}
-                          onToggleColumn={toggleChapterColumn}
-                          grouping={{
-                            checked: groupingChosen && hasVolumes,
-                            blockedBy: hasVolumes ? groupingBlockedBy : 'none',
-                            onChange: setChapterGrouping,
-                            active: groupingActive,
-                            onCollapseAll: () => setCollapsedVolumes(new Set(renderedRows.volumeKeys)),
-                            onExpandAll: () => setCollapsedVolumes(new Set()),
-                          }}
-                      />
-                      <Select
-                          size="xs"
-                          aria-label={t`Chapters per page`}
-                          data={chapterPageSizeOptions}
-                          value={chapterPageSizePreference}
-                          onChange={setChapterPageSize}
-                          allowDeselect={false}
-                          className="page-size-select"
-                          style={{ '--label-ch': Math.max(...chapterPageSizeOptions.map((o) => o.label.length)) }}
-                      />
-                    </Group>
-                )}
-                {selectionMounted && (
-                    <div
-                        className="series-detail-chapter-selection-wrap"
-                        data-open={selectionOpen || undefined}
-                        inert={!selectionOpen || undefined}
-                        onTransitionEnd={(e) => {
-                          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !selectMode) {
-                            setSelectionMounted(false)
-                          }
-                        }}
-                    >
-                      <div className="series-detail-chapter-selection-inner">
-                        <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
-                      <Group justify="space-between" wrap="wrap" gap="xs">
-                        <Group gap="xs">
-                          <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}>
-                            <IconX size={16} />
-                          </ActionIcon>
-                          <Text size="sm" fw={600} c="var(--ink-hi)" className="tnum">
-                            <Trans>{selectedCount} selected</Trans>
-                          </Text>
-                          <Menu shadow="md" position="bottom-start" withinPortal>
-                            <Menu.Target>
-                              <Button size="xs" variant="subtle" rightSection={<IconChevronDown size={16} />}>
-                                <Trans>Select all</Trans>
-                              </Button>
-                            </Menu.Target>
-                            <Menu.Dropdown>
-                              {/* Every item works over the rows the filter is showing, same as a shift-range,
-                            so "Specials" under the Missing filter means the specials you can see. */}
-                              <Menu.Item
-                                  onClick={() => selectAll(() => true)}
-                              >
-                                <Trans>All ({visibleAllCount})</Trans>
-                              </Menu.Item>
-                              <Menu.Item
-                                  disabled={visibleMain.length === 0}
-                                  onClick={() => selectAll((c) => !isSpecial(c))}
-                              >
-                                <Trans>Main ({visibleMainCount})</Trans>
-                              </Menu.Item>
-                              <Menu.Item
-                                  disabled={visibleSpecials.length === 0}
-                                  onClick={() => selectAll(isSpecial)}
-                              >
-                                <Trans>Specials ({visibleSpecialsCount})</Trans>
-                              </Menu.Item>
-                              <Menu.Divider />
-                              <Menu.Item
-                                  disabled={selected.size === 0}
-                                  onClick={() => {
-                                    selectAnchor.current = null
-                                    setSelected(new Set())
-                                  }}
-                              >
-                                <Trans>Clear</Trans>
-                              </Menu.Item>
-                            </Menu.Dropdown>
-                          </Menu>
-                          <Text size="xs" c="var(--ink-3)" visibleFrom="sm">
-                            <Trans>Click a row to select, shift-click for a range</Trans>
-                          </Text>
-                        </Group>
-                        <Group gap="xs">
-                          {chapterPrimaryActions.map((a) => {
-                            const button = (
-                              <Button
-                                  key={a.key}
-                                  visibleFrom="sm"
-                                  size="xs"
-                                  variant={a.key === 'download' ? 'filled' : 'default'}
-                                  leftSection={a.icon}
-                                  disabled={selected.size === 0}
-                                  data-disabled={a.disabled || undefined}
-                                  aria-disabled={a.disabled || undefined}
-                                  loading={a.loading}
-                                  onClick={a.run}
-                              >
-                                {a.label}
-                              </Button>
-                            )
-                            return a.key === 'download' ? (
-                                <HoverTooltip key={a.key} label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
-                                  {button}
-                                </HoverTooltip>
-                            ) : (
-                                button
-                            )
-                          })}
-                          {(chapterPrimaryActions.length > 0 || chapterMoreGroups.length > 0) && (
-                              <Menu position="bottom-end" withinPortal>
-                                <Menu.Target>
+                            filterCount={chapterFilter === 'all' ? 0 : 1}
+                            count={chaptersNarrowed && <Trans>{shownChaptersText} of {allChaptersText}</Trans>}
+                            shown={visibleAllCount}
+                            sort={
+                              <HoverTooltip label={chapterSortLabel}>
+                                <ActionIcon
+                                    size="input-sm"
+                                    variant="default"
+                                    aria-label={
+                                      chapterSortedByRelease
+                                          ? chapterSortDescending ? t`Sort oldest release first` : t`Sort newest release first`
+                                          : chapterSortDescending ? t`Sort oldest first` : t`Sort newest first`
+                                    }
+                                    onClick={toggleChapterSort}
+                                >
+                                  {chapterSortedByRelease
+                                      ? chapterSortDescending ? <IconSortDescending size={16} /> : <IconSortAscending size={16} />
+                                      : chapterSortDescending
+                                          ? <IconSortDescendingNumbers size={16} />
+                                          : <IconSortAscendingNumbers size={16} />}
+                                </ActionIcon>
+                              </HoverTooltip>
+                            }
+                            view={<ChapterViewMenu {...chapterView} />}
+                            tools={
+                              isMobile ? (
+                                  <ActionIcon
+                                      size="input-sm"
+                                      variant={selectMode ? 'light' : 'default'}
+                                      aria-label={t`Select`}
+                                      data-select-button
+                                      aria-pressed={selectMode}
+                                      onClick={toggleSelectMode}
+                                  >
+                                    <IconListCheck size={16} />
+                                  </ActionIcon>
+                              ) : (
                                   <Button
                                       size="xs"
-                                      variant="default"
-                                      rightSection={<IconChevronDown size={16} />}
-                                      disabled={selected.size === 0}
-                                      loading={chapterMoreBusy}
-                                      className={chapterMoreGroups.length === 0 ? 'library-bulk-more-phone' : undefined}
+                                      variant={selectMode ? 'light' : 'default'}
+                                      leftSection={<IconListCheck size={16} />}
+                                      data-select-button
+                                      aria-pressed={selectMode}
+                                      onClick={toggleSelectMode}
                                   >
-                                    <Text span inherit visibleFrom="sm">
-                                      <Trans>More</Trans>
-                                    </Text>
-                                    <Text span inherit hiddenFrom="sm">
-                                      <Trans>Actions</Trans>
-                                    </Text>
+                                    <Trans>Select</Trans>
                                   </Button>
-                                </Menu.Target>
-                                <Menu.Dropdown>
-                                  {chapterPrimaryActions.map((a) => (
-                                      <Menu.Item key={a.key} hiddenFrom="sm" leftSection={a.icon} disabled={a.disabled} onClick={a.run}>
-                                        {a.label}
-                                      </Menu.Item>
-                                  ))}
-                                  {chapterMoreGroups.map((group, i) => (
-                                      <Fragment key={group[0].key}>
-                                        {(i > 0 || chapterPrimaryActions.length > 0) && (
-                                            <Menu.Divider hiddenFrom={i === 0 ? 'sm' : undefined} />
-                                        )}
-                                        {group.map((a) => (
-                                            <Menu.Item key={a.key} leftSection={a.icon} onClick={a.run}>
-                                              {a.label}
-                                            </Menu.Item>
-                                        ))}
-                                      </Fragment>
-                                  ))}
-                                </Menu.Dropdown>
-                              </Menu>
-                          )}
-                          {canDelete && (
+                              )
+                            }
+                            morePhone={
+                              <ChapterViewMenuItems {...chapterView}>
+                                <Menu.Item
+                                    onClick={toggleChapterSort}
+                                    rightSection={<Text size="xs" c="var(--ink-3)">{chapterSortLabel}</Text>}
+                                >
+                                  <Trans>Reverse sort order</Trans>
+                                </Menu.Item>
+                              </ChapterViewMenuItems>
+                            }
+                            more={
                               <>
-                                <Divider orientation="vertical" className="library-bulk-divider" />
-                                <Menu position="bottom-end" withinPortal>
-                                  <Menu.Target>
-                                    <Button
-                                        size="xs"
-                                        variant="light"
-                                        color="var(--danger)"
-                                        leftSection={<IconTrash size={16} />}
-                                        rightSection={<IconChevronDown size={16} />}
-                                        disabled={selected.size === 0}
-                                    >
-                                      <Trans>Delete</Trans>
-                                    </Button>
-                                  </Menu.Target>
-                                  <Menu.Dropdown>
-                                    <Menu.Item leftSection={<IconTrash size={16} />} onClick={() => setDeleteFileIds([...selected])}>
-                                      <Trans>Delete files</Trans>
-                                    </Menu.Item>
-                                    <Menu.Item leftSection={<IconRowRemove size={16} />} onClick={() => setDeleteChaptersModalOpen(true)}>
-                                      <Trans>Remove chapters</Trans>
-                                    </Menu.Item>
-                                  </Menu.Dropdown>
-                                </Menu>
+                                <Menu.Label><Trans>Chapters per page</Trans></Menu.Label>
+                                <Menu.RadioGroup value={chapterPageSizePreference} onChange={setChapterPageSize}>
+                                  {chapterPageSizeOptions.map((o) => (
+                                      <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick>
+                                        {o.label}
+                                      </Menu.RadioItem>
+                                  ))}
+                                </Menu.RadioGroup>
                               </>
-                          )}
-                          <Button
-                              visibleFrom="sm"
-                              size="xs"
-                              variant="default"
-                              leftSection={<IconX size={16} />}
-                              onClick={exitSelectMode}
-                          >
-                            <Trans>Done</Trans>
-                          </Button>
-                        </Group>
-                      </Group>
-                        </div>
-                      </div>
-                    </div>
-                )}
-              </Stack>
-            </div>
-            {isMobile && chapterSearchInput}
+                            }
+                        />
+                    )}
+                  </Stack>
+                </div>
+            )}
+            <SelectionBar
+                open={selectMode && tab === 'chapters'}
+                label={t`Selected chapters`}
+                count={selectedCount}
+                hidden={hiddenCount}
+                showingPicks={picksShown}
+                onShowPicks={toggleShowPicks}
+                all={{
+                  label: plural(pickableIds.length, { one: 'All #', other: 'All #' }),
+                  pressed: allPicked,
+                  onToggle: () => {
+                    selectAnchor.current = null
+                    setSelected((s) => (allPicked ? removeShown(s, pickableIds) : addShown(s, pickableIds)))
+                  },
+                  menu: [
+                    ...(mainCount > 0 && specialsCount > 0
+                        ? [
+                            { key: 'main', label: t`Main (${mainCount})`, icon: IconBook, onRun: () => pickChapters(pickableMain) },
+                            {
+                              key: 'specials',
+                              label: t`Specials (${specialsCount})`,
+                              icon: IconStar,
+                              onRun: () => pickChapters(pickableSpecials),
+                            },
+                          ]
+                        : []),
+                    {
+                      key: 'clear',
+                      label: t`Clear`,
+                      icon: IconX,
+                      onRun: () => {
+                        selectAnchor.current = null
+                        setSelected(new Set())
+                      },
+                    },
+                  ],
+                }}
+                actions={chapterPrimaryActions}
+                more={chapterMoreGroups}
+                danger={
+                  canDelete
+                      ? [
+                          {
+                            key: 'deleteFiles',
+                            label: t`Delete files`,
+                            icon: IconTrash,
+                            onRun: () => setDeleteFileIds([...selected]),
+                            loading: deleteChapterFiles.isPending,
+                          },
+                          {
+                            key: 'removeChapters',
+                            label: t`Remove chapters`,
+                            icon: IconRowRemove,
+                            onRun: () => setDeleteChaptersModalOpen(true),
+                            loading: deleteChapters.isPending,
+                          },
+                        ]
+                      : []
+                }
+                busy={selectionBusy}
+                onClose={closeSelection}
+            />
 
-            {!selectMode && fileMissingFilterCount > 0 && (
+            {fileMissingFilterCount > 0 && (
                 <Callout
                     icon={IconFileUnknown}
                     role="status"
@@ -4301,7 +4321,7 @@ function SeriesDetailBody() {
 
             {/* Two closed issues came from people who had a file on disk and could not find how to
                 tell Maki which chapters it holds. Point at it from the tab they were looking at. */}
-            {!selectMode && canEditMetadata && unlinkedFilesOnDisk > 0 && (
+            {canEditMetadata && unlinkedFilesOnDisk > 0 && (
                 <Callout
                     icon={IconLink}
                     actions={
@@ -4328,11 +4348,11 @@ function SeriesDetailBody() {
                 </Callout>
             )}
 
-            {!selectMode && canDownload && pendingProposal && (
+            {canDownload && pendingProposal && (
                 <TorrentProposalCard proposal={pendingProposal} banner />
             )}
 
-            {!selectMode && canDownload && volumeHold && missingWanted > 0 && (
+            {canDownload && volumeHold && missingWanted > 0 && (
                 <Callout
                     icon={IconHourglass}
                     actions={
@@ -4367,6 +4387,7 @@ function SeriesDetailBody() {
                 loading={deleteChapters.isPending}
                 confirmDisabled={binRefused === 'chapters'}
                 items={[
+                  ...hiddenPicksItem(hiddenNames),
                   {
                     effect: 'goes',
                     label: <Plural value={selectedCount} one="# chapter" other="# chapters" />,
@@ -4400,7 +4421,14 @@ function SeriesDetailBody() {
             <ConfirmDialog
                 opened={deleteFileIds !== null}
                 onClose={closeDeleteFiles}
-                title={t`Delete files?`}
+                title={
+                  (shownDeleteFileIds?.length ?? 0) > 1
+                      ? plural(shownDeleteFileIds!.length, {
+                          one: 'Delete the files of # chapter?',
+                          other: 'Delete the files of # chapters?',
+                        })
+                      : t`Delete files?`
+                }
                 confirmLabel={<Trans>Delete files</Trans>}
                 onConfirm={() => deleteFilesOf()}
                 loading={deleteChapterFiles.isPending}
@@ -4408,6 +4436,7 @@ function SeriesDetailBody() {
                 items={
                   deleteFilesPlan && deleteFilesPlan.files > 0
                       ? [
+                          ...hiddenPicksItem(hiddenDeleteFileNames),
                           {
                             effect: 'goes',
                             label: <Plural value={deleteFilesPlan.files} one="# file" other="# files" />,
@@ -4481,7 +4510,7 @@ function SeriesDetailBody() {
                   opened
                   onClose={() => {
                     setLinkChapterIds(null)
-                    if (selectMode) exitSelectMode()
+                    if (wasOnPicks(linkChapterIds)) exitSelectMode()
                   }}
                 />
               </Suspense>
@@ -4506,7 +4535,17 @@ function SeriesDetailBody() {
                     description={t`Link a source and refresh.`}
                 />
             ) : chapters !== undefined && renderedRows.rows.length === 0 ? (
-                <EmptyState compact framed mood="asleep" title={t`No chapters match this search and filter.`} />
+                <EmptyState
+                    compact
+                    framed
+                    mood="asleep"
+                    title={t`No chapters match this search and filter.`}
+                    actionLabel={t`Clear filters`}
+                    onAction={() => {
+                      setChapterFilter('all')
+                      setChapterSearch('')
+                    }}
+                />
             ) : (
                 <Stack gap="sm">
                   <Paper
@@ -4546,7 +4585,7 @@ function SeriesDetailBody() {
                           <Table.Thead>
                             <Table.Tr>
                               <Table.Th w={CHAPTER_WANTED_COLUMN_WIDTH}>
-                                <HintLabel tip={wantedColumnTip} maw={280}><Trans>Wanted</Trans></HintLabel>
+                                {selectMode ? <Trans>Select</Trans> : <HintLabel tip={wantedColumnTip} maw={280}><Trans>Wanted</Trans></HintLabel>}
                               </Table.Th>
                               <Table.Th w={chapterColumnWidths.chapter}>
                                 <Trans>Chapter</Trans>
@@ -4627,6 +4666,7 @@ function SeriesDetailBody() {
                               fileOrigin={fileOrigin}
                               renderLabel={renderLabel}
                               chapterRowActions={chapterRowActions}
+                              nextChapterId={continueAt?.chapterId}
                           />
                         </Table>
                       </Table.ScrollContainer>
@@ -4665,6 +4705,16 @@ function SeriesDetailBody() {
                         })}
                       </div>
                     </Box>
+                    {!selectMode && !lucky && readingStarted && continueAt && nextPlace && (
+                        <NextChapterButton
+                            label={nextNumber === null ? t`Go to ${nextLabel}` : t`Go to ch. ${nextNumber}`}
+                            table={chapterTable}
+                            head={chapterHead}
+                            page={currentChapterPage}
+                            place={nextPlace}
+                            onGo={() => showChapterInTable(continueAt.chapterId)}
+                        />
+                    )}
                   </Paper>
                   {chapterPageCount > 1 && (
                       <Group justify="space-between" gap="xs" wrap="wrap">
@@ -4698,7 +4748,7 @@ function SeriesDetailBody() {
           <div className="series-detail-files">
             {tab === 'files' && (
               <Suspense fallback={null}>
-                <LazySeriesFilesSection seriesId={seriesId} />
+                <LazySeriesFilesSection key={seriesId} seriesId={seriesId} />
               </Suspense>
             )}
           </div>

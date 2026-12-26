@@ -147,7 +147,8 @@ export const QueueLoadFailed: Story = {
 export const AllDownloadsPaused: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Downloads paused')).toBeVisible()
+    // The page bar says it too, once the header has scrolled away.
+    await expect(await canvas.findByText('Downloads paused', { ignore: '[inert] *' })).toBeVisible()
     await waitFor(() => expect((canvas.getAllByText('Paused')).length).toBeGreaterThan(0))
   },
 }
@@ -347,7 +348,7 @@ export const HistoryGroupedRun: Story = {
 export const HistoryUngrouped: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Group chapters' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Grouped' }))
     await waitFor(() => expect(canvas.queryByText('10 chapters')).toBeNull())
     await waitFor(() => expect(localStorage.getItem('maki.activity.historyGrouped')).toBe('off'))
   },
@@ -357,7 +358,7 @@ export const HistoryUngrouped: Story = {
 export const HistoryFilteredEmpty: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
-    await userEvent.type(await canvas.findByRole('textbox', { name: 'Filter by series' }), 'zzz')
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Search series' }), 'zzz')
     await expect(await canvas.findByText('Nothing matches these filters')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Clear filters' }))
     await expect(await canvas.findByText('10 chapters')).toBeVisible()

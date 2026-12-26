@@ -5,6 +5,7 @@ import { IconAdjustmentsHorizontal, IconArchive, IconFileZip, IconPlayerPause, I
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { hiddenPicksItem } from '../ui/hiddenPicks'
 import { Thumb } from '../ui/Thumb'
 import { useArchivePreview } from '../../api/hooks'
 import { formatBytes } from '../../format'
@@ -18,6 +19,7 @@ export function ArchiveSeriesDialog({
   title,
   seriesId = null,
   count = 1,
+  hidden,
   coverUrl,
   removeFiles,
   onRemoveFilesChange,
@@ -37,6 +39,8 @@ export function ArchiveSeriesDialog({
   seriesId?: number | null
   /** How many series go. */
   count?: number
+  /** Titles of the picks the list doesn't show. */
+  hidden?: string[]
   /** The cover of the one series; left out for a bulk archive. */
   coverUrl?: string | null
   removeFiles: boolean
@@ -86,6 +90,7 @@ export function ArchiveSeriesDialog({
       tone={removing ? 'danger' : 'default'}
       icon={removing ? IconTrash : IconArchive}
       items={[
+        ...hiddenPicksItem(hidden),
         {
           effect: 'note',
           icon: IconPlayerPause,

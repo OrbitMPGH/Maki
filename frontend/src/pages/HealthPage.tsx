@@ -1,9 +1,8 @@
 import '../styles/health.css'
-import { SearchInput } from '../components/ui/SearchInput'
-import { TagChip, TagChips } from '../components/ui/TagChip'
+import { FilterChip, ListToolbar } from '../components/ui/ListToolbar'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
@@ -19,6 +18,7 @@ import {
   IconDatabase,
   IconDownload,
   IconEye,
+  IconEyeOff,
   IconFileImport,
   IconFileOff,
   IconFileZip,
@@ -42,7 +42,7 @@ import {
   IconTrash,
   type Icon,
 } from '../lib/icons'
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -76,7 +76,8 @@ import {
   type UnlinkedSummary,
 } from '../api/health'
 import { MetaList } from '../components/ui/MetaList'
-import { PageHeader } from '../components/ui/PageHeader'
+import { PageBar, PageBarSearch } from '../components/ui/PageBar'
+import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
@@ -105,6 +106,9 @@ import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { goToOnPage } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { addPicks, deleteCalls, planDelete, runDeletes, type DeletePlan, type HealthPick } from '../lib/healthPicks'
+import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { ProgressBar } from '../components/ui/ProgressBar'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
@@ -423,16 +427,14 @@ export default function HealthPage() {
   const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
   const state = stateFromAddress(params.get('state'))
   const [page, setPage] = useState(1)
-  // Value is the file's displayed version at the moment it was selected, so a bulk delete can
-  // tell the server what the reviewer actually saw rather than trusting whatever is current now.
-  // Path and role ride along so a selection spanning pages can still name and filter what it deletes.
-  const [selected, setSelected] = useState<Map<number, Picked>>(new Map())
+  // Kept through every filter, search and page. A pick holds what its row said when it was made, since
+  // the row may be out of sight by the time something acts on it.
+  const [selected, setSelected] = useState<Map<number, HealthPick>>(new Map())
   // The address can change the state filter without a click here (Back), which lists other files.
   const [listedState, setListedState] = useState(state)
   if (listedState !== state) {
     setListedState(state)
     setPage(1)
-    setSelected(new Map())
   }
   // The rest of the filters are not in the address, so Back takes them from what the entry showed last.
   const { key: entryKey } = useLocation()
@@ -447,14 +449,14 @@ export default function HealthPage() {
       setKind(left.kind)
       setFileCase(left.fileCase)
       setPage(left.page)
-      setSelected(new Map())
     }
   }
   useEffect(() => {
     entryLists.set(entryKey, { search, root, kind, fileCase, page })
   }, [entryLists, entryKey, search, root, kind, fileCase, page])
-  // What the bulk delete dialog will remove. `spares` words it for identical copies, where nothing is lost.
-  const [deleteTargets, setDeleteTargets] = useState<{ files: FileRef[]; spares: boolean } | null>(null)
+  // What the bulk delete dialog will remove.
+  const [deleteTargets, setDeleteTargets] = useState<DeletePlan | null>(null)
+  const [deleting, setDeleting] = useState(false)
   // What a bulk action could not do, kept on screen until dismissed.
   const [report, setReport] = useState<{ summary: string; failures: DeleteReport['failures'] } | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
@@ -479,6 +481,7 @@ export default function HealthPage() {
   // until the response for the active filter arrives.
   const filesStale = files.isPlaceholderData || search !== debouncedSearch
   const currentFiles = filesStale ? undefined : files.data
+  const filesTotal = files.data?.total
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
     tab === 'repairs',
@@ -502,13 +505,15 @@ export default function HealthPage() {
   const run = (path: string, body = {}) => quick.mutate({ path, body })
   const scanRoot = tab === 'files' && root ? Number(root) : null
   const scanRootPath = scanRoot ? overview.data?.roots.find((r) => r.id === scanRoot)?.path : undefined
-  // Every filter change re-queries a different set of rows, so a selection made against the old
-  // one would silently act on files the user can no longer see.
   const refilter = (apply: () => void) => {
     apply()
     setPage(1)
-    setSelected(new Map())
   }
+  const pickKind = (value: string | null) =>
+    refilter(() => {
+      setKind(value)
+      setFileCase(null)
+    })
   const setAddress = (changes: Record<string, string>, replace = false) =>
     setParams(
       (prev) => {
@@ -548,14 +553,17 @@ export default function HealthPage() {
   }
   const bulk = (path: string, body: object) =>
     action.mutate({ path, body }, { onSuccess: () => setSelected(new Map()) })
+  const keepPicked = (keep: ReadonlySet<number>) =>
+    setSelected((now) => new Map([...now].filter(([id]) => keep.has(id))))
   // A bulk action that reports what it could not do: a toast when everything went, the list otherwise.
-  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string) =>
+  // `unsent` is given when it acts on the selection: those and what was refused stay picked.
+  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string, unsent?: number[]) =>
     action.mutate(
       { path, body },
       {
         onSuccess: (raw) => {
           const result = raw as unknown as BulkResult
-          setSelected(new Map())
+          if (unsent) keepPicked(new Set([...unsent, ...(result.failures ?? []).map((failure) => failure.id)]))
           const summary = summarize(result)
           if (result.failures?.length) setReport({ summary, failures: result.failures })
           else {
@@ -573,50 +581,54 @@ export default function HealthPage() {
     if (v.path === '/findings/review') return body.state ?? null
     return v.path
   }
-  const bulkPending = (key: string) => {
-    const mine = action.isPending && bulkKey(action.variables) === key
-    return { loading: mine, disabled: action.isPending && !mine }
-  }
+  const bulkPending = (key: string) => action.isPending && bulkKey(action.variables) === key
   const ids = [...selected.keys()]
   // A grouped row stands for every copy in it, so selecting it selects them all.
-  const rowEntries = (file: HealthFile): [number, Picked][] =>
-    grouped && file.copies
-      ? file.copies.map((c) => [
-          c.id,
-          { version: c.version, relativePath: c.relativePath, spare: c.spare, kinds: c.findings.map((f) => f.kind) },
-        ])
-      : [
-          [
-            file.id,
-            { version: file.version, relativePath: file.relativePath, spare: false, kinds: file.findings.map((f) => f.kind) },
-          ],
-        ]
-  const toggle = (entries: [number, Picked][], on: boolean) => {
+  const rowEntries = (file: HealthFile): [number, HealthPick][] =>
+    (grouped && file.copies ? file.copies : [file]).map((copy) => [
+      copy.id,
+      {
+        version: copy.version,
+        relativePath: copy.relativePath,
+        spare: 'spare' in copy && copy.spare,
+        fromDuplicates: grouped,
+        kinds: copy.findings.map((f) => f.kind),
+        reviewed: copy.findings.some((f) => f.state === 'acknowledged' || f.state === 'ignored'),
+      },
+    ])
+  const toggle = (entries: [number, HealthPick][], on: boolean) => {
     if (filesStale) return
-    const next = new Map(selected)
-    for (const [id, pick] of entries) {
-      if (on) next.set(id, pick)
-      else next.delete(id)
+    if (on) setSelected((now) => addPicks(now, entries))
+    else {
+      const off = new Set(entries.map(([id]) => id))
+      setSelected((now) => new Map([...now].filter(([id]) => !off.has(id))))
     }
-    setSelected(next)
   }
   const pageEntries = files.data?.items.flatMap(rowEntries) ?? []
   const pageIds = pageEntries.map(([id]) => id)
-  // Under the Duplicate filter a selection holds kept copies too; deleting only ever takes the spares.
-  const deletable: FileRef[] = [...selected]
-    .filter(([, pick]) => !grouped || pick.spare)
-    .map(([id, { version, relativePath }]) => ({ id, version, relativePath }))
+  const pageCount = pageIds.length
+  const pagePicked = pageCount > 0 && pageIds.every((id) => selected.has(id))
+  const pickedOnPage = pageIds.filter((id) => selected.has(id)).length
+  const deletePlan = planDelete(selected)
+  const deletableCount = deletePlan.files.length + deletePlan.spares.length
   const spares = grouped ? files.data?.spares : undefined
   const sparesTotal = spares?.total ?? 0
   const sparesShown = spares?.items.length ?? 0
-  const deletableCount = deletable.length
   const pickedWith = (kinds: string[]) =>
     [...selected].filter(([, pick]) => pick.kinds.some((k) => kinds.includes(k)))
-  // Replacements are capped at 100 by the server, like deletion.
-  const damaged = pickedWith(DAMAGE).slice(0, 100)
+  const damaged = pickedWith(DAMAGE)
+  // The server takes no more than 100 replacements in one call.
+  const damagedNow = damaged.slice(0, 100)
   const damagedCount = damaged.length
+  const damagedMax = damagedNow.length
   const resized = pickedWith(['sizeMismatch'])
   const resizedCount = resized.length
+  const unlinkedIds = pickedWith(['unlinked']).map(([id]) => id)
+  const unlinkedCount = unlinkedIds.length
+  const reviewedIds = [...selected].filter(([, pick]) => pick.reviewed).map(([id]) => id)
+  const reviewedCount = reviewedIds.length
+  // The most the server takes in one call of everything but deletions and replacements.
+  const tooMany = (count: number) => (count > 500 ? t`No more than 500 files at a time` : undefined)
   const moves = kind === 'missing' ? files.data?.moves : undefined
   const cases = kind === 'unlinked' ? files.data?.cases : undefined
   const queryError = overview.error ?? files.error ?? operations.error ?? history.error
@@ -634,65 +646,232 @@ export default function HealthPage() {
   const lastFullScanAt = lastFullScan?.status === 'completed' ? relativeTime(lastFullScan.finishedAt) : null
   const selectedCount = selected.size
   const tabSwitched = useTabSwitched(tab)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const phone = usePhoneWidth()
+  const scanAction: HeaderAction = {
+    id: 'scan',
+    label: t`Scan files`,
+    icon: IconScan,
+    primary: true,
+    variant: 'default',
+    phone: 'button',
+    menuWidth: 320,
+    menu: (
+      <>
+        {scanRootPath && (
+          <Menu.Label>
+            <Trans>Only {scanRootPath}, the root chosen on the Files tab</Trans>
+          </Menu.Label>
+        )}
+        <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot })}>
+          <Text size="sm" fw={600}>
+            <Trans>Index</Trans>
+          </Text>
+          <Text size="xs" c="var(--ink-4)">
+            <Trans>Finds missing, new or broken files. Takes seconds.</Trans>
+          </Text>
+        </Menu.Item>
+        <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot, verify: true })}>
+          <Text size="sm" fw={600}>
+            <Trans>Verify</Trans>
+          </Text>
+          <Text size="xs" c="var(--ink-4)">
+            <Trans>Reads every byte to catch rotted files. About half an hour per 100 GB.</Trans>
+          </Text>
+        </Menu.Item>
+      </>
+    ),
+  }
+  const checksPanel = (
+    <div ref={checksRef} className="health-figure-target">
+      <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
+    </div>
+  )
+
+  const pagePickBox = useRef<HTMLInputElement>(null)
+  const clearPicks = useCallback((restoreFocus: boolean) => {
+    setSelected(new Map())
+    if (restoreFocus) pagePickBox.current?.focus({ preventScroll: true })
+  }, [])
+
+  const bulkActions: SelectionAction[] = [
+    {
+      key: 'rescan',
+      label: t`Rescan`,
+      icon: IconScan,
+      onRun: () => bulk('/scans', { fileIds: ids, force: true }),
+      loading: bulkPending('rescan'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'verify',
+      label: t`Verify`,
+      icon: IconStethoscope,
+      onRun: () => bulk('/scans', { fileIds: ids, force: true, verify: true }),
+      loading: bulkPending('verify'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'acknowledged',
+      label: t`Acknowledge`,
+      icon: IconCircleCheck,
+      onRun: () => bulk('/findings/review', { fileIds: ids, state: 'acknowledged' }),
+      loading: bulkPending('acknowledged'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'ignored',
+      label: t`Ignore`,
+      icon: IconEyeOff,
+      onRun: () => bulk('/findings/review', { fileIds: ids, state: 'ignored' }),
+      loading: bulkPending('ignored'),
+      reason: tooMany(selectedCount),
+    },
+  ]
+  // Each only while a pick can use it, and sent for those picks alone, so its label counts them.
+  const bulkMore: SelectionAction[] = [
+    ...(reviewedCount > 0
+      ? [
+          {
+            key: 'open',
+            label: plural(reviewedCount, { one: 'Reopen # file', other: 'Reopen # files' }),
+            icon: IconEye,
+            onRun: () => bulk('/findings/review', { fileIds: reviewedIds, state: 'open' }),
+            loading: bulkPending('open'),
+            reason: tooMany(reviewedCount),
+          },
+        ]
+      : []),
+    ...(unlinkedCount > 0
+      ? [
+          {
+            key: 'import',
+            label: plural(unlinkedCount, { one: 'Import # unlinked file', other: 'Import # unlinked files' }),
+            icon: IconFileImport,
+            onRun: () => bulk('/imports', { fileIds: unlinkedIds }),
+            loading: bulkPending('/imports'),
+            reason: tooMany(unlinkedCount),
+          },
+        ]
+      : []),
+    ...(damagedCount > 0
+      ? [
+          {
+            key: 'replace',
+            label:
+              damagedCount > damagedMax
+                ? t`Get the first ${damagedMax} new copies`
+                : plural(damagedCount, { one: 'Get a new copy', other: 'Get # new copies' }),
+            icon: IconDownload,
+            onRun: () =>
+              bulkWithReport(
+                '/repairs/bulk',
+                { files: damagedNow.map(([fileId, { version }]) => ({ fileId, version })) },
+                (r) => {
+                  const requested = r.requested ?? 0
+                  const verifying = r.verifying ?? 0
+                  return verifying > 0
+                    ? t`Requested ${requested}. ${verifying} only indexed so far are being read in full first; request those again once that finishes.`
+                    : plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' })
+                },
+                damaged.slice(damagedMax).map(([id]) => id),
+              ),
+            loading: bulkPending('/repairs/bulk'),
+          },
+        ]
+      : []),
+    ...(resizedCount > 0
+      ? [
+          {
+            key: 'records',
+            label: plural(resizedCount, { one: 'Update the record', other: 'Update # records' }),
+            icon: IconRefresh,
+            onRun: () =>
+              bulkWithReport(
+                '/records/refresh',
+                { fileIds: resized.map(([id]) => id) },
+                ({ updated = 0 }) => plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
+                [],
+              ),
+            loading: bulkPending('/records/refresh'),
+            reason: tooMany(resizedCount),
+          },
+        ]
+      : []),
+  ]
+
+  const deleteFiles = async (plan: DeletePlan) => {
+    setDeleting(true)
+    const { deleted, failures, remaining, error: stopped } = await runDeletes(deleteCalls(plan), async (call) => {
+      const result = await action.mutateAsync({
+        path: '/deletions/bulk',
+        body: {
+          files: call.files.map(({ id: fileId, version }) => ({ fileId, version })),
+          confirmed: true,
+          spares: call.spares,
+        },
+      })
+      return result as unknown as DeleteReport
+    })
+    setDeleting(false)
+    setDeleteTargets(null)
+    keepPicked(remaining)
+    const deletedCount = deleted
+    const failedCount = failures.length
+    const leftCount = remaining.size
+    const done = plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' })
+    if (failedCount > 0) setReport({ summary: t`${deletedCount} deleted, ${failedCount} refused:`, failures })
+    else setReport(null)
+    // The page's own note says why a call failed. This says how far it got.
+    if (stopped !== undefined && deleted > 0)
+      notifications.show({
+        color: 'var(--warn)',
+        message: `${done}, ${plural(leftCount, { one: '# is still there', other: '# are still there' })}`,
+      })
+    else if (stopped === undefined && failedCount === 0 && deleted > 0) notifications.show({ color: 'var(--ok)', message: done })
+  }
 
   return (
-    <SurfaceFrame pageStyle="operational" className="health-surface">
+    <SurfaceFrame pageStyle="operational" className="health-surface" data-page-bar="wide">
+      <PageBar
+        title={t`Health`}
+        tabs={[
+          { value: 'overview', label: t`Overview` },
+          { value: 'files', label: t`Files` },
+          { value: 'repairs', label: t`Repairs` },
+          { value: 'history', label: t`History` },
+        ]}
+        value={tab}
+        onChange={(value) => setAddress({ tab: value })}
+        watch={tabRow}
+        actions={
+          <>
+            <PageBarSearch />
+            <HeaderActionButton action={scanAction} size="xs" />
+          </>
+        }
+      />
       <PageHeader
         compact
         title={t`Health`}
-        actions={
-          <>
-            <Button
-              variant="default"
-              leftSection={<IconRefresh size={16} />}
-              loading={refresh.isPending}
-              onClick={() => refresh.mutate({ path: '/refresh', body: {} })}
-            >
-              <Trans>Check now</Trans>
-            </Button>
-            <Tooltip label={t`Health settings`}>
-              <ActionIcon
-                component={Link}
-                to="/settings?tab=system&s=health"
-                variant="default"
-                size="lg"
-                aria-label={t`Health settings`}
-              >
-                <IconSettings size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Menu position="bottom-end" withinPortal width={320}>
-              <Menu.Target>
-                <Button variant="default" leftSection={<IconScan size={16} />} rightSection={<IconChevronDown size={16} />}>
-                  <Trans>Scan files</Trans>
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                {scanRootPath && (
-                  <Menu.Label>
-                    <Trans>Only {scanRootPath}, the root chosen on the Files tab</Trans>
-                  </Menu.Label>
-                )}
-                <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot })}>
-                  <Text size="sm" fw={600}>
-                    <Trans>Index</Trans>
-                  </Text>
-                  <Text size="xs" c="var(--ink-4)">
-                    <Trans>Finds missing, new or broken files. Takes seconds.</Trans>
-                  </Text>
-                </Menu.Item>
-                <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot, verify: true })}>
-                  <Text size="sm" fw={600}>
-                    <Trans>Verify</Trans>
-                  </Text>
-                  <Text size="xs" c="var(--ink-4)">
-                    <Trans>Reads every byte to catch rotted files. About half an hour per 100 GB.</Trans>
-                  </Text>
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </>
-        }
+        items={[
+          {
+            id: 'check',
+            label: t`Check now`,
+            icon: IconRefresh,
+            phone: 'icon',
+            loading: refresh.isPending,
+            onClick: () => refresh.mutate({ path: '/refresh', body: {} }),
+          },
+          {
+            id: 'settings',
+            label: t`Health settings`,
+            icon: IconSettings,
+            to: '/settings?tab=system&s=health',
+            wide: 'icon',
+          },
+          scanAction,
+        ]}
       />
 
       {error && (
@@ -711,6 +890,7 @@ export default function HealthPage() {
         </Note>
       )}
       <FigureStrip
+        className="health-figures"
         loading={overview.isPending}
         figures={[
           {
@@ -800,7 +980,7 @@ export default function HealthPage() {
         data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
       >
-        <Tabs.List>
+        <Tabs.List ref={tabRow}>
           <Tabs.Tab value="overview">
             <Trans>Overview</Trans>
           </Tabs.Tab>
@@ -818,10 +998,10 @@ export default function HealthPage() {
 
         <Tabs.Panel value="overview">
           <Stack gap="xl">
-            <RunningPanel />
-            <div ref={checksRef} className="health-figure-target">
-              <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
-            </div>
+            {/* A phone opens on what needs someone, with what is running under it. */}
+            {phone && checksPanel}
+            <RunningPanel compact={phone} />
+            {!phone && checksPanel}
             <ScheduledPanel />
             <CachePanel />
           </Stack>
@@ -829,157 +1009,82 @@ export default function HealthPage() {
 
         <Tabs.Panel value="files">
           <Stack ref={filesRef} className="health-figure-target">
-            <Group className="health-filter-rail">
-              <SearchInput
-                placeholder={t`Search file paths`}
-                aria-label={t`Search file paths`}
-                value={search}
-                onClear={() => refilter(() => setSearch(''))}
-                onChange={(e) => refilter(() => setSearch(e.currentTarget.value))}
-              />
-              <FilterMenuButton
-                icon={IconListCheck}
-                label={t`State`}
-                anyLabel={t`All states`}
-                value={state}
-                onChange={(v) => setAddress({ state: v ?? 'all' }, true)}
-                options={FINDING_STATES.map((value) => ({ value, label: renderLabel(STATUS_LABEL[value]) }))}
-              />
-              {(overview.data?.roots.length ?? 0) > 0 && (
-                <FilterMenuButton
-                  icon={IconFolder}
-                  label={t`Root folder`}
-                  anyLabel={t`All roots`}
-                  value={root}
-                  onChange={(v) => refilter(() => setRoot(v))}
-                  options={overview.data?.roots.map((r) => ({ value: String(r.id), label: r.path })) ?? []}
-                />
-              )}
-              <div className="health-finding-chips" role="group" aria-label={t`Filter by finding`}>
-                <TagChips>
-                  {[null, ...Object.keys(FINDING_LABEL).filter((value) => value !== 'ambiguousNames')].map((value) => (
-                    <TagChip
-                      key={value ?? 'all'}
-                      active={kind === value}
-                      onClick={() =>
-                        refilter(() => {
-                          setKind(value)
-                          setFileCase(null)
-                        })
-                      }
-                    >
-                      {value == null ? t`All findings` : renderLabel(FINDING_LABEL[value])}
-                    </TagChip>
-                  ))}
-                </TagChips>
-              </div>
-            </Group>
-
-            {selectedCount > 0 && (
-              <Panel p="xs" className="health-bulk-bar">
-                <Text size="sm" fw={600} className="tnum">
-                  <Trans>{selectedCount} selected</Trans>
-                </Text>
-                <Group gap="xs" wrap="wrap">
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('rescan')}
-                    onClick={() => bulk('/scans', { fileIds: ids, force: true })}
-                  >
-                    <Trans>Rescan</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('verify')}
-                    onClick={() => bulk('/scans', { fileIds: ids, force: true, verify: true })}
-                  >
-                    <Trans>Verify</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('/imports')}
-                    onClick={() => bulk('/imports', { fileIds: ids })}
-                  >
-                    <Trans>Import unlinked</Trans>
-                  </Button>
-                  {(['acknowledged', 'ignored', 'open'] as const).map((next) => (
-                    <Button
-                      key={next}
-                      size="xs"
-                      variant="default"
-                      {...bulkPending(next)}
-                      onClick={() => bulk('/findings/review', { fileIds: ids, state: next })}
-                    >
-                      {next === 'open' ? (
-                        <Trans>Reopen</Trans>
-                      ) : next === 'ignored' ? (
-                        <Trans>Ignore</Trans>
-                      ) : (
-                        <Trans>Acknowledge</Trans>
-                      )}
-                    </Button>
-                  ))}
-                  {damagedCount > 0 && (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      leftSection={<IconDownload size={16} />}
-                      {...bulkPending('/repairs/bulk')}
-                      onClick={() =>
-                        bulkWithReport(
-                          '/repairs/bulk',
-                          { files: damaged.map(([fileId, { version }]) => ({ fileId, version })) },
-                          (r) => {
-                            const requested = r.requested ?? 0
-                            const verifying = r.verifying ?? 0
-                            return verifying > 0
-                              ? t`Requested ${requested}. ${verifying} only indexed so far are being read in full first; request those again once that finishes.`
-                              : plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' })
-                          },
-                        )
-                      }
-                    >
-                      <Plural value={damagedCount} one="Get a new copy" other="Get # new copies" />
-                    </Button>
+            <ListToolbar
+              label={t`Search and filter files`}
+              search={{
+                value: search,
+                onChange: (value) => refilter(() => setSearch(value)),
+                onClear: () => refilter(() => setSearch('')),
+                placeholder: t`Search file paths`,
+                pending: search !== debouncedSearch || (debouncedSearch !== '' && files.isPlaceholderData),
+              }}
+              filterCount={(kind ? 1 : 0) + (root ? 1 : 0)}
+              filters={
+                <>
+                  <FilterMenuButton
+                    icon={IconListCheck}
+                    label={t`State`}
+                    anyLabel={t`All states`}
+                    value={state}
+                    onChange={(v) => setAddress({ state: v ?? 'all' }, true)}
+                    options={FINDING_STATES.map((value) => ({ value, label: renderLabel(STATUS_LABEL[value]) }))}
+                  />
+                  <FilterMenuButton
+                    icon={IconAlertTriangle}
+                    label={t`Finding`}
+                    anyLabel={t`All findings`}
+                    value={kind}
+                    onChange={pickKind}
+                    options={Object.keys(FINDING_LABEL)
+                      .filter((value) => value !== 'ambiguousNames')
+                      .map((value) => ({ value, label: renderLabel(FINDING_LABEL[value]) }))}
+                  />
+                  {(overview.data?.roots.length ?? 0) > 0 && (
+                    <FilterMenuButton
+                      icon={IconFolder}
+                      label={t`Root folder`}
+                      anyLabel={t`All roots`}
+                      value={root}
+                      onChange={(v) => refilter(() => setRoot(v))}
+                      options={overview.data?.roots.map((r) => ({ value: String(r.id), label: r.path })) ?? []}
+                    />
                   )}
-                  {resizedCount > 0 && (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      leftSection={<IconRefresh size={16} />}
-                      {...bulkPending('/records/refresh')}
-                      onClick={() =>
-                        bulkWithReport('/records/refresh', { fileIds: resized.map(([id]) => id) }, ({ updated = 0 }) =>
-                          plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
-                        )
-                      }
-                    >
-                      <Plural value={resizedCount} one="Update the record" other="Update # records" />
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    color="var(--danger)"
-                    variant="light"
-                    leftSection={<IconTrash size={16} />}
-                    disabled={deletable.length === 0}
-                    onClick={() => setDeleteTargets({ files: deletable, spares: grouped })}
-                  >
-                    {grouped ? (
-                      <Plural value={deletableCount} one="Delete # spare copy" other="Delete # spare copies" />
-                    ) : (
-                      <Trans>Delete</Trans>
+                </>
+              }
+              count={
+                filesTotal != null &&
+                (grouped ? (
+                  <Plural value={filesTotal} one="# set of copies" other="# sets of copies" />
+                ) : (
+                  <Plural value={filesTotal} one="# file" other="# files" />
+                ))
+              }
+              shown={filesTotal}
+              chips={
+                (kind || root) && (
+                  <>
+                    {kind && <FilterChip label={renderLabel(FINDING_LABEL[kind] ?? kind)} onRemove={() => pickKind(null)} />}
+                    {kind === 'unlinked' && fileCase && (
+                      <FilterChip label={renderLabel(CASE_LABEL[fileCase])} onRemove={() => refilter(() => setFileCase(null))} />
                     )}
-                  </Button>
-                  <Button size="xs" variant="default" onClick={() => setSelected(new Map())}>
-                    <Trans>Clear</Trans>
-                  </Button>
-                </Group>
-              </Panel>
-            )}
+                    {root && (
+                      <FilterChip
+                        label={overview.data?.roots.find((r) => String(r.id) === root)?.path ?? root}
+                        onRemove={() => refilter(() => setRoot(null))}
+                      />
+                    )}
+                  </>
+                )
+              }
+              onClear={() =>
+                refilter(() => {
+                  setSearch('')
+                  setRoot(null)
+                  setKind(null)
+                  setFileCase(null)
+                })
+              }
+            />
 
             {selectedCount === 0 && sparesTotal > 0 && (
               <Panel p="xs" className="health-bulk-bar">
@@ -998,7 +1103,7 @@ export default function HealthPage() {
                   disabled={filesStale}
                   onClick={() => {
                     const current = currentFiles?.spares
-                    if (current) setDeleteTargets({ files: current.items, spares: true })
+                    if (current) setDeleteTargets({ files: [], spares: current.items, kept: 0 })
                   }}
                 >
                   {sparesShown < sparesTotal ? (
@@ -1041,7 +1146,7 @@ export default function HealthPage() {
                 }}
                 onClear={(items) => {
                   if (filesStale) return
-                  setDeleteTargets({ files: items, spares: false })
+                  setDeleteTargets({ files: items, spares: [], kept: 0 })
                 }}
               />
             )}
@@ -1115,12 +1220,11 @@ export default function HealthPage() {
                       <Table.Tr>
                         <Table.Th w={40}>
                           <Checkbox
+                            ref={pagePickBox}
                             aria-label={t`Select every file on this page`}
                             disabled={filesStale}
-                            checked={pageIds.length > 0 && pageIds.every((i) => selected.has(i))}
-                            indeterminate={
-                              pageIds.some((i) => selected.has(i)) && !pageIds.every((i) => selected.has(i))
-                            }
+                            checked={pagePicked}
+                            indeterminate={pickedOnPage > 0 && !pagePicked}
                             onChange={(e) => toggle(pageEntries, e.currentTarget.checked)}
                           />
                         </Table.Th>
@@ -1244,6 +1348,38 @@ export default function HealthPage() {
             )}
             <ListPager page={page} onChange={setPage} total={files.data?.total} />
           </Stack>
+          <SelectionBar
+            open={tab === 'files' && selectedCount > 0}
+            label={t`Selected files`}
+            count={selectedCount}
+            countNote={
+              pickedOnPage < selectedCount
+                ? plural(pickedOnPage, { one: '# on this page', other: '# on this page' })
+                : undefined
+            }
+            all={{
+              label: plural(pageCount, { one: 'All # on this page', other: 'All # on this page' }),
+              pressed: pagePicked,
+              onToggle: () => toggle(pageEntries, !pagePicked),
+            }}
+            actions={bulkActions}
+            more={[bulkMore]}
+            danger={[
+              {
+                key: 'delete',
+                label:
+                  deletableCount === 0
+                    ? t`Delete`
+                    : plural(deletableCount, { one: 'Delete # archive', other: 'Delete # archives' }),
+                icon: IconTrash,
+                onRun: () => setDeleteTargets(deletePlan),
+                loading: deleting,
+                reason: deletableCount === 0 ? t`These are the copies that stay` : undefined,
+              },
+            ]}
+            busy={action.isPending || deleting}
+            onClose={clearPicks}
+          />
         </Tabs.Panel>
 
         <Tabs.Panel value="repairs">
@@ -1306,40 +1442,14 @@ export default function HealthPage() {
 
       <BulkDeleteModal
         // A fresh dialog per batch, so a confirmation ticked for one never carries over to the next.
-        key={deleteTargets ? deleteTargets.files.map((f) => f.id).join(',') : 'closed'}
+        key={deleteTargets ? [...deleteTargets.files, ...deleteTargets.spares].map((f) => f.id).join(',') : 'closed'}
         opened={deleteTargets != null}
         close={() => setDeleteTargets(null)}
-        files={deleteTargets?.files ?? []}
-        spares={deleteTargets?.spares ?? false}
-        pending={action.isPending && action.variables?.path === '/deletions/bulk'}
-        onConfirm={() =>
-          action.mutate(
-            {
-              path: '/deletions/bulk',
-              body: {
-                files: (deleteTargets?.files ?? []).map(({ id: fileId, version }) => ({ fileId, version })),
-                confirmed: true,
-                spares: deleteTargets?.spares ?? false,
-              },
-            },
-            {
-              onSuccess: (result) => {
-                const outcome = result as unknown as DeleteReport
-                const { deleted } = outcome
-                const deletedCount = deleted
-                const failedCount = outcome.failures.length
-                setSelected(new Map())
-                setDeleteTargets(null)
-                if (failedCount > 0) setReport({ summary: t`${deletedCount} deleted, ${failedCount} refused:`, failures: outcome.failures })
-                else if (deleted > 0)
-                  notifications.show({
-                    color: 'var(--ok)',
-                    message: plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' }),
-                  })
-              },
-            },
-          )
-        }
+        plan={deleteTargets ?? NOTHING_TO_DELETE}
+        pending={deleting}
+        onConfirm={() => {
+          if (deleteTargets) void deleteFiles(deleteTargets)
+        }}
       />
     </SurfaceFrame>
   )
@@ -1634,15 +1744,6 @@ function HistoryTimeline({ entries }: { entries: HistoryEntry[] }) {
   )
 }
 
-/** A selected file as it read when it was ticked; the version is what a bulk delete tells the server was reviewed. */
-interface Picked {
-  version: string
-  relativePath: string
-  spare: boolean
-  /** Open finding kinds, so the bulk bar offers only what applies to the selection. */
-  kinds: string[]
-}
-
 /** What the bulk endpoints answer; each fills the counts it has. */
 interface BulkResult {
   deleted?: number
@@ -1653,6 +1754,8 @@ interface BulkResult {
   linked?: number
   failures?: DeleteReport['failures']
 }
+
+const NOTHING_TO_DELETE: DeletePlan = { files: [], spares: [], kept: 0 }
 
 interface DeleteReport {
   deleted: number
@@ -1669,22 +1772,25 @@ interface DeleteReport {
 function BulkDeleteModal({
   opened,
   close,
-  files,
-  spares,
+  plan,
   pending,
   onConfirm,
 }: {
   opened: boolean
   close: () => void
-  files: FileRef[]
-  /** Every file is a spare copy of one that stays, so no chapter loses anything. */
-  spares: boolean
+  plan: DeletePlan
   pending: boolean
   onConfirm: () => void
 }) {
   const { i18n } = useLingui()
   const [confirmed, setConfirmed] = useState(false)
+  const files = [...plan.files, ...plan.spares]
   const count = files.length
+  const fileCount = plan.files.length
+  const spareCount = plan.spares.length
+  // Every one is a spare copy, so no chapter loses anything. With other files among them that can't be
+  // promised: one of those may be the copy a spare is identical to.
+  const spares = fileCount === 0
   const dismiss = () => {
     setConfirmed(false)
     close()
@@ -1704,6 +1810,12 @@ function BulkDeleteModal({
     ],
     [count, spares, i18n.locale],
   )
+  const keptLine = plan.kept > 0 && [
+    {
+      effect: 'stays' as const,
+      label: <Plural value={plan.kept} one="# kept copy stays" other="# kept copies stay" />,
+    },
+  ]
 
   return (
     <ConfirmDialog
@@ -1725,13 +1837,41 @@ function BulkDeleteModal({
       onConfirm={onConfirm}
       items={
         spares
-          ? undefined
+          ? [
+              {
+                effect: 'goes',
+                label: <Plural value={count} one="# spare copy, nothing is lost" other="# spare copies, nothing is lost" />,
+                note: (
+                  <Trans>
+                    <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
+                    frees the space and clears the duplicate findings. This can't be undone.
+                  </Trans>
+                ),
+              },
+              ...(keptLine || []),
+            ]
           : [
               {
                 effect: 'goes',
-                label: <Plural value={count} one="# archive" other="# archives" />,
-                note: <Trans>This can't be undone.</Trans>,
+                label: <Plural value={fileCount} one="# archive" other="# archives" />,
+                note: (
+                  <Plural
+                    value={fileCount}
+                    one="Its chapters show as not downloaded. This can't be undone."
+                    other="Their chapters show as not downloaded. This can't be undone."
+                  />
+                ),
               },
+              ...(spareCount > 0
+                ? [
+                    {
+                      effect: 'goes' as const,
+                      label: <Plural value={spareCount} one="# spare copy" other="# spare copies" />,
+                      note: <Trans>A spare copy whose only other copy goes with these files is refused and stays.</Trans>,
+                    },
+                  ]
+                : []),
+              ...(keptLine || []),
               {
                 effect: 'stays',
                 label: <Trans>Chapter records, Wanted flags and reading history</Trans>,
@@ -1741,15 +1881,7 @@ function BulkDeleteModal({
       }
     >
       <Stack gap="md">
-        {spares && (
-          <Text size="sm">
-            <Trans>
-              <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
-              frees the space and clears the duplicate findings. This can't be undone.
-            </Trans>
-          </Text>
-        )}
-        <div className="confirm-files">
+        <div className="confirm-files health-delete-files">
           {files.map((file) => (
             <div key={file.id} className="confirm-file">
               {file.relativePath}
@@ -1818,7 +1950,7 @@ function ChecksPanel({
           title={t`System checks`}
           count={shownChecks > 0 ? shownChecks : undefined}
           action={
-            <Group gap="md" wrap="nowrap">
+            <Group gap="md" justify="flex-end" className="health-checks-action">
               {attention.length > 1 && (
                 <Button
                   size="compact-sm"
@@ -4136,9 +4268,10 @@ function RunningControl({ item }: { item: RunningItem }) {
 
 /**
  * What Maki is busy with right now, so a busy processor or a large memory figure has a name.
- * Polls quickly while something runs so the counts move, and slower when idle.
+ * Polls quickly while something runs so the counts move, and slower when idle. `compact` puts an idle
+ * server on one line, for a phone.
  */
-function RunningPanel() {
+function RunningPanel({ compact }: { compact: boolean }) {
   const { t } = useLingui()
   const running = useHealthData<RunningWork>('/running', true, (data) => (data?.items.length ? 3000 : 10_000))
   const items = running.data?.items ?? []
@@ -4153,6 +4286,31 @@ function RunningPanel() {
     [t`Memory`, process && formatBytes(process.memoryBytes), null],
     [t`Tasks`, process && formatNumber(items.length), null],
   ]
+
+  if (compact && items.length === 0 && !running.error) {
+    return (
+      <Panel className="health-running-idle" px="md" py="sm">
+        <IconActivity size={18} aria-hidden />
+        <Text component="h2" size="sm" fw={600}>
+          <Trans>Running now</Trans>
+        </Text>
+        <Text component="div" size="xs" c="var(--ink-3)" className="tnum">
+          {process ? (
+            <MetaList
+              items={[
+                <Fragment key="cpu">
+                  {facts[0][1]} {facts[0][2]}
+                </Fragment>,
+                facts[1][1],
+              ]}
+            />
+          ) : (
+            <Skeleton h={14} w={128} />
+          )}
+        </Text>
+      </Panel>
+    )
+  }
 
   return (
     <Stack gap="sm">

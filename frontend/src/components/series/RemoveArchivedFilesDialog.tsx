@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { hiddenPicksItem } from '../ui/hiddenPicks'
 import { Thumb } from '../ui/Thumb'
 import { useArchivePreview } from '../../api/hooks'
 import { formatBytes } from '../../format'
@@ -14,6 +15,7 @@ export function RemoveArchivedFilesDialog({
   title,
   seriesId = null,
   coverUrl,
+  hidden,
   onConfirm,
   onConfirmPermanent,
   loading,
@@ -25,6 +27,8 @@ export function RemoveArchivedFilesDialog({
   seriesId?: number | null
   /** The cover of the one series; left out for several. */
   coverUrl?: string | null
+  /** Titles of the picks the list doesn't show. */
+  hidden?: string[]
   onConfirm: () => void
   /** Set once the server said the files cannot go to the recycle bin: offers to delete them for good. */
   onConfirmPermanent?: () => void
@@ -44,6 +48,7 @@ export function RemoveArchivedFilesDialog({
       onConfirm={onConfirm}
       loading={loading}
       items={[
+        ...hiddenPicksItem(hidden),
         {
           effect: 'goes',
           label: size ? t`The files, ${size} to free` : t`The files`,

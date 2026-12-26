@@ -1,11 +1,9 @@
-import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Menu, Stack, Skeleton, Switch, Tabs, Text } from '@mantine/core'
 import { IconBell, IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { I18n } from '@lingui/core'
 import { useMemo, useRef, useState } from 'react'
-import { useMediaQuery } from '@mantine/hooks'
-import { Link } from 'react-router-dom'
 import {
   visibleInboxCategories,
   useClearInbox,
@@ -23,13 +21,18 @@ import { NotificationLine } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, listState } from '../components/ui/ListState'
-import { PageHeader } from '../components/ui/PageHeader'
+import { OverflowButton } from '../components/ui/OverflowButton'
+import { PageBar } from '../components/ui/PageBar'
+import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { Reflow } from '../components/ui/Reflow'
 import { relativeTime } from '../components/ui/time'
 import { formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { SwipeRow } from '../components/ui/SwipeRow'
+import { TagChip } from '../components/ui/TagChip'
 import { forget, useLastExit, willLeave, willReturn } from '../lib/reflow'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { notifications } from '../lib/toast'
 import { useTabFade } from '../lib/useTabSwitch'
 import { Tooltip } from '../components/ui/Tooltip'
@@ -114,18 +117,9 @@ export default function NotificationsPage() {
   const clear = useClearInbox()
 
   const categories = visibleInboxCategories(isAdmin, singleUser)
-  // A phone has no room beside the tabs, so the switch joins the header actions instead of taking a
-  // row of its own above the rule.
-  const phone = useMediaQuery('(max-width: 36em)') ?? false
-  const unreadSwitch = (
-    <Switch
-      className="notifications-unread-switch"
-      size="xs"
-      label={t`Unread only`}
-      checked={unreadOnly}
-      onChange={(e) => setUnreadOnly(e.currentTarget.checked)}
-    />
-  )
+  const phone = usePhoneWidth()
+  const filterRail = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
 
   // Filtered client-side rather than through the endpoint's `type` parameter: a category is several
   // types, and the endpoint takes one. Paging still comes from the server, so this narrows the page
@@ -182,69 +176,112 @@ export default function NotificationsPage() {
   }
 
   const tabFade = useTabFade(category ?? 'all')
+  const changeCategory = (value: string | null) => setCategory(!value || value === 'all' ? null : value)
+  const markAllAction: HeaderAction = {
+    id: 'read',
+    label: category !== null ? t`Mark everything read` : t`Mark all read`,
+    icon: IconChecks,
+    phone: 'icon',
+    disabled: unread === 0,
+    onClick: () => markAll.mutate(),
+  }
+  const unreadChip = (
+    <TagChip active={unreadOnly} count={unread > 0 ? unread : undefined} onClick={() => setUnreadOnly((on) => !on)}>
+      <Trans>Unread</Trans>
+    </TagChip>
+  )
 
   return (
-    <SurfaceFrame pageStyle="operational" className="notifications-surface">
-      <PageHeader
-        compact
+    <SurfaceFrame pageStyle="operational" className="notifications-surface" data-page-bar="wide">
+      <PageBar
         title={t`Notifications`}
+        tabs={[
+          { value: 'all', label: t`All` },
+          ...categories.map((c) => ({ value: c.id, label: renderLabel(c.label) })),
+        ]}
+        value={category ?? 'all'}
+        onChange={changeCategory}
+        watch={filterRail}
+        content={stage}
         actions={
           <>
-            <Tooltip label={t`Notification settings`}>
-              <ActionIcon
-                component={Link}
-                to="/settings?tab=preferences&s=notification-prefs"
-                variant="default"
-                size="input-sm"
-                aria-label={t`Notification settings`}
-              >
-                <IconSettings size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Button
-              variant="default"
-              leftSection={<IconChecks size={16} />}
-              disabled={unread === 0}
-              onClick={() => markAll.mutate()}
-            >
-              {category !== null ? <Trans>Mark everything read</Trans> : <Trans>Mark all read</Trans>}
-            </Button>
-            <Button
-              variant="default"
-              leftSection={<IconTrash size={16} />}
-              disabled={all.length === 0 && !unreadOnly}
-              onClick={() => setClearing(true)}
-            >
-              {filtered ? <Trans>Clear everything</Trans> : <Trans>Clear all</Trans>}
-            </Button>
-            {phone && unreadSwitch}
+            {unreadChip}
+            <HeaderActionButton action={markAllAction} size="xs" />
           </>
         }
       />
+      <PageHeader
+        compact
+        title={t`Notifications`}
+        items={[
+          {
+            id: 'settings',
+            label: t`Notification settings`,
+            icon: IconSettings,
+            to: '/settings?tab=preferences&s=notification-prefs',
+            wide: 'icon',
+          },
+          markAllAction,
+          {
+            id: 'clear',
+            label: filtered ? t`Clear everything` : t`Clear all`,
+            icon: IconTrash,
+            danger: true,
+            disabled: all.length === 0 && !unreadOnly,
+            onClick: () => setClearing(true),
+          },
+        ]}
+      />
 
-      <div className="notifications-filter-rail">
-        <Tabs
-          className="notifications-filter-controls"
-          value={category ?? 'all'}
-          onChange={(v) => setCategory(!v || v === 'all' ? null : v)}
-          variant="unstyled"
-          classNames={{ list: 'series-tabs', tab: 'series-tab' }}
-        >
-          <Tabs.List>
-            <Tabs.Tab value="all">
-              <Trans>All</Trans>
-            </Tabs.Tab>
-            {categories.map((c) => (
-              <Tabs.Tab key={c.id} value={c.id}>
-                {renderLabel(c.label)}
+      {phone ? (
+        <div className="chip-strip notifications-chips" role="group" aria-label={t`Filter notifications`}>
+          <TagChip
+            active={!filtered}
+            onClick={() => {
+              setCategory(null)
+              setUnreadOnly(false)
+            }}
+          >
+            <Trans>All</Trans>
+          </TagChip>
+          {unreadChip}
+          {categories.map((c) => (
+            <TagChip key={c.id} active={category === c.id} onClick={() => setCategory(category === c.id ? null : c.id)}>
+              {renderLabel(c.label)}
+            </TagChip>
+          ))}
+        </div>
+      ) : (
+        <div className="notifications-filter-rail" ref={filterRail}>
+          <Tabs
+            className="notifications-filter-controls"
+            value={category ?? 'all'}
+            onChange={changeCategory}
+            variant="unstyled"
+            classNames={{ list: 'series-tabs', tab: 'series-tab' }}
+          >
+            <Tabs.List>
+              <Tabs.Tab value="all">
+                <Trans>All</Trans>
               </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs>
-        {!phone && unreadSwitch}
-      </div>
+              {categories.map((c) => (
+                <Tabs.Tab key={c.id} value={c.id}>
+                  {renderLabel(c.label)}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs>
+          <Switch
+            className="notifications-unread-switch"
+            size="xs"
+            label={t`Unread only`}
+            checked={unreadOnly}
+            onChange={(e) => setUnreadOnly(e.currentTarget.checked)}
+          />
+        </div>
+      )}
 
-      <div className="tab-panel-stage" {...tabFade}>
+      <div className="tab-panel-stage" ref={stage} {...tabFade}>
         {phase === 'pending' ? (
           <FeedSkeleton />
         ) : phase === 'offline' ? (
@@ -291,7 +328,7 @@ export default function NotificationsPage() {
                       {group.label}
                     </Text>
                     {group.items.map((item) => (
-                      <Row key={item.id} item={item} onOpen={open} onDismiss={() => remove(item, group)} />
+                      <Row key={item.id} item={item} phone={phone} onOpen={open} onDismiss={() => remove(item, group)} />
                     ))}
                   </section>
                 ))}
@@ -344,22 +381,30 @@ function FeedSkeleton() {
 
 function Row({
   item,
+  phone,
   onOpen,
   onDismiss,
 }: {
   item: InboxItem
+  phone: boolean
   onOpen: (item: InboxItem) => void
   onDismiss: () => void
 }) {
   const { t } = useLingui()
+  const { title } = item
+  const more = useRef<HTMLButtonElement>(null)
   return (
-    <Group
+    <SwipeRow
       className="inbox-record"
       data-reflow={`inbox:${item.id}`}
       data-read={item.read ? 'true' : 'false'}
-      gap={0}
-      wrap="nowrap"
-      align="stretch"
+      behind={
+        <>
+          <IconX size={16} />
+          <Trans>Dismiss</Trans>
+        </>
+      }
+      onSwipe={onDismiss}
     >
       <NotificationLine
         item={item}
@@ -373,18 +418,44 @@ function Row({
             : formatTime(item.createdAt)
         }
       />
-      <Tooltip label={t`Dismiss`}>
-        <ActionIcon
-          variant="subtle"
-          color="var(--neutral)"
-          data-reflow-focus
-          aria-label={t`Dismiss notification`}
-          onClick={onDismiss}
-          m="sm"
-        >
-          <IconX size={16} />
-        </ActionIcon>
-      </Tooltip>
-    </Group>
+      {phone ? (
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <OverflowButton
+              ref={more}
+              className="inbox-more"
+              data-reflow-focus
+              size={36}
+              aria-label={t`More actions for ${title}`}
+            />
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item
+              leftSection={<IconX size={16} />}
+              onClick={() => {
+                // Back in the row before it goes, so the focus moves on to the next one.
+                more.current?.focus({ preventScroll: true })
+                onDismiss()
+              }}
+            >
+              <Trans>Dismiss</Trans>
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      ) : (
+        <Tooltip label={t`Dismiss`}>
+          <ActionIcon
+            variant="subtle"
+            color="var(--neutral)"
+            data-reflow-focus
+            aria-label={t`Dismiss notification`}
+            onClick={onDismiss}
+            m="sm"
+          >
+            <IconX size={16} />
+          </ActionIcon>
+        </Tooltip>
+      )}
+    </SwipeRow>
   )
 }

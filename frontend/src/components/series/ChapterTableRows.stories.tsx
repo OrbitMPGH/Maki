@@ -34,6 +34,8 @@ const actions: ChapterRowActions = {
   saveOffline: fn(),
   removeOffline: fn(),
   openNotes: fn(),
+  unreadUpTo: () => [],
+  markRead: fn(),
   toggleSpanFold: fn(),
   setMarkerRef: fn(),
 }
@@ -317,7 +319,7 @@ export const FoldedSeason: StoryObj<typeof ChapterSpanRow> = {
           readTracking
           canEditMetadata
           wantedPending={false}
-          actions={{ applyWanted: fn(), applyReadState: fn(), selectChapters: fn(), toggleSpanFold: fn() }}
+          actions={{ applyWanted: fn(), applyReadState: fn(), selectChapters: fn(), togglePicks: fn(), toggleSpanFold: fn() }}
         />
       </Table.Tbody>
     </Table>
@@ -336,7 +338,7 @@ export const FoldedSeasonMixedWanted: StoryObj<typeof ChapterSpanRow> = {
           readTracking={false}
           canEditMetadata={false}
           wantedPending={false}
-          actions={{ applyWanted: fn(), applyReadState: fn(), selectChapters: fn(), toggleSpanFold: fn() }}
+          actions={{ applyWanted: fn(), applyReadState: fn(), selectChapters: fn(), togglePicks: fn(), toggleSpanFold: fn() }}
         />
       </Table.Tbody>
     </Table>
@@ -348,6 +350,7 @@ const volumeActions = (): ChapterVolumeRowActions => ({
   applyReadState: fn(),
   download: fn(),
   selectChapters: fn(),
+  togglePicks: fn(),
   toggleVolume: fn(),
 })
 

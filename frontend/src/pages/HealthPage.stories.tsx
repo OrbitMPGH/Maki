@@ -77,6 +77,23 @@ export const NothingRunning: Story = {
   },
 }
 
+/** A phone opens on what needs someone: three figures in a row, the checks, then an idle server on one line. */
+export const Phone: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const running = await canvas.findByRole('heading', { name: 'Running now' })
+    await waitFor(() => expect(running.parentElement).toHaveTextContent(/of \d+ cores/))
+    const checks = await canvas.findByText('System checks')
+    await expect(checks.getBoundingClientRect().top).toBeLessThan(running.getBoundingClientRect().top)
+    const figures = [...canvasElement.querySelectorAll('.health-figures > .figure-strip-item')]
+    await expect(new Set(figures.map((f) => f.getBoundingClientRect().top)).size).toBe(1)
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }))
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Health settings' }),
+    ).toHaveAttribute('href', '/settings?tab=system&s=health')
+  },
+}
+
 export const ScheduledJobs: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('Scheduled jobs')).toBeVisible()

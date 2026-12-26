@@ -39,6 +39,7 @@ import {
   useFilterSummary,
   useLiveApply,
 } from './CatalogueFilters'
+import { ListToolbar } from './ui/ListToolbar'
 import { MetaList } from './ui/MetaList'
 import { FilterMatchCount, type TermFilterState } from './CatalogueRules'
 import { PresetMenu } from './DiscoverPresets'
@@ -368,6 +369,9 @@ export function CatalogueBrowser({
     return () => observer.disconnect()
   }, [sentinel, hasMore, fetching, setPages, items.length])
 
+  // Searching, relevance is the order.
+  const sortControl = !searching && <SortControl value={sort} options={sortOptions} onChange={setSort} />
+
   return (
     <>
       {!hideSearch && (
@@ -395,6 +399,14 @@ export function CatalogueBrowser({
               setApplied({})
             }}
             count={appliedCount > 0 && !searching ? <FilterMatchCount filters={catalogue.build()} /> : undefined}
+            end={
+              !searching && idle ? undefined : (
+                <>
+                  {sortControl}
+                  <ViewPrefsControls prefs={prefs} />
+                </>
+              )
+            }
             saved={
               <PresetMenu
                 compact
@@ -415,61 +427,60 @@ export function CatalogueBrowser({
         idle
       ) : (
         <>
-          <Group gap="xs" mb="sm" justify="space-between" wrap="wrap">
-            <Group gap="xs">
-              <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
-              {searching && !loading && (
-                <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
-                  {reordering ? (
-                    <>
-                      <Loader size={12} color="currentColor" />
-                      <Trans>Sorting the closest matches</Trans>
-                    </>
-                  ) : stale ? (
-                    <>
-                      <Loader size={12} color="currentColor" />
-                      <Trans>Updating</Trans>
-                    </>
-                  ) : items.length >= PAGE_SIZE ? (
-                    <Trans>{matchCount}+ matches</Trans>
-                  ) : (
-                    <Plural value={items.length} one="# match" other="# matches" />
-                  )}
-                </Text>
-              )}
-              {searching && excludedTerms.length > 0 && (
-                <Text c="var(--ink-3)" size="sm" className="catalogue-ranked-lower">
-                  <IconTrendingDown size={16} aria-hidden />
-                  <span>
-                    <Trans>
-                      Ranked lower: <strong>{excludedTerms.join(', ')}</strong>
-                    </Trans>
-                  </span>
-                </Text>
-              )}
-              {hideSearch && filterSummary.length > 0 && (
-                <Text c="var(--ink-3)" size="sm" className="catalogue-filter-summary">
-                  <MetaList inline items={filterSummary} />
-                </Text>
-              )}
-              {corrected && (
-                <Text size="sm" c="var(--ink-3)">
+          {hideSearch && (
+            <ListToolbar
+              label={t`Sort and view`}
+              className="list-toolbar-spaced"
+              count={filterSummary.length > 0 && <MetaList inline items={filterSummary} />}
+              sort={sortControl}
+              view={<ViewPrefsControls prefs={prefs} />}
+            />
+          )}
+          {/* What there is to say about the results. Empty, it takes no line. */}
+          <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
+          <Group gap="xs" className="catalogue-results-line">
+            {searching && !loading && (
+              <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
+                {reordering ? (
+                  <>
+                    <Loader size={12} color="currentColor" />
+                    <Trans>Sorting the closest matches</Trans>
+                  </>
+                ) : stale ? (
+                  <>
+                    <Loader size={12} color="currentColor" />
+                    <Trans>Updating</Trans>
+                  </>
+                ) : items.length >= PAGE_SIZE ? (
+                  <Trans>{matchCount}+ matches</Trans>
+                ) : (
+                  <Plural value={items.length} one="# match" other="# matches" />
+                )}
+              </Text>
+            )}
+            {searching && excludedTerms.length > 0 && (
+              <Text c="var(--ink-3)" size="sm" className="catalogue-ranked-lower">
+                <IconTrendingDown size={16} aria-hidden />
+                <span>
                   <Trans>
-                    Showing results for <strong>{corrected}</strong>
+                    Ranked lower: <strong>{excludedTerms.join(', ')}</strong>
                   </Trans>
-                </Text>
-              )}
-              {credits.map((credit) => (
-                <CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />
-              ))}
-              {search.data?.mode === 'title' && mode === 'smart' && (
-                <SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />
-              )}
-            </Group>
-            <Group gap="xs">
-              {!searching && <SortControl value={sort} options={sortOptions} onChange={setSort} />}
-              <ViewPrefsControls prefs={prefs} />
-            </Group>
+                </span>
+              </Text>
+            )}
+            {corrected && (
+              <Text size="sm" c="var(--ink-3)">
+                <Trans>
+                  Showing results for <strong>{corrected}</strong>
+                </Trans>
+              </Text>
+            )}
+            {credits.map((credit) => (
+              <CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />
+            ))}
+            {search.data?.mode === 'title' && mode === 'smart' && (
+              <SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />
+            )}
           </Group>
 
           {inferredTropes.length > 0 && (

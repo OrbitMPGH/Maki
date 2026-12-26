@@ -174,9 +174,9 @@ export const ReaderView: Story = {
 /** Density has its own button, so the filter bar's menu is the only "..." at the right. */
 export const DensityHasItsOwnButton: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const density = await canvas.findByRole('button', { name: 'Density' })
-    // The filter bar waits for the work count.
+    // The filter bar waits for the work count, and the density button stands in it.
     const more = await canvas.findAllByRole('button', { name: /^More (options|filter actions)$/ })
+    const density = await canvas.findByRole('button', { name: 'Density' })
     await expect(more).toHaveLength(1)
     // Its own glyph too, not a second "..." that only its name tells apart.
     const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')

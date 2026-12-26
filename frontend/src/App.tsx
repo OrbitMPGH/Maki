@@ -47,6 +47,7 @@ import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import { pageTopEdge } from './lib/pageEdges'
 import { pageScroller } from './lib/pageScroll'
 import { reduceMotion } from './lib/a11yPrefs'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from './lib/motion'
@@ -417,8 +418,9 @@ function usePageTitleAway(active: boolean, pathname: string) {
         setAway(true)
         return
       }
+      const edge = pageTopEdge(heading)
       if (typeof IntersectionObserver === 'undefined') {
-        setAway(heading.getBoundingClientRect().bottom < 64)
+        setAway(heading.getBoundingClientRect().bottom < edge)
         return
       }
       observer = new IntersectionObserver(
@@ -426,7 +428,7 @@ function usePageTitleAway(active: boolean, pathname: string) {
           const entry = entries[entries.length - 1]
           if (entry) setAway(!entry.isIntersecting)
         },
-        { root: pageScroller(), rootMargin: '-64px 0px 0px 0px', threshold: 0 },
+        { root: pageScroller(), rootMargin: `${-Math.round(edge)}px 0px 0px 0px`, threshold: 0 },
       )
       observer.observe(heading)
     }
@@ -587,8 +589,9 @@ function AppShellRoutes() {
   const [wizardWanted, setWizardWanted] = useState(false)
   if (isAdmin && setup?.completed === false && !wizardWanted) setWizardWanted(true)
   const pageName = usePageName()
-  const titleAway = usePageTitleAway(phone, location.pathname)
-  const showScrolledTitle = Boolean(phone && pageName && titleAway)
+  // The series page's own bar names the series there.
+  const titleAway = usePageTitleAway(phone && !heroPage, location.pathname)
+  const showScrolledTitle = Boolean(phone && !heroPage && pageName && titleAway)
 
   useEffect(() => {
     // Send anyone sitting on a page that has just become unavailable back through "/", which

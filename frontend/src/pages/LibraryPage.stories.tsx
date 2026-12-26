@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { archivedLibraryHandlers, libraryHandlers, seedLibraryPrefs } from '../../.storybook/mocks/library'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
+import { expectPicked } from '../../.storybook/selectionBar'
 import LibraryPage from './LibraryPage'
 
 const meta = {
@@ -210,11 +211,11 @@ export const TableSelectRangeWithShift: Story = {
     const rows = () => [...canvasElement.querySelectorAll<HTMLElement>('.library-table-body > [role="row"]')]
     await waitFor(() => expect(rows().length).toBe(14))
     await userEvent.click(rows()[1].querySelector('[data-col="status"]')!)
-    await expect(await canvas.findByText('1 selected')).toBeVisible()
+    await expectPicked(canvasElement, '1 selected')
     await userEvent.keyboard('{Shift>}')
     await userEvent.click(rows()[4].querySelector('[data-col="status"]')!)
     await userEvent.keyboard('{/Shift}')
-    await expect(await canvas.findByText('4 selected')).toBeVisible()
+    await expectPicked(canvasElement, '4 selected')
     await waitFor(() => expect(rows()[0]).not.toHaveAttribute('data-selected'))
   },
 }
@@ -556,6 +557,16 @@ export const ActiveFilterChips: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Behind/ }))
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove filter: Behind/ })).toBeNull())
     await expect(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ })).toBeVisible()
+  },
+}
+
+/** Two statuses are two chips, and each can go on its own. */
+export const TwoStatusChips: Story = {
+  beforeEach: () => seedLibraryPrefs({ page: { status: ['Ongoing', 'Hiatus'] } }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove filter: Status: Ongoing/ }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove filter: Status: Ongoing/ })).toBeNull())
+    await expect(await canvas.findByRole('button', { name: /^Remove filter: Status: Hiatus/ })).toBeVisible()
   },
 }
 

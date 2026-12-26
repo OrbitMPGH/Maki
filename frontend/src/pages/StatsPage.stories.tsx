@@ -60,6 +60,28 @@ export const YearDrillDown: Story = {
   },
 }
 
+/** A phone has the window, the year and whose numbers these are behind one button in the title's row. */
+export const Phone: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const range = await canvas.findByRole('button', { name: /^Time range/ })
+    await expect(range).toHaveTextContent('30d')
+    await expect(canvas.queryByRole('radio', { name: '30 days' })).toBeNull()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeEnabled())
+
+    await userEvent.click(range)
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Year' }))
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'March' }))
+    await waitFor(() => expect(range).toHaveTextContent('March 2026'))
+
+    await userEvent.click(range)
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Rin' }))
+    await waitFor(() => expect(range).toHaveTextContent('Rin'))
+    await expect(canvas.queryByRole('button', { name: 'Play Rewind' })).toBeNull()
+  },
+}
+
 export const DeepLinkedSection: Story = {
   parameters: { router: { initialEntries: ['/stats?section=progress'] }, msw: statsPageBase() },
   play: async ({ canvas }) => {

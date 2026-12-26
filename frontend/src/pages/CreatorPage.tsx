@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
-  Button,
-  Group,
   Text,
   VisuallyHidden,
 } from '@mantine/core'
 import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
-import { useLingui } from '@lingui/react/macro'
+import { Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import {
   useCreator,
@@ -35,7 +33,8 @@ import { PresetMenu } from '../components/DiscoverPresets'
 import { SortControl } from '../components/ListControls'
 import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
 import { EmptyState } from '../components/ui/EmptyState'
-import { PageHeader } from '../components/ui/PageHeader'
+import { PageBar } from '../components/ui/PageBar'
+import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { TagChip } from '../components/ui/TagChip'
 import { useViewPrefs, ViewPrefsControls } from '../components/ui/viewPrefs'
@@ -45,6 +44,7 @@ import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
 import { useLabel } from '../i18n-context'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FigureStrip, type Figure } from '../components/ui/FigureStrip'
+import { ListToolbar } from '../components/ui/ListToolbar'
 import { formatFixedDecimal } from '../format'
 import { Callout } from '../components/ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
@@ -87,6 +87,7 @@ export default function CreatorPage() {
   // Named for the back link on any series opened from this page.
   usePageLabel(decoded)
   useDocumentTitle(decoded)
+  const header = useRef<HTMLDivElement>(null)
   const back = useBackTarget(DISCOVER_FALLBACK)
   const backLink = (
     <Text component={Link} to={back.to} onClick={back.onClick} className="page-back-link" mb="sm" size="sm" fw={600}>
@@ -251,10 +252,33 @@ export default function CreatorPage() {
   // What the list is in, which is not always what was asked for: without the index it stays by popularity.
   const shownSort = (isPlaceholderData ? undefined : data?.sort) ?? sort ?? data?.sort ?? (isPublisher ? 'newest' : 'popular')
 
+  const followAction: HeaderAction = {
+    id: 'follow',
+    label: follow.following ? t`Following` : t`Follow`,
+    icon: follow.following ? IconBellCheck : IconBell,
+    phone: 'button',
+    variant: follow.following ? 'light' : 'default',
+    loading: follow.pending,
+    disabled: !data || !follow.ready,
+    onClick: follow.toggle,
+    title: !data
+      ? undefined
+      : follow.following
+        ? t`Stop showing their new titles on Home and Discover`
+        : t`Show their newest titles in a rail on Home and Discover`,
+  }
+
   return (
-    <SurfaceFrame width="full" pageStyle="editorial">
+    <SurfaceFrame width="full" pageStyle="editorial" data-page-bar="wide">
+      <PageBar
+        title={data?.name ?? decoded}
+        watch={header}
+        meta={data && <Plural value={workCount} one="# work" other="# works" />}
+        actions={<HeaderActionButton action={followAction} size="xs" />}
+      />
       {backLink}
       <PageHeader
+        ref={header}
         title={data?.name ?? decoded}
         // The roles sit with the name they describe; beside Follow they read as more buttons.
         description={
@@ -279,33 +303,12 @@ export default function CreatorPage() {
             </span>
           )
         }
-        actions={
-          data ? (
-            <Button
-              variant={follow.following ? 'light' : 'default'}
-              leftSection={follow.following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
-              loading={follow.pending}
-              disabled={!follow.ready}
-              onClick={follow.toggle}
-              title={
-                follow.following
-                  ? t`Stop showing their new titles on Home and Discover`
-                  : t`Show their newest titles in a rail on Home and Discover`
-              }
-            >
-              {follow.following ? t`Following` : t`Follow`}
-            </Button>
-          ) : (
-            <Button variant="default" leftSection={<IconBell size={16} />} disabled>
-              {t`Follow`}
-            </Button>
-          )
-        }
+        items={[followAction]}
       />
 
       <FigureStrip className="creator-figures" figures={figures} loading={!data} />
 
-      {showFilters && (
+      {showFilters ? (
         <CatalogueFilterBar
           slots={filterSlots}
           isCustomized={catalogue.isCustomized || appliedCount > 0}
@@ -324,12 +327,21 @@ export default function CreatorPage() {
               }}
             />
           }
+          end={
+            <>
+              <SortControl value={shownSort} options={sortOptions} onChange={setSort} />
+              <ViewPrefsControls prefs={prefs} />
+            </>
+          }
+        />
+      ) : (
+        <ListToolbar
+          label={t`Sort and view`}
+          className="list-toolbar-spaced"
+          sort={<SortControl value={shownSort} options={sortOptions} onChange={setSort} />}
+          view={<ViewPrefsControls prefs={prefs} />}
         />
       )}
-      <Group gap="xs" mb="md" justify="flex-end">
-        <SortControl value={shownSort} options={sortOptions} onChange={setSort} />
-        <ViewPrefsControls prefs={prefs} />
-      </Group>
 
       {isFetching && !data && (
         <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />

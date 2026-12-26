@@ -217,7 +217,11 @@ export const RemoveOfflineCopiesAsksFirst: Story = {
 /** One chapter row removes at once with Undo, which brings it back still Automatic. */
 export const RemoveOfflineChapterUndo: Story = {
   beforeEach: seedOffline,
-  parameters: at(1, '?tab=chapters'),
+  // Read to the end, so the table opens at its start, where the chapters have files.
+  parameters: {
+    ...at(1, '?tab=chapters'),
+    msw: seriesMsw(http.get(api('/reader/series/:id/continue'), () => HttpResponse.json(null))),
+  },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = body(canvasElement)
     const [menu] = await canvas.findAllByRole('button', { name: /^More actions for / })

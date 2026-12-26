@@ -1,7 +1,8 @@
-import { SearchInput } from '../components/ui/SearchInput'
+import { ListToolbar } from '../components/ui/ListToolbar'
+import { FilterMenuButton, FilterToggleButton } from '../components/ListControls'
 import { Fragment, Suspense, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Skeleton, Stack, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -10,11 +11,13 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconHistory,
+  IconListCheck,
   IconPackage,
   IconPlayerPause,
   IconPlayerPlay,
   IconRefresh,
   IconSearch,
+  IconStack,
   IconCircleArrowUp,
   IconTarget,
   IconX,
@@ -29,6 +32,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import {
   useClearQueue,
   useGroupedQueueHistory,
@@ -74,13 +78,14 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 const ImportReviewModal = retryableLazy(() =>
   import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
 )
-import { QueuePauseBanner, QueuePauseButton } from '../components/QueuePause'
+import { QueuePauseBanner, QueuePauseButton, QueuePauseState } from '../components/QueuePause'
 import { FileQualityBadge } from '../components/series/FileQualityBadge'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { SeriesLine } from '../components/ui/SeriesLine'
+import { PageBar, PageBarSearch } from '../components/ui/PageBar'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { Reflow } from '../components/ui/Reflow'
@@ -89,7 +94,7 @@ import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip, FigureStripReveal } from '../components/ui/FigureStrip'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { StatusDot } from '../components/ui/StatusDot'
-import { TagChip, TagChips } from '../components/ui/TagChip'
+import { TagChip } from '../components/ui/TagChip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { isQueueActive, needsImportReview, queueStatusVisual, statusToken } from '../components/ui/status'
 import {
@@ -1047,16 +1052,36 @@ export default function ActivityPage() {
   }
   const clearable = clearing ? clearing.waiting + clearing.running : (queue?.total ?? 0)
   const tabSwitched = useTabSwitched(tab)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const phone = usePhoneWidth()
 
   return (
-    <SurfaceFrame pageStyle="operational">
+    <SurfaceFrame pageStyle="operational" data-page-bar="wide">
+      <PageBar
+        title={t`Activity`}
+        tabs={[
+          { value: 'queue', label: t`Queue` },
+          { value: 'upgrades', label: t`Upgrades`, count: pendingProposals > 0 ? pendingProposals : undefined },
+          { value: 'upcoming', label: t`Upcoming` },
+        ]}
+        value={tab}
+        onChange={changeTab}
+        watch={tabRow}
+        meta={<QueuePauseState />}
+        actions={
+          <>
+            <PageBarSearch />
+            {canManageQueue && <QueuePauseButton size="xs" />}
+          </>
+        }
+      />
       <PageHeader
         compact
         title={t`Activity`}
         actions={
           canManageQueue ? (
-            <Group gap="xs">
-              <QueuePauseButton />
+            <Group gap="xs" wrap="nowrap">
+              <QueuePauseButton iconOnly={phone} />
               <QueueActions onClearQueue={clearable > 0 ? () => setClearConfirmOpen(true) : undefined} />
             </Group>
           ) : undefined
@@ -1072,7 +1097,7 @@ export default function ActivityPage() {
         onChange={changeTab}
         keepMounted={false}
       >
-        <Tabs.List>
+        <Tabs.List ref={tabRow}>
           <Tabs.Tab value="queue"><Trans>Queue</Trans></Tabs.Tab>
           <Tabs.Tab value="upgrades">
             <Trans>Upgrades</Trans>
@@ -1282,7 +1307,7 @@ export default function ActivityPage() {
       />
 
       <Stack gap="sm" mt="xl">
-        <SectionHeader icon={IconHistory} title={t`History`} count={history?.itemTotal} />
+        <SectionHeader icon={IconHistory} title={t`History`} />
 
         <SkeletonSwap
           loading={!history && !historyQuery.isError}
@@ -1295,44 +1320,50 @@ export default function ActivityPage() {
         >
         <Stack gap="sm">
         {history && (history.total > 0 || historyFiltered) && (
-          <Group gap="sm" justify="space-between" wrap="wrap">
-            <TagChips>
-              {HISTORY_FILTERS.map((filter) => (
-                <TagChip
-                  key={filter.value}
-                  active={historyStatus === filter.value}
-                  onClick={() => {
-                    setHistoryStatus(filter.value)
+          <ListToolbar
+            label={t`Search and filter the history`}
+            search={{
+              value: historySearch,
+              onChange: (value) => {
+                setHistorySearch(value)
+                setHistoryPage(1)
+              },
+              onClear: () => {
+                setHistorySearch('')
+                setHistoryPage(1)
+              },
+              placeholder: t`Search series`,
+              pending: historySearch !== debouncedHistorySearch || (debouncedHistorySearch !== '' && historyQuery.isPlaceholderData),
+            }}
+            filterCount={historyStatus === 'all' ? 0 : 1}
+            filters={
+              <>
+                <FilterMenuButton
+                  icon={IconListCheck}
+                  label={t`Status`}
+                  anyLabel={t`All`}
+                  value={historyStatus === 'all' ? null : historyStatus}
+                  onChange={(value) => {
+                    setHistoryStatus((value ?? 'all') as QueueHistoryStatusFilter)
                     setHistoryPage(1)
                   }}
-                >
-                  {renderLabel(filter.label)}
-                </TagChip>
-              ))}
-            </TagChips>
-            <Group gap="md" wrap="wrap">
-              <Switch
-                size="sm"
-                label={t`Group chapters`}
-                checked={groupHistory}
-                onChange={(event) => changeGroupHistory(event.currentTarget.checked)}
-              />
-              <SearchInput
-                w={220}
-                placeholder={t`Filter by series`}
-                aria-label={t`Filter by series`}
-                value={historySearch}
-                onClear={() => {
-                  setHistorySearch('')
-                  setHistoryPage(1)
-                }}
-                onChange={(event) => {
-                  setHistorySearch(event.currentTarget.value)
-                  setHistoryPage(1)
-                }}
-              />
-            </Group>
-          </Group>
+                  options={HISTORY_FILTERS.filter((filter) => filter.value !== 'all').map((filter) => ({
+                    value: filter.value,
+                    label: renderLabel(filter.label),
+                  }))}
+                />
+                <FilterToggleButton icon={IconStack} label={t`Grouped`} pressed={groupHistory} onChange={changeGroupHistory} />
+              </>
+            }
+            count={
+              groupHistory ? (
+                <Plural value={history.total} one="# run" other="# runs" />
+              ) : (
+                <Plural value={history.itemTotal} one="# chapter" other="# chapters" />
+              )
+            }
+            shown={groupHistory ? history.total : history.itemTotal}
+          />
         )}
 
         {!history ? (
