@@ -35,11 +35,10 @@ public class SystemController(
     /// Open health issues for the header indicator.
     /// </summary>
     /// <remarks>
-    /// Acknowledged checks are excluded. Acknowledging is the user saying "I have seen this and it
-    /// is not going to change" - a service they do not run, a drive they know is small - and if the
-    /// badge kept counting it anyway the acknowledgement would mean nothing. The check itself stays
-    /// in the workspace, and any change of status clears the flag so a new problem is never
-    /// inherited as already-seen.
+    /// Hidden checks are excluded. Hiding is the user saying "I have seen this and it is not going
+    /// to change" - a service they do not run, a drive they know is small - and if the badge kept
+    /// counting it anyway, hiding would mean nothing. The check itself stays in the workspace, and
+    /// <see cref="HealthTransitions.Settle"/> says when it counts again.
     /// </remarks>
     [Authorize(Policy = Policies.Admin)]
     [HttpGet("health")]

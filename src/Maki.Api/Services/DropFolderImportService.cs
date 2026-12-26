@@ -57,10 +57,18 @@ public sealed class DropFolderState
     internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Seen = new(StringComparer.Ordinal);
     internal readonly ConcurrentDictionary<string, DropFolderImportService.Signature> Settled = new(StringComparer.Ordinal);
     internal volatile IReadOnlyList<DropFolderPending> Pending = [];
+    internal readonly ConcurrentDictionary<string, DateTime> ImportedByHand = new(StringComparer.FromComparison(LibraryPaths.PathComparison));
     internal readonly SemaphoreSlim Gate = new(1, 1);
     internal DateTime? LastRunAt;
     internal string? LastError;
     internal string? LastPath;
+
+    /// <summary>
+    /// <see cref="Pending"/> without what a person imported since the poll listed it. Kept apart from the
+    /// list, which a poll already running would write back.
+    /// </summary>
+    internal IEnumerable<DropFolderPending> Waiting =>
+        Pending.Where(p => !ImportedByHand.TryGetValue(p.Path, out var at) || at < p.SeenAt);
 }
 
 /// <summary>
@@ -95,7 +103,7 @@ public class DropFolderImportService(
     public async Task<DropFolderStatus> StatusAsync(CancellationToken ct) =>
         new(await settings.GetAsync(SettingKeys.ImportDropFolderEnabled, ct) == "true",
             await settings.GetAsync(SettingKeys.ImportDropFolderPath, ct), state.LastRunAt, state.LastError,
-            state.Pending);
+            state.Waiting.ToList());
 
     /// <summary>One poll when the interval has passed since the last, or now with <paramref name="force"/>.</summary>
     public async Task TickAsync(bool force, CancellationToken ct)
@@ -139,6 +147,7 @@ public class DropFolderImportService(
         state.Seen.Clear();
         state.Settled.Clear();
         state.Pending = [];
+        state.ImportedByHand.Clear();
         state.LastPath = path;
         state.LastError = null;
     }
@@ -209,6 +218,7 @@ public class DropFolderImportService(
         {
             state.Seen.TryRemove(gone, out _);
             state.Settled.TryRemove(gone, out _);
+            state.ImportedByHand.TryRemove(gone, out _);
         }
 
         state.Pending = pending.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();

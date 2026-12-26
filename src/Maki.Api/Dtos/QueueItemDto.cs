@@ -215,7 +215,7 @@ public record QueueDiskHoldDto(int RootFolderId, string Path, long FreeBytes, lo
 /// <param name="All">Set while every scraper download is paused.</param>
 /// <param name="Sources">Sources paused on their own, whether or not everything is.</param>
 /// <param name="Series">Series paused on their own, leaving out any the caller cannot see.</param>
-/// <param name="DiskHolds">Root folders below their free-space threshold.</param>
+/// <param name="DiskHolds">Root folders below their free-space threshold, leaving out any the caller has no access to.</param>
 public record QueuePauseDto(
     QueuePauseEntryDto? All,
     IReadOnlyList<QueueSourcePauseDto> Sources,
@@ -241,8 +241,8 @@ public record QueuePauseDto(
             .ToList());
 
     /// <summary>
-    /// The full pause, with the paused series' titles read through <paramref name="db"/>, so a caller
-    /// limited to some root folders sees only their own series.
+    /// The full pause, with the paused series' titles and the held folders read through <paramref name="db"/>,
+    /// so a caller limited to some root folders sees only their own.
     /// </summary>
     public static async Task<QueuePauseDto> CreateAsync(
         Services.DownloadPauseState state, IReadOnlyList<Services.DiskHold>? diskHolds,
@@ -252,6 +252,12 @@ public record QueuePauseDto(
         var titles = ids.Count == 0
             ? new Dictionary<int, string>()
             : await db.Series.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Title, ct);
+        if (diskHolds is { Count: > 0 } && !db.Scope.Unrestricted && !db.Scope.AllRootFolders)
+        {
+            var folders = await db.UserRootFolders.Where(f => f.UserId == db.Scope.UserId).Select(f => f.RootFolderId).ToListAsync(ct);
+            diskHolds = diskHolds.Where(h => folders.Contains(h.RootFolderId)).ToList();
+        }
+
         return From(state, titles, diskHolds);
     }
 }

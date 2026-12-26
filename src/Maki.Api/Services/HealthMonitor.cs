@@ -84,6 +84,18 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         .ToHashSet();
 
     private const string RootCheckPrefix = "root:";
+    private const string RootFolderSettings = "/settings?tab=library&s=root-folders";
+
+    /// <summary>
+    /// The applied migrations only a newer version can have written, oldest first. One that sorts before the
+    /// newest known one came from a branch that was dropped, which says nothing about the version.
+    /// </summary>
+    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known)
+    {
+        var newest = known.Max(StringComparer.OrdinalIgnoreCase);
+        return applied.Where(id => StringComparer.OrdinalIgnoreCase.Compare(id, newest) > 0)
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     private static bool IsOffline(string? paramsJson) => HealthParams(paramsJson).GetValueOrDefault("offline") is true;
 
@@ -111,7 +123,9 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 {
                     Add($"legacy:{issue.Key ?? $"{issue.Type}:{issue.SeriesId}"}", "library", issue.Severity,
                         issue.MessageKey, issue.Params,
-                        issue.SeriesId is {} id ? $"/series/{id}" : issue.Covers is null ? "/settings" : null);
+                        issue.SeriesId is {} id ? $"/series/{id}"
+                            : issue.Type == "rootFolder" ? RootFolderSettings
+                            : issue.Covers is null ? "/settings" : null);
                     foreach (var mappingId in issue.Covers ?? []) folded.Add($"legacy:mapping:{mappingId}");
                     if (issue.Source is { } failingSource) stillFailingSources.Add($"legacy:source:{failingSource}");
                 }
@@ -144,7 +158,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 catch
                 {
                     writeProbe.RecordWrite(directory, false, probedAt);
-                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory, offline = !online }, "/settings");
+                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory, offline = !online },
+                        id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) ? RootFolderSettings : "/settings");
                 }
                 finally { if (probe != null) { try { File.Delete(probe); } catch { } } }
                 try
@@ -165,9 +180,9 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         drive = drive.Name,
                         gib = Math.Round(gib, 1),
                         percent = Math.Round(percent, 1),
-                    });
+                    }, RootFolderSettings);
                 }
-                catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable"); }
+                catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable", url: RootFolderSettings); }
             }
             var disabled = await availability.DisabledAsync(ct);
             var needsFlare = sources.All.Any(s => !disabled.Contains(s.Name) && s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr));
@@ -342,7 +357,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     running ? "health.check.schedulerRunning" : "health.check.schedulerPaused");
                 var reachable = await db.Database.CanConnectAsync(ct);
                 var newer = reachable
-                    ? (await db.Database.GetAppliedMigrationsAsync(ct)).Except(db.Database.GetMigrations()).ToList()
+                    ? NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
                     : [];
                 // Startup keeps running on a database a newer build wrote, so this row is the warning admins see.
                 if (newer.Count > 0)
@@ -439,12 +454,23 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     // would send one false all-clear per series the moment a site goes down.
                     // Same the other way: an outage row whose count fell under the threshold has
                     // its remaining failures back on their own rows, so the site has not recovered.
-                    if (folded.Contains(row.Id) || stillFailingSources.Contains(row.Id)) { db.HealthChecks.Remove(row); continue; }
+                    if (folded.Contains(row.Id) || stillFailingSources.Contains(row.Id))
+                    {
+                        // The row is what remembers "for good", and a source can go back and forth here for days.
+                        if (HealthTransitions.HiddenForGood(row)) row.Status = row.NotifiedStatus = "healthy";
+                        else db.HealthChecks.Remove(row);
+                        continue;
+                    }
+                    HealthTransitions.Settle(row, "healthy", DateTime.UtcNow);
                     var announced = row.NotifiedStatus;
                     row.Status = row.NotifiedStatus = "healthy";
                     row.ChangedAt = row.CheckedAt = DateTime.UtcNow;
                     await NotifyAsync(row, true, announced, ct);
                 }
+            // A job's row is only looked at when the job runs, which may be days after its week is over.
+            var over = DateTime.UtcNow;
+            foreach (var row in await db.HealthChecks.Where(c => c.Acknowledged && c.HiddenUntil <= over).ToListAsync(ct))
+                HealthTransitions.Show(row);
             await db.SaveChangesAsync(ct);
             if (lookAgain) HealthWorker.Wake();
 
@@ -575,7 +601,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
 
     /// <summary>
     /// One check changed state. The inbox row stores the check's own key and values and is worded
-    /// per reader; the Discord copy renders once, in the instance's language.
+    /// per reader; the Discord copy renders once, in the instance's language. A check hidden for good
+    /// only gets its line in the history.
     /// </summary>
     private async Task NotifyAsync(HealthCheckRecord row, bool recovered, string? from, CancellationToken ct)
     {
@@ -612,6 +639,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 detailMessage = row.Message,
             }),
         });
+        if (HealthTransitions.HiddenForGood(row)) return;
         notifications.Dispatch(NotificationEventType.HealthIssue,
             new(NotificationEventType.HealthIssue, title, body, Level: level));
         inbox.Raise(

@@ -1031,6 +1031,15 @@ namespace Maki.Data.Migrations
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("HiddenFor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HiddenStatus")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("HiddenUntil")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasColumnType("TEXT");

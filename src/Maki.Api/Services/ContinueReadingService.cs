@@ -144,6 +144,51 @@ public class ContinueReadingService(MakiDbContext db)
         return result;
     }
 
+    /// <summary>
+    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/> would answer with, for
+    /// several readers at once and without the labels. Two queries however many there are of either.
+    /// </summary>
+    public async Task<Dictionary<(int UserId, int SeriesId), int>> NextIdsForAsync(
+        IReadOnlyCollection<int> seriesIds, IReadOnlyCollection<int> userIds, CancellationToken ct)
+    {
+        var next = new Dictionary<(int UserId, int SeriesId), int>();
+        if (seriesIds.Count == 0 || userIds.Count == 0)
+        {
+            return next;
+        }
+
+        var chapters = await db.Chapters
+            .AsNoTracking()
+            .Where(c => seriesIds.Contains(c.SeriesId))
+            .Select(c => new
+            {
+                Row = new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted),
+                Unmonitored = c.Series!.MonitorNewItems == NewChapterMonitorMode.None,
+            })
+            .ToListAsync(ct);
+        var completed = (await db.ChapterProgress
+                .AsNoTracking()
+                .Where(p => userIds.Contains(p.UserId) && seriesIds.Contains(p.SeriesId) && p.Completed)
+                .Select(p => new { p.UserId, p.SeriesId, p.ChapterId })
+                .ToListAsync(ct))
+            .ToLookup(p => (p.UserId, p.SeriesId), p => p.ChapterId);
+
+        foreach (var series in chapters.GroupBy(c => c.Row.SeriesId))
+        {
+            var rows = series.Select(c => c.Row).ToList();
+            var unmonitored = series.First().Unmonitored;
+            foreach (var userId in userIds)
+            {
+                if (Next(rows, completed[(userId, series.Key)].ToHashSet(), [], unmonitored) is { } found)
+                {
+                    next[(userId, series.Key)] = found.Next.Id;
+                }
+            }
+        }
+
+        return next;
+    }
+
     private readonly record struct Row(
         int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted);
 

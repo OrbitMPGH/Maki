@@ -29,7 +29,7 @@ public class RetryFailedDownloadsJob(
     SettingsService settings,
     ILogger<RetryFailedDownloadsJob> logger) : IJob
 {
-    private const int DefaultMaxAttempts = 5;
+    internal const int DefaultMaxAttempts = 5;
 
     public async Task Execute(IJobExecutionContext context)
     {

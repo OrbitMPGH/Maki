@@ -5,6 +5,7 @@ using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Indexers;
 using Maki.Core.Sources;
+using Maki.Data.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -45,6 +46,38 @@ public class QueueBulkFailedTests : IDisposable
 
     private QueueController Controller() => new(
         new TestLocalizer(), _db.NewContext(), _queue, _batches, null!, null!, null!, null!, null!, NullLogger<QueueController>.Instance);
+
+    /// <summary>A folder's path and free space are only for those who have the folder.</summary>
+    [Fact]
+    public async Task HeldFoldersAreLimitedToTheCallersOwn()
+    {
+        int own, other;
+        var member = _db.SeedUser("member", allRootFolders: false);
+        using (var db = _db.NewContext())
+        {
+            own = db.Series.Single(s => s.Id == _seriesId).RootFolderId;
+            var second = new RootFolder { Path = "/private" };
+            db.RootFolders.Add(second);
+            db.SaveChanges();
+            other = second.Id;
+            db.UserRootFolders.Add(new UserRootFolder { UserId = member, RootFolderId = own });
+            db.SaveChanges();
+        }
+
+        DiskHold[] holds = [new(own, "/data", 1, 2), new(other, "/private", 1, 2)];
+        async Task<int[]> Seen(Maki.Data.MakiDbContext db)
+        {
+            await using (db)
+            {
+                var pause = await QueuePauseDto.CreateAsync(DownloadPauseState.None, holds, db, default);
+                return pause.DiskHolds.Select(h => h.RootFolderId).ToArray();
+            }
+        }
+
+        Assert.Equal([own], await Seen(_db.NewContext(member, false)));
+        Assert.Empty(await Seen(_db.NewContext(member + 1, false)));
+        Assert.Equal([own, other], await Seen(_db.NewContext(member, true)));
+    }
 
     private int SeedScraper(string source, string? errorKey, QueueStatus status = QueueStatus.Failed, int retryCount = 0,
         DateTime? nextAttempt = null)

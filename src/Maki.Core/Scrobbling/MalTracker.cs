@@ -59,7 +59,15 @@ public class MalTracker(
         (await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))?.Trim() ?? "";
 
     public async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default) =>
-        await tokens.GetAsync(userId, Name, ct) is not null;
+        await SignedInTokenAsync(userId, ct) is not null;
+
+    /// <summary>The stored token, or null without one or once MAL refused it, which leaves its row with nothing to sign in with.</summary>
+    private async Task<ScrobbleToken?> SignedInTokenAsync(int userId, CancellationToken ct) =>
+        await tokens.GetAsync(userId, Name, ct) is { AccessToken.Length: > 0 } token ? token : null;
+
+    private readonly ConcurrentDictionary<int, bool> _signInRefused = new();
+
+    public bool SignInRefused(int userId) => _signInRefused.ContainsKey(userId);
 
     public async Task<string?> UsernameAsync(int userId, CancellationToken ct = default) =>
         (await tokens.GetAsync(userId, Name, ct))?.Username;
@@ -138,6 +146,7 @@ public class MalTracker(
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
             Username = existing?.Username,
         }, ct);
+        _signInRefused.TryRemove(userId, out _);
     }
 
     // MAL refresh tokens are single use, so two refreshes racing with the same one leave the loser
@@ -197,9 +206,12 @@ public class MalTracker(
 
                 // Only the token that was actually rejected is dropped; one stored since (an OAuth
                 // reconnect mid-refresh) is still good.
-                if ((await tokens.GetAsync(userId, Name, ct))?.RefreshToken == sent)
+                if (await tokens.GetAsync(userId, Name, ct) is { } refused && refused.RefreshToken == sent)
                 {
-                    await tokens.DeleteAsync(userId, Name, ct);
+                    // The row stays without its tokens, so a restart still knows this reader was signed in.
+                    await tokens.SaveAsync(
+                        new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = refused.Username }, ct);
+                    _signInRefused[userId] = true;
                 }
 
                 throw new TrackerException(
@@ -226,12 +238,12 @@ public class MalTracker(
     private async Task<JsonElement> RequestCoreAsync(
         int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
-        var token = await tokens.GetAsync(userId, Name, ct)
+        var token = await SignedInTokenAsync(userId, ct)
                     ?? throw new TrackerException("MAL is not connected");
         if (token.ExpiresAt is { } expires && expires < DateTime.UtcNow.AddHours(1))
         {
             await RefreshAsync(userId, token.AccessToken, ct);
-            token = await tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
+            token = await SignedInTokenAsync(userId, ct) ?? throw new TrackerException("MAL is not connected");
         }
 
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -264,7 +276,7 @@ public class MalTracker(
                 if ((int)response.StatusCode == 401 && attempt == 0)
                 {
                     await RefreshAsync(userId, token.AccessToken, ct);
-                    token = await tokens.GetAsync(userId, Name, ct) ?? throw new TrackerException("MAL is not connected");
+                    token = await SignedInTokenAsync(userId, ct) ?? throw new TrackerException("MAL is not connected");
                     continue;
                 }
 

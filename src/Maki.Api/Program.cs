@@ -7,6 +7,7 @@ using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Api.Logging;
 using Maki.Api.Services;
+using Maki.Api.Services.NeedsYou;
 using Maki.Core.Download;
 using Maki.Core.Http;
 using Maki.Core.Http.Proxy;
@@ -985,6 +986,7 @@ try
     builder.Services.AddSingleton<HostRestarter>();
     if (DesktopParentWatcher.Applies)
         builder.Services.AddHostedService<DesktopParentWatcher>();
+    builder.Services.AddNeedsYou();
     builder.Services.AddSingleton<HealthState>();
     builder.Services.AddScoped<HealthCheckService>();
     builder.Services.AddSingleton<HealthRefreshGate>();
@@ -1837,7 +1839,7 @@ try
         var pending = allMigrations.Except(applied, StringComparer.OrdinalIgnoreCase).ToList();
         BackupInfo? preMigrationBackup = null;
         var freshDatabase = applied.Count == 0;
-        var newerThanBuild = applied.Except(allMigrations, StringComparer.OrdinalIgnoreCase).ToList();
+        var newerThanBuild = HealthMonitor.NewerMigrations(applied, allMigrations);
         if (newerThanBuild.Count > 0)
         {
             startupLog.LogError(

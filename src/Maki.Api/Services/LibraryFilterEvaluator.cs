@@ -17,8 +17,8 @@ public sealed record LibraryFilterContext(bool ReadTracking, string? MaxContentR
 
 /// <summary>
 /// A saved Library filter (<see cref="LibraryFilterSpec"/>) applied on the server, for Home rails
-/// built from one. The Library page evaluates the same spec in the browser (the <c>visible</c> memo
-/// in <c>frontend/src/pages/LibraryPage.tsx</c> and the helpers it calls), and the two must stay in
+/// built from one. The Library page evaluates the same spec in the browser (<c>filterLibrary</c>
+/// in <c>frontend/src/lib/libraryFilter.ts</c> and the helpers it calls), and the two must stay in
 /// step: a filter change on one side needs the same change here, and <c>LibraryFilterEvaluatorTests</c>
 /// pins the semantics. Rows are the Library list's own (<see cref="LibraryListRows"/>), so every
 /// count means what the page means by it.

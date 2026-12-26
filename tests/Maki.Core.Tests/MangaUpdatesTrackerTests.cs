@@ -318,8 +318,10 @@ public class MangaUpdatesTrackerTests
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         await Assert.ThrowsAnyAsync<TrackerException>(() => rig.Tracker.GetEntryAsync(UserId, OnePiece));
         Assert.Single(handler.To(HttpMethod.Put, "/account/login"));
+        Assert.True(rig.Tracker.SignInRefused(UserId));
 
         rig.Tracker.Forget(UserId);
+        Assert.False(rig.Tracker.SignInRefused(UserId));
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.Equal(2, handler.To(HttpMethod.Put, "/account/login").Count());
     }
@@ -334,6 +336,7 @@ public class MangaUpdatesTrackerTests
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.False(await rig.Tracker.AuthenticatedAsync(UserId));
         Assert.Single(handler.To(HttpMethod.Put, "/account/login"));
+        Assert.False(rig.Tracker.SignInRefused(UserId));
     }
 
     [Fact]

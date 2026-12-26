@@ -69,6 +69,8 @@ public class ManualImportServiceTests : IDisposable
         return (root.Id, series.Id);
     }
 
+    private readonly DropFolderState _dropFolder = new();
+
     private ManualImportService Service(MakiDbContext db, ICurrentUser? user = null, StringComparison? grant = null)
     {
         var scans = new KavitaScanService(
@@ -86,7 +88,7 @@ public class ManualImportServiceTests : IDisposable
             new UpgradeEvaluationService(db, TestQuality.Create(registry)), new RecordingInbox(),
             NullLogger<TorrentImportService>.Instance);
         return new ManualImportService(db, importer, user ?? new TestCurrentUser(1),
-            NullLogger<ManualImportService>.Instance) { GrantComparison = grant ?? LibraryPaths.PathComparison };
+            NullLogger<ManualImportService>.Instance, dropFolder: _dropFolder) { GrantComparison = grant ?? LibraryPaths.PathComparison };
     }
 
     [Fact]
@@ -179,6 +181,7 @@ public class ManualImportServiceTests : IDisposable
         Assert.True(result!.Applied, result.ErrorKey);
         Assert.Equal(2, result.Imported);
         Assert.Empty(Directory.GetFiles(_outside));
+        Assert.Contains(_outside, _dropFolder.ImportedByHand.Keys);
 
         await using var check = _db.NewContext();
         Assert.Equal(2, await check.Chapters.CountAsync(c => c.ChapterFileId != null));

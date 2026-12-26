@@ -26,6 +26,7 @@ public class AniListTracker(
     public double ScoreStep => 0.1;
     public string Label => "AniList";
     public bool UsesOAuth => true;
+    public bool RenewsSignIn => false;
 
     private static readonly Dictionary<string, ScrobbleStatus> StatusToInternal = new()
     {
