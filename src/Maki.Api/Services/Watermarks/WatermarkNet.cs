@@ -81,7 +81,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// are rounded further.
     /// </summary>
     private const int DetectorStep = 32;
-    private const int RestorerStep = 64;
+    private const int RestorerStep = 32;
 
     /// <summary>
     /// The learner takes a mark in pieces of at most this side, which share this many pixels: it holds every
