@@ -1,0 +1,130 @@
+---
+title: How progress syncs between apps
+description: What happens to read state, Stats and your trackers when you read in Maki, over OPDS, in KOReader, in Kavita or in a Komga app.
+---
+
+import { Tabs, TabItem, Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import scrobbleTopImg from '../../../../assets/ui/pages/scrobble-top.webp';
+
+Maki keeps one shared read state per series. Every reader you use writes progress into that state,
+reads progress back out, or both.
+
+<Flow
+  steps={[
+    { label: '1', title: 'Read anywhere', detail: 'Maki reader, OPDS, KOReader, Kavita, or Komga apps' },
+    { label: '2', title: 'Maki read state', detail: 'Merges pages, completions, and reading status' },
+    { label: '3', title: 'Stats & Kavita', detail: 'Updates Stats, Rewind, and optional Kavita push' },
+    { label: '4', title: 'Trackers', detail: 'Scrobbles highest finished chapter every 30 min' },
+  ]}
+/>
+
+## Sync at a glance
+
+| Where you read | Sync method | Offline support | What reaches Maki | What goes back out |
+| --- | --- | --- | --- | --- |
+| **Maki's reader** | Live | Yes (queued on device) | Exact page position and finished chapters | Trackers, and Kavita if push is on |
+| **OPDS apps** | Page streaming | No (streamed pages only) | Each streamed page; chapter finishes on last page after open | Trackers and Stats |
+| **KOReader** | `/api/v1/kosync` | Yes (pushes on reconnect) | Page positions, including offline reads | Latest Maki position when a book opens |
+| **Kavita** | 30-min check + optional live | N/A (server-side) | Read state for matched series | Trackers; Maki reads reach Kavita only if push is on |
+| **Komga apps** | `/komga` API | Depends on app | Progress reported by the app | Read state so the app shows finished chapters |
+
+## Per-app details
+
+<Tabs>
+<TabItem label="Maki reader">
+
+Progress saves continuously as you read. Reading time counts only while the tab is visible and in
+focus, pausing after five minutes without input. Offline progress queues on your device and sends
+once you reconnect. Reads appear in Stats and Rewind immediately.
+
+</TabItem>
+<TabItem label="OPDS apps">
+
+When **Track reading progress from OPDS** is enabled under **Settings → Reading → OPDS catalogue**,
+every page an app streams saves your resume position and the last page completes the chapter.
+Because many apps prefetch the final page early to size their scrubber, Maki ignores that prefetch
+until you have opened the chapter. Turn the switch off if an app reports unintended progress.
+
+See [Reading over OPDS](/Maki/guides/reading/opds-apps/) for setup.
+
+</TabItem>
+<TabItem label="KOReader">
+
+KOReader pushes your position as you read and pulls the latest position from Maki when you open a
+book. Offline reads sync as soon as KOReader reconnects. See [KOReader](/Maki/guides/reading/koreader/)
+for setup and file matching rules.
+
+</TabItem>
+<TabItem label="Kavita">
+
+Reads from Kavita reach Maki through two paths:
+
+- The scheduled scrobble check, which polls Kavita for each matched series alongside your trackers.
+- **Take read marks from Kavita as they happen** (optional, live).
+
+Maki sends its own reads back to Kavita only when **Send read marks to Kavita** is turned on. Both
+switches live under **Settings → Reading → Kavita read sync**. See
+[Kavita alongside Maki](/Maki/guides/reading/kavita/).
+
+</TabItem>
+<TabItem label="Komga apps">
+
+Clients using Maki's Komga API (including Mihon's Komga tracker) push progress to Maki and receive
+read state back. Reporting one chapter as read counts as a single read; jumping across several
+chapters marks them all read in one go. See [Komga-compatible apps](/Maki/guides/reading/komga-apps/).
+
+</TabItem>
+</Tabs>
+
+## Trackers and reading status
+
+Maki scrobbles to AniList, MyAnimeList, Kitsu, MangaBaka, and MangaUpdates. Connect accounts on the
+**Scrobble** page, and use each tracker's **Scrobble reading** switch under **Settings →
+Integrations** to pause one without disconnecting it.
+
+- Progress syncs every 30 minutes by default, or immediately via **Sync now** on the Scrobble page.
+- Progress on a tracker is never lowered, and a completed entry on a tracker is never changed.
+- Reading status syncs too: **On hold** maps to paused, **Dropped** to dropped, and **Completed**
+  to completed with the tracker's full chapter count.
+- Reading a series in any connected app moves it from **Plan to read** to **Reading**. **On hold**
+  and **Dropped** series stay as they are until you read them again, at which point they return to
+  **Reading**.
+
+<Shot
+  src={scrobbleTopImg}
+  alt="The top of the Scrobble page showing connected tracker status chips, Set up trackers and Sync now buttons"
+  caption="Monitor tracker status and trigger an immediate sync from the Scrobble page."
+/>
+
+## Incognito
+
+Each series has its own incognito level:
+
+<CardGrid>
+  <Card title="No scrobble" icon="eye-closed">
+    Keeps the series out of tracker sync. Reading still counts in Stats and Rewind.
+  </Card>
+  <Card title="Full" icon="warning">
+    Keeps the series out of tracker sync, Stats, and Rewind, while still saving your page and
+    reading time. Switching back to **No scrobble** or **Off** reveals them in Stats and Rewind;
+    only **Off** resumes tracker sync.
+  </Card>
+</CardGrid>
+
+## When two apps disagree
+
+<MakiNote mood="awake" title="Finished chapters stay finished">
+  Your resume page can move backward if you reread an earlier page, but a completed chapter stays
+  finished even when another app reports an earlier page. Only marking it unread in Maki clears it,
+  and an older offline read will not undo a newer unread mark.
+</MakiNote>
+
+## Stats and Rewind
+
+Reads made in Maki or any connected reader count in Stats and Rewind on the day you actually read
+them. Bulk imports, such as a Mihon backup or a one-off Kavita read import, carry no dates and do
+not show up on specific days. See [Stats and Rewind](/Maki/guides/running/stats-and-rewind/).

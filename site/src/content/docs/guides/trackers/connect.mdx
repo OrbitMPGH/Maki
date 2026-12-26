@@ -1,0 +1,148 @@
+---
+title: Connect a tracker
+description: Link AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates, and decide what Maki sends and imports.
+---
+
+import { Tabs, TabItem, Steps, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import scrobbleImg from '../../../../assets/ui/pages/scrobble.webp';
+import scrobblingImg from '../../../../assets/ui/settings/scrobbling.webp';
+import trackerSwitchesImg from '../../../../assets/ui/settings/tracker-switches.webp';
+
+Manage connected accounts on the **Scrobble** page (`/scrobble`) and configure credentials and
+switches under **Settings → Integrations → Trackers**.
+
+- Each tracker has a status chip on the Scrobble page; click a chip to see its state and next step.
+- OAuth trackers (**AniList**, **MyAnimeList**) show a **Connect** button in their chip once an
+  admin enters the app's client ID and secret in Settings (**Set up trackers** jumps straight there
+  for admins).
+- Credential-based trackers (**Kitsu**, **MangaBaka**, **MangaUpdates**) have no Connect button;
+  save their credentials in Settings instead (their chip links there with **Set up in Settings** or
+  **Check in Settings**).
+- **Sync now** stays disabled until at least one tracker is connected.
+
+<Shot
+  src={scrobbleImg}
+  alt="The Scrobble page with a status chip per tracker, Set up trackers and Sync now buttons, an empty Needs review section, Recent syncs and the Activity log"
+  caption="Check tracker status, trigger a sync, and resolve unmatched series on the Scrobble page."
+/>
+
+## Set up each tracker
+
+<Tabs>
+<TabItem label="AniList">
+
+<Steps>
+1. An admin creates an API client at `anilist.co/settings/developer` with the redirect URL set to
+   your Maki address followed by `/api/v1/scrobble/oauth/anilist`.
+2. The admin enters the client ID and client secret under **Settings → Integrations → Trackers**.
+3. On the Scrobble page, click the AniList chip, press **Connect**, and approve the login on
+   AniList.
+</Steps>
+
+AniList tokens last about a year and cannot be refreshed; reconnect when the token expires. Turn on
+**Use anime for recommendation taste** (and **Anime you've watched** in Discover's **Your taste**
+tab) to let Discover learn from your AniList anime list. See [Discover](/Maki/features/discover/).
+
+</TabItem>
+<TabItem label="MyAnimeList">
+
+Enter your client ID and secret in **Settings → Integrations → Trackers**, then click **Connect**
+in the MyAnimeList chip on the Scrobble page. Maki refreshes the token automatically, so you do not
+need to reconnect.
+
+Like AniList, MyAnimeList also supports **Use anime for recommendation taste** once **Anime you've
+watched** is switched on in Discover's **Your taste** tab.
+
+</TabItem>
+<TabItem label="Kitsu">
+
+Enter your Kitsu **Email** and **Password** in the Trackers card. Maki signs in automatically the
+first time it needs Kitsu.
+
+</TabItem>
+<TabItem label="MangaBaka">
+
+Copy a personal access token from your MangaBaka settings and paste it into **Personal Access
+Token** in the Trackers card.
+
+</TabItem>
+<TabItem label="MangaUpdates">
+
+Enter your MangaUpdates **Username** and **Password**. Maki signs in on first use.
+
+MangaUpdates rate-limits writes, so Maki batches them and updates can take about a minute to appear
+on mangaupdates.com. Entries on custom MangaUpdates lists are not imported.
+
+</TabItem>
+</Tabs>
+
+<Shot
+  src={scrobblingImg}
+  alt="The Trackers card in Settings with AniList, MyAnimeList, MangaBaka and Kitsu connected, MangaUpdates not set up, a sync interval and the Add unread series as plan-to-read switch"
+  caption="Configure credentials, sync interval, and plan-to-read defaults in Settings → Integrations → Trackers."
+/>
+
+## What Maki syncs
+
+Every tracker block has individual switches so you can control what moves in each direction:
+
+| Switch | What it does |
+| --- | --- |
+| **Scrobble reading** | Sends your highest finished chapter and reading status. See [What counts as read](/Maki/guides/trackers/what-counts-as-read/). |
+| **Import reading progress** | Off by default. Marks every chapter up to the tracker's number as read on each sync. See [Progress read elsewhere](/Maki/guides/trackers/what-counts-as-read/#progress-read-elsewhere). |
+| **Sync ratings** | Sends your final Maki ratings. See [Ratings and "so far" scores](/Maki/guides/trackers/ratings/). |
+| **Also sync "so far" ratings** | Sends partway-through scores (requires **Sync ratings** on). See [Sending ratings to trackers](/Maki/guides/trackers/ratings/#sending-ratings-to-trackers). |
+| **Use manga list for recommendations** | Off by default. Reads your tracker list once a day so those titles shape Discover and stop being recommended without being added to your library. Stored in Maki's database (and backups); turning the switch off or unlinking deletes them. |
+| **Use anime for recommendation taste** | AniList and MyAnimeList only. Controls whether Discover reads your anime list. |
+
+<Shot
+  src={trackerSwitchesImg}
+  alt="AniList opened in the Trackers card, with Import reading progress and Use manga list for recommendations switched on"
+  caption="Per-tracker switches control progress, ratings, and recommendation signals independently."
+/>
+
+<CardGrid>
+  <Card title="Forward-only safety" icon="approve-check">
+    Progress only moves forward: Maki never lowers a tracker's chapter count and never demotes a
+    completed entry. Incognito series (at either level) are never sent to or read back from a
+    tracker.
+  </Card>
+  <Card title="Status & ratings import" icon="star">
+    With **Scrobble reading** on, On hold sends as paused, Dropped as dropped, and Completed as
+    completed with the tracker's full chapter count (even if you skipped extras). A MangaBaka entry
+    marked rereading stays rereading. **Import ratings** pulls tracker scores in as final ratings.
+  </Card>
+</CardGrid>
+
+The Scrobble page syncs on an admin-configured schedule and displays the last and next sync times.
+Any series Maki cannot match with confidence appears under **Needs review**, where you can
+**Assign** it to a MangaBaka entry or **Ignore** it.
+
+## Importing your lists
+
+Import lists add series from your tracker lists into Maki. Connect the tracker first, then open
+**Settings → Integrations → Import lists** and enable its switch:
+
+- **Import entries with status**: choose any combination of **Reading**, **Plan to read**, and
+  **Completed** (at least one must stay selected). **Plan to read** entries go onto your
+  [Shortlist](/Maki/features/discover/#shortlist) rather than directly into your library; a later
+  Reading or Completed status still adds the series.
+- **Root folder**: where new series are saved (defaults to the first folder you can see).
+- **Monitor for new chapters** and **New chapters**: choose **All**, **Smart** (only the next few
+  ahead of your reading), or **Main only** (skips specials).
+- **Max per run**: caps how many entries a single run processes.
+
+Click **Run now** to start a sync, or **Sync everything** to pull the entire list again (with a
+confirmation prompt). If your account cannot add series directly, Maki files each entry as an admin
+approval request. The last-run summary and inbox notification count what was shortlisted, and any
+unmatched or ignored titles appear under **Not matched or ignored** so you can retry or un-ignore
+them.
+
+<MakiNote mood="pleased" title="Syncing unread series the other way">
+  Want your Maki backlog on your tracker? Turn on **Add unread series as plan-to-read** in the
+  Trackers card. Series with no progress are added as Plan to read, while entries already on your
+  tracker lists are left untouched.
+</MakiNote>

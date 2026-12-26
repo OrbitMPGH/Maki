@@ -1,0 +1,176 @@
+---
+title: Administration
+description: Users, security, backups, notifications, interface and the REST API.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import userEditor from '../../../assets/ui/settings/user-editor.webp';
+import logViewer from '../../../assets/ui/settings/log-viewer.webp';
+import backup from '../../../assets/ui/settings/backup.webp';
+import notifications from '../../../assets/ui/settings/notifications.webp';
+import notificationPrefs from '../../../assets/ui/settings/notification-prefs.webp';
+import appearance from '../../../assets/ui/settings/appearance.webp';
+import accessibility from '../../../assets/ui/settings/accessibility.webp';
+import apiKeysList from '../../../assets/ui/settings/api-keys-list.webp';
+
+## Multi-user
+
+Per-user history, preferences and tracker accounts run over one shared library, with per-root-folder
+access grants. While only one account is enabled, single-user mode hides requests, leaderboards and
+other multi-user UI. See [Multiple readers](/Maki/guides/running/users-and-access/).
+
+<Shot
+  src={userEditor}
+  alt="User editor dialog showing account role, status and root-folder library access controls"
+  caption="Manage household accounts, roles and per-root-folder library access."
+/>
+
+## Security
+
+<CardGrid>
+  <Card title="Authentication & SSO" icon="padlock">
+
+  Two-factor authentication, per-user API keys, account lockout and OpenID Connect single sign-on.
+
+  </Card>
+  <Card title="HTTPS & reverse proxies" icon="server">
+
+  HTTPS enforcement and trusted proxy configuration for safely hosting outside your LAN. See
+  [Exposing Maki to the internet](/Maki/installation/reverse-proxy-https/).
+
+  </Card>
+  <Card title="Access log for CrowdSec & fail2ban" icon="document">
+
+  An opt-in access log writes structured entries you can feed into CrowdSec or fail2ban. See
+  [Access log and CrowdSec](/Maki/installation/access-log-crowdsec/).
+
+  </Card>
+</CardGrid>
+
+## Logs
+
+Admins can inspect Maki's logs under **Settings → System → Logs**. **Open log viewer** streams new
+lines live or opens files from earlier days. Filter by level or component, search, expand error
+details, and download one file or all of them as a zip.
+
+<Shot
+  src={logViewer}
+  alt="Log viewer with level, component and search controls above the log lines, one error open to show its details"
+  caption="Live and historical log viewer with level/component filters, expandable errors and zip export."
+  wide
+/>
+
+The same card sets the log level, which requests are logged, what counts as a slow request, and how
+large and how many log files to keep. Changes apply without a restart, except for the access log:
+turning it on or off and changing its file limits require a restart.
+
+## Backup & restore
+
+One-click zip of database and settings, plus an automatic safety backup before every schema
+migration. See [Backup & restore](/Maki/guides/running/backup-restore/).
+
+<Shot
+  src={backup}
+  alt="Backup and restore card with a warning that backups hold API keys and passwords, the latest automatic backup, Back up now and Restore from file buttons, a Back up on a schedule switch and a Backups to keep field"
+  caption="Scheduled and on-demand backups with one-click restore."
+/>
+
+## Notifications
+
+Outbound events (new chapters, download results, health warnings and more) send to **Discord**,
+**Telegram**, **Slack**, **Notifiarr**, **ntfy**, **Gotify**, **Pushover**, **Apprise** or a plain
+**webhook**.
+
+<Shot
+  src={notifications}
+  alt="Notification connections card with a Discord #manga connection marked Failing, a Home Assistant webhook marked Healthy, and an Add connection button"
+  caption="Connect external webhooks and messaging channels with live health status."
+/>
+
+Connections can be scoped to user tags so each person only hears about their own series. Each user
+picks which events show in the bell and which push to their devices.
+
+<Shot
+  src={notificationPrefs}
+  alt="Notifications card with Show a popup when a notification arrives, Which series notify me set to Every series, a Bell summary, a Push summary, and a Choose events button"
+  caption="Per-user notification controls for popups, bell inbox and device push alerts."
+/>
+
+## Interface
+
+<Shot
+  src={appearance}
+  alt="Appearance settings with six dark backgrounds including Cover tint and OLED black, Light, Paper and Match system, eight accent colours with Blush selected, and Motion switches for page transitions, moving covers and faster animations"
+  caption="Nine backgrounds, eight accent colours and fine-grained motion controls."
+  wide
+/>
+
+<CardGrid>
+  <Card title="Themes & accents" icon="sun">
+
+  Eight accent colours (**Blush** by default) and nine backgrounds, including **Cover tint** (takes
+  the colour of the cover on screen), **OLED black** and light **Paper**.
+
+  </Card>
+  <Card title="Languages & layout" icon="translate">
+
+  Eleven UI languages, and a sidebar that can collapse into a slim header.
+
+  </Card>
+  <Card title="Motion & sign-in page" icon="setting">
+
+  Turn off or speed up page transitions under **Settings → Preferences → Appearance → Motion**.
+  Admins can also enable a blurred mosaic of Safe-rated covers on the sign-in page under
+  **Settings → Users & security → Sign-in page**.
+
+  </Card>
+</CardGrid>
+
+## Accessibility
+
+**Settings → Preferences → Accessibility** saves independently on each device:
+
+<Shot
+  src={accessibility}
+  alt="Accessibility card with Text size, High contrast, Colour-blind palette, Reduce transparency and Notification timing choices above switches for Larger controls, Underline links, Readable font and Wider text spacing"
+  caption="Per-device readability, contrast, colour-blind palettes and timing controls."
+  wide
+/>
+
+<CardGrid>
+  <Card title="Typography & spacing" icon="pencil">
+
+  Text size from 100% to 200%, wider text spacing and a more readable font (**Atkinson
+  Hyperlegible**).
+
+  </Card>
+  <Card title="Contrast & colour-blind palettes" icon="approve-check">
+
+  High contrast and reduced transparency (which can follow the system), plus red-green and
+  blue-yellow colour-blind palettes that adapt statuses, content ratings, source quality and charts
+  and give status dots distinct shapes.
+
+  </Card>
+  <Card title="Controls & popup timing" icon="clock">
+
+  Larger controls, underlined links, and popup duration options: standard, longer, or until you
+  dismiss them.
+
+  </Card>
+</CardGrid>
+
+## REST API
+
+<Aside type="note" title="Endpoints & Swagger">
+
+The REST API is available at `/api/v1` with `X-Api-Key` authentication. Interactive Swagger docs
+are served at `/swagger` when running in the `Development` environment.
+
+</Aside>
+
+<Shot
+  src={apiKeysList}
+  alt="API keys settings card listing active per-user API keys with creation controls"
+  caption="Create and revoke per-user API keys for scripts and third-party tools."
+/>

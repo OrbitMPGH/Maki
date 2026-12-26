@@ -1,0 +1,44 @@
+---
+export interface FlowStep {
+  label?: string;
+  title: string;
+  detail: string;
+}
+
+interface Props {
+  steps: FlowStep[];
+}
+
+const { steps } = Astro.props;
+const cols = steps.length <= 2 ? 2 : steps.length === 4 ? 4 : 3;
+---
+
+<ol class="doc-flow not-content" data-cols={cols}>
+  {
+    steps.map((step, index) => (
+      <li class="doc-flow-step">
+        <div class="doc-flow-head">
+          <span class="doc-flow-pill">{step.label ?? String(index + 1)}</span>
+          {index < steps.length - 1 && (
+            <span class="doc-flow-arrow" aria-hidden="true">
+              <svg
+                viewBox="0 0 20 20"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 10h12m-4-4 4 4-4 4" />
+              </svg>
+            </span>
+          )}
+        </div>
+        <p class="doc-flow-title">{step.title}</p>
+        <p class="doc-flow-detail">{step.detail}</p>
+      </li>
+    ))
+  }
+</ol>

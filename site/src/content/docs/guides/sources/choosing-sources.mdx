@@ -1,0 +1,194 @@
+---
+title: Ranking and choosing sources
+description: How Maki matches a series to sources, which one it downloads from first, and how to link, unlink, enable and rank them.
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import sourcesMatching from '../../../../assets/ui/series/sources-matching.webp';
+import nearMiss from '../../../../assets/ui/series/near-miss.webp';
+import foundLater from '../../../../assets/ui/series/found-later.webp';
+import discoveryNotice from '../../../../assets/ui/settings/source-discovery-notice.webp';
+import manageSources from '../../../../assets/ui/settings/manage-sources.webp';
+import linkSource from '../../../../assets/ui/series/link-source.webp';
+import removeSource from '../../../../assets/ui/series/remove-source.webp';
+import sourceProxy from '../../../../assets/ui/settings/source-proxy.webp';
+
+For the list of sources Maki ships with, see [Built-in sources](/Maki/guides/sources/built-in-sources/).
+
+<Flow
+  steps={[
+    { label: '1. Match', title: 'Search enabled sources', detail: 'Matches by title, alt titles or tracker cross-id in the background.' },
+    { label: '2. Rank', title: 'Order by language & priority', detail: 'Preferred languages group sources; your drag order breaks ties.' },
+    { label: '3. Measure', title: 'Sample chapter quality', detail: 'Compares pages across sources when quality mode is on.' },
+    { label: '4. Pick', title: 'Download from the top', detail: 'Failing or preview-only sources drop to the end automatically.' },
+  ]}
+/>
+
+## Automatic matching
+
+When you add a series, Maki searches every enabled source for it in the background. The series shows as matching until those searches finish.
+
+<Shot
+  src={sourcesMatching}
+  alt="The Sources section of a series page matching the remaining sources, with Atsumaru and MangaDex linked by Cross-id, Weeb Central found and TopManhua and MangaPill still searching"
+  caption="Each linked row records how it was matched: Title search, Cross-id or Manual."
+  wide
+/>
+
+| Signal | How Maki uses it |
+| --- | --- |
+| **Title search** | Accepts a result when its title agrees closely enough with the series. If the main title finds nothing, Maki retries with alt titles: up to two English ones on an English source, otherwise the alt title in the source's own language, then the original title if its script fits. |
+| **Cross-id** | Some sources publish tracker IDs such as MyAnimeList or AniList. When one matches the series, Maki accepts the result without comparing titles. |
+| **WEBTOON CANVAS** | User-made results only match when the credited author agrees with the series' author. A series with no author on record never matches CANVAS automatically, but you can link it by hand. |
+
+A failed search is reported as a failed source, not "no match", so a broken site does not look like a missing series.
+
+When a result comes close to the series title but not close enough to link on its own, the Sources section shows an **Is this it?** card with **Link** and **Dismiss**, so an odd romanisation does not need a manual search. A dismissed suggestion is not offered again for that source.
+
+<Shot
+  src={nearMiss}
+  alt="The Sources section with an Is this it? card suggesting Sousou no Frieren on MangaPill, with Link and Dismiss buttons"
+  caption="Close matches pause for one-click confirmation instead of linking blindly."
+/>
+
+Select **Auto-match** in the Sources section of a series page to search again. It only tries sources that are not linked yet.
+
+### Looking for new sources
+
+Maki also looks for new sources on its own, so a source you enable later, or a site that starts carrying a series months after you added it, gets linked without running Auto-match.
+
+| Rule | Behavior |
+| --- | --- |
+| **Cadence** | Every half hour, searches a few series per site (at most 3 per site, or 1 on sites that need a browser or FlareSolverr). |
+| **Order** | Series with no working source go first, then series with missing chapters. Finished series you already have in full are skipped. |
+| **Backoff** | A site with no result is asked again after 2 weeks, then 1 month, 2 months, and then every 3 months. A failed site is retried within a week. |
+| **Placement** | Found sources go after the series' existing sources and carry a **Found later** badge. Large batches of new chapters are held back for you to start, just like a refresh. |
+
+<Shot
+  src={foundLater}
+  alt="The Sources section of Frieren's series page, where Atsumaru carries a Found later badge"
+  caption="Sources linked by background discovery carry a Found later badge and sit behind existing sources."
+/>
+
+To stop background discovery, turn off **Look for new sources** in **Settings → Downloads → Sources**. Adding a series and **Auto-match** still search every source. Admins who upgrade from a version before 0.42.0 see this notice once, with the same switch inside it:
+
+<Shot
+  src={discoveryNotice}
+  alt="The notice Maki now finds new sources for your library, warning about extra downloads at first and a few wrong matches, with the Look for new sources switch on"
+  caption="Shown once to admins upgrading from before 0.42.0."
+/>
+
+## Priority order
+
+In **Settings → Downloads → Sources → Manage sources**, drag sources into order in the **Priority** panel beside **All sources** (a tab on narrow screens). The top source is tried first when several carry the same series. Newly enabled sources join at the bottom.
+
+<Shot
+  src={manageSources}
+  alt="The Manage sources window with the source list on the left, each row tagged by type, quality and language, and the Priority panel on the right ranking MangaDex first"
+  caption="Drag sources in the Priority panel to set your global tie-breaker order."
+  wide
+/>
+
+Languages affect the order too. In **Settings → Downloads → Languages**, list your languages most preferred first. Maki ranks each source by the most preferred enabled language it publishes in, and uses your priority order to break ties inside that group. A source that publishes none of your enabled languages is skipped by auto-match, though you can still link it by hand.
+
+### Scanlation groups on MangaDex
+
+MangaDex often has several uploads of one chapter by different groups.
+
+- **Global rules:** An admin sets preferred groups (in order) and blocked groups for every series from the scanlation groups button on the MangaDex row in **Manage sources**.
+- **Per-series overrides:** Open a series' actions menu to override groups for that title; the dialog suggests groups that actually upload that series.
+- **No preference set:** Maki takes the upload from the group that translated most of the series. A chapter released only by blocked groups is taken from another source instead.
+
+## Download order
+
+Two settings decide how a source is picked for each download.
+
+| Setting | Location | Options |
+| --- | --- | --- |
+| **Pick a source by** | **Settings → Downloads → Sources** | **Your priority order** or **Best measured quality** (global default) |
+| **Download order** | Series page | Global default, **Manual priority** or **Best quality first** (per-series override) |
+
+The Sources table on a series page lists sources in the series' default order. In manual order, drag a row or use its arrows to move it. For a single chapter, a source that is paused or cooling down after failures is tried last. In quality order, your manual order only breaks ties between sources of equal quality.
+
+Quality comes from sampling:
+
+- **Measure** takes a few pages from three chapters on every enabled source and records a quality tier for each.
+- **Compare** shows the same chapter from each source in its own column. Drag the columns into the order you like and save to set the series' download order.
+- **Measure sources when a series is added**, under **Settings → Downloads → Sources**, runs sampling automatically for new series.
+
+<MakiNote mood="awake" title="Smart Download waits for measurements">
+
+Smart Download holds a new series' first batch until its sources have been measured, so it doesn't pick based on a guess. If no measurement ever ran, it starts one and begins downloading as soon as it finishes.
+
+</MakiNote>
+
+### Automatic adjustments
+
+The automatic order moves sources around based on how they behave. A **Manual priority** order is left alone.
+
+| Condition | Effect |
+| --- | --- |
+| Fails 3 times for every success over 30 days | Moves behind the other sources and shows a **Tried last** badge. |
+| Measured on the series | Goes ahead of unmeasured sources. |
+| Paused, cooling down, or preview-only | Tried last. Hover the **Tried last** badge to see whether it is failing or serving short previews. |
+| Suwayomi source wants login or purchase | Fails over to the next source straight away instead of retrying every few minutes. Manual retry still works once logged in or bought. |
+
+## Linking and unlinking
+
+### Linking a source
+
+On the series page, select **Link source** in the Sources section, pick a source, then search for the series or paste its URL. A source with no search only works with a pasted URL.
+
+<Shot
+  src={linkSource}
+  alt="The Link a source dialog with TCB Scans picked, a search for Frieren: Beyond Journey's End, alternative title chips and three matching results"
+  caption="Search by title or alt-title chip, or paste a series URL directly."
+/>
+
+### Unlinking a source
+
+Select **Remove mapping** on the source's row and confirm in the **Remove source?** dialog. Chapters that no other enabled source lists are removed, along with their reading progress and bookmarks. Files downloaded from this source are detached, so they can't be read as the chapter they used to be.
+
+| Action | What it does |
+| --- | --- |
+| **Remove and clean up** | Removes unshared chapters, progress and bookmarks, and detaches files. Tick **Also delete detached files from disk** to remove those files too (requires permission to delete series). |
+| **Remove without cleanup** | Skips chapter clean-up after a second confirmation dialog. |
+
+Either way, Maki remembers the entry you removed and never links it to that series again on its own. Linking the same entry by hand undoes that.
+
+<Shot
+  src={removeSource}
+  alt="The Remove MangaDex? dialog with the Also delete detached files from disk checkbox, a note that reading progress goes with the removed chapters, and Remove without cleanup and Remove and clean up buttons"
+  caption="Unlinking remembers the choice so Auto-match will not re-link the same entry."
+/>
+
+## Turning sources off
+
+| Scope | Where | Effect |
+| --- | --- | --- |
+| **Whole library** | Switch on the source row in **Manage sources** | Links stay in place and return when turned back on. Each series using it notes that its own setting is kept. |
+| **One series** | **Enabled** switch on the source row inside the series | Turns off that single link for that series only. |
+
+## Using a proxy for blocked sources
+
+Some sites block the address of a VPN or hosting provider. An admin can send chosen sources through one HTTP proxy under **Settings → Downloads → Source proxy**. Enter the proxy's address, pick the sources that use it, then press **Test**.
+
+<Shot
+  src={sourceProxy}
+  alt="Source proxy card with a proxy address, a Test button and the sources that go through it"
+  caption="Selected sources route all requests, including headless browser and FlareSolverr solves, through the proxy."
+/>
+
+- Everything for those sources goes through the proxy: chapter lists, page images, covers, the headless browser, and FlareSolverr's solves. FlareSolverr must be able to reach the proxy's address too.
+- When the proxy is down, those sources fail. Maki never falls back to a direct connection.
+- Suwayomi sources cannot use it, because Suwayomi makes its own connections.
+
+<Aside type="tip">
+
+Suwayomi sources are all off until you turn them on. A mixed-language Suwayomi source also needs a chapter language picked before it can be used. See [Suwayomi extensions](/Maki/guides/sources/suwayomi/).
+
+</Aside>

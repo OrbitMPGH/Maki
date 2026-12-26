@@ -1,0 +1,72 @@
+---
+title: Single sign-on (OpenID Connect)
+description: OpenID Connect setup and claim mapping.
+---
+
+import { Steps, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import oidcImg from '../../../assets/ui/settings/oidc.webp';
+
+Single sign-on is optional and works alongside local passwords. Tested against **Authelia**, **Keycloak**, **Authentik**, and **Entra ID**; anything with OpenID Connect discovery and the authorization code flow should work.
+
+## Setup
+
+<Steps>
+
+1. Register Maki with your provider as a confidential or public client using the **authorization code flow with PKCE**.
+
+2. Set the redirect URI to:
+
+   `https://<your-host>/api/v1/auth/oidc/callback`
+
+3. Fill in **Settings → Users & security → Single sign-on** using the fields below.
+
+4. **Restart Maki.** The provider configuration is read once at startup.
+
+</Steps>
+
+<Shot
+  src={oidcImg}
+  alt="Single sign-on card noting that changes take effect after Maki restarts, with the OpenID Connect provider row marked Not set up and Off"
+  caption="Provider settings are read once at startup, so restart Maki after saving."
+/>
+
+## Fields
+
+| Field | Notes |
+|---|---|
+| **Issuer URL** | For example `https://auth.example.com`. Maki appends `/.well-known/openid-configuration`. |
+| **Client ID / secret** | Leave the secret empty for a public client; PKCE protects the exchange either way. |
+| **Scopes** | `openid` is always requested. Add `groups` (or your provider's equivalent) for claim mapping. |
+| **Create accounts on first sign-in** | Off by default. When on, anyone the provider authenticates gets an account. Fine for a household realm; leave it off for a shared company realm. |
+| **Admin claim / Permission claim** | Optional, see below. |
+
+## How accounts and claims work
+
+<CardGrid>
+  <Card title="New accounts have no library access" icon="setting">
+    Grant a root folder under **Settings → Users** after someone signs in for the first time.
+  </Card>
+  <Card title="Recent sign-in for sensitive actions" icon="approve-check">
+    An account that signs in only through the provider has no password to confirm, so creating an API key or turning on OPDS or Komga requires a sign-in from the last **10 minutes**. The form shows a **Sign in again** button that brings you back.
+  </Card>
+  <Card title="Account linking by sub claim" icon="link">
+    Accounts match on the provider's `sub` claim, scoped to the issuer URL, so upstream renames do not strand anyone. An unknown subject links to a local account with the same email only if the provider marks the address as verified, exactly one account has it, and that account has no single sign-on login from this provider yet. Otherwise Maki creates an account (if allowed) or refuses. Unverified emails are never saved.
+  </Card>
+  <Card title="All-or-nothing claim mapping" icon="list-format">
+    With both claim fields empty, the provider only says *who* someone is and permissions stay as set on the Users page. Fill either one in and the provider becomes the authority: permissions are recomputed on every sign-in, and edits on the Users page are overwritten. The admin claim is `claim=value` (`groups=maki-admins`); the permission claim matches claim values against permission names (`DownloadChapters`, `UseOpds`, and so on). Unmatched values are ignored, and `Admin` only comes from the admin claim.
+  </Card>
+</CardGrid>
+
+<Aside type="caution" title="Require single sign-on and lockout recovery">
+
+**Require single sign-on** refuses password sign-in for everyone **except administrators**, so a provider outage never locks you out of your own library. If you are locked out anyway, set `MAKI_ALLOW_LOCAL_LOGIN=1` and restart: password sign-in returns for every account, and Maki logs a warning and shows a banner until you remove it.
+
+</Aside>
+
+<MakiNote mood="awake" title="Using an http:// issuer on a LAN">
+
+`http://` issuers are allowed for a provider on the same LAN or Docker network, with a startup warning. Tokens are signed either way, but the discovery document and signing keys travel in the clear. Prefer `https://` where you can.
+
+</MakiNote>

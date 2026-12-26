@@ -1,0 +1,288 @@
+---
+title: Maki's reader and shortcuts
+description: Reading modes, reading profiles and the keyboard shortcuts in Maki's built-in reader.
+---
+
+import { Card, CardGrid, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+
+import settingsPanelImg from '../../../../assets/ui/reader/settings-panel.webp';
+import chapterEndImg from '../../../../assets/ui/reader/chapter-end.webp';
+import missingChapterImg from '../../../../assets/ui/reader/missing-chapter.webp';
+import pageBarImg from '../../../../assets/ui/reader/page-bar.webp';
+import settingsEnhanceImg from '../../../../assets/ui/reader/settings-enhance.webp';
+import profileMenuImg from '../../../../assets/ui/reader/profile-menu.webp';
+import shortcutsImg from '../../../../assets/ui/reader/shortcuts.webp';
+
+For what the reader can do overall, see the [reader feature overview](/Maki/features/reader/). For
+notes on pages, see [Chapter notes](/Maki/guides/reading/chapter-notes/).
+
+## Reader settings
+
+The gear in the bottom bar opens the quick settings panel. At the top sit the reading profile in use
+and **Incognito**. Directly underneath are the controls you tweak while reading: layout, direction,
+page fit, a brightness slider, and four colour filters (none, gray, sepia, invert), each previewed
+live on the current page.
+
+<Shot
+  src={settingsPanelImg}
+  alt="Reader quick settings panel with the Auto (Manga) profile chip and Incognito at the top, Single, Double and Continuous layouts, direction, page fit, brightness and four colour filters, and rows for Wide pages, Page look, Enhance, Chapters and While reading"
+  caption="Quick settings panel: live adjustments at the top, deeper pages below."
+/>
+
+Each row beneath the filters shows its current value and opens an in-place subpage with a back row
+at the top. Press <kbd>Esc</kbd> to step back to the main panel, and <kbd>Esc</kbd> again to close
+it.
+
+<CardGrid>
+  <Card title="Wide pages" icon="laptop">
+    Single page layout only. Choose whether wide spreads are shown whole, split into two pages, or
+    rotated to fit.
+  </Card>
+  <Card title="Page look" icon="sun">
+    Set the background (dark, OLED black, white, grey, or **Auto**, which samples the page edge and
+    eases between pages) and toggle **Crop borders**.
+  </Card>
+  <Card title="Enhance" icon="star">
+    Sharpen soft pages on the device or server. **Method** lists every available option with a note
+    on what it does or why it cannot be picked yet.
+  </Card>
+  <Card title="Chapters" icon="open-book">
+    Show the chapter name on open, auto-advance to the next chapter, **Skip recaps**, **Hide credit
+    pages**, and scroll webtoon chapters.
+  </Card>
+  <Card title="While reading" icon="setting">
+    Configure tap zones, page number, **Notes beside the page**, **Progress rail**, **Adaptive
+    scrolling** (Continuous only), and **Keep the screen awake**.
+  </Card>
+</CardGrid>
+
+## Reading modes
+
+Pick your layout from the panel or press <kbd>1</kbd>, <kbd>2</kbd>, or <kbd>3</kbd>. Common
+controls apply across modes:
+
+- **Direction** (<kbd>D</kbd>): right to left for manga, or left to right.
+- **Page fit**: **Fit height**, **Fit width**, **Fit screen**, or **Original size (1:1)**.
+- **Tap zones**: four layouts (**Sides**, **L-shape**, **Kindle** where most of the page goes
+  forward, and **Edges** for one-handed use). You can resize zones, swap back and forward, and
+  preview the overlays live on the page.
+
+The mouse cursor hides after a couple of seconds at rest over the page.
+
+<Tabs>
+<TabItem label="Single page (1)">
+
+Shows one page at a time, with extra controls for spreads and margins:
+
+- **Wide pages**: show whole, split into two pages, or rotate to fit.
+- **Crop borders** (<kbd>C</kbd>): trims plain white or black margins.
+- **Zoom**: pinch around the point between your fingers, use <kbd>Ctrl</kbd> + scroll wheel,
+  trackpad pinch, or double-tap a spot. Drag to pan while zoomed.
+- **Turn pages**: swipe sideways following the reading direction (vertical drags are ignored; a
+  zoomed page pans instead), use tap zones, or scroll with the wheel. A page taller than the screen
+  scrolls first, then turns from the bottom; scrolling up from the top goes back. A trackpad swipe
+  turns one page at most.
+
+</TabItem>
+<TabItem label="Double page (2)">
+
+Shows two pages side by side in your chosen reading direction:
+
+- **Crop borders** (<kbd>C</kbd>): trims plain white or black margins.
+- **Zoom**: pinch, <kbd>Ctrl</kbd> + scroll wheel, trackpad pinch, or double-tap to zoom in; drag
+  to pan while zoomed.
+- **Turn pages**: swipe sideways, click tap zones, or use the scroll wheel (taller pages scroll
+  first, then turn at the edge; trackpad swipes turn one spread at most).
+
+</TabItem>
+<TabItem label="Continuous (3)">
+
+One vertical scrolling strip built for webtoons and long-strip manga:
+
+- **Max page width**: with **Fit width** or **Fit screen**, cap how wide pages stretch so a wide
+  monitor reads in a comfortable column.
+- **Tap & screen turns**: with tap zones on, tap the bottom third (or press <kbd>Space</kbd> /
+  <kbd>Page Down</kbd>) to move down most of a screen, keeping a small strip of what you just read
+  at the top. Tap the top third (or press <kbd>Shift</kbd> + <kbd>Space</kbd> / <kbd>Page Up</kbd>)
+  to go back. Zone size controls the height of the top and bottom bands.
+- **Zoom**: pinch, trackpad pinch, or <kbd>Ctrl</kbd> + scroll wheel. A zoomed strip scrolls
+  sideways too, and the toolbar shows **Reset zoom** until you return to normal size.
+- **Exact resume**: reopening a chapter brings you back to where you stopped inside a tall slice,
+  not the top of that slice, on any device.
+
+</TabItem>
+</Tabs>
+
+## Continuous mode features
+
+Continuous mode includes extra tools under **While reading** and **Chapters** for long vertical
+strips:
+
+- **Adaptive scrolling** (on by default): screen turns try to keep panels and their dialogue
+  together instead of cutting through them. Turn it off for plain screen turns. Upgrading to 0.40.0
+  turned it on once for everyone, including saved reading profiles and series overrides.
+- **Auto-scroll** (<kbd>A</kbd> or the toolbar button): scrolls the strip at one of ten speeds
+  (<kbd>[</kbd> slower, <kbd>]</kbd> faster). It pauses while your finger is on the screen or the
+  toolbar is up, resumes after manual scrolling, and carries into the next chapter when
+  auto-advance is on. Reading time keeps counting and the screen stays awake while it runs; the
+  five-minute idle timer starts once it stops.
+- **Progress rail**: draws a thin progress line down the right edge. With the bars up, drag it to
+  scrub through the chapter.
+- **Skip recaps**: webtoon chapters that repeat the end of the previous chapter show a **Skip
+  recap** button to jump straight to new pages. Turn on **Skip recaps** under **Chapters** to skip
+  automatically.
+- **Hide credit pages**: leaves out scanlator credit, recruitment, donation, and notice pages at
+  the start and end of a chapter, plus group banners joined to the top of a webtoon slice. Maki
+  looks for pages that repeat at the same edge of nearby chapters and reads their text, so
+  copyright pages, "to be continued" cards, title pages, and covers stay. Your files are never
+  changed, finishing the last shown page still counts the chapter as read, and reader settings show
+  how many pages were hidden with a button to show them again. Admins can scan the whole library in
+  the background under **Settings → Library → Credit pages**.
+
+## End of a chapter
+
+At the end of a chapter, keep scrolling (or pull on touch) to open the next one. The prompt names
+the chapter and fills a ring as you pull. With auto-advance off, the end screen shows instead:
+
+- **Time left**: rough reading time remaining in the series at your pace (hover the page counter
+  while reading for the same figure plus the rest of the current chapter).
+- **Final rating**: on the last chapter of a finished series, asks for your final rating, with a
+  one-tap **Keep** if you already set a "so far" score.
+- **Next chapter estimate**: when caught up, shows a rough cadence like "usually comes in 1 to 2
+  weeks" with a confidence level, never a hard date.
+- **Live downloads**: queued chapters show download progress, and **Read** appears as soon as the
+  next chapter finishes downloading.
+- **Missing-chapter warning**: if the next chapter on disk skips one (for example, 13 to 15 because
+  14 isn't downloaded), Maki warns you before moving on, even with auto-advance on or when using
+  the toolbar's next chapter button.
+
+<Shot
+  src={chapterEndImg}
+  alt="End of chapter screen for the last chapter on disk of Frieren, showing the read progress, the time left in the series, a line about wanted chapters, and Back to series, Stay here and Add a note"
+  caption="End of chapter screen showing read progress, estimated time left, and wanted chapters."
+/>
+
+<Shot
+  src={missingChapterImg}
+  alt="End of chapter screen for Frieren Ch. 63 warning that chapter 64 isn't downloaded, so reading on skips it, with Read Ch. 65, Back to series and Stay here"
+  caption="Gap warning before skipping over a chapter that is not downloaded."
+/>
+
+## Page bar
+
+The bottom bar has one segment per page. Segments up to the current page are lit, and pages ahead
+that the server has already upscaled show in a lighter grey. Hover any segment to preview its
+thumbnail, then click or drag to jump (the page switches when you let go). In right-to-left
+reading, page 1 is the rightmost segment. Bookmarked pages are flagged on the bar, and
+<kbd>T</kbd> opens the full thumbnails strip.
+
+<Shot
+  src={pageBarImg}
+  alt="Reader in right to left order, with the page bar's rightmost segment lit and a thumbnail shown above a hovered segment"
+  caption="Right-to-left page bar with hover thumbnail preview."
+/>
+
+## Enhance
+
+Enhance sharpens soft pages from the **Enhance** page of the settings panel. Set **Enhance** to
+Off, Auto, or Always to reveal **Method** and **Don't enhance**. Server methods also show **While
+the server works**, **Upscale progress**, and **Whole chapter**. Hold <kbd>H</kbd> (or the compare
+button in the top bar) to peek at the original page. See [Page enhance](/Maki/features/page-enhance/).
+
+<Shot
+  src={settingsEnhanceImg}
+  alt="Enhance page of the reader settings panel with Enhance on Always, Method set to Real-ESRGAN, While the server works on Strong, Upscale progress on Line, a Whole chapter switch and Don't enhance set to Volume"
+  caption="Enhance settings with a server-side upscaler active."
+/>
+
+## Reading profiles
+
+A reading profile is a saved bundle of reader settings, managed under **Settings → Reading → Reader
+profiles**. A profile can apply automatically to one or more series types; types with no matching
+profile fall back to **Default**, which you can also edit.
+
+Maki picks settings for a series in this order, stopping at the first match:
+
+<Flow
+  steps={[
+    { label: '1', title: 'Series override', detail: 'Saved just for this series' },
+    { label: '2', title: 'Pinned profile', detail: 'Manually pinned to this series' },
+    { label: '3', title: 'Type profile', detail: 'Matches Manga, Comic, or Webtoon' },
+    { label: '4', title: 'Reader defaults', detail: 'Fallback when nothing else matches' },
+  ]}
+/>
+
+The chip at the top of the quick settings panel shows what is active. Click it to switch between
+**Auto** (labelled with the chosen profile or **my defaults**), any saved profile, or **Just this
+series**. The line beneath tells you what your next change will update: this series only, the
+active profile, or your reader defaults.
+
+<Shot
+  src={profileMenuImg}
+  alt="Reading profile menu open from the chip in the reader settings panel, with Auto (Manga) selected above Comic, Manga, Webtoon and Just this series"
+  caption="Switching between Auto, saved profiles, and a per-series override."
+/>
+
+**Incognito**, right next to the profile chip, stops recording the current session.
+
+## Keyboard shortcuts
+
+Press <kbd>?</kbd> in the reader to open the shortcut sheet. Keys are ignored while focus is in a
+text field, and combinations with <kbd>Ctrl</kbd>, <kbd>Cmd</kbd>, or <kbd>Alt</kbd> are left to
+the browser. To rebind any shortcut, click **Change keys** at the bottom of the sheet (or go to
+**Settings → Reading → Keyboard shortcuts**).
+
+<Shot
+  src={shortcutsImg}
+  alt="Keyboard shortcuts sheet in the reader, grouped into Turning pages, Auto-scroll, Layout and Everything else, with a Change keys link"
+  caption="In-reader shortcut reference with a direct link to rebind keys."
+/>
+
+### Navigation
+
+| Key | Action |
+| --- | --- |
+| <kbd>→</kbd> | Next page (reversed when reading right to left) |
+| <kbd>←</kbd> | Previous page (reversed when reading right to left) |
+| <kbd>Space</kbd> | Next page (in Continuous, down a screen) |
+| <kbd>Shift</kbd> + <kbd>Space</kbd> | Previous page (in Continuous, up a screen) |
+| <kbd>Home</kbd> / <kbd>End</kbd> | First page / last page |
+
+### Continuous
+
+| Key | Action |
+| --- | --- |
+| <kbd>Page Down</kbd> / <kbd>Page Up</kbd> | Scroll down or up a screen |
+| <kbd>A</kbd> | Toggle auto-scroll |
+| <kbd>[</kbd> / <kbd>]</kbd> | Auto-scroll slower / faster |
+
+### View & Enhance
+
+| Key | Action |
+| --- | --- |
+| <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> | Single page, double page, continuous |
+| <kbd>D</kbd> | Switch reading direction |
+| <kbd>C</kbd> | Crop borders on or off |
+| <kbd>E</kbd> | Set Enhance to Always, or back to your previous setting |
+| <kbd>H</kbd> (hold) | Show the original page while held, if enhancement is on |
+| <kbd>+</kbd> (or <kbd>=</kbd>) / <kbd>-</kbd> | Zoom in / zoom out |
+| <kbd>0</kbd> | Reset zoom |
+| <kbd>F</kbd> | Full screen |
+
+### Bookmarks & Panels
+
+| Key | Action |
+| --- | --- |
+| <kbd>T</kbd> | Toggle page thumbnails strip |
+| <kbd>B</kbd> | Bookmark this page |
+| <kbd>,</kbd> or <kbd>&lt;</kbd> / <kbd>.</kbd> or <kbd>&gt;</kbd> | Previous / next bookmark |
+| <kbd>?</kbd> | Show or hide the shortcut list |
+| <kbd>Esc</kbd> | Return to the page you opened the chapter from (Home, Library, or the series page after a reload or direct link). Outside full screen only, since <kbd>Esc</kbd> exits full screen first. |
+
+<MakiNote mood="awake" title="Space not turning pages?">
+  A toolbar button that still has keyboard focus captures <kbd>Space</kbd> for itself. Click the
+  page or move focus back to the reader before using <kbd>Space</kbd> to turn pages.
+</MakiNote>

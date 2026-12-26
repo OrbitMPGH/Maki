@@ -1,36 +1,1042 @@
+/* ==========================================================================
+   Maki documentation theme
+   Follows Maki's design system (design-system/README.md): one Blush accent,
+   quiet neutral chrome, flat 1px borders with no colored left edges, no
+   backdrop blur, exact weight scale (400 / 600 / 700 / 800), and exact
+   radius tokens across both dark and light themes.
+   ========================================================================== */
+
 :root {
   --sl-font: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sl-font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --maki-font-display: 'Bricolage Grotesque Variable', 'Onest', system-ui, sans-serif;
+
+  /* Maki motion curves */
+  --maki-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --maki-ease-move: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  /* Maki radius scale */
+  --maki-radius-xs: 4px;
+  --maki-radius-control: 6px;
+  --maki-radius-chip: 7px;
+  --maki-radius-surface: 9px;
+  --maki-radius-hero: 12px;
+  --maki-radius-overlay: 13px;
+  --maki-radius-pill: 999px;
+
+  /* Maki weight scale */
+  --maki-fw-regular: 400;
+  --maki-fw-semibold: 600;
+  --maki-fw-bold: 700;
+  --maki-fw-heavy: 800;
+
+  --sl-content-width: 48rem;
+  --sl-line-height: 1.7;
+  --sl-line-height-headings: 1.18;
+  --sl-text-h1: clamp(2rem, 2.8vw, 2.6rem);
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1rem;
 }
+
+/* ---------- Dark theme palette (Tinted black + Blush) ---------- */
+:root,
 :root[data-theme='dark'] {
-  --sl-color-accent-low: #2d1f23;
+  --sl-color-white: #f7f1f2;
+  --sl-color-gray-1: #eae1e3;
+  --sl-color-gray-2: #cfc4c7;
+  --sl-color-gray-3: #a6999d;
+  --sl-color-gray-4: #7a6e72;
+  --sl-color-gray-5: #332a2e;
+  --sl-color-gray-6: #1b1618;
+  --sl-color-black: #141113;
+
+  --sl-color-accent-low: rgba(196, 88, 109, 0.13);
   --sl-color-accent: #c4586d;
-  --sl-color-accent-high: #f0a9b4;
+  --sl-color-accent-high: #f2aab7;
+
   --sl-color-bg: #141113;
   --sl-color-bg-nav: #141113;
   --sl-color-bg-sidebar: #141113;
-  --sl-color-bg-inline-code: #1f1a1c;
-  --sl-color-hairline: #2e2729;
-  --sl-color-hairline-light: #2e2729;
+  --sl-color-bg-inline-code: #211b1e;
+  --sl-color-hairline: #2b2327;
+  --sl-color-hairline-light: #2b2327;
+
+  --maki-surface: #1a1517;
+  --maki-surface-2: #211b1e;
+  --maki-surface-hover: #272024;
+  --maki-border: #2f262a;
+  --maki-border-strong: #43373d;
+  --maki-brand-nav: rgba(196, 88, 109, 0.13);
+  --maki-brand-soft: rgba(196, 88, 109, 0.15);
+  --maki-brand-border: color-mix(in srgb, #c4586d 42%, var(--maki-border));
+
+  /* Maki semantic status tokens */
+  --maki-ok: #3fb950;
+  --maki-info: #4c8dff;
+  --maki-warn: #d6a327;
+  --maki-danger: #f2554c;
+
+  --maki-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --maki-shadow-raised: none;
+  --maki-scrim: rgba(10, 8, 9, 0.72);
+  --maki-kbd-bg: #211b1e;
+  --maki-kbd-edge: #0d0a0c;
 }
+
+/* ---------- Light theme palette (Paper + Blush) ---------- */
 :root[data-theme='light'] {
-  --sl-color-accent-low: #f7e3e6;
+  --sl-color-white: #1d1812;
+  --sl-color-gray-1: #2c261f;
+  --sl-color-gray-2: #453d33;
+  --sl-color-gray-3: #5d5347;
+  --sl-color-gray-4: #877c6f;
+  --sl-color-gray-5: #d6ccbc;
+  --sl-color-gray-6: #f3ede4;
+  --sl-color-gray-7: #f8f4ec;
+  --sl-color-black: #fbf8f1;
+
+  --sl-color-accent-low: rgba(178, 58, 82, 0.11);
   --sl-color-accent: #b23a52;
-  --sl-color-accent-high: #8c2a40;
-  --sl-color-bg: #faf7f6;
-  --sl-color-bg-nav: #faf7f6;
-  --sl-color-bg-sidebar: #faf7f6;
-  --sl-color-hairline: #e8dfdf;
-  --sl-color-hairline-light: #e8dfdf;
+  --sl-color-accent-high: #962b42;
+
+  --sl-color-bg: #faf7f2;
+  --sl-color-bg-nav: #faf7f2;
+  --sl-color-bg-sidebar: #f6f1e9;
+  --sl-color-bg-inline-code: #efe8dd;
+  --sl-color-hairline: #e4dbcd;
+  --sl-color-hairline-light: #e4dbcd;
+
+  --maki-surface: #fbf8f1;
+  --maki-surface-2: #f4eee4;
+  --maki-surface-hover: #ece4d7;
+  --maki-border: #e0d8c8;
+  --maki-border-strong: #c9bfac;
+  --maki-brand-nav: rgba(178, 58, 82, 0.12);
+  --maki-brand-soft: rgba(178, 58, 82, 0.12);
+  --maki-brand-border: color-mix(in srgb, #b23a52 38%, var(--maki-border));
+
+  /* Maki semantic status tokens (light ink) */
+  --maki-ok: #207132;
+  --maki-info: #245fbd;
+  --maki-warn: #825c00;
+  --maki-danger: #c0322b;
+
+  --maki-shadow-card: 0 1px 0 rgba(70, 52, 30, 0.08);
+  --maki-shadow-raised: 0 4px 16px rgba(45, 34, 20, 0.12);
+  --maki-scrim: rgba(29, 24, 18, 0.72);
+  --maki-kbd-bg: #ffffff;
+  --maki-kbd-edge: #cfc5b4;
 }
-.hero h1 { letter-spacing: -0.025em; }
 
-.header > .sl-flex:nth-child(2) { justify-content: flex-end; }
-.header site-search { width: min(100%, 22rem); }
+/* ---------- Header & search ---------- */
+.header {
+  border-bottom-color: var(--sl-color-hairline);
+}
 
-/* Screenshots are captured at 2x (scripts/doc-shots), so half zoom shows each at its real size. Zoom
-   halves the image's own size but not the column limit, so a wide shot still fills the column. */
-.sl-markdown-content :is(p, li) > img {
+.header > .sl-flex:nth-child(2) {
+  justify-content: flex-end;
+}
+
+.header site-search {
+  width: min(100%, 22rem);
+}
+
+.site-title {
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-heavy);
+  letter-spacing: -0.03em;
+}
+
+/* ---------- Typography ---------- */
+h1#_top,
+.hero h1,
+.sl-markdown-content h1:not(:where(.not-content *)) {
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-heavy);
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  margin-top: 2.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-bold);
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content h3:not(:where(.not-content *)),
+.sl-markdown-content h4:not(:where(.not-content *)) {
+  font-weight: var(--maki-fw-bold);
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content h3:not(:where(.not-content *)) {
+  margin-top: 1.75rem;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  transition: color 0.15s var(--maki-ease-move), text-decoration-color 0.15s var(--maki-ease-move);
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  text-decoration-color: currentColor;
+}
+
+.sl-markdown-content strong:not(:where(.not-content *)) {
+  color: var(--sl-color-white);
+  font-weight: var(--maki-fw-semibold);
+}
+
+/* Blockquote: quiet surface with uniform 1px border, no colored left edge */
+.sl-markdown-content blockquote:not(:where(.not-content *)) {
+  border: 1px solid var(--maki-border);
+  border-inline-start-width: 1px;
+  border-radius: var(--maki-radius-surface);
+  background: var(--maki-surface);
+  padding: 0.85rem 1.1rem;
+  color: var(--sl-color-gray-2);
+  box-shadow: var(--maki-shadow-card);
+}
+
+/* ---------- Inline code & code blocks ---------- */
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: var(--maki-radius-xs);
+  border: 1px solid var(--maki-border);
+  padding: 0.08rem 0.34rem;
+  font-size: 0.85em;
+}
+
+.sl-markdown-content pre code:not(:where(.not-content *)) {
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.sl-markdown-content pre:not(:where(.not-content *)) {
+  border-radius: var(--maki-radius-surface);
+  border-color: var(--maki-border);
+}
+
+.expressive-code .frame {
+  border-radius: var(--maki-radius-surface);
+  overflow: hidden;
+  box-shadow: var(--maki-shadow-card);
+}
+
+/* ---------- Tactile keyboard caps ---------- */
+.sl-markdown-content kbd,
+.maki-note kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55em;
+  padding: 0.12rem 0.42rem;
+  margin-inline: 0.08em;
+  font-family: var(--sl-font-mono);
+  font-size: 0.78em;
+  font-weight: var(--maki-fw-semibold);
+  line-height: 1.35;
+  color: var(--sl-color-white);
+  background: var(--maki-kbd-bg);
+  border: 1px solid var(--maki-border-strong);
+  border-radius: var(--maki-radius-xs);
+  box-shadow: 0 2px 0 var(--maki-kbd-edge);
+  vertical-align: 0.04em;
+  white-space: nowrap;
+}
+
+/* ---------- Sidebar navigation ---------- */
+/* Maki nav rule: flat 13% brand fill on active item, no border or edge bar. */
+.sidebar-content a {
+  border-radius: var(--maki-radius-control);
+  transition: background-color 0.14s var(--maki-ease-move), color 0.14s var(--maki-ease-move);
+}
+
+.sidebar-content a:hover:not([aria-current='page']) {
+  background: var(--maki-surface-hover);
+}
+
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background: var(--maki-brand-nav);
+  color: var(--sl-color-accent-high);
+  border: 0;
+  font-weight: var(--maki-fw-semibold);
+}
+
+starlight-toc a[aria-current='true'] {
+  color: var(--sl-color-accent-high);
+  font-weight: var(--maki-fw-semibold);
+}
+
+/* ---------- Starlight Cards & LinkCards ---------- */
+.card-grid {
+  gap: 0.75rem;
+}
+
+.sl-markdown-content .card {
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-surface);
+  background-color: var(--maki-surface);
+  padding: 1.15rem 1.25rem;
+  gap: 0.6rem;
+  box-shadow: var(--maki-shadow-card);
+  transition: border-color 0.16s var(--maki-ease-move);
+}
+
+.sl-markdown-content .card .title {
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-bold);
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+  gap: 0.6rem;
+}
+
+.sl-markdown-content .card .icon {
+  border-radius: var(--maki-radius-control);
+  padding: 0.25em;
+  border-color: var(--maki-border);
+  background-color: var(--maki-surface-2);
+  color: var(--sl-color-accent-high);
+}
+
+.sl-markdown-content .card .body {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--sl-color-gray-2);
+}
+
+.sl-markdown-content .sl-link-card {
+  background-color: var(--maki-surface);
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-surface);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--maki-shadow-card);
+  transition:
+    background-color 0.16s var(--maki-ease-move),
+    border-color 0.16s var(--maki-ease-move);
+}
+
+.sl-markdown-content .sl-link-card .title {
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-bold);
+  font-size: 1.03125rem;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content .sl-link-card .description {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--sl-color-gray-3);
+}
+
+.sl-markdown-content .sl-link-card .icon {
+  color: var(--sl-color-gray-3);
+  transition: transform 0.18s var(--maki-ease), color 0.16s var(--maki-ease-move);
+}
+
+.sl-markdown-content .sl-link-card:hover {
+  background-color: var(--maki-surface-hover);
+  border-color: var(--maki-border-strong);
+}
+
+.sl-markdown-content .sl-link-card:hover .icon {
+  color: var(--sl-color-accent-high);
+  transform: translateX(3px);
+}
+
+/* ---------- Starlight LinkButton ---------- */
+.sl-link-button {
+  border-radius: var(--maki-radius-surface);
+  font-weight: var(--maki-fw-semibold);
+  transition:
+    background-color 0.15s var(--maki-ease-move),
+    border-color 0.15s var(--maki-ease-move);
+}
+
+.sl-link-button.primary {
+  background: var(--sl-color-accent);
+  border-color: var(--sl-color-accent);
+  color: #ffffff;
+}
+
+.sl-link-button.primary:hover {
+  background: color-mix(in srgb, var(--sl-color-accent) 88%, #ffffff);
+  color: #ffffff;
+}
+
+.sl-link-button.secondary {
+  background: var(--maki-surface);
+  border-color: var(--maki-border-strong);
+  color: var(--sl-color-white);
+  box-shadow: var(--maki-shadow-card);
+}
+
+.sl-link-button.secondary:hover {
+  background: var(--maki-surface-hover);
+  border-color: var(--maki-border-strong);
+}
+
+/* ---------- Starlight Tabs ---------- */
+.sl-markdown-content starlight-tabs [role='tablist'] {
+  gap: 0.15rem;
+  border-bottom: 1px solid var(--maki-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.sl-markdown-content starlight-tabs .tab > [role='tab'] {
+  --sl-tab-color-border: transparent;
+  padding: 0.48rem 0.72rem;
+  border-radius: var(--maki-radius-control) var(--maki-radius-control) 0 0;
+  font-size: 0.875rem;
+  font-weight: var(--maki-fw-semibold);
+  white-space: nowrap;
+  color: var(--sl-color-gray-3);
+  box-shadow: inset 0 -2px 0 var(--sl-tab-color-border);
+  transition: color 0.15s var(--maki-ease-move), background-color 0.15s var(--maki-ease-move);
+}
+
+.sl-markdown-content starlight-tabs .tab > [role='tab']:hover {
+  color: var(--sl-color-white);
+  background: var(--maki-surface-hover);
+}
+
+.sl-markdown-content starlight-tabs .tab > [role='tab'][aria-selected='true'] {
+  --sl-tab-color-border: var(--sl-color-accent);
+  color: var(--sl-color-white);
+  font-weight: var(--maki-fw-semibold);
+  background: transparent;
+}
+
+/* ---------- Starlight Steps ---------- */
+.sl-markdown-content .sl-steps > li {
+  padding-inline-start: calc(var(--bullet-size) + 1.1rem);
+  padding-bottom: 0.85rem;
+}
+
+.sl-markdown-content .sl-steps > li::before {
+  font-family: var(--sl-font);
+  font-weight: var(--maki-fw-semibold);
+  font-size: 0.8125rem;
+  color: var(--sl-color-white);
+  background-color: var(--maki-surface);
+  box-shadow: inset 0 0 0 1px var(--maki-border-strong);
+}
+
+.sl-markdown-content .sl-steps > li::after {
+  background-color: var(--maki-border);
+}
+
+/* ---------- Starlight FileTree ---------- */
+.sl-markdown-content starlight-file-tree {
+  border-radius: var(--maki-radius-surface);
+  border: 1px solid var(--maki-border);
+  background-color: var(--maki-surface);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--maki-shadow-card);
+}
+
+/* ---------- Starlight Asides (Maki Callout grammar) ---------- */
+/* Matches frontend/src/theme.css .callout: uniform 1px tone-mixed border,
+   7% tone-mixed surface-2 fill, radius-surface, zero colored left bar. */
+.sl-markdown-content .starlight-aside {
+  --callout-tone: var(--maki-info);
+  border-radius: var(--maki-radius-surface);
+  border: 1px solid color-mix(in srgb, var(--callout-tone) 35%, var(--maki-border));
+  border-inline-start-width: 1px;
+  background: color-mix(in srgb, var(--callout-tone) 7%, var(--maki-surface-2));
+  padding: 0.9rem 1.15rem;
+  margin-block: 1.35rem;
+  color: var(--sl-color-gray-2);
+}
+
+.sl-markdown-content .starlight-aside--note {
+  --callout-tone: var(--maki-info);
+}
+
+.sl-markdown-content .starlight-aside--tip {
+  --callout-tone: var(--maki-ok);
+}
+
+.sl-markdown-content .starlight-aside--caution {
+  --callout-tone: var(--maki-warn);
+}
+
+.sl-markdown-content .starlight-aside--danger {
+  --callout-tone: var(--maki-danger);
+}
+
+.sl-markdown-content .starlight-aside__title {
+  font-family: var(--sl-font);
+  font-weight: var(--maki-fw-semibold);
+  font-size: 0.9375rem;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content .starlight-aside__icon {
+  color: var(--callout-tone);
+}
+
+.sl-markdown-content .starlight-aside__content {
+  font-size: 0.9375rem;
+  line-height: 1.62;
+  color: var(--sl-color-gray-2);
+}
+
+/* ---------- Starlight Badges (Maki pill grammar) ---------- */
+/* Maki settled pattern: 15% soft tint + 1px edge in the same colour,
+   radius-control (6px), never mid-word wrapped in table columns. */
+.sl-markdown-content .sl-badge,
+.sl-badge {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-family: var(--sl-font);
+  font-size: 0.78125rem;
+  font-weight: var(--maki-fw-semibold);
+  line-height: 1.35;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--maki-radius-control);
+  border-width: 1px;
+  border-style: solid;
+  vertical-align: middle;
+}
+
+.sl-badge.default {
+  color: var(--sl-color-accent-high);
+  background: var(--maki-brand-soft);
+  border-color: var(--maki-brand-border);
+}
+
+.sl-badge.note {
+  color: var(--sl-color-gray-2);
+  background: var(--maki-surface-2);
+  border-color: var(--maki-border-strong);
+}
+
+.sl-badge.tip {
+  color: var(--maki-info);
+  background: color-mix(in srgb, var(--maki-info) 14%, transparent);
+  border-color: color-mix(in srgb, var(--maki-info) 42%, var(--maki-border));
+}
+
+.sl-badge.success {
+  color: var(--maki-ok);
+  background: color-mix(in srgb, var(--maki-ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--maki-ok) 42%, var(--maki-border));
+}
+
+.sl-badge.caution {
+  color: var(--maki-warn);
+  background: color-mix(in srgb, var(--maki-warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--maki-warn) 42%, var(--maki-border));
+}
+
+.sl-badge.danger {
+  color: var(--maki-danger);
+  background: color-mix(in srgb, var(--maki-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--maki-danger) 42%, var(--maki-border));
+}
+
+/* ---------- Tables ---------- */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 0.9125rem;
+  line-height: 1.55;
+  margin-block: 1.35rem;
+}
+
+.sl-markdown-content tbody td:first-child code:not(:where(.not-content *)) {
+  white-space: nowrap;
+}
+
+.sl-markdown-content thead th:not(:where(.not-content *)) {
+  background-color: var(--maki-surface-2);
+  color: var(--sl-color-gray-2);
+  font-weight: var(--maki-fw-semibold);
+  font-size: 0.8125rem;
+  border-top: 1px solid var(--maki-border);
+  border-bottom: 1px solid var(--maki-border-strong);
+  padding: 0.6rem 0.9rem;
+  white-space: nowrap;
+}
+
+.sl-markdown-content thead th:first-child:not(:where(.not-content *)) {
+  border-top-left-radius: var(--maki-radius-control);
+  padding-inline-start: 0.9rem;
+}
+
+.sl-markdown-content thead th:last-child:not(:where(.not-content *)) {
+  border-top-right-radius: var(--maki-radius-control);
+  padding-inline-end: 0.9rem;
+}
+
+.sl-markdown-content tbody td:not(:where(.not-content *)) {
+  border-bottom: 1px solid var(--sl-color-hairline);
+  padding: 0.6rem 0.9rem;
+  vertical-align: top;
+}
+
+.sl-markdown-content tbody td:first-child:not(:where(.not-content *)) {
+  padding-inline-start: 0.9rem;
+}
+
+.sl-markdown-content tbody td:last-child:not(:where(.not-content *)) {
+  padding-inline-end: 0.9rem;
+}
+
+.sl-markdown-content tbody tr:not(:where(.not-content *)) {
+  transition: background-color 0.12s var(--maki-ease-move);
+}
+
+.sl-markdown-content tbody tr:hover:not(:where(.not-content *)) {
+  background-color: var(--maki-surface-hover);
+}
+
+/* ---------- Bare markdown screenshots ---------- */
+/* Screenshots are captured at 2x (scripts/doc-shots), so half zoom displays
+   each crop at its real CSS pixel size while still respecting max-width: 100%.
+   Border width and radius are doubled to compensate for zoom: 0.5. */
+.sl-markdown-content :is(p, li) > img:not([src$='.svg']) {
   zoom: 0.5;
   max-width: 100%;
+  height: auto;
+  margin-block: 2rem;
+  border-radius: 18px;
+  border: 2px solid var(--maki-border);
+  background: var(--maki-surface);
+  box-shadow: var(--maki-shadow-card);
+  cursor: zoom-in;
+  transition: border-color 0.16s var(--maki-ease-move);
+}
+
+.sl-markdown-content :is(p, li) > img:not([src$='.svg']):hover,
+.sl-markdown-content :is(p, li) > img:not([src$='.svg']):focus-visible {
+  border-color: var(--maki-border-strong);
+}
+
+/* ---------- <Shot> component ---------- */
+.doc-shot {
+  margin: 1.5rem 0;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.doc-shot-wide {
+  width: 100%;
+}
+
+.doc-shot-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: min(100%, var(--shot-w, 100%));
+  padding: 6px;
+  margin: 0;
+  background: var(--maki-surface);
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-overlay);
+  box-shadow: var(--maki-shadow-card);
+  cursor: zoom-in;
+  text-align: left;
+  transition: border-color 0.16s var(--maki-ease-move);
+}
+
+.doc-shot-wide .doc-shot-frame {
+  max-width: 100%;
+}
+
+.doc-shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--maki-radius-chip);
+  background: #141113;
+}
+
+.doc-shot-frame:hover,
+.doc-shot-frame:focus-visible {
+  border-color: var(--maki-border-strong);
+}
+
+.doc-shot-frame:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+.doc-shot-zoom {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: var(--maki-radius-pill);
+  background: #141113;
+  color: #f7f1f2;
+  border: 1px solid #3a3135;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s var(--maki-ease-move);
+}
+
+.doc-shot-frame:hover .doc-shot-zoom,
+.doc-shot-frame:focus-visible .doc-shot-zoom {
+  opacity: 1;
+}
+
+.doc-shot-caption {
+  margin-top: 0.55rem;
+  padding-inline: 0.2rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--sl-color-gray-3);
+  max-width: min(100%, var(--shot-w, 42rem));
+}
+
+.doc-shot-wide .doc-shot-caption {
+  max-width: 44rem;
+}
+
+/* ---------- <MakiNote> component ---------- */
+/* Matches landing.css .margin-note and Maki's Panel: uniform 1px border,
+   surface ground, mascot beside copy, zero colored left bar. */
+.maki-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+  margin: 1.5rem 0;
+  padding: 0.95rem 1.15rem;
+  background: var(--maki-surface);
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-surface);
+  box-shadow: var(--maki-shadow-card);
+}
+
+.maki-note-mark {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--maki-radius-surface);
+  background: var(--maki-surface-2);
+  border: 1px solid var(--maki-border);
+  flex: none;
+}
+
+.maki-note-mark svg {
+  width: 2.15rem;
+  height: 2.15rem;
+  display: block;
+}
+
+.maki-note-mark svg text {
+  fill: var(--sl-color-gray-2);
+}
+
+.maki-note-body {
+  min-width: 0;
+}
+
+.maki-note-title {
+  margin: 0 0 0.2rem;
+  font-family: var(--sl-font);
+  font-weight: var(--maki-fw-semibold);
+  font-size: 0.9375rem;
+  color: var(--sl-color-white);
+  line-height: 1.35;
+}
+
+.maki-note-content {
+  font-size: 0.9125rem;
+  line-height: 1.6;
+  color: var(--sl-color-gray-2);
+}
+
+.maki-note-content > :first-child {
+  margin-top: 0;
+}
+
+.maki-note-content > :last-child {
+  margin-bottom: 0;
+}
+
+.maki-note-content p {
+  margin: 0.4rem 0;
+}
+
+.maki-note-content strong {
+  color: var(--sl-color-white);
+  font-weight: var(--maki-fw-semibold);
+}
+
+.maki-note-content a {
+  color: var(--sl-color-text-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.maki-note-content a:hover {
+  color: var(--sl-color-white);
+}
+
+.maki-note-content code {
+  font-family: var(--sl-font-mono);
+  font-size: 0.84em;
+  background: var(--sl-color-bg-inline-code);
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-xs);
+  padding: 0.08rem 0.34rem;
+}
+
+/* ---------- <Flow> component ---------- */
+.doc-flow {
+  list-style: none;
+  margin: 1.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.doc-flow[data-cols='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.doc-flow[data-cols='4'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.doc-flow-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1rem;
+  background: var(--maki-surface);
+  border: 1px solid var(--maki-border);
+  border-radius: var(--maki-radius-surface);
+  box-shadow: var(--maki-shadow-card);
+  min-width: 0;
+}
+
+.doc-flow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+
+/* Matches Maki's pill grammar: 15% soft tint + 1px border in same colour, radius-control */
+.doc-flow-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--maki-radius-control);
+  font-family: var(--sl-font);
+  font-weight: var(--maki-fw-semibold);
+  font-size: 0.78125rem;
+  color: var(--sl-color-accent-high);
+  background: var(--maki-brand-soft);
+  border: 1px solid var(--maki-brand-border);
+  white-space: nowrap;
+}
+
+.doc-flow-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sl-color-gray-4);
+  flex: none;
+}
+
+.doc-flow-title {
+  margin: 0;
+  font-family: var(--maki-font-display);
+  font-optical-sizing: auto;
+  font-weight: var(--maki-fw-bold);
+  font-size: 0.975rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--sl-color-white);
+}
+
+.doc-flow-detail {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--sl-color-gray-3);
+}
+
+/* ---------- Docs landing action row ---------- */
+.doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.doc-actions .sl-link-button {
+  margin: 0;
+}
+
+/* ---------- Lightbox <dialog> ---------- */
+/* Maki modal rule: opaque surfaces, radius-overlay, flat scrim with no backdrop-filter. */
+dialog.doc-lightbox {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sl-color-white);
+  max-width: min(1440px, 94vw);
+  max-height: 94vh;
+  overflow: visible;
+}
+
+dialog.doc-lightbox::backdrop {
+  background: var(--maki-scrim);
+}
+
+.doc-lightbox-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-height: 92vh;
+}
+
+.doc-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0.75rem 0.55rem 1rem;
+  background: var(--maki-surface);
+  border: 1px solid var(--maki-border-strong);
+  border-radius: var(--maki-radius-surface);
+  box-shadow: var(--maki-shadow-raised);
+}
+
+.doc-lightbox-caption {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--sl-color-gray-1);
+}
+
+.doc-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--maki-radius-control);
+  border: 1px solid var(--maki-border-strong);
+  background: var(--maki-surface-2);
+  color: var(--sl-color-white);
+  font: var(--maki-fw-semibold) 0.8125rem var(--sl-font);
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.14s var(--maki-ease-move), border-color 0.14s var(--maki-ease-move);
+}
+
+.doc-lightbox-close:hover {
+  background: var(--maki-surface-hover);
+  border-color: var(--maki-border-strong);
+}
+
+.doc-lightbox-stage {
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+  background: var(--maki-surface);
+  border: 1px solid var(--maki-border-strong);
+  border-radius: var(--maki-radius-overlay);
+  box-shadow: var(--maki-shadow-raised);
+  overflow: auto;
+}
+
+.doc-lightbox-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(1380px, 90vw);
+  max-height: 80vh;
+  border-radius: var(--maki-radius-chip);
+}
+
+/* ---------- Responsive adjustments ---------- */
+@media (max-width: 64rem) {
+  .doc-flow[data-cols='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 42rem) {
+  .doc-flow,
+  .doc-flow[data-cols='2'],
+  .doc-flow[data-cols='4'] {
+    grid-template-columns: 1fr;
+  }
+
+  .doc-flow-arrow svg {
+    transform: rotate(90deg);
+  }
+
+  .maki-note {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 0.65rem;
+  }
+
+  .maki-note-mark {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .maki-note-mark svg {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .doc-shot-frame {
+    padding: 4px;
+    border-radius: var(--maki-radius-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-markdown-content .sl-link-card,
+  .doc-shot-frame,
+  .doc-shot-zoom,
+  .sl-markdown-content :is(p, li) > img {
+    transition: none;
+  }
 }

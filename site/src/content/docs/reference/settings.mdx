@@ -1,0 +1,161 @@
+---
+title: Settings, tab by tab
+description: What each Settings tab holds, which cards only admins see, and how to link straight to one.
+---
+
+import { Aside, Badge, Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import settingsNewImg from '../../../assets/ui/pages/settings-new.webp';
+
+Use this page to find where a control lives. Each row below represents one card inside **Settings** (`/settings`).
+
+<CardGrid>
+  <Card title="Jump straight to a tab" icon="setting">
+    The open tab lives in the URL, such as `/settings?tab=downloads`.
+  </Card>
+  <Card title="Link a single card" icon="external">
+    Pass `s` and the card id, such as `/settings?s=sign-in`.
+  </Card>
+  <Card title="Search by keyword" icon="magnifier">
+    Open the command palette to search card names and settings keywords.
+  </Card>
+  <Card title="Spot what changed" icon="star">
+    After an upgrade, a **New** tab lists settings added since your previous version, and those controls carry a **New** pill until the next upgrade.
+  </Card>
+</CardGrid>
+
+<Aside type="note">
+**Admin** cards change the server. Cards marked Admin or requiring a permission are hidden from accounts that do not have it. A fresh install does not show the **New** tab.
+</Aside>
+
+<Shot
+  src={settingsNewImg}
+  alt="The Settings New tab showing recently added controls grouped by tab"
+  caption="After an upgrade, the New tab collects settings added since your previous version and links each one to its usual home."
+  wide
+/>
+
+## Tabs
+
+<Tabs>
+<TabItem label="Account">
+
+| Card | Who sees it | What it holds |
+| --- | --- | --- |
+| Sign-in | <Badge text="Everyone" variant="note" /> | Password, active sessions and sign out, two-factor authentication, linking single sign-on. |
+| API keys | <Badge text="Everyone" variant="note" /> | Creating and revoking the keys used for the REST API. See [API keys and the OpenAPI spec](/Maki/reference/api/). |
+
+</TabItem>
+<TabItem label="Preferences">
+
+| Card | Who sees it | What it holds |
+| --- | --- | --- |
+| Appearance | <Badge text="Everyone" variant="note" /> | Theme (light, dark or match the system), accent colour, and motion (page transitions, moving covers and faster animations, which stay off when the device asks for reduced motion). |
+| Accessibility | <Badge text="Everyone" variant="note" /> | Text size, high contrast, colour-blind palettes, larger controls, underlined links, a more readable font, text spacing, reduced transparency and how long popups stay. Saved on this device. |
+| Language | <Badge text="Everyone" variant="note" /> | Interface language. |
+| Title language | <Badge text="Everyone" variant="note" /> | Which form of series titles to show, such as romaji, native or original. |
+| Content rating | <Badge text="ChangeContentRating" variant="tip" /> | Which content ratings you see. |
+| Start page & Home | <Badge text="Everyone" variant="note" /> | The start page, the Home sections, their order and layout. |
+| Series cards | <Badge text="Everyone" variant="note" /> | Whether a cover shows reading progress on its ring or its bar. |
+| Series page | <Badge text="Everyone" variant="note" /> | Related-series rails on a series page, and using the full window width. |
+| Notifications | <Badge text="Everyone" variant="note" /> | In-app notifications, including new chapters, achievements, new sequels and spin-offs of series you read, and Discover Weekly. |
+| Push notifications | <Badge text="Everyone" variant="note" /> | Browser push notifications, and whether this device receives them. |
+
+</TabItem>
+<TabItem label="Reading">
+
+| Card | Who sees it | What it holds |
+| --- | --- | --- |
+| Reader profiles | <Badge text="Everyone" variant="note" /> | Reading direction, page fit, tap zone layout, page background, auto next chapter, skip recaps, hide credit pages, progress rail, Enhance, and profiles by series type. |
+| Keyboard shortcuts | <Badge text="Everyone" variant="note" /> | The reader's keys and the search shortcut. |
+| Ratings | <Badge text="Everyone" variant="note" /> | Whole numbers or one decimal, and the categories used by Break it down. |
+| Progress & achievements | <Badge text="Everyone" variant="note" /> | Achievements, levels, streak and reading goal, leaderboard, time zone. |
+| Reading status | <Badge text="Everyone" variant="note" /> | Optional rules that put a series on hold, or drop it, after a number of days without reading. |
+| Rating prompts | <Badge text="Everyone" variant="note" /> | Whether Maki asks how a series is going while you read, and at the end of each volume. |
+| OPDS catalogue | <Badge text="UseOpds" variant="tip" /> | Your feed URL and token for reading apps, and the Komga address. |
+| KOReader progress sync | <Badge text="UseOpds" variant="tip" /> | Syncing reading progress with KOReader. |
+| Offline reading | <Badge text="Everyone" variant="note" /> | Saving series to this device for offline reading, and installing Maki as an app. |
+| Kavita read sync | <Badge text="Everyone" variant="note" /> | Only shown when a Kavita connection exists. Pushing read status to Kavita and importing it from Kavita. |
+
+</TabItem>
+<TabItem label="Library">
+
+| Card | Who sees it | What it holds |
+| --- | --- | --- |
+| Root folders | <Badge text="Admin" variant="caution" /> | The library folders Maki reads, with the free space on each and the free space to keep before downloads wait (5 GB by default). Add one by path or with the folder browser, or edit one whose path changed. |
+| Root folder rules | <Badge text="Admin" variant="caution" /> | Which root folder a new series goes to, by type, genre, content rating, who added it or how. |
+| Drop folder | <Badge text="Admin" variant="caution" /> | A folder Maki checks every few minutes and imports matching files from. |
+| Naming | <Badge text="Admin" variant="caution" /> | Naming templates for series folders, chapter files and chapter titles, and renaming existing files. |
+| File name parsing | <Badge text="Admin" variant="caution" /> | The markers and terms Maki looks for in file names, such as volume and chapter markers. |
+| ComicInfo & covers | <Badge text="Admin" variant="caution" /> | Writing ComicInfo.xml into imported files, and saving a cover.jpg in each series folder. |
+| Page conversion | <Badge text="Admin" variant="caution" /> | Converting pages to WebP, AVIF or JPEG XL to save disk space, splitting tall pages, how many pages convert at once, and the pass over the existing library. The setup has its own page at `/settings/page-conversion`. |
+| Server upscaling | <Badge text="Admin" variant="caution" /> | Whether upscaling is on, the models to download, CPU threads, JPEG XL for colour pages, the disk cache size, and Prepare chapters ahead. |
+| Credit pages | <Badge text="Admin" variant="caution" /> | Finding credit pages across the library in the background, and the release groups behind them. |
+| Watermarks | <Badge text="Admin" variant="caution" /> | Removing the logos aggregator sites stamp on pages. |
+| Recycle bin | <Badge text="DeleteSeries" variant="tip" /> | How long deleted files are kept (14 days by default) and restoring them. |
+| New series defaults | <Badge text="Admin" variant="caution" /> | Defaults for new series: monitoring, skip specials, skip chapter 0, incognito. |
+| Auto-tag rules | <Badge text="ManageTags" variant="tip" /> | Tagging a new series as it is added, by genre, type, content rating, root folder or how it came in. |
+| Metadata database | <Badge text="Admin" variant="caution" /> | The local MangaBaka database: its status and a refresh. |
+| Semantic search & recommendations | <Badge text="Admin" variant="caution" /> | The embedding model behind semantic search and recommendations. |
+
+</TabItem>
+<TabItem label="Downloads">
+
+Every card on this tab is <Badge text="Admin" variant="caution" /> only.
+
+| Card | What it holds |
+| --- | --- |
+| Download queue | Concurrent chapter downloads, retry attempts, the time before giving up on a chapter, and the stray chapter limit. |
+| Smart Download | Smart Download and its unread trigger. |
+| Clean up read chapters | Automatic deletion of read chapters, with a retention period. |
+| Languages | The languages to download, and their priority. |
+| Sources | Source order and priority, which sources are on, adult sources, looking for new sources, looking for volume releases first, downloading volumes instead of chapters, and [custom sources](/Maki/guides/sources/custom-sources/) and their repositories. |
+| Madokami | The login for the [Madokami](/Maki/guides/sources/built-in-sources/#madokami) source. |
+| FlareSolverr | The FlareSolverr address, used for Cloudflare-protected sources. |
+| Source proxy | One HTTP proxy and the sources that use it. |
+| Indexer | The indexer connection (Prowlarr or Jackett) and its categories. |
+| Download client | The torrent client (qBittorrent, Transmission or Deluge), its categories and path mapping, whether finished torrents are hardlinked, whether they are removed right after import or after seeding, the stalled torrent limit, and the declined releases list. |
+| Quality profiles | Upgrade profiles: the cutoff score, the minimum gain and maximum loss limits, and the resolution and compression weights. |
+| Quality formats | Format scores and the conditions that match them, such as regex, minimum width and image format. |
+| Upgrade scan | The default profile, automatic upgrades, their schedule and limits, and whether chapters you have read are skipped. |
+| Volume releases | Searching for volume packs and grabbing them, searching for chapters no source has, minimum seeders, and approving volume releases automatically. |
+
+</TabItem>
+<TabItem label="Integrations">
+
+| Card | Who sees it | What it holds |
+| --- | --- | --- |
+| Kavita | <Badge text="Admin" variant="caution" /> | The Kavita connection, its libraries, path mapping, and which account owns progress. |
+| Suwayomi | <Badge text="Admin" variant="caution" /> | The Suwayomi connection and its extension sources. See [Built-in sources](/Maki/guides/sources/built-in-sources/). |
+| Trackers | <Badge text="UseTrackers" variant="tip" /> | AniList, MyAnimeList, Kitsu, MangaUpdates and MangaBaka connections, rating sync for each one (including "so far" ratings), importing reading progress, using a tracker's manga list for recommendations, and the sync interval. |
+| Import lists | <Badge text="UseTrackers" variant="tip" /> | Importing series from tracker lists, with optional automatic adding. |
+| Notification connections | <Badge text="Admin" variant="caution" /> | Outgoing notifications to Discord, webhooks, Telegram, ntfy and other services, and the events each one receives. |
+
+</TabItem>
+<TabItem label="Users & security">
+
+Every card on this tab is <Badge text="Admin" variant="caution" /> only.
+
+| Card | What it holds |
+| --- | --- |
+| Users | Accounts, their permissions, adding users and disabling them. Single-user mode is a control inside this card. |
+| Sign-in policy | Lockout after failed attempts, and session lifetime. |
+| Sign-in page | The blurred cover mosaic behind the sign-in card. |
+| Single sign-on | The OpenID Connect provider: issuer, client details and automatic provisioning. |
+
+</TabItem>
+<TabItem label="System">
+
+Every card on this tab is <Badge text="Admin" variant="caution" /> only.
+
+| Card | What it holds |
+| --- | --- |
+| Network | The HTTPS requirement (which also sends HSTS), trusted proxies and allowing other devices on your network. |
+| Backup & restore | Creating and restoring backups, scheduled backups, and how many to keep. |
+| Image cache | Rebuilding the image cache and clearing cached covers. |
+| Library health | Automatic scanning and the daily reconciliation, when it runs, and the disk and backup freshness thresholds. |
+| Logs | The log viewer, downloads, log level, request logging, file size and how many to keep, and the access log. |
+| Updates | Checking for a new Maki version, and its release notes. |
+
+</TabItem>
+</Tabs>

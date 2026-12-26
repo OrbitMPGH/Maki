@@ -1,0 +1,78 @@
+---
+title: Install as an app and read offline
+description: Add Maki to your home screen, save chapters and get push notifications.
+---
+
+import { Card, CardGrid, Steps, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import offlineReadingImg from '../../../../assets/ui/settings/offline-reading.webp';
+import pushNotificationsImg from '../../../../assets/ui/settings/push-notifications.webp';
+
+<Aside type="caution" title="HTTPS required for offline & push">
+  Offline reading and push notifications require Maki to be served over **HTTPS** (or opened on
+  `localhost`). Browsers block service workers, offline storage, and push on plain
+  `http://192.168.x.x:8990`, so those controls stay hidden until you put Maki behind a reverse
+  proxy with a certificate. See
+  [Exposing Maki to the internet](/Maki/installation/reverse-proxy-https/). "Add to Home Screen"
+  still works over plain HTTP, just without the offline parts.
+</Aside>
+
+## Save chapters for offline
+
+Pick any of three ways to store chapters on your device:
+
+- **One chapter**: choose **Save for offline** in a chapter row's menu.
+- **A whole series**: choose **This device → Save unread chapters for offline** in the series
+  actions menu.
+- **Automatically**: turn on **Keep upcoming chapters** under **Settings → Reading → Offline
+  reading** to keep up to 10 upcoming unread chapters on the device.
+
+That settings page also shows storage used and every saved chapter. Saved copies live per device
+and per account, and signing out keeps them. Maki removes a saved copy if its file disappears from
+the server or you lose access to it. Deleting a single saved chapter offers **Undo**, which works
+offline too.
+
+<Shot
+  src={offlineReadingImg}
+  alt="Offline reading settings with storage used on this device, Keep upcoming chapters set to Off, an empty Saved chapters list and a Remove everything from this device button"
+  caption="Manage offline storage and upcoming auto-saves per device."
+/>
+
+## Browsing and reading offline
+
+<CardGrid>
+  <Card title="Browse without a signal" icon="laptop">
+    The app shell, covers, Home, Library, and series pages you have already visited all open
+    offline. Filter your Library with the **Saved on this device** chip to see what is ready to
+    read. A slim banner indicates offline mode, and an unreachable server never signs you out.
+  </Card>
+  <Card title="Progress syncs when back online" icon="approve-check">
+    Pages read offline are queued on the device and sent once Maki is reachable again. Your reading
+    time lands on the day you actually read.
+  </Card>
+</CardGrid>
+
+<MakiNote mood="awake" title="iPhone and iPad users: install first">
+  Safari clears site data after seven days without use unless Maki is added to your Home Screen,
+  and iOS only delivers push notifications to the installed app. Add Maki to your Home Screen
+  before saving chapters.
+</MakiNote>
+
+## Push notifications
+
+<Steps>
+  1. Open **Settings → Preferences → Push notifications** on the device you want to notify and turn
+     on **Notify this device** (up to 20 devices per account).
+  2. Click **Send test** to confirm delivery.
+  3. In the Notifications table, use the **Push** column next to **Bell** to pick which events send
+     a push. An event needs **Bell** enabled as well as **Push** on that device. New chapters and
+     finished downloads push by default.
+</Steps>
+
+<Shot
+  src={pushNotificationsImg}
+  alt="Push notifications card with the Notify this device switch off"
+  caption="Enable push notifications per device under Settings → Preferences."
+/>

@@ -1,0 +1,126 @@
+---
+title: Discover rails
+description: Each rail on the Discover Browse tab, its heading, and what feeds it.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import weeklyImg from '../../../../assets/ui/discover/weekly.webp';
+import railImg from '../../../../assets/ui/discover/rail.webp';
+import sideInterestsImg from '../../../../assets/ui/discover/side-interests.webp';
+import readersLikeYouImg from '../../../../assets/ui/discover/readers-like-you.webp';
+import trendingImg from '../../../../assets/ui/discover/trending.webp';
+import genreWallImg from '../../../../assets/ui/discover/genre-wall.webp';
+
+The rails on the Discover **Browse** tab, in the order they ship. For how the engine ranks titles,
+see [How recommendations work](/Maki/guides/recommendations/how-it-works/), and for the full page
+tour, see [Discover](/Maki/features/discover/).
+
+<Aside type="tip" title="Layout, Show more, and card reasons">
+  Use **Edit layout** to reorder or hide any rail. Most rails include a **Show more** button that
+  opens the full filtered list inside Discover (on catalogue and genre rails, it opens the Add
+  series page with matching sort and filters instead). When every card in a rail shares one reason,
+  Maki states it once above the row; otherwise each card names its own reason, and no title is
+  cited more than twice in any run of 20 cards.
+</Aside>
+
+## Discover Weekly
+
+Up to five new series every Monday, picked once for the week and kept in the same order. Each pick
+explains why it was chosen. Maki never offers a title twice, and excludes anything in your library,
+your shortlist, your usual first page of recommendations, or your hidden list. **Previous weeks**
+lets you browse every past Monday's picks.
+
+<Shot
+  src={weeklyImg}
+  alt="Discover Weekly with five covers and the selected pick, Hellsing, open with the reason it was chosen"
+  caption="Five fresh picks every Monday, each with an explanation and an archive of previous weeks."
+/>
+
+<MakiNote mood="pleased" title="Monday delivery alerts">
+  Turn on **Discover Weekly is ready** in the Discover group under **Settings → Preferences →
+  Notifications** to get a nudge each week. It is off by default and never spoils the titles.
+</MakiNote>
+
+## Based on your recent activity
+
+Under **Because you read**, this rail displays covers of up to six series you read most recently,
+each linking to its series page. Series in full incognito are skipped, and titles you thumbed down,
+rated low, or ignored as a seed are excluded.
+
+<Shot
+  src={railImg}
+  alt="The Based on your recent activity rail with Because you read chips for recent series above cards that name each pick's link, such as Spin-off of or Sequel to"
+  caption="Recent reads anchor each pick with clear links like spin-offs, sequels, or close matches."
+/>
+
+## New from creators you follow
+
+Catalogue titles from the last 12 months by creators and studios you follow, newest first. Stays
+hidden until you follow someone. See [Follow creators](/Maki/guides/recommendations/follow-creators/).
+
+## Side interests
+
+Highlights smaller themes tucked inside your shelf, with each row titled **Another side of your
+library** followed by the theme name:
+
+- A theme needs at least two works that mark it as a core story element, and must cover at most
+  35% of your library (so broad main themes do not qualify).
+- At most two rows appear, and each row requires at least three matching picks.
+- Omitted if you have no vector index or fewer than six series on your shelf.
+
+<Shot
+  src={sideInterestsImg}
+  alt="Another side of your library, with an Iyashikei row drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&! next to a Martial Artist row"
+  caption="Surfaces niche themes that make up a smaller pocket of your shelf."
+/>
+
+## Readers like you
+
+Titled **Readers like you also finished** with the subtitle *From readers whose finished series
+look like yours.* Built from series you have completed (not ones still unread on your shelf) and
+matched against cohorts of similar readers. Hidden if no cohort matches.
+
+<Shot
+  src={readersLikeYouImg}
+  alt="The Readers like you also finished rail with its subtitle and a row of title cards"
+  caption="Cohort-based picks drawn from series you have actually finished."
+/>
+
+## Trending now
+
+Titles climbing fastest in popularity across the local catalogue.
+
+<Shot
+  src={trendingImg}
+  alt="The Trending now rail with ten numbered titles and how many places each climbed this month"
+  caption="Fastest-rising titles this month with their rank climb."
+/>
+
+## Browse the catalogue & Every genre
+
+<CardGrid>
+  <Card title="Browse the catalogue" icon="list-format">
+    Five built-in catalogue rails: **Most popular**, **Newly released**, **Top rated**, **Popular
+    manhwa**, and **Popular manhua**. Drawn from the local MangaBaka database, so they stay empty
+    until the snapshot finishes downloading.
+  </Card>
+  <Card title="Every genre" icon="open-book">
+    A visual wall with one tile per genre. Clicking any tile opens that genre's most popular
+    titles, headed **Popular in** followed by the genre name.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={genreWallImg}
+  alt="The Every genre wall with one tile per genre, each showing a few covers and a popular title, from Action to Girls Love"
+  caption="Jump straight into any genre from the visual genre wall."
+/>
+
+## Next steps
+
+Want a rail built around your own filters? Create a
+[custom rail](/Maki/guides/recommendations/custom-rails/). To steer what feeds these rails, see
+[Tune what you see](/Maki/guides/recommendations/feedback/).

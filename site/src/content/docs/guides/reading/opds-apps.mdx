@@ -1,0 +1,66 @@
+---
+title: Reading over OPDS and Komga
+description: Connect Panels, Chunky, Mihon and other apps to Maki.
+---
+
+import { Steps, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import opdsOnImg from '../../../../assets/ui/settings/opds-on.webp';
+
+Outside apps can read from Maki over OPDS 1.2 (with OPDS-PSE page streaming) or the
+Komga-compatible API. Both are off by default.
+
+## Set up OPDS
+
+OPDS works with Panels, Chunky, KOReader, Mihon, and other OPDS-compatible readers. Each user's
+feed URL carries its own rotatable token.
+
+<Steps>
+  1. Turn on the OPDS catalogue under **Settings → Reading → OPDS catalogue**.
+  2. Copy the feed URL immediately. It is shown only once, right after you enable the catalogue or
+     regenerate the token.
+  3. Paste the URL into your reader app as a new catalogue.
+</Steps>
+
+<Shot
+  src={opdsOnImg}
+  alt="OPDS catalogue card with Enable the OPDS catalogue on, the feed URL shortened with a Regenerate button, Track reading progress from OPDS on, and the Komga-compatible API on with its server address"
+  caption="Enable OPDS, copy your one-time feed URL, and toggle progress tracking."
+/>
+
+<Aside type="tip">
+  Connecting from outside your home network? Swap the host in the feed URL for your external
+  address. See [Reverse proxy and HTTPS](/Maki/installation/reverse-proxy-https/).
+</Aside>
+
+## How OPDS behaves
+
+<CardGrid>
+  <Card title="Page streaming & progress" icon="open-book">
+    Each page an app streams saves your resume position. A chapter completes on its last page only
+    after you have opened it, so apps that prefetch the last page early do not mark it read by
+    mistake.
+  </Card>
+  <Card title="Thumbnails & shelves" icon="list-format">
+    Chapter entries use their first page as a thumbnail (falling back to the series cover if it
+    cannot render). Archived series are left out of the feed until restored (see
+    [Archiving a series](/Maki/guides/library/archiving/)). The on-deck shelf hides On hold and
+    Dropped series until you read them again.
+  </Card>
+  <Card title="Image formats" icon="document">
+    Streamed JPEG XL pages always go out as WebP because most OPDS apps cannot decode JPEG XL. A
+    CBZ downloaded whole keeps its JPEG XL pages, so if you download for offline reading, keep page
+    conversion on WebP or AVIF. See [Page conversion](/Maki/guides/library/page-conversion/).
+  </Card>
+  <Card title="KOReader & Komga apps" icon="external">
+    Using KOReader for offline sync? See [KOReader](/Maki/guides/reading/koreader/). Using apps
+    that only speak Komga (like the Mihon Komga extension or Tachimanga)? See
+    [Komga-compatible apps](/Maki/guides/reading/komga-apps/).
+  </Card>
+</CardGrid>
+
+## Komga-compatible API
+
+Apps that only connect to a Komga server, such as the Mihon Komga extension and Tachimanga, can use
+Maki's Komga-compatible API instead. See [Komga-compatible apps](/Maki/guides/reading/komga-apps/).

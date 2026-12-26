@@ -3,119 +3,181 @@ title: Page enhance
 description: Sharpen soft, low-resolution pages in the reader, in the browser or on the server.
 ---
 
+import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 import ImageCompare from '../../../components/ImageCompare.astro';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import Flow from '../../../components/docs/Flow.astro';
 import normal from '../../../assets/normal.png';
 import upscaled from '../../../assets/upscaled.png';
+import settingsEnhance from '../../../assets/ui/reader/settings-enhance.webp';
+import upscaling from '../../../assets/ui/settings/upscaling.webp';
 
 Enhance sharpens soft, low-resolution pages in the built-in reader, which helps most on a large
-screen. It is off until a reader turns it on. Library files are never modified.
+screen. It is off until a reader turns it on, and library files are never modified.
 
 <ImageCompare before={normal} after={upscaled} alt="Manga page" />
 
 ## Two tiers, one setting
 
-- **Browser methods** (**Light**, **Balanced**, **Strong**) run Anime4K shaders on the reader's own
-  device. They are always available and need WebGL2.
-- **Server methods** (**Maki 2x**, **Maki 2x Pro**, **Real-ESRGAN**, **SPAN-S**) run ONNX models on
-  the Maki server. They appear in the Method list under "On the server" once an admin has enabled
-  them, and stay disabled, marked Downloading or Not available, until the model is ready. Maki 2x is
-  Maki's own model, trained to look like Real-ESRGAN at well under half the cost, and is the default
-  and the recommended one. Maki 2x Pro is slower and looks better, with separate weights for greyscale
-  and colour pages. Real-ESRGAN (animevideov3) gives the crispest line art and flattens screentone.
-  SPAN-S is IllustrationJaNai's sharp model. The settings page marks each one's speed and quality.
-
 A greyscale page stays greyscale whichever method draws it.
+
+<Tabs>
+  <TabItem label="Browser methods (WebGL2)">
+
+  **Light**, **Balanced** and **Strong** run Anime4K shaders directly on the reader's own device.
+  They are always available, need no server CPU and require WebGL2.
+
+  </TabItem>
+  <TabItem label="Server methods (ONNX)">
+
+  Server methods run ONNX models on the Maki server. They appear in the Method list under "On the
+  server" once an admin enables them, and stay disabled (marked **Downloading** or **Not
+  available**) until the model is ready. The settings page marks each one's speed and quality.
+
+  | Model | Character |
+  |---|---|
+  | **Maki 2x** (default, recommended) | Maki's own model, trained to look like Real-ESRGAN at well under half the cost |
+  | **Maki 2x Pro** | Slower and higher quality, with separate weights for greyscale and colour pages |
+  | **Real-ESRGAN** (animevideov3) | Crisp line art, flattens screentone |
+  | **SPAN-S** | IllustrationJaNai's sharp model |
+
+  </TabItem>
+</Tabs>
 
 ## Turning it on
 
-In the reader's settings panel, open **Enhance**, set it to Off, Auto or Always and pick a
-**Method**. The same two fields are in reading profiles and in per-series overrides, so they follow
-the usual order: series override, pinned profile, type profile, your default.
+In the reader's settings panel, open **Enhance**, set it to **Off**, **Auto** or **Always** and
+pick a **Method**. The same two fields live in reading profiles and per-series overrides, applied
+in this order:
 
-![Reader Enhance panel with Enhance set to Always, Method Real-ESRGAN, While the server works on Strong, Upscale progress on Line, the Whole chapter switch off and Don't enhance set to Volume](../../../assets/ui/reader/settings-enhance.webp)
+<Flow
+  steps={[
+    { label: '1', title: 'Series override', detail: 'Highest priority' },
+    { label: '2', title: 'Pinned profile', detail: 'Explicitly assigned' },
+    { label: '3', title: 'Type profile', detail: 'Manga, Comic or Webtoon' },
+    { label: '4', title: 'Your default', detail: 'Fallback setting' },
+  ]}
+/>
 
-**Auto** enhances a page when it is shown at least 1.2 times larger than its source on either side,
-or when the page looks soft and blurry at the size it is shown. A sharp page in a small window stays
-plain, and so does a large page that is slightly soft at full size but sharp on screen.
+<Shot
+  src={settingsEnhance}
+  alt="Reader Enhance panel with Enhance set to Always, Method Real-ESRGAN, While the server works on Strong, Upscale progress on Line, the Whole chapter switch off and Don't enhance set to Volume"
+  caption="Configure Enhance mode, model, fallback shader, progress indicator and quality-tier exclusions."
+/>
 
-Hold **H** or the toolbar's compare button to see the original page.
+<CardGrid>
+  <Card title="Auto mode" icon="star">
 
-**Don't enhance** skips chapters by file quality. Tick any of **Volume**, **Official**,
-**Scanlator**, **Aggregator** or **Unknown**, and chapters whose file has that tier show the plain
-page and never reach the server queue. It starts with **Volume** ticked. With nothing ticked, the
-placeholder reads "Every quality is enhanced". The tiers are described under
-[Source tiers](/Maki/guides/library/chapter-upgrades/#source-tiers).
+  Enhances a page when it is shown at least 1.2x larger than its source on either side, or when the
+  page looks soft and blurry at the size it is shown. A sharp page in a small window stays plain,
+  and so does a large page that is slightly soft at full size but sharp on screen.
+
+  </Card>
+  <Card title="Instant compare" icon="open-book">
+
+  Hold <kbd>H</kbd> or the toolbar's compare button at any time to see the original unenhanced page.
+
+  </Card>
+  <Card title="Don't enhance by quality tier" icon="setting">
+
+  Tick any of **Volume**, **Official**, **Scanlator**, **Aggregator** or **Unknown** to show plain
+  pages for that tier and keep them out of the server queue. Starts with **Volume** ticked; with
+  nothing ticked, the placeholder reads "Every quality is enhanced". See
+  [Source tiers](/Maki/guides/library/chapter-upgrades/#source-tiers).
+
+  </Card>
+</CardGrid>
 
 ## Server progress
 
-While a server method is still working on the page on screen, the fallback shows meanwhile. With
-the reader's bars hidden, a thin line along the bottom edge shows the progress. With the bars
-showing, the compare button and the page bar show it instead, and the page bar marks the pages ahead
-that are already upscaled in light grey, like the buffered part of a video.
+While a server method is working on the page on screen, your browser fallback shows meanwhile:
 
-**Upscale progress** in the Enhance settings picks what shows while the bars are hidden: **Line**
-(the default), **Detailed** (a pill that says whether the page is waiting, upscaling or loading) or
-**Hidden**.
+- **Bars hidden.** A thin line along the bottom edge shows progress by default.
+- **Bars visible.** The compare button and the page bar show progress instead, and the page bar
+  marks already-upscaled pages ahead in light grey, like the buffered part of a video.
+
+**Upscale progress** in the Enhance settings chooses what appears while the bars are hidden:
+**Line** (default), **Detailed** (a pill saying whether the page is waiting, upscaling or loading)
+or **Hidden**.
 
 ## Working ahead
 
-Paged mode enhances the pages in the preload window. Continuous mode sizes its range by pixels
-instead of pages, so a chapter of many short slices is enhanced well down the strip and one of a few
-very tall slices only a page or two ahead, within what the device can hold. Near a chapter's end, a
-server method also queues the next chapter's first pages, so it opens already upscaled.
+<CardGrid>
+  <Card title="Preload window" icon="right-arrow">
 
-Pages you have paged past drop out of the server queue, and a page still running is abandoned when
-you skip ahead or switch chapter.
+  Paged mode enhances pages in the preload window. Continuous mode sizes its range by pixels instead
+  of pages, so short slices enhance well down the strip while very tall slices stay within device
+  memory. Near a chapter's end, a server method also queues the next chapter's first pages. Pages
+  you skip past drop out of the queue, and an in-flight page is abandoned when you jump ahead or
+  switch chapter.
 
-**Whole chapter**, off by default and shown only for server methods, keeps the server upscaling every
-page of the open chapter, ahead first and then behind, so fast reading doesn't catch up with it,
-and then carries straight on through the whole next chapter, so it opens already upscaled. A next
-chapter whose quality tier your settings skip (volumes, by default) is left alone. Leaving the
-chapter cancels the rest.
+  </Card>
+  <Card title="Whole chapter" icon="list-format">
 
-An admin can also turn on **Prepare chapters ahead**, which upscales the next chapter of the series
-you are reading while nobody is reading, so they open sharp on any device. It only covers series set
-to Reading with Enhance on Always and a server model, and stops the moment someone opens a page. See
-[Page enhance (upscaling)](/Maki/guides/library/page-enhance/#prepare-chapters-ahead).
+  Off by default and shown only for server methods. Keeps the server upscaling every page of the
+  open chapter (ahead first, then behind) so fast reading does not catch up with it, then carries
+  straight into the whole next chapter unless its quality tier is skipped (volumes by default).
+  Leaving the chapter cancels the rest.
+
+  </Card>
+  <Card title="Prepare chapters ahead (admin)" icon="clock">
+
+  An admin can turn on **Prepare chapters ahead** to upscale the next chapter of series you are
+  reading while nobody is reading. It only covers series set to **Reading** with Enhance on
+  **Always** and a server model, and stops the moment someone opens a page. See
+  [Page enhance (upscaling)](/Maki/guides/library/page-enhance/#prepare-chapters-ahead).
+
+  </Card>
+</CardGrid>
 
 ## Fallbacks
 
-A server method shows a browser method on this device while its page is not ready. The default is
-**Balanced**. Choose **Light**, **Strong** or **None** (the plain page) under "While the server
-works" in the reader settings, or "Fallback" in a reading profile.
+A server method displays a browser method on your device while the server page is not ready. The
+default is **Balanced**; pick **Light**, **Strong** or **None** (plain page) under **While the
+server works** in reader settings, or **Fallback** in a reading profile.
 
-The fallback stays on for good when the reader is offline, the admin tier is off or the model is not
-downloaded. A device without WebGL2 shows plain pages, and the browser methods read "Not supported
-on this device".
+The fallback stays on for good when the reader is offline, server upscaling is disabled or the
+model is not downloaded yet. A device without WebGL2 shows plain pages, and browser methods read
+"Not supported on this device".
 
 ## Server upscaling (admins)
 
-![Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows](../../../assets/ui/settings/upscaling.webp)
+<Shot
+  src={upscaling}
+  alt="Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows"
+  caption="Admins pick allowed models, thread counts, JPEG XL colour output, cache limits and Prepare ahead."
+  wide
+/>
 
-Settings, Library, **Server upscaling** has:
+Under **Settings → Library → Server upscaling**, admins configure:
 
-- the on switch and the list of models readers may use
-- **Threads per page**
-- **JPEG XL for colour pages**, which saves upscaled colour pages as JPEG XL (WebP for browsers that
-  cannot show it)
-- the cache cap (1 GB by default) and **Clear cache**
-- **Test speed**, which times one built-in sample page
-- **Prepare chapters ahead**, off by default
+| Setting | What it controls |
+|---|---|
+| **Enable & model list** | Turns server upscaling on and picks which models readers may use |
+| **Threads per page** | CPU threads dedicated to tiling each page |
+| **JPEG XL for colour pages** | Saves upscaled colour pages as JPEG XL (WebP for browsers without support) |
+| **Page cache** | Cache cap (1 GB by default) and **Clear cache** button |
+| **Test speed** | Times one built-in sample page on your hardware |
+| **Prepare chapters ahead** | Idle-time pre-upscaling for active readers (off by default) |
 
-Maki 2x and Maki 2x Pro ship with Maki and work offline. Maki downloads the others from a Maki GitHub release when
-an admin ticks one and saves, or from its Download button, and checks its SHA-256. Some are licensed for non-commercial use only; the per-model licences are in
-[THIRD_PARTY_NOTICES.md](https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md).
+**Maki 2x** and **Maki 2x Pro** ship with Maki and work offline. Maki downloads the other models
+from a Maki GitHub release when an admin ticks one and saves (or clicks its Download button) and
+verifies its SHA-256. Some models are licensed for non-commercial use only; per-model licences live
+in [THIRD_PARTY_NOTICES.md](https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md).
 
-A page takes seconds of server CPU, a few times longer on a NAS, so the queue is capped per reader
-and shared fairly between readers. Each page is split into small tiles that run in parallel, and
-flat areas skip the model. Pages over 16 megapixels are never upscaled on the server, since one can
-take around 2 GB of memory. The reader uses the browser method for those pages instead.
-
-Colour pages saved with a wide-gamut colour profile, such as Adobe RGB, are converted to sRGB before
-upscaling.
+A page takes seconds of server CPU (a few times longer on a NAS), so the queue is capped per reader
+and shared fairly between readers. Each page splits into small tiles that run in parallel, flat
+areas skip the model, and pages over 16 megapixels fall back to the browser method (since one can
+use around 2 GB of memory). Colour pages with a wide-gamut profile such as Adobe RGB are converted
+to sRGB before upscaling.
 
 ## Privacy
 
+<MakiNote mood="pleased" title="Stays on your hardware">
+
 Pages never leave your server or your device. The only outside traffic is model downloads from
-GitHub, and those start only when an admin asks for a model. Upscaled pages are a disposable cache
-under the config folder, oldest-used dropped first, and they can be cleared at any time.
+GitHub, and those start only when an admin asks for a model. Upscaled pages live in a disposable
+cache under the config folder, oldest-used dropped first, and can be cleared at any time.
+
+</MakiNote>

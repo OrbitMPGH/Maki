@@ -13,6 +13,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/OrbitMPGH/Maki' }],
       editLink: { baseUrl: 'https://github.com/OrbitMPGH/Maki/edit/main/site/' },
       customCss: [
+        '@fontsource-variable/bricolage-grotesque/opsz.css',
         '@fontsource/onest/400.css',
         '@fontsource/onest/500.css',
         '@fontsource/onest/600.css',
@@ -20,11 +21,14 @@ export default defineConfig({
         '@fontsource/jetbrains-mono/400.css',
         './src/styles/maki.css',
       ],
+      components: {
+        Footer: './src/components/docs/FooterWithLightbox.astro',
+      },
       lastUpdated: true,
       sidebar: [
         {
           label: 'Introduction',
-          collapsed: true,
+          collapsed: false,
           items: [
             'introduction/what-is-maki',
             'introduction/how-it-works',

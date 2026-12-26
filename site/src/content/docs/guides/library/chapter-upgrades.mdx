@@ -1,0 +1,147 @@
+---
+title: Chapter upgrades and quality
+description: How Maki replaces a chapter with a better copy, how quality profiles and quality formats decide what counts as better, and where the replaced file goes.
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+
+import qualityProfile from '../../../../assets/ui/settings/quality-profile.webp';
+import profilesCard from '../../../../assets/ui/settings/profiles.webp';
+import formatsCard from '../../../../assets/ui/settings/formats.webp';
+import activityUpgrades from '../../../../assets/ui/pages/activity-upgrades.webp';
+import upgradesCard from '../../../../assets/ui/settings/upgrades.webp';
+
+An upgrade swaps a chapter you already have for a better copy of the same chapter. Configure profiles in **Settings → Downloads → Quality profiles**, formats in **Settings → Downloads → Quality formats**, and the daily scan in **Settings → Downloads → Upgrade scan**.
+
+<Flow
+  steps={[
+    { label: '1. Tier', title: 'Compare origin tier', detail: 'Tiers are checked before any numeric score.' },
+    { label: '2. Score', title: 'Sum formats & pixels', detail: 'Combines format scores with measured resolution and compression.' },
+    { label: '3. Gate', title: 'Check cutoff & locks', detail: 'Respects page tolerance, protect flags and shared volume files.' },
+    { label: '4. Swap', title: 'Move old file to trash', detail: 'Keeps history so upgrades can be reverted.' },
+  ]}
+/>
+
+## Source tiers
+
+Every copy carries a tier showing where it came from. Tiers are compared before anything else, and a profile can reorder them, group two as equal, or switch any tier off. Default order, highest first:
+
+<CardGrid>
+  <Card title="1. Volume" icon="open-book">
+    A digital volume release, usually from a torrent.
+  </Card>
+  <Card title="2. Official" icon="approve-check-circle">
+    An official source such as MANGA Plus or WEBTOON.
+  </Card>
+  <Card title="3. Scanlator" icon="pencil">
+    A scanlation source, or a torrent whose tags name a group.
+  </Card>
+  <Card title="4. Aggregator" icon="document">
+    A copy scraped from an aggregator source.
+  </Card>
+  <Card title="5. Unknown" icon="question">
+    An imported file Maki has not measured, or whose origin is lost.
+  </Card>
+</CardGrid>
+
+## Quality profiles
+
+A profile decides which tiers a series accepts and when a chapter stops being upgraded. Each series uses the default profile unless you pin another under **Upgrades → Quality profile** in its actions menu.
+
+| Setting | What it does |
+| --- | --- |
+| **Tier order**, **Allowed** | Which tiers count, and in what order |
+| **Cutoff** | Upgrading stops once a file reaches this tier and, if **Upgrade until score** is set, that score |
+| **Upgrade until score** | Score a file must reach before upgrading stops. `0` ignores the score, so only the cutoff matters |
+| **Minimum score gain** | How much better a same-tier copy must score to replace the file |
+| **Maximum score loss for a higher tier** | How much worse a higher-tier copy may score and still replace the file. Empty means a higher tier always wins |
+| **Page tolerance %** | How many fewer pages a candidate may have than the file it replaces |
+| **Resolution weight**, **Compression weight** | Points for image sharpness and compression. `0` turns each off |
+| **Allow replacing unknown-tier files** | Lets unmeasured imports be replaced |
+| **Format scores** | Points for each quality format |
+| **Let the daily scan upgrade this profile's series** | Includes the profile in the daily scan |
+
+<Shot
+  src={qualityProfile}
+  alt="Best copy from any source profile open for editing, with the tier order table, cutoff, score fields, resolution and compression weights, and format scores for Raw or machine translated and Trusted digital ripper"
+  caption="Each profile tunes tier order, cutoffs, pixel weights and format score adjustments."
+  wide
+/>
+
+Starter profiles are added on first run (you can edit or delete any of them): **Never upgrade** (keeps what was downloaded first), **Replace aggregator copies**, **Upgrade to official releases**, **Upgrade to digital volumes**, and **Best copy from any source** (default on a fresh install).
+
+<Shot
+  src={profilesCard}
+  alt="Quality profiles card listing the starter profiles, with Best copy from any source marked Default and Never upgrade showing Upgrades off"
+  caption="Starter profiles cover common setups out of the box."
+  wide
+/>
+
+## Quality formats and scores
+
+A quality format is a named set of conditions checking the source, source kind, image format, release name (regex), language, or group. A format matches when every required condition matches and, if it has any optional conditions, at least one of those does too. A format with no conditions never matches.
+
+Each profile assigns a score per format (0 unless set). The seed example gives `-100` to raw or machine-translated copies and `+20` to a trusted digital ripper.
+
+<Shot
+  src={formatsCard}
+  alt="Quality formats card listing Raw or machine translated and Trusted digital ripper, each with its conditions and the profiles that score it"
+  caption="Formats score releases positively or negatively without changing tier order."
+  wide
+/>
+
+A copy's total score is the sum of matched format scores plus measured points:
+
+| Component | How it is calculated |
+| --- | --- |
+| **Resolution** | Uses median page width. Each doubling adds the resolution weight. |
+| **Upscaled penalty** | A copy enlarged from a smaller original is scored at the width it was made from. **Find a better copy** marks it **Upscaled**. |
+| **Compression** | Uses image data per pixel. Each doubling adds the compression weight. |
+| **Before download** | Unknown attributes get their best possible value so anything that could still reach the upgrade gets downloaded to be measured. |
+
+## When a copy replaces a chapter
+
+A candidate replaces a file only when all six rules hold:
+
+1. Its tier is allowed by the profile.
+2. It has at least as many pages as the file, within the page tolerance.
+3. The existing file has not already met the cutoff and upgrade-until score.
+4. A higher-tier copy is not more than the maximum score loss below the file's score; a same-tier copy beats the file by the minimum score gain (at least 1 point, so equal scores never swap).
+5. The file is not marked **Protect from upgrades**.
+6. The file is not shared (a volume file backing several chapters is never replaced by a single chapter copy).
+
+When a download finishes, Maki measures it and judges it again against the current file and profile. A loss deletes the new archive; a win moves the old file into `.maki-trash/<SeriesId>/` and puts the new one at the same path with a revertible history entry.
+
+<Shot
+  src={activityUpgrades}
+  alt="Upgrades tab on the Activity page with a recent Dandadan upgrade and its revert button, above a Cutoff unmet table of files with their tier, score and profile"
+  caption="Review recent swaps (with revert buttons) and files below their profile cutoff under Activity → Upgrades."
+  wide
+/>
+
+## The daily scan
+
+The scan runs once a day at **Daily scan hour** (server local time) and queues upgrades for series whose profile allows it. It is off by default; turn on **Run the daily scan** and pick a **Default profile** under **Settings → Downloads → Upgrade scan**.
+
+<Shot
+  src={upgradesCard}
+  alt="Upgrade scan card with Run the daily scan switched off, Default profile set to Best copy from any source, Schedule and limits, Replaced files kept, and a Scan now button"
+  caption="Configure daily schedule, caps, quiet periods and trash retention here."
+  wide
+/>
+
+| Setting | Behavior |
+| --- | --- |
+| **Max upgrades per day** | `0` means no cap. |
+| **Quiet period (days)** | Skips chapters for this long after they were added or last upgraded. Only the daily scan waits; manual scans ignore it. |
+| **Read chapters** | **Skipped** leaves out chapters every reader on the series has finished. Applies to the daily scan and volume release search. |
+| **Incognito series** | **Skipped** leaves out series set to **No scrobble** or **Full** incognito. |
+| **Trash retention (days)** | Replaced files wait in `.maki-trash/<SeriesId>/` (default 14 days) before housekeeping deletes them. See [Retention and deleting files](/Maki/guides/library/retention/). |
+
+<Aside type="tip">
+
+Converting a file to WebP or AVIF does not make it look like a worse copy. Maki scores it as the copy it was downloaded as. See [Page conversion](/Maki/guides/library/page-conversion/).
+
+</Aside>

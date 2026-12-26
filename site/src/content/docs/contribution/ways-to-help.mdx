@@ -1,0 +1,91 @@
+---
+title: Ways to help
+description: How to report a bug, request a feature, ask a question or help with translations.
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+
+You do not need to write C# or React to help improve Maki. Pick the path that fits what you noticed.
+
+<CardGrid>
+  <LinkCard
+    title="Report a bug"
+    href="#report-a-bug"
+    description="Open the bug template with steps to reproduce and scrubbed logs."
+  />
+  <LinkCard
+    title="Request a feature"
+    href="#request-a-feature"
+    description="Describe the workflow problem or request a new manga site."
+  />
+  <LinkCard
+    title="Ask a question"
+    href="https://github.com/OrbitMPGH/Maki/discussions"
+    description="Get setup help or talk through ideas on GitHub Discussions."
+  />
+  <LinkCard
+    title="Translate Maki"
+    href="/Maki/contribution/translating/"
+    description="Fix or approve machine-translated strings in Weblate or PO files."
+  />
+  <LinkCard
+    title="Write docs"
+    href="/Maki/contribution/writing-docs/"
+    description="Improve guides, screenshots, or reference pages in site/."
+  />
+  <LinkCard
+    title="Add a source"
+    href="/Maki/contribution/add-a-source/"
+    description="Write an ISource class in Maki.Sources for a new site."
+  />
+  <LinkCard
+    title="Change the code"
+    href="/Maki/contribution/development/"
+    description="Run the .NET 10 API and React SPA locally and open a PR."
+  />
+</CardGrid>
+
+## Report a bug
+
+Open **Help & feedback → Report a bug** at the bottom of Maki's sidebar. It opens the bug template on GitHub with your Maki version filled in. You can also start one from the [issues page](https://github.com/OrbitMPGH/Maki/issues/new/choose). Blank issues are off, so the bug template is the only way in.
+
+<Steps>
+1. **Describe what happened** and what you expected. Rough notes are fine.
+
+2. **List the steps to reproduce.** Start from a state anyone can reach, such as a fresh library with one series. This matters most.
+
+3. **Include your Maki version** (shown at the bottom of the sidebar) and **how it is installed:** Docker, Windows app, Linux tarball, bare install, built from source, or not sure.
+
+4. **Attach logs** from around the time of the problem (`[ERR]` or `[WRN]` lines with a little context) and any helpful screenshots.
+</Steps>
+
+An admin can download logs from **Settings → System → Logs**. They also live in `/config/logs` in Docker and `%LOCALAPPDATA%\Maki\logs` for the Windows app.
+
+<Aside type="caution" title="Scrub secrets first">
+Remove API keys, passwords and tokens from logs and screenshots before you post them.
+
+Do not report security problems in a public issue. Use the [private security advisory form](https://github.com/OrbitMPGH/Maki/security/advisories/new) instead.
+</Aside>
+
+## Request a feature
+
+Use the feature request template. Describe what you do today and why it gets in the way. A well-described problem is more useful than a finished design.
+
+For a new site, use the **New source request** template. Only the site URL is required. Add the languages, whether it sits behind Cloudflare, and whether it has a public API if you know.
+
+## Ask a question
+
+Use [GitHub Discussions](https://github.com/OrbitMPGH/Maki/discussions) for setup help, ideas and anything that might not be a bug.
+
+<MakiNote mood="pleased" title="Small fixes welcome">
+Spotted a typo in the UI or a confusing sentence in a doc? Even a one-line pull request or issue helps the next reader.
+</MakiNote>
+
+## Translate
+
+No code needed. See [Translating Maki](/Maki/contribution/translating/) for Weblate and the PO files.
+
+## Change the code
+
+Start with [Development](/Maki/contribution/development/) to get a build running, then the [Architecture tour](/Maki/contribution/architecture/), and [Pull request conventions](/Maki/contribution/pull-requests/) before you open a pull request.

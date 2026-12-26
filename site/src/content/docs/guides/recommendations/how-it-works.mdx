@@ -1,0 +1,89 @@
+---
+title: How recommendations work
+description: What the Discover engine does, and what stays on your server.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+
+import tasteTopImg from '../../../../assets/ui/discover/taste-top.webp';
+import detailModalImg from '../../../../assets/ui/discover/detail-modal.webp';
+
+Discover computes recommendations right on your own server using a local catalogue and a local
+embedding model.
+
+<Flow
+  steps={[
+    { label: '1', title: 'Local catalogue', detail: 'MangaBaka snapshot (~350 MB download, 3.5 GB on disk)' },
+    { label: '2', title: 'ONNX embeddings', detail: 'Maps every series to a vector by meaning' },
+    { label: '3', title: 'Seeds & feedback', detail: 'Your library, ratings, thumbs, and optional tracker lists' },
+    { label: '4', title: 'Discover tabs', detail: 'Ranked rails, Recommended, Your taste, and Shortlist' },
+  ]}
+/>
+
+<Aside type="note" title="What stays local">
+  Recommendations are computed on your server. Your reading history is sent only to trackers you
+  explicitly connect. Anime lookups go to AniList and MyAnimeList, and opening a detail card
+  fetches reviews from AniList, MyAnimeList, and Kitsu.
+</Aside>
+
+## The index
+
+Maki downloads a local copy of the [MangaBaka](https://mangabaka.org) database (about 350 MB to
+download, 3.5 GB on disk) and generates a vector for each series with a local ONNX embedding model.
+Series about similar ideas sit close together in vector space, surfacing matches that plain genre
+tags would miss. See
+[The local MangaBaka database](/Maki/guides/recommendations/local-database/).
+
+## Seeds
+
+Recommendations start from titles you already read. You can seed from your entire library or from
+specific titles, then filter by year, rating, type, status, genre, chapter count, content rating,
+and obscurity (from popular hits to hidden gems).
+
+- **Recency decay**: when seeded from your whole library, recent reads carry the most weight. A
+  series counts half as much for every 180 days between its last read and your most recent one.
+  Titles you pick manually as seeds do not fade.
+- **Reads from trackers**: turn on **Use manga list for recommendations** on a
+  [tracker](/Maki/guides/trackers/connect/) so titles you read elsewhere shape your picks too.
+  Titles on that list that you have started, finished, or dropped stop being recommended.
+
+## Discover tabs and rails
+
+<CardGrid>
+  <Card title="Browse" icon="open-book">
+    A customizable stack of rails: personal picks, **Readers like you** (what people with similar
+    reading go on to finish), and **Genre and catalogue rails** backed by MangaBaka. Reorder or
+    toggle any rail per user in the layout editor, and open any full list with **Show more**. See
+    [Discover rails](/Maki/guides/recommendations/rails/).
+  </Card>
+  <Card title="Recommended" icon="star">
+    Full-page ranked recommendations with seed pickers, obscurity/variety controls, and deep
+    filters.
+  </Card>
+  <Card title="Your taste" icon="sun">
+    Visualizes your reading behaviour, grouped interests, the tags steering your picks, and how your
+    taste has shifted over time.
+  </Card>
+  <Card title="Shortlist" icon="list-format">
+    Holds titles you saved for later, including Plan to read entries brought in by tracker import
+    lists.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={tasteTopImg}
+  alt="The Your taste tab in Discover showing reading behaviour, grouped interests, and top steering tags"
+  caption="Your taste breaks down what steers your recommendations and how your interests shift."
+/>
+
+Opening any card shows categorized tags, alternate titles, creators, per-source ratings, and
+reviews pulled from AniList, MyAnimeList, and Kitsu. For a tour of the page itself, see
+[Discover](/Maki/features/discover/).
+
+<Shot
+  src={detailModalImg}
+  alt="A Discover detail card showing categorized tags, creators, per-source ratings, and reviews"
+  caption="Detail cards combine local catalogue metadata with per-source ratings and reviews."
+/>

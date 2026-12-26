@@ -1,0 +1,95 @@
+---
+title: How it works
+description: The path a chapter takes from a source site to the app you read it in.
+---
+
+import { FileTree, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import Flow from '../../../components/docs/Flow.astro';
+import addSeriesSearch from '../../../assets/ui/pages/add-series-search.webp';
+import queueTorrent from '../../../assets/ui/activity/queue-torrent.webp';
+
+Maki is one server with a web interface. Every chapter moves through four stages.
+
+<Flow
+  steps={[
+    { label: '1. Find', title: 'Identify the series', detail: 'Search the local MangaBaka catalog and link matching sources.' },
+    { label: '2. Watch', title: 'Track new releases', detail: 'Poll sources on a release-aware schedule and queue new chapters.' },
+    { label: '3. Save', title: 'Write plain CBZs', detail: 'Download pages into portable CBZ files with ComicInfo.xml.' },
+    { label: '4. Read & track', title: 'Read anywhere', detail: 'Read in Maki or external apps with merged progress and scrobbling.' },
+  ]}
+/>
+
+## 1. Find
+
+You add a series by searching the local copy of the [MangaBaka](https://mangabaka.org) database.
+One match identifies the series and brings along its MyAnimeList, AniList, MangaUpdates and Kitsu
+IDs. Maki then links the series to the [sources](/Maki/guides/sources/built-in-sources/) that carry it.
+
+<Shot
+  src={addSeriesSearch}
+  alt="Add series page searching for Mushishi, with genre, type, status and rating filters above a grid of matching covers"
+  caption="Instant local search over the MangaBaka catalog with genre, type, status and rating filters."
+  wide
+/>
+
+## 2. Watch
+
+Maki checks your sources on a schedule and picks the best one for each series. Checks slow down as
+a series goes quiet, then speed back up as soon as a new chapter lands:
+
+| Series activity | Check interval |
+|---|---|
+| New chapter in the last 6 hours | Every 30 minutes |
+| New chapter in the last 2 weeks | Every 2 hours |
+| New chapter in the last 60 days | Every 6 hours |
+| Quiet longer, or completed with nothing new in 2 weeks | Once a day |
+
+New chapters are queued on their own, and you can follow the queue under **Activity**.
+
+<Shot
+  src={queueTorrent}
+  alt="Activity queue with a Kaguya-sama torrent and a Frieren chapter downloading, one more Frieren chapter queued, and a History list below"
+  caption="Torrents and scraper chapters share the live Activity queue."
+  wide
+/>
+
+With an indexer and a download client connected, Maki can also fetch chapters no source has from
+torrents, and grab whole volume releases. See [Torrents](/Maki/guides/sources/torrents/).
+
+## 3. Save
+
+Each chapter is downloaded page by page and written as a CBZ file with `ComicInfo.xml` metadata
+into your library folder. The files are plain and portable, so Kavita, KOReader, Panels, Chunky,
+Mihon and other comic readers can open the same folder.
+
+## 4. Read and track
+
+Read in Maki's own reader, over [OPDS and the Komga-compatible API](/Maki/guides/reading/opds-apps/),
+or in [KOReader](/Maki/guides/reading/koreader/). Progress from every app is merged and sent to
+your trackers, along with your reading status, such as On hold, Dropped or Completed.
+
+## Where the data lives
+
+Maki keeps its state and your chapters in two separate folders:
+
+<FileTree>
+
+- /config/
+  - maki.db SQLite database
+  - config.json instance settings
+  - covers/ cached series covers
+  - cache/ page and upscale cache
+  - logs/ daily server logs
+- /library/
+  - Series Name (Year)/
+    - Series Name Vol.1 Ch.1.cbz CBZ + ComicInfo.xml
+
+</FileTree>
+
+<Aside type="tip" title="Windows path and backups">
+
+The Windows app keeps the `/config` files in `%LOCALAPPDATA%\Maki`. Back up both your config
+folder and your library folder. See [Backup and restore](/Maki/guides/running/backup-restore/).
+
+</Aside>

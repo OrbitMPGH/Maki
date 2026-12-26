@@ -1,0 +1,139 @@
+---
+title: Health checks
+description: What the Health page checks, how often it checks, and what to do about each kind of finding.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import healthFilesFindings from '../../../../assets/ui/health/files-findings.webp';
+import healthScanMenu from '../../../../assets/ui/health/scan-menu.webp';
+import healthSystemChecks from '../../../../assets/ui/health/system-checks.webp';
+import healthHistory from '../../../../assets/ui/pages/health-history.webp';
+import healthImageCache from '../../../../assets/ui/health/image-cache.webp';
+import healthSettings from '../../../../assets/ui/settings/health.webp';
+
+The **Health** page lists problems Maki has noticed in your setup and files. Only admins can open it because it shows file paths. The sidebar item shows the open problem count and turns red when any finding is an error.
+
+## When checks run
+
+| Check | Schedule |
+| --- | --- |
+| **System checks** | Every 15 minutes (**Check now** runs immediately). |
+| **Custom sources** | Probed every 6 hours, since a probe can take minutes. |
+| **File scans** | Once a day at **Daily scan hour**. New files are analysed as they arrive. Turn off **Analyze new files and run daily reconciliation** under **Settings → System → Library health** to stop both; manual **Scan files** still works. |
+
+## What the system checks cover
+
+<CardGrid>
+  <Card title="Library" icon="open-book">
+    Unreachable root folders, series with no source mapping, and sources that keep failing.
+  </Card>
+  <Card title="Storage" icon="document">
+    Whether each library and download folder is writable, and free space per drive against your percentage or GiB thresholds in **Library health**.
+  </Card>
+  <Card title="Connections" icon="external">
+    Download clients, indexers, Kavita, FlareSolverr, Suwayomi, failing notification connections, broken custom sources, and the MangaBaka dump (missing, damaged or stale).
+  </Card>
+  <Card title="System" icon="setting">
+    Backup freshness (default **7 days**), scheduler, database, and migration history. A database from a newer Maki version shows as an error with a link to restore the pre-upgrade backup.
+  </Card>
+  <Card title="Downloads" icon="down-caret">
+    Failed downloads and sources cooling down after failures.
+  </Card>
+  <Card title="Scheduled jobs" icon="seti:clock">
+    Background jobs that are failing.
+  </Card>
+</CardGrid>
+
+File problems live separately on the **Files** tab: missing, empty, corrupt, no pages, damaged image, duplicate, not linked, size mismatch, ambiguous names, or unreadable archives.
+
+<Shot
+  src={healthFilesFindings}
+  alt="The Files tab listing missing archives from Frieren and One Piece, each with a Review button, above search, root, finding and status filters"
+  caption="Filter file findings by root folder, finding type, status or search text."
+  wide
+/>
+
+## Scan the files
+
+**Scan files** offers two modes (if a root folder is selected on the **Files** tab, the scan covers only that folder and the menu says so):
+
+| Mode | What it checks | Speed |
+| --- | --- | --- |
+| **Index** | Finds missing, new or broken files. | Seconds |
+| **Verify** | Reads every byte to catch rotted files. | ~30 min per 100 GB |
+
+<Shot
+  src={healthScanMenu}
+  alt="The Scan files menu offering Index, which finds missing, new or broken files, and Verify, which reads every byte"
+  caption="Run Index for routine checks and Verify when suspecting silent disk corruption."
+/>
+
+## Act on a finding
+
+| Area | Controls |
+| --- | --- |
+| **System checks** | **Open** jumps to where the issue is fixed (wizard, settings card). **Acknowledge** hides it from the header count ("stop telling me", not "fixed"); it counts again if status changes, and **Reopen** brings it back. **Show passing** lists healthy checks. Source outages add **Refresh all** to re-check every series once a site returns. |
+| **File findings** | **Review** inspects an archive. **Import unlinked** imports archives not linked to a chapter (split by reason: moved, identical copy, unplaceable name). Damaged files offer **Get a new copy**; size mismatches offer **Update the record**. Use **Ignore** or **Acknowledge** once decided. Bulk actions report any files that failed. |
+
+<Shot
+  src={healthSystemChecks}
+  alt="A FlareSolverr: not configured warning under System checks, with Open and Acknowledge buttons and the Show passing switch"
+  caption="Acknowledged checks stay visible here even after leaving the sidebar badge count."
+  wide
+/>
+
+### Missing files that moved
+
+When an archive goes missing, Maki searches elsewhere in the same root folder by file name, size and page hashes:
+
+- **All three match:** Relinked automatically after each library scan (for example after renaming a folder outside Maki), keeping read state and history.
+- **File name only:** Waits under the **Missing** filter for your confirmation.
+
+Until relinked or resolved, the chapter shows **File missing** on its series page and is excluded from the downloaded count. Use **Relink files** and the missing filter on the series page to handle them there.
+
+### Duplicates
+
+Duplicate findings list every copy and mark the one to keep (the copy a chapter reads from, or the oldest if none does). Delete a spare inside the review dialog, or delete all spares at once from the **Duplicate** filter bar. If you delete the copy a chapter reads from and an identical copy exists, the chapter switches to that copy automatically.
+
+The **Repairs** tab tracks repair and delete requests: open a failed request to **Retry** (a retried deletion comes back for review first), or use **Dismiss** / **Dismiss all**. Failed requests drop off automatically once the file is gone or changed. PDFs cannot be repaired because Maki has no alternate copy to replace them from.
+
+## The History tab
+
+The **History** tab groups status changes by day, newest first, showing the previous status alongside background job status changes under readable names. It keeps **90 days** of events, and always at least the newest **300**.
+
+<Shot
+  src={healthHistory}
+  alt="The History tab grouping status changes by day, such as FlareSolverr moving to Warning and the MangaBaka database check back to Healthy, with file scans between them"
+  caption="Track when checks, backups, jobs and scans flipped state."
+  wide
+/>
+
+## Running now and scheduled jobs
+
+The **Overview** tab shows live CPU/memory use and active work: scheduled jobs mid-run, server Enhance, Prepare ahead, page conversion, downloads, bulk series edits, source matching and the background credit page scan. Stop a job or bulk edit, or pause the conversion pass, credit scan or download queue right there.
+
+Below the checks, **Scheduled jobs** shows each job's last and next run with a **Run now** button.
+
+## Image cache
+
+At the bottom of **Overview**, **Image cache and backups** shows disk space used by posters and thumbnails plus the missing poster count. **Rebuild missing images** re-downloads missing or unreadable posters (thumbnails regenerate automatically when requested). **Backup and cache tools** jumps to **Settings → System**.
+
+<Shot
+  src={healthImageCache}
+  alt="The Image cache and backups panel showing poster and thumbnail sizes, the missing poster count, and the Rebuild missing images and Backup and cache tools buttons"
+  caption="Rebuild missing posters without clearing healthy cached thumbnails."
+  wide
+/>
+
+## Tune the checks
+
+Click the gear next to **Check now** or open **Settings → System → Library health** to adjust low-disk thresholds (percentage and GiB, warning and error), backup freshness in days, daily scan hour, time zone, and concurrent page decodes.
+
+<Shot
+  src={healthSettings}
+  alt="The Library health settings card with the Analyze new files and run daily reconciliation switch, Daily scan hour, Timezone, Pages decoded at once, and low disk and backup freshness thresholds"
+  caption="Configure thresholds, scan timing and page decode concurrency."
+  wide
+/>

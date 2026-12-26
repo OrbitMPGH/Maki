@@ -3,9 +3,12 @@ title: Install with Docker Compose
 description: The supported way to run Maki. One container, two folders.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+import { Tabs, TabItem, Steps, FileTree, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import setupGuideImg from '../../../assets/ui/first-run/setup-guide.webp';
 
-Maki publishes an image for amd64 and arm64 at `ghcr.io/orbitmpgh/maki:latest`.
+Maki publishes an image for `amd64` and `arm64` at `ghcr.io/orbitmpgh/maki:latest`.
 
 ## Create the compose file
 
@@ -46,39 +49,83 @@ docker run -d --name maki \
   </TabItem>
   <TabItem label="Synology / Portainer">
 
-Paste the compose file from the first tab into a Portainer stack, or into a Synology Container Manager project. Map
-`/config` and `/library` to shared folders that the `PUID:PGID` user can write to.
+Paste the compose file from the first tab into a Portainer stack, or into a Synology Container Manager project. Map `/config` and `/library` to shared folders that the `PUID:PGID` user can write to.
 
   </TabItem>
 </Tabs>
 
-`PUID` and `PGID` set the user the container runs as. Maki fixes the ownership of `/config` on every
-start but never touches `/library`, so that user needs write access to your library folder already. See [Volumes, PUID and PGID](/Maki/installation/volumes-and-permissions/).
+<FileTree>
+
+- /config mounted from `./maki-config` (database, settings, covers, logs, backups)
+- /library mounted from `/path/to/manga-library` (your manga folders and CBZ downloads)
+
+</FileTree>
+
+`PUID` and `PGID` set the user the container runs as. Maki fixes the ownership of `/config` on every start but never touches `/library`, so that user needs write access to your library folder already. See [Volumes, PUID and PGID](/Maki/installation/volumes-and-permissions/).
 
 ## Open Maki
 
-1. Run `docker compose up -d`, open `http://localhost:8990` and create the administrator account.
-2. The setup guide opens next. Add `/library` as a library folder there. Maki downloads the local
-   MangaBaka database in the background (about 350 MB, 3.5 GB on disk) and finishes opening once it
-   is installed.
+<Steps>
+
+1. Run `docker compose up -d`, open `http://localhost:8990`, and create the administrator account.
+
+2. Follow the setup guide and add `/library` as a library folder. Maki downloads the local MangaBaka database in the background (about 350 MB, 3.5 GB on disk) and finishes opening once it is installed.
+
 3. Continue with [Add your first series](/Maki/guides/getting-started/add-your-first-series/).
+
+</Steps>
+
+<Shot
+  src={setupGuideImg}
+  alt="Setup guide Welcome step with the six steps listed down the left, a Language picker set to match the browser, and background and accent choices"
+  caption="The six-step setup guide opens right after you create your admin account."
+/>
 
 ## Memory
 
-`mem_reservation` is a soft limit: when the host runs short of memory, the kernel takes Maki's file
-cache back first. Most dashboards count that cache as the container's memory, so without a
-reservation Maki can look much bigger than it is.
+`mem_reservation` is a soft limit: when the host runs short of memory, the kernel takes Maki's file cache back first. Most dashboards count that cache as the container's memory, so without a reservation Maki can look much bigger than it is.
 
-Don't set a hard `mem_limit` below 1.5 GB yet, since a scrape and a search running together can
-briefly need close to 1 GB.
+<Aside type="caution" title="Do not set a hard mem_limit below 1.5 GB yet">
+
+A scrape and a search running together can briefly need close to 1 GB. Stick with `mem_reservation: 512m` so the kernel can reclaim file cache without killing Maki.
+
+</Aside>
 
 ## Optional companions
 
-The compose file for Kavita, FlareSolverr and Suwayomi, and where each is connected in Maki, is on
-[Kavita, FlareSolverr and Suwayomi](/Maki/installation/companions/).
+<MakiNote mood="pleased" title="You do not need extra containers to start">
+
+Maki works on its own. Add Kavita, FlareSolverr, or Suwayomi later only if you want them.
+
+</MakiNote>
+
+<LinkCard
+  title="Kavita, FlareSolverr and Suwayomi"
+  description="Full compose file for optional companions and where each connects in Maki."
+  href="/Maki/installation/companions/"
+/>
 
 ## Next
 
-- [Upgrading](/Maki/installation/upgrading/), including going back after a bad upgrade.
-- Offline reading and push notifications need HTTPS. See
-  [Reverse proxy and HTTPS](/Maki/installation/reverse-proxy-https/).
+<CardGrid>
+  <LinkCard
+    title="Volumes, PUID and PGID"
+    description="What lives in /config and /library, plus fixes for permission errors."
+    href="/Maki/installation/volumes-and-permissions/"
+  />
+  <LinkCard
+    title="Upgrading"
+    description="Update safely, check what is new, and roll back after a bad upgrade."
+    href="/Maki/installation/upgrading/"
+  />
+  <LinkCard
+    title="Reverse proxy and HTTPS"
+    description="Required for offline reading, push notifications, and public access."
+    href="/Maki/installation/reverse-proxy-https/"
+  />
+  <LinkCard
+    title="Add your first series"
+    description="Search for a title, queue wanted chapters, and watch Activity."
+    href="/Maki/guides/getting-started/add-your-first-series/"
+  />
+</CardGrid>

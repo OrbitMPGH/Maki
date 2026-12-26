@@ -1,0 +1,88 @@
+---
+title: Reading in other apps
+description: OPDS, KOReader sync and the Komga-compatible API.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import opdsOn from '../../../assets/ui/settings/opds-on.webp';
+import koreaderSyncOn from '../../../assets/ui/settings/koreader-sync-on.webp';
+
+Prefer a dedicated tablet, phone or e-reader app? Maki speaks three standard protocols so your
+library and reading progress stay in sync outside the browser.
+
+| Protocol | Works with | Progress sync | Default state |
+|---|---|---|---|
+| **OPDS 1.2 (OPDS-PSE)** | Panels, Chunky, KOReader, Mihon | Saves page position as pages stream | Off |
+| **KOReader sync** | KOReader (e-ink, Android, Linux) | Two-way sync, including offline reads | Ready with OPDS token |
+| **Komga-compatible API** | Mihon Komga extension, Tachimanga | Two-way sync, incl. Mihon Komga tracker | Off (in OPDS settings) |
+
+<MakiNote mood="awake" title="One rotatable token for every app">
+
+Each user gets their own rotatable OPDS token. The same token signs into the OPDS feed, KOReader
+progress sync and the Komga-compatible API, and archived series stay hidden from all of them.
+
+</MakiNote>
+
+## OPDS server
+
+OPDS 1.2 with page streaming (OPDS-PSE) lets Panels, Chunky, KOReader and Mihon read straight from
+Maki. It is off by default, and each user's feed URL carries its own rotatable token.
+
+Each page a reader fetches saves your position, and a chapter is marked read when you reach its
+last page after opening it. Turn this off with **Track reading progress from OPDS** under
+**Settings → Reading → OPDS catalogue**.
+
+<Shot
+  src={opdsOn}
+  alt="OPDS catalogue card with Enable the OPDS catalogue, the feed URL token and a Regenerate button, Track reading progress from OPDS, the Komga-compatible API switch and its server address"
+  caption="Enable the OPDS feed, rotate your token, toggle progress tracking and turn on the Komga-compatible API."
+  wide
+/>
+
+Chapter entries carry their own thumbnail (the chapter's first page) and fall back to the series
+cover when that page will not render. Archived series are left out of the feed. See
+[Archiving a series](/Maki/guides/library/archiving/).
+
+## KOReader progress sync
+
+Maki acts as a KOReader sync server. Chapters downloaded to KOReader report the page you reached,
+even when read offline, and KOReader picks up where you stopped in Maki. It signs in with your
+OPDS token. See [KOReader](/Maki/guides/reading/koreader/).
+
+<Shot
+  src={koreaderSyncOn}
+  alt="KOReader progress sync card with the sync server address, a copy button and three setup steps for KOReader's Progress sync menu"
+  caption="Copy the sync server address and pair KOReader in three steps."
+/>
+
+## Komga-compatible API
+
+Apps that only connect to a Komga server, such as the Mihon Komga extension and Tachimanga, can
+connect to Maki instead. It is off by default and switched on in the OPDS settings.
+
+<CardGrid>
+  <Card title="Connection details" icon="link">
+
+  Point the app at `http://your-host:8990/komga`. Use your OPDS token as the API key, or as the
+  password with any username.
+
+  </Card>
+  <Card title="Two-way sync" icon="approve-check">
+
+  Reading progress syncs both ways, including through Mihon's Komga tracker.
+
+  </Card>
+  <Card title="Automatic format fallback" icon="setting">
+
+  A client that cannot decode a page's format (such as an AVIF or WebP page) can request it as JPEG
+  or PNG, just as it would from Komga.
+
+  </Card>
+  <Card title="Clean catalogue" icon="bars">
+
+  Archived series are left out of the API, so external apps only list your active library.
+
+  </Card>
+</CardGrid>

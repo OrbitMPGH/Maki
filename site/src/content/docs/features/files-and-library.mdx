@@ -1,0 +1,258 @@
+---
+title: Files and library
+description: Output layout, page conversion, the library view, health checks and Mihon import.
+---
+
+import { Card, CardGrid, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import naming from '../../../assets/ui/settings/naming.webp';
+import pageConversionSetup from '../../../assets/ui/pages/page-conversion-setup.webp';
+import watermarks from '../../../assets/ui/settings/watermarks.webp';
+import libraryTop from '../../../assets/ui/library/top.webp';
+import libraryTable from '../../../assets/ui/library/table.webp';
+import librarySelect from '../../../assets/ui/library/select.webp';
+import readingStatus from '../../../assets/ui/settings/reading-status.webp';
+import healthOverview from '../../../assets/ui/pages/health.webp';
+import filesFindings from '../../../assets/ui/health/files-findings.webp';
+import mihonReview from '../../../assets/ui/import/mihon-review.webp';
+
+## Output
+
+The default layout is one folder per series (such as `Berserk (1989)`) holding files such as
+`Berserk Vol.3 Ch.24.cbz`, with configurable folder and file naming. `ComicInfo.xml` carries
+series, chapter number, volume, authors, genres, language and reading direction.
+
+Files are written atomically, so a reader never sees a half-written CBZ. Turn on **Save a cover.jpg
+into each series' library folder** under **Settings → Library** if your reader expects a folder
+cover image.
+
+<Shot
+  src={naming}
+  alt="Folder and file naming card with the series folder format, the chapter file format, a Rename every series to current format button, Folders on import set to Rename the folder, and Rename imported files to the chapter file format switched on"
+  caption="Customize series folder and chapter filename templates, and apply them across existing files."
+  wide
+/>
+
+## Page conversion
+
+Off by default (**Settings → Library → Page conversion**). Pick **WebP**, **AVIF** or **JPEG XL**
+and a quality stop (**Smallest**, **Compact**, **Balanced**, **High** default, or **Lossless**),
+with separate targets for black-and-white and colour pages so colour inserts can go to JPEG XL
+while the manga around them goes to AVIF.
+
+Setup lives on one page: per-file rules and the default sit in one table, each target previews on
+your own pages of that kind, and each row estimates resulting file size. A series' own setting can
+override which rule applies, and each series can be undone on its own. See
+[Page conversion](/Maki/guides/library/page-conversion/).
+
+<Shot
+  src={pageConversionSetup}
+  alt="Page conversion setup page with Convert pages on, three Where do you read presets, a rules table whose Everything else row targets AVIF Compact for black-and-white and AVIF High for colour, Keep PNG pages lossless and Split very tall pages checkboxes, and an estimate of the size now and after conversion"
+  caption="Pick presets by reading device, set separate B&W and colour targets, and preview size savings live."
+  wide
+/>
+
+<Tabs>
+  <TabItem label="Formats & compatibility">
+
+  | Format | Reader compatibility | Notes |
+  |---|---|---|
+  | **WebP** | Browsers, Kavita, Komga, KOReader, Mihon, Panels | Opens in every reader Maki works with |
+  | **AVIF** | Modern browsers and apps | Does not open in KOReader or on iOS before 16 |
+  | **JPEG XL** | Supported browsers directly; WebP fallback elsewhere | Roughly WebP size and ~3x faster to encode; OPDS, Komga and KOReader receive WebP, while downloaded CBZs keep JPEG XL (most comic apps cannot open JXL directly) |
+
+  - **JPEG & PNG handling.** New downloads store JPEG pages in your chosen format unless quality is
+    **Lossless**. PNG pages become lossless WebP at the **Lossless** stop or with **Keep PNG pages
+    lossless** on, and follow the quality stop otherwise.
+  - **Split tall webtoons.** Conversion can slice very tall webtoon pages in the blank gaps between
+    panels, which e-readers and KOReader handle far better.
+
+  </TabItem>
+  <TabItem label="Queue & library pass">
+
+  - **Background queue.** New downloads, upgrades and torrent imports convert after they land so
+    downloads finish faster. A file waits while someone is reading it, and the card shows how many
+    files are queued.
+  - **Existing library pass.** A pausable pass converts files already on disk one at a time and
+    tracks space saved. Multiple pages encode in parallel (by default half your CPU cores, between
+    2 and 4).
+  - **Safety & trash.** Originals wait in upgrade trash (`.maki-trash/<series id>/conv-*`) for the
+    trash retention period. The pass pauses automatically rather than leave less than 1 GB free.
+  - **Quality judgement preserved.** Upgrades, source quality estimates and series quality badges
+    keep judging converted chapters by the original download size and format, so conversion never
+    makes a release look lower quality.
+
+  </TabItem>
+  <TabItem label="Skipped on purpose">
+
+  Maki automatically skips:
+
+  - Any page or file that would not come out at least **5% smaller**.
+  - Existing WebP, AVIF and JPEG XL pages, animations, pages over 8 bits per channel, pages under
+    16 KB and pages over 16,383 pixels on a side.
+  - Files hardlinked to a torrent client's copy.
+
+  </TabItem>
+</Tabs>
+
+## Watermarks
+
+Off by default. Turn on **Remove aggregator watermarks** under **Settings → Library → Watermarks**
+and Maki learns the see-through logo a site stamps on a series' pages. It removes the logo as pages
+are served and before they are upscaled. Files on disk stay untouched, and fully opaque badges are
+left in place.
+
+<Shot
+  src={watermarks}
+  alt="Watermarks card switched on, with 1,286 of 2,140 chapter files searched and the logo found in 6 series so far"
+  caption="Watermark detection runs automatically and strips transparent logos on the fly."
+/>
+
+## Library view
+
+<Shot
+  src={libraryTop}
+  alt="Library page with series, monitored, on disk and missing counts, the filter bar with saved filters, and a grid of covers with read progress and new-chapter badges"
+  caption="Grid view with counts, saved filters, reading progress rings and new-chapter badges."
+  wide
+/>
+
+Browse your collection in **Grid**, **List** or **Table** view with density options. Each cover has
+a hover or focus menu to open, continue, monitor or mute the series. Reading progress appears as a
+ring around the status disc (turning into a check once finished), or on a progress bar under
+**Settings → Preferences → Series cards** (**Automatic** switches to the bar once you have read in
+Maki's reader on 3 days in the last 30).
+
+`"N new"` counts the unread chapters in the series' latest batch of added files. The title filter
+tolerates typos and shows the closest matches when nothing matches exactly.
+
+<Tabs>
+  <TabItem label="Table & grouping">
+
+  - **Table view.** Shows a small cover and title plus columns you pick and reorder: status,
+    chapters, unread, added, last read, latest release, size on disk, sources, quality profile,
+    next check, year, author, community score, your rating and tags. Click a header to sort, drag
+    its edge to resize, and double-click the edge to reset.
+  - **Group by** status, tag, type or root folder (root folder appears when you have more than
+    one). Each group header shows its count and folds away on click; a series with multiple tags
+    appears under each of them.
+
+  <Shot
+    src={libraryTable}
+    alt="Library table view grouped by status, with the Ongoing group open and columns for status, chapters, unread, last read, latest release, size on disk and sources"
+    caption="Customizable table columns grouped by publication status."
+    wide
+  />
+
+  </TabItem>
+  <TabItem label="Filters, sorts & saved views">
+
+  - **Filter chips & deep filters.** Status, reading status, type and your most common genres sit
+    as chips at the top of the filter panel. Every other filter opens its own page inside the
+    panel: source, chapter count, year range, author or artist, publisher, root folder, tags and
+    genres (include or exclude), incognito, muted notifications, anime adaptation, numbering clash,
+    series with their own read file cleanup or page conversion setting, and series added within the
+    last N days.
+  - **Sorts.** Sort by year, community score, most unread, latest chapter released, chapter count
+    and author. Series missing a value for the active sort always go last.
+  - **Saved & bookmarkable views.** Saved filters can be renamed, reordered, and set as the default
+    view Library opens with. Search, sort, filters, grouping and view live in the URL so any view
+    can be bookmarked or shared.
+
+  </TabItem>
+  <TabItem label="Bulk actions">
+
+  **Select mode** supports range selection with shift-click. Bulk actions run on the server as a
+  single job that keeps going if you close the tab and can be stopped at any time:
+
+  - Refresh, rescan files, metadata, search missing, monitoring
+  - Move, rename files, clean up read files, page conversion
+  - Mark read or unread, reading status, incognito, tags, archive, remove
+
+  <Shot
+    src={librarySelect}
+    alt="Library in select mode with a bar showing the selected count, Select all, and Search missing, Monitoring, Tags, Refresh, More, Archive, Remove and Done actions above the cover grid"
+    caption="Select mode runs bulk library operations as cancellable background jobs."
+    wide
+  />
+
+  </TabItem>
+  <TabItem label="Reading status, incognito & rules">
+
+  - **Reading status.** Every series tracks your own status: **Plan to read**, **Reading**,
+    **Completed**, **On hold** or **Dropped**. New series start as Plan to read, reading moves them
+    to Reading, and Completed triggers when MangaBaka lists the series as completed and you have
+    read every counted chapter. On hold and Dropped leave Continue reading until you read them
+    again, and connected trackers receive status updates too. **Settings → Reading status** can
+    automatically put a series on hold or drop it after a set number of days with unread chapters
+    waiting.
+  - **Per-series incognito.** **No scrobble** keeps a title out of trackers; **Full** keeps it out
+    of both trackers and Stats. Neither hides it from the library.
+  - **Auto-tag rules.** Under **Settings → Library**, tag a series on add when it matches every
+    condition you set (genre, type, content rating, root folder, who added it and how it came in).
+    **Apply to existing series** previews how many series match before tagging them.
+  - **Archived series.** Sit under **Archived (N)**, where you can restore them or remove their
+    files in bulk. See [Archiving a series](/Maki/guides/library/archiving/).
+
+  <Shot
+    src={readingStatus}
+    alt="Reading status card with switches to put a series on hold or drop it when you stop reading it, both off"
+    caption="Optionally move inactive series to On hold or Dropped after a configurable wait."
+  />
+
+  </TabItem>
+</Tabs>
+
+## Library health
+
+<Shot
+  src={healthOverview}
+  alt="Health overview with server issue, open file problem and scanned file counts, a Running now panel, a system check warning for FlareSolverr, a Scheduled jobs table with Run now buttons, and the image cache panel"
+  caption="Health overview combines system checks, file problem counts, live tasks and scheduled jobs."
+  wide
+/>
+
+Admins can index and verify archives to catch missing, unreadable, duplicate or suspicious files.
+
+<CardGrid>
+  <Card title="Automatic relinking" icon="link">
+
+  A missing archive that moved (for example, after renaming a folder outside Maki) is matched by
+  name, size and page hashes and relinked automatically after each scan. Name-only matches wait on
+  the Missing filter for your confirmation.
+
+  </Card>
+  <Card title="Safe cleanup & repair" icon="approve-check">
+
+  Spare duplicates delete in one click, repeated findings fold into one row with **Acknowledge
+  all**, replacement and deletion operations are reviewed before running, and unlinked CBZs can be
+  imported.
+
+  </Card>
+  <Card title="Live jobs & history" icon="clock">
+
+  The **Overview** tab shows what Maki is running right now plus scheduled jobs with **Run now**.
+  The **History** tab keeps a timeline of status changes, and failed repairs can be retried or
+  dismissed. See [Health checks](/Maki/guides/running/health-checks/).
+
+  </Card>
+</CardGrid>
+
+<Shot
+  src={filesFindings}
+  alt="Health Files tab listing missing Frieren and ONE PIECE chapter files, each with Missing findings and a Review button"
+  caption="Review missing or problematic files series by series before applying repairs."
+/>
+
+## Mihon backup import
+
+Upload a Mihon backup (`.tachibk` or `.proto.gz`) on the **Import** page to bring in your library.
+Entries match by tracker IDs first and then by title, with a review table for fixes. Categories
+become tags and read chapters are marked read.
+
+<Shot
+  src={mihonReview}
+  alt="Mihon backup import review table matching entries to MangaBaka titles with categories and read status"
+  caption="Review matched titles, categories and read chapters before importing a Mihon backup."
+  wide
+/>

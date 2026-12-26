@@ -1,0 +1,90 @@
+---
+title: Custom rails
+description: Build your own rails on Home and Discover from your library, the recommender or the catalogue.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import newRailImg from '../../../../assets/ui/home/new-rail.webp';
+import editLayoutImg from '../../../../assets/ui/discover/edit-layout.webp';
+
+A custom rail is a saved filter paired with a data source, rendered as its own row on Home or
+Discover. You can create up to 30 custom rails. For built-in rails, see
+[Discover rails](/Maki/guides/recommendations/rails/).
+
+## Create a rail
+
+Pick either entry point:
+
+- Click **Add a rail** at the bottom of Home or Discover.
+- Build a filter on Discover's catalogue, a creator page, or the **Recommended** tab, open **Saved
+  filters**, and choose **Save as a rail…** to prefill the editor with those filters.
+
+## The editor
+
+| Field | What it controls |
+| --- | --- |
+| **Name** | Heading displayed above the rail |
+| **Show on** | **Home** or **Discover** |
+| **Titles from** | Data source (**Your library**, **Recommendations**, or **Catalogue**) |
+| **Sort by** | Order of cards (depends on the source) |
+| **Leave out series in your library** | Catalogue rails only; on by default |
+| **Obscurity & Variety** | Recommendation rails only: obscurity runs from **popular** to **gems**, variety from **closest** to **varied** |
+
+<Shot
+  src={newRailImg}
+  alt="The New rail dialog for a rail named Teen romcoms shown on Home with titles from Your library, a Saved Library filter picker, genre chips and tag fields"
+  caption="Create a custom rail from your library, recommendations, or the MangaBaka catalogue."
+/>
+
+### Genre and tag filters
+
+Filters use the same panel as the catalogue, with two views under **Genres and tags**:
+
+<Tabs>
+<TabItem label="Simple">
+
+Click a genre chip once to require it and twice to exclude it, or search for tags. Picked tags sit
+under **Include** or **Exclude**, each set to **Any**, **Defining**, or **Core** for how strongly a
+series must carry that tag, with an **All** / **Any** switch once you include two or more. See
+[Filter by genre and tag](/Maki/features/discover/#filter-by-genre-and-tag).
+
+</TabItem>
+<TabItem label="Rules">
+
+Build a list of rules, each set to **Has all of**, **Has any of**, or **Has none of**. A series
+must pass every rule in the list to appear in the rail.
+
+</TabItem>
+</Tabs>
+
+## Sources
+
+| Source | What it shows | Sort options | Notes |
+| --- | --- | --- | --- |
+| **Your library** | Series you own matching the filters, or driven by a **Saved Library filter** | **Recently added**, **Recently read**, **Title**, **Most popular** | Home only (Discover focuses on titles you do not own). |
+| **Recommendations** | Picks ranked like the Recommended tab, with optional seed series | None (ranking order) | Needs the local MangaBaka database. |
+| **Catalogue** | Anything matching in the MangaBaka catalogue | **Most popular**, **Top rated**, **Newest**, **Oldest** | Needs the local MangaBaka database. |
+
+- **Saved Library filters**: a **Your library** rail can point to a saved Library filter instead of
+  defining its own rules. It inherits that filter's sort order and follows future edits to it. If
+  the saved filter is deleted, the rail warns you rather than dumping your whole library.
+- **Database not ready**: if a rail needs the local catalogue before it is ready, it shows **This
+  rail needs the local MangaBaka database, which is switched off or still downloading.** See
+  [The local MangaBaka database](/Maki/guides/recommendations/local-database/).
+
+## Arrange and remove rails
+
+Use **Edit layout** on Home or Discover to drag rails into order or switch them off, then click
+**Done** to save the layout (edits to a rail's own settings save immediately).
+
+<Shot
+  src={editLayoutImg}
+  alt="Discover in Editing layout mode, listing Discover Weekly, Based on your recent activity and New from creators you follow with drag handles, and Add a rail, Cancel and Done"
+  caption="Drag rails into your preferred order or toggle them off in Edit layout mode."
+/>
+
+Catalogue rails include a **Show more** button that opens the rail with its filters active so you
+can narrow results further. To remove a rail, open its options and choose **Delete rail** (Maki
+asks for confirmation, and deletes the rail's filters along with it).

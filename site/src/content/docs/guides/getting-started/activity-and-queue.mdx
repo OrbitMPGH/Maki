@@ -1,0 +1,138 @@
+---
+title: Activity, Wanted and the queue
+description: Where downloads show up, what Wanted means for a chapter, and how to queue the chapters you are missing.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+import upcomingImg from '../../../../assets/ui/activity/upcoming.webp';
+import dropdownImg from '../../../../assets/ui/activity/dropdown.webp';
+import queueTorrentImg from '../../../../assets/ui/activity/queue-torrent.webp';
+import historyRunImg from '../../../../assets/ui/activity/history-run.webp';
+import pausePanelImg from '../../../../assets/ui/activity/pause-panel.webp';
+import downloadWantedImg from '../../../../assets/ui/chapters/download-wanted.webp';
+
+## Activity
+
+The **Activity** page (`/activity`) has three tabs:
+
+<CardGrid>
+  <Card title="Queue" icon="download">
+    Downloads waiting, running, or needing a decision. Top counters track **In progress**, **Queued**, **Needs review**, and **Failed**.
+  </Card>
+  <Card title="Upgrades" icon="rocket">
+    Files that fall short of their profile's quality cutoff, or **Every file meets its cutoff** when none do. Waiting volume releases appear first, and recent upgrades offer **Revert this upgrade** while the old file is still in the trash.
+  </Card>
+  <Card title="Upcoming" icon="calendar">
+    Each series' likely next chapter on a five-week grid, shown as a span with a confidence value rather than a fixed date. Announced source release times appear on their day.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={upcomingImg}
+  alt="Upcoming tab with a week grid where each series has a pink bar for its likely release span, a confidence value beside the title, and blue diamonds on days a source announced"
+  caption="Upcoming tab showing predicted release spans and announced source release days."
+/>
+
+### Top-bar dropdown
+
+The **Activity** button in the top bar shows how many downloads are in progress, or how many are waiting for an import decision (which takes priority). Select it to open a dropdown of up to eight downloads with an **Open Activity** button below them. Rows waiting for an import decision come first. With nothing in flight, the button opens this page directly.
+
+<Shot
+  src={dropdownImg}
+  alt="Activity dropdown showing the in-progress count with a Kaguya-sama torrent, a Frieren chapter from MangaDex downloading and another chapter queued, with an Open Activity button"
+  caption="Quick view of active downloads from anywhere in Maki."
+/>
+
+### Queue controls and priority
+
+The queue updates live. Each row can be moved to the top, moved up or down, retried, or removed. Removing a chapter that downloads from a source offers **Undo** for a few minutes, putting it back in the same place. Removed releases cannot be put back. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything still pending and cancels downloads in progress.
+
+<Shot
+  src={queueTorrentImg}
+  alt="Queue tab with counters for In progress, Queued, Needs review and Failed above a table of two downloading rows and one queued row with move to top, up, down, pause and remove buttons"
+  caption="Live Queue tab with row ordering, pause, and remove controls."
+/>
+
+| Priority | What downloads in this tier |
+|---|---|
+| **Highest** | Chapters found by monitored refresh, Smart top-ups, and a single chapter you click |
+| **Middle** | Everything else |
+| **Lowest** | **Download all**, other bulk downloads, and upgrades |
+
+<MakiNote mood="pleased" title="Reading ahead automatically">
+
+When you read close to the last chapter on disk, that series' next **three** queued chapters jump to the front. Moving a row to the top puts it first, and moving it past another kind of download makes it that kind.
+
+</MakiNote>
+
+**Time left** gives a rough guess of how long the queue has left, overall and for each series, from how fast each source has been downloading lately. It stays hidden until there is enough download history, and paused or held downloads are left out.
+
+### Waiting states
+
+| State | Why it waits |
+|---|---|
+| **Waiting for release** | The chapter is still early access on its source. If another linked source already has it free, Maki takes it from there instead. Otherwise the row shows the next check time and downloads on its own once released. It does not count as a failure, and **Retry failed** and **Remove failed** leave it alone. |
+| **Waiting for disk space** | The root folder's drive is below the free space it keeps (**5 GB** by default, under **Settings → Library → Root folders**). Other folders keep downloading. |
+
+### History
+
+Finished and cancelled downloads move to **History** below the queue. A batch of chapters from one series folds into one row, such as "Ch. 109–119, 11 chapters". Open the row to see each chapter as a chip that opens it in the reader; a dashed chip came from a different source. Filter the history by **Completed**, **Cancelled**, or **Upgrades**, search it by series, or turn off **Group chapters** for one row per chapter.
+
+<Shot
+  src={historyRunImg}
+  alt="History with All, Completed, Cancelled and Upgrades filters and the Group chapters switch on, where one series is open to show its chapter chips, one of them dashed"
+  caption="Grouped download history expands to individual chapter chips."
+/>
+
+A long queue shows only the first items. A line under the table gives the total, and the rest still download.
+
+### Pausing downloads
+
+**Pause downloads** stops new items from starting. Pick all sources or one source, and a duration: **Until I resume**, **For 1 hour**, **Until tomorrow morning**, or **Until a time I choose**. Queue rows are untouched and downloads already in progress finish.
+
+<Shot
+  src={pausePanelImg}
+  alt="Pause downloads panel with What to pause set to All sources, Resume set to Until I resume, and a Pause button"
+  caption="Pause all sources or just one, with optional auto-resume timing."
+/>
+
+To pause one series without pausing anything else, use the pause button on its rows in Activity, or **Pause downloads for this series** in the download menu on its series page. Its chapters stay in the queue and pick up where they left off when you resume.
+
+## Wanted
+
+Every chapter has a **Wanted** flag that records whether you want a file for it. Maki sets the flag when it first finds a chapter, based on the series' monitor setting:
+
+| Monitor mode | What gets marked Wanted |
+|---|---|
+| **All chapters** | Every newly found chapter |
+| **Smart** | New chapters stay wanted and queue a batch at a time, ahead of where you are reading |
+| **Main only, no specials** | Main numbered chapters only |
+| **None** | Nothing marked wanted automatically |
+
+A monitor setting only affects chapters released after you change it.
+
+On a series page, filter the chapter list to **Wanted (N)** (or use the **Wanted** column), and select chapters to choose **Want** or **Don't want**. Unwanted chapters are skipped by every download that queues "all wanted" chapters, and by Smart.
+
+<Aside type="note" title="Read cleanup">
+
+The **Clean up read chapters** card under **Settings → Downloads** can delete a file you have finished. Its chapter stays listed as removed and is not downloaded again unless you turn **Wanted** back on.
+
+</Aside>
+
+## Downloading what is missing
+
+On a series page, **Download N wanted** (`N` is the number of wanted chapters without a file) queues every missing chapter Maki can find. It is hidden when every wanted chapter is on disk. With **50 or more** missing, Maki asks you to confirm first.
+
+The menu next to it has **Download the next**: the next **10** or **25** chapters, or a count you type under **Next...**. They are queued in chapter order from the lowest missing number, and the rest stay wanted.
+
+<Shot
+  src={downloadWantedImg}
+  alt="Frieren series page with the Download wanted button's menu open, listing Next 10 chapters, Next 25 chapters, Next... and Pause downloads for this series"
+  caption="Queue a small batch ahead of where you are reading instead of every missing chapter at once."
+/>
+
+With **Look for volume releases first** on, a new series waits for its volume release search before downloading chapter by chapter. The series page says what is waiting and has **Download from sources now**, and **Download N wanted** mentions a pending volume release and lets you grab it instead. See [Torrents](/Maki/guides/sources/torrents/#volume-releases-first).
+
+In the library, select series and choose **Search missing** from the bulk actions to search for each one. It only appears if your account may download chapters.

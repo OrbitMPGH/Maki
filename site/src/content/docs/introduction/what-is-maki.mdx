@@ -1,0 +1,105 @@
+---
+title: What is Maki
+description: A self-hosted manga manager in the spirit of Sonarr and Radarr, with a reader built in.
+---
+
+import { Card, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import Shot from '../../../components/docs/Shot.astro';
+import MakiNote from '../../../components/docs/MakiNote.astro';
+import homeTop from '../../../assets/ui/pages/home-top.webp';
+
+<Shot
+  src={homeTop}
+  alt="Home screen with Horimiya in the Continue reading card, a reading grid, a Next up row and Recently added covers"
+  caption="Maki's Home screen with Continue reading, your five-week reading grid, Next up and Recently added."
+  wide
+/>
+
+Maki watches manga sites for new chapters, downloads the pages and writes CBZ files with
+`ComicInfo.xml` metadata. [Kavita](https://www.kavitareader.com) and most comic readers understand
+that format, so the same folder works everywhere. You can also read in Maki's own reader, over
+OPDS in Panels, Chunky, KOReader and Mihon, or in apps that speak Komga's API.
+
+<MakiNote mood="awake" title="Pre-1.0 and AI-built">
+
+Maki is almost entirely AI-built, developed with Anthropic's latest Claude models. It is pre-1.0,
+so the schema and API can still change between releases. Issues and pull requests are welcome.
+
+</MakiNote>
+
+## Why Maki
+
+<CardGrid>
+  <Card title="Local recommendations" icon="star">
+
+  Local embeddings over the [MangaBaka](https://mangabaka.org) catalog suggest what to read next,
+  all on your server. See [How recommendations work](/Maki/guides/recommendations/how-it-works/).
+
+  </Card>
+  <Card title="Automatic monitoring" icon="rss">
+
+  Maki picks the best source for each series and queues new chapters as they appear. The
+  **Upcoming** tab on the Activity page shows a likely release window for each series.
+
+  </Card>
+  <Card title="Scrobbling" icon="approve-check">
+
+  Reading progress goes to AniList, MyAnimeList, Kitsu, MangaBaka and MangaUpdates, whether you
+  read in Maki, over OPDS or in Kavita.
+
+  </Card>
+  <Card title="Plain files, any reader" icon="document">
+
+  Everything is saved as CBZ with `ComicInfo.xml`, and nothing is locked inside Maki's database.
+
+  </Card>
+  <Card title="A reader when you want one" icon="open-book">
+
+  Paged, double-page or continuous scroll, with progress merged across every app you read in.
+
+  </Card>
+</CardGrid>
+
+## Where to go next
+
+<CardGrid>
+  <LinkCard
+    title="Install with Docker Compose"
+    description="New here? Get Maki running with Docker, then add your first series."
+    href="/Maki/installation/docker-compose/"
+  />
+  <LinkCard
+    title="Add your first series"
+    description="Search MangaBaka, link sources and queue your first chapters."
+    href="/Maki/guides/getting-started/add-your-first-series/"
+  />
+  <LinkCard
+    title="Unraid"
+    description="Install Maki using the Unraid template."
+    href="/Maki/installation/unraid/"
+  />
+  <LinkCard
+    title="Windows app"
+    description="Run Maki natively on Windows with a tray icon and built-in updater."
+    href="/Maki/installation/windows/"
+  />
+  <LinkCard
+    title="Linux tarball"
+    description="Run Maki directly on Linux without Docker."
+    href="/Maki/installation/linux/"
+  />
+  <LinkCard
+    title="Reading over OPDS and Komga"
+    description="Connect Panels, Chunky, KOReader, Mihon or Tachimanga to Maki."
+    href="/Maki/guides/reading/opds-apps/"
+  />
+</CardGrid>
+
+## Legal
+
+<Aside type="caution" title="Responsible use">
+
+You are responsible for the sources you connect and for the laws where you live. Read
+[Legal and responsible use](/Maki/introduction/legal/) before you add a source.
+
+</Aside>

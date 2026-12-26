@@ -1,0 +1,124 @@
+---
+title: Custom sources
+description: Add a site Maki doesn't ship with, using a JSON definition you build in the wizard, import from a file, or install from a repository.
+---
+
+import { Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import customSourceWizard from '../../../../assets/ui/settings/custom-source-wizard.webp';
+
+A custom source follows a site that isn't built in, without waiting for a Maki release. It is a JSON definition describing the site's search, chapter list and page images using URL templates and extractors (CSS selectors, regular expressions, or a path into JSON the page embeds). Nothing in a definition runs as code; Maki's own engine reads the site with it.
+
+Only admins can add, edit, import or delete custom sources. A saved source behaves like a built-in one and appears in **Manage sources** with a **Custom** tag. See [Ranking and choosing sources](/Maki/guides/sources/choosing-sources/).
+
+<CardGrid>
+  <Card title="Set up a site" icon="rocket">
+    Use the guided wizard to inspect a live series and chapter page and generate the JSON definition.
+  </Card>
+  <Card title="Import a definition" icon="document">
+    Paste JSON or open a `.json` file exported from another Maki install.
+  </Card>
+  <Card title="Repositories" icon="list-format">
+    Subscribe to a list of definitions at a URL and receive verified updates.
+  </Card>
+</CardGrid>
+
+## Set up a site
+
+<Flow
+  steps={[
+    { label: '1. Read', title: 'Paste sample URLs', detail: 'Series page required; chapter page sharpens the guess.' },
+    { label: '2. Inspect', title: 'Review extractors', detail: 'Adjust guesses under Advanced, form view, or JSON.' },
+    { label: '3. Test', title: 'Verify live site', detail: 'Every check must pass before saving.' },
+    { label: '4. Save', title: 'Use like built-in', detail: 'Appears in Manage sources tagged Custom.' },
+  ]}
+/>
+
+<Steps>
+
+1. Open **Settings → Downloads → Sources**, select **Manage sources**, then **Add source → Set up a site**.
+2. Paste the address of a series page from the site. A chapter page from that series is optional, but the guess is far better with one.
+3. Maki reads both pages and guesses the chapter list, the page images and the search. Each guess shows what it read from the live site.
+4. Check the guesses. If Maki couldn't find something, describe it under **Advanced**, or edit the definition as a form or as JSON.
+5. Run the test against the sample series and chapter. Each check reports passed or failed, along with how many chapters are locked and which scanlation groups were found. A new source can only be saved once the test passes.
+
+</Steps>
+
+<Shot
+  src={customSourceWizard}
+  alt="The first step of the Set up a site wizard, with Series page and Chapter page address fields and a Read the site button, ahead of the Chapters, Pages, Search and Details and test steps"
+  caption="You can also launch the wizard from a series page by pasting a site URL into Link a source and choosing Set up this site as a source."
+  wide
+/>
+
+Good to know when building a definition:
+
+- **Recognised themes:** Sites on Madara, MangaThemesia, Keyoapp and HeanCMS are recognised automatically, skipping the guessing step.
+- **No search found:** The source still works; link each series by pasting its address on the series page.
+- **Locked chapters and groups:** Definitions can mark locked or premium chapters (for example by a coin or lock icon) and read the credited scanlation group. Locked chapters stay listed and wait for unlock or another source instead of failing. The group shows up in file names and ComicInfo.
+- **Cloudflare sites:** If the site needs FlareSolverr, the test offers to read it through FlareSolverr, and the source then uses it too. See [FlareSolverr for Cloudflare](/Maki/guides/sources/flaresolverr/).
+
+## Import a definition
+
+Select **Add source → Import definition**, then paste the JSON or open a `.json` file. Maki rejects unknown fields, so a typo can't silently do nothing.
+
+- Export any saved source from its row in **Manage sources**. The export strips repository details so you can import it on another install or publish it in a repository.
+- A source's `id` can't change after saving. Import a changed definition as a new source.
+
+## Repositories
+
+A repository is a list of definitions published at an address. Select **Add source → Repositories** and enter the **Repository address**.
+
+- Open a repository to see its definitions. **Install** copies one into your sources, and the source then shows its installed version.
+- A definition whose `id` is already taken, by a hand-made source or another repository, is refused. It is never overwritten.
+- Removing a repository doesn't remove its sources. They keep working as hand-made sources, and the confirmation lists them.
+- Maki checks each repository once a day. **Check now** runs the check straight away.
+
+| Protocol | Can add and install | Auto-updates |
+| --- | --- | --- |
+| `http://` | Yes | No |
+| `https://` | Yes | Yes, when each definition file is also served over `https://` with a checksum listed |
+
+## Updates
+
+When a repository publishes a newer version of an installed source, the row shows **Update available**. Select **Review update** to inspect the changes field by field, then **Apply update**.
+
+With **Keep up to date** on for the repository, Maki applies new versions itself only when all three checks pass:
+
+| Guard | Requirement |
+| --- | --- |
+| **Checksum** | The file matches the checksum the repository lists for it. |
+| **Live test** | The test passes against the new version's sample. |
+| **Same identity** | Same language, site address, sample chapter numbers and ids, and image hosts. |
+
+An update that fails any check waits as **Update available** with the reason shown, and the source keeps running its current version. Each automatic update is logged and raises an admin notification naming the source and both versions. **Revert to the previous version** goes back one step.
+
+<MakiNote mood="asking" title="Edited locally?">
+
+Editing a definition installed from a repository marks it **Edited locally**, and automatic updates stop applying so your fix isn't overwritten.
+
+</MakiNote>
+
+## Health checks
+
+Every six hours Maki lists the sample series' chapters on each enabled custom source. If that fails, it tries one other linked series before reporting a problem, so one taken-down sample doesn't mark a working source as broken.
+
+A failing source shows **Not working** with a note that the site's layout may have changed. Edit the definition to fix it. Disabled sources aren't checked.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Definition size | At most 32 KB |
+| Repository index size | At most 256 KB |
+| Fetched page size | At most 8 MB |
+| Chapter list | At most 5,000 chapters, across at most 50 pages |
+| Chapter page list | At most 1,000 pages |
+| Regex timeout | 250 ms (longer counts as a failed extraction) |
+| Languages per definition | 1 |
+| Unsupported sites | Scrambled page images, signed API calls, POST search, or cookie-gated search (these still need a built-in source) |
+
+The full design, including the schema, is in the [custom sources plan](https://github.com/OrbitMPGH/Maki/blob/main/docs/custom-sources-plan.md).

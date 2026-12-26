@@ -1,0 +1,148 @@
+---
+title: Folder layout and naming
+description: How Maki names series folders and chapter files, where root folders fit in, and what changing a format does to files already on disk.
+---
+
+import { Aside, FileTree } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+
+import namingCard from '../../../../assets/ui/settings/naming.webp';
+import rootFoldersCard from '../../../../assets/ui/settings/root-folders.webp';
+import chapterTitleFormat from '../../../../assets/ui/settings/chapter-title-format.webp';
+
+Naming is configured in **Settings → Library → Naming**.
+
+<Shot
+  src={namingCard}
+  alt="Naming card with the series folder format, the chapter file format, a Rename every series to current format button and Folders on import set to Rename the folder"
+  caption="Changing a format applies to new downloads and series; existing files stay put until you trigger a rename."
+  wide
+/>
+
+## Root folders
+
+A root folder is a directory on the server that Maki owns for its library. Every series lives in one root folder, and every stored file path is relative to it. Manage them in **Settings → Library → Root folders**. Access is granted per user under **Settings → Users**, so someone with no grants sees an empty library.
+
+<FileTree>
+
+- /manga/ root folder
+  - .maki-trash/ deleted and replaced files (skipped by scans)
+  - .maki/
+    - tmp/ work in progress (skipped by scans)
+  - Berserk (1989)/ series folder
+    - Berserk Vol.3 Ch.24.cbz
+  - One Punch Man (2012)/
+    - One Punch Man Ch.10.5.cbz
+
+</FileTree>
+
+Imports and health scans skip folders starting with a dot. Each root folder keeps **5 GB** free by default (**Free space to keep**, `0` turns it off). When its drive drops below that, downloads and torrent grabs for series in that folder wait, other folders keep going, and everything carries on once there is room again. Activity says which folder is held.
+
+<Shot
+  src={rootFoldersCard}
+  alt="Root folders card listing /manga with its free space, a minimum free space field and an edit button, above a Path box with Browse and Add buttons"
+  caption="Use the edit button when a share is re-mounted or moved rather than adding a new root folder."
+  wide
+/>
+
+The edit button checks the new path and counts the series folders there before saving. Files are not moved, and it waits while a download, import, bulk move, page conversion or health scan is running in that folder.
+
+### Root folder rules
+
+**Settings → Library → Root folder rules** sends a new series to the right root folder by its type, genre, content rating, who added it, or how it came in (for example, every manhwa and manhua to a webtoon folder).
+
+- Rules run in order; the first match wins. With no match, a series goes to the first root folder.
+- The add form and request approval dialog open on the matched folder, and you can still change it.
+- Import lists without a chosen folder and Mihon imports use the rules too.
+- Library imports and series already in the library are never moved.
+
+## Series folders
+
+A series gets one folder under its root. The default format, `{Series TitleYear}`, produces folders like `Berserk (1989)`. The year tells apart remakes that share a title, and is left out when unknown.
+
+Each series remembers the folder it was created with. Changing **Series folder format** affects new series only; existing series keep downloading into their stored folder.
+
+## Chapter files
+
+The default chapter format is `{Series Title} {Chapter VolChap}{Chapter OneShotSuffix}`. Maki always adds `.cbz`, and a format cannot change that.
+
+| Kind of chapter | Example output |
+| --- | --- |
+| Volume and chapter | `Berserk Vol.3 Ch.24.cbz` |
+| Decimal chapter | `One Punch Man Ch.10.5.cbz` |
+| One-shot without number | `Look Back.cbz` |
+| One-shot with title | `Series - One-shot Title.cbz` |
+| Non-English (no language token in format) | `Berserk Vol.3 Ch.24 [es].cbz` |
+| Full volume compilation | `Berserk Vol.1.cbz` |
+| Partial volume compilation | `Berserk Vol.1 Ch.1-3.cbz` |
+| Multi-chapter without volume info | `Berserk Ch.1-6.cbz` |
+
+Non-English chapters get ` [xx]` appended automatically unless the format already contains `{Chapter Language}`, so two languages of the same chapter never collide on disk.
+
+### Tokens
+
+Empty tokens print nothing, and Maki tidies leftover spaces and empty brackets.
+
+| Group | Available tokens |
+| --- | --- |
+| **Series** | `{Series Title}`, `{Series TitleYear}`, `{Series CleanTitle}`, `{Series SortTitle}`, `{Series OriginalTitle}`, `{Series Year}`, `{Series Type}`, `{Series Status}`, `{Series Author}`, `{Series Publisher}` |
+| **Chapter** | `{Chapter VolChap}`, `{Chapter Number}`, `{Chapter Volume}`, `{Chapter Title}`, `{Chapter OneShotSuffix}`, `{Chapter Language}`, `{Chapter Group}`, `{Chapter Source}`, `{Chapter ReleaseDate}`, `{Quality Tier}` |
+| **Provider IDs** | `{MangaBakaId}`, `{MalId}`, `{AniListId}`, `{MangaDexId}`, `{MangaUpdatesId}`, `{KitsuId}` |
+
+### Optional parts
+
+Wrap part of a format in `<` and `>` to keep it only when every token inside has a value. If any token inside is empty, the entire part (literal text included) is dropped. For example, `{Series Title} <({Chapter Group})>` gives `Berserk (Band of the Hawk)` when a group is known and `Berserk` when it is not.
+
+Optional parts can sit side by side, cannot be nested, and the format needs at least one token outside them so a name never comes out empty:
+
+```text
+{Series Title} - <Vol. {Chapter Volume:00} ><Ch. {Chapter Number:0000}>
+```
+
+## Chapter titles
+
+**Chapter title format**, on the same card, sets the chapter titles Komga and OPDS apps show and the `Title` written to `ComicInfo.xml`. It does not rename any file. Left blank it stays on **Automatic**: the chapter's own title when it has a real one, otherwise its number. Release group tags on their own, such as `(1r0n)`, never count as a title.
+
+A format uses the same tokens and optional parts as the file format, plus `|` for a fallback:
+
+| Format | Titled chapter | Untitled chapter |
+| --- | --- | --- |
+| `<Vol. {Chapter Volume} >Ch. {Chapter Number}< - {Chapter Title}>` | `Vol. 3 Ch. 24 - The Chapter Title` | `Ch. 24` |
+| `<{Chapter Title}\|Chapter {Chapter Number}>` | `The Chapter Title` | `Chapter 24` |
+
+The examples under the field update live as you type, for a titled chapter, an untitled one and a one-shot. One-shots and chapters with no number keep their usual title.
+
+<Shot
+  src={chapterTitleFormat}
+  alt="Naming card with the chapter title format set to Vol., chapter number and title, and examples for a titled chapter, an untitled chapter and a one-shot below it"
+  caption="Live previews show how titled chapters, untitled chapters and one-shots will appear."
+  wide
+/>
+
+`ComicInfo.xml` inside files already on disk keeps its title until you update it. See [CBZ and ComicInfo.xml](/Maki/guides/library/cbz-and-comicinfo/#files-maki-adopts).
+
+## Characters and length
+
+Maki strips `< > : " / \ | ? *` and control characters from every name, and adds an underscore to Windows reserved names such as `CON`. Names over 200 bytes are shortened by keeping the start and end with a short hash in the middle, so two long titles stay distinct.
+
+## Changing a format
+
+Saving a new format moves nothing. Existing files keep their names until you use **Rename every series to current format** on the same card. Maki refuses to rename a series while a download for it is running, or when two chapters would end up with the same name.
+
+## Folders on import
+
+When Maki imports a series folder that already exists, **Folders on import** decides what happens:
+
+| Option | Behavior |
+| --- | --- |
+| **Rename the folder** (default) | Renames it to match the series folder format. |
+| **Keep the name, new downloads elsewhere** | Old files stay put and new chapters go into a folder named by the format, so one series can span two folders under the same root. |
+| **Keep the name for everything** | New downloads go into the original folder too. |
+
+**Rename imported files to the chapter file format**, on the same card and on by default, renames the files a torrent or manual import adds. Turn it off to keep the release's own file names.
+
+<Aside type="tip">
+
+Pick a format before you import a large library. Renaming later works, but it touches every file.
+
+</Aside>

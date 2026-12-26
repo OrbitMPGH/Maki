@@ -1,0 +1,215 @@
+---
+title: Torrents with Prowlarr and Jackett
+description: Search torrent indexers through Prowlarr or Jackett, send releases to qBittorrent, Transmission or Deluge, and import the finished files as CBZs.
+---
+
+import { Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+import Shot from '../../../../components/docs/Shot.astro';
+import Flow from '../../../../components/docs/Flow.astro';
+import MakiNote from '../../../../components/docs/MakiNote.astro';
+
+import indexerCard from '../../../../assets/ui/settings/indexer.webp';
+import downloadClientCard from '../../../../assets/ui/settings/downloadclient.webp';
+import releaseSearch from '../../../../assets/ui/series/release-search.webp';
+import volumeReleases from '../../../../assets/ui/settings/volume-releases.webp';
+import queueTorrent from '../../../../assets/ui/activity/queue-torrent.webp';
+
+Torrents are an optional second path next to the scraper sources. It needs both an indexer and a download client; scraper sources need neither.
+
+<Flow
+  steps={[
+    { label: '1. Search', title: 'Query indexer', detail: 'Prowlarr or Jackett returns matching releases.' },
+    { label: '2. Grab', title: 'Send to client', detail: "qBittorrent, Transmission or Deluge downloads with Maki's label." },
+    { label: '3. Import', title: 'Pack & place CBZ', detail: 'Archives are copied or hardlinked into the series folder.' },
+    { label: '4. Cleanup', title: 'Remove & seed', detail: 'Removes the torrent right away or once seed targets are hit.' },
+  ]}
+/>
+
+## Indexers
+
+Under **Settings → Downloads → Indexer**, choose **Prowlarr** or **Jackett** (one active at a time):
+
+<Tabs>
+<TabItem label="Prowlarr">
+
+<Steps>
+
+1. Pick **Prowlarr** as the indexer.
+2. Enter its **URL** (placeholder: `http://localhost:9696`).
+3. Enter the **API key**, then select **Test**.
+4. Choose which indexers to search and which categories to use, then save.
+
+</Steps>
+
+</TabItem>
+<TabItem label="Jackett">
+
+<Steps>
+
+1. Pick **Jackett** as the indexer.
+2. Enter its **URL** (placeholder: `http://localhost:9117`).
+3. Enter the **API key**, then select **Test**.
+4. Choose which indexers to search and which categories to use, then save.
+
+</Steps>
+
+</TabItem>
+</Tabs>
+
+<Shot
+  src={indexerCard}
+  alt="The Indexer card with Prowlarr picked, a URL field, an API key field, a Test button and the status Not tested"
+  caption="Switching between Prowlarr and Jackett resets dismissed release suggestions because the two number releases differently."
+/>
+
+## Download clients
+
+Under **Settings → Downloads → Download client**, choose one active client at a time:
+
+<Tabs>
+<TabItem label="qBittorrent">
+
+- **URL:** Web UI address (shows its own default as placeholder).
+- **Username & Password:** Both used.
+- **Label:** Tag Maki puts on its torrents to track them (placeholder `maki`).
+- **Seed limits:** **Read from** pulls qBittorrent's ratio and seeding time limits.
+
+</TabItem>
+<TabItem label="Transmission">
+
+- **URL:** Web UI address (shows its own default as placeholder).
+- **Username & Password:** Both used.
+- **Label:** Tag Maki puts on its torrents to track them (placeholder `maki`).
+- **Seed limits:** **Read from** pulls Transmission's ratio limit.
+
+</TabItem>
+<TabItem label="Deluge">
+
+- **URL:** Web UI address (shows its own default as placeholder).
+- **Password only:** Deluge's web UI has no username, so that field is hidden.
+- **Label:** Maki refuses a label that Deluge won't accept (placeholder `maki`).
+- **Seed limits:** **Read from** pulls Deluge's ratio limit.
+
+</TabItem>
+</Tabs>
+
+If the download client and Maki see the downloads folder at different paths (for example in different containers), fill in both **Path as the download client reports it** and **Path as Maki sees it**. Without them, Maki can't find the files after a download finishes.
+
+<Shot
+  src={downloadClientCard}
+  alt="The Download client card with qBittorrent picked, URL, Username, Password and Label fields, both path fields, and rows for Finished torrents, Stalled torrents and Declined releases"
+  caption="Configure client credentials, container path mapping, finished-torrent rules and stall handling in one card."
+  wide
+/>
+
+### Finished torrents
+
+| Switch | What it does |
+| --- | --- |
+| **Hardlink imported torrents when possible** | Links files into your library and leaves them in place so the torrent can keep seeding. Both folders must be on the same filesystem, otherwise Maki copies the files. |
+| **Remove torrents from the download client after import** | Choose **Right after import** or **After seeding**. After seeding takes a **Seed ratio**, a **Seeding time (minutes)**, or both, and removes the torrent once either is hit. Maki tracks targets itself, so a paused torrent isn't mistaken for done. **Read from** re-reads the client's own limits later. |
+| **Also delete the downloaded files** | Deletes files with the torrent, but only when all four hold: the import placed every library file itself, the download doesn't overlap a root folder, the torrent wasn't in the client before the grab, and the remove switch above is on. |
+
+## Getting a release
+
+<CardGrid>
+  <Card title="Manual search" icon="magnifier">
+    On a series page, select **Search releases**, pick a result and click **Grab**. When nothing turns up, the search box keeps the title, lists what was searched, and offers alt-title chips. The search also tries the original title.
+  </Card>
+  <Card title="Volume search" icon="open-book">
+    From a series' actions menu, choose **Upgrades → Search volume releases** to look for a whole-volume release.
+  </Card>
+  <Card title="Automatic search" icon="seti:clock">
+    Enable **Search for volume releases** under **Settings → Downloads → Volume releases** (requires the daily upgrade scan on). Releases above **Auto-grab size limit** wait as proposals for manual approval.
+  </Card>
+</CardGrid>
+
+<Shot
+  src={releaseSearch}
+  alt="The Search releases window for Kaguya-sama Love is War with alt title chips and volume releases tagged Proposal, Auto-grab, Under minimum seeders and Title uncertain, each with a Grab button"
+  caption="Alt-title chips help retry searches when an indexer uses a different romanisation."
+  wide
+/>
+
+### Volume releases controls
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| **Search releases for chapters no source has** | On | Searches indexers for wanted chapters of monitored series that no source lists (licensed takedowns, no source at all). At most once a week per series, a few at a time; works with the daily scan off. Unsure matches wait for approval. |
+| **Minimum seeders** | `1` | Releases below this are never grabbed or approved automatically, and zero-seeder releases are skipped. You can still grab them by hand. |
+| **Approve automatically** | Off | Grabs a proposed digital release under **Automatic approval size ceiling (MB)** (12 GB default) when the only wait reasons were a missing volume range, chapters you don't have, or the auto-grab size. Anything unsure, including doubtful language, still waits for you. Only replaces files it is at least as good as (old files go to the trash). |
+
+<Shot
+  src={volumeReleases}
+  alt="The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve automatically"
+  caption="Tune automatic volume searches, seeder floors and size ceilings here."
+  wide
+/>
+
+### Volume releases first
+
+**Look for volume releases first**, under **Settings → Downloads → Sources**, is off by default. When you add a series with nothing on disk, Maki asks your indexers for a volume release as soon as its sources are matched, before downloading anything chapter by chapter. It follows the series' quality profile: a profile that doesn't upgrade to volumes downloads from sources as before.
+
+| Case | How long source downloads wait |
+| --- | --- |
+| Volume release waiting for your answer | Up to 48 hours |
+| Volume release downloading | Up to 72 hours |
+| Series from an import list | Searched a few at a time; waits up to 1 day |
+| Manual downloads & request approvals | Never held |
+
+While waiting, monitoring and Smart Download skip the covered chapters. Chapters past the release's last volume download as usual, and skipped ones queue once the wait ends if the release did not bring them. The series page shows what is waiting and offers **Download from sources now**.
+
+### What a volume covers
+
+When your sources list chapters without volumes, the volume search reads MangaDex's chapter-to-volume list for series linked to MangaDex, filling gaps in the English list from other languages. A volume file only takes the chapters its page names list, so a source whose volume boundaries disagree with the file cannot pull in chapters from the next volume.
+
+### Language
+
+- A release tagged in the other of Japanese and English is ignored, and the release list shows why.
+- A Japanese-only series takes a release automatically only when its title says it is Japanese; the search keeps going until it finds one.
+- Any other release, and any release for a series whose files span more than one language, waits for your approval.
+
+## From torrent to CBZ
+
+<Steps>
+
+1. The grab sends the torrent to your download client with the label you set, and the item appears in the **Activity** queue.
+2. Maki polls the client for progress. On completion, it locates the files through your path settings.
+3. Maki imports the files into the series folder using the rules below.
+4. If an import would replace chapter files you already have, the queue asks you to decide before anything changes.
+
+</Steps>
+
+| Downloaded format | How Maki imports it |
+| --- | --- |
+| `.cbz`, `.zip` | Placed unchanged (a CBZ is a ZIP). |
+| `.cbr`, `.rar`, `.7z`, `.tar` | Repacked as CBZ. |
+| Folder of loose images | One CBZ per folder. |
+| `.pdf` | Kept as is and read in place. |
+| Volume pack (e.g. `Title v01-08`) | One file per volume if cleanly divided into volume folders; otherwise imported whole. If the pack title names no release group, it comes from the file names inside. |
+
+<Shot
+  src={queueTorrent}
+  alt="The Activity queue with a Kaguya-sama volume pack downloading from Torrent next to MangaDex chapters, and the download history below"
+  caption="Torrents appear in the Activity queue alongside chapter downloads from scraper sources."
+  wide
+/>
+
+See [monitoring and downloads](/Maki/features/monitoring-and-downloads/) for the remaining import rules, including how Maki rejects a release that names a related work better than the series.
+
+## When a torrent stalls
+
+| Queue message | What to check |
+| --- | --- |
+| **The torrent never appeared in the download client** | Maki added it, but the client doesn't list it. Check URL, login and label. |
+| **The torrent is no longer in the download client** | It was deleted in the client, moved to another category or label, or dropped. |
+| **The download client reports an error on this torrent** | Open the torrent in the client for its own error message. |
+| **No progress / No seeds or peers within the stall limit** | Hits the timeout set under **Stalled torrents**. |
+
+**Give up after (hours)** under **Stalled torrents** on the Download client card defaults to `1` hour (`0` turns it off). A torrent with no progress, or no seeds or peers, for that long fails with the matching reason above, is removed from the client if Maki added it, and is declined so automatic search won't grab it again. The search then tries the next best release.
+
+<MakiNote mood="awake" title="Stall timer details">
+
+A magnet that never finds metadata counts toward the stall limit, and a restart shorter than the limit does not reset the clock. Zero-seeder releases are skipped up front, and a release overlapping an active torrent for the same series is not grabbed. Manage skipped releases under **Declined releases** on the same card (**Allow again** re-enables one).
+
+</MakiNote>
