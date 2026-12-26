@@ -76,9 +76,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int Cell = 4;
 
     /// <summary>
-    /// Input sides are multiples of these. The detector halves its input five times and the restorer four,
-    /// and a size a network has seen before runs in half the time (<see cref="Model"/>), so the restorer's
-    /// are rounded further.
+    /// Input sides are multiples of these. The detector halves its input five times and the restorer four, but a
+    /// size a network has seen before runs in half the time (<see cref="Model"/>), so the restorer's are rounded
+    /// further than it needs.
     /// </summary>
     private const int DetectorStep = 32;
     private const int RestorerStep = 32;

@@ -275,6 +275,64 @@ public class WatermarkCopiesTests
         Assert.False(WatermarkCopies.Learn(seen, seen).Any);
     }
 
+    /// <summary>The search takes many places at a time and in two ways, one for wide ranges; each must score as if it were alone.</summary>
+    [Theory]
+    [InlineData(40, 57, 30, 40)]
+    [InlineData(20, 130, 30, 40)]
+    [InlineData(-30, -12, -20, 5)]
+    [InlineData(-30, 190, -20, 120)]
+    public void Every_place_in_a_search_scores_as_it_would_alone(int x0, int x1, int y0, int y1)
+    {
+        const int width = 37, height = 21, pageWidth = 200, pageHeight = 120;
+        var random = new Random(5);
+        var grey = new byte[pageWidth * pageHeight];
+        random.NextBytes(grey);
+        var page = WatermarkEdges.Of(grey, 0, 0, pageWidth, pageHeight);
+        var (x, y) = (new float[width * height], new float[width * height]);
+        for (var i = 0; i < x.Length; i++)
+        {
+            var on = i / 5 % 3 != 0;
+            (x[i], y[i]) = on ? (random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) : (0, 0);
+        }
+
+        double Alone(int left, int top)
+        {
+            var (product, strength, inside, all) = (0d, 0d, 0d, 0d);
+            for (var i = 0; i < x.Length; i++)
+            {
+                var weight = x[i] * x[i] + y[i] * y[i];
+                all += weight;
+                var (column, row) = (left + i % width, top + i / width);
+                if (weight > 0 && column >= 0 && row >= 0 && column < pageWidth && row < pageHeight)
+                {
+                    var at = row * pageWidth + column;
+                    product += x[i] * page.X[at] + y[i] * page.Y[at];
+                    strength += page.Energy[at];
+                    inside += weight;
+                }
+            }
+
+            var share = inside / all;
+            return share <= 0.2 ? 0 : product / Math.Sqrt(strength * inside) * Math.Min(1, Math.Sqrt(share / 0.6));
+        }
+
+        const float floor = 0.01f;
+        var found = new WatermarkStamp(width, height, x, y)
+            .Best(page, x0, x1, y0, y1, (x1 - x0 + 1) * (y1 - y0 + 1), floor, 0, 0).ToDictionary(m => (m.X, m.Y), m => m.Score);
+        Assert.NotEmpty(found);
+        for (var top = y0; top <= y1; top++)
+        {
+            for (var left = x0; left <= x1; left++)
+            {
+                var score = Alone(left, top);
+                if (Math.Abs(score - floor) > 1e-4)
+                {
+                    Assert.Equal(score > floor ? score : 0, found.GetValueOrDefault((left, top)), 1e-4);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void A_copy_replaces_the_looser_find_on_it_and_leaves_the_rest()
     {
