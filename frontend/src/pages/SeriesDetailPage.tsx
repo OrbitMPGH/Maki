@@ -1105,7 +1105,7 @@ function SeriesDetailBody() {
   )
 
   const hasSpecials = useMemo(() => (chapters ?? []).some(isSpecial), [chapters])
-  const canFilterUnread = readTracking && progress.have > 0
+  const canFilterUnread = readTracking && progress.obtained > 0
   const rememberedFilterMatchesNothing = useMemo(
       () =>
           chapterFilterPreference !== 'all' &&
@@ -4085,7 +4085,7 @@ function SeriesDetailBody() {
                       <MetaList
                           items={[
                             <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
-                            readTracking && progress.have > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
+                            readTracking && progress.obtained > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
                           ]}
                       />
                     </Text>

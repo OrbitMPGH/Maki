@@ -11,6 +11,21 @@ const series = {
   progressHave: 59,
 }
 
+describe('chapters whose file was deleted on purpose', () => {
+  const cleared = { ...series, progressTotal: 72, progressHave: 72, chapterFileCount: 12, removedChapterCount: 60 }
+
+  it('are not on disk, and nothing waits for them', () => {
+    expect(seriesProgressVisual(cleared, false)).toMatchObject({ total: 72, have: 12, complete: false, waiting: 0 })
+    const fallback = { ...cleared, progressTotal: 0, progressHave: 0 }
+    expect(seriesProgressVisual(fallback, false)).toMatchObject({ total: 72, have: 12, complete: false, waiting: 0 })
+  })
+
+  it('still count as read', () => {
+    const read = { ...cleared, readChapterCount: 72, progressReadable: 72, progressRead: 72 }
+    expect(seriesProgressVisual(read, true)).toMatchObject({ have: 12, read: 72, readPct: 100, unread: 0 })
+  })
+})
+
 describe('chapters a series still waits for', () => {
   it('is what is wanted and has no file', () => {
     expect(seriesProgressVisual(series, false).waiting).toBe(13)

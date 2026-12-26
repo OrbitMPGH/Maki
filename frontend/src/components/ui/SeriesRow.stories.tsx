@@ -40,6 +40,27 @@ export const ReadWithoutAFile: Story = {
   },
 }
 
+/** Files deleted on purpose are not on disk, so the row loses its check mark and keeps "Read". */
+export const DeletedFilesAreNotOnDisk: Story = {
+  args: {
+    series: {
+      ...byId(1),
+      wantedChapterCount: 142,
+      chapterFileCount: 2,
+      removedChapterCount: 140,
+      readChapterCount: 142,
+      progressTotal: 142,
+      progressHave: 142,
+      progressReadable: 142,
+      progressRead: 142,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('2/142')).toBeVisible()
+    await expect(await canvas.findByText('Read')).toBeVisible()
+  },
+}
+
 /** The grid card's pill: unread files in the latest batch, not every unread chapter. */
 export const NewChapters: Story = {
   args: { series: { ...byId(1), newChapterCount: 2 } },
