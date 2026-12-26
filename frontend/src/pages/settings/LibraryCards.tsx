@@ -1,14 +1,24 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
-import { useQueryClient } from '@tanstack/react-query'
 import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '../../lib/icons'
-import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
-import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
+import { ActionIcon, Button, Checkbox, Group, Modal, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
+import {
+  IconClock,
+  IconFileText,
+  IconFolder,
+  IconLanguage,
+  IconPencil,
+  IconPhotoSearch,
+  IconRoute,
+  IconTrash,
+  IconUsers,
+  IconWand,
+} from '../../lib/icons'
+import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
+import { DrillChoices, useDrillPages } from '../../components/ui/DrillPanel'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { notifications } from '../../lib/toast'
@@ -42,7 +52,6 @@ import {
   useSeries,
   CONTENT_RATING_LABELS,
   type FolderNamingMode,
-  type LibrarySettings,
   useCreditScanSettings,
   useSaveCreditScanSettings,
   useSaveWatermarkSettings,
@@ -50,7 +59,9 @@ import {
 } from '../../api/hooks'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
-import { SettingsSummaryRow } from '../../components/settings/SettingsSummaryRow'
+import { SaveCue } from '../../components/settings/SaveCue'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
 import { FolderBrowserModal } from '../../components/settings/FolderBrowserModal'
 import { RootFolderPathModal } from '../../components/settings/RootFolderPathModal'
 import { RootFolderMinFreeInput } from '../../components/settings/RootFolderMinFreeInput'
@@ -307,8 +318,10 @@ export function RecommendationIndexSection() {
     <SettingsSection
       id="recommendations"
       title={<Trans>Semantic search &amp; recommendations</Trans>}
+      panelProps={{ p: 0 }}
     >
       <RecommendationModelSwitch
+        row
         status={status}
         busy={setModel.isPending}
         onSelect={selectModel}
@@ -318,141 +331,145 @@ export function RecommendationIndexSection() {
   )
 }
 
-/**
- * The library settings are one record with one PUT, and the three required fields have to travel
- * with every write. Same idea as useUiPatch: patch what changed, carry the rest over.
- */
-function useLibraryPatch() {
-  const { data: settings } = useLibrarySettings()
-  const save = useSaveLibrarySettings()
-  const queryClient = useQueryClient()
-  const patch = (changes: Partial<LibrarySettings>) => {
-    // Merge over the freshest cache, not `settings`: that's a render snapshot, and two patches
-    // fired before the first refetch lands would otherwise have the second undo the first.
-    const current = queryClient.getQueryData<LibrarySettings>(['settings', 'library']) ?? settings
-    save.mutate(
-      {
-        writeComicInfo: current?.writeComicInfo ?? true,
-        folderNamingMode: current?.folderNamingMode ?? 'rename',
-        writeCoverToFolder: current?.writeCoverToFolder ?? false,
-        ...changes,
-      },
-      { onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }) },
-    )
-  }
-  return { settings, patch }
-}
-
 /** What a series starts with when it is added or imported: the specials rule and the incognito rules. */
 export function NewSeriesDefaultsSection() {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  const incognitoOptions = useIncognitoOptions()
   const { data: monitoring } = useMonitoringSettings()
-  const saveMonitoring = useSaveMonitoringSettings()
-  const { settings, patch } = useLibraryPatch()
-  const chapterZeroMark = useNewControlMark('skip-chapter-zero')
+  const { mutateAsync } = useSaveMonitoringSettings({ silent: true })
+  const mode = useInstantSave({
+    value: monitoring?.defaultMode ?? 'All',
+    save: (defaultMode) => mutateAsync({ defaultMode }),
+  })
+  const specials = useInstantSave({
+    value: monitoring?.unmonitorSpecials ?? false,
+    save: (unmonitorSpecials) => mutateAsync({ unmonitorSpecials }),
+  })
+  const chapterZero = useInstantSave({
+    value: monitoring?.skipChapterZero ?? false,
+    save: (skipChapterZero) => mutateAsync({ skipChapterZero }),
+  })
 
   return (
     <SettingsSection
       id="monitoring"
       title={<Trans>New series defaults</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <Input.Wrapper label={t`Monitoring`} mb="md">
-        <SegmentedControl
-          mt={4}
-          aria-label={t`Monitoring`}
-          aria-describedby="monitoring-default-help"
-          data={MONITOR_OPTIONS.filter((o) => o.value !== 'None').map((o) => ({
-            value: o.value,
-            label: renderLabel(MONITOR_SHORT[o.value]),
-          }))}
-          value={monitoring?.defaultMode ?? 'All'}
-          onChange={(value) => saveMonitoring.mutate({ defaultMode: value })}
-        />
-        <SettingsHelp id="monitoring-default-help" mb={0}>{renderLabel(MONITOR_HELP[monitoring?.defaultMode ?? 'All'])}</SettingsHelp>
-      </Input.Wrapper>
-      <Switch
-        mb="md"
-        label={t`Skip specials`}
-        description={t`Decimal chapters like 10.5 stay listed but are never downloaded.`}
-        checked={monitoring?.unmonitorSpecials ?? false}
-        onChange={(e) => saveMonitoring.mutate({ unmonitorSpecials: e.currentTarget.checked })}
-      />
-      <div id="setting-skip-chapter-zero" {...chapterZeroMark}>
-        <Switch
-          mb="lg"
-          label={
-            <>
-              {t`Skip chapter 0`}
-              <NewSettingPill id="skip-chapter-zero" />
-            </>
+      <SettingsRows>
+        <SettingRow
+          label={t`Monitoring`}
+          hint={renderLabel(MONITOR_HELP[mode.value])}
+          cue={mode.cue}
+          disabled={!monitoring}
+          control={
+            <SegmentedControl
+              data={MONITOR_OPTIONS.filter((o) => o.value !== 'None').map((o) => ({
+                value: o.value,
+                label: renderLabel(MONITOR_SHORT[o.value]),
+              }))}
+              value={mode.value}
+              onChange={mode.change}
+            />
           }
-          description={t`Chapter 0 stays listed but is not downloaded, under every monitoring mode.`}
-          checked={monitoring?.skipChapterZero ?? false}
-          onChange={(e) => saveMonitoring.mutate({ skipChapterZero: e.currentTarget.checked })}
         />
-      </div>
-
-      <SettingsGroupTitle mb={4}>
-        <Trans>Incognito by content rating</Trans>
-      </SettingsGroupTitle>
-      <SettingsHelp mb="sm">
-        <Trans>"No scrobble" keeps a series off your trackers. "Full" also keeps it out of stats and history.</Trans>
-      </SettingsHelp>
-      <Stack gap="xs">
-        {CONTENT_RATINGS.map((rating) => {
-          const ratingLabel = renderLabel(CONTENT_RATING_LABELS[rating])
-          return (
-            <Group key={rating} gap="sm" wrap="nowrap">
-              <Text size="sm" w={110} style={{ flexShrink: 0 }}>
-                {ratingLabel}
-              </Text>
-              <SegmentedControl
-                aria-label={t`Incognito for ${ratingLabel}`}
-                size="xs"
-                data={incognitoOptions}
-                value={settings?.incognitoByRating?.[rating] ?? 'Off'}
-                disabled={!settings}
-                onChange={(value) =>
-                  patch({
-                    incognitoByRating: {
-                      ...(settings?.incognitoByRating ?? {}),
-                      [rating]: value as IncognitoMode,
-                    },
-                  })
-                }
-              />
-
-            </Group>
-          )
-        })}
-      </Stack>
+        <SettingRow
+          label={t`Skip specials`}
+          hint={t`Decimal chapters like 10.5 stay listed but are never downloaded.`}
+          cue={specials.cue}
+          disabled={!monitoring}
+          control={<Switch checked={specials.value} onChange={(e) => specials.change(e.currentTarget.checked)} />}
+        />
+        <SettingRow
+          settingId="skip-chapter-zero"
+          label={t`Skip chapter 0`}
+          hint={t`Chapter 0 stays listed but is not downloaded, under every monitoring mode.`}
+          cue={chapterZero.cue}
+          disabled={!monitoring}
+          control={<Switch checked={chapterZero.value} onChange={(e) => chapterZero.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
+      <SettingsRowsBlock>
+        <SettingsGroupTitle mb={4}>
+          <Trans>Incognito by content rating</Trans>
+        </SettingsGroupTitle>
+        <SettingsHelp>
+          <Trans>"No scrobble" keeps a series off your trackers. "Full" also keeps it out of stats and history.</Trans>
+        </SettingsHelp>
+      </SettingsRowsBlock>
+      <SettingsRows>
+        {CONTENT_RATINGS.map((rating) => (
+          <IncognitoRow key={rating} rating={rating} />
+        ))}
+      </SettingsRows>
     </SettingsSection>
+  )
+}
+
+function IncognitoRow({ rating }: { rating: (typeof CONTENT_RATINGS)[number] }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const options = useIncognitoOptions()
+  const { data: settings } = useLibrarySettings()
+  const { mutateAsync } = useSaveLibrarySettings({ silent: true })
+  const mode = useInstantSave<IncognitoMode>({
+    value: settings?.incognitoByRating?.[rating] ?? 'Off',
+    save: (next) => mutateAsync({ incognitoByRating: { [rating]: next } }),
+  })
+  const ratingLabel = renderLabel(CONTENT_RATING_LABELS[rating])
+  return (
+    <SettingRow
+      label={ratingLabel}
+      cue={mode.cue}
+      disabled={!settings}
+      control={({ id, disabled }) => (
+        <SegmentedControl
+          id={id}
+          aria-label={t`Incognito for ${ratingLabel}`}
+          data={options}
+          value={mode.value}
+          disabled={disabled}
+          onChange={(next) => mode.change(next as IncognitoMode)}
+        />
+      )}
+    />
   )
 }
 
 /** What Maki writes into and next to the files: ComicInfo.xml and the folder poster. */
 export function LibraryFilesSection() {
   const { t } = useLingui()
-  const { settings, patch } = useLibraryPatch()
+  const { data: settings } = useLibrarySettings()
+  const { mutateAsync } = useSaveLibrarySettings({ silent: true })
+  const comicInfo = useInstantSave({
+    value: settings?.writeComicInfo ?? true,
+    save: (writeComicInfo) => mutateAsync({ writeComicInfo }),
+  })
+  const cover = useInstantSave({
+    value: settings?.writeCoverToFolder ?? false,
+    save: (writeCoverToFolder) => mutateAsync({ writeCoverToFolder }),
+  })
 
   return (
     <SettingsSection
       id="library-files"
       title={<Trans>ComicInfo &amp; covers</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <Switch
-        mb="lg"
-        label={t`Write ComicInfo.xml into imported files`}
-        checked={settings?.writeComicInfo ?? true}
-        onChange={(e) => patch({ writeComicInfo: e.currentTarget.checked })}
-      />
-      <Switch
-        label={t`Save a cover.jpg into each series' library folder`}
-        checked={settings?.writeCoverToFolder ?? false}
-        onChange={(e) => patch({ writeCoverToFolder: e.currentTarget.checked })}
-      />
+      <SettingsRows>
+        <SettingRow
+          label={t`Write ComicInfo.xml into imported files`}
+          cue={comicInfo.cue}
+          disabled={!settings}
+          control={<Switch checked={comicInfo.value} onChange={(e) => comicInfo.change(e.currentTarget.checked)} />}
+        />
+        <SettingRow
+          label={t`Save a cover.jpg into each series' library folder`}
+          cue={cover.cue}
+          disabled={!settings}
+          control={<Switch checked={cover.value} onChange={(e) => cover.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
     </SettingsSection>
   )
 }
@@ -461,7 +478,8 @@ export function LibraryFilesSection() {
 export function CreditScanSection() {
   const { t } = useLingui()
   const { data } = useCreditScanSettings()
-  const save = useSaveCreditScanSettings()
+  const { mutateAsync } = useSaveCreditScanSettings()
+  const scan = useInstantSave({ value: data?.enabled ?? false, save: (enabled) => mutateAsync({ enabled }) })
   const [groupsOpen, setGroupsOpen] = useState(false)
 
   return (
@@ -474,26 +492,25 @@ export function CreditScanSection() {
           credit pages. Never delays a download or import, and pauses while anyone reads.
         </Trans>
       }
-      savedAt={save.isSuccess ? save.submittedAt : 0}
+      panelProps={{ p: 0 }}
     >
-      <Switch
-        label={t`Find credit pages in the background`}
-        description={t`Off, credit pages are still found when a chapter is opened, which can take a few seconds.`}
-        checked={data?.enabled ?? false}
-        disabled={data == null}
-        onChange={(e) => save.mutate({ enabled: e.currentTarget.checked })}
-      />
-      <Box mt="lg">
-        <SettingsSummaryRow
-          label={<Trans>Release groups</Trans>}
-          summary={
-            <Trans>See the release groups behind the credit pages and ads Maki hides, and correct what it read off them.</Trans>
-          }
-          icon={IconUsers}
-          action={<Trans>Review groups</Trans>}
-          onClick={() => setGroupsOpen(true)}
+      <SettingsRows>
+        <SettingRow
+          icon={IconPhotoSearch}
+          label={t`Find credit pages in the background`}
+          hint={t`Off, credit pages are still found when a chapter is opened, which can take a few seconds.`}
+          cue={scan.cue}
+          disabled={data == null}
+          control={<Switch checked={scan.value} onChange={(e) => scan.change(e.currentTarget.checked)} />}
         />
-      </Box>
+        <SettingRow
+          icon={IconUsers}
+          label={t`Release groups`}
+          hint={t`Correct what Maki read off credit pages and ads.`}
+          value={<Trans>Review groups</Trans>}
+          onOpen={() => setGroupsOpen(true)}
+        />
+      </SettingsRows>
       <CreditGroupsModal opened={groupsOpen} onClose={() => setGroupsOpen(false)} />
     </SettingsSection>
   )
@@ -503,7 +520,8 @@ export function CreditScanSection() {
 export function WatermarkSection() {
   const { t } = useLingui()
   const { data } = useWatermarkSettings()
-  const save = useSaveWatermarkSettings()
+  const { mutateAsync } = useSaveWatermarkSettings()
+  const remove = useInstantSave({ value: data?.enabled ?? false, save: (enabled) => mutateAsync({ enabled }) })
   const files = data?.files ?? 0
   const series = data?.series ?? 0
   const fileCount = formatNumber(files)
@@ -522,17 +540,19 @@ export function WatermarkSection() {
     <SettingsSection
       id="watermarks"
       title={<Trans>Watermarks</Trans>}
-      savedAt={save.isSuccess ? save.submittedAt : 0}
+      panelProps={{ p: 0 }}
     >
-      <Switch
-        label={t`Remove aggregator watermarks`}
-        description={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}
-        checked={data?.enabled ?? false}
-        disabled={data == null}
-        onChange={(e) => save.mutate({ enabled: e.currentTarget.checked })}
-      />
+      <SettingsRows>
+        <SettingRow
+          label={t`Remove aggregator watermarks`}
+          hint={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}
+          cue={remove.cue}
+          disabled={data == null}
+          control={<Switch checked={remove.value} onChange={(e) => remove.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
       {data?.enabled && (
-        <Box mt="md">
+        <SettingsRowsBlock>
           {total > 0 && (
             <>
               <Text size="sm" className="tnum" mb={6}>
@@ -579,7 +599,7 @@ export function WatermarkSection() {
               <Trans>No watermark found yet.</Trans>
             )}
           </Text>
-        </Box>
+        </SettingsRowsBlock>
       )}
     </SettingsSection>
   )
@@ -590,14 +610,23 @@ const NAMING_PARENTS: Record<NamingPage, NamingPage> = { main: 'main', folders: 
 
 export function NamingSection() {
   const { t } = useLingui()
-  const { settings, patch } = useLibraryPatch()
+  const { data: settings } = useLibrarySettings()
+  const save = useSaveLibrarySettings({ silent: true, optimistic: false })
+  const { mutateAsync } = useSaveLibrarySettings({ silent: true })
   const { data: everySeries } = useSeries()
   const allSeries = useMemo(() => activeSeries(everySeries ?? []), [everySeries])
   const seriesCount = allSeries.length
   const renameMany = useRenameManySeries()
   const [confirmRenameAll, setConfirmRenameAll] = useState(false)
   const namingPages = useDrillPages<NamingPage>('main', NAMING_PARENTS)
-  const folderMode = settings?.folderNamingMode ?? 'rename'
+  const folderMode = useInstantSave<FolderNamingMode>({
+    value: settings?.folderNamingMode ?? 'rename',
+    save: (folderNamingMode) => mutateAsync({ folderNamingMode }),
+  })
+  const renameImported = useInstantSave({
+    value: settings?.renameImportedFiles ?? true,
+    save: (renameImportedFiles) => mutateAsync({ renameImportedFiles }),
+  })
   const folderModes = [
     { value: 'rename', label: t`Rename the folder`, hint: t`It takes the series folder format.` },
     {
@@ -608,8 +637,7 @@ export function NamingSection() {
     { value: 'keep-original', label: t`Keep the name for everything`, hint: t`New downloads go in the original folder too.` },
   ]
 
-  // Null means "not edited yet, show what's stored". Keeping the two apart is what lets the field
-  // stay editable while a save is in flight without the response yanking the caret back.
+  // Null means "not edited yet, show what's stored".
   const [folderDraft, setFolderDraft] = useState<string | null>(null)
   const [chapterDraft, setChapterDraft] = useState<string | null>(null)
   const [chapterTitleDraft, setChapterTitleDraft] = useState<string | null>(null)
@@ -630,28 +658,17 @@ export function NamingSection() {
     debouncedChapter !== chapterFormat ||
     debouncedChapterTitle !== chapterTitleFormat
 
-  const saveFormats = () => {
-    // A stale preview doesn't block the save: the server validates too, and a commit that lands
-    // inside the debounce window (closing the token picker right after inserting one) would
-    // otherwise be dropped silently.
-    if (!settings || (!stale && (folderError || chapterError || chapterTitleError))) {
-      return
-    }
-
-    const storedTitleFormat = settings.chapterTitleFormat ?? ''
-    if (
-      folderFormat === settings.seriesFolderFormat &&
-      chapterFormat === settings.chapterFormat &&
-      chapterTitleFormat.trim() === storedTitleFormat
-    ) {
-      return
-    }
-
-    patch({
-      seriesFolderFormat: folderFormat,
-      chapterFormat: chapterFormat,
-      chapterTitleFormat: chapterTitleFormat.trim(),
-    })
+  const unsaved = settings
+    ? [
+        folderFormat !== (settings.seriesFolderFormat ?? '') && t`Series folder format`,
+        chapterFormat !== (settings.chapterFormat ?? '') && t`Chapter file format`,
+        chapterTitleFormat.trim() !== (settings.chapterTitleFormat ?? '') && t`Chapter title format`,
+      ].filter((name) => name !== false)
+    : []
+  const discard = () => {
+    setFolderDraft(null)
+    setChapterDraft(null)
+    setChapterTitleDraft(null)
   }
 
   const chapterTitleExample =
@@ -666,52 +683,73 @@ export function NamingSection() {
       id="naming"
       title={<Trans>Naming</Trans>}
       description={<Trans>Files already on disk keep their names until you rename them.</Trans>}
+      dirty={unsaved.length > 0}
+      unsaved={unsaved}
+      saving={save.isPending}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      // The server checks the formats too, so an outdated preview does not hold Save back.
+      saveDisabled={!stale && Boolean(folderError || chapterError || chapterTitleError)}
+      onSave={() =>
+        save.mutate(
+          {
+            ...(folderDraft !== null && { seriesFolderFormat: folderDraft }),
+            ...(chapterDraft !== null && { chapterFormat: chapterDraft }),
+            ...(chapterTitleDraft !== null && { chapterTitleFormat: chapterTitleDraft.trim() }),
+          },
+          { onSuccess: discard },
+        )
+      }
+      onDiscard={() => {
+        discard()
+        save.reset()
+      }}
+      panelProps={{ p: 0 }}
     >
-      <Stack gap="md" mb="md">
-        <NamingFormatInput
-          label={t`Series folder format`}
-          value={folderFormat}
-          example={preview.data?.seriesFolder}
-          examplePending={preview.isLoading}
-          error={folderError}
-          onChange={setFolderDraft}
-          onCommit={saveFormats}
-        />
-        <NamingFormatInput
-          label={t`Chapter file format`}
-          value={chapterFormat}
-          example={preview.data?.chapterFile}
-          examplePending={preview.isLoading}
-          error={chapterError}
-          onChange={setChapterDraft}
-          onCommit={saveFormats}
-        />
-        <div id="setting-chapter-title-format" {...chapterTitleMark}>
+      <SettingsRowsBlock>
+        <Stack gap="md" mb="md">
           <NamingFormatInput
-            label={t`Chapter title format`}
-            labelExtra={<NewSettingPill id="chapter-title-format" />}
-            description={t`Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic.`}
-            placeholder={t`Automatic`}
-            mode="display"
-            value={chapterTitleFormat}
-            example={chapterTitleExample}
-            examples={chapterTitleExamples}
-            error={chapterTitleError}
-            onChange={setChapterTitleDraft}
-            onCommit={saveFormats}
+            label={t`Series folder format`}
+            value={folderFormat}
+            example={preview.data?.seriesFolder}
+            examplePending={preview.isLoading}
+            error={folderError}
+            onChange={setFolderDraft}
           />
-        </div>
-      </Stack>
+          <NamingFormatInput
+            label={t`Chapter file format`}
+            value={chapterFormat}
+            example={preview.data?.chapterFile}
+            examplePending={preview.isLoading}
+            error={chapterError}
+            onChange={setChapterDraft}
+          />
+          <div id="setting-chapter-title-format" {...chapterTitleMark}>
+            <NamingFormatInput
+              label={t`Chapter title format`}
+              labelExtra={<NewSettingPill id="chapter-title-format" />}
+              description={t`Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic.`}
+              placeholder={t`Automatic`}
+              mode="display"
+              value={chapterTitleFormat}
+              example={chapterTitleExample}
+              examples={chapterTitleExamples}
+              error={chapterTitleError}
+              onChange={setChapterTitleDraft}
+            />
+          </div>
+        </Stack>
 
-      <Button
-        variant="default"
-        size="xs"
-        mb="sm"
-        disabled={!allSeries.length}
-        onClick={() => setConfirmRenameAll(true)}
-      >
-        <Trans>Rename every series to current format</Trans>
-      </Button>
+        <Button
+          variant="default"
+          size="xs"
+          // It renames to the stored formats, not to the ones still being typed.
+          disabled={!allSeries.length || unsaved.length > 0}
+          onClick={() => setConfirmRenameAll(true)}
+        >
+          <Trans>Rename every series to current format</Trans>
+        </Button>
+      </SettingsRowsBlock>
 
       <ConfirmDialog
         opened={confirmRenameAll}
@@ -727,61 +765,74 @@ export function NamingSection() {
         confirmLabel={<Trans>Rename all</Trans>}
         loading={renameMany.isPending}
         onConfirm={() =>
-              renameMany.mutate(allSeries.map((s) => s.id), {
-                onSuccess: (results) => {
-                  const renamed = results.filter((r) => r.applied).length
-                  const failed = results.filter((r) => r.error).length
-                  const failedCount = formatNumber(failed)
-                  notifications.show({
-                    // A plural even though "series" does not inflect in English: the count still
-                    // drives the verb in Polish and Russian, and only an ICU plural gives them the
-                    // categories to do it.
-                    message:
-                      failed > 0
-                        ? plural(renamed, {
-                            one: `Renamed # series, ${failedCount} failed`,
-                            other: `Renamed # series, ${failedCount} failed`,
-                          })
-                        : plural(renamed, { one: 'Renamed # series', other: 'Renamed # series' }),
-                    color: failed > 0 ? 'var(--warn)' : 'var(--ok)',
-                  })
-                  setConfirmRenameAll(false)
-                },
+          renameMany.mutate(allSeries.map((s) => s.id), {
+            onSuccess: (results) => {
+              const renamed = results.filter((r) => r.applied).length
+              const failed = results.filter((r) => r.error).length
+              const failedCount = formatNumber(failed)
+              notifications.show({
+                // A plural even though "series" does not inflect in English: the count still
+                // drives the verb in Polish and Russian, and only an ICU plural gives them the
+                // categories to do it.
+                message:
+                  failed > 0
+                    ? plural(renamed, {
+                        one: `Renamed # series, ${failedCount} failed`,
+                        other: `Renamed # series, ${failedCount} failed`,
+                      })
+                    : plural(renamed, { one: 'Renamed # series', other: 'Renamed # series' }),
+                color: failed > 0 ? 'var(--warn)' : 'var(--ok)',
               })
-            }
+              setConfirmRenameAll(false)
+            },
+          })
+        }
       />
 
-      <SettingsDrill page={namingPages.page} depth={namingPages.depth}>
+      <SettingsRowsDrill page={namingPages.page} depth={namingPages.depth}>
         {namingPages.page === 'main' && (
-          <DrillRow
-            ref={namingPages.rowRef('folders')}
-            icon={IconFolder}
-            label={<Trans>Folders on import</Trans>}
-            value={folderModes.find((m) => m.value === folderMode)?.label}
-            onClick={() => namingPages.open('folders')}
-          />
+          <SettingsRows>
+            <SettingRow
+              ref={namingPages.rowRef('folders')}
+              icon={IconFolder}
+              label={<Trans>Folders on import</Trans>}
+              value={folderModes.find((m) => m.value === folderMode.value)?.label}
+              cue={folderMode.cue}
+              disabled={!settings}
+              onOpen={() => namingPages.open('folders')}
+            />
+          </SettingsRows>
         )}
         {namingPages.page === 'folders' && (
-          <SettingsDrillPage>
-            <DrillBack ref={namingPages.backRef} title={<Trans>Folders on import</Trans>} onBack={namingPages.back} />
-            <div className="settings-drill-choices">
-              <DrillChoices
-                label={t`Folders on import`}
-                value={folderMode}
-                options={folderModes}
-                onPick={(value) => patch({ folderNamingMode: value as FolderNamingMode })}
-              />
-            </div>
-          </SettingsDrillPage>
+          <SettingsRowsDrillPage
+            title={<Trans>Folders on import</Trans>}
+            backRef={namingPages.backRef}
+            onBack={namingPages.back}
+            cue={folderMode.cue}
+          >
+            <SettingsRowsBlock>
+              <div className="settings-drill-choices">
+                <DrillChoices
+                  label={t`Folders on import`}
+                  value={folderMode.value}
+                  options={folderModes}
+                  onPick={(value) => folderMode.change(value as FolderNamingMode)}
+                />
+              </div>
+            </SettingsRowsBlock>
+          </SettingsRowsDrillPage>
         )}
-      </SettingsDrill>
+      </SettingsRowsDrill>
 
-      <Switch
-        mt="sm"
-        label={t`Rename imported files to the chapter file format`}
-        checked={settings?.renameImportedFiles ?? true}
-        onChange={(e) => patch({ renameImportedFiles: e.currentTarget.checked })}
-      />
+      <SettingsRows>
+        <SettingRow
+          icon={IconFileText}
+          label={t`Rename imported files to the chapter file format`}
+          cue={renameImported.cue}
+          disabled={!settings}
+          control={<Switch checked={renameImported.value} onChange={(e) => renameImported.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
     </SettingsSection>
   )
 }
@@ -790,29 +841,30 @@ export function NamingSection() {
 export function NameParsingSection() {
   const { t } = useLingui()
   const { data: settings } = useNameParsingSettings()
-  const save = useSaveNameParsingSettings()
+  const { mutateAsync } = useSaveNameParsingSettings()
+  const chosen = useInstantSave<string[]>({ value: settings?.languages ?? [], save: (languages) => mutateAsync(languages) })
+  const doneRef = useRef<HTMLButtonElement>(null)
   const [choosing, setChoosing] = useState(false)
   const nameOf = (code: string) => SUPPORTED_LOCALES.find((l) => l.code === code)?.label ?? code
-  const enabled = (settings?.available ?? []).filter((l) => settings?.languages.includes(l.code))
-
-  const apply = (languages: string[]) =>
-    save.mutate(languages, {
-      onSuccess: () => notifications.show({ message: now`Saved`, color: 'var(--ok)' }),
-    })
+  const enabled = (settings?.available ?? []).filter((l) => chosen.value.includes(l.code))
 
   return (
     <SettingsSection
       id="name-parsing"
       title={<Trans>File name parsing</Trans>}
       description={<Trans>English markers like v01 and Ch. 12 are always read. Turn on a language to read its markers too.</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <SettingsSummaryRow
-        label={<Trans>Also read</Trans>}
-        summary={enabled.length > 0 ? formatList(enabled.map((l) => nameOf(l.code))) : <Trans>No other languages</Trans>}
-        icon={IconLanguage}
-        action={<Trans>Choose languages</Trans>}
-        onClick={() => setChoosing(true)}
-      />
+      <SettingsRows>
+        <SettingRow
+          icon={IconLanguage}
+          label={<Trans>Also read</Trans>}
+          value={enabled.length > 0 ? formatList(enabled.map((l) => nameOf(l.code))) : <Trans>No other languages</Trans>}
+          cue={chosen.cue}
+          disabled={!settings}
+          onOpen={() => setChoosing(true)}
+        />
+      </SettingsRows>
       <Modal
         opened={choosing}
         onClose={() => setChoosing(false)}
@@ -832,7 +884,7 @@ export function NameParsingSection() {
             </span>
           </div>
           {settings?.available.map((language) => {
-            const on = (settings.languages ?? []).includes(language.code)
+            const on = chosen.value.includes(language.code)
             const volumes = language.volumeWords.join(', ')
             const chapters = language.chapterWords.join(', ')
             return (
@@ -841,12 +893,11 @@ export function NameParsingSection() {
                   <Checkbox
                     label={nameOf(language.code)}
                     checked={on}
-                    disabled={save.isPending}
                     onChange={(e) =>
-                      apply(
+                      chosen.change(
                         e.currentTarget.checked
-                          ? [...settings.languages, language.code]
-                          : settings.languages.filter((c) => c !== language.code),
+                          ? [...chosen.value, language.code]
+                          : chosen.value.filter((c) => c !== language.code),
                       )
                     }
                   />
@@ -867,8 +918,8 @@ export function NameParsingSection() {
             )
           })}
         </div>
-        <ModalFooter>
-          <Button onClick={() => setChoosing(false)}>
+        <ModalFooter status={<SaveCue cue={chosen.cue} onActed={() => doneRef.current?.focus()} />}>
+          <Button ref={doneRef} onClick={() => setChoosing(false)}>
             <Trans>Done</Trans>
           </Button>
         </ModalFooter>
@@ -900,43 +951,41 @@ export function RecycleBinSection() {
       id="recycle-bin"
       title={<Trans>Recycle bin</Trans>}
       dirty={dirty}
+      unsaved={dirty ? [t`Keep deleted files (days)`] : []}
       saving={setRetention.isPending}
+      saveError={setRetention.error}
+      savedAt={setRetention.isSuccess ? setRetention.submittedAt : 0}
       onSave={() => {
-        if (retention === null) return
-        setRetention.mutate(retention, {
-          onSuccess: () => {
-            setRetentionDraft(null)
-            notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-          },
-        })
+        if (retention !== null) setRetention.mutate(retention, { onSuccess: () => setRetentionDraft(null) })
       }}
-      onDiscard={() => setRetentionDraft(null)}
+      onDiscard={() => {
+        setRetentionDraft(null)
+        setRetention.reset()
+      }}
+      panelProps={{ p: 0 }}
     >
-      <Stack>
-        <SettingsSummaryRow
+      <SettingsRows>
+        <SettingRow
+          icon={IconTrash}
           label={<Trans>Deleted files</Trans>}
-          summary={
+          value={
             count === 0 ? (
               <Trans>The recycle bin is empty.</Trans>
             ) : (
               <Plural value={count} one={`# file, ${totalSize}`} other={`# files, ${totalSize}`} />
             )
           }
-          icon={IconTrash}
-          action={<Trans>Open recycle bin</Trans>}
-          onClick={() => setBrowsing(true)}
+          onOpen={() => setBrowsing(true)}
         />
         {isAdmin && (
-          <SettingsNumberInput
+          <SettingRow
+            icon={IconClock}
             label={t`Keep deleted files (days)`}
-            description={t`0 deletes them for good on the next housekeeping pass.`}
-            min={0}
-            max={365}
-            value={retention ?? days}
-            onChange={setRetentionDraft}
+            hint={t`0 deletes them for good on the next housekeeping pass.`}
+            control={<SettingsNumberInput min={0} max={365} value={retention ?? days} onChange={setRetentionDraft} />}
           />
         )}
-      </Stack>
+      </SettingsRows>
       <RecycleBinModal opened={browsing} onClose={() => setBrowsing(false)} />
     </SettingsSection>
   )
@@ -953,20 +1002,22 @@ export function AutoTagRulesSection() {
     <SettingsSection
       id="auto-tag-rules"
       title={<Trans>Auto-tag rules</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <SettingsSummaryRow
-        label={<Trans>Rules</Trans>}
-        summary={
-          count === 0 ? (
-            <Trans>No rules yet.</Trans>
-          ) : (
-            <Plural value={count} one={`# rule, ${active} on`} other={`# rules, ${active} on`} />
-          )
-        }
-        icon={IconWand}
-        action={<Trans>Manage rules</Trans>}
-        onClick={() => setOpen(true)}
-      />
+      <SettingsRows>
+        <SettingRow
+          icon={IconWand}
+          label={<Trans>Rules</Trans>}
+          value={
+            count === 0 ? (
+              <Trans>No rules yet.</Trans>
+            ) : (
+              <Plural value={count} one={`# rule, ${active} on`} other={`# rules, ${active} on`} />
+            )
+          }
+          onOpen={() => setOpen(true)}
+        />
+      </SettingsRows>
       <AutoTagRulesModal opened={open} onClose={() => setOpen(false)} />
     </SettingsSection>
   )
@@ -983,20 +1034,22 @@ export function RootFolderRulesSection() {
     <SettingsSection
       id="root-folder-rules"
       title={<Trans>Root folder rules</Trans>}
+      panelProps={{ p: 0 }}
     >
-      <SettingsSummaryRow
-        label={<Trans>Rules</Trans>}
-        summary={
-          count === 0 ? (
-            <Trans>No rules yet. New series go to the first root folder.</Trans>
-          ) : (
-            <Plural value={count} one={`# rule, ${active} on`} other={`# rules, ${active} on`} />
-          )
-        }
-        icon={IconRoute}
-        action={<Trans>Manage rules</Trans>}
-        onClick={() => setOpen(true)}
-      />
+      <SettingsRows>
+        <SettingRow
+          icon={IconRoute}
+          label={<Trans>Rules</Trans>}
+          value={
+            count === 0 ? (
+              <Trans>No rules yet. New series go to the first root folder.</Trans>
+            ) : (
+              <Plural value={count} one={`# rule, ${active} on`} other={`# rules, ${active} on`} />
+            )
+          }
+          onOpen={() => setOpen(true)}
+        />
+      </SettingsRows>
       <RootFolderRulesModal opened={open} onClose={() => setOpen(false)} />
     </SettingsSection>
   )

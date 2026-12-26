@@ -3,7 +3,9 @@ import { expect, waitFor } from 'storybook/test'
 import { http } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
 import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
+import type { RatingPromptsSettings } from '../../api/hooks'
 import { RatingPromptsSection } from './RatingPromptsSection'
 
 const meta = {
@@ -28,6 +30,20 @@ export const Default: Story = {
     await expect(ask).toBeChecked()
     await expect(ask).toBeEnabled()
     await expect(canvas.getByRole('switch', { name: 'Also ask at the end of each volume' })).toBeEnabled()
+  },
+}
+
+const prompts = recordServer<RatingPromptsSettings>('/settings/rating-prompts', { enabled: true, volumes: true })
+
+export const SavesAtOnce: Story = {
+  parameters: { msw: settingsMsw(...prompts.handlers) },
+  beforeEach: prompts.reset,
+  play: async ({ canvas, userEvent }) => {
+    const ask = await canvas.findByRole('switch', { name: 'Ask how a series is going while I read it' })
+    const volumes = canvas.getByRole('switch', { name: 'Also ask at the end of each volume' })
+    await expectSavedAtOnce({ canvas, userEvent }, prompts, () => userEvent.click(ask), { enabled: false })
+    await waitFor(() => expect(volumes).toBeEnabled())
+    await expect(volumes).toBeChecked()
   },
 }
 

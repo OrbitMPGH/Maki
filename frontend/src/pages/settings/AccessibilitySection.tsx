@@ -1,33 +1,81 @@
-import { useState } from 'react'
-import { Input, SegmentedControl, Stack, Switch } from '@mantine/core'
+import { SegmentedControl, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
-import { TEXT_SCALES, useA11yPrefs, setA11yPref, type A11yPrefs } from '../../lib/a11yPrefs'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { SettingsRows } from '../../components/settings/SettingsRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
+import { A11Y_DEFAULTS, TEXT_SCALES, useA11yPrefs, setA11yPref, type A11yPrefs } from '../../lib/a11yPrefs'
 import { formatPercent } from '../../format'
 
-interface ChoiceProps<V extends string> {
-  /** Registry id; the wrapper carries the `setting-{id}` anchor the palette jumps to. */
-  id: string
-  label: string
-  value: V
-  data: { value: V; label: string }[]
-  onChange: (value: V) => void
+/** One stored choice as a row: saved on the spot, with Reset while it is not the default. */
+function usePrefRow<K extends keyof A11yPrefs>(key: K) {
+  const { value, change, cue } = useInstantSave<A11yPrefs[K]>({
+    value: useA11yPrefs()[key],
+    save: (next) => setA11yPref(key, next),
+  })
+  return {
+    value,
+    change,
+    row: { cue, changed: value !== A11Y_DEFAULTS[key], onReset: () => change(A11Y_DEFAULTS[key]) },
+  }
 }
 
-function Choice<V extends string>({ id, label, value, data, onChange }: ChoiceProps<V>) {
+interface ChoiceProps<K extends keyof A11yPrefs> {
+  /** Registry id; the row carries the `setting-{id}` anchor the palette jumps to. */
+  id: string
+  pref: K
+  label: string
+  data: { value: A11yPrefs[K] & string; label: string }[]
+}
+
+function Choice<K extends 'contrast' | 'palette' | 'transparency' | 'toastTiming'>({ id, pref, label, data }: ChoiceProps<K>) {
+  const { value, change, row } = usePrefRow(pref)
   return (
-    <div id={`setting-${id}`}>
-      <Input.Wrapper label={label}>
+    <SettingRow
+      settingId={id}
+      label={label}
+      control={<SegmentedControl data={data} value={value} onChange={(next) => change(next as A11yPrefs[K])} />}
+      {...row}
+    />
+  )
+}
+
+function Toggle({
+  id,
+  pref,
+  label,
+}: {
+  id: string
+  pref: 'largeTargets' | 'underlineLinks' | 'readableFont' | 'wideSpacing'
+  label: string
+}) {
+  const { value, change, row } = usePrefRow(pref)
+  return (
+    <SettingRow
+      settingId={id}
+      label={label}
+      control={<Switch checked={value} onChange={(e) => change(e.currentTarget.checked)} />}
+      {...row}
+    />
+  )
+}
+
+function TextSize() {
+  const { t } = useLingui()
+  const { value, change, row } = usePrefRow('textScale')
+  return (
+    <SettingRow
+      settingId="text-size"
+      label={t`Text size`}
+      control={
         <SegmentedControl
-          mt={4}
-          className="a11y-choice"
-          aria-label={label}
-          data={data}
-          value={value}
-          onChange={(next) => onChange(next as V)}
+          data={TEXT_SCALES.map((scale) => ({ value: String(scale), label: formatPercent(scale / 100) }))}
+          value={String(value)}
+          onChange={(next) => change(Number(next) as A11yPrefs['textScale'])}
         />
-      </Input.Wrapper>
-    </div>
+      }
+      {...row}
+    />
   )
 }
 
@@ -38,86 +86,61 @@ function Choice<V extends string>({ id, label, value, data, onChange }: ChoicePr
  */
 export function AccessibilitySection() {
   const { t } = useLingui()
-  const prefs = useA11yPrefs()
-  const [savedAt, setSavedAt] = useState(0)
   const system = t`Match system`
-
-  const updatePref = <K extends keyof A11yPrefs>(key: K, value: A11yPrefs[K]) => {
-    setA11yPref(key, value)
-    setSavedAt(Date.now())
-  }
-
-  const toggle = (id: string, key: 'largeTargets' | 'underlineLinks' | 'readableFont' | 'wideSpacing', label: string) => (
-    <div id={`setting-${id}`}>
-      <Switch checked={prefs[key]} onChange={(e) => updatePref(key, e.currentTarget.checked)} label={label} />
-    </div>
-  )
 
   return (
     <SettingsSection
       id="accessibility"
       title={<Trans>Accessibility</Trans>}
       description={<Trans>Saved on this device only.</Trans>}
-      savedAt={savedAt}
+      panelProps={{ p: 0 }}
     >
-      <Stack gap="md">
-        <Choice
-          id="text-size"
-          label={t`Text size`}
-          value={String(prefs.textScale)}
-          data={TEXT_SCALES.map((scale) => ({ value: String(scale), label: formatPercent(scale / 100) }))}
-          onChange={(value) => updatePref('textScale', Number(value) as A11yPrefs['textScale'])}
-        />
+      <SettingsRows>
+        <TextSize />
         <Choice
           id="high-contrast"
+          pref="contrast"
           label={t`High contrast`}
-          value={prefs.contrast}
           data={[
             { value: 'system', label: system },
             { value: 'on', label: t`On` },
             { value: 'off', label: t`Off` },
           ]}
-          onChange={(value) => updatePref('contrast', value)}
         />
         <Choice
           id="colour-palette"
+          pref="palette"
           label={t`Colour-blind palette`}
-          value={prefs.palette}
           data={[
             { value: 'standard', label: t`Off` },
             { value: 'redgreen', label: t`Red-green` },
             { value: 'blueyellow', label: t`Blue-yellow` },
           ]}
-          onChange={(value) => updatePref('palette', value)}
         />
         <Choice
           id="reduce-transparency"
+          pref="transparency"
           label={t`Reduce transparency`}
-          value={prefs.transparency}
           data={[
             { value: 'system', label: system },
             { value: 'reduce', label: t`Always` },
           ]}
-          onChange={(value) => updatePref('transparency', value)}
         />
         <Choice
           id="notification-timing"
+          pref="toastTiming"
           label={t`Notification timing`}
-          value={prefs.toastTiming}
           data={[
             { value: 'standard', label: t`Standard` },
             { value: 'longer', label: t`Longer` },
             { value: 'persist', label: t`Until dismissed` },
           ]}
-          onChange={(value) => updatePref('toastTiming', value)}
         />
-        <Stack gap="sm">
-          {toggle('larger-controls', 'largeTargets', t`Larger controls`)}
-          {toggle('underline-links', 'underlineLinks', t`Underline links`)}
-          {toggle('readable-font', 'readableFont', t`Readable font`)}
-          {toggle('text-spacing', 'wideSpacing', t`Wider text spacing`)}
-        </Stack>
-      </Stack>
+        <Toggle id="larger-controls" pref="largeTargets" label={t`Larger controls`} />
+        <Toggle id="underline-links" pref="underlineLinks" label={t`Underline links`} />
+        <Toggle id="readable-font" pref="readableFont" label={t`Readable font`} />
+        <Toggle id="text-spacing" pref="wideSpacing" label={t`Wider text spacing`} />
+      </SettingsRows>
     </SettingsSection>
   )
 }

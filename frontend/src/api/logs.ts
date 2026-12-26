@@ -78,7 +78,11 @@ export function useLogSettings() {
 export function useSaveLogSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (settings: LogSettings) => apiPut<LogSettings>('/logs/settings', settings),
+    // One after the other, each over what the last one stored: the card's rows save on their own.
+    scope: { id: 'log-settings' },
+    meta: { silent: true },
+    mutationFn: (patch: Partial<LogSettings>) =>
+      apiPut<LogSettings>('/logs/settings', { ...queryClient.getQueryData<LogSettings>(['logs', 'settings']), ...patch }),
     onSuccess: (saved) => queryClient.setQueryData(['logs', 'settings'], saved),
   })
 }

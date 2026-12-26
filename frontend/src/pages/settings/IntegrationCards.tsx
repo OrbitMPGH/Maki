@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
-import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, MultiSelect, Select, Switch, Text, TextInput } from '@mantine/core'
 import { IconTrash } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { useKavitaUser, useSetKavitaUser, useUsers } from '../../api/auth'
@@ -12,7 +10,6 @@ import {
   useSaveScrobbleSettings,
   useImportListSettings,
   useSaveImportListSettings,
-  type ImportListSettings,
   useKavitaLibraries,
   useScrobbleSettings,
   useScrobbleStatus,
@@ -26,23 +23,48 @@ import { relativeTime } from '../../components/ui/time'
 import {
   SettingsRow,
   SettingsRows,
-  SettingsRowsBlock,
   type RowStatus,
 } from '../../components/settings/SettingsRow'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
+import { useWaitingFields } from '../../components/settings/useWaitingFields'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { ImportListsSection } from '../../components/ImportListsSection'
 import { TrackerSyncControls } from '../../components/TrackerSyncControls'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
-import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { Tooltip } from '../../components/ui/Tooltip'
 
-/** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-// The secret-set flags and library names describe the server, not the form: a refetch that changes one must not
-// mark the form dirty.
-const withoutLibraries = (s: ScrobbleSettings) =>
-  JSON.stringify({ ...s, libraryIds: null, libraryNames: null, aniListClientSecretSet: null, malClientSecretSet: null })
+/**
+ * Fields of the record this form does not save: the Kavita card saves the library filter, plan to
+ * read saves at once, and the rest describes the server, not the form.
+ */
+const NOT_IN_FORM = new Set<keyof ScrobbleSettings>([
+  'libraryIds',
+  'libraryNames',
+  'planToRead',
+  'aniListClientSecretSet',
+  'malClientSecretSet',
+  'isAdmin',
+])
+
+/** What the form changes in the record, by key. */
+function scrobbleChanges(form: ScrobbleSettings, data: ScrobbleSettings): Partial<ScrobbleSettings> {
+  const keys = (Object.keys(form) as (keyof ScrobbleSettings)[]).filter(
+    (key) => !NOT_IN_FORM.has(key) && JSON.stringify(form[key] ?? null) !== JSON.stringify(data[key] ?? null),
+  )
+  return Object.fromEntries(keys.map((key) => [key, form[key]]))
+}
+
+/** The tracker a field of the record belongs to, by the start of its key. */
+const TRACKER_FIELDS = {
+  aniList: 'AniList',
+  mal: 'MyAnimeList',
+  mangaBaka: 'MangaBaka',
+  kitsu: 'Kitsu',
+  mangaUpdates: 'MangaUpdates',
+}
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -52,13 +74,24 @@ export function ScrobbleSection() {
   const { trackerStatus, trackerSummary } = useTrackerText()
   const { data } = useScrobbleSettings()
   const { data: status } = useScrobbleStatus(SETTINGS_STATUS_POLL_MS)
-  const save = useSaveScrobbleSettings()
+  const save = useSaveScrobbleSettings({ silent: true })
+  const { mutateAsync } = useSaveScrobbleSettings({ atOnce: true })
+  const planToRead = useInstantSave({
+    value: data?.planToRead ?? false,
+    save: (checked) => mutateAsync({ planToRead: checked }),
+  })
   const [form, setForm] = useState<ScrobbleSettings | null>(null)
   const [open, setOpen] = useState<string | null>(null)
 
+  // Untouched fields follow the server, so plan to read saving beside them, or another tab, leaves
+  // nothing here that reads as an edit.
+  const seeded = useRef<ScrobbleSettings>(undefined)
   useEffect(() => {
-    if (data && form === null) setForm(data)
-  }, [data, form])
+    if (!data) return
+    const base = seeded.current
+    seeded.current = data
+    setForm((current) => (current ? { ...data, ...(base && scrobbleChanges(current, base)) } : data))
+  }, [data])
 
   // The app registrations and interval belong to the instance. The server returns them as null to
   // anyone else and drops them on save, so a non-admin never sees the inputs.
@@ -81,10 +114,17 @@ export function ScrobbleSection() {
       </ActionIcon>
     </Tooltip>
   )
-  // The app secrets' flags come from the server (see withoutLibraries), less one removed in this form.
+  // The app secrets' flags come from the server, less one removed in this form.
   const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') =>
     !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
-  const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
+  const changes = form && data ? scrobbleChanges(form, data) : {}
+  const changed = [...Object.keys(changes).filter((key) => key !== 'clearSecrets'), ...(changes.clearSecrets ?? [])]
+  const unsaved = [
+    ...Object.entries(TRACKER_FIELDS)
+      .filter(([start]) => changed.some((key) => key.startsWith(start)))
+      .map(([, name]) => name),
+    ...(changed.includes('intervalMinutes') ? [t`Sync interval (minutes)`] : []),
+  ]
 
   const origin = window.location.origin
 
@@ -109,19 +149,16 @@ export function ScrobbleSection() {
     <SettingsSection
       id="scrobbling"
       title={<Trans>Trackers</Trans>}
-      dirty={dirty}
+      dirty={unsaved.length > 0}
+      unsaved={unsaved}
       saving={save.isPending}
-      onDiscard={() => setForm(data ?? null)}
-      onSave={() => {
-        if (!form) return
-        const { libraryIds: _, ...rest } = form
-        save.mutate(rest, {
-          onSuccess: (saved) => {
-            setForm(saved)
-            savedToast()
-          },
-        })
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      onDiscard={() => {
+        save.reset()
+        setForm(data ?? null)
       }}
+      onSave={() => save.mutate(changes, { onSuccess: setForm })}
       panelProps={{ p: 0 }}
     >
       <SettingsRows>
@@ -275,31 +312,33 @@ export function ScrobbleSection() {
         )}
       </SettingsRows>
 
-      <SettingsRowsBlock>
-        <Stack gap="sm">
-          <SettingsGroupTitle>
-            <Trans>All trackers</Trans>
-          </SettingsGroupTitle>
-          {isAdmin && (
-            <SettingsNumberInput
-              label={t`Sync interval (minutes)`}
-              min={5}
-              max={1440}
-              value={form?.intervalMinutes ?? 30}
-              onChange={(value) => set({ intervalMinutes: value })}
-            />
-          )}
-          <Switch
-            label={t`Add unread series as plan-to-read`}
-            description={t`Entries already on your lists are never changed.`}
-            checked={form?.planToRead ?? false}
-            onChange={(e) => {
-              const checked = e.currentTarget.checked
-              set({ planToRead: checked })
-            }}
+      <div className="settings-rows-title">
+        <SettingsGroupTitle>
+          <Trans>All trackers</Trans>
+        </SettingsGroupTitle>
+      </div>
+      <SettingsRows>
+        {isAdmin && (
+          <SettingRow
+            label={t`Sync interval (minutes)`}
+            control={
+              <SettingsNumberInput
+                min={5}
+                max={1440}
+                value={form?.intervalMinutes ?? 30}
+                onChange={(value) => set({ intervalMinutes: value })}
+              />
+            }
           />
-        </Stack>
-      </SettingsRowsBlock>
+        )}
+        <SettingRow
+          label={t`Add unread series as plan-to-read`}
+          hint={t`Entries already on your lists are never changed.`}
+          cue={planToRead.cue}
+          disabled={!data}
+          control={<Switch checked={planToRead.value} onChange={(e) => planToRead.change(e.currentTarget.checked)} />}
+        />
+      </SettingsRows>
     </SettingsSection>
   )
 }
@@ -436,6 +475,10 @@ export function KavitaCard() {
 
   const extra: SaveGroup = {
     dirty: ownerDirty || librariesDirty,
+    unsaved: [
+      ownerDirty && t`Attribute Kavita's reading to`,
+      librariesDirty && t`Scrobble reading from these libraries`,
+    ].filter((name) => name !== false),
     saving: saveOwner.isPending || saveScrobble.isPending,
     commit: async () => {
       if (ownerDirty) await saveOwner.mutateAsync(owner === null ? null : Number(owner))
@@ -478,94 +521,67 @@ export function KavitaCard() {
 
 export function ImportListSettingsSection() {
   const { can } = useAuth()
-  return can('Admin') ? <ImportListSettingsAdmin /> : <ImportListSettingsCard />
-}
-
-function ImportListSettingsAdmin() {
-  const form = useImportListInstanceForm()
-  return <ImportListSettingsCard form={form} />
-}
-
-function ImportListSettingsCard({ form }: { form?: ReturnType<typeof useImportListInstanceForm> }) {
+  if (can('Admin')) return <ImportListSettingsAdmin />
   return (
-    <SettingsSection
-      id="import-lists"
-      title={<Trans>Import lists</Trans>}
-      dirty={form?.dirty}
-      saving={form?.saving}
-      onDiscard={form?.reset}
-      onSave={form?.save}
-      panelProps={{ p: 0 }}
-    >
-      {form && (
-        <SettingsRowsBlock>
-          <ImportListInstanceControls form={form} />
-        </SettingsRowsBlock>
-      )}
+    <SettingsSection id="import-lists" title={<Trans>Import lists</Trans>} panelProps={{ p: 0 }}>
       <ImportListsSection />
     </SettingsSection>
   )
 }
 
-function useImportListInstanceForm() {
-  const { data } = useImportListSettings()
-  const save = useSaveImportListSettings()
-  const [form, setForm] = useState<ImportListSettings | null>(null)
-  // Tracks whether the user has touched the form since the last seed/save, so a background
-  // refetch can rebase onto newer server values without clobbering an in-progress edit.
-  const editedRef = useRef(false)
-
-  useEffect(() => {
-    if (data && !editedRef.current) setForm(data)
-  }, [data])
-
-  const set = (patch: Partial<ImportListSettings>) => {
-    editedRef.current = true
-    setForm((f) => (f ? { ...f, ...patch } : f))
-  }
-  const dirty = form !== null && data !== undefined && JSON.stringify(form) !== JSON.stringify(data)
-
-  return {
-    data,
-    form,
-    set,
-    dirty,
-    saving: save.isPending,
-    reset: () => {
-      editedRef.current = false
-      if (data) setForm(data)
-    },
-    save: () =>
-      form &&
-      save.mutate(form, {
-        onSuccess: () => {
-          editedRef.current = false
-          notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-        },
-      }),
-  }
-}
-
-function ImportListInstanceControls({ form: { data, form, set } }: { form: ReturnType<typeof useImportListInstanceForm> }) {
+function ImportListSettingsAdmin() {
   const { t } = useLingui()
+  const { data } = useImportListSettings()
+  const save = useSaveImportListSettings({ silent: true })
+  const { mutateAsync } = useSaveImportListSettings({ atOnce: true })
+  const enabled = useInstantSave({
+    value: data?.enabled ?? true,
+    save: (checked) => mutateAsync({ enabled: checked }),
+  })
+  const interval = t`Sync interval (minutes)`
+  const fields = useWaitingFields<{ intervalMinutes: number }>(data, { intervalMinutes: 15 }, { intervalMinutes: interval })
 
   return (
-    <Stack gap="xs">
-      <Switch
-        label={t`Enable import lists for everyone`}
-        checked={form?.enabled ?? true}
-        disabled={data === undefined}
-        onChange={(e) => set({ enabled: e.currentTarget.checked })}
-      />
-      <SettingsNumberInput
-        label={t`Sync interval (minutes)`}
-        min={15}
-        max={1440}
-        value={form?.intervalMinutes ?? 15}
-        disabled={data === undefined}
-        onChange={(value) => set({ intervalMinutes: value })}
-      />
-    </Stack>
+    <SettingsSection
+      id="import-lists"
+      title={<Trans>Import lists</Trans>}
+      dirty={fields.unsaved.length > 0}
+      unsaved={fields.unsaved}
+      saving={save.isPending}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      onDiscard={() => {
+        save.reset()
+        fields.discard()
+      }}
+      onSave={() => {
+        const sent = fields.changes
+        save.mutate(sent, { onSuccess: () => fields.saved(sent) })
+      }}
+      panelProps={{ p: 0 }}
+    >
+      <SettingsRows>
+        <SettingRow
+          label={t`Enable import lists for everyone`}
+          cue={enabled.cue}
+          disabled={!data}
+          control={<Switch checked={enabled.value} onChange={(e) => enabled.change(e.currentTarget.checked)} />}
+        />
+        <SettingRow
+          label={interval}
+          disabled={!data}
+          control={
+            <SettingsNumberInput
+              min={15}
+              max={1440}
+              value={fields.values.intervalMinutes}
+              onChange={(intervalMinutes) => fields.set({ intervalMinutes })}
+            />
+          }
+        />
+      </SettingsRows>
+      <ImportListsSection />
+    </SettingsSection>
   )
 }
 

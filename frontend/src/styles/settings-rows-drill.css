@@ -1,0 +1,25 @@
+/* A drill inside a panel of settings rows (SettingsRowsDrill): edge to edge like the rows, and each
+   page brings the padding it needs. */
+.settings-rows-drill > .settings-drill {
+  margin-inline: 0;
+}
+.settings-rows + .settings-rows-drill,
+.settings-rows-block + .settings-rows-drill,
+.settings-rows-drill + .settings-rows,
+.settings-rows-drill + .settings-rows-block {
+  border-top: 1px solid var(--hairline);
+}
+/* As tall as a row, with the back arrow where the rows' icons stand. */
+.settings-rows-drill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 56px;
+  padding: 7px var(--mantine-spacing-lg) 7px calc(var(--mantine-spacing-lg) - 5px);
+  border-bottom: 1px solid var(--hairline);
+}
+.settings-rows-drill-head > .drill-panel-back {
+  flex: 1 1 9.5rem;
+  width: auto;
+}

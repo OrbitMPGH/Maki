@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { NamingFormatInput } from './NamingFormatInput'
 
 const meta = {
@@ -13,7 +13,6 @@ const meta = {
     value: '{Series TitleYear}',
     example: 'Lanterns Over Kasumi (2021)',
     onChange: () => {},
-    onCommit: fn(),
   },
   render: function Render(args) {
     const [value, setValue] = useState(args.value)
@@ -41,24 +40,14 @@ export const WithError: Story = {
   },
 }
 
-export const CommitsOnBlur: Story = {
-  play: async ({ args, canvas, userEvent }) => {
-    const field = await canvas.findByRole('textbox', { name: 'Series folder format' })
-    await userEvent.type(field, ' x')
-    await userEvent.tab()
-    await waitFor(() => expect(args.onCommit).toHaveBeenCalled())
-  },
-}
-
 export const TokenPickerInsertsTokens: Story = {
-  play: async ({ args, canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: 'Series folder format tokens' }))
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.click(await body.findByText('Aoi Mizuhara'))
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(args.onCommit).toHaveBeenCalled())
     const field = (await canvas.findByRole('textbox', { name: 'Series folder format' })) as HTMLInputElement
     await expect(field.value).toContain('{Series Author}')
   },

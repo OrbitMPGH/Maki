@@ -3,7 +3,9 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
 import { progressSettings, progressSummary } from '../../../.storybook/mocks/settings/data'
+import type { ProgressSettings } from '../../api/hooks'
 import { ProgressSection } from './ProgressSection'
 
 const meta = {
@@ -51,6 +53,20 @@ export const TrackingOff: Story = {
     const streaks = await canvas.findByRole('switch', { name: /^Show reading streaks/ })
     await waitFor(() => expect(streaks).toBeDisabled())
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Set goal' })).toBeDisabled())
+  },
+}
+
+const progress = recordServer<ProgressSettings>('/progress/settings', { ...progressSettings, timeZone: 'Asia/Tokyo' })
+
+export const SavesAtOnce: Story = {
+  parameters: { msw: settingsMsw(...progress.handlers) },
+  beforeEach: progress.reset,
+  play: async ({ canvas, userEvent }) => {
+    const streaks = await canvas.findByRole('switch', { name: 'Show reading streaks' })
+    await expectSavedAtOnce({ canvas, userEvent }, progress, () => userEvent.click(streaks), { showStreaks: false })
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Time zone' }))
+    await userEvent.click(await within(document.body).findByRole('option', { name: 'UTC' }))
+    await waitFor(() => expect(progress.stored()).toEqual({ ...progressSettings, timeZone: 'UTC' }))
   },
 }
 

@@ -4,8 +4,6 @@ import {
   Button,
   Group,
   Modal,
-  NumberInput,
-  Select,
   Stack,
   Switch,
   Text,
@@ -20,6 +18,9 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Link, useNavigate } from 'react-router-dom'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './settings/SettingsRow'
+import { SettingRow } from './settings/SettingRow'
+import { SettingSelect, SettingStepper, STEPPER_SETTLE_MS } from './settings/SettingControls'
+import { useInstantSave } from './settings/useInstantSave'
 import { TagChip, TagChips } from './ui/TagChip'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
@@ -63,19 +64,12 @@ function TrackerRow({
   onToggle: () => void
 }) {
   const { t } = useLingui()
-  const renderLabel = useLabel()
   const { can } = useAuth()
   const canAdd = can('AddSeries')
-  const { data: rootFolders } = useRootFolders()
-  const savePrefs = useSaveImportListPrefs()
   const runList = useRunImportList()
   const [confirmingFull, setConfirmingFull] = useState(false)
-  const [maxPerRunDraft, setMaxPerRunDraft] = useState<number | string>(tracker.prefs.maxPerRun)
 
   const { label, service, connected, prefs, lastRun } = tracker
-
-  const save = (patch: Partial<ImportListTrackerPrefs>) =>
-    savePrefs.mutate({ service, patch })
 
   const run = (full: boolean) =>
     runList.mutate(
@@ -110,86 +104,14 @@ function TrackerRow({
       opened={opened}
       onToggle={onToggle}
     >
-      <Switch
-        label={t`Import from ${label}`}
-        checked={prefs.enabled}
-        onChange={(e) => save({ enabled: e.currentTarget.checked })}
-      />
+      <TrackerPrefs tracker={tracker} />
 
       <Stack gap={10}>
-        <div role="group" aria-labelledby={`import-statuses-${service}`}>
-          <Text id={`import-statuses-${service}`} size="xs" c="var(--ink-3)" mb={4}>
-            <Trans>Import entries with status</Trans>
-          </Text>
-          <TagChips>
-            {STATUS_OPTIONS.map((o) => {
-              const on = prefs.statuses.includes(o.value)
-              return (
-                <TagChip
-                  key={o.value}
-                  active={on}
-                  onClick={() => {
-                    // A tracker with nothing selected would import nothing at all; keep at least one.
-                    if (on && prefs.statuses.length === 1) return
-                    save({ statuses: on ? prefs.statuses.filter((v) => v !== o.value) : [...prefs.statuses, o.value] })
-                  }}
-                >
-                  {renderLabel(o.label)}
-                </TagChip>
-              )
-            })}
-          </TagChips>
-        </div>
-
-        {canAdd ? (
-          <>
-            {rootFolders && rootFolders.length > 0 && (
-              <Select
-                label={t`Root folder`}
-                placeholder={t`Picked by the root folder rules`}
-                data={rootFolders.map((f) => ({ value: String(f.id), label: f.path }))}
-                value={prefs.rootFolderId != null ? String(prefs.rootFolderId) : null}
-                onChange={(value) => save({ rootFolderId: value ? Number(value) : null })}
-                size="xs"
-                clearable
-              />
-            )}
-
-            <Switch
-              label={t`Monitor for new chapters`}
-              checked={prefs.monitored}
-              onChange={(e) => save({ monitored: e.currentTarget.checked })}
-              size="xs"
-            />
-
-            <Select
-              label={t`New chapters`}
-              description={t`All: every chapter. Smart: only the next few ahead of your reading. Main only: skips specials.`}
-              data={MONITOR_OPTIONS.map((o) => ({ value: o.value, label: renderLabel(o.label) }))}
-              value={prefs.monitorNewItems}
-              onChange={(value) => value && save({ monitorNewItems: value })}
-              size="xs"
-            />
-          </>
-        ) : (
+        {!canAdd && (
           <Text size="xs" c="var(--ink-3)">
             <Trans>Entries are filed as requests for an admin to approve.</Trans>
           </Text>
         )}
-
-        <NumberInput
-          label={t`Max per run`}
-          min={1}
-          max={100}
-          value={maxPerRunDraft}
-          onChange={setMaxPerRunDraft}
-          onBlur={() => {
-            const clamped = Math.min(100, Math.max(1, Number(maxPerRunDraft) || 1))
-            setMaxPerRunDraft(clamped)
-            if (clamped !== prefs.maxPerRun) save({ maxPerRun: clamped })
-          }}
-          size="xs"
-        />
 
         <Group gap="xs" mt={4}>
           <Button
@@ -237,6 +159,113 @@ function TrackerRow({
         )}
       </ConfirmDialog>
     </SettingsRow>
+  )
+}
+
+/** Leaves the folder to the root folder rules, as a choice in a list, whose values are text. */
+const BY_RULES = 'rules'
+
+/** What one tracker imports, a row each. Every row saves at once. */
+function TrackerPrefs({ tracker: { service, label, prefs } }: { tracker: ImportListTrackerDto }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const { can } = useAuth()
+  const { data: rootFolders } = useRootFolders()
+  const { mutateAsync } = useSaveImportListPrefs({ silent: true })
+  const save = (patch: Partial<ImportListTrackerPrefs>) => mutateAsync({ service, patch })
+
+  const enabled = useInstantSave({ value: prefs.enabled, save: (on) => save({ enabled: on }) })
+  const statuses = useInstantSave({ value: prefs.statuses, save: (list) => save({ statuses: list }) })
+  const rootFolderId = useInstantSave({ value: prefs.rootFolderId, save: (id) => save({ rootFolderId: id }) })
+  const monitored = useInstantSave({ value: prefs.monitored, save: (on) => save({ monitored: on }) })
+  const monitorNewItems = useInstantSave({
+    value: prefs.monitorNewItems,
+    save: (mode) => save({ monitorNewItems: mode }),
+  })
+  const maxPerRun = useInstantSave({
+    value: prefs.maxPerRun,
+    save: (count) => save({ maxPerRun: count }),
+    settleMs: STEPPER_SETTLE_MS,
+  })
+
+  return (
+    <SettingsRows>
+      <SettingRow
+        label={t`Import from ${label}`}
+        cue={enabled.cue}
+        control={<Switch checked={enabled.value} onChange={(e) => enabled.change(e.currentTarget.checked)} />}
+      />
+      <SettingRow
+        label={t`Import entries with status`}
+        cue={statuses.cue}
+        control={(props) => (
+          <div role="group" {...props}>
+            <TagChips>
+              {STATUS_OPTIONS.map((o) => {
+                const on = statuses.value.includes(o.value)
+                return (
+                  <TagChip
+                    key={o.value}
+                    active={on}
+                    onClick={() => {
+                      // A tracker with nothing selected would import nothing at all; keep at least one.
+                      if (on && statuses.value.length === 1) return
+                      statuses.change(
+                        on ? statuses.value.filter((v) => v !== o.value) : [...statuses.value, o.value],
+                      )
+                    }}
+                  >
+                    {renderLabel(o.label)}
+                  </TagChip>
+                )
+              })}
+            </TagChips>
+          </div>
+        )}
+      />
+      {can('AddSeries') && (
+        <>
+          {rootFolders && rootFolders.length > 0 && (
+            <SettingRow
+              label={t`Root folder`}
+              cue={rootFolderId.cue}
+              control={
+                <SettingSelect
+                  data={[
+                    { value: BY_RULES, label: t`Picked by the root folder rules` },
+                    ...rootFolders.map((f) => ({ value: String(f.id), label: f.path })),
+                  ]}
+                  value={rootFolderId.value == null ? BY_RULES : String(rootFolderId.value)}
+                  onChange={(value) => rootFolderId.change(value === BY_RULES ? null : Number(value))}
+                />
+              }
+            />
+          )}
+          <SettingRow
+            label={t`Monitor for new chapters`}
+            cue={monitored.cue}
+            control={<Switch checked={monitored.value} onChange={(e) => monitored.change(e.currentTarget.checked)} />}
+          />
+          <SettingRow
+            label={t`New chapters`}
+            hint={t`All: every chapter. Smart: only the next few ahead of your reading. Main only: skips specials.`}
+            cue={monitorNewItems.cue}
+            control={
+              <SettingSelect
+                data={MONITOR_OPTIONS.map((o) => ({ value: o.value, label: renderLabel(o.label) }))}
+                value={monitorNewItems.value}
+                onChange={monitorNewItems.change}
+              />
+            }
+          />
+        </>
+      )}
+      <SettingRow
+        label={t`Max per run`}
+        cue={maxPerRun.cue}
+        control={<SettingStepper min={1} max={100} value={maxPerRun.value} onChange={maxPerRun.change} />}
+      />
+    </SettingsRows>
   )
 }
 

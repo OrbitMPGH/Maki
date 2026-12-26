@@ -1,6 +1,5 @@
 import '../styles/setup-wizard.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   ActionIcon,
   Button,
@@ -154,19 +153,7 @@ function WelcomeStep() {
 function useLibraryPatch() {
   const { data: settings } = useLibrarySettings()
   const save = useSaveLibrarySettings()
-  const queryClient = useQueryClient()
-  // writeCoverToFolder is left out unless it is the thing changing: an omitted field keeps the
-  // stored value, and sending a default here once switched people's cover.jpg off.
-  // Merge over the freshest cache, not `settings`: that's a render snapshot, and two patches fired
-  // before the first refetch lands would otherwise have the second undo the first.
-  const patch = (changes: Partial<LibrarySettings>) => {
-    const current = queryClient.getQueryData<LibrarySettings>(['settings', 'library']) ?? settings
-    save.mutate({
-      writeComicInfo: current?.writeComicInfo ?? true,
-      folderNamingMode: current?.folderNamingMode ?? 'rename',
-      ...changes,
-    })
-  }
+  const patch = (changes: Partial<LibrarySettings>) => save.mutate(changes)
   return { settings, patch }
 }
 

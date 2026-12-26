@@ -3,7 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
-import { qualityFormats, upgradeProfiles } from '../../../.storybook/mocks/settings/data'
+import { qualityFormats, upgradeProfiles, upgradeSettings } from '../../../.storybook/mocks/settings/data'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
 const meta = {
@@ -34,6 +34,18 @@ export const Profiles: Story = {
     await expect(await canvas.findByText('Storage saver')).toBeVisible()
     await expect(await canvas.findByText('Never upgrades')).toBeVisible()
     await expect(await canvas.findByText(/Prefers official releases but accepts good scanlations./)).toBeVisible()
+  },
+}
+
+/** Green only for what runs: with the daily scan off no profile upgrades anything. */
+export const ProfilesWaitForTheScan: Story = {
+  parameters: {
+    msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, enabled: false }))),
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getAllByText('Waits for the daily scan').length).toBeGreaterThan(0))
+    await expect(canvas.queryByText('Upgrades on')).toBeNull()
+    await expect(canvas.getAllByText('Upgrades off').length).toBeGreaterThan(0)
   },
 }
 

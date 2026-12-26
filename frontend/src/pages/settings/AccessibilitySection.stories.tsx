@@ -79,6 +79,20 @@ export const Switches: Story = {
   },
 }
 
+/** A choice answers in its own row, and Reset puts the default back. */
+export const UndoAndReset: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByText('Underline links'))
+    await waitFor(() => expect(root().dataset.links).toBe('underline'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(root().dataset.links).toBeUndefined())
+    const palette = within(canvas.getByRole('radiogroup', { name: 'Colour-blind palette' }))
+    await userEvent.click(palette.getByRole('radio', { name: 'Red-green' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset Colour-blind palette' }))
+    await waitFor(() => expect(root().dataset.cvd).toBeUndefined())
+  },
+}
+
 /** At 200% text on a phone-width column, every option stays inside its control instead of clipping. */
 export const NarrowAtLargeText: Story = {
   decorators: [

@@ -53,6 +53,20 @@ export const Dirty: Story = {
   },
 }
 
+export const NamesTheUnsavedField: Story = {
+  args: { dirty: true, unsaved: ['Size per file'], onSave: fn(), onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Size per file is not saved')).toBeVisible()
+  },
+}
+
+export const SaveFailed: Story = {
+  args: { dirty: true, unsaved: ['Size per file'], saveError: new Error('The disk is full.'), onSave: fn(), onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Not saved. The disk is full.')
+  },
+}
+
 export const Saving: Story = {
   args: { dirty: true, saving: true, onSave: fn(), onDiscard: fn() },
   play: async ({ canvas }) => {

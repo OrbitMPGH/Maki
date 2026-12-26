@@ -8,7 +8,6 @@ import {
   setupCpuMeasured,
   setupCpuMeasuring,
   setupCpuPaused,
-  setupDoneCpu,
   setupGpuAvailable,
   setupGpuFailed,
   setupGpuMeasured,
@@ -33,7 +32,8 @@ import {
   upscalingSetupGpu,
   upscalingSetupNotRun,
 } from '../../../.storybook/mocks/settings/data'
-import type { UpscalingState } from '../../api/upscaling'
+import { expectSaveAndUndo, storedRecord } from '../../../.storybook/mocks/settings/record'
+import type { UpscalingSettings, UpscalingState } from '../../api/upscaling'
 import { UpscalingSection } from './UpscalingSection'
 import { SETTINGS_TARGET_EVENT } from '../../components/settings/SettingsDrill'
 
@@ -53,6 +53,31 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+// Every value differs from its default, so a field lost on the way shows in the request.
+const stored = {
+  enabled: true,
+  models: ['span-s'],
+  threads: 3,
+  cacheMb: 2048,
+  maxThreads: 8,
+  jpegXl: false,
+  jpegXlAvailable: true,
+  prepare: { enabled: true, days: 30, series: 5, chapters: 2, mb: 2048 },
+  device: 'cpu',
+  cpuEngine: 'onnxruntime',
+} satisfies UpscalingSettings
+const recordOf = (seed: UpscalingSettings) =>
+  storedRecord('/upscaling/settings', seed, {
+    readPath: '/upscaling',
+    answer: (settings) => ({ ...upscalingOn, settings }),
+  })
+const withRecord = (record: ReturnType<typeof recordOf>) => ({
+  parameters: { msw: settingsMsw(...record.handlers) },
+  beforeEach: record.reset,
+})
+const on = recordOf(stored)
+const off = recordOf({ ...stored, enabled: false })
+
 type Canvas = ReturnType<typeof within>
 type User = { click: (element: Element) => Promise<void> }
 
@@ -60,7 +85,7 @@ const body = () => within(document.body)
 
 // The model list opens in a modal from the card.
 async function openModels(canvas: Canvas, userEvent: User) {
-  await userEvent.click(await canvas.findByRole('button', { name: 'Manage models' }))
+  await userEvent.click(await canvas.findByRole('button', { name: /^Models readers can pick/ }))
   return within(await body().findByRole('dialog', { name: 'Upscaling models' }))
 }
 
@@ -263,32 +288,34 @@ export const TierOff: Story = {
   parameters: withStatus(upscalingOff),
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('switch', { name: /Enable server upscaling/ })).not.toBeChecked())
-    await expect(canvas.queryByRole('button', { name: 'Manage models' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^Models readers can pick/ })).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Advanced' })).toBeNull()
   },
 }
 
-/** Once setup has run, the switch is a plain setting again. */
-export const SwitchingOnAfterSetupMarksUnsaved: Story = {
-  parameters: withStatus({ ...upscalingOff, setup: setupDoneCpu }),
+/** Once setup has run, the switch is a plain setting again: it saves at once, with the rest as it was. */
+export const SwitchingOnAfterSetup: Story = {
+  ...withRecord(off),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('switch', { name: /Enable server upscaling/ }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    // The server refuses an empty model list, so Save waits for a tick.
-    await expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled()
-    await expect(await canvas.findByText('None ticked')).toBeVisible()
+    const toggle = await canvas.findByRole('switch', { name: 'Enable server upscaling' })
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    await userEvent.click(toggle)
+    await expect(await canvas.findByRole('button', { name: /^Models readers can pick SPAN-S/ })).toBeVisible()
     await expect(body().queryByRole('dialog', { name: 'Set up server upscaling' })).toBeNull()
+    await expectSaveAndUndo(off, { enabled: true }, canvas, userEvent)
+  },
+}
+
+/** Without a model the server would refuse the save, so Save waits for a tick. */
+export const NoModelTicked: Story = {
+  ...withRecord(on),
+  play: async ({ canvas, userEvent }) => {
     const models = await openModels(canvas, userEvent)
-    await expect(await models.findByRole('checkbox', { name: 'SPAN-S' })).not.toBeChecked()
-    // A model with no size until its manifest is read goes straight to the licence.
-    const unsized = (await models.findByRole('link', { name: 'xinntao (Real-ESRGAN)' })).closest('.meta-list')!
-    await waitFor(() => {
-      expect(unsized).toHaveTextContent('BSD-3-Clause')
-      expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true)
-    })
     await userEvent.click(await models.findByRole('checkbox', { name: 'SPAN-S' }))
     await userEvent.click(models.getByRole('button', { name: 'Done' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
+    await expect(await canvas.findByRole('button', { name: 'Models readers can pick None ticked' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await expect(on.sent).toHaveLength(0)
   },
 }
 
@@ -301,7 +328,7 @@ export const UntickingAModelMarksUnsaved: Story = {
     await userEvent.click(span)
     await expect(await models.findByText('Save the card to apply your picks.')).toBeVisible()
     await userEvent.click(models.getByRole('button', { name: 'Done' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Models readers can pick is not saved')).toBeVisible()
     await expect(await canvas.findByText(/^Maki 2x and Real-ESRGAN$/)).toBeVisible()
   },
 }
@@ -326,15 +353,37 @@ export const TestSpeed: Story = {
   },
 }
 
-export const JpegXlOffMarksUnsaved: Story = {
+/** The switch saves at once and leaves the typed number beside it, which waits for the card's Save. */
+export const JpegXlSavesAtOnceThreadsWait: Story = {
+  ...withRecord(on),
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
-    const toggle = await advanced.findByRole('switch', { name: /JPEG XL for colour pages/ })
-    await waitFor(() => expect(toggle).toBeChecked())
-    await userEvent.click(toggle)
+    const threads = await advanced.findByRole('textbox', { name: 'Threads per page' })
+    await waitFor(() => expect(threads).toHaveValue('3'))
+    await userEvent.clear(threads)
+    await userEvent.type(threads, '6')
     await expect(await advanced.findByText('Save the card to apply your changes.')).toBeVisible()
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await waitFor(() => expect(toggle).not.toBeChecked())
+    await userEvent.click(advanced.getByRole('switch', { name: 'JPEG XL for colour pages' }))
+    await expectSaveAndUndo(on, { jpegXl: true }, advanced, userEvent)
+    await expect(threads).toHaveValue('6')
+    await userEvent.click(advanced.getByRole('button', { name: 'Done' }))
+    await expect(await canvas.findByText('Threads per page is not saved')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(on.sent[2]).toEqual({ ...stored, threads: 6 }))
+  },
+}
+
+/** The four limits stay as they are when the switch beside them saves. */
+export const PrepareAheadSavesAtOnce: Story = {
+  ...withRecord(on),
+  play: async ({ canvas, userEvent }) => {
+    await openPage(canvas, userEvent, /^Prepare ahead/)
+    const days = await canvas.findByRole('textbox', { name: 'Read within (days)' })
+    await userEvent.clear(days)
+    await userEvent.type(days, '9')
+    await userEvent.click(canvas.getByRole('switch', { name: /^Prepare chapters ahead/ }))
+    await expectSaveAndUndo(on, { prepare: { ...stored.prepare, enabled: false } }, canvas, userEvent)
+    await expect(await canvas.findByText('Read within (days) is not saved')).toBeVisible()
   },
 }
 
@@ -377,13 +426,17 @@ export const CpuEngineMeasured: Story = {
   },
 }
 
+/** Each change starts a measurement, so this one waits for Save. */
 export const CpuEngineChangeMarksUnsaved: Story = {
+  beforeEach: on.reset,
+  parameters: { msw: settingsMsw(...on.handlers.slice(1)) },
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
     await userEvent.click(await advanced.findByLabelText(/^CPU engine/))
     await userEvent.click(await body().findByRole('option', { name: 'ONNX Runtime' }))
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('CPU engine is not saved')).toBeVisible()
     await expect(advanced.queryByRole('button', { name: 'Measure again' })).toBeNull()
+    await expect(on.sent).toHaveLength(0)
   },
 }
 
@@ -523,7 +576,7 @@ export const PickingTheGpuNamesTheDownload: Story = {
     await userEvent.click(await advanced.findByLabelText(/^Runs on/))
     await userEvent.click(await body().findByRole('option', { name: 'Intel graphics card' }))
     await expect(await advanced.findByText("The first use downloads Intel's GPU runtime, about 110 MB.")).toBeVisible()
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Runs on is not saved')).toBeVisible()
   },
 }
 
@@ -617,7 +670,7 @@ export const SetupClosedLeavesItOff: Story = {
     await userEvent.click(await wizard.findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(body().queryByRole('dialog', { name: 'Set up server upscaling' })).toBeNull())
     await waitFor(() => expect(canvas.getByRole('switch', { name: /Enable server upscaling/ })).not.toBeChecked())
-    await expect(canvas.queryByText('Unsaved')).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
   },
 }
 

@@ -1,4 +1,5 @@
 import { useReducer, useState } from 'react'
+import { useLingui } from '@lingui/react/macro'
 import { useSliceSync } from '../../pages/settings/sharedRecord'
 import type { SaveGroup } from '../ConnectionSettingsCard'
 import { useSaveTorrentLifecycle, useTorrentLifecycle } from '../../api/torrentLifecycle'
@@ -23,6 +24,7 @@ export const targetOf = (draft: NumberDraft) => (typeof draft === 'number' ? dra
 
 /** The stall limit and seed targets as edited in the download client card, saved through their own endpoint. */
 export function useTorrentLifecycleForm(): TorrentLifecycleForm {
+  const { t } = useLingui()
   const { data } = useTorrentLifecycle()
   const save = useSaveTorrentLifecycle()
   const [stallHours, setStallHours] = useState(1)
@@ -40,11 +42,13 @@ export function useTorrentLifecycleForm(): TorrentLifecycleForm {
     discarded,
   )
 
-  const dirty =
-    data !== undefined &&
-    (stallHours !== data.stallHours ||
-      targetOf(seedRatio) !== data.seedRatio ||
-      targetOf(seedMinutes) !== data.seedMinutes)
+  const unsaved = data
+    ? [
+        stallHours !== data.stallHours && t`Give up after (hours)`,
+        targetOf(seedRatio) !== data.seedRatio && t`Seed ratio`,
+        targetOf(seedMinutes) !== data.seedMinutes && t`Seeding time (minutes)`,
+      ].filter((name) => name !== false)
+    : []
 
   return {
     stallHours,
@@ -55,7 +59,8 @@ export function useTorrentLifecycleForm(): TorrentLifecycleForm {
     setSeedMinutes,
     loaded: data !== undefined,
     group: {
-      dirty,
+      dirty: unsaved.length > 0,
+      unsaved,
       saving: save.isPending,
       commit: () =>
         save.mutateAsync({ stallHours, seedRatio: targetOf(seedRatio), seedMinutes: targetOf(seedMinutes) }),

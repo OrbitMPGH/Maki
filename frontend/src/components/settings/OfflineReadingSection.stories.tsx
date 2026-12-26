@@ -122,6 +122,22 @@ export const NothingSavedButUnsentProgress: Story = {
   },
 }
 
+/** Kept on this device, and said beside the control like every other choice. */
+export const KeepUpcomingChapters: Story = {
+  beforeEach: seed([]),
+  play: async ({ canvas, userEvent }) => {
+    const keep = await canvas.findByRole('combobox', { name: 'Keep upcoming chapters' })
+    await waitFor(() => expect(keep).toBeEnabled())
+    await expect(keep).toHaveValue('Off')
+    await userEvent.click(keep)
+    await userEvent.click(await within(document.body).findByRole('option', { name: 'The next 3 unread chapters' }))
+    await expect(await canvas.findByText('Saved')).toBeVisible()
+    await waitFor(() => expect(keep).toHaveValue('The next 3 unread chapters'))
+    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(keep).toHaveValue('Off'))
+  },
+}
+
 export const WithSavedChapters: Story = {
   beforeEach: seed(records),
   play: async ({ canvas }) => {

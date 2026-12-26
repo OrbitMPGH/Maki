@@ -1,12 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
+import { SettingRow } from './SettingRow'
+import { SettingSelect } from './SettingControls'
+import { SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
 import {
   ActionIcon,
   Button,
   Group,
   NumberInput,
   SegmentedControl,
-  Select,
   Skeleton,
   Stack,
   Switch,
@@ -129,7 +132,6 @@ export function ProgressSection() {
   const save = useSaveProgressSettings()
   const saveGoal = useSaveReadingGoal()
   const deleteGoal = useDeleteReadingGoal()
-  const { singleUser } = useAuth()
 
   const [period, setPeriod] = useState<ReadingGoal['period']>('Day')
   const [metric, setMetric] = useState<ReadingGoal['metric']>('Chapters')
@@ -169,55 +171,10 @@ export function ProgressSection() {
     )
   }
 
-  const patch = (changes: Partial<ProgressSettings>) => save.mutate(changes)
-  const zone = browserTimeZone()
-
   return (
-    <SettingsSection
-      id="progress"
-      title={<Trans>Progress & achievements</Trans>}
-    >
-
-      <Stack gap="md">
-        <Switch
-          checked={settings.enabled}
-          onChange={(e) => patch({ enabled: e.currentTarget.checked })}
-          label={t`Track progress and achievements`}
-        />
-
-        <Switch
-          checked={settings.showStreaks}
-          onChange={(e) => patch({ showStreaks: e.currentTarget.checked })}
-          disabled={!settings.enabled}
-          label={t`Show reading streaks`}
-          description={t`One missed day a week is forgiven, and today never breaks a streak.`}
-        />
-
-        {!singleUser && (
-          <Switch
-            checked={settings.showOnLeaderboard}
-            onChange={(e) => patch({ showOnLeaderboard: e.currentTarget.checked })}
-            disabled={!settings.enabled}
-            label={t`Compare with other users on this instance`}
-            description={t`Never shows which series you read.`}
-          />
-        )}
-
-        <Select
-          label={t`Time zone`}
-          description={t`Decides when your reading day ends.`}
-          data={[
-            { value: UTC_ZONE, label: t`UTC` },
-            ...(zone && zone !== UTC_ZONE ? [{ value: zone, label: t`${zone} (this browser)` }] : []),
-            ...(settings.timeZone && settings.timeZone !== zone && settings.timeZone !== UTC_ZONE
-              ? [{ value: settings.timeZone, label: settings.timeZone }]
-              : []),
-          ]}
-          value={settings.timeZone || UTC_ZONE}
-          onChange={(v) => patch({ timeZone: v ?? UTC_ZONE })}
-          disabled={!settings.enabled}
-        />
-
+    <SettingsSection id="progress" title={<Trans>Progress & achievements</Trans>} panelProps={{ p: 0 }}>
+      <ProgressRows settings={settings} />
+      <SettingsRowsBlock>
         <Stack gap="xs">
           <SettingsGroupTitle>
             <Trans>Reading goals</Trans>
@@ -275,7 +232,7 @@ export function ProgressSection() {
             </Group>
           </div>
         </Stack>
-      </Stack>
+      </SettingsRowsBlock>
 
       <ConfirmDialog
         opened={deletingGoal !== null}
@@ -299,5 +256,70 @@ export function ProgressSection() {
         </Stack>
       </ConfirmDialog>
     </SettingsSection>
+  )
+}
+
+/** The settings that save at once. Their own mutation: the one above fills in the time zone by itself and still answers with a toast. */
+function ProgressRows({ settings }: { settings: ProgressSettings }) {
+  const { t } = useLinguiMacro()
+  const { singleUser } = useAuth()
+  const { mutateAsync } = useSaveProgressSettings({ silent: true })
+  const enabled = useInstantSave({ value: settings.enabled, save: (next) => mutateAsync({ enabled: next }) })
+  const streaks = useInstantSave({ value: settings.showStreaks, save: (showStreaks) => mutateAsync({ showStreaks }) })
+  const compare = useInstantSave({
+    value: settings.showOnLeaderboard,
+    save: (showOnLeaderboard) => mutateAsync({ showOnLeaderboard }),
+  })
+  const timeZone = useInstantSave({
+    value: settings.timeZone || UTC_ZONE,
+    save: (next) => mutateAsync({ timeZone: next }),
+  })
+  const zone = browserTimeZone()
+  const off = !enabled.value && t`Needs progress tracking.`
+
+  return (
+    <SettingsRows>
+      <SettingRow
+        label={t`Track progress and achievements`}
+        cue={enabled.cue}
+        control={<Switch checked={enabled.value} onChange={(e) => enabled.change(e.currentTarget.checked)} />}
+      />
+      <SettingRow
+        label={t`Show reading streaks`}
+        hint={t`One missed day a week is forgiven, and today never breaks a streak.`}
+        cue={streaks.cue}
+        disabled={off}
+        control={<Switch checked={streaks.value} onChange={(e) => streaks.change(e.currentTarget.checked)} />}
+      />
+      {!singleUser && (
+        <SettingRow
+          label={t`Compare with other users on this instance`}
+          hint={t`Never shows which series you read.`}
+          cue={compare.cue}
+          disabled={off}
+          control={<Switch checked={compare.value} onChange={(e) => compare.change(e.currentTarget.checked)} />}
+        />
+      )}
+      <SettingRow
+        label={t`Time zone`}
+        hint={t`Decides when your reading day ends.`}
+        cue={timeZone.cue}
+        disabled={off}
+        control={
+          <SettingSelect
+            className="setting-select-fit"
+            data={[
+              { value: UTC_ZONE, label: t`UTC` },
+              ...(zone && zone !== UTC_ZONE ? [{ value: zone, label: t`${zone} (this browser)` }] : []),
+              ...(timeZone.value !== zone && timeZone.value !== UTC_ZONE
+                ? [{ value: timeZone.value, label: timeZone.value }]
+                : []),
+            ]}
+            value={timeZone.value}
+            onChange={timeZone.change}
+          />
+        }
+      />
+    </SettingsRows>
   )
 }

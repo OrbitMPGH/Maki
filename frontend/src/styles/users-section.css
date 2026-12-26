@@ -1,0 +1,4 @@
+/* The accounts stand under the two rows, so the panel draws the line a row list would. */
+.settings-rows + .users-accounts {
+  border-top: 1px solid var(--hairline);
+}

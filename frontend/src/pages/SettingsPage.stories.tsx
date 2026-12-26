@@ -161,12 +161,10 @@ export const UnsavedChangesGuard: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=downloads'] } },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const row = await canvas.findByRole('button', { name: /^Chapters at once.*2/ })
-    await userEvent.click(row)
-    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
-    await waitFor(() => expect(field).toHaveValue('2'))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Time limit per chapter/ }))
+    const field = await canvas.findByRole('textbox', { name: 'Time limit per chapter' })
     await userEvent.clear(field)
-    await userEvent.type(field, '4')
+    await userEvent.type(field, '45')
     await userEvent.click(await canvas.findByRole('tab', { name: 'Account' }))
     await expect(await body.findByText('Discard unsaved changes?')).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Keep editing' }))
@@ -197,13 +195,12 @@ export const NewTab: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Drop folder New' })).toBeVisible()
     await expect(canvas.queryByRole('heading', { name: /^Sign-in/ })).toBeNull()
     await expect(await canvas.findByRole('heading', { name: 'Volume releases' })).toBeVisible()
-    // A new control on a drill page shows as its row, which opens that page with the control marked.
-    const approve = await canvas.findByRole('button', { name: /^Approve automatically New/ })
-    await waitFor(() => expect(approve).toBeVisible())
+    await expect(await canvas.findByRole('switch', { name: 'Approve volume releases automatically' })).toBeEnabled()
     // Volume releases is not new itself, so only its new controls show.
     await waitFor(() => expect(canvas.queryByRole('button', { name: /^Auto-grab size limit/ })).toBeNull())
-    await userEvent.click(approve)
-    await expect(await canvas.findByRole('switch', { name: /Approve volume releases automatically/ })).toHaveAccessibleName(/^Approve volume releases automatically New /)
+    // A new control on a drill page shows as its row, which opens that page with the control marked.
+    await userEvent.click(await canvas.findByRole('button', { name: /^Minimum seeders/ }))
+    await expect(await canvas.findByRole('textbox', { name: /^Minimum seeders/ })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
     await expect(await canvas.findByText(/^New in here: Skip the recap of the previous chapter, Hide credit pages/)).toBeVisible()
     const inReading = await canvas.findAllByRole('link', { name: 'In Reading' })

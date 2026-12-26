@@ -27,7 +27,7 @@ export function RatingCategoriesEditor() {
   const categories = settings.categories
   const enabledCount = categories.filter((c) => c.enabled).length
   const customCount = categories.filter((c) => c.name != null).length
-  const write = (next: RatingCategory[]) => save.mutate({ ...settings, categories: next })
+  const write = (next: RatingCategory[]) => save.mutate({ categories: next })
   const patch = (key: string, change: Partial<RatingCategory>) =>
     write(categories.map((c) => (c.key === key ? { ...c, ...change } : c)))
 

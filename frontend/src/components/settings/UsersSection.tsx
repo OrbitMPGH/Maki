@@ -1,4 +1,5 @@
 import '../../styles/settings.css'
+import '../../styles/users-section.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { useKeptValue } from '../../lib/useKeptValue'
@@ -58,6 +59,9 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { contentRatingVisual } from '../ui/status'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingRow } from './SettingRow'
+import { SettingsRows } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
 import { TimeAgo } from '../ui/TimeAgo'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { LightBadge } from '../series/lightMantine'
@@ -130,12 +134,14 @@ const BIT: Record<Permission, number> = {
  * list so whoever is about to add a second account sees that those exist, and that adding one turns
  * them back on.
  */
-function UserModeSwitch({ users }: { users: UserSummary[] | undefined }) {
+function UserModeRow({ users }: { users: UserSummary[] | undefined }) {
   const { t } = useLinguiMacro()
   const { data: mode } = useUserMode()
-  const save = useSetUserMode()
-
-  const checked = save.isPending && save.variables !== undefined ? save.variables : mode?.singleUser
+  const { mutateAsync } = useSetUserMode()
+  const { value: checked, change, cue } = useInstantSave({
+    value: mode?.singleUser ?? false,
+    save: (singleUser) => mutateAsync(singleUser),
+  })
 
   const disabled = (users ?? []).filter((u) => u.disabled)
   const disabledName = disabled[0]?.displayName?.trim() || disabled[0]?.userName
@@ -147,25 +153,19 @@ function UserModeSwitch({ users }: { users: UserSummary[] | undefined }) {
         ? t`${disabledName} is disabled.`
         : plural(disabled.length, { one: '# account is disabled.', other: '# accounts are disabled.' })
 
-  // The wrapper is there before the mode loads and stays the same element after, so a palette deep
-  // link finds it on arrival and its flash class is not wiped when the switch fills in.
   return (
-    <div id="setting-user-mode" className="settings-inline-target users-switch-row">
-      {mode && (
-        <Switch
-          checked={checked}
-          disabled={!mode.available || save.isPending}
-          onChange={(e) => save.mutate(e.currentTarget.checked)}
-          labelPosition="left"
-          label={t`Single-user mode`}
-          description={
-            mode.available
-              ? [t`Hides the controls for sharing the instance.`, disabledNote].filter(Boolean).join(' ')
-              : t`Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back.`
-          }
-        />
-      )}
-    </div>
+    <SettingRow
+      settingId="user-mode"
+      label={t`Single-user mode`}
+      hint={[t`Hides the controls for sharing the instance.`, disabledNote].filter(Boolean).join(' ')}
+      disabled={
+        mode?.available === false
+          ? t`Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back.`
+          : !mode
+      }
+      cue={cue}
+      control={<Switch checked={checked} onChange={(e) => change(e.currentTarget.checked)} />}
+    />
   )
 }
 
@@ -173,26 +173,24 @@ function UserModeSwitch({ users }: { users: UserSummary[] | undefined }) {
  * Login names are hidden from everyone but admins and their owner, since one is half of a password
  * login. A household that knows each other can show them instead of "Another reader".
  */
-function LoginNamesSwitch() {
+function LoginNamesRow() {
   const { t } = useLinguiMacro()
   const { data: setting } = useLoginNames()
-  const save = useSetLoginNames()
-
-  const checked = save.isPending && save.variables !== undefined ? save.variables : setting?.visible
+  const { mutateAsync } = useSetLoginNames()
+  const { value: checked, change, cue } = useInstantSave({
+    value: setting?.visible ?? false,
+    save: (visible) => mutateAsync(visible),
+  })
 
   return (
-    <div id="setting-login-names" className="settings-inline-target users-switch-row">
-      {setting && (
-        <Switch
-          checked={checked}
-          disabled={save.isPending}
-          onChange={(e) => save.mutate(e.currentTarget.checked)}
-          labelPosition="left"
-          label={t`Show login names to everyone`}
-          description={t`Readers without a display name appear under their login name on shared notes, the leaderboard and edit history, instead of "Another reader". Anyone who can sign in then sees every username.`}
-        />
-      )}
-    </div>
+    <SettingRow
+      settingId="login-names"
+      label={t`Show login names to everyone`}
+      hint={t`Readers without a display name appear under their login name on shared notes, the leaderboard and edit history, instead of "Another reader". Anyone who can sign in then sees every username.`}
+      disabled={!setting}
+      cue={cue}
+      control={<Switch checked={checked} onChange={(e) => change(e.currentTarget.checked)} />}
+    />
   )
 }
 
@@ -229,19 +227,21 @@ export function UsersSection() {
       }
       panelProps={{ p: 0 }}
     >
-      <UserModeSwitch users={users} />
-      {!singleUser && <LoginNamesSwitch />}
+      <SettingsRows>
+        <UserModeRow users={users} />
+        {!singleUser && <LoginNamesRow />}
+      </SettingsRows>
 
       {phase === 'offline' ? (
-        <div className="users-load-error">
+        <div className="users-accounts users-load-error">
           <EmptyState compact title={t`Not available offline`} />
         </div>
       ) : phase === 'error' ? (
-        <div className="users-load-error">
+        <div className="users-accounts users-load-error">
           <ListError title={t`Couldn't load the accounts`} error={usersQuery.error} onRetry={usersQuery.refetch} />
         </div>
       ) : (
-        <Table.ScrollContainer minWidth={576}>
+        <Table.ScrollContainer minWidth={576} className="users-accounts">
           <Table className="panel-table ops-table users-table table-stack">
             <Table.Thead>
               <Table.Tr>
