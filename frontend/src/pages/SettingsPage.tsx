@@ -22,6 +22,7 @@ import {
   settingsPath,
   tabParts,
   type SettingsEntry,
+  type SettingsTabKey,
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
 import { countSettings, findSettings } from '../lib/settingsFind'
@@ -41,7 +42,7 @@ import { useShortcutBindings } from '../lib/shortcuts'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { useTabLayout, useTabReady, useWarmSettingsTabs, warmAllSettingsTabs } from './settings/tabChunks'
-import { SettingsEntrySection } from './settings/SettingsEntrySection'
+import { SettingsEntrySection, SettingsTabWait } from './settings/SettingsEntrySection'
 import { escapeIsTaken } from './settings/SettingsGroup'
 
 const NEW_TAB = 'new'
@@ -597,6 +598,8 @@ export default function SettingsPage() {
                       <SettingsShownContext value={shown}>
                         <Layout shown={shown} />
                       </SettingsShownContext>
+                    ) : tab.key === activeTab && inSections ? (
+                      <SettingsTabWait tab={activeTab as SettingsTabKey} sections={parts.sections} entries={parts.cards} />
                     ) : (
                       tabEntries.map((entry) => (
                         <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
@@ -629,8 +632,8 @@ export default function SettingsPage() {
         description={
           <Plural
             value={unsavedCount}
-            one="A card on this page has changes that are not saved. Leaving drops them."
-            other="# cards on this page have changes that are not saved. Leaving drops them."
+            one="Something on this page isn't saved. Leaving drops it."
+            other="# things on this page aren't saved. Leaving drops them."
           />
         }
         confirmLabel={<Trans>Discard changes</Trans>}

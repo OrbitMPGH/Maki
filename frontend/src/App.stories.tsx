@@ -287,8 +287,7 @@ const endsAboveTheBar = (story: Story, size: Size, ready: (context: Context) => 
 
 const settings = mirror('/settings?tab=integrations', SettingsStories, SettingsStories.IntegrationsTab)
 const settingsReady = async ({ canvas }: Context) => {
-  await canvas.findByRole('heading', { name: 'Suwayomi' })
-  await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0))
+  await canvas.findByRole('button', { name: 'Add notification' })
 }
 export const SettingsEndsAboveTheBar = endsAboveTheBar(settings, 'phone', settingsReady)
 export const SettingsEndsAboveTheBarOnASmallPhone = endsAboveTheBar(settings, 'smallPhone', settingsReady)

@@ -446,7 +446,7 @@ export function UpscalingSection() {
               />
             </SettingsRows>
           </Panel>
-          <ModalFooter status={dirty ? <Trans>Save the card to apply your changes.</Trans> : undefined}>
+          <ModalFooter status={dirty ? <Trans>Save to apply your changes.</Trans> : undefined}>
             {state.setup && (
               <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={runSetup}>
                 {setupDone ? <Trans>Run setup again</Trans> : <Trans>Run setup</Trans>}
@@ -536,7 +536,7 @@ export function UpscalingSection() {
               </Anchor>
             </Text>
           </Stack>
-          <ModalFooter status={dirty ? <Trans>Save the card to apply your picks.</Trans> : undefined}>
+          <ModalFooter status={dirty ? <Trans>Save to apply your picks.</Trans> : undefined}>
             <Button onClick={() => setModelsOpen(false)}>
               <Trans>Done</Trans>
             </Button>

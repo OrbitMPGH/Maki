@@ -73,7 +73,7 @@ async function open(path: string) {
   await vi.waitFor(
     () => {
       expect(host.querySelector('.settings-section, .settings-group')).not.toBeNull()
-      expect(host.querySelector('.settings-section[aria-busy]')).toBeNull()
+      expect(host.querySelector(':is(.settings-section, .settings-group)[aria-busy]')).toBeNull()
     },
     { timeout: 10_000 },
   )
@@ -176,7 +176,7 @@ it('asks for every card with typed text before the tab is left', async () => {
   await press('.setting-row-open', 'Madokami')
 
   await press('[role="tab"]', 'Account')
-  expect(document.body.textContent).toContain('2 cards on this page have changes that are not saved')
+  expect(document.body.textContent).toContain("2 things on this page aren't saved")
   await press('button', 'Keep editing')
   await press('.setting-row-open', 'Madokami')
   expect([...host.querySelectorAll('input')].map((el) => el.value)).toContain('someone')

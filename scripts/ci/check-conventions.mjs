@@ -185,7 +185,7 @@ if (base) {
       before = registryEntries(git('show', `${base}:${registryPath}`)).map((e) => e.id)
     } catch { /* registry is new */ }
     for (const e of entries) {
-      if (!before.includes(e.id) && e.since !== 'next') fail('settings-registry', `new setting '${e.id}' needs since: 'next'`)
+      if (!before.includes(e.id) && !e.since) fail('settings-registry', `new setting '${e.id}' needs since: 'next' (or, when only the entry is new, the release the control first shipped in)`)
     }
   }
 }

@@ -79,7 +79,7 @@ async function open(path: string) {
       </MantineProvider>,
     ),
   )
-  await until(() => expect(host.querySelector('.settings-section[aria-busy]')).toBeNull())
+  await until(() => expect(host.querySelector(':is(.settings-section, .settings-group)[aria-busy]')).toBeNull())
   await settle(300)
 }
 
@@ -245,13 +245,13 @@ describe('what someone typed in a card is never lost to a search', () => {
     const typed = await typeStrayLimit('44')
     await act(async () => findField().focus())
     await key(findField(), 'Escape')
-    expect(document.body.textContent).toContain('A card on this page has changes that are not saved')
+    expect(document.body.textContent).toContain("Something on this page isn't saved")
     await press(button('Keep editing'))
     expect(typed.value).toBe('44')
     expect(findField().value).toBe('stray')
 
     await press(all('[role="tab"]').find((el) => el.textContent?.startsWith('Account'))!)
-    expect(document.body.textContent).toContain('A card on this page has changes that are not saved')
+    expect(document.body.textContent).toContain("Something on this page isn't saved")
     await press(button('Discard changes'))
     await until(() => expect(results()).toBeNull())
     expect(tab()).toBe('Account')
