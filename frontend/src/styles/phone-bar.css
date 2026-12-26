@@ -1,0 +1,263 @@
+/* --- The bottom of a phone (components/layout/PhoneBar, LastChapterStrip, PhoneMenu) ----------------- */
+/* Fixed numbers, so nothing measures the bar and nothing is written from script when a page opens. The
+   labels may stand close to the home indicator, hence the safe area less 12px. The strip counts with the
+   gap under it. */
+@media (max-width: 47.9375em) {
+  :root {
+    --phone-bar-h: calc(56px + max(0px, env(safe-area-inset-bottom, 0px) - 12px));
+    --phone-strip-h: 64px;
+  }
+}
+/* The strip's room, there for as long as there is a chapter to show, folded or not. */
+.mantine-AppShell-main[data-last-chapter] {
+  padding-bottom: calc(
+    var(--app-shell-padding) + max(var(--phone-bar-h) + var(--phone-strip-h), var(--page-bottom-edge))
+  );
+}
+/* What the browser scrolls into view by itself (the focus, scrollIntoView) stops above them. */
+html[data-phone-bar],
+html[data-phone-bar] .mantine-AppShell-main {
+  scroll-padding-bottom: calc(var(--phone-bar-h) + var(--phone-strip-h));
+}
+
+.phone-bar {
+  position: fixed;
+  z-index: 96;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  box-sizing: border-box;
+  height: var(--phone-bar-h);
+  padding-inline: max(4px, env(safe-area-inset-left, 0px)) max(4px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(0px, env(safe-area-inset-bottom, 0px) - 12px);
+  border-top: 1px solid var(--hairline);
+  background: var(--surface);
+  transition:
+    translate var(--dur-medium) var(--ease-move),
+    opacity var(--dur-medium) var(--ease-move);
+}
+.phone-bar[data-away] {
+  translate: 0 100%;
+}
+.phone-bar-item {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--dur-base) var(--ease-move);
+}
+/* Even places leave 62px each on the narrowest phone, too little for "Entdecken" or the Russian Library. */
+@media (max-width: 23.9375em) {
+  .phone-bar-item {
+    flex-basis: auto;
+  }
+}
+.phone-bar-item[data-lit] {
+  color: var(--ink-hi);
+}
+.phone-bar-item:focus-visible {
+  outline-offset: -2px;
+}
+.phone-bar-icon {
+  position: relative;
+  display: grid;
+  transition: scale var(--dur-fast) var(--ease);
+}
+.phone-bar-item[data-lit] .phone-bar-icon {
+  color: var(--brand-fg);
+}
+.phone-bar-item:active .phone-bar-icon {
+  scale: 0.92;
+}
+.phone-bar-icon > .burger-dot {
+  border-color: var(--surface);
+}
+.phone-bar-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The chapter read last, on the bar. Folded it slides behind the bar, which comes after it. */
+.last-chapter-dock {
+  position: fixed;
+  z-index: 96;
+  inset-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--phone-bar-h) + 4px);
+  height: 60px;
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+  transition:
+    translate var(--dur-medium) var(--ease-move),
+    opacity var(--dur-medium) var(--ease-move);
+}
+.last-chapter-dock[data-away] {
+  translate: 0 calc(100% + 4px + var(--phone-bar-h));
+}
+.last-chapter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 100%;
+  padding-inline: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-overlay);
+  background: var(--surface-raised);
+  color: var(--ink-3);
+  text-decoration: none;
+}
+.last-chapter:focus-visible {
+  outline-offset: -2px;
+}
+.last-chapter-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.last-chapter-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.last-chapter-title {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.last-chapter-place {
+  font-size: var(--type-meta);
+}
+.last-chapter-open {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+.last-chapter > .progress-bar {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 0;
+}
+/* No distance: each fades in its place, and the selection bar covers the phone bar's. */
+:root[data-reduce-motion] :is(.phone-bar, .last-chapter-dock)[data-away] {
+  translate: none;
+  opacity: 0;
+}
+
+/* The Menu sheet: who you are, every other place, and what stands at the foot of the sidebar. */
+.phone-menu-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.phone-menu-account > .nav-user-body {
+  gap: 2px;
+}
+.phone-menu-account .nav-user-name {
+  font-size: var(--type-body);
+}
+.phone-menu-account .nav-user-xp {
+  max-width: 96px;
+}
+/* The name comes before the badge, which moves under it. */
+@media (max-width: 23.9375em) {
+  .phone-menu-account {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .phone-menu-account > .mantine-Badge-root {
+    order: 1;
+    margin-inline-start: 52px;
+  }
+}
+.phone-menu-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.phone-menu-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
+  text-decoration: none;
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+@media (max-width: 23.9375em) {
+  .phone-menu-place {
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: var(--type-meta);
+    hyphens: auto;
+  }
+}
+.phone-menu-place:is(:hover, :active) {
+  background: var(--surface-hover);
+}
+.phone-menu-place > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.phone-menu-place[data-active] {
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface));
+}
+.phone-menu-place[data-active] > svg {
+  color: var(--brand-fg);
+}
+.phone-menu-place-label {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* What waits there. */
+.phone-menu-place-note {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--type-meta);
+}
+.phone-menu-place-note[data-tone='info'] {
+  color: var(--info);
+}
+.phone-menu-place-note[data-tone='warn'] {
+  color: var(--warn);
+}
+.phone-menu-place-note[data-tone='danger'] {
+  color: var(--danger);
+}
+.phone-menu .nav-footer {
+  margin-top: 16px;
+}

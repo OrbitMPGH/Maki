@@ -1,30 +1,72 @@
 import { act, useRef, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { pageTopEdge, useBottomEdge } from './pageEdges'
+import {
+  pageBottomEdge,
+  pageTopEdge,
+  useBottomEdge,
+  useBottomEdgeOwner,
+  useBottomEdgePx,
+  useBottomEdgeReader,
+  usePhoneBar,
+  usePhoneBarHere,
+  type BottomEdgeOwner,
+} from './pageEdges'
 
-function Bar({ owner, height, bottom = 0, arriving }: { owner: string; height: number; bottom?: number; arriving?: boolean }) {
+function Bar({
+  owner,
+  height,
+  bottom = 0,
+  arriving,
+  page,
+}: {
+  owner: BottomEdgeOwner
+  height: number
+  bottom?: number
+  arriving?: boolean
+  page?: boolean
+}) {
   const ref = useRef<HTMLDivElement>(null)
-  useBottomEdge(owner, ref)
+  useBottomEdge(owner, ref, { page })
   return <div ref={ref} style={{ position: 'fixed', bottom, height, transform: arriving ? 'translateY(100%)' : undefined }} />
+}
+
+function Dice() {
+  const ref = useRef<HTMLDivElement>(null)
+  useBottomEdgeReader(ref)
+  return <div ref={ref} className="dice" />
+}
+
+function Told() {
+  const selecting = useBottomEdgeOwner('selection-bar')
+  return (
+    <output>
+      {useBottomEdgePx()} {selecting ? 'selecting' : 'browsing'} {usePhoneBar()}
+    </output>
+  )
+}
+
+function PhoneBar({ menuOpen }: { menuOpen: boolean }) {
+  usePhoneBarHere(menuOpen)
+  return null
 }
 
 let host: HTMLElement
 let root: Root
 
-const page = (bars: ReactNode) =>
-  act(async () =>
-    root.render(
-      <>
-        <main className="mantine-AppShell-main">
-          <p />
-        </main>
-        {bars}
-      </>,
-    ),
-  )
+const tree = (rest: ReactNode) => (
+  <>
+    <main className="mantine-AppShell-main">
+      <p />
+    </main>
+    {rest}
+  </>
+)
+const page = (rest: ReactNode) => act(async () => root.render(tree(rest)))
 const edgeOf = (selector: string) =>
   document.querySelector<HTMLElement>(selector)!.style.getPropertyValue('--page-bottom-edge')
+const told = () => document.querySelector('output')!.textContent
 
 beforeEach(() => {
   host = document.createElement('div')
@@ -36,13 +78,13 @@ afterEach(async () => {
   host.remove()
 })
 
-test('the page keeps clear of the tallest thing at the bottom', async () => {
-  const small = <Bar key="a" owner="a" height={48} bottom={16} />
+test('the page keeps clear of the tallest thing at the bottom, not of their sum', async () => {
+  const small = <Bar key="a" owner="last-chapter" height={48} bottom={16} />
   await page(small)
   expect(edgeOf('main')).toBe('64px')
   expect(edgeOf('p')).toBe('')
 
-  await page([small, <Bar key="b" owner="b" height={80} />])
+  await page([small, <Bar key="b" owner="selection-bar" height={80} />])
   expect(edgeOf('main')).toBe('80px')
 
   await page(small)
@@ -53,26 +95,75 @@ test('the page keeps clear of the tallest thing at the bottom', async () => {
 })
 
 test('a bar that grows takes the page along, and one sliding in counts where it will stand', async () => {
-  await page(<Bar owner="a" height={48} arriving />)
+  await page(<Bar owner="selection-bar" height={48} arriving />)
   expect(edgeOf('main')).toBe('48px')
-  await page(<Bar owner="a" height={96} arriving />)
+  await page(<Bar owner="selection-bar" height={96} arriving />)
   await vi.waitFor(() => expect(edgeOf('main')).toBe('96px'))
 })
 
-test('a reader that arrives later keeps clear too, until the bar goes', async () => {
-  await page(<Bar owner="a" height={48} />)
-  const toasts = document.createElement('ol')
-  toasts.className = 'maki-toaster'
-  document.body.append(toasts)
-  await vi.waitFor(() => expect(edgeOf('.maki-toaster')).toBe('48px'))
+test('what comes and goes while the page scrolls leaves its padding alone', async () => {
+  const dice = <Dice key="dice" />
+  await page([dice, <Bar key="a" owner="last-chapter" height={60} bottom={60} page={false} />])
+  expect(edgeOf('main')).toBe('')
+  expect(edgeOf('.dice')).toBe('120px')
 
-  await page(null)
-  expect(edgeOf('.maki-toaster')).toBe('')
-  toasts.remove()
+  await page([
+    dice,
+    <Bar key="a" owner="last-chapter" height={60} bottom={60} page={false} />,
+    <Bar key="b" owner="selection-bar" height={56} />,
+  ])
+  expect(edgeOf('main')).toBe('56px')
+  expect(edgeOf('.dice')).toBe('120px')
+
+  await page(dice)
+  expect(edgeOf('main')).toBe('')
+  expect(edgeOf('.dice')).toBe('')
+})
+
+test('a reader that arrives later has the height before it is first drawn', async () => {
+  const bar = <Bar key="a" owner="selection-bar" height={48} />
+  await page(bar)
+  flushSync(() => root.render(tree([bar, <Dice key="dice" />])))
+  expect(edgeOf('.dice')).toBe('48px')
+  expect(pageBottomEdge(document.querySelector('.dice')!)).toBe(48)
+})
+
+test('those who only need to know are told', async () => {
+  const output = <Told key="told" />
+  await page(output)
+  expect(told()).toBe('0 browsing none')
+  await page([output, <Bar key="a" owner="selection-bar" height={48} bottom={8} />])
+  expect(told()).toBe('56 selecting none')
+  await page([output, <PhoneBar key="p" menuOpen={false} />])
+  expect(told()).toBe('0 browsing bar')
+  expect(document.documentElement.hasAttribute('data-phone-bar')).toBe(true)
+  await page([output, <PhoneBar key="p" menuOpen />])
+  expect(told()).toBe('0 browsing menu')
+  await page(output)
+  expect(told()).toBe('0 browsing none')
+  expect(document.documentElement.hasAttribute('data-phone-bar')).toBe(false)
+})
+
+test('nothing watches the document', async () => {
+  const Real = window.MutationObserver
+  const made = vi.fn()
+  window.MutationObserver = class extends Real {
+    constructor(callback: MutationCallback) {
+      super(callback)
+      made()
+    }
+  }
+  try {
+    await page([<Bar key="a" owner="selection-bar" height={48} />, <Dice key="dice" />])
+    expect(edgeOf('.dice')).toBe('48px')
+    expect(made).not.toHaveBeenCalled()
+  } finally {
+    window.MutationObserver = Real
+  }
 })
 
 test('a bar that is not shown covers nothing', async () => {
-  await page(<Bar owner="a" height={0} bottom={16} />)
+  await page(<Bar owner="selection-bar" height={0} bottom={16} />)
   expect(edgeOf('main')).toBe('')
 })
 

@@ -15,7 +15,7 @@ import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { LazyOverlay } from '../LazyOverlay'
 import { useKeptValue } from '../../lib/useKeptValue'
@@ -53,6 +53,7 @@ import { sectionVisible, type SectionRegistry } from './pageLayout'
 import { SectionSettings } from './SectionSettings'
 import type { LayoutDraft } from './useLayoutDraft'
 import { Tooltip } from '../ui/Tooltip'
+import { Drawer } from '../ui/Drawer'
 
 const RAIL_ICONS = {
   library: IconLibrary,
@@ -1351,6 +1352,10 @@ export function LayoutEditSurface({
         onClose={() => setSelected(null)}
         position="bottom"
         size="auto"
+        // The page behind it is what is being set.
+        phone="own"
+        withOverlay={false}
+        lockScroll={false}
         title={selectedSection ? <ModalHeading title={labelOf(selectedSection.key)} /> : null}
         classNames={{ content: 'layout-settings-sheet' }}
         closeButtonProps={{ 'aria-label': t`Close` }}
