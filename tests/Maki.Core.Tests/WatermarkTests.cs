@@ -126,6 +126,136 @@ public class WatermarkFilterTests
     }
 }
 
+public class WatermarkCopiesTests
+{
+    private const int W = 768, H = 900, MarkWidth = 150, MarkHeight = 40;
+
+    /// <summary>A page of random blocks, with the mark half see-through at the places given.</summary>
+    private static byte[] Page(int seed, params (int X, int Y)[] marks)
+    {
+        var random = new Random(seed);
+        var page = new byte[W * H];
+        page.AsSpan().Fill(230);
+        for (var i = 0; i < 160; i++)
+        {
+            var (x, y, w, h, v) = (random.Next(W), random.Next(H), random.Next(8, 90), random.Next(8, 90), (byte)random.Next(20, 256));
+            for (var row = y; row < Math.Min(H, y + h); row++)
+            {
+                page.AsSpan(row * W + x, Math.Min(w, W - x)).Fill(v);
+            }
+        }
+
+        // The same lettering everywhere: two rows of blocks of uneven width.
+        var letters = new Random(1);
+        for (var line = 0; line < 2; line++)
+        {
+            for (var x = 4; x < MarkWidth - 14; x += letters.Next(10, 18))
+            {
+                var (w, h, drop) = (letters.Next(4, 9), letters.Next(9, 16), letters.Next(4));
+                foreach (var (left, top) in marks)
+                {
+                    for (var row = top + line * 20 + drop; row < Math.Min(H, top + line * 20 + drop + h); row++)
+                    {
+                        for (var column = left + x; row >= 0 && column < left + x + w; column++)
+                        {
+                            page[row * W + column] = (byte)(page[row * W + column] / 2);
+                        }
+                    }
+                }
+            }
+        }
+
+        return page;
+    }
+
+    private static WatermarkSeen Seen(int index, byte[] page, int x, int y, float score = 0.9f)
+    {
+        var box = new WatermarkBox(x, y, MarkWidth, MarkHeight, score);
+        var (left, top) = (Math.Max(0, x - 80) & ~3, Math.Max(0, y - 40) & ~3);
+        var (width, height) = (Math.Min(W, x + MarkWidth + 80) - left, Math.Min(H, y + MarkHeight + 40) - top);
+        var grey = new byte[width * height];
+        for (var row = 0; row < height; row++)
+        {
+            page.AsSpan((top + row) * W + left, width).CopyTo(grey.AsSpan(row * width));
+        }
+
+        return new WatermarkSeen(index, W, H, new WatermarkFind(box, box, [], new WatermarkPatch(left, top, width, height, grey)));
+    }
+
+    private static List<(int Page, WatermarkBox Box)> Search(List<byte[]> pages, List<WatermarkSeen> seen)
+    {
+        var copies = WatermarkCopies.Learn(seen, seen);
+        Assert.True(copies.Any);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            copies.Look(i, pages[i], W, H, W, H);
+        }
+
+        return copies.Found();
+    }
+
+    [Fact]
+    public void Copies_the_detector_missed_are_found_from_the_ones_it_saw()
+    {
+        (int X, int Y)[] at = [(60, 100), (400, 300), (210, 640), (500, 80), (333, 501), (120, H - 24)];
+        List<byte[]> pages = [.. at.Select((p, i) => Page(i + 10, p)), Page(99)];
+        var found = Search(pages, [.. at.Take(4).Select((p, i) => Seen(i, pages[i], p.X, p.Y))]);
+
+        // Page 4 was never seen, page 5 shows the upper half at its bottom edge, page 6 has none.
+        Assert.Equal([0, 1, 2, 3, 4, 5], found.Select(f => f.Page).Order());
+        foreach (var (page, box) in found)
+        {
+            Assert.InRange(box.X, at[page].X - 4, at[page].X + 8);
+            Assert.InRange(box.Y, at[page].Y - 4, at[page].Y + 8);
+            Assert.InRange(box.Right, at[page].X + MarkWidth - 30, at[page].X + MarkWidth + 4);
+            Assert.InRange(box.Bottom, Math.Min(H, at[page].Y + 30), Math.Min(H, at[page].Y + MarkHeight + 4));
+        }
+    }
+
+    [Fact]
+    public void The_box_covers_a_whole_mark_when_each_find_saw_only_part_of_it()
+    {
+        (int X, int Y)[] at = [(60, 100), (400, 300), (210, 640), (500, 80), (333, 501)];
+        List<byte[]> pages = [.. at.Select((p, i) => Page(i + 10, p))];
+        var found = Search(pages, [.. at.Select((p, i) => Half(Seen(i, pages[i], p.X, p.Y)))]);
+        Assert.Equal(5, found.Count);
+        Assert.All(found, f => Assert.True(f.Box.Width > MarkWidth - 30));
+
+        static WatermarkSeen Half(WatermarkSeen seen)
+        {
+            var box = seen.Find.Box with { Width = MarkWidth / 2 };
+            return seen with { Find = seen.Find with { Box = box, Whole = box } };
+        }
+    }
+
+    [Fact]
+    public void Finds_that_show_different_things_teach_nothing()
+    {
+        List<WatermarkSeen> seen = [.. Enumerable.Range(0, 5).Select(i => Seen(i, Page(i + 10), 100 + 40 * i, 200))];
+        Assert.False(WatermarkCopies.Learn(seen, seen).Any);
+
+        // Three finds on one page are not three copies either.
+        var page = Page(3, (60, 100), (400, 300), (210, 640));
+        seen = [Seen(0, page, 60, 100), Seen(0, page, 400, 300), Seen(0, page, 210, 640)];
+        Assert.False(WatermarkCopies.Learn(seen, seen).Any);
+    }
+
+    [Fact]
+    public void A_copy_replaces_the_looser_find_on_it_and_leaves_the_rest()
+    {
+        var copy = new WatermarkBox(100, 100, 100, 40);
+        WatermarkSeen Kept(int page, WatermarkBox box, WatermarkBox whole, float score = 0.9f) =>
+            new(page, W, H, new WatermarkFind(box with { Score = score }, whole, []));
+        var loose = new WatermarkBox(0, 0, 300, 200);
+        var other = new WatermarkBox(500, 100, 100, 40);
+        var merged = WatermarkCopies.Merge(
+            [Kept(0, copy, copy), Kept(0, loose, loose), Kept(0, other, other), Kept(1, copy, copy), Kept(1, other, other, 0.4f)], [(0, copy)]);
+        Assert.Equal([(0, copy), (0, other), (1, copy)], merged);
+
+        Assert.Single(WatermarkCopies.Merge([Kept(1, other, other, 0.4f)], []));
+    }
+}
+
 public class WatermarkRasterTests
 {
     /// <summary>Each row of the page has its own grey, so a moved row shows.</summary>

@@ -15,9 +15,9 @@ namespace Maki.Api.Services.Watermarks;
 /// Finds the marks sites put on pages ahead of time, so pages are cleaned as they are served
 /// (<see cref="WatermarkPages"/>). Off unless an admin turns it on (<see cref="SettingKeys.WatermarkRemoval"/>).
 /// <para>
-/// Every chapter file without a current answer is searched page by page (<see cref="IWatermarkNet"/>), and
-/// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks. It runs one page at
-/// a time and waits while anyone is served pages or heavier work runs.
+/// Every chapter file without a current answer is searched page by page (<see cref="IWatermarkNet"/>),
+/// <see cref="WatermarkFilter"/> then decides over the whole file which finds are marks, and
+/// <see cref="WatermarkCopies"/> finds the copies that were missed. It runs one page at a time and waits while anyone is served pages or heavier work runs.
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(
@@ -30,9 +30,12 @@ public sealed class WatermarkScanWorker(
     /// <summary>Bump when the detector or the filter changes what is found; every file is searched again.</summary>
     public const int Version = 3;
 
-    /// <summary>Pages smaller than this are thumbnails and dividers.</summary>
+    /// <summary>Pages smaller than this are thumbnails. A strip's last page can be a few rows, with the end of a mark on them.</summary>
     internal const int MinWidth = 300;
-    internal const int MinHeight = 64;
+    internal const int MinHeight = 16;
+
+    /// <summary>Memory for the surroundings of one file's finds. Finds past it are still found, but teach nothing.</summary>
+    private const long MaxPatchBytes = 32 << 20;
 
     internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
@@ -361,12 +364,12 @@ public sealed class WatermarkScanWorker(
             var file = due[n];
             var at = n + 1;
             SetCurrent(c => c with { File = at, Files = due.Count });
-            List<WatermarkSeen> marks = [];
+            List<(int Page, WatermarkBox Box)> marks = [];
             if (!ComicFile.IsPdf(file.Slice.ArchivePath))
             {
                 try
                 {
-                    marks = WatermarkFilter.Keep(await FindAsync(file.Slice, ct));
+                    marks = await MarksAsync(file.Slice, ct);
                 }
                 finally
                 {
@@ -393,7 +396,7 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<WatermarkSeen> marks, CancellationToken ct)
+    private async Task SaveAsync(MakiDbContext db, int seriesId, int fileId, long size, List<(int Page, WatermarkBox Box)> marks, CancellationToken ct)
     {
         var row = await db.WatermarkScans.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.ChapterFileId == fileId, ct);
         var hadHits = row is { Hits.Length: > 0 };
@@ -406,7 +409,7 @@ public sealed class WatermarkScanWorker(
         row.SeriesId = seriesId;
         row.FileSize = size;
         row.Version = Version;
-        row.Hits = WatermarkPages.Format(marks.Select(m => (m.Page, m.Find.Whole)));
+        row.Hits = WatermarkPages.Format(marks);
         row.ScannedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         pages.Update(row);
@@ -416,9 +419,35 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private async Task<List<WatermarkSeen>> FindAsync(ReaderService.ChapterSlice slice, CancellationToken ct)
+    /// <summary>
+    /// The marks of a file. Every page is shown to the detector, and only a file in which a mark repeats is
+    /// then read a second time, for the copies the detector missed.
+    /// </summary>
+    private async Task<List<(int Page, WatermarkBox Box)>> MarksAsync(ReaderService.ChapterSlice slice, CancellationToken ct)
     {
-        var finds = new List<WatermarkSeen>();
+        var seen = new List<WatermarkSeen>();
+        long patches = 0;
+        await EachPageAsync(slice, async (page, bytes, width, height) =>
+        {
+            foreach (var find in await net.FindAsync(bytes, width, height, ct))
+            {
+                patches += find.Patch?.Grey.Length ?? 0;
+                seen.Add(new WatermarkSeen(page, width, height, patches > MaxPatchBytes ? find with { Patch = null } : find));
+            }
+        }, ct);
+        var kept = WatermarkFilter.Keep(seen);
+        var copies = WatermarkCopies.Learn(seen, kept);
+        if (copies.Any)
+        {
+            seen.Clear();
+            await EachPageAsync(slice, (page, bytes, width, height) => net.LookAgainAsync(copies, page, bytes, width, height, ct), ct);
+        }
+
+        return WatermarkCopies.Merge(kept, copies.Found());
+    }
+
+    private async Task EachPageAsync(ReaderService.ChapterSlice slice, Func<int, byte[], int, int, Task> look, CancellationToken ct)
+    {
         for (var i = 0; i < slice.Pages.Count; i++)
         {
             await QuietAsync(ct);
@@ -432,18 +461,13 @@ public sealed class WatermarkScanWorker(
 
             try
             {
-                foreach (var find in await net.FindAsync(bytes, shape.Width, shape.Height, ct))
-                {
-                    finds.Add(new WatermarkSeen(i, shape.Width, shape.Height, find));
-                }
+                await look(i, bytes, shape.Width, shape.Height);
             }
             catch (VipsException e)
             {
                 logger.LogDebug(e, "Could not decode page {Page} of {Archive}", i, slice.ArchivePath);
             }
         }
-
-        return finds;
     }
 
     /// <summary>

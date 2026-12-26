@@ -7,13 +7,47 @@ public readonly record struct WatermarkBox(int X, int Y, int Width, int Height, 
     public int Bottom => Y + Height;
 }
 
+/// <summary>The page round a find in grey, at the size the detector saw it, and where that lies on the page at that size.</summary>
+public sealed record WatermarkPatch(int Left, int Top, int Width, int Height, byte[] Grey)
+{
+    /// <summary>Cuts the patch of a mark, with more than half its size on every side: the mark can be larger than what was found. <paramref name="scale"/> is the page's working size over its own.</summary>
+    public static WatermarkPatch Cut(NativeRaster page, WatermarkBox mark, double scale)
+    {
+        var (left, top) = ((int)(mark.X * scale), (int)(mark.Y * scale));
+        var (width, height) = ((int)(mark.Width * scale), (int)(mark.Height * scale));
+        var (aroundX, aroundY) = (Math.Max(40, width * 3 / 5), Math.Max(40, height * 3 / 4));
+        var (right, bottom) = (Math.Min(page.Width, left + width + aroundX), Math.Min(page.Height, top + height + aroundY));
+
+        // Corners on whole cells of a quarter of the size, so the patch can be halved twice.
+        (left, top) = (Math.Max(0, left - aroundX) & ~3, Math.Max(0, top - aroundY) & ~3);
+        return new WatermarkPatch(left, top, right - left, bottom - top, Shades(page, left, top, right - left, bottom - top));
+    }
+
+    /// <summary>Part of an RGB image in grey.</summary>
+    public static byte[] Shades(NativeRaster page, int left, int top, int width, int height)
+    {
+        var grey = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            var row = page.Row(top + y).Slice(left * 3, width * 3);
+            for (var x = 0; x < width; x++)
+            {
+                grey[y * width + x] = (byte)((row[x * 3] * 299 + row[x * 3 + 1] * 587 + row[x * 3 + 2] * 114 + 500) / 1000);
+            }
+        }
+
+        return grey;
+    }
+}
+
 /// <summary>
 /// A place on a page that looks like a mark. <paramref name="Whole"/> also takes in the weaker response
 /// joined to the box, since a box round the sure part alone can leave half a mark behind.
 /// <paramref name="Look"/> is its lettering without the art behind it, <see cref="WatermarkMap.LookWidth"/> x
 /// <see cref="WatermarkMap.LookHeight"/> levels, so the same mark on two pages can be told by its look.
+/// <paramref name="Patch"/> is what <see cref="WatermarkCopies"/> learns the mark from.
 /// </summary>
-public readonly record struct WatermarkFind(WatermarkBox Box, WatermarkBox Whole, byte[] Look);
+public readonly record struct WatermarkFind(WatermarkBox Box, WatermarkBox Whole, byte[] Look, WatermarkPatch? Patch = null);
 
 /// <summary>Turns the detector's two maps (is this cell part of a mark, and is it the mark's ink) into finds on the page.</summary>
 public static class WatermarkMap

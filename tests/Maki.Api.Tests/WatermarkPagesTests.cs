@@ -40,6 +40,8 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
             : [new WatermarkFind(new WatermarkBox(left, top, right - left, bottom - top, 0.97f), new WatermarkBox(left, top, right - left, bottom - top), new byte[WatermarkMap.LookWidth * WatermarkMap.LookHeight])]);
     }
 
+    public Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct) => Task.CompletedTask;
+
     public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkBox> boxes)
     {
         foreach (var box in boxes)

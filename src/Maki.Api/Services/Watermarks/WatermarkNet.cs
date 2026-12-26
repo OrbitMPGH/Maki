@@ -17,6 +17,9 @@ public interface IWatermarkNet
     /// </summary>
     Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct);
 
+    /// <summary>Searches a page for the marks its file was found to repeat.</summary>
+    Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct);
+
     /// <summary>Paints the marks in <paramref name="boxes"/> out of an RGB image, in place. False when nothing was changed.</summary>
     bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkBox> boxes);
 }
@@ -38,8 +41,6 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// <summary>Boxes below this are never reported.</summary>
     internal const float Floor = 0.3f;
 
-    /// <summary>The width a page is shown to the detector at; a two-page spread gets twice that.</summary>
-    private const int PageWidth = 768;
     private const int TileHeight = 1024;
     private const int TileOverlap = 128;
 
@@ -97,18 +98,31 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 return [];
             }
 
-            var spread = width > height * 1.1 && width > 1400;
-            var scale = PageWidth / (spread ? width / 2.0 : width);
-            var w = Math.Max(DetectorStep, (int)Math.Round(width * scale));
-            var h = Math.Max(DetectorStep, (int)Math.Round(height * scale));
-            using var scaled = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), ImageWorkGate.Weigh(width, height), ct);
-            return Find(use.Session, scaled, scale, width, height, ct);
+            using var scaled = await ScaledAsync(page, width, height, ct);
+            var scale = WatermarkCopies.Scale(width, height);
+            return Find(use.Session, scaled, scale, width, height, ct)
+                .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
         }
         finally
         {
             _finding.Release();
         }
+    }
+
+    public async Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct)
+    {
+        using var scaled = await ScaledAsync(page, width, height, ct);
+        copies.Look(index, WatermarkPatch.Shades(scaled, 0, 0, scaled.Width, scaled.Height), scaled.Width, scaled.Height, width, height);
+    }
+
+    /// <summary>The page at the detector's working size.</summary>
+    private static Task<NativeRaster> ScaledAsync(byte[] page, int width, int height, CancellationToken ct)
+    {
+        var scale = WatermarkCopies.Scale(width, height);
+        var w = Math.Max(DetectorStep, (int)Math.Round(width * scale));
+        var h = Math.Max(DetectorStep, (int)Math.Round(height * scale));
+        return ImageWorkGate.RunAsync(
+            () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), ImageWorkGate.Weigh(width, height), ct);
     }
 
     private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, CancellationToken ct)
