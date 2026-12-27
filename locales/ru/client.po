@@ -55,6 +55,66 @@ msgstr "(пусто, если не задано)"
 msgid "(works listed below)"
 msgstr "(работы перечислены ниже)"
 
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {Answer the request} other {Answer # requests}}"
+msgstr ""
+
+#. placeholder {0}: stored.intervalMinutes
+#: src/pages/settings/DropFolderSection.tsx
+msgid "{0, plural, =1 {Every minute, copies} other {Every # minutes, copies}}"
+msgstr ""
+
+#. placeholder {0}: stored.intervalMinutes
+#: src/pages/settings/DropFolderSection.tsx
+msgid "{0, plural, =1 {Every minute, moves} other {Every # minutes, moves}}"
+msgstr ""
+
+#. placeholder {0}: data.intervalMinutes
+#: src/pages/settings/IntegrationCards.tsx
+msgid "{0, plural, =1 {Every minute} other {Every # minutes}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {Look at the file} other {Look at # files}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {Look at the repair} other {Look at # repairs}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {Match the series} other {Match # series}}"
+msgstr ""
+
+#. placeholder {0}: intervalMinutes / 60
+#: src/pages/settings/IntegrationCards.tsx
+msgid "{0, plural, =1 {On, every hour} other {On, every # hours}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {The better copy couldn't be put in place} other {# better copies couldn't be put in place}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {The torrent doesn't move} other {# torrents don't move}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {The torrent is not in the download client} other {# torrents are not in the download client}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {This release can't be used} other {# releases can't be used}}"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -803,11 +863,6 @@ msgstr ""
 msgid "{0, plural, one {All #} other {All #}}"
 msgstr ""
 
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {Answer the request} other {Answer # requests}}"
-msgstr ""
-
 #. placeholder {0}: result.queuedCount
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -890,21 +945,6 @@ msgstr "{0, plural, one {Удалён # файл} few {Удалены # файл
 msgid "{0, plural, one {Downloaded # embedded series} other {Downloaded # embedded series}}"
 msgstr "{0, plural, one {Загружена # встроенная серия} few {Загружены # встроенные серии} many {Загружено # встроенных серий} other {Загружена # встроенная серия}}"
 
-#. placeholder {0}: stored.intervalMinutes
-#: src/pages/settings/DropFolderSection.tsx
-msgid "{0, plural, one {Every minute, copies} other {Every # minutes, copies}}"
-msgstr ""
-
-#. placeholder {0}: stored.intervalMinutes
-#: src/pages/settings/DropFolderSection.tsx
-msgid "{0, plural, one {Every minute, moves} other {Every # minutes, moves}}"
-msgstr ""
-
-#. placeholder {0}: data.intervalMinutes
-#: src/pages/settings/IntegrationCards.tsx
-msgid "{0, plural, one {Every minute} other {Every # minutes}}"
-msgstr ""
-
 #. placeholder {0}: settings!.smartDownloadChapters
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -978,21 +1018,6 @@ msgstr "{0, plural, one {Блокировать после # неудачног�
 msgid "{0, plural, one {Look at # download} other {Look at # downloads}}"
 msgstr ""
 
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {Look at the file} other {Look at # files}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {Look at the repair} other {Look at # repairs}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {Match the series} other {Match # series}}"
-msgstr ""
-
 #. placeholder {0}: r.deleted
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -1026,11 +1051,6 @@ msgstr ""
 #, fuzzy
 msgid "{0, plural, one {On, # chapter held} other {On, # chapters held}}"
 msgstr "{0, plural, one {Включено, # глава в запасе} few {Включено, # главы в запасе} many {Включено, # глав в запасе} other {Включено, # главы в запасе}}"
-
-#. placeholder {0}: intervalMinutes / 60
-#: src/pages/settings/IntegrationCards.tsx
-msgid "{0, plural, one {On, every hour} other {On, every # hours}}"
-msgstr ""
 
 #. placeholder {0}: retentionSettings.retention
 #: src/pages/settings/SystemCards.tsx
@@ -1213,11 +1233,6 @@ msgstr "{0, plural, one {вложенная метка} few {вложенные 
 
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
-msgid "{0, plural, one {The better copy couldn't be put in place} other {# better copies couldn't be put in place}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
 msgid "{0, plural, one {The download client has a problem with # torrent} other {The download client has a problem with # torrents}}"
 msgstr ""
 
@@ -1233,16 +1248,6 @@ msgstr "{0, plural, =1 {Папка серии не найдена. Её файл
 msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
 msgstr "{0, plural, =1 {Папка серии на месте.} one {Все папки серий на месте (#).} few {Все # папки серий на месте.} many {Все # папок серий на месте.} other {Все # папок серий на месте.}}"
 
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {The torrent doesn't move} other {# torrents don't move}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {The torrent is not in the download client} other {# torrents are not in the download client}}"
-msgstr ""
-
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -1252,11 +1257,6 @@ msgstr "{0, plural, one {В этой резервной копии нет ман
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
 msgid "{0, plural, one {This chapter is gone} other {These chapters are gone}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {This release can't be used} other {# releases can't be used}}"
 msgstr ""
 
 #. placeholder {0}: r.unlinked
@@ -1870,6 +1870,10 @@ msgstr "{copyCount, plural, one {# копия} few {# копии} many {# коп
 msgid "{cores, plural, one {of # core} other {of # cores}}"
 msgstr "{cores, plural, one {из # ядра} few {из # ядер} many {из # ядер} other {из # ядра}}"
 
+#: src/components/needsYou/describe.ts
+msgid "{count, plural, =1 {Look at the file} other {Look at # files}}"
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "{count, plural, =2 {Both trackers} other {All # trackers}}"
@@ -2206,10 +2210,6 @@ msgstr "{count, plural, one {Подтверждаю безвозвратное �
 #, fuzzy
 msgid "{count, plural, one {In place of # chapter} other {In place of # chapters}}"
 msgstr "{count, plural, one {Вместо # главы} few {Вместо # глав} many {Вместо # глав} other {Вместо # глав}}"
-
-#: src/components/needsYou/describe.ts
-msgid "{count, plural, one {Look at the file} other {Look at # files}}"
-msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -2780,7 +2780,7 @@ msgid "{folderLabel}: linked {linkedCount} of {linkTotal, plural, one {# file} o
 msgstr "{folderLabel}: привязано {linkedCount} из {linkTotal, plural, one {# файла} few {# файлов} many {# файлов} other {# файла}}"
 
 #: src/components/needsYou/describe.ts
-msgid "{folders, plural, one {Maki can't write to a library folder} other {Maki can't write to # library folders}}"
+msgid "{folders, plural, =1 {Maki can't write to a library folder} other {Maki can't write to # library folders}}"
 msgstr ""
 
 #: src/components/pageconversion/labels.ts
@@ -3069,7 +3069,7 @@ msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source,
 msgstr "{installed, plural, =0 {Источников Suwayomi пока нет.} one {# источник Suwayomi, из них включено: {inUse}.} few {# источника Suwayomi, из них включено: {inUse}.} many {# источников Suwayomi, из них включено: {inUse}.} other {# источника Suwayomi, из них включено: {inUse}.}}"
 
 #: src/pages/settings/IntegrationCards.tsx
-msgid "{intervalMinutes, plural, one {On, every minute} other {On, every # minutes}}"
+msgid "{intervalMinutes, plural, =1 {On, every minute} other {On, every # minutes}}"
 msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -5544,7 +5544,7 @@ msgid "{unrecognizedCount, plural, one {# unrecognized} other {# unrecognized}}"
 msgstr "{unrecognizedCount, plural, one {# не распознано} few {# не распознано} many {# не распознано} other {# не распознано}}"
 
 #: src/pages/SettingsPage.tsx
-msgid "{unsavedCount, plural, one {Something on this page isn't saved. Leaving drops it.} other {# things on this page aren't saved. Leaving drops them.}}"
+msgid "{unsavedCount, plural, =1 {Something on this page isn't saved. Leaving drops it.} other {# things on this page aren't saved. Leaving drops them.}}"
 msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
