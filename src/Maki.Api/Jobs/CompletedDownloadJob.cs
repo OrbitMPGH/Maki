@@ -331,10 +331,16 @@ public class CompletedDownloadJob(
             // Compared on every poll: a client with a temp folder moves the content when it finishes,
             // and a user can move a torrent's storage by hand. Never recorded mid-download, when the
             // files may be preallocated and half written.
-            if (torrent.IsComplete && info.ContentPath != torrent.ContentPath)
+            var folderUnlisted = false;
+            if (torrent.IsComplete && (info.ContentPath != torrent.ContentPath || torrent.SharesFolder != info.ContentFiles is not null))
             {
-                info = info with { ContentPath = torrent.ContentPath };
-                item.ReleaseInfoJson = JsonSerializer.Serialize(info);
+                var files = torrent.SharesFolder ? await FilesOfAsync(client, torrent, ct) : null;
+                folderUnlisted = torrent.SharesFolder && files is null;
+                if (!folderUnlisted)
+                {
+                    info = info with { ContentPath = torrent.ContentPath, ContentFiles = files };
+                    item.ReleaseInfoJson = JsonSerializer.Serialize(info);
+                }
             }
 
             // A duplicate add the client accepted, or a torrent claimed by name, was in the client before this
@@ -370,7 +376,7 @@ public class CompletedDownloadJob(
 
             // The client reports the path as it sees it; rewrite it to how Maki does
             // when the two run under different mounts (e.g. the client in Docker).
-            if (torrent.IsComplete && item.Status != QueueStatus.AwaitingImport &&
+            if (torrent.IsComplete && !folderUnlisted && item.Status != QueueStatus.AwaitingImport &&
                 !await _imports.TryImportAsync(item, PathRemapper.Map(torrent.ContentPath, pathMap.From, pathMap.To), ct))
             {
                 continue;
@@ -799,6 +805,24 @@ public class CompletedDownloadJob(
                     entry.State = EntityState.Detached;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The files of a torrent lying loose in a folder with other downloads. Null when the client did not say: the
+    /// import then waits for the next poll, since the folder alone would bring in every other download's comics.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> FilesOfAsync(TorrentClientSettings client, ClientTorrent torrent, CancellationToken ct)
+    {
+        try
+        {
+            var files = await torrentClients.For(client.Kind).ListFilesAsync(client, torrent.Hash, ct);
+            return files is { Count: > 0 } ? files : null;
+        }
+        catch (TorrentClientException ex)
+        {
+            logger.LogWarning(ex, "Could not list the files of '{Title}'; trying again at the next poll", torrent.Name);
+            return null;
         }
     }
 

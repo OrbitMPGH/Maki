@@ -373,6 +373,12 @@ internal sealed class FakeTorrentClient : ITorrentClient
             : Task.FromResult<IReadOnlyList<ClientTorrent>>(Torrents.ToList());
     }
 
+    /// <summary>What <see cref="ListFilesAsync"/> answers per hash; null for one not listed here.</summary>
+    public Dictionary<string, IReadOnlyList<string>> Files { get; } = [];
+
+    public Task<IReadOnlyList<string>?> ListFilesAsync(TorrentClientSettings settings, string hash, CancellationToken ct = default) =>
+        Task.FromResult(Files.GetValueOrDefault(hash));
+
     public List<(string Hash, bool DeleteData)> Removed { get; } = [];
 
     /// <summary>Thrown by <see cref="RemoveAsync"/> when set, as a client that is down would.</summary>

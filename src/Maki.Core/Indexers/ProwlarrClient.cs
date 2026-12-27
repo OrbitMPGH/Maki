@@ -17,9 +17,9 @@ public class ProwlarrClient(IHttpClientFactory httpClientFactory) : ReleaseIndex
     public override IndexerBackend Backend => IndexerBackend.Prowlarr;
 
     private sealed record ProwlarrRelease(
-        [property: JsonPropertyName("guid")] string Guid,
-        [property: JsonPropertyName("title")] string Title,
-        [property: JsonPropertyName("size")] long Size,
+        [property: JsonPropertyName("guid")] string? Guid,
+        [property: JsonPropertyName("title")] string? Title,
+        [property: JsonPropertyName("size")] long? Size,
         [property: JsonPropertyName("indexer")] string? Indexer,
         [property: JsonPropertyName("seeders")] int? Seeders,
         [property: JsonPropertyName("leechers")] int? Leechers,
@@ -69,19 +69,25 @@ public class ProwlarrClient(IHttpClientFactory httpClientFactory) : ReleaseIndex
             throw new IndexerSearchException("Prowlarr answered with something other than search results", ex);
         }
 
-        return releases.Select(ToRelease).ToList();
+        return releases.Select(ToRelease).OfType<IndexerRelease>().ToList();
     }
 
     /// <summary>
     /// Prowlarr replaces every magnet with its own proxy link, which carries its API key in the query.
     /// Only a real <c>magnet:</c> stays a magnet; a proxy link is a download URL, fetched and hashed like one.
+    /// Null for a row without a title or guid, which one indexer's bad feed can put among good ones.
     /// </summary>
-    private static IndexerRelease ToRelease(ProwlarrRelease r)
+    private static IndexerRelease? ToRelease(ProwlarrRelease? r)
     {
+        if (string.IsNullOrWhiteSpace(r?.Title) || string.IsNullOrWhiteSpace(r.Guid))
+        {
+            return null;
+        }
+
         var magnet = r.MagnetUrl?.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase) == true ? r.MagnetUrl : null;
         var download = r.DownloadUrl ?? (magnet is null && !string.IsNullOrWhiteSpace(r.MagnetUrl) ? r.MagnetUrl : null);
         return new IndexerRelease(
-            r.Guid, r.Title, r.Size, r.Indexer ?? string.Empty, r.Seeders, r.Leechers,
+            r.Guid, r.Title, r.Size ?? 0, r.Indexer ?? string.Empty, r.Seeders, r.Leechers,
             download, magnet, string.IsNullOrWhiteSpace(r.InfoHash) ? null : r.InfoHash,
             r.Protocol ?? string.Empty, r.InfoUrl);
     }

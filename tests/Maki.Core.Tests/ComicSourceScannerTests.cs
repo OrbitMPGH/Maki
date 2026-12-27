@@ -412,4 +412,33 @@ public class ComicSourceScannerTests : IDisposable
         Assert.Equal([(".txt", 2), (".pdf", 1)], ComicSourceScanner.Census(_root));
         Assert.Empty(ComicSourceScanner.Census(At("nothing")));
     }
+
+    [Fact]
+    public void Only_the_named_files_of_a_shared_folder_are_comics()
+    {
+        WriteZip("Mine v01.cbz", "001.jpg");
+        WriteZip("Theirs v01.cbz", "001.jpg");
+        foreach (var name in new[] { "p1.jpg", "p2.jpg", "theirs.jpg" }) File.WriteAllText(At(name), "page");
+        WriteLooseFiles("Mine v02", "001.jpg");
+        WriteLooseFiles("Theirs v02", "001.jpg");
+
+        Assert.Equal(["Mine v01.cbz", "Mine v02.cbz"], ComicSourceScanner.Scan(_root, "Berserk", only:
+            ["Mine v01.cbz", "Mine v02/001.jpg", "../outside.cbz", "missing.cbz"]).Select(s => s.Name).Order());
+
+        var loose = Assert.Single(ComicSourceScanner.Scan(_root, "Berserk v03", only: ["p1.jpg", "p2.jpg"]));
+        Assert.Equal("Berserk v03.cbz", loose.Name);
+        Assert.Equal(["p1.jpg", "p2.jpg"], loose.Pages);
+        Assert.Equal([(".jpg", 1)], ComicSourceScanner.Census(_root, ["p1.jpg"]));
+    }
+
+    [Fact]
+    public void A_mac_stub_beside_a_comic_is_not_a_comic()
+    {
+        WriteZip("Real v01.cbz", "001.jpg");
+        File.WriteAllText(At("._Real v01.cbz"), "Finder");
+
+        Assert.Equal(["Real v01.cbz"], Directory.GetFiles(_root).Where(ComicFile.IsComic).Select(Path.GetFileName));
+        Assert.False(ComicSourceScanner.IsArchive(At("._Real v01.cbz")));
+        Assert.False(ComicFile.IsPdf("._x.pdf"));
+    }
 }

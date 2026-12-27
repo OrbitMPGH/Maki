@@ -32,7 +32,7 @@ public static class ComicSourceScanner
     public static bool IsArchive(string path)
     {
         var extension = System.IO.Path.GetExtension(path);
-        return ZipExtensions.Contains(extension) || RepackExtensions.Contains(extension);
+        return (ZipExtensions.Contains(extension) || RepackExtensions.Contains(extension)) && !ComicFile.IsMacStub(path);
     }
 
     /// <summary>An archive, or a PDF, anything the scanner can turn into (or place as) a comic.</summary>
@@ -64,13 +64,29 @@ public static class ComicSourceScanner
     /// </para>
     /// </summary>
     /// <param name="unreadable">Told of each subfolder that cannot be listed, instead of the scan throwing.</param>
+    /// <param name="only">
+    /// The files to look at, relative to <paramref name="contentPath"/>, when it is a folder holding other downloads too.
+    /// </param>
     public static IReadOnlyList<ComicSource> Scan(
-        string contentPath, string? rootName = null, Action<string, Exception>? unreadable = null)
+        string contentPath, string? rootName = null, Action<string, Exception>? unreadable = null,
+        IReadOnlyCollection<string>? only = null)
     {
         List<ComicSource> found = [];
         if (File.Exists(contentPath))
         {
             found.AddRange(FromArchive(contentPath));
+        }
+        else if (Directory.Exists(contentPath) && only is not null)
+        {
+            var listed = FilesAmong(contentPath, only).ToList();
+            foreach (var file in listed.Where(IsArchiveOrPdf).OrderBy(f => f, StringComparer.Ordinal))
+            {
+                found.AddRange(FromArchive(file));
+            }
+
+            found.AddRange(LooseImages(
+                listed.GroupBy(f => System.IO.Path.GetDirectoryName(f)!, StringComparer.Ordinal).Select(g => (g.Key, g.AsEnumerable())),
+                System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(contentPath)), rootName));
         }
         else if (Directory.Exists(contentPath))
         {
@@ -146,9 +162,11 @@ public static class ComicSourceScanner
     /// common file extensions with their counts, empty when there was nothing. "No comics found" on
     /// its own reads exactly like a download that arrived empty.
     /// </summary>
-    public static IReadOnlyList<(string Extension, int Count)> Census(string contentPath)
+    public static IReadOnlyList<(string Extension, int Count)> Census(
+        string contentPath, IReadOnlyCollection<string>? only = null)
     {
         string[] files = File.Exists(contentPath) ? [contentPath]
+            : only is not null ? [.. FilesAmong(contentPath, only)]
             : Directory.Exists(contentPath) ? LibraryPaths.EnumerateFilesNoLinks(contentPath).ToArray()
             : [];
 
@@ -240,16 +258,28 @@ public static class ComicSourceScanner
         }
     }
 
+    /// <summary>The named files that are on disk under <paramref name="root"/>, not linked and in no folder a scan passes over.</summary>
+    private static IEnumerable<string> FilesAmong(string root, IEnumerable<string> names) => names
+        .Where(n => n.Split('/', Backslash).SkipLast(1).All(IsUserFolder))
+        .Select(n => LibraryPaths.ResolveNoLinks(root, n))
+        .OfType<string>()
+        .Where(File.Exists)
+        .Distinct(StringComparer.Ordinal);
+
     private static IEnumerable<ComicSource> LooseImageFolders(
         string root, string? rootName, Action<string, Exception>? unreadable) =>
-        LibraryPaths.EnumerateDirectoriesNoLinks(root, IsUserFolder, unreadable)
-            .Append(root)
-            .OrderBy(d => d, StringComparer.Ordinal)
-            .Select(directory => new
-            {
-                Directory = directory,
-                Files = FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, NaturalFileNameComparer.Instance).ToList()
-            })
+        LooseImages(
+            LibraryPaths.EnumerateDirectoriesNoLinks(root, IsUserFolder, unreadable)
+                .Append(root)
+                .Select(directory => (directory,
+                    FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)))),
+            root, rootName);
+
+    private static IEnumerable<ComicSource> LooseImages(
+        IEnumerable<(string Directory, IEnumerable<string> Files)> folders, string root, string? rootName) =>
+        folders
+            .OrderBy(f => f.Directory, StringComparer.Ordinal)
+            .Select(f => new { f.Directory, Files = f.Files.OrderBy(p => p, NaturalFileNameComparer.Instance).ToList() })
             // A folder holding an archive or a PDF is that comic's, not a loose set: the images
             // beside it are as likely to be a cover or a sample as they are to be a chapter nobody
             // packed. The same goes for an e-book, and for a folder whose only pictures are its cover.
