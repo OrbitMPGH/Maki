@@ -103,6 +103,26 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_volume_the_source_corrects_moves_the_chapter_instead_of_adding_it_again()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var volume = 1;
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnListChapters = id => [new SourceChapter("fake", id, "upload-a", "5", 5m, volume, null, "en", null)]
+        };
+        await BuildService(Sources.AllEnabled, null, source).SyncSeriesAsync(seriesId);
+        var before = Assert.Single(ChaptersOf(seriesId));
+
+        volume = 2;
+        Assert.Empty(await BuildService(Sources.AllEnabled, null, source).SyncSeriesAsync(seriesId));
+
+        var after = Assert.Single(ChaptersOf(seriesId));
+        Assert.Equal((before.Id, (int?)2, (DateTime?)null), (after.Id, after.Volume, after.DelistedAt));
+    }
+
+    [Fact]
     public async Task New_chapters_are_inserted_and_returned()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));

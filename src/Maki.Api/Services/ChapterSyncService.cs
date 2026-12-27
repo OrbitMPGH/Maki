@@ -315,6 +315,7 @@ public class ChapterSyncService(
                     var claim = claims.GetValueOrDefault(sc);
                     var match = claim
                                 ?? index.FirstMatch(sc, existing, skip: held)
+                                ?? MovedVolume(sc, mapping, snapshotLinks)
                                 ?? UntitledOneShot(index.Unnumbered, sc, mapping);
                     if (claim is null && PromotableOneShot(index.Unnumbered, sc) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
@@ -1075,6 +1076,33 @@ public class ChapterSyncService(
 
         return untitled.FirstOrDefault(c => LinkedId(c) == sc.SourceChapterId)
                ?? untitled.FirstOrDefault(c => LinkedId(c) is null);
+    }
+
+    /// <summary>
+    /// The chapter this same upload was listed as before the source corrected its volume, moved to the new
+    /// volume. Without it the chapter is added, and downloaded, a second time. The volume stays when another
+    /// source lists the chapter too, or the two would move it back and forth.
+    /// </summary>
+    private static Chapter? MovedVolume(SourceChapter sc, SourceMapping mapping, Dictionary<Chapter, SourceChapter> taken)
+    {
+        if (sc.Number is null || sc.Volume is null || sc.SourceChapterId.Length == 0)
+        {
+            return null;
+        }
+
+        var chapter = mapping.ChapterLinks.FirstOrDefault(l => l.SourceChapterId == sc.SourceChapterId)?.Chapter;
+        if (chapter is null || chapter.EditedAt is not null || chapter.Number != sc.Number || taken.ContainsKey(chapter) ||
+            !SourceLanguages.Same(chapter.Language, sc.Language))
+        {
+            return null;
+        }
+
+        if (chapter.SourceLinks.All(l => l.SourceMappingId == mapping.Id))
+        {
+            chapter.Volume = sc.Volume;
+        }
+
+        return chapter;
     }
 
     /// <summary>
