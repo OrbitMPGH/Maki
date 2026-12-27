@@ -3835,6 +3835,11 @@ msgstr "{count, plural, other {現在のクライアントとラベルで#件の
 msgid "error.settings.kavitaNoResponse"
 msgstr "Kavitaが応答しませんでした（URL/APIキーを確認してください）"
 
+#. English: Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts.
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.kavitaNotAdmin"
+msgstr ""
+
 #. English: No FlareSolverr URL configured
 #: src/Maki.Api/Controllers/SettingsController.cs
 #, fuzzy

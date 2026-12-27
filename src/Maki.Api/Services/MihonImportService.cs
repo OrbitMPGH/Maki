@@ -24,25 +24,27 @@ public record MihonParsedManga(
     int? MalId,
     int? KitsuId,
     string? MangaBakaId,
+    string? MangaUpdatesId,
     IReadOnlyList<decimal> ReadNumbers,
     decimal? TrackerLastRead,
     int ChapterCount,
     int ReadCount)
 {
     public static MihonParsedManga From(MihonManga m) => new(
-        m.Index, m.Title, m.Author, m.Categories, m.AniListId, m.MalId, m.KitsuId, m.MangaBakaId,
+        m.Index, m.Title, m.Author, m.Categories, m.AniListId, m.MalId, m.KitsuId, m.MangaBakaId, m.MangaUpdatesId,
         m.ReadNumbers, m.TrackerLastRead, m.ChapterCount, m.ReadCount);
 }
 
 public record MihonParseResponse(IReadOnlyList<MihonParsedManga> Manga, int SkippedNonLibrary, int CategoryCount);
 
 public record MihonResolveItem(
-    int Index, string Title, string? Author, int? AniListId, int? MalId, int? KitsuId, string? MangaBakaId);
+    int Index, string Title, string? Author, int? AniListId, int? MalId, int? KitsuId, string? MangaBakaId,
+    string? MangaUpdatesId = null);
 
 public record MihonResolveRequest(List<MihonResolveItem>? Items);
 
 /// <param name="Status"><c>matched</c>, <c>needsReview</c> or <c>notFound</c>.</param>
-/// <param name="MatchedBy"><c>mangabaka</c>, <c>anilist</c>, <c>mal</c>, <c>kitsu</c> or <c>title</c>; null unless matched.</param>
+/// <param name="MatchedBy"><c>mangabaka</c>, <c>anilist</c>, <c>mal</c>, <c>kitsu</c>, <c>mangaupdates</c> or <c>title</c>; null unless matched.</param>
 /// <param name="Library"><c>none</c>, <c>visible</c> or <c>elsewhere</c>, for <paramref name="Match"/> only.</param>
 public record MihonResolveResult(
     int Index,
@@ -132,6 +134,17 @@ public class MihonImportService(
         await ByExternalIdAsync(MangaBakaLocalStore.ExternalSource.AniList, x => x.AniListId, "anilist");
         await ByExternalIdAsync(MangaBakaLocalStore.ExternalSource.MyAnimeList, x => x.MalId, "mal");
         await ByExternalIdAsync(MangaBakaLocalStore.ExternalSource.Kitsu, x => x.KitsuId, "kitsu");
+
+        var slugs = await store.GetIdsByMangaUpdatesIdsAsync(
+            [.. items.Where((x, i) => matches[i] is null).Select(x => x.MangaUpdatesId).OfType<string>()], ct);
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (matches[i] is null && items[i].MangaUpdatesId is { } slug &&
+                slugs.TryGetValue(slug.Trim().ToLowerInvariant(), out var id) && await LookupAsync(id, ct) is { } hit)
+            {
+                matches[i] = (hit, "mangaupdates");
+            }
+        }
 
         var candidates = new IReadOnlyList<MetadataSearchResult>[items.Count];
         for (var i = 0; i < items.Count; i++)

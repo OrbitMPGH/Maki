@@ -1215,7 +1215,8 @@ public class ReaderService(
     /// is: ticking chapters off a table is not reading them today, so there is no
     /// <c>ChaptersRead</c> event and no reading time, and the mark rises through
     /// <see cref="ReadingProgressService.ImportSilentAsync"/> so the next genuine read counts one.
-    /// Kavita still hears about it: one push per series, for the highest chapter marked.
+    /// Kavita still hears about it, with one push per series: it does not fill in the chapters before the one
+    /// it is told about.
     /// <para>
     /// Page counts come from the file's measured count when the file backs only this chapter, and
     /// from the archive slice otherwise. A chapter with neither is skipped, like the reader would.
@@ -1265,7 +1266,7 @@ public class ReaderService(
         var now = DateTime.UtcNow;
         var read = 0;
         var changed = new HashSet<int>();
-        var pushTo = new Dictionary<int, decimal>();
+        var pushTo = new Dictionary<int, List<int>>();
         foreach (var chapter in chapters)
         {
             existing.TryGetValue(chapter.Id, out var row);
@@ -1304,10 +1305,12 @@ public class ReaderService(
             row.UnreadAt = null;
             row.UpdatedAt = now;
             changed.Add(chapter.SeriesId);
-            if (chapter.Number is { } number && (!pushTo.TryGetValue(chapter.SeriesId, out var top) || number > top))
+            if (!pushTo.TryGetValue(chapter.SeriesId, out var toPush))
             {
-                pushTo[chapter.SeriesId] = number;
+                pushTo[chapter.SeriesId] = toPush = [];
             }
+
+            toPush.Add(chapter.Id);
 
             read++;
         }
@@ -1325,14 +1328,14 @@ public class ReaderService(
             .ToListAsync(ct);
         var titles = seriesRows.ToDictionary(s => s.Id, s => s.Title);
 
-        foreach (var (seriesId, number) in pushTo)
+        foreach (var (seriesId, marked) in pushTo)
         {
             if (seriesRows.Any(s => s.Id == seriesId && s.Incognito == IncognitoMode.Full))
             {
                 continue;
             }
 
-            kavitaPush.QueuePush(UserId, seriesId, number);
+            kavitaPush.QueuePush(UserId, seriesId, marked);
         }
 
         foreach (var seriesId in changed)
@@ -1488,7 +1491,7 @@ public class ReaderService(
         {
             if (series.Incognito != IncognitoMode.Full)
             {
-                kavitaPush.QueuePush(UserId, series.Id, chapter.Number);
+                kavitaPush.QueuePush(UserId, series.Id, [chapter.Id]);
             }
 
             // A one-shot's read was counted with the progress write; see ReadingProgressService.

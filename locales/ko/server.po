@@ -3835,6 +3835,11 @@ msgstr "{count, plural, other {토렌트 #개가 아직 현재 클라이언트�
 msgid "error.settings.kavitaNoResponse"
 msgstr "Kavita가 응답하지 않았습니다(URL/API 키 확인)"
 
+#. English: Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts.
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.kavitaNotAdmin"
+msgstr ""
+
 #. English: No FlareSolverr URL configured
 #: src/Maki.Api/Controllers/SettingsController.cs
 #, fuzzy

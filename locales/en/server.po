@@ -2661,6 +2661,10 @@ msgid "error.settings.kavitaNoResponse"
 msgstr "Kavita did not respond (check URL/API key)"
 
 #: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.kavitaNotAdmin"
+msgstr "Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts."
+
+#: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.settings.flaresolverrNotConfigured"
 msgstr "No FlareSolverr URL configured"
 

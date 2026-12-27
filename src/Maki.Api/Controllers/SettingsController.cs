@@ -2367,13 +2367,15 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.urlAndApiKeyRequired");
         }
 
-        var reachable = await kavita.PingAsync(url, apiKey, ct);
+        var problem = !await kavita.PingAsync(url, apiKey, ct) ? "error.settings.kavitaNoResponse"
+            : !await kavita.IsAdminAsync(url, apiKey, ct) ? "error.settings.kavitaNotAdmin"
+            : null;
         await RecordTestAsync(ConnectionTestStore.Kavita, ConnectionTestStore.KavitaFingerprint(url, apiKey),
-            reachable, "error.settings.kavitaNoResponse", null, ct);
-        return reachable
+            problem is null, problem, null, ct);
+        return problem is null
             ? Ok(new { success = true })
             : StatusCode(StatusCodes.Status502BadGateway,
-                new { success = false, code = "error.settings.kavitaNoResponse", error = localizer.Get("error.settings.kavitaNoResponse") });
+                new { success = false, code = problem, error = localizer.Get(problem) });
     }
 
     [Authorize(Policy = Policies.Admin)]

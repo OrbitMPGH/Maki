@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Maki.Core.Entities;
+using Maki.Core.Kavita;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -100,12 +101,13 @@ public class PendingReadImportService(IServiceScopeFactory scopes, ILogger<Pendi
         var numbers = Parse(pending.NumbersJson).ToHashSet();
 
         // In memory: EF's SQLite provider cannot compare decimals.
-        var matched = (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
-                .Where(c => c.SeriesId == pending.SeriesId && c.Number != null)
-                .Select(c => new { c.Id, c.Number })
-                .ToListAsync(ct))
-            .Where(c => numbers.Contains(c.Number!.Value))
-            .ToList();
+        var chapters = await db.Chapters.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.SeriesId == pending.SeriesId && c.Number != null)
+            .Select(c => new { c.Id, c.Number, c.Volume, c.Language })
+            .ToListAsync(ct);
+        // The backup does not say which volume a number was read in, so one that starts over in each stays pending.
+        var repeated = KavitaProgress.RepeatedNumbers(chapters.Select(c => (c.Number, c.Volume, c.Language)));
+        var matched = chapters.Where(c => numbers.Contains(c.Number!.Value) && !repeated.Contains(c.Number.Value)).ToList();
         var targets = matched.Select(c => c.Id).ToList();
         var left = numbers.Except(matched.Select(c => c.Number!.Value)).ToList();
 

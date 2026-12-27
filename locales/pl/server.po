@@ -3836,6 +3836,11 @@ msgstr "{count, plural, one {# torrent nadal się pobiera albo czeka na import p
 msgid "error.settings.kavitaNoResponse"
 msgstr "Kavita nie odpowiedziała (sprawdź URL/klucz API)"
 
+#. English: Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts.
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.kavitaNotAdmin"
+msgstr ""
+
 #. English: No FlareSolverr URL configured
 #: src/Maki.Api/Controllers/SettingsController.cs
 #, fuzzy
