@@ -27,6 +27,14 @@ function dayIndex(today: Date, value: string): number {
   return Math.round((startOfDay(new Date(value)).getTime() - today.getTime()) / DAY_MS)
 }
 
+/** The same for a release window, which the server works out in calendar days and sends as UTC. */
+function calendarDayIndex(today: Date, value: string): number {
+  const day = new Date(value)
+  return Math.round(
+    (new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime() - today.getTime()) / DAY_MS,
+  )
+}
+
 interface Placed {
   item: UpcomingSeriesDto
   /** Inclusive day indexes, unclamped. Null when only an announced date places the series. */
@@ -41,7 +49,7 @@ function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
       const { windowStart, windowEnd, announcedAt, state } = item.outlook
       const span: [number, number] | null =
         state === 'Expected' && windowStart && windowEnd
-          ? [dayIndex(today, windowStart), dayIndex(today, windowEnd)]
+          ? [calendarDayIndex(today, windowStart), calendarDayIndex(today, windowEnd)]
           : null
       const announced = announcedAt ? dayIndex(today, announcedAt) : null
       const first = Math.min(span ? Math.max(span[0], 0) : Infinity, announced ?? Infinity)

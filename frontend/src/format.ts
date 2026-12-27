@@ -47,6 +47,7 @@ const shortWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short'
 const longWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long' }))
 const narrowWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'narrow' }))
 const hourOnly = cached((l) => new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit' }))
+const calendarWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
 const weekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short' }))
 const weekdayDateTime = cached(
   (l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
@@ -153,7 +154,9 @@ export function formatDayRange(start: string | number | Date, end: string | numb
   const from = new Date(start)
   const to = new Date(end)
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return ''
-  return from.toDateString() === to.toDateString() ? weekdayDate().format(from) : weekdayDate().formatRange(from, to)
+  return from.toISOString().slice(0, 10) === to.toISOString().slice(0, 10)
+    ? calendarWeekday().format(from)
+    : calendarWeekday().formatRange(from, to)
 }
 
 /** A yyyy-MM-dd day as a local date, so no zone moves it to the day before. */
