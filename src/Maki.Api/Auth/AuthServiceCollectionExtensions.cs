@@ -150,6 +150,7 @@ public static class AuthServiceCollectionExtensions
 
                 // The default is a minute, which a visitor spends on a blank page when the provider is down.
                 o.BackchannelTimeout = TimeSpan.FromSeconds(15);
+                o.BackchannelHttpHandler = new OidcBackchannelHandler { InnerHandler = new HttpClientHandler() };
 
                 // Follows the issuer the operator actually typed. The handler otherwise refuses any
                 // http:// authority outright — and refuses it by throwing while its options are

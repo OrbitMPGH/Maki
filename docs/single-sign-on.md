@@ -12,7 +12,7 @@ startup.
 | Field | Notes |
 |---|---|
 | Issuer URL | For example `https://auth.example.com`. Maki appends `/.well-known/openid-configuration`. |
-| Client ID / secret | Leave the secret empty for a public client; PKCE protects the exchange either way. |
+| Client ID / secret | Leave the secret empty for a public client; PKCE protects the exchange either way. The secret is sent in the request body, and as HTTP Basic when the provider refuses that. |
 | Scopes | `openid` is always requested. Add `groups` (or your provider's equivalent) for claim mapping. |
 | Create accounts on first sign-in | Off by default. When on, anyone the provider authenticates gets an account. Fine for a household realm; leave it off for a shared company realm. |
 | Admin claim / Permission claim | Optional, see below. |
