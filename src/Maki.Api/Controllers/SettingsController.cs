@@ -92,6 +92,7 @@ public class SettingsController(
     IScrobbleTokenStore? scrobbleTokens = null,
     MangaUpdatesTracker? mangaUpdates = null,
     KitsuTracker? kitsu = null,
+    MangaBakaTracker? mangaBaka = null,
     ConnectionTestStore? connectionTests = null,
     Maki.Sources.Madokami.MadokamiSource? madokami = null) : ControllerBase
 {
@@ -3260,6 +3261,7 @@ public class SettingsController(
                     await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
                 }
 
+                mangaBaka?.Forget(currentUser.UserId);
                 await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
             }
         }

@@ -117,9 +117,8 @@ public class AniListTracker(
             RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null,
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
         };
-        await tokens.SaveAsync(token, ct);
-
-        var viewer = await QueryAsync(userId, "query { Viewer { id name } }", new { }, auth: true, ct);
+        // Asked with the new token before it is stored, so a profile lookup that fails leaves what was connected.
+        var viewer = await QueryAsync(userId, "query { Viewer { id name } }", new { }, auth: true, ct, accessToken);
         token.Username = viewer.GetProperty("Viewer").TryGetProperty("name", out var name) ? name.GetString() : null;
         await tokens.SaveAsync(token, ct);
     }
@@ -128,12 +127,13 @@ public class AniListTracker(
 
     private readonly TrackerCircuit _circuit = new("AniList");
 
+    /// <param name="newToken">A token not stored yet, to use in place of the stored one.</param>
     private Task<JsonElement> QueryAsync(
-        int userId, string query, object variables, bool auth, CancellationToken ct) =>
-        _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, ct));
+        int userId, string query, object variables, bool auth, CancellationToken ct, string? newToken = null) =>
+        _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, newToken, ct));
 
     private async Task<JsonElement> QueryCoreAsync(
-        int userId, string query, object variables, bool auth, CancellationToken ct)
+        int userId, string query, object variables, bool auth, string? newToken, CancellationToken ct)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
         var request = () =>
@@ -145,8 +145,8 @@ public class AniListTracker(
             return message;
         };
 
-        string? bearer = null;
-        if (auth)
+        var bearer = newToken;
+        if (auth && bearer is null)
         {
             var token = await tokens.GetAsync(userId, Name, ct);
             if (token is null || token.AccessToken.Length == 0)
@@ -217,7 +217,25 @@ public class AniListTracker(
                 }
 
                 var body = await response.Content.ReadAsStringAsync(ct);
-                using var json = JsonDocument.Parse(body);
+                using var json = ParseOrNull(body);
+                // An outage or a Cloudflare challenge answers with a page, or with a 403 that says the API is
+                // off. Neither is about this request, so it counts as not reached and the tracker backs off.
+                if (json is null || (int)response.StatusCode == 403)
+                {
+                    throw new TrackerUnreachableException($"AniList returned {(int)response.StatusCode}: {Truncate(body)}");
+                }
+
+                if (bearer is not null && IsRefusedToken((int)response.StatusCode, json.RootElement))
+                {
+                    if (newToken is null)
+                    {
+                        await DropTokenAsync(userId, bearer, ct);
+                    }
+
+                    throw new TrackerSignInRefusedException(
+                        $"AniList refused the sign-in ({(int)response.StatusCode}), reconnect the account");
+                }
+
                 if (!response.IsSuccessStatusCode ||
                     (json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null))
                 {
@@ -242,6 +260,37 @@ public class AniListTracker(
         }
 
         throw new TrackerUnreachableException("AniList API rate limit persisted after retry");
+    }
+
+    private static JsonDocument? ParseOrNull(string body)
+    {
+        try
+        {
+            return JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>AniList answers a revoked token with a 400 "Invalid token", and a 401 for other sign-in trouble.</summary>
+    private static bool IsRefusedToken(int status, JsonElement root) =>
+        status == 401 ||
+        (status == 400 && root.ValueKind == JsonValueKind.Object && root.TryGetProperty("errors", out var errors) &&
+         errors.GetRawText().Contains("invalid token", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Empties the stored token, unless another was stored since. The row stays, so the reader is asked to sign
+    /// in again instead of looking as if they never had.
+    /// </summary>
+    private async Task DropTokenAsync(int userId, string refused, CancellationToken ct)
+    {
+        if (await tokens.GetAsync(userId, Name, ct) is { } stored && stored.AccessToken == refused)
+        {
+            await tokens.SaveAsync(
+                new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = stored.Username }, ct);
+        }
     }
 
     /// <summary>Exponential backoff with jitter, so a fleet of scrobbles doesn't retry in lockstep.</summary>

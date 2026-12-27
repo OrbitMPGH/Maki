@@ -4456,6 +4456,11 @@ msgstr "Could not match this series: {detail}"
 msgid "scrobble.error.backedOff"
 msgstr "{service} is rate limiting or blocking requests, so syncing to it is paused."
 
+#. {service} is the tracker's name. The reader has to connect the tracker again, or enter a new token or password.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.signInRefused"
+msgstr "{service} no longer accepts your sign-in. Connect it again to keep syncing."
+
 #. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.error.remoteGone"

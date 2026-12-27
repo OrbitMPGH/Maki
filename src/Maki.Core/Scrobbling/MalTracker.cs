@@ -93,9 +93,21 @@ public class MalTracker(
             ["code_verifier"] = codeVerifier,
             ["redirect_uri"] = redirectUri,
         }, "token exchange", ct);
+        var before = await tokens.GetAsync(userId, Name, ct);
         await StoreTokenAsync(userId, body, ct);
 
-        var me = await RequestAsync(userId, HttpMethod.Get, "/users/@me", null, ct);
+        JsonElement me;
+        try
+        {
+            me = await RequestAsync(userId, HttpMethod.Get, "/users/@me", null, ct);
+        }
+        catch (TrackerException)
+        {
+            // The page says connecting failed, so what was connected before stays.
+            await (before is null ? tokens.DeleteAsync(userId, Name, ct) : tokens.SaveAsync(before, ct));
+            throw;
+        }
+
         var token = await tokens.GetAsync(userId, Name, ct);
         if (token is not null)
         {
@@ -208,7 +220,7 @@ public class MalTracker(
                         new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = refused.Username }, ct);
                 }
 
-                throw new TrackerException(
+                throw new TrackerSignInRefusedException(
                     $"MAL token refresh failed ({(int)response.StatusCode}), reconnect the account");
             }
 

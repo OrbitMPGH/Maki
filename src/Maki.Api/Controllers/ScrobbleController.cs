@@ -645,7 +645,7 @@ public class ScrobbleController(
                     return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.UnknownService));
             }
         }
-        catch (TrackerException e)
+        catch (Exception e) when (e is TrackerException or System.Text.Json.JsonException or KeyNotFoundException)
         {
             logger.LogWarning(e, "Connecting {Service} failed while exchanging the OAuth code", service);
             return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.ExchangeFailed));

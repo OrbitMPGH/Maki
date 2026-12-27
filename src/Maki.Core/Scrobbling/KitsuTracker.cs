@@ -208,7 +208,45 @@ public class KitsuTracker(
         }, "login", ct);
         await StoreTokenAsync(userId, body, ct);
         _cachedUserId.TryRemove(userId, out _);
-        await FetchProfileAsync(userId, ct);
+        await FetchProfileAsync(userId, ct, renew: false);
+    }
+
+    /// <summary>
+    /// A new access token after a 401: from the refresh token, or by signing in again when there is none or Kitsu
+    /// turns it down. A refused sign-in empties the stored token, so it is not sent again until it runs out.
+    /// </summary>
+    private async Task RenewAsync(int userId, CancellationToken ct)
+    {
+        var token = await tokens.GetAsync(userId, Name, ct);
+        if (token?.RefreshToken is { } refresh)
+        {
+            try
+            {
+                await RefreshAsync(userId, refresh, ct);
+                return;
+            }
+            catch (TrackerSignInRefusedException e)
+            {
+                logger.LogInformation("Kitsu token refresh refused, signing in again: {Error}", e.Message);
+            }
+        }
+
+        try
+        {
+            await LoginAsync(userId, ct);
+        }
+        catch (TrackerSignInRefusedException)
+        {
+            _signInRefused[userId] = true;
+            _authCache[userId] = (DateTime.UtcNow, false);
+            if (token is not null)
+            {
+                await tokens.SaveAsync(
+                    new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = token.Username }, ct);
+            }
+
+            throw;
+        }
     }
 
     private async Task RefreshAsync(int userId, string refreshToken, CancellationToken ct)
@@ -276,10 +314,10 @@ public class KitsuTracker(
         _signInRefused.TryRemove(userId, out _);
     }
 
-    private async Task<string> FetchProfileAsync(int userId, CancellationToken ct)
+    private async Task<string> FetchProfileAsync(int userId, CancellationToken ct, bool renew = true)
     {
         var data = await RequestAsync(
-            userId, HttpMethod.Get, "/users?filter[self]=true&fields[users]=name", auth: true, ct: ct);
+            userId, HttpMethod.Get, "/users?filter[self]=true&fields[users]=name", auth: true, ct: ct, renew: renew);
         var user = data.TryGetProperty("data", out var arr) && arr.ValueKind == JsonValueKind.Array && arr.GetArrayLength() > 0
             ? arr[0]
             : throw new TrackerException("Kitsu profile lookup returned no user");
@@ -307,7 +345,7 @@ public class KitsuTracker(
 
     private async Task<JsonElement> RequestAsync(
         int userId, HttpMethod method, string path, bool auth = false, JsonObject? jsonBody = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool renew = true)
     {
         ThrowIfBlocked();
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -356,16 +394,9 @@ public class KitsuTracker(
 
             try
             {
-                if ((int)response.StatusCode == 401 && auth && attempt == 0)
+                if ((int)response.StatusCode == 401 && auth && renew && attempt == 0)
                 {
-                    var token = await tokens.GetAsync(userId, Name, ct);
-                    if (token?.RefreshToken is not null)
-                    {
-                        await RefreshAsync(userId, token.RefreshToken, ct);
-                        continue;
-                    }
-
-                    await LoginAsync(userId, ct);
+                    await RenewAsync(userId, ct);
                     continue;
                 }
 

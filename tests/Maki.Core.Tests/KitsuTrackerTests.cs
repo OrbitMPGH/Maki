@@ -186,6 +186,48 @@ public class KitsuTrackerTests
         Assert.False(kitsu.SignInRefused(MakiUserId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARefusedRefreshSignsInAgain_AndARefusedSignInIsRemembered(bool loginRefused)
+    {
+        var tokens = new TokenStore
+        {
+            Token = new ScrobbleToken
+            {
+                UserId = MakiUserId, Service = "kitsu", AccessToken = "revoked", RefreshToken = "old",
+                ExpiresAt = DateTime.UtcNow.AddDays(20), Username = "reader",
+            },
+        };
+        RecordingHandler handler = null!;
+        handler = new RecordingHandler()
+            .On("/token", () => new HttpResponseMessage(
+                loginRefused || handler.Bodies[^1].Contains("grant_type=refresh_token") ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"access_token":"fresh","refresh_token":"next"}"""),
+            })
+            .On("filter[self]=true", ProfileJson)
+            .On("/library-entries", () => new HttpResponseMessage(
+                handler.Requests[^1].Headers.Authorization!.Parameter == "fresh" ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(EntryJson()),
+            });
+        var kitsu = Build(handler, tokens);
+
+        if (loginRefused)
+        {
+            await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+            Assert.True(kitsu.SignInRefused(MakiUserId));
+            Assert.Equal("", tokens.Token!.AccessToken);
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        }
+        else
+        {
+            Assert.Equal(3, (await kitsu.GetEntryAsync(MakiUserId, "8")).ProgressChapter);
+            Assert.False(kitsu.SignInRefused(MakiUserId));
+        }
+    }
+
     [Fact]
     public async Task LibraryReadsAreFilteredByTheKitsuUserId_NotMakisOwn()
     {

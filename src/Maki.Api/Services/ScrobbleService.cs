@@ -501,6 +501,12 @@ public class ScrobbleService(
                 await AddKeyedLogAsync(
                     userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
             }
+            catch (TrackerSignInRefusedException e)
+            {
+                logger.LogWarning("{Service} progress not imported for user {UserId}: {Error}", tracker.Name, userId, e.Message);
+                await AddKeyedLogAsync(
+                    userId, "error", tracker.Name, "", SignInRefusedErrorKey, new { service = tracker.Label }, ct);
+            }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning("Could not import {Service} progress for user {UserId}: {Error}",
@@ -825,9 +831,9 @@ public class ScrobbleService(
                         return;
                     }
 
-                    if (e is TrackerBackOffException)
+                    if (e is TrackerBackOffException or TrackerSignInRefusedException)
                     {
-                        if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                        if (await BlockForPassAsync(userId, tracker, blocked, batcher, e, ct))
                         {
                             errors++;
                         }
@@ -1060,9 +1066,9 @@ public class ScrobbleService(
             var target = new PushTarget(null, row.SeriesId, row.Title, states, remoteId);
             async Task FailedAsync(Exception e)
             {
-                if (e is TrackerBackOffException)
+                if (e is TrackerBackOffException or TrackerSignInRefusedException)
                 {
-                    if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                    if (await BlockForPassAsync(userId, tracker, blocked, batcher, e, ct))
                     {
                         report(false, false, true);
                     }
@@ -2347,6 +2353,9 @@ public class ScrobbleService(
     /// </summary>
     public const string BackedOffErrorKey = "scrobble.error.backedOff";
 
+    /// <summary>The log line for a tracker that turned the reader's sign-in down. No series' state holds it.</summary>
+    public const string SignInRefusedErrorKey = "scrobble.error.signInRefused";
+
     /// <summary>
     /// Prefixes the remote id in a reader-driven sync row's error column when the tracker has no entry
     /// under it any more. The reader pass skips the pair until the series' id for that tracker changes.
@@ -2399,12 +2408,12 @@ public class ScrobbleService(
     }
 
     /// <summary>
-    /// Takes a tracker that is backing off out of the rest of the sync: one log row, its queued writes
+    /// Takes a tracker that is backing off, or refused the sign-in, out of the rest of the sync: one log row, its queued writes
     /// dropped, and no series' state touched, so each series is simply pushed again on a later tick.
     /// Returns false when the tracker was already out.
     /// </summary>
     private async Task<bool> BlockForPassAsync(
-        int userId, IScrobbleTracker tracker, HashSet<string> blocked, WriteBatcher batcher, CancellationToken ct)
+        int userId, IScrobbleTracker tracker, HashSet<string> blocked, WriteBatcher batcher, Exception why, CancellationToken ct)
     {
         if (!blocked.Add(tracker.Name))
         {
@@ -2416,8 +2425,9 @@ public class ScrobbleService(
             batcher.Drop(batchTracker);
         }
 
-        logger.LogWarning("{Service} is backing off, skipped for the rest of this sync", tracker.Name);
-        await AddKeyedLogAsync(userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+        logger.LogWarning("{Service} skipped for the rest of this sync: {Error}", tracker.Name, why.Message);
+        await AddKeyedLogAsync(userId, "error", tracker.Name, "",
+            why is TrackerSignInRefusedException ? SignInRefusedErrorKey : BackedOffErrorKey, new { service = tracker.Label }, ct);
         return true;
     }
 
