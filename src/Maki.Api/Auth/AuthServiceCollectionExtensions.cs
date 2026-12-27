@@ -4,6 +4,7 @@ using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OAuth.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -190,6 +191,7 @@ public static class AuthServiceCollectionExtensions
                 o.SaveTokens = false;
                 o.GetClaimsFromUserInfoEndpoint = true;
                 o.MapInboundClaims = false;
+                MapUserInfoClaims(o.ClaimActions, oidc);
 
                 o.Scope.Clear();
                 o.Scope.Add("openid");
@@ -312,6 +314,21 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<LoginRateLimiter>();
 
         return services;
+    }
+
+    /// <summary>Every claim <see cref="OidcClaimMapper"/> reads that the handler does not take from UserInfo itself.</summary>
+    internal static void MapUserInfoClaims(ClaimActionCollection actions, OidcRuntimeOptions oidc)
+    {
+        foreach (var name in new[]
+                 {
+                     "email_verified", "preferred_username", oidc.UsernameClaim, oidc.AdminClaim?.Name, oidc.PermissionClaim
+                 }.OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!actions.Any(a => string.Equals(a.ClaimType, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                actions.Add(new UserInfoClaimAction(name));
+            }
+        }
     }
 
     private static CookieSecurePolicy SecurePolicy(AuthRuntimeOptions auth) =>
