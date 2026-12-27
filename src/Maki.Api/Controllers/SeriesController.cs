@@ -20,6 +20,7 @@ using Maki.Core.Ratings;
 using Maki.Core.Reading;
 using Maki.Core.Scrobbling;
 using Maki.Core.Security;
+using Maki.Core.Storage;
 using Maki.Data;
 using Maki.Data.Identity;
 using Maki.Metadata.MangaBaka;
@@ -1547,6 +1548,7 @@ public class SeriesController(
 
         if (plan.Trash is { } trash && Directory.Exists(trash))
         {
+            FaultPoints.Step("fs:series-delete-trash:before");
             Attempt(trash, () => Directory.Delete(trash, recursive: true));
         }
 

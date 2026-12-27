@@ -2,6 +2,7 @@ using System.Globalization;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -124,7 +125,9 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         // Disk has started changing: nothing below may be cancelled, or the rows stop describing it.
         try
         {
+            FaultPoints.Step("fs:revert-restore:before");
             File.Move(trashPath, currentPath);
+            FaultPoints.Step("fs:revert-restore:after");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -297,7 +300,9 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(plan.Target)!);
+                FaultPoints.Step("fs:revert-group-restore:before");
                 File.Move(plan.Trash, plan.Target);
+                FaultPoints.Step("fs:revert-group-restore:after");
                 restored.Add((plan.Trash, plan.Target));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

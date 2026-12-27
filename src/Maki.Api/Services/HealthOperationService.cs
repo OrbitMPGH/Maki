@@ -8,6 +8,7 @@ using Maki.Core.Images;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Io;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -394,7 +395,12 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 // series folder went with it, leaving chapters pointing at a file that is gone.
                 if (file.Size >= 0)
                 {
-                    try { File.Delete(HealthPaths.Resolve(root.Path, file.RelativePath)); }
+                    try
+                    {
+                        FaultPoints.Step("fs:health-delete-file:before");
+                        File.Delete(HealthPaths.Resolve(root.Path, file.RelativePath));
+                        FaultPoints.Step("fs:health-delete-file:after");
+                    }
                     catch
                     {
                         op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteFailed";
@@ -443,9 +449,18 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             try
             {
                 // The rollback name is an operation journal, not user-visible quarantine.
-                if (File.Exists(original)) File.Move(original, rollback);
+                if (File.Exists(original))
+                {
+                    FaultPoints.Step("fs:health-repair-move-original:before");
+                    File.Move(original, rollback);
+                    FaultPoints.Step("fs:health-repair-move-original:after");
+                }
                 foreach (var candidate in candidates)
+                {
+                    FaultPoints.Step("fs:health-repair-move-candidate:before");
                     File.Move(HealthPaths.Resolve(root.Path, candidate.RelativePath), HealthPaths.Resolve(root.Path, candidate.FinalPath!));
+                    FaultPoints.Step("fs:health-repair-move-candidate:after");
+                }
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 foreach (var chapter in chapters)
                 {
@@ -513,7 +528,16 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 throw;
             }
             // A failed cleanup is retried on startup; the committed replacement remains authoritative.
-            try { if (File.Exists(rollback)) File.Delete(rollback); } catch (IOException) { }
+            try
+            {
+                if (File.Exists(rollback))
+                {
+                    FaultPoints.Step("fs:health-repair-delete-rollback:before");
+                    File.Delete(rollback);
+                    FaultPoints.Step("fs:health-repair-delete-rollback:after");
+                }
+            }
+            catch (IOException) { }
             foreach (var chapter in chapters)
                 await events.ChapterImported(chapter.SeriesId, chapter.Id, root.Id);
             if (file.SeriesId is {} seriesId) kavita.QueueScan(Path.GetDirectoryName(original)!, seriesId);
@@ -634,7 +658,9 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                     if (Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != candidate.Hash)
                         throw new IOException("Recovery candidate changed; refusing to move unrelated content");
                 if (File.Exists(stage)) throw new IOException("Recovery found conflicting candidate files");
+                FaultPoints.Step("fs:health-recover-candidate:before");
                 File.Move(final, stage);
+                FaultPoints.Step("fs:health-recover-candidate:after");
             }
         }
         if (File.Exists(rollback))
@@ -643,7 +669,9 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 if (file.ContentHash != null && Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) != file.ContentHash)
                     throw new IOException("Recovery original changed; manual inspection required");
             if (File.Exists(original)) throw new IOException("Recovery found conflicting original files");
+            FaultPoints.Step("fs:health-recover-original:before");
             File.Move(rollback, original);
+            FaultPoints.Step("fs:health-recover-original:after");
         }
         op.Status = "failed"; op.ErrorKey = "health.operation.error.applyInterrupted";
         await db.SaveChangesAsync(ct);
@@ -694,19 +722,31 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 if (op.Status == "cancelled")
                 {
                     var staging = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
-                    if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                    if (Directory.Exists(staging))
+                    {
+                        FaultPoints.Step("fs:health-sweep-cancelled:before");
+                        Directory.Delete(staging, true);
+                    }
                     continue;
                 }
                 if (op.Status == "failed")
                 {
                     var folder = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
                     foreach (var file in Directory.EnumerateFiles(folder))
-                        if (Path.GetFileName(file) != "original.cbz") File.Delete(file);
+                        if (Path.GetFileName(file) != "original.cbz")
+                        {
+                            FaultPoints.Step("fs:health-sweep-failed-candidate:before");
+                            File.Delete(file);
+                        }
                     if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
                     continue;
                 }
                 var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");
-                if (File.Exists(rollback)) File.Delete(rollback);
+                if (File.Exists(rollback))
+                {
+                    FaultPoints.Step("fs:health-sweep-completed-rollback:before");
+                    File.Delete(rollback);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         }

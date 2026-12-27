@@ -4,6 +4,7 @@ using Maki.Core.ComicInfo;
 using Maki.Core.Io;
 using Maki.Core.Naming;
 using Maki.Core.Reading;
+using Maki.Core.Storage;
 
 namespace Maki.Core.Download;
 
@@ -64,6 +65,7 @@ public static class CbzPackager
             }
 
             var total = pagesOf.Sum(p => p.Count);
+            FaultPoints.Step("fs:join-write:before");
             using (var zipStream = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize))
             using (var joined = new ZipArchive(zipStream, ZipArchiveMode.Create))
             {
@@ -91,7 +93,9 @@ public static class CbzPackager
                 }
             }
 
+            FaultPoints.Step("fs:join-commit:before");
             File.Move(partialPath, targetPath, overwrite: true);
+            FaultPoints.Step("fs:join-commit:after");
             return [.. pagesOf.Select(p => p.Count)];
         }
         catch

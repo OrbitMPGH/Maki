@@ -6,6 +6,7 @@ using Maki.Core.Naming;
 using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 
 namespace Maki.Core.ComicInfo;
 
@@ -191,6 +192,7 @@ public static class ComicInfoUpdater
         var partialPath = FileNameSanitizer.PartialPath(cbzPath);
         try
         {
+            FaultPoints.Step("fs:comicinfo-write-partial:before");
             using (var source = LegacyText.OpenZip(cbzPath))
             using (var target = ZipFile.Open(partialPath, ZipArchiveMode.Create))
             {
@@ -229,7 +231,9 @@ public static class ComicInfoUpdater
                 }
             }
 
+            FaultPoints.Step("fs:comicinfo-move:before");
             File.Move(partialPath, cbzPath, overwrite: true);
+            FaultPoints.Step("fs:comicinfo-move:after");
         }
         catch
         {

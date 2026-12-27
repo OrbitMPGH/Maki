@@ -502,7 +502,9 @@ public class ChapterDownloadProcessor(
             var finalPath = Path.Combine(rootFolder.Path, relativePath);
             var chapterFile = seriesFiles.FirstOrDefault(f => SamePath(f.RelativePath, relativePath));
             Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
+            FaultPoints.Step("fs:download-place:before");
             File.Move(tmpCbz, finalPath, overwrite: true);
+            FaultPoints.Step("fs:download-place:after");
 
             // The archive is in the library now, so nothing from here to the save below is cancellable:
             // a cancel in between left the file on disk with no row, or a row no chapter pointed at.
@@ -1264,12 +1266,14 @@ public class ChapterDownloadProcessor(
         var original = StampOf(finalPath);
         try
         {
+            FaultPoints.Step("fs:upgrade-trash:before");
             if (!hardlinks || !Hardlink(finalPath, trashPath))
             {
                 File.Copy(finalPath, trashPath);
                 // A copy is its own file, so it can take its trash time now; a hardlink waits for the rename.
                 File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
             }
+            FaultPoints.Step("fs:upgrade-trash:after");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1280,12 +1284,16 @@ public class ChapterDownloadProcessor(
 
         // A rename keeps the file's length and write time, so the packaged copy's stamp at the library path,
         // with the copy itself gone, is what a move that reported a failure but happened looks like.
+        FaultPoints.Step("fs:upgrade-move-over:before");
         if (await MoveOverAsync(tmpCbz, finalPath, () => UpgradeTrash.LandedAs(tmpCbz, finalPath, packaged)))
         {
+            FaultPoints.Step("fs:upgrade-move-over:after");
             // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
             try
             {
+                FaultPoints.Step("fs:upgrade-stamp-trash:before");
                 File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+                FaultPoints.Step("fs:upgrade-stamp-trash:after");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

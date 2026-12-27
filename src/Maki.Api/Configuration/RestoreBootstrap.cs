@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -44,15 +45,21 @@ public static class RestoreBootstrap
                 {
                     continue;
                 }
+                FaultPoints.Step("fs:restore-boot-move-live:before");
                 File.Move(live, live + PreRestoreSuffix, overwrite: true);
+                FaultPoints.Step("fs:restore-boot-move-live:after");
                 // A rename keeps the old mtime, and the housekeeping purge ages the copy by it.
                 File.SetLastWriteTimeUtc(live + PreRestoreSuffix, DateTime.UtcNow);
                 renamed.Add(live);
             }
 
+            FaultPoints.Step("fs:restore-boot-move-staged:before");
             File.Move(stagedDb, paths.DatabasePath, overwrite: true);
+            FaultPoints.Step("fs:restore-boot-move-staged:after");
             movedIn = true;
+            FaultPoints.Step("db:restore-boot-verify:before");
             EnsureOpens(paths.DatabasePath);
+            FaultPoints.Step("db:restore-boot-verify:after");
 
             // Only drop stale .pre-restore sidecars for missing live files once the new restore is verified.
             foreach (var suffix in Sidecars)
@@ -66,6 +73,7 @@ public static class RestoreBootstrap
                 // The restore has landed: failing to tidy a leftover must not roll it back.
                 try
                 {
+                    FaultPoints.Step("fs:restore-boot-delete-stale-prerestore:before");
                     File.Delete(live + PreRestoreSuffix);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -78,7 +86,8 @@ public static class RestoreBootstrap
         {
             logger.LogError("Staged restore could not be applied, keeping the current database: {Error}", ex.Message);
             RollBack(paths, renamed, movedIn, logger);
-            TryDeleteDirectory(paths.RestorePendingDir, logger);
+            FaultPoints.Step("fs:restore-boot-delete-pending:before");
+        TryDeleteDirectory(paths.RestorePendingDir, logger);
             return;
         }
 
@@ -95,6 +104,7 @@ public static class RestoreBootstrap
             }
         }
 
+        FaultPoints.Step("fs:restore-boot-delete-pending:before");
         TryDeleteDirectory(paths.RestorePendingDir, logger);
         logger.LogInformation("Restore complete");
     }
@@ -128,8 +138,11 @@ public static class RestoreBootstrap
             if (kept is { Key: not null } pair) restored[key] = pair.Value?.DeepClone();
         }
         var temp = live + ".tmp";
+        FaultPoints.Step("fs:restore-boot-config-write:before");
         File.WriteAllText(temp, restored.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        FaultPoints.Step("fs:restore-boot-config-move:before");
         File.Move(temp, live, overwrite: true);
+        FaultPoints.Step("fs:restore-boot-config-move:after");
     }
 
     /// <summary>
@@ -150,6 +163,7 @@ public static class RestoreBootstrap
             {
                 if (File.Exists(copy) && (mainExpired || File.GetLastWriteTimeUtc(copy) < cutoff))
                 {
+                    FaultPoints.Step("fs:restore-boot-purge-prerestore:before");
                     File.Delete(copy);
                     logger.LogInformation("Deleted old pre-restore database copy {Path}", copy);
                 }

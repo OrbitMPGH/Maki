@@ -234,10 +234,14 @@ public static class UpgradeTrash
             var staged = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
             try
             {
+                FaultPoints.Step("fs:replace-file:before-stage-copy");
                 File.Copy(from, staged, overwrite: true);
+                FaultPoints.Step("fs:replace-file:after-stage-copy");
                 // As a rename would: the landed checks compare the file's write time with the source's.
                 File.SetLastWriteTimeUtc(staged, File.GetLastWriteTimeUtc(from));
+                FaultPoints.Step("fs:replace-file:before-stage-rename");
                 outcome = replace(staged, to);
+                FaultPoints.Step("fs:replace-file:after-stage-rename");
             }
             finally
             {
@@ -310,7 +314,9 @@ public static class UpgradeTrash
         {
             try
             {
+                FaultPoints.Step("fs:move-to-trash:before");
                 File.Move(from, to);
+                FaultPoints.Step("fs:move-to-trash:after");
                 break;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

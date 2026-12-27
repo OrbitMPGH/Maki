@@ -1,6 +1,7 @@
 using System.Globalization;
 using Maki.Api.Configuration;
 using Maki.Core.Naming;
+using Maki.Core.Storage;
 
 namespace Maki.Api.Services;
 
@@ -32,7 +33,9 @@ public static class DirectStaging
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var partial = target + PartialSuffix;
         await download(partial);
+        FaultPoints.Step("fs:direct-stage-move:before");
         File.Move(partial, target, overwrite: true);
+        FaultPoints.Step("fs:direct-stage-move:after");
         return target;
     }
 
@@ -44,6 +47,7 @@ public static class DirectStaging
             var folder = FolderOf(paths, queueItemId);
             if (Directory.Exists(folder))
             {
+                FaultPoints.Step("fs:direct-stage-delete:before");
                 Directory.Delete(folder, recursive: true);
             }
         }

@@ -9,6 +9,7 @@ using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Scrobbling;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -391,6 +392,7 @@ public class DropFolderImportService(
             {
                 if (!Directory.EnumerateFileSystemEntries(folder).Any())
                 {
+                    FaultPoints.Step("fs:drop-remove-empty:before");
                     Directory.Delete(folder, recursive: false);
                 }
             }

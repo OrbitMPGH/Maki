@@ -827,7 +827,9 @@ public class TorrentImportService(
         }
 
         FileLinker.Place(source, target, preferHardlink: false);
+        FaultPoints.Step("fs:move-into-delete-source:before");
         File.Delete(source);
+        FaultPoints.Step("fs:move-into-delete-source:after");
     }
 
     /// <summary>
@@ -1473,7 +1475,9 @@ public class TorrentImportService(
             {
                 if (!recorded.Contains(LibraryPaths.ComparisonKey(Path.GetRelativePath(rootPath, path))))
                 {
+                    FaultPoints.Step("fs:discard-unrecorded:before");
                     File.Delete(path);
+                    FaultPoints.Step("fs:discard-unrecorded:after");
                 }
             }
         }

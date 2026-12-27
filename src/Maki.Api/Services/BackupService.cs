@@ -5,6 +5,7 @@ using Maki.Api.Configuration;
 using Maki.Api.Localization;
 using Maki.Core.Configuration;
 using Maki.Core.Io;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -92,7 +93,9 @@ public class BackupService(
         var completed = false;
         try
         {
+            FaultPoints.Step("fs:backup-snapshot:before");
             SnapshotDatabase(snapshotPath);
+            FaultPoints.Step("fs:backup-snapshot:after");
 
             FileStream file;
             try
@@ -122,10 +125,14 @@ public class BackupService(
                 }
 
                 // Dirty pages cannot be dropped, so the zip is synced before it leaves the page cache.
+                FaultPoints.Step("fs:backup-flush:before");
                 file.Flush(flushToDisk: true);
+                FaultPoints.Step("fs:backup-flush:after");
             }
 
+            FaultPoints.Step("fs:backup-move-final:before");
             File.Move(partialPath, zipPath);
+            FaultPoints.Step("fs:backup-move-final:after");
             DropCache(zipPath);
             completed = true;
         }
@@ -226,6 +233,7 @@ public class BackupService(
             var stale = group.OrderByDescending(f => f.Name).Skip(retention);
             foreach (var file in stale)
             {
+                FaultPoints.Step("fs:backup-prune:before");
                 TryDelete(file.FullName);
                 logger.LogInformation("Pruned old backup {Name}", file.Name);
             }
@@ -246,7 +254,11 @@ public class BackupService(
         try
         {
             await using (var fs = File.Create(temp))
+            {
+                FaultPoints.Step("fs:restore-upload-spool:before");
                 await zip.CopyToAsync(fs, ct);
+                FaultPoints.Step("fs:restore-upload-spool:after");
+            }
 
             await using var reread = File.OpenRead(temp);
             Stage(reread);
@@ -299,8 +311,10 @@ public class BackupService(
                 throw Reject("error.system.backupTooLarge");
 
             Directory.CreateDirectory(tempDir);
+            FaultPoints.Step("fs:restore-extract:before");
             dbEntry.ExtractToFile(stagedDb, overwrite: true);
             archive.GetEntry(ConfigEntry)?.ExtractToFile(Path.Combine(tempDir, ConfigEntry), overwrite: true);
+            FaultPoints.Step("fs:restore-extract:after");
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or NotSupportedException)
         {
@@ -366,7 +380,9 @@ public class BackupService(
                 update.ExecuteNonQuery();
             }
 
+            FaultPoints.Step("db:restore-revocations-commit:before");
             transaction.Commit();
+            FaultPoints.Step("db:restore-revocations-commit:after");
         }
         catch (SqliteException ex)
         {
@@ -451,12 +467,16 @@ public class BackupService(
         if (Directory.Exists(paths.RestorePendingDir))
         {
             previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
+            FaultPoints.Step("fs:restore-swap-old-out:before");
             Directory.Move(paths.RestorePendingDir, previous);
+            FaultPoints.Step("fs:restore-swap-old-out:after");
         }
 
         try
         {
+            FaultPoints.Step("fs:restore-swap-new-in:before");
             Directory.Move(tempDir, paths.RestorePendingDir);
+            FaultPoints.Step("fs:restore-swap-new-in:after");
         }
         catch
         {
@@ -466,7 +486,10 @@ public class BackupService(
         }
 
         if (previous is not null)
+        {
+            FaultPoints.Step("fs:restore-swap-delete-prev:before");
             TryDeleteDirectory(previous);
+        }
     }
 
     private const long MaxExtractedDatabaseBytes = 8L * 1024 * 1024 * 1024;

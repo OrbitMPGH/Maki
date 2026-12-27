@@ -221,12 +221,15 @@ public class PageConversionService(
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(source)!);
                     File.Copy(path, source, overwrite: true);
+                    FaultPoints.Step("fs:conv-copy-source:after");
                     // The copy keeps the library file's write time, which the housekeeping tmp sweep would
                     // read as a day-old leftover and delete mid-conversion.
                     File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
                 }
 
+                FaultPoints.Step("fs:conv-encode:before");
                 result = await Converter(source, tmp, settings, probe.Pages, ct);
+                FaultPoints.Step("fs:conv-encode:after");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -514,12 +517,15 @@ public class PageConversionService(
 
         try
         {
+            FaultPoints.Step("fs:conv-trash-copy:before");
             if (!hardlinks || !Hardlink(path, trash))
             {
                 File.Copy(path, trash);
                 // A copy is its own file, so it takes its trash time now; a hardlink waits for the rename.
                 StampTrash(trash);
             }
+
+            FaultPoints.Step("fs:conv-trash-copy:after");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -537,7 +543,9 @@ public class PageConversionService(
 
         try
         {
+            FaultPoints.Step("fs:conv-move-over:before");
             MoveOver(converted, path);
+            FaultPoints.Step("fs:conv-move-over:after");
         }
         // A share can report a failure for a rename that happened (an NFS retransmit).
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(converted, path, stamp))
@@ -580,7 +588,9 @@ public class PageConversionService(
         }
 
         // Stamped only now: before the rename a hardlinked copy carried the library file's write time too.
+        FaultPoints.Step("fs:conv-stamp-trash:before");
         StampTrash(trash);
+        FaultPoints.Step("fs:conv-stamp-trash:after");
 
         // The original, the same inode when hardlinked, is only read again by an undo.
         DropCache(trash);
@@ -619,7 +629,9 @@ public class PageConversionService(
 
         try
         {
+            FaultPoints.Step("fs:conv-restore-original:before");
             MoveOver(trash, path);
+            FaultPoints.Step("fs:conv-restore-original:after");
             logger.LogWarning("Could not save the conversion of {Path}; put the original back", path);
             return SwapResult.LeftAsItWas;
         }
@@ -648,7 +660,9 @@ public class PageConversionService(
 
         try
         {
+            FaultPoints.Step("fs:conv-replace:before");
             MoveOver(converted, path);
+            FaultPoints.Step("fs:conv-replace:after");
             return true;
         }
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(converted, path, stamp))

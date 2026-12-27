@@ -601,7 +601,9 @@ public class RecycleBinService(
 
         try
         {
+            FaultPoints.Step("fs:bin-delete-file:before");
             File.Delete(path);
+            FaultPoints.Step("fs:bin-delete-file:after");
             return true;
         }
         catch (DirectoryNotFoundException)

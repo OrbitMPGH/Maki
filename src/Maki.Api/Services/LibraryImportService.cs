@@ -1206,7 +1206,9 @@ public class LibraryImportService(
         {
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.RenamingFolder, operationId: operationId);
+            FaultPoints.Step("fs:lib-import-rename:before");
             SeriesRenameService.MovePath(sourceDir, targetDir, Directory.Move);
+            FaultPoints.Step("fs:lib-import-rename:after");
             logger.LogInformation("Renamed '{Old}' -> '{New}'", item.FolderName, decision.TargetName);
             renamedFrom = sourceDir;
         }
@@ -1451,7 +1453,9 @@ public class LibraryImportService(
         {
             if (Directory.Exists(to) && (!Directory.Exists(from) || LibraryPaths.IsSameDirectory(from, to)))
             {
+                FaultPoints.Step("fs:lib-import-restore-rename:before");
                 SeriesRenameService.MovePath(to, from, Directory.Move);
+                FaultPoints.Step("fs:lib-import-restore-rename:after");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1571,6 +1575,7 @@ public class LibraryImportService(
         {
             if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
             {
+                FaultPoints.Step("fs:lib-import-ungather-rmdir:before");
                 Directory.Delete(dir, recursive: false);
             }
         }
@@ -1804,7 +1809,9 @@ public class LibraryImportService(
         {
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.RenamingFolder, operationId: operationId);
+            FaultPoints.Step("fs:lib-reimport-rename:before");
             SeriesRenameService.MovePath(sourceDir, targetDir, Directory.Move);
+            FaultPoints.Step("fs:lib-reimport-rename:after");
             logger.LogInformation("Renamed '{Old}' -> '{New}'", item.FolderName, decision.TargetName);
         }
         else if (decision.Action == ImportFolderAction.Merge)
@@ -2109,7 +2116,9 @@ public class LibraryImportService(
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                FaultPoints.Step("fs:lib-merge-move:before");
                 File.Move(file, dest);
+                FaultPoints.Step("fs:lib-merge-move:after");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -2131,6 +2140,7 @@ public class LibraryImportService(
             {
                 if (!Directory.EnumerateFileSystemEntries(folder).Any())
                 {
+                    FaultPoints.Step("fs:lib-merge-rmdir:before");
                     Directory.Delete(folder, recursive: false);
                 }
             }

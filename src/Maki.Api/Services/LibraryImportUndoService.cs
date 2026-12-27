@@ -476,6 +476,7 @@ public class LibraryImportUndoService(
         {
             if (complete && Directory.Exists(sourceDir) && !Directory.EnumerateFileSystemEntries(sourceDir).Any())
             {
+                FaultPoints.Step("fs:lib-undo-ungather-rmdir:before");
                 Directory.Delete(sourceDir, recursive: false);
             }
         }
@@ -755,11 +756,15 @@ public class LibraryImportUndoService(
                 if (rebuilt)
                 {
                     // One rename over the CBZ, so there is no moment with neither file under the name.
+                    FaultPoints.Step("fs:lib-undo-rebuilt-restore:before");
                     File.Move(original, target, overwrite: true);
+                    FaultPoints.Step("fs:lib-undo-rebuilt-restore:after");
                 }
                 else
                 {
+                    FaultPoints.Step("fs:lib-undo-delete-built:before");
                     File.Delete(target);
+                    FaultPoints.Step("fs:lib-undo-delete-built:after");
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -782,7 +787,9 @@ public class LibraryImportUndoService(
                 {
                     if (operations.CoverHashes.Contains(CoverService.Sha256Of(cover), StringComparer.OrdinalIgnoreCase))
                     {
+                        FaultPoints.Step("fs:lib-undo-delete-cover:before");
                         File.Delete(cover);
+                        FaultPoints.Step("fs:lib-undo-delete-cover:after");
                     }
                     else
                     {
@@ -827,7 +834,9 @@ public class LibraryImportUndoService(
                 {
                     // A grouping folder emptied by the import may be gone since.
                     Directory.CreateDirectory(Path.GetDirectoryName(sourceDir)!);
+                    FaultPoints.Step("fs:lib-undo-rename-back:before");
                     SeriesRenameService.MovePath(targetDir, sourceDir, Directory.Move);
+                    FaultPoints.Step("fs:lib-undo-rename-back:after");
                 }
                 else
                 {
@@ -855,7 +864,9 @@ public class LibraryImportUndoService(
                     }
 
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    FaultPoints.Step("fs:lib-undo-merge-move:before");
                     File.Move(from, to);
+                    FaultPoints.Step("fs:lib-undo-merge-move:after");
                 }
             }
         }
@@ -877,7 +888,9 @@ public class LibraryImportUndoService(
         {
             try
             {
+                FaultPoints.Step("fs:lib-undo-try-move:before");
                 File.Move(from, to);
+                FaultPoints.Step("fs:lib-undo-try-move:after");
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -1,6 +1,7 @@
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Security;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -249,7 +250,9 @@ public class SeriesMoveService(
                         }
 
                         CreateDirectoryTracked(Path.GetDirectoryName(to)!);
+                        FaultPoints.Step("fs:series-move-file:before");
                         System.IO.File.Move(from, to);
+                        FaultPoints.Step("fs:series-move-file:after");
                         undo.Add((from, to, false));
                     }
 
@@ -334,6 +337,7 @@ public class SeriesMoveService(
             {
                 if (!Directory.EnumerateFileSystemEntries(emptied).Any())
                 {
+                    FaultPoints.Step("fs:series-move-rmdir-empty:before");
                     Directory.Delete(emptied, recursive: false);
                 }
             }
@@ -367,7 +371,9 @@ public class SeriesMoveService(
     {
         try
         {
+            FaultPoints.Step("fs:series-move-dir:before");
             Directory.Move(source, destination);
+            FaultPoints.Step("fs:series-move-dir:after");
             return;
         }
         catch (IOException)
@@ -392,7 +398,9 @@ public class SeriesMoveService(
 
         try
         {
+            FaultPoints.Step("fs:series-move-delete-src:before");
             Directory.Delete(source, recursive: true);
+            FaultPoints.Step("fs:series-move-delete-src:after");
         }
         catch
         {
@@ -437,7 +445,9 @@ public class SeriesMoveService(
         foreach (var file in Directory.GetFiles(source))
         {
             RefuseLink(file);
+            FaultPoints.Step("fs:series-move-copy-file:before");
             System.IO.File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            FaultPoints.Step("fs:series-move-copy-file:after");
         }
 
         foreach (var dir in Directory.GetDirectories(source))

@@ -168,10 +168,16 @@ public class PageConversionUndoService(
 
         // An earlier undo whose rollback failed left the only converted copy aside.
         var aside = AsidePath(root, file.Id);
-        if (!File.Exists(library) && File.Exists(aside) && !MoverIn(root)(aside, library))
+        if (!File.Exists(library) && File.Exists(aside))
         {
-            logger.LogWarning("Could not put {Aside} back at {Path}", aside, library);
-            return "pageConversion.undo.moveFailed";
+            FaultPoints.Step("fs:conv-undo-recover-aside:before");
+            if (!MoverIn(root)(aside, library))
+            {
+                logger.LogWarning("Could not put {Aside} back at {Path}", aside, library);
+                return "pageConversion.undo.moveFailed";
+            }
+
+            FaultPoints.Step("fs:conv-undo-recover-aside:after");
         }
 
         if (TrashFile(root, row) is not { } trash)
@@ -245,6 +251,7 @@ public class PageConversionUndoService(
             Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
             // A leftover from an undo that died between its renames: the library path holds the file the
             // checks just measured, so this copy is stale.
+            FaultPoints.Step("fs:conv-undo-delete-stale-aside:before");
             File.Delete(aside);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -282,7 +289,9 @@ public class PageConversionUndoService(
 
         try
         {
+            FaultPoints.Step("fs:conv-undo-delete-aside:before");
             File.Delete(aside);
+            FaultPoints.Step("fs:conv-undo-delete-aside:after");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

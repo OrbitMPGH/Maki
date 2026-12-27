@@ -1,6 +1,7 @@
 using System.Text;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -139,7 +140,9 @@ public class ChapterFileDeletion(
     {
         try
         {
+            FaultPoints.Step("fs:chapter-delete-file:before");
             File.Delete(absolutePath);
+            FaultPoints.Step("fs:chapter-delete-file:after");
         }
         catch (DirectoryNotFoundException)
         {

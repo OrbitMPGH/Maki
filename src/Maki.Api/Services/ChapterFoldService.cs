@@ -3,6 +3,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -491,7 +492,9 @@ public class ChapterFoldService(
             if (joined is not null)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(joined.FinalPath)!);
+                FaultPoints.Step("fs:fold-place:before");
                 File.Move(joined.TempPath, joined.FinalPath, overwrite: false);
+                FaultPoints.Step("fs:fold-place:after");
                 placed = true;
             }
 

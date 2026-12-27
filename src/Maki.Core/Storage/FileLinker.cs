@@ -34,9 +34,14 @@ public static class FileLinker
     /// </summary>
     public static FilePlacement Place(string source, string target, bool preferHardlink)
     {
-        if (preferHardlink && TryHardlink(source, target))
+        if (preferHardlink)
         {
-            return FilePlacement.Hardlinked;
+            FaultPoints.Step("fs:file-linker-hardlink:before");
+            if (TryHardlink(source, target))
+            {
+                FaultPoints.Step("fs:file-linker-hardlink:after");
+                return FilePlacement.Hardlinked;
+            }
         }
 
         CopyThroughPartial(source, target);
@@ -57,8 +62,12 @@ public static class FileLinker
         var partial = FileNameSanitizer.PartialPath(target);
         try
         {
+            FaultPoints.Step("fs:file-linker-copy:before");
             File.Copy(source, partial, overwrite: true);
+            FaultPoints.Step("fs:file-linker-copy:after");
+            FaultPoints.Step("fs:file-linker-move:before");
             File.Move(partial, target);
+            FaultPoints.Step("fs:file-linker-move:after");
         }
         catch
         {

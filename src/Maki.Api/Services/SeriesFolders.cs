@@ -1,5 +1,6 @@
 using Maki.Core.Entities;
 using Maki.Core.Paths;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -80,6 +81,7 @@ public static class SeriesFolders
         {
             if (!Directory.EnumerateFileSystemEntries(dir).Any())
             {
+                FaultPoints.Step("fs:series-prune-subdir:before");
                 Directory.Delete(dir, recursive: false);
             }
         }
@@ -92,9 +94,11 @@ public static class SeriesFolders
 
         foreach (var cover in left)
         {
+            FaultPoints.Step("fs:series-prune-cover:before");
             File.Delete(cover);
         }
 
+        FaultPoints.Step("fs:series-prune-folder:before");
         Directory.Delete(folder, recursive: false);
         return 0;
     }
@@ -104,6 +108,7 @@ public static class SeriesFolders
     {
         if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
         {
+            FaultPoints.Step("fs:series-rmdir-empty:before");
             Directory.Delete(dir, recursive: false);
         }
     }

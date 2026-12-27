@@ -53,11 +53,14 @@ public static class SameVolumeMove
     /// </param>
     public static MoveOutcome Move(string source, string target, bool allowLinkFallback = true)
     {
+        FaultPoints.Step("fs:same-volume-move:before");
         try
         {
-            return OperatingSystem.IsWindows()
+            var outcome = OperatingSystem.IsWindows()
                 ? MoveWindows(source, target)
                 : MoveUnix(source, target, allowLinkFallback);
+            FaultPoints.Step("fs:same-volume-move:after");
+            return outcome;
         }
         catch (DllNotFoundException ex)
         {
@@ -72,12 +75,14 @@ public static class SameVolumeMove
     /// </summary>
     public static MoveOutcome Replace(string source, string target)
     {
+        FaultPoints.Step("fs:same-volume-replace:before");
         try
         {
             if (OperatingSystem.IsWindows())
             {
                 if (MoveFileEx(Extended(source), Extended(target), MoveFileReplaceExisting | MoveFileWriteThrough))
                 {
+                    FaultPoints.Step("fs:same-volume-replace:after");
                     return new MoveOutcome(MoveResult.Moved);
                 }
 
@@ -87,9 +92,15 @@ public static class SameVolumeMove
                     : new MoveOutcome(MoveResult.Failed, new Win32Exception(code));
             }
 
-            return rename(source, target) == 0
+            var outcome = rename(source, target) == 0
                 ? new MoveOutcome(MoveResult.Moved)
                 : FromErrno(Marshal.GetLastPInvokeError(), "rename");
+            if (outcome.Result == MoveResult.Moved)
+            {
+                FaultPoints.Step("fs:same-volume-replace:after");
+            }
+
+            return outcome;
         }
         catch (DllNotFoundException ex)
         {

@@ -30,6 +30,7 @@
     <Compile Include="..\Maki.Metadata.Tests\DumpDbBuilder.cs" Link="DumpDbBuilder.cs" />
     <Compile Include="..\Maki.Core.Tests\TestLinks.cs" Link="TestLinks.cs" />
     <Compile Include="..\Maki.Core.Tests\TallStrips.cs" Link="TallStrips.cs" />
+    <Compile Include="..\Maki.Core.Tests\DeniedFolder.cs" Link="DeniedFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -46,6 +47,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Maki.Api\Maki.Api.csproj" />
+    <ProjectReference Include="..\Maki.FaultChild\Maki.FaultChild.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyFaultChild" AfterTargets="Build">
+    <Copy SourceFiles="..\Maki.FaultChild\bin\$(Configuration)\$(TargetFramework)\Maki.FaultChild.dll"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

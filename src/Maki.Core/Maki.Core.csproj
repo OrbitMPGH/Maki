@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Maki.Api" />
     <InternalsVisibleTo Include="Maki.Core.Tests" />
     <InternalsVisibleTo Include="Maki.Api.Tests" />
     <InternalsVisibleTo Include="Maki.Api.Host.Tests" />

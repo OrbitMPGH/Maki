@@ -5,6 +5,7 @@ using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -387,7 +388,9 @@ public class SeriesRenameService(
             var staged = StagedName(from);
             try
             {
+                FaultPoints.Step("fs:rename-stage:before");
                 System.IO.File.Move(from, staged);
+                FaultPoints.Step("fs:rename-stage:after");
                 occupied.Moved(from, staged);
                 moves.Add(new Move(from, staged, IsFolder: false));
                 sources[file.ChapterFileId] = staged;
@@ -625,15 +628,21 @@ public class SeriesRenameService(
     {
         if (!SamePathIgnoringCase(from, to))
         {
+            FaultPoints.Step("fs:rename-move:before");
             move(from, to);
+            FaultPoints.Step("fs:rename-move:after");
             return;
         }
 
         var staging = to + TempSuffix;
+        FaultPoints.Step("fs:rename-case-stage:before");
         move(from, staging);
+        FaultPoints.Step("fs:rename-case-stage:after");
         try
         {
+            FaultPoints.Step("fs:rename-case-finish:before");
             move(staging, to);
+            FaultPoints.Step("fs:rename-case-finish:after");
         }
         catch
         {

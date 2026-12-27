@@ -135,16 +135,20 @@ public static class ComicSourceConverter
             throw new IOException($"{Path.GetFileName(aside)} already exists");
         }
 
+        FaultPoints.Step("fs:repack-aside:before");
         File.Move(source.Path, aside);
         try
         {
+            FaultPoints.Step("fs:repack-aside:after");
             Pack(source with { Path = aside }, targetPath, ct);
         }
         catch
         {
             if (!File.Exists(source.Path))
             {
+                FaultPoints.Step("fs:repack-rollback:before");
                 File.Move(aside, source.Path);
+                FaultPoints.Step("fs:repack-rollback:after");
             }
 
             throw;
@@ -207,6 +211,7 @@ public static class ComicSourceConverter
 
         try
         {
+            FaultPoints.Step("fs:pack-write:before");
             if (source.Kind == ComicSourceKind.LooseImages)
             {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
@@ -273,7 +278,9 @@ public static class ComicSourceConverter
                 }
             }
 
+            FaultPoints.Step("fs:pack-commit:before");
             File.Move(partialPath, targetPath, overwrite: true);
+            FaultPoints.Step("fs:pack-commit:after");
         }
         catch
         {
