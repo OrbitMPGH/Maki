@@ -16,7 +16,7 @@ internal static class CreditFuzz
 
     public static string Digest(int cases)
     {
-        var chapters = ParallelEnumerable.Range(0, cases).AsOrdered().WithDegreeOfParallelism(4).Select(Describe);
+        var chapters = ParallelEnumerable.Range(0, cases).AsOrdered().WithDegreeOfParallelism(2).Select(Describe);
         var text = new StringBuilder();
         foreach (var chapter in chapters)
         {
@@ -104,7 +104,17 @@ internal static class CreditFuzz
         for (var y = 0; y < height; y++)
         {
             colour[y] = (byte)(colour[y] % 5);
-            white[y] = (byte)pixels.AsSpan(y * W, W).ToArray().Count(v => v > 235);
+            var row = pixels.AsSpan(y * W, W);
+            var w = 0;
+            for (var x = 0; x < W; x++)
+            {
+                if (row[x] > 235)
+                {
+                    w++;
+                }
+            }
+
+            white[y] = (byte)w;
         }
 
         return new CreditPage(new GreyPage(pixels, height), colour, white);

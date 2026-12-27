@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.DynamicAdaptationMode" Value="0" />
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="2" />
   </ItemGroup>
 
   <ItemGroup>
