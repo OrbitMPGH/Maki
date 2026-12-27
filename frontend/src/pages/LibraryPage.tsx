@@ -325,9 +325,10 @@ function statusRank(status: string): number {
 /**
  * Orders a list of series in place by `sort` in `dir`. Pre-extracts timestamps once per series
  * (O(N)) rather than parsing dates on every O(N log N) comparator call. Nullable keys always sort
- * after series that carry a value.
+ * after series that carry a value. Titles sort by the alphabet of the interface language, not the browser's.
  */
-function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir): void {
+function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir, locale: string): void {
+  const byText = new Intl.Collator(locale).compare
   const sign = dir === 'asc' ? 1 : -1
   const sortByTime = (pick: (s: SeriesDto) => string | null | undefined, nonNull = false) => {
     const times = new Map<number, number | null>()
@@ -353,11 +354,11 @@ function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir): void {
     const x = pick(a)
     const y = pick(b)
     if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
-    return x.localeCompare(y) * sign
+    return byText(x, y) * sign
   }
   switch (sort) {
     case 'title':
-      list.sort((a, b) => titleSortKey(a).localeCompare(titleSortKey(b)) * sign)
+      list.sort((a, b) => byText(titleSortKey(a), titleSortKey(b)) * sign)
       return
     case 'incomplete':
       list.sort((a, b) => (missingCount(a) - missingCount(b)) * sign)
@@ -881,7 +882,7 @@ function LibraryBody({
 
   const filtered = useMemo(() => {
     let list = filterLibrary(series ?? [], filterSpec, { readTracking, onDevice: onDevice ? offlineSeries : null })
-    sortSeriesList(list, sort, sortDir)
+    sortSeriesList(list, sort, sortDir, i18n.locale)
     // After the other filters, so a typo fallback only kicks in when nothing in the filtered view matches.
     if (titlesOf) list = fuzzyFilter(list, debouncedQuery, titlesOf)
     if (isOffline) {
@@ -891,7 +892,7 @@ function LibraryBody({
     return list
   }, [
     series, filterSpec, readTracking, sort, sortDir, titlesOf, debouncedQuery,
-    onDevice, offlineSeries, isOffline, availableOffline,
+    onDevice, offlineSeries, isOffline, availableOffline, i18n.locale,
   ])
 
   // Sort runs first, so each group keeps it.
@@ -904,9 +905,9 @@ function LibraryBody({
   const visible = useMemo(() => {
     if (!picksOnly) return filtered
     const list = (series ?? []).filter((s) => picksOnly.has(s.id))
-    sortSeriesList(list, sort, sortDir)
+    sortSeriesList(list, sort, sortDir, i18n.locale)
     return list
-  }, [picksOnly, filtered, series, sort, sortDir])
+  }, [picksOnly, filtered, series, sort, sortDir, i18n.locale])
   const groups = picksShown ? null : filteredGroups
 
   // Hidden when nothing carries a score (no dump, or no MangaBaka links), unless a saved filter

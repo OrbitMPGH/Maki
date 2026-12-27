@@ -5011,6 +5011,9 @@ function sameCreators(story: string | null | undefined, art: string | null | und
   return key !== '' && key === creatorKey(art)
 }
 
+// The comma in "BookLive Co., Ltd." is part of the name.
+const NAME_COMMA = /,(?!\s*(?:Ltd|Inc|LLC|Co|Corp|GmbH)\b\.?\s*(?:,|$))/i
+
 function CreatorNames({
                         role,
                         names,
@@ -5018,7 +5021,7 @@ function CreatorNames({
   role: 'author' | 'artist' | 'studio'
   names: string
 }) {
-  const values = names.split(',').map((n) => n.trim()).filter(Boolean)
+  const values = names.split(NAME_COMMA).map((n) => n.trim()).filter(Boolean)
   return (
       <Text size="sm" c="var(--ink-2)">
         {values.map((value, i) => (
