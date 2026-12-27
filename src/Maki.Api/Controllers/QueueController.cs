@@ -711,7 +711,7 @@ public class QueueController(
         await Broadcast(item);
         try
         {
-            await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+            await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, CancellationToken.None);
         }
         finally
         {

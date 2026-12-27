@@ -229,7 +229,7 @@ public static class ComicInfoUpdater
                 }
             }
 
-            File.Move(partialPath, cbzPath, overwrite: true);
+            MoveOver(partialPath, cbzPath);
         }
         catch
         {
@@ -239,6 +239,27 @@ public static class ComicInfoUpdater
             }
 
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Windows refuses to replace a file somebody has open. A reader is done with a page in a moment, so a few
+    /// tries are worth it before the archive keeps its old ComicInfo.xml.
+    /// </summary>
+    private static void MoveOver(string partialPath, string cbzPath)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(partialPath, cbzPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 6 && OperatingSystem.IsWindows() &&
+                                       (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

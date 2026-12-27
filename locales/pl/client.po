@@ -19525,21 +19525,6 @@ msgstr "Ranking"
 msgid "Lean"
 msgstr "Preferencje"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Poznawanie znaku wodnego serii"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Poznawanie znaku wodnego serii {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Poznaje logo, które strona nakłada na stronach serii, i usuwa je, gdy strony są wysyłane i zanim zostaną ulepszone. Pliki na dysku pozostają bez zmian."
-
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -20144,6 +20129,10 @@ msgstr "Logowanie"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "strona logowania, tło, okładki, mozaika, tapeta"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

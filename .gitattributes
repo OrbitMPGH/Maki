@@ -17,3 +17,6 @@ distribution/7zip/pins.env text eol=lf
 
 # Half-precision matrix; a rewritten byte would change every search.
 *.f16 binary
+
+# Network weights: one of them has no zero byte early on and passes for text; a changed line ending breaks it.
+*.onnx binary

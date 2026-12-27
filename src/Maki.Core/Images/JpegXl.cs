@@ -866,6 +866,15 @@ public static unsafe class JpegXl
     /// <inheritdoc cref="ReadHeader(byte[])"/>
     public static (int Width, int Height, int Bands) ReadHeader(ReadOnlySpan<byte> data)
     {
+        var info = ReadInfo(data);
+        return (info[InfoXSize], info[InfoYSize], info[InfoColorChannels] == 1 ? 1 : 3);
+    }
+
+    /// <summary>Whether the page has more than its colours, such as transparency, which decoding here leaves out.</summary>
+    public static bool HasExtraChannels(ReadOnlySpan<byte> data) => ReadInfo(data)[InfoExtraChannels] > 0;
+
+    private static int[] ReadInfo(ReadOnlySpan<byte> data)
+    {
         EnsureAvailable();
         var decoder = JxlDecoderCreate(IntPtr.Zero);
         if (decoder == IntPtr.Zero) throw new JpegXlException("JxlDecoderCreate");
@@ -880,7 +889,7 @@ public static unsafe class JpegXl
                 if (status != DecBasicInfo) throw new JpegXlException($"JxlDecoderProcessInput returned {status}");
                 var info = new int[BasicInfoInts];
                 CheckDec(JxlDecoderGetBasicInfo(decoder, info), "JxlDecoderGetBasicInfo");
-                return (info[InfoXSize], info[InfoYSize], info[InfoColorChannels] == 1 ? 1 : 3);
+                return info;
             }
             finally
             {

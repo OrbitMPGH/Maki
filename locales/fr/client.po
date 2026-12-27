@@ -19525,21 +19525,6 @@ msgstr "Classement"
 msgid "Lean"
 msgstr "Tendance"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Apprentissage du logo de la série"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Apprentissage du logo de {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Apprend le logo qu'un site appose sur les pages d'une série et le retire au moment où les pages sont servies et avant leur agrandissement. Les fichiers sur le disque ne changent pas."
-
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -20144,6 +20129,10 @@ msgstr "Connexion"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "page de connexion, arrière-plan, couvertures, mosaïque, fond d'écran"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

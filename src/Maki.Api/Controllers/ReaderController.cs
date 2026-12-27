@@ -510,10 +510,11 @@ public class ReaderController(
         // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
-        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
-        var etag = new EntityTagHeaderValue(cleaned
-            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\""
-            : $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
+        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var etag = cleaned
+            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\"")
+            : asStored;
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -553,7 +554,8 @@ public class ReaderController(
 
             // Not cleaned after all, so this is not the page the ETag names; never let it be kept.
             Response.Headers.CacheControl = "no-store";
-            return File(original, CbzReader.ContentType(entry));
+            etag = asStored;
+            stream = new MemoryStream(original);
         }
 
         if (jpegXl && contentType != JpegXlPages.MediaType)

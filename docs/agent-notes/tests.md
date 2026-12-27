@@ -19,6 +19,6 @@ The suite was audited in December 2026 by asking one question of every test: doe
   - One-run locks (`UpgradeScanGate`, `VolumeSearchGate`, `HealthRefreshGate`, all `RunGate`) are singletons in DI, not statics. As statics they needed a shared serial collection of 15 classes, which ran alone for 22 to 32 s at the end. Give each test its own gate.
   - Shrinking the 784x1145 pages in the tile conformance tests was rejected: the page size is what they cover.
   - Test waits have to survive a machine with every core busy: wait for the state itself, with a limit of 10 s or more. A longer limit costs nothing when the test passes.
-  - Keep `PageConversionPreviewTests` sample images at least `400x600` (`MinSampleWidth`/`MinSampleHeight`) and keep `WatermarkTestBase.PageHeight = 520` (golden SHA256 fingerprints depend on it).
+  - Keep `PageConversionPreviewTests` sample images at least `400x600` (`MinSampleWidth`/`MinSampleHeight`).
 - **Storybook:** the test runner ends a story when its first render finishes and does not wait for mocked requests. A story whose content arrives through a request needs a play that awaits the loaded state (one `findBy*`), or that state is never tested. Beyond that, a play earns its place with an interaction (click, type, keyboard path) that changes state or calls an endpoint; extra assertions on copy or styling do not.
 - **A comment on a test says which incident or invariant it guards** when the name alone does not.

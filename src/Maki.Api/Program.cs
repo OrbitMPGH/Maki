@@ -1065,6 +1065,7 @@ try
     builder.Services.AddScoped<DropFolderImportService>();
     builder.Services.AddSingleton<DropFolderState>();
     builder.Services.AddScoped<LibraryImportUndoService>();
+    builder.Services.AddSingleton<RewritingSeries>();
     builder.Services.AddScoped<CbzLinkService>();
     builder.Services.AddScoped<ChapterFromFilesService>();
     builder.Services.AddScoped<FileRelinkPlanner>();
@@ -1079,6 +1080,8 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PageConversionWorker>());
     builder.Services.AddSingleton<CreditScanWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<CreditScanWorker>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkNet>();
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.IWatermarkNet>(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkNet>());
     builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkPages>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkPages>());
     builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkScanWorker>();

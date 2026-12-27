@@ -19525,21 +19525,6 @@ msgstr "순위표"
 msgid "Lean"
 msgstr "성향"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "시리즈의 워터마크 학습 중"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "{workingSeries}의 워터마크 학습 중"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "사이트가 시리즈 페이지에 찍는 로고를 학습해, 페이지를 제공할 때와 업스케일하기 전에 제거합니다. 디스크의 파일은 그대로 둡니다."
-
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -20144,6 +20129,10 @@ msgstr "로그인"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "로그인 페이지, 배경, 표지, 커버, 모자이크, 벽지, login page, background, covers, mosaic, wallpaper"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

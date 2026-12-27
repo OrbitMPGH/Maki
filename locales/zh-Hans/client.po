@@ -19525,21 +19525,6 @@ msgstr "排行榜"
 msgid "Lean"
 msgstr "偏好"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "正在学习该系列的水印"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "正在学习 {workingSeries} 的水印"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "学习网站打在系列页面上的标识，在提供页面和放大之前将其去除。磁盘上的文件保持不变。"
-
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -20144,6 +20129,10 @@ msgstr "登录"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "登录页, 背景, 封面, 马赛克, 壁纸"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

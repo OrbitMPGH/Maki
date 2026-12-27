@@ -25,7 +25,7 @@ public class CbzLinkService(
     MakiDbContext db, SourceRegistry sources, KavitaScanService kavitaScans,
     StatsEventService stats, ReaderArchiveCache archives, SourceAvailability sourceAvailability,
     ChapterFileQualityService quality, IAppSettings settings, ILogger<CbzLinkService> logger,
-    ChapterFromFilesService? fromFiles = null)
+    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null)
 {
     /// <param name="files">Absolute paths of CBZ files, already inside the series folder.</param>
     /// <param name="seriesDir">Absolute path of the series folder (for relative paths).</param>
@@ -57,13 +57,18 @@ public class CbzLinkService(
     /// <param name="leaveRemoved">
     /// Pass over chapters whose file was removed on purpose, for files nobody chose with those chapters in mind.
     /// </param>
+    /// <param name="afterLinks">
+    /// Runs once the links are saved and before any archive is rewritten, for what a stop during the rewrites
+    /// must not lose.
+    /// </param>
     public async Task<(int Linked, int Unrecognized)> LinkFilesAsync(
         Series series, string seriesDir, IEnumerable<string> files, string sourceName,
         Func<int, int, Task>? progress = null, bool updateComicInfo = true, string? releaseName = null,
         bool replaceExisting = true, CancellationToken ct = default, IReadOnlySet<int>? displaceableFileIds = null,
         string? language = null, bool queueConversion = false, bool buildChapters = false,
-        bool leaveRemoved = false)
+        bool leaveRemoved = false, Func<Task>? afterLinks = null)
     {
+        using var held = updateComicInfo ? rewriting?.Hold(series.Id) : null;
         using var markerMemo = RememberMarkers();
         var chapters = (await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct))
             .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
@@ -84,6 +89,7 @@ public class CbzLinkService(
         var unlinkedVolumeFiles = new List<(ParsedReleaseFile Parsed, ChapterFile Record, string Path)>();
         var volumeFiles = new List<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)>();
         var processed = new List<ChapterFromFilesService.FileOnDisk>();
+        var rewrites = new List<(string Path, ParsedReleaseFile Parsed, Chapter? Chapter, ChapterFile Record)>();
         var userTags = updateComicInfo ? await TagService.LabelsForSeriesAsync(db, series.Id, ct) : [];
         var chapterTitleFormat = updateComicInfo
             ? NamingService.ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct))
@@ -91,7 +97,8 @@ public class CbzLinkService(
 
         foreach (var file in ordered)
         {
-            if (progress != null)
+            // A rewrite takes far longer than a link, so where there are rewrites they are what is counted.
+            if (progress != null && !updateComicInfo)
             {
                 await progress(++index, ordered.Count);
             }
@@ -152,13 +159,7 @@ public class CbzLinkService(
                 }
             }
 
-            // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
-            // seeding torrent, an import's zip) into a second full copy.
-            if (updateComicInfo && !HardLinks.IsShared(file))
-            {
-                StandardizeComicInfo(file, series, parsed, matched.Count == 1 ? matched[0] : null, chapterFile,
-                    userTags, chapterTitleFormat: chapterTitleFormat);
-            }
+            rewrites.Add((file, parsed, matched.Count == 1 ? matched[0] : null, chapterFile));
         }
 
         // Volume CBZs that matched nothing usually mean the chapter rows carry no
@@ -196,6 +197,33 @@ public class CbzLinkService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (afterLinks != null)
+        {
+            await afterLinks();
+        }
+
+        // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
+        // which read as missing until somebody rescanned the series. A dropped request doesn't stop it: the
+        // files have rows by now, so no later pass would write the rest.
+        var stopping = lifetime?.ApplicationStopping ?? CancellationToken.None;
+        foreach (var (path, parsed, chapter, record) in updateComicInfo ? rewrites : [])
+        {
+            stopping.ThrowIfCancellationRequested();
+            if (progress != null)
+            {
+                await progress(++index, ordered.Count);
+            }
+
+            // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
+            // seeding torrent, an import's zip) into a second full copy.
+            if (!HardLinks.IsShared(path) &&
+                StandardizeComicInfo(path, series, parsed, chapter, record, userTags, chapterTitleFormat: chapterTitleFormat))
+            {
+                // Its new size, or Health reads the file as changed when Maki is closed before the last one.
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+        }
+
         if (ordered.Count > 0)
         {
             kavitaScans.QueueScan(seriesDir, series.Id);

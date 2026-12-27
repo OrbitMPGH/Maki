@@ -47,6 +47,23 @@ public class ComicInfoUpdaterTests : IDisposable
         return path;
     }
 
+    /// <summary>A reader has the archive open for a moment while an import replaces it, which Windows refuses.</summary>
+    [Fact]
+    public async Task An_archive_open_for_a_moment_is_still_rewritten()
+    {
+        var path = CreateCbz("Berserk Ch.1.cbz", null);
+        var open = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var closing = Task.Run(async () =>
+        {
+            await Task.Delay(150);
+            await open.DisposeAsync();
+        });
+
+        Assert.True(ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), null));
+        await closing;
+        Assert.Equal("Berserk", ReadComicInfo(path).Series);
+    }
+
     private static ComicInfo.ComicInfo ReadComicInfo(string cbzPath)
     {
         using var archive = ZipFile.OpenRead(cbzPath);

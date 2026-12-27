@@ -19525,21 +19525,6 @@ msgstr "Таблица лидеров"
 msgid "Lean"
 msgstr "Предпочтения"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Learning the series' stamp"
-msgstr "Изучение штампа серии"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Изучаем штамп серии {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Изучает логотип, который сайт ставит на страницы серии, и убирает его, когда страницы отдаются и перед улучшением. Файлы на диске не меняются."
-
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -20144,6 +20129,10 @@ msgstr "Вход"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "страница входа, фон, обложки, мозаика, обои"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx
