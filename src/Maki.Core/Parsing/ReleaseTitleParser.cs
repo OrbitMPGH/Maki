@@ -69,7 +69,7 @@ public static partial class ReleaseTitleParser
         title = ReleaseNameParser.Normalize(title);
         var scene = ReleaseNameParser.IsSceneStyle(title);
         var tags = ReleaseNameParser.ExtractTags(title);
-        var remainder = ReleaseNameParser.TagGroups().Replace(title, " ").Replace('_', ' ');
+        var remainder = ReleaseNameParser.StripTags(title, " ").Replace('_', ' ');
 
         var candidates = new List<string>();
         var volumes = new List<NumberRange>();
@@ -133,7 +133,15 @@ public static partial class ReleaseTitleParser
 
         if (candidates.Count == 0)
         {
-            candidates.Add(Clean(title.Replace('_', ' ')));
+            if (ReleaseNameParser.LeadingBracket(title) is { } bracketed)
+            {
+                candidates.Add(Clean(bracketed.Replace('_', ' ')));
+                tags = tags.Where(t => t != bracketed).ToList();
+            }
+            else
+            {
+                candidates.Add(Clean(title.Replace('_', ' ')));
+            }
         }
 
         var span = new ReleaseSpan(
@@ -252,6 +260,16 @@ public static partial class ReleaseTitleParser
         return new string(chars);
     }
 
-    private static string Clean(string text) =>
-        Whitespace().Replace(text, " ").Trim(EdgePunctuation);
+    private static string Clean(string text)
+    {
+        var spaced = Whitespace().Replace(text, " ");
+        var clean = spaced.Trim(EdgePunctuation);
+        // The "+" of "Citrus+" is the title's; one with a space before it joined two spans.
+        return clean.Length > 0 && SignedEnd().Match(spaced) is { Success: true } && spaced.Contains(clean + "+", StringComparison.Ordinal)
+            ? clean + "+"
+            : clean;
+    }
+
+    [GeneratedRegex(@"\w\+[\s\-_.,]*$")]
+    private static partial Regex SignedEnd();
 }

@@ -10,6 +10,7 @@ using Maki.Core.Naming;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
+using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Maki.Core.Storage;
 using Maki.Core.Tags;
@@ -758,7 +759,11 @@ public class LibraryImportService(
                 // caller's own root folder, so a ceiling here hides nothing they cannot already see
                 // and would instead leave those folders permanently unmatchable, with nothing on
                 // screen to say why. The ceiling governs discovering new series, not adopting files.
-                return (await provider.SearchAsync(query, ContentRating.Pornographic, ct)).Take(MaxMatches).ToList();
+                // The search ranks by popularity among equal words, which put "Doubt" first for a "Doubt!!" folder.
+                return (await provider.SearchAsync(query, ContentRating.Pornographic, ct))
+                    .OrderBy(m => ScrobbleMatching.SameAsWritten(m.Title, query) ? 0 : 1)
+                    .Take(MaxMatches)
+                    .ToList();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

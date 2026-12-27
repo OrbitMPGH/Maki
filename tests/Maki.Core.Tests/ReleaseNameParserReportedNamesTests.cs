@@ -9,6 +9,7 @@ public class ReleaseNameParserReportedNamesTests
 
     [Theory]
     // The number first
+    [InlineData("Series Volume 24 Episode 223.cbz", 223, 24)]
     [InlineData("001 Title.cbz", 1, null)]
     [InlineData("001 - Series Name.cbz", 1, null)]
     [InlineData("289 - The Light At The End (1968).cbr", 289, null)]
@@ -86,6 +87,31 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("Chapter 12 - a new day", 12)]
     public void Source_label(string label, double number) =>
         Assert.Equal((decimal)number, ChapterNumberParser.Parse(label).NumberWithPart);
+
+    [Theory]
+    [InlineData("Rent-A-(Really Shy!)-Girlfriend v01 (2022) (Digital) (danke-Empire)", "Rent-A-(Really Shy!)-Girlfriend", "danke-Empire")]
+    [InlineData("Karakai Jouzu no (Moto) Takagi-san v01-22 (Digital)", "Karakai Jouzu no (Moto) Takagi-san", null)]
+    [InlineData("[Oshi no Ko] v01 (2023) (Digital) (1r0n)", "Oshi no Ko", "1r0n")]
+    [InlineData("[Oshi No Ko] - v01", "Oshi No Ko", null)]
+    [InlineData("Citrus+ v01-06 (Digital)", "Citrus+", null)]
+    [InlineData("Naruto v01-06 + 049-057 (Digital)", "Naruto", null)]
+    [InlineData("Naruto (Viz) v01-06 (Digital)", "Naruto", "Viz")]
+    [InlineData("Naruto (Digital) (Viz) Colored v01", "Naruto Colored", "Viz")]
+    [InlineData("[Group] Naruto (Color) The Movie v01", "Naruto The Movie", "Group")]
+    public void Title_in_brackets(string release, string title, string? group)
+    {
+        var parsed = ReleaseTitleParser.Parse(release, NameParsingProfile.Default);
+        Assert.Equal((title, group), (Assert.Single(parsed.TitleCandidates), parsed.Group));
+    }
+
+    [Theory]
+    [InlineData("[Oshi no Ko] (2020)", "[Oshi no Ko]")]
+    [InlineData("[Oshi no Ko] v01-16 (2020-2024) (Digital) (1r0n)", "[Oshi no Ko]")]
+    [InlineData("[Oshi no Ko]", "[Oshi no Ko]")]
+    [InlineData("Rent-A-(Really Shy!)-Girlfriend (Digital)", "Rent-A-(Really Shy!)-Girlfriend")]
+    [InlineData("Naruto (1999) (Digital)", "Naruto")]
+    public void Folder_title_in_brackets(string folder, string title) =>
+        Assert.Equal(title, ReleaseNameParser.CleanFolderTitle(folder));
 
     [Fact]
     public void A_release_of_a_half_volume_does_not_span_the_whole_one()

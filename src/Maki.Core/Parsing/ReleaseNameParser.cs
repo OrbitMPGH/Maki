@@ -137,7 +137,7 @@ public static partial class ReleaseNameParser
     // hyphen only: Maki's own names put " - " between the number and the chapter title, and
     // "Ch.10 - 15 Years Later" is chapter 10, not 10 to 15.
     // Digits running into a hexadecimal rest ("_c48a1b") are the hash a downloader put behind the name.
-    [GeneratedRegex(@"(?<![a-z0-9])c(?:h(?:apter)?)?(?:\.?[\s_]*#?|(?<=chapter)-)((?>[0-9]+(?:\.[0-9]+)?))(?![a-f][0-9a-f]*[0-9])(?:-(?:c(?:h(?:apter)?)?\.?)?([0-9]+(?:\.[0-9]+)?))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])(?:c(?:h(?:apter)?)?|ep(?:isode)?)(?:\.?[\s_]*#?|(?<=chapter)-)((?>[0-9]+(?:\.[0-9]+)?))(?![a-f][0-9a-f]*[0-9])(?:-(?:c(?:h(?:apter)?)?\.?)?([0-9]+(?:\.[0-9]+)?))?", RegexOptions.IgnoreCase)]
     internal static partial Regex ChapterPattern();
 
     /// <summary>"v04.5", "Vol. 2.10": a half volume or a split one. Chapter files hold decimals, volumes do not.</summary>
@@ -204,8 +204,64 @@ public static partial class ReleaseNameParser
     /// <summary>Strips release tags from a folder name, leaving a searchable series title.</summary>
     public static string CleanFolderTitle(string folderName)
     {
-        var cleaned = TagGroups().Replace(folderName, string.Empty).Trim();
-        return cleaned.Length > 0 ? cleaned : folderName.Trim();
+        var cleaned = StripTags(folderName, string.Empty).Trim();
+        if (HasTitle(cleaned, NameParsingProfile.Current))
+        {
+            return cleaned;
+        }
+
+        return LeadingBracket(folderName) is { } title ? $"[{title}]" : cleaned.Length > 0 ? cleaned : folderName.Trim();
+    }
+
+    /// <summary>
+    /// The name without its release tags. A "(...)" with more of the title after it belongs to the title
+    /// ("Rent-A-(Really Shy!)-Girlfriend v01"), and without it the name is another series'.
+    /// </summary>
+    internal static string StripTags(string name, string with) =>
+        TagGroups().Replace(name, m => IsPartOfTitle(name, m) ? m.Value : with);
+
+    private static bool IsPartOfTitle(string name, Match group)
+    {
+        var bracket = group.Value.TrimStart();
+        if (bracket[0] != '(' || bracket.Length < 3 || !IsWord(bracket[1..^1].Trim()) ||
+            !TagGroups().Replace(name[..group.Index], string.Empty).Any(char.IsLetter))
+        {
+            return false;
+        }
+
+        var rest = name[(group.Index + group.Length)..].TrimStart(' ', '-', '_');
+        var word = new string(rest.TakeWhile(c => char.IsLetterOrDigit(c) || c is '\'' or '’').ToArray());
+        return word.Length > 0 && char.IsLetter(word[0]) && (word.Length == 1 || IsWord(word)) &&
+               !NameParsingProfile.AllLanguages.VolumeMatches(rest)
+                   .Concat(NameParsingProfile.AllLanguages.ChapterMatches(rest)).Any(m => m.Index == 0);
+
+        // Not a year, a language, "Digital" or anything else that describes the release.
+        static bool IsWord(string text) => text.Any(char.IsLetter) && ReleaseTags.Group([text]) is not null;
+    }
+
+    /// <summary>Whether anything is left of a tag-stripped name besides volume and chapter numbers.</summary>
+    private static bool HasTitle(string stripped, NameParsingProfile profile)
+    {
+        var chars = stripped.ToCharArray();
+        foreach (var marker in profile.VolumeMatches(stripped).Concat(profile.ChapterMatches(stripped)))
+        {
+            Array.Fill(chars, ' ', marker.Index, marker.Length);
+        }
+
+        return chars.Any(char.IsLetterOrDigit);
+    }
+
+    /// <summary>The title of a name whose title is itself in brackets: "[Oshi no Ko] v01 (2023) (Digital)".</summary>
+    internal static string? LeadingBracket(string name)
+    {
+        var first = TagGroups().Match(name);
+        if (!first.Success || name[..first.Index].Trim().Length > 0)
+        {
+            return null;
+        }
+
+        var inner = first.Value.Trim()[1..^1].Trim();
+        return ReleaseTags.Group([inner]) is null ? null : inner;
     }
 
     /// <summary>Parses a CBZ file name (with or without extension) into chapter/volume info.</summary>
@@ -335,6 +391,7 @@ public static partial class ReleaseNameParser
     internal static IReadOnlyList<string> ExtractTags(string name)
     {
         var tags = TagGroups().Matches(name)
+            .Where(m => !IsPartOfTitle(name, m))
             .Select(m => m.Value.Trim())
             .Select(v => v.Length >= 2 ? v[1..^1].Trim() : v)
             .ToList();
