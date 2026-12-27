@@ -16034,18 +16034,6 @@ msgstr "Leaderboard"
 msgid "Lean"
 msgstr "Lean"
 
-#: src/pages/HealthPage.tsx
-msgid "Learning the series' stamp"
-msgstr "Learning the series' stamp"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Learning the stamp of {workingSeries}"
-msgstr "Learning the stamp of {workingSeries}"
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
-
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "Least like anything else you read"
 msgstr "Least like anything else you read"
@@ -16546,6 +16534,10 @@ msgstr "Login"
 #: src/pages/settings/registry.ts
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "login page, background, covers, mosaic, wallpaper"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

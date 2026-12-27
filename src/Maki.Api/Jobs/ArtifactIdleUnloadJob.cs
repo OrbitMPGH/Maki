@@ -65,7 +65,6 @@ public class ArtifactIdleUnloadJob(
     SimilarSeriesService? similarSeries = null,
     MangaBakaLocalStore? dump = null,
     EfQueryCache? queryCache = null,
-    Services.Watermarks.WatermarkPages? watermarks = null,
     RabbitHoleService? rabbitHole = null,
     Func<int>? resolveIdleMinutes = null,
     Func<int>? resolveCoreIdleMinutes = null,
@@ -99,9 +98,6 @@ public class ArtifactIdleUnloadJob(
 
     /// <summary>Quiet period before dropping OS page cache accumulated on <c>mangabaka.db</c> by searches and lookups.</summary>
     internal static readonly TimeSpan DumpPageCacheIdleWindow = TimeSpan.FromMinutes(30);
-
-    /// <summary>Quiet period before the watermark templates a page clean loaded are dropped.</summary>
-    internal static readonly TimeSpan WatermarkTemplateIdleWindow = TimeSpan.FromMinutes(15);
 
     public Task Execute(IJobExecutionContext context)
     {
@@ -149,12 +145,6 @@ public class ArtifactIdleUnloadJob(
             if (dump?.DropScanCacheIfIdle(dumpIdle) == true)
             {
                 logger.LogDebug("Dropped idle MangaBaka dump page cache after {Minutes:F0} minute(s)", dumpIdle.TotalMinutes);
-            }
-
-            // Small (about half a megabyte a stamp), so it never asks for the collect below on its own.
-            if (watermarks?.ForgetTemplatesIfIdle(TimeSpan.FromMinutes(Math.Max(minutes, WatermarkTemplateIdleWindow.TotalMinutes))) == true)
-            {
-                logger.LogDebug("Dropped idle watermark templates");
             }
 
             suwayomiIds?.ReleaseIfIdle(poolIdle);

@@ -90,6 +90,38 @@ unchanged.
 - The ONNX files are the ones RapidOCR 1.2.3 ships (Apache License 2.0,
   https://github.com/RapidAI/RapidOCR).
 
+## Watermark removal models
+
+Maki finds site watermarks with a network trained for it, `WatermarkModels/marks-find.onnx`. Its first
+layers started from the model below and were trained further, so the weights are changed. The licence
+text is in `WatermarkModels/LICENSE-Apache-2.0.txt`. The networks that work out a mark from its
+copies (`marks-learn.onnx`) and bring back the art under it (`marks-remove.onnx`) were trained from
+nothing. The one that says whether a lone find looks like a mark (`marks-judge.onnx`) started from the
+second model below, and the one that paints what a mark hides (`marks-fill.onnx`) from the third. Both
+were trained further, so their weights are changed, and are stored as 16-bit floats instead of 32-bit.
+
+### MobileNetV4 (conv small), ImageNet-1k weights
+
+- Model: `mobilenetv4_conv_small.e2400_r224_in1k`
+- Author: Ross Wightman (timm)
+- Licence: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- Source: https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
+
+### MobileNetV4 (conv medium), ImageNet-12k weights
+
+- Model: `mobilenetv4_conv_medium.e180_r384_in12k`
+- Author: Ross Wightman (timm)
+- Licence: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- Source: https://huggingface.co/timm/mobilenetv4_conv_medium.e180_r384_in12k
+
+### Hayai Inpaint Nano
+
+- Model: `hayai_inpaint_nano_512.onnx`
+- Author: JustANormalTinkerer
+- Licence: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- Trained on: Manga109-s and AnimeText, as its author states
+- Source: https://huggingface.co/JustANormalTinkerer/hayai-inpaint-nano
+
 ## JPEG XL encoder for upscaled pages
 
 Upscaled colour pages are stored as JPEG XL with libjxl, which Maki ships as separate shared libraries

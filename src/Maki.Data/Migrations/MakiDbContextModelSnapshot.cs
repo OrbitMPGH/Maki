@@ -3769,25 +3769,6 @@ namespace Maki.Data.Migrations
                     b.ToTable("UserNotifications");
                 });
 
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
-                {
-                    b.Property<int>("SeriesId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Files")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("TriedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("SeriesId");
-
-                    b.ToTable("WatermarkLearnings");
-                });
-
             modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
                 {
                     b.Property<int>("ChapterFileId")
@@ -3799,6 +3780,9 @@ namespace Maki.Data.Migrations
                     b.Property<string>("Hits")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Inks")
+                        .HasColumnType("BLOB");
 
                     b.Property<DateTime>("ScannedAtUtc")
                         .HasColumnType("TEXT");
@@ -3814,38 +3798,6 @@ namespace Maki.Data.Migrations
                     b.HasIndex("SeriesId");
 
                     b.ToTable("WatermarkScans");
-                });
-
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("LearnedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("PageWidth")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Pages")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SeriesId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<byte[]>("Template")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SeriesId");
-
-                    b.ToTable("WatermarkStamps");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.WeeklyIssue", b =>
@@ -5108,15 +5060,6 @@ namespace Maki.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
-                {
-                    b.HasOne("Maki.Core.Entities.Series", null)
-                        .WithOne()
-                        .HasForeignKey("Maki.Core.Entities.WatermarkLearning", "SeriesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
                 {
                     b.HasOne("Maki.Core.Entities.ChapterFile", null)
@@ -5125,15 +5068,6 @@ namespace Maki.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Maki.Core.Entities.Series", null)
-                        .WithMany()
-                        .HasForeignKey("SeriesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
-                {
                     b.HasOne("Maki.Core.Entities.Series", null)
                         .WithMany()
                         .HasForeignKey("SeriesId")
