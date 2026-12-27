@@ -1,6 +1,7 @@
 using System.Globalization;
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Images;
 using Maki.Core.Komga;
 using Maki.Core.Naming;
 using Maki.Core.Opds;
@@ -70,7 +71,6 @@ public class KomgaCatalogService(
         int? TotalChapters,
         string FolderName,
         DateTime Added,
-        DateTime? LastFileAdded,
         DateTime? LastFileModified,
         int BooksCount,
         int? Year);
@@ -184,6 +184,22 @@ public class KomgaCatalogService(
         return source;
     }
 
+    private static readonly System.Linq.Expressions.Expression<Func<Series, DateTime?>> LastFileModified = s =>
+        s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)EF.Functions.Greatest(
+            c.ChapterFile!.DateAdded,
+            c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+            c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
+                ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                : c.ChapterFile!.DateAdded));
+
+    private static readonly System.Linq.Expressions.Expression<Func<Chapter, DateTime>> FileModified = c =>
+        EF.Functions.Greatest(
+            c.ChapterFile!.DateAdded,
+            c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+            c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
+                ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                : c.ChapterFile!.DateAdded);
+
     /// <summary>The plain browse, library filter and sort only, paged in SQL.</summary>
     private Task<List<int>> SortedSeriesIdsAsync(KomgaSeriesQuery query, int skip, int take, CancellationToken ct)
     {
@@ -195,10 +211,8 @@ public class KomgaCatalogService(
                 ? source.OrderByDescending(s => s.Added)
                 : source.OrderBy(s => s.Added),
             "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
-                ? source.OrderByDescending(s =>
-                    s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded))
-                : source.OrderBy(s =>
-                    s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded)),
+                ? source.OrderByDescending(LastFileModified)
+                : source.OrderBy(LastFileModified),
             "booksCount" => descending
                 ? source.OrderByDescending(s => s.Chapters.Count(c => c.ChapterFileId != null))
                 : source.OrderBy(s => s.Chapters.Count(c => c.ChapterFileId != null)),
@@ -278,10 +292,12 @@ public class KomgaCatalogService(
                 s.Id, s.RootFolderId, s.Title, s.SortTitle, s.OriginalTitle, s.AltTitles, s.Status, s.Type,
                 overview ? s.Overview : null, s.Genres, s.Tags, s.Publisher, s.AuthorStory, s.AuthorArt, s.TotalChapters,
                 s.FolderName, s.Added,
-                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded),
-                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)(c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null
+                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)EF.Functions.Greatest(
+                    c.ChapterFile!.DateAdded,
+                    c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+                    c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
                         ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
-                        : c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded)),
+                        : c.ChapterFile!.DateAdded)),
                 s.Chapters.Count(c => c.ChapterFileId != null),
                 s.Year))
             .ToListAsync(ct);
@@ -329,8 +345,8 @@ public class KomgaCatalogService(
                 ? rows.OrderByDescending(s => s.Added)
                 : rows.OrderBy(s => s.Added),
             "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
-                ? rows.OrderByDescending(s => s.LastFileAdded)
-                : rows.OrderBy(s => s.LastFileAdded),
+                ? rows.OrderByDescending(s => s.LastFileModified)
+                : rows.OrderBy(s => s.LastFileModified),
             "booksCount" => descending
                 ? rows.OrderByDescending(s => s.BooksCount)
                 : rows.OrderBy(s => s.BooksCount),
@@ -540,9 +556,9 @@ public class KomgaCatalogService(
         if (query.Search is { Length: > 0 } search)
         {
             var needle = search.Trim();
-            if (OpdsCatalogService.SqlPrefilterable(needle))
+            if (needle.All(char.IsAscii))
             {
-                var pattern = "%" + needle.Replace("%", @"\%").Replace("_", @"\_") + "%";
+                var pattern = "%" + needle.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
                 source = source.Where(c =>
                     EF.Functions.Like(c.Series!.Title, pattern, @"\") || EF.Functions.Like(c.Title, pattern, @"\"));
             }
@@ -551,8 +567,16 @@ public class KomgaCatalogService(
                 // SQLite's LIKE only ignores case for plain Latin letters.
                 var named = await db.Series.AsNoTracking().Select(s => new { s.Id, s.Title }).ToListAsync(ct);
                 var inSeries = named.Where(s => s.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id).ToList();
-                var titled = await source.Where(c => c.Title != null).Select(c => new { c.Id, c.Title }).ToListAsync(ct);
-                var chapters = titled.Where(c => c.Title!.Contains(needle, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id).ToList();
+                // Read one at a time: this is every titled chapter in the library.
+                var chapters = new List<int>();
+                await foreach (var c in source.Where(c => c.Title != null).Select(c => new { c.Id, c.Title }).AsAsyncEnumerable().WithCancellation(ct))
+                {
+                    if (c.Title!.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        chapters.Add(c.Id);
+                    }
+                }
+
                 source = source.Where(c => inSeries.Contains(c.SeriesId) || chapters.Contains(c.Id));
             }
         }
@@ -574,8 +598,10 @@ public class KomgaCatalogService(
             "name" or "title" or "series" or "numberSort" or "number" => descending
                 ? source.OrderByDescending(c => c.Series!.SortTitle).ThenByDescending(c => c.Number)
                 : source.OrderBy(c => c.Series!.SortTitle).ThenBy(c => c.Number),
-            "createdDate" or "created" or "lastModifiedDate" or "lastModified" or "fileLastModified" when !descending =>
-                source.OrderBy(c => c.ChapterFile!.DateAdded),
+            "createdDate" or "created" when !descending => source.OrderBy(c => c.ChapterFile!.DateAdded),
+            "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
+                ? source.OrderByDescending(FileModified)
+                : source.OrderBy(FileModified),
             _ => source.OrderByDescending(c => c.ChapterFile!.DateAdded),
         };
 
@@ -837,9 +863,12 @@ public class KomgaCatalogService(
         chapters.Select(c => new ChapterRow(
             c.Id, c.SeriesId, c.Number, c.NumberRaw, c.Volume, c.Title, c.IsOneShot, c.Language, c.ReleaseDate,
             c.ChapterFile!.RelativePath, c.ChapterFile.Size, c.ChapterFile.DateAdded,
-            c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
-                ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
-                : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+            EF.Functions.Greatest(
+                c.ChapterFile.DateAdded,
+                c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                    ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                    : c.ChapterFile.DateAdded),
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
             db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));

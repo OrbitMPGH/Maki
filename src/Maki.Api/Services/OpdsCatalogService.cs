@@ -1,5 +1,6 @@
 using Maki.Api.Localization;
 using Maki.Core.Entities;
+using Maki.Core.Images;
 using Maki.Core.Naming;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
@@ -290,9 +291,12 @@ public class OpdsCatalogService(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
                 c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
-                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
-                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
-                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
             .ToListAsync(ct);
 
         // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
@@ -344,9 +348,12 @@ public class OpdsCatalogService(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
                 c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
-                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
-                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
-                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
             .ToListAsync(ct);
 
         var ordered = rows
@@ -396,9 +403,12 @@ public class OpdsCatalogService(
                     c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                     c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
                     c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
-                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
-                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
-                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
                 .ToListAsync(ct))
             .ToDictionary(c => c.Id);
 

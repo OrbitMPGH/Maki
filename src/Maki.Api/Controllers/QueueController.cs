@@ -158,7 +158,7 @@ public class QueueController(
         if (!string.IsNullOrWhiteSpace(search))
         {
             var needle = search.Trim();
-            if (OpdsCatalogService.SqlPrefilterable(needle))
+            if (needle.All(char.IsAscii))
             {
                 var pattern = "%" + LikeEscape(needle) + "%";
                 query = query.Where(q => q.Series != null && EF.Functions.Like(q.Series.Title, pattern, "\\"));

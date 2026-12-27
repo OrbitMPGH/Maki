@@ -69,7 +69,9 @@ internal sealed class TrackerWritesFailingCollector : INeedsYouCollector
             .Select(s => new { s.Service, SeriesId = (int?)s.SeriesId, Title = "", s.Error, s.SyncedAt }).ToListAsync(ct);
         var kavita = await context.Db.ScrobbleSyncStates.AsNoTracking()
             .Where(s => s.UserId == userId && s.Error != null && s.Error != ScrobbleService.BackedOffErrorKey &&
-                        services.Contains(s.Service))
+                        services.Contains(s.Service) &&
+                        !context.Db.ReadingStates.Any(r => r.UserId == userId && r.KavitaSeriesId == s.KavitaSeriesId &&
+                            context.Series.Any(x => x.Id == r.SeriesId && x.Incognito != IncognitoMode.Off)))
             .Select(s => new { s.Service, SeriesId = (int?)null, s.Title, s.Error, s.SyncedAt }).ToListAsync(ct);
         return own.Concat(kavita).GroupBy(s => s.Service)
             .Select(g =>

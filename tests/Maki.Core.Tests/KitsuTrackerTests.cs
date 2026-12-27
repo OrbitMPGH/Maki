@@ -249,6 +249,21 @@ public class KitsuTrackerTests
             Assert.True(kitsu.SignInRefused(MakiUserId));
             Assert.Equal("", tokens.Token!.AccessToken);
             Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+
+            // Neither a status poll nor another request sends the refused sign-in again.
+            var sent = handler.Requests.Count;
+            await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+            Assert.Equal(sent, handler.Requests.Count);
+
+            kitsu.Forget(MakiUserId);
+            tokens.Token = new ScrobbleToken
+            {
+                UserId = MakiUserId, Service = "kitsu", AccessToken = "x", RefreshToken = "old", ExpiresAt = DateTime.UtcNow.AddDays(-1),
+            };
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+            sent = handler.Requests.Count;
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+            Assert.Equal((sent, null), (handler.Requests.Count, tokens.Token!.RefreshToken));
         }
         else
         {

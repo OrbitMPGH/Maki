@@ -82,6 +82,26 @@ public class TrackerRefusedSignInTests
         Assert.Equal(("", "reader"), (_tokens.Token!.AccessToken, _tokens.Token.Username));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "<html>Just a moment...</html>")]
+    [InlineData(HttpStatusCode.Unauthorized, "{}")]
+    public async Task A_failed_MyAnimeList_profile_lookup_leaves_the_account_that_was_connected(HttpStatusCode status, string body)
+    {
+        var tokenCalls = 0;
+        var tracker = new MalTracker(new Factory(new Handler(r => r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
+            ? (HttpStatusCode.OK, $$"""{"access_token":"new{{++tokenCalls}}","refresh_token":"r"}""")
+            : (status, body))), _settings, _tokens, Options, NullLogger<MalTracker>.Instance);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => tracker.ExchangeCodeAsync(User, "code", "verifier", "uri"));
+
+        Assert.Equal(("old", 1), (_tokens.Token!.AccessToken, tokenCalls));
+    }
+
+    [Fact]
+    public async Task An_AniList_id_that_is_not_one_counts_as_an_entry_that_is_gone() =>
+        await Assert.ThrowsAsync<TrackerEntryNotFoundException>(() =>
+            AniList(new Handler(_ => (HttpStatusCode.OK, "{}"))).GetEntryAsync(User, "99999999999"));
+
     [Fact]
     public async Task Another_AniList_error_keeps_the_sign_in()
     {

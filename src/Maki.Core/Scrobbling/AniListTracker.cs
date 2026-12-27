@@ -297,6 +297,11 @@ public class AniListTracker(
     private static TimeSpan BackoffFor(int attempt) =>
         TimeSpan.FromSeconds(2 * Math.Pow(2, attempt - 1) * (Random.Shared.NextDouble() * 0.3 + 0.85));
 
+    private static int MediaId(string remoteId) =>
+        int.TryParse(remoteId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : throw new TrackerEntryNotFoundException($"'{remoteId}' is not an AniList media id");
+
     public async Task<RemoteEntry> GetEntryAsync(
         int userId, string remoteId, CancellationToken ct = default)
     {
@@ -307,7 +312,7 @@ public class AniListTracker(
               chapters volumes status title{ romaji english }
               mediaListEntry{ status progress progressVolumes score(format: POINT_100) } } }
             """,
-            new { id = int.Parse(remoteId) }, auth: true, ct);
+            new { id = MediaId(remoteId) }, auth: true, ct);
         if (data.TryGetProperty("Media", out var media) is false || media.ValueKind == JsonValueKind.Null)
         {
             throw new TrackerEntryNotFoundException($"AniList media {remoteId} not found");
@@ -341,7 +346,7 @@ public class AniListTracker(
         int userId, string remoteId, int chapter, int volume, ScrobbleStatus status,
         CancellationToken ct = default, bool keepStatus = false)
     {
-        var variables = new Dictionary<string, object> { ["mediaId"] = int.Parse(remoteId), ["progress"] = chapter };
+        var variables = new Dictionary<string, object> { ["mediaId"] = MediaId(remoteId), ["progress"] = chapter };
         if (volume > 0)
         {
             variables["progressVolumes"] = volume;
@@ -377,7 +382,7 @@ public class AniListTracker(
         await QueryAsync(
             userId,
             "mutation($mediaId:Int,$scoreRaw:Int){ SaveMediaListEntry(mediaId:$mediaId,scoreRaw:$scoreRaw){ id } }",
-            new { mediaId = int.Parse(remoteId), scoreRaw = raw }, auth: true, ct);
+            new { mediaId = MediaId(remoteId), scoreRaw = raw }, auth: true, ct);
     }
 
     public async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(

@@ -460,6 +460,11 @@ public class ScrobbleServiceTests
             .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
 
         Assert.Equal(9, Assert.Single(Assert.Single(tracker.Batches)).Chapter);
+
+        // Remembered as 2, the entry's 9 would read as progress made elsewhere and mark B's chapters read.
+        using var read = db.NewContext();
+        Assert.Equal((9, 0), read.TrackerPushes.IgnoreQueryFilters().Select(p => new { p.Chapter, p.Before }).AsEnumerable()
+            .Select(p => ((int)p.Chapter, (int)p.Before)).Single());
     }
 
     [Fact]

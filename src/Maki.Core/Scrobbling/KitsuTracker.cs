@@ -183,6 +183,13 @@ public class KitsuTracker(
             return true;
         }
 
+        // Asked for on every status poll, and what was just turned down is turned down again.
+        if (_authCache.TryGetValue(userId, out var cached) && !cached.Ok &&
+            DateTime.UtcNow - cached.CheckedAt < TimeSpan.FromMinutes(5))
+        {
+            return false;
+        }
+
         if (token?.RefreshToken is not null)
         {
             try
@@ -196,12 +203,6 @@ public class KitsuTracker(
             }
         }
 
-        if (_authCache.TryGetValue(userId, out var cached) &&
-            DateTime.UtcNow - cached.CheckedAt < TimeSpan.FromMinutes(5))
-        {
-            return cached.Ok;
-        }
-
         var ok = false;
         try
         {
@@ -213,7 +214,7 @@ public class KitsuTracker(
             logger.LogWarning("Kitsu login failed: {Error}", e.Message);
             if (e is TrackerSignInRefusedException)
             {
-                _signInRefused[userId] = true;
+                await SignOutAsync(userId, token, ct);
             }
         }
 
@@ -268,6 +269,12 @@ public class KitsuTracker(
             return;
         }
 
+        if (token is { AccessToken.Length: 0 })
+        {
+            // Another request was refused while this one waited.
+            throw new TrackerSignInRefusedException("Kitsu refused the sign-in");
+        }
+
         if (token?.RefreshToken is { } refresh)
         {
             try
@@ -287,15 +294,20 @@ public class KitsuTracker(
         }
         catch (TrackerSignInRefusedException)
         {
-            _signInRefused[userId] = true;
-            _authCache[userId] = (DateTime.UtcNow, false);
-            if (token is not null)
-            {
-                await tokens.SaveAsync(
-                    new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = token.Username }, ct);
-            }
-
+            await SignOutAsync(userId, token, ct);
             throw;
+        }
+    }
+
+    /// <summary>Remembers a refused sign-in and empties the stored token, so neither is sent again.</summary>
+    private async Task SignOutAsync(int userId, ScrobbleToken? token, CancellationToken ct)
+    {
+        _signInRefused[userId] = true;
+        _authCache[userId] = (DateTime.UtcNow, false);
+        if (token is not null)
+        {
+            await tokens.SaveAsync(
+                new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = token.Username }, ct);
         }
     }
 
@@ -406,7 +418,9 @@ public class KitsuTracker(
             {
                 var token = await tokens.GetAsync(userId, Name, ct)
                             ?? throw new TrackerException("Kitsu is not connected");
-                bearer = token.AccessToken;
+                bearer = token.AccessToken.Length > 0
+                    ? token.AccessToken
+                    : throw new TrackerSignInRefusedException("Kitsu refused the sign-in");
             }
 
             HttpResponseMessage response;
