@@ -8,6 +8,7 @@ public static class ImageValidator
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47];
     private static readonly byte[] Gif = "GIF8"u8.ToArray();
     private static readonly byte[] Riff = "RIFF"u8.ToArray(); // WebP container
+    private static readonly byte[] Bmp = "BM"u8.ToArray();
 
     /// <summary>
     /// Floor for the AVIF/HEIF branch only, which trusts the container magic without decoding and so
@@ -42,6 +43,12 @@ public static class ImageValidator
                 {
                     return (false, null);
                 }
+            }
+
+            // Without libjxl the header cannot be read, and a page that cannot be drawn here still can elsewhere.
+            if (JpegXl.HasSignature(header) && !JpegXl.IsAvailable)
+            {
+                return (length >= MinTrustedLength, null);
             }
 
             if (!HasKnownMagic(header))
@@ -112,6 +119,29 @@ public static class ImageValidator
         return null;
     }
 
+    /// <summary>
+    /// The extension a page's own bytes call for, or null when they name none. A site that serves WebP under a
+    /// ".jpg" address would otherwise leave pages that reading apps are told are JPEG.
+    /// </summary>
+    public static string? ExtensionOf(string path)
+    {
+        Span<byte> header = stackalloc byte[64];
+        using (var stream = File.OpenRead(path))
+        {
+            header = header[..stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false)];
+        }
+
+        return SniffMediaType(header) switch
+        {
+            "image/jpeg" => ".jpg",
+            "image/png" => ".png",
+            "image/gif" => ".gif",
+            "image/webp" => ".webp",
+            "image/avif" => ".avif",
+            _ => JpegXl.HasSignature(header) ? ".jxl" : header.StartsWith(Bmp) ? ".bmp" : null,
+        };
+    }
+
     private static bool IsAvifBrand(ReadOnlySpan<byte> brand) => brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8);
 
     /// <summary>
@@ -135,5 +165,7 @@ public static class ImageValidator
         header.AsSpan().StartsWith(Jpeg) ||
         header.AsSpan().StartsWith(Png) ||
         header.AsSpan().StartsWith(Gif) ||
-        header.AsSpan().StartsWith(Riff);
+        header.AsSpan().StartsWith(Riff) ||
+        header.AsSpan().StartsWith(Bmp) ||
+        JpegXl.HasSignature(header);
 }

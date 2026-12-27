@@ -343,6 +343,13 @@ public class ChapterDownloadProcessor(
                     return DownloadOutcome.Settled;
                 }
 
+                if (ImageValidator.ExtensionOf(file) is { } extension && !SameFormat(extension, Path.GetExtension(file)))
+                {
+                    var named = Path.ChangeExtension(file, extension);
+                    File.Move(file, named, overwrite: true);
+                    file = pageFiles[i] = named;
+                }
+
                 // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
                 widePages.Add(header is { } parsed ? parsed.Width > parsed.Height : ComicInfoPages.IsWideFile(file));
                 var entryName = CbzPackager.EntryName(i, pageFiles.Count, file);
@@ -2013,6 +2020,10 @@ public class ChapterDownloadProcessor(
             logger.LogDebug(ex, "Could not clean working dir {Dir}", dir);
         }
     }
+
+    private static bool SameFormat(string extension, string other) =>
+        string.Equals(extension, other, StringComparison.OrdinalIgnoreCase) ||
+        (extension == ".jpg" && other.Equals(".jpeg", StringComparison.OrdinalIgnoreCase));
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
