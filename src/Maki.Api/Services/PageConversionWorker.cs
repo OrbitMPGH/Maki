@@ -551,6 +551,7 @@ public class PageConversionWorker(
         var lastId = 0;
         var cache = new PageConversionPassCache();
         PageConversionPlan? plan = null;
+        var generation = Volatile.Read(ref _generation);
         while (true)
         {
             using var scope = scopes.CreateScope();
@@ -579,6 +580,18 @@ public class PageConversionWorker(
 
             foreach (var file in batch)
             {
+                // New settings count from the next file on; turned off, the rest stays as it is.
+                if (Volatile.Read(ref _generation) is var latest && latest != generation)
+                {
+                    generation = latest;
+                    cache = new PageConversionPassCache();
+                    plan = await PageConversionOptions.LoadPlanAsync(db, ct);
+                    if (plan is null)
+                    {
+                        return settled;
+                    }
+                }
+
                 lastId = file.Id;
                 var now = DateTime.UtcNow;
                 if (_queueRetry.TryGetValue(file.Id, out var retry) && retry.RetryAt > now)

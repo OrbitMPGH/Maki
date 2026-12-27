@@ -1227,13 +1227,32 @@ public class ReaderController(
     private async Task<bool> MayUseKavitaImportAsync(CancellationToken ct) =>
         currentUser.Has(MakiPermission.Admin) || await kavitaUser.ResolveAsync(ct) == currentUser.UserId;
 
+    /// <summary>
+    /// A bookmark past the end, left when an upgrade put a shorter copy in place, stands on the last page. The row
+    /// keeps its page, since undoing the upgrade brings the longer copy back.
+    /// </summary>
     [HttpGet("chapter/{id:int}/bookmarks")]
-    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct) =>
-        Ok(await db.ReaderBookmarks
+    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct)
+    {
+        var bookmarks = await db.ReaderBookmarks
             .Where(b => b.ChapterId == id)
             .OrderBy(b => b.PageIndex)
             .Select(b => new { b.Id, b.ChapterId, b.PageIndex, b.CreatedAt })
-            .ToListAsync(ct));
+            .ToListAsync(ct);
+        var last = await LastPageAsync(id, ct);
+        return Ok(bookmarks
+            .Select(b => b with { PageIndex = Math.Min(b.PageIndex, last) })
+            .DistinctBy(b => b.PageIndex));
+    }
+
+    /// <summary>The last page of the chapter's file, or no limit where nobody has counted it.</summary>
+    private async Task<int> LastPageAsync(int chapterId, CancellationToken ct)
+    {
+        var pages = await db.Chapters.Where(c => c.Id == chapterId)
+            .Select(c => c.ChapterFile!.SplitPageCount ?? c.ChapterFile.PageCount)
+            .FirstOrDefaultAsync(ct);
+        return pages is > 0 ? pages.Value - 1 : int.MaxValue;
+    }
 
     /// <summary>
     /// Adds or removes a bookmark on a page. Idempotent per (chapter, page), so a double-tap of
@@ -1248,11 +1267,13 @@ public class ReaderController(
             return NotFound();
         }
 
+        var last = await LastPageAsync(id, ct);
         var existing = await db.ReaderBookmarks
-            .FirstOrDefaultAsync(b => b.ChapterId == id && b.PageIndex == page, ct);
-        if (existing is not null)
+            .Where(b => b.ChapterId == id && (b.PageIndex == page || (page == last && b.PageIndex > last)))
+            .ToListAsync(ct);
+        if (existing.Count > 0)
         {
-            db.ReaderBookmarks.Remove(existing);
+            db.ReaderBookmarks.RemoveRange(existing);
             await db.SaveChangesAsync(ct);
             return Ok(new { chapterId = id, page, bookmarked = false });
         }

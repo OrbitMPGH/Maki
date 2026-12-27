@@ -574,6 +574,29 @@ public sealed class PageConversionTests : PageConversionTestBase
     }
 
     [Fact]
+    public async Task Turning_conversion_off_stops_the_queue_after_its_current_file()
+    {
+        EnableConversion();
+        QueuedChapter(1);
+        QueuedChapter(2);
+        PageConversionWorker? worker = null;
+        worker = QueueWorker(db =>
+        {
+            using (var settings = _world.Db.NewContext())
+            {
+                settings.AppConfig.Where(c => c.Key == SettingKeys.PageConversionFormat).ExecuteDelete();
+            }
+
+            worker!.PauseForSettingsAsync(PageConversionHold.ConversionOff, CancellationToken.None).GetAwaiter().GetResult();
+            return Service(db);
+        });
+
+        Assert.Equal(1, await worker.RunQueueAsync(CancellationToken.None));
+        using var left = _world.Db.NewContext();
+        Assert.Equal(1, await PageConversionWorker.QueuedQuery(left).CountAsync());
+    }
+
+    [Fact]
     public async Task The_queue_runs_without_a_pass_and_leaves_the_rest_of_the_library_to_one()
     {
         EnableConversion();

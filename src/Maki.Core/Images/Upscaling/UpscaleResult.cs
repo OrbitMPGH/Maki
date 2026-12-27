@@ -13,6 +13,7 @@ public static class UpscaleReasons
     public const string Unreadable = "unreadable";
     public const string TooLarge = "tooLarge";
     public const string HighBitDepth = "highBitDepth";
+    public const string Animated = "animated";
     public const string UnknownModel = "unknownModel";
     public const string ModelUnavailable = "modelUnavailable";
     public const string InferenceFailed = "inferenceFailed";

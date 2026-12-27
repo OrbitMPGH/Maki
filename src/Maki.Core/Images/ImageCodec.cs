@@ -1598,7 +1598,7 @@ public static class ImageCodec
 
     /// <summary>
     /// Decodes a page for an upscale model, or returns a reason it cannot be: the bytes do not decode
-    /// cleanly (<see cref="UpscaleReasons.Unreadable"/>), more than 8 bits per channel, or over
+    /// cleanly (<see cref="UpscaleReasons.Unreadable"/>), it moves, more than 8 bits per channel, or over
     /// <see cref="PageConversion.MaxEdge"/> or <see cref="MaxUpscalePixels"/>.
     /// Orientation is applied, transparency lands on white, an embedded profile, CMYK and greyscale
     /// become sRGB, and the result has 3 bands (or 1 when <paramref name="preserveGrey"/> is set and
@@ -1647,6 +1647,13 @@ public static class ImageCodec
         var loaded = VipsImage.NewFromBuffer(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
         try
         {
+            // A model sees one picture, so the page would stand still.
+            if ((loaded.Contains("n-pages") && loaded.Get("n-pages") is int frames and > 1) || PageConversion.IsAnimatedPng(source))
+            {
+                skipReason = UpscaleReasons.Animated;
+                return null;
+            }
+
             if (loaded.Format != Enums.BandFormat.Uchar)
             {
                 skipReason = UpscaleReasons.HighBitDepth;
