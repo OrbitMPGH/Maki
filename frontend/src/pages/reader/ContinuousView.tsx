@@ -769,8 +769,13 @@ export default memo(function ContinuousView({
       { root: scroller, rootMargin: '0px 0px 600px 0px', threshold: 0 },
     )
     observer.observe(target)
+    // The margin above makes the first observer fire while the end is still below the screen, and
+    // then not again when it scrolls into view, so the end coming into view has its own.
+    const endObserver = new IntersectionObserver(() => reportEnd.current(), { root: scroller, threshold: 0 })
+    endObserver.observe(target)
     return () => {
       observer.disconnect()
+      endObserver.disconnect()
       nearEndObservedRef.current = false
       nearEndRef.current = false
       reportEnd.current = () => {}

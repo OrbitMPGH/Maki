@@ -229,6 +229,32 @@ export const MeterHoldsWhenTheEndGrows: Story = {
   },
 }
 
+const shortPage = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="100"><rect width="1200" height="100" fill="#ccc"/></svg>')}`
+
+/**
+ * A last page too short to reach the middle of the screen still becomes the current one at the end of
+ * the strip, however slowly the reader gets there.
+ */
+export const ShortLastPageIsReached: Story = {
+  args: { urls: [...pageUrlsFor(3040, 5), shortPage], onPageChange: fn(), hasNext: false },
+  play: async ({ canvasElement, args }) => {
+    const scroller = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const pages = [...canvasElement.querySelectorAll<HTMLImageElement>('img.reader-page')]
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight * 2))
+    const left = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+    // Stop with the end near the screen but below it, once everything there has loaded.
+    await waitFor(() => {
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - 300
+      expect(Math.abs(left() - 300)).toBeLessThan(2)
+      expect(pages.slice(-2).every((page) => page.complete && page.naturalWidth > 0)).toBe(true)
+    })
+    await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(4))
+
+    scroller.scrollTop = scroller.scrollHeight
+    await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(5))
+  },
+}
+
 export const LastChapter: Story = {
   args: { hasNext: false, page: 11, seekVersion: 1 },
 }
