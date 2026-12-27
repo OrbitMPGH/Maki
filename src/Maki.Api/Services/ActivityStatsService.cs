@@ -12,7 +12,7 @@ namespace Maki.Api.Services;
 
 /// <summary>
 /// Aggregates the append-only StatsEvents log into one window of reading activity. Feeds the
-/// Stats page's Overview tab, and the Rewind slideshow off the same payload.
+/// Stats page's Overview tab. Rewind counts the same events one by one, in <see cref="RewindService"/>.
 /// <para>
 /// On-demand and in-memory by design: a heavy year is low tens of thousands of tiny rows (one
 /// indexed range query), SQLite's date functions don't translate timezone shifts, and the
@@ -636,6 +636,9 @@ public class ActivityStatsService(
             return null;
         }
     }
+
+    /// <summary>The genres a removed series left behind in its snapshot, for <see cref="RewindService"/>.</summary>
+    internal static IReadOnlyList<string> SnapshotGenres(string? payloadJson) => ParseSnapshot(payloadJson)?.Genres ?? [];
 
     private interface IFolderFilterableEvent
     {

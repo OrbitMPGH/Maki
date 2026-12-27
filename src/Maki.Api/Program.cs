@@ -1131,6 +1131,7 @@ try
     builder.Services.AddScoped<LibraryCompositionService>();
     builder.Services.AddScoped<StatsInsightsService>();
     builder.Services.AddScoped<StatsStandingService>();
+    builder.Services.AddScoped<RewindService>();
     builder.Services.AddScoped<ReadingSessionService>();
     builder.Services.AddScoped<ReadingSessionBackfillService>();
     builder.Services.AddScoped<SeriesCompletionBackfillService>();

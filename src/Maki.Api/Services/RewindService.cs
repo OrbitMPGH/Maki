@@ -1,0 +1,316 @@
+using System.Globalization;
+using System.Text.Json;
+using Maki.Api.Dtos;
+using Maki.Core.Configuration;
+using Maki.Core.Entities;
+using Maki.Core.Security;
+using Maki.Data;
+using Maki.Metadata.MangaBaka;
+using Microsoft.EntityFrameworkCore;
+
+namespace Maki.Api.Services;
+
+/// <summary>
+/// A reader's year for Rewind: the same read events the Stats page counts, handed over one by one
+/// instead of summed, plus what Rewind says about the series behind them.
+/// <para>
+/// Same scoping as <see cref="ActivityStatsService"/>: per-user rows are read with filters off and an
+/// explicit user, while the <c>Series</c> join keeps the caller's filter, so a series outside their root
+/// folders keeps only the title the event carries.
+/// </para>
+/// </summary>
+public class RewindService(
+    MakiDbContext db,
+    IUserSettingsStore userSettings,
+    MangaBakaLocalStore mangaBaka,
+    TimeProvider clock)
+{
+    /// <summary>Below this a year is too thin to offer on Home. Stats still plays it.</summary>
+    internal const int MinChaptersForCard = 20;
+
+    /// <summary>Longest page id a client may store as where it left off.</summary>
+    private const int MaxPageLength = 32;
+
+    /// <param name="userId">Resolved through <see cref="UserViewResolver"/>; no permission check here.</param>
+    /// <param name="utcOffsetMinutes">JS getTimezoneOffset() semantics, used only when the reader has
+    /// no stored time zone.</param>
+    public async Task<RewindDto> GetAsync(int userId, int year, int utcOffsetMinutes, CancellationToken ct)
+    {
+        var zone = await ZoneAsync(userId, utcOffsetMinutes, ct);
+        var start = new DateOnly(year, 1, 1);
+        var end = new DateOnly(year, 12, 31);
+        var utcStart = StatsInsightsService.ToUtc(start.ToDateTime(TimeOnly.MinValue), zone);
+        var utcEnd = StatsInsightsService.ToUtc(end.AddDays(1).ToDateTime(TimeOnly.MinValue), zone);
+
+        var own = db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters().Where(e => e.UserId == userId);
+        var events = (await own
+                .Where(e => e.Timestamp >= utcStart && e.Timestamp < utcEnd && e.Value > 0 &&
+                            (e.Type == StatsEventType.ChaptersRead ||
+                             e.Type == StatsEventType.VolumesRead ||
+                             e.Type == StatsEventType.SeriesFinished ||
+                             e.Type == StatsEventType.ReadingTime))
+                .Select(e => new EventRow(
+                    e.Id, e.Type, e.SeriesId, e.SeriesKey, e.KavitaSeriesId, e.SeriesTitle, e.Value, e.Timestamp,
+                    e.SeriesId == null ? e.PayloadJson : null))
+                .ToListAsync(ct))
+            .OrderBy(e => e.Timestamp).ThenBy(e => e.Id)
+            .ToList();
+
+        var reads = events
+            .Where(e => e.Type is StatsEventType.ChaptersRead or StatsEventType.VolumesRead)
+            .ToList();
+
+        DateTime Local(DateTime utc) =>
+            TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+
+        var today = DateOnly.FromDateTime(Local(clock.GetUtcNow().UtcDateTime));
+        var lastDay = today < end && today >= start ? today : end;
+        // Somebody who began in July did not have six months of reading nothing.
+        var startedThisYear = !await own.AnyAsync(
+            e => e.Timestamp < utcStart && (e.Type == StatsEventType.ChaptersRead ||
+                                            e.Type == StatsEventType.VolumesRead ||
+                                            e.Type == StatsEventType.ReadingTime), ct);
+        var firstDay = startedThisYear && reads.Count > 0 ? DateOnly.FromDateTime(Local(reads[0].Timestamp)) : start;
+
+        var groups = reads.GroupBy(e => e.GroupKey).ToList();
+        var index = groups.Select((g, i) => (g.Key, i)).ToDictionary(x => x.Key, x => x.i);
+        var series = await SeriesAsync(userId, groups, events, own, utcStart, ct);
+
+        return new RewindDto(
+            year,
+            firstDay,
+            lastDay,
+            reads.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value),
+            reads.Where(e => e.Type == StatsEventType.VolumesRead).Sum(e => e.Value),
+            events.Where(e => e.Type == StatsEventType.ReadingTime).Sum(e => e.Value),
+            series,
+            [.. reads.Select(e =>
+            {
+                var at = Local(e.Timestamp);
+                return new[]
+                {
+                    index[e.GroupKey],
+                    DateOnly.FromDateTime(at).DayNumber - firstDay.DayNumber,
+                    at.Hour * 60 + at.Minute,
+                    e.Value
+                };
+            })]);
+    }
+
+    private async Task<TimeZoneInfo> ZoneAsync(int userId, int utcOffsetMinutes, CancellationToken ct) =>
+        await UserTimeZone.TryResolveAsync(userSettings, userId, ct) ?? StatsInsightsService.FixedOffset(utcOffsetMinutes);
+
+    private async Task<List<RewindSeriesDto>> SeriesAsync(
+        int userId, List<IGrouping<string, EventRow>> groups, List<EventRow> events, IQueryable<StatsEvent> own,
+        DateTime utcStart, CancellationToken ct)
+    {
+        var ids = groups.SelectMany(g => g).Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
+        // Query filter left on: this is the join that reaches live rows, and one in a folder the
+        // caller cannot see must not hand back its cover.
+        var live = await db.Series.AsNoTracking()
+            .Where(s => ids.Contains(s.Id))
+            .Select(s => new
+            {
+                s.Id, s.Title, s.Genres, s.ContentRating, s.CoverPath, s.LastMetadataRefresh, s.MangaBakaId, s.TotalChapters,
+                s.MonitorNewItems
+            })
+            .ToDictionaryAsync(s => s.Id, ct);
+
+        // Counted as the series page counts it, so a chapter the reader switched off is not "left". In a
+        // None series every chapter is stamped off, which says nothing about the reader.
+        var tallies = await LibraryListRows.ChapterTalliesAsync(
+            db.Chapters.AsNoTracking().IgnoreQueryFilters().Where(c => ids.Contains(c.SeriesId)),
+            ReadCounts.SeenFor(db, userId),
+            _ => false, ct);
+        var progress = await db.ChapterProgress.AsNoTracking().IgnoreQueryFilters()
+            .Where(p => p.UserId == userId && ids.Contains(p.SeriesId))
+            .GroupBy(p => p.SeriesId)
+            .Select(g => new
+            {
+                SeriesId = g.Key,
+                Read = g.Count(p => p.Completed),
+                Before = g.Any(p => p.StartedAt < utcStart)
+            })
+            .ToDictionaryAsync(x => x.SeriesId, ct);
+        var ratings = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.UserId == userId && s.Rating != null && ids.Contains(s.SeriesId))
+            .ToDictionaryAsync(s => s.SeriesId, s => s.Rating!.Value, ct);
+        var community = await CommunityAsync(
+            [.. live.Values.Where(s => ratings.ContainsKey(s.Id) && s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value)], ct);
+
+        var earlier = (await own
+                .Where(e => e.Timestamp < utcStart &&
+                            (e.Type == StatsEventType.ChaptersRead || e.Type == StatsEventType.VolumesRead))
+                .Select(e => new { e.SeriesKey, e.SeriesId, e.KavitaSeriesId, e.SeriesTitle })
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(e => GroupKeyOf(e.SeriesKey, e.SeriesId, e.KavitaSeriesId, e.SeriesTitle))
+            .ToHashSet();
+        var finished = events.Where(e => e.Type == StatsEventType.SeriesFinished).Select(e => e.GroupKey).ToHashSet();
+
+        var result = new List<RewindSeriesDto>(groups.Count);
+        foreach (var group in groups)
+        {
+            // The newest event that still points at a live series names the group, as on the Stats page.
+            var named = group.LastOrDefault(e => e.SeriesId is int id && live.ContainsKey(id)) ?? group.Last();
+            if (named.SeriesId is int sid && live.TryGetValue(sid, out var row))
+            {
+                var done = progress.GetValueOrDefault(sid);
+                var tally = tallies.GetValueOrDefault(sid);
+                var listed = tally is { Wanted: > 0 } && row.MonitorNewItems != NewChapterMonitorMode.None
+                    ? tally.Wanted
+                    : tally?.Known ?? 0;
+                var length = Math.Max(row.TotalChapters ?? 0, listed);
+                // More chapters marked read than the year has events for: the rest came from an import,
+                // which logs none, so this is somebody carrying on rather than starting.
+                var isNew = !earlier.Contains(group.Key) && done?.Before != true &&
+                            (done?.Read ?? 0) <= group.Sum(e => e.Value);
+                result.Add(new RewindSeriesDto(
+                    sid,
+                    named.SeriesTitle,
+                    SeriesDto.CoverUrlFor(sid, row.CoverPath, row.LastMetadataRefresh),
+                    Math.Max(0, length - (done?.Read ?? 0)),
+                    row.Genres,
+                    row.ContentRating?.ToLowerInvariant() is "erotica" or "pornographic",
+                    finished.Contains(group.Key),
+                    isNew,
+                    ratings.TryGetValue(sid, out var rating) ? rating : null,
+                    row.MangaBakaId is int mb && community.TryGetValue(mb.ToString(CultureInfo.InvariantCulture), out var average)
+                        ? average
+                        : null));
+            }
+            else
+            {
+                var payload = group.Select(e => e.PayloadJson).LastOrDefault(p => p != null);
+                result.Add(new RewindSeriesDto(
+                    null, named.SeriesTitle, null, null, ActivityStatsService.SnapshotGenres(payload), false,
+                    finished.Contains(group.Key), !earlier.Contains(group.Key), null, null));
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<Dictionary<string, double>> CommunityAsync(List<long> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0 || !await mangaBaka.IsAvailableAsync(ct))
+        {
+            return [];
+        }
+
+        return (await mangaBaka.GetByIdsAsync([.. ids.Distinct()], ct: ct))
+            .Where(m => m.Rating != null)
+            .GroupBy(m => m.ProviderId)
+            .ToDictionary(g => g.Key, g => g.First().Rating!.Value / 10.0);
+    }
+
+    // ---- the card on Home ----
+
+    /// <summary>
+    /// The year Home offers on a given day: from 20 December to the end of it, then the year before
+    /// until 15 January. Null the rest of the time. Mirrored by <c>rewindSeason</c> in the frontend.
+    /// </summary>
+    internal static int? SeasonYear(DateOnly today) => today switch
+    {
+        { Month: 12, Day: >= 20 } => today.Year,
+        { Month: 1, Day: <= 15 } => today.Year - 1,
+        _ => null
+    };
+
+    public async Task<RewindCardDto> CardAsync(int userId, int utcOffsetMinutes, CancellationToken ct)
+    {
+        var zone = await ZoneAsync(userId, utcOffsetMinutes, ct);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, zone));
+        if (SeasonYear(today) is not int year)
+        {
+            return new RewindCardDto(false, today.Year, false, null);
+        }
+
+        var state = RewindCardState.Parse(await userSettings.GetAsync(userId, SettingKeys.UiRewind, ct), year);
+        // Once watched it has done its work. The Stats page still has it.
+        if (state.Hidden || state.Watched)
+        {
+            return new RewindCardDto(false, year, state.Watched, state.Page);
+        }
+
+        var utcStart = StatsInsightsService.ToUtc(new DateTime(year, 1, 1), zone);
+        var utcEnd = StatsInsightsService.ToUtc(new DateTime(year + 1, 1, 1), zone);
+        var read = await db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters()
+            .Where(e => e.UserId == userId && e.Timestamp >= utcStart && e.Timestamp < utcEnd &&
+                        (e.Type == StatsEventType.ChaptersRead || e.Type == StatsEventType.VolumesRead))
+            .SumAsync(e => e.Value, ct);
+        return new RewindCardDto(read >= MinChaptersForCard, year, state.Watched, state.Page);
+    }
+
+    /// <summary>Remembers how far somebody got with one year. A later year replaces an earlier one.</summary>
+    public async Task SaveCardAsync(int userId, int year, RewindCardUpdate update, CancellationToken ct)
+    {
+        var stored = await userSettings.GetAsync(userId, SettingKeys.UiRewind, ct);
+        if (RewindCardState.YearOf(stored) > year)
+        {
+            return;
+        }
+
+        var state = RewindCardState.Parse(stored, year);
+        var page = update.Page is { Length: > 0 and <= MaxPageLength } p ? p : null;
+        await userSettings.SetAsync(userId, SettingKeys.UiRewind, new RewindCardState(
+            year,
+            update.Hidden ?? state.Hidden,
+            update.Watched ?? state.Watched,
+            update.Watched == true ? null : page ?? state.Page).Serialize(), ct);
+    }
+
+    private static string GroupKeyOf(string? key, int? seriesId, int? kavitaId, string title) =>
+        key ?? (seriesId is int sid ? $"s{sid}" : kavitaId is int kid ? $"k{kid}" : title);
+
+    private sealed record EventRow(
+        long Id,
+        StatsEventType Type,
+        int? SeriesId,
+        string? SeriesKey,
+        int? KavitaSeriesId,
+        string SeriesTitle,
+        int Value,
+        DateTime Timestamp,
+        string? PayloadJson)
+    {
+        /// <summary>How one series' events find each other; see <see cref="ActivityStatsService"/>.</summary>
+        public string GroupKey { get; } = GroupKeyOf(SeriesKey, SeriesId, KavitaSeriesId, SeriesTitle);
+    }
+}
+
+/// <summary>
+/// What <see cref="SettingKeys.UiRewind"/> holds: one year and how far its reader got. A row for another
+/// year, or one that does not parse, reads as nothing seen yet.
+/// </summary>
+internal sealed record RewindCardState(int Year, bool Hidden, bool Watched, string? Page)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static RewindCardState Parse(string? json, int year) =>
+        Read(json) is { } state && state.Year == year ? state : new RewindCardState(year, false, false, null);
+
+    public static int YearOf(string? json) => Read(json)?.Year ?? 0;
+
+    public string Serialize() => JsonSerializer.Serialize(this, Json);
+
+    private static RewindCardState? Read(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<RewindCardState>(json, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>What changes about one year's card. A property left out stays as it was.</summary>
+public record RewindCardUpdate(bool? Hidden = null, bool? Watched = null, string? Page = null);
