@@ -413,6 +413,69 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
   },
 }
 
+/** Narrowing the strip leaves the same spot of the same page at the top of the screen. */
+export const ContinuousKeepsItsPlaceWhenThePagesResize: Story = {
+  parameters: {
+    ...open(7791),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        chapterId: 7791,
+        prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 0, pageGap: 0, adaptiveScroll: false },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const second = await canvas.findByRole('img', { name: 'Chapter 40 - page 2' })
+    await waitFor(() => expect(second).toHaveAttribute('data-loaded', 'true'))
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const share = () => {
+      const box = second.getBoundingClientRect()
+      return (surface.getBoundingClientRect().top - box.top) / box.height
+    }
+    surface.scrollTop += second.getBoundingClientRect().top - surface.getBoundingClientRect().top + second.getBoundingClientRect().height * 0.4
+    await waitFor(() => expect(share()).toBeCloseTo(0.4, 1))
+    const height = second.getBoundingClientRect().height
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const width = surface.clientWidth
+    surface.style.right = `${Math.round(width / 2)}px`
+    await waitFor(() => expect(second.getBoundingClientRect().height).toBeLessThan(height * 0.7))
+    await waitFor(() => expect(Math.abs(share() - 0.4)).toBeLessThan(0.02))
+  },
+}
+
+/** Space reads to the bottom of a page taller than the screen before it turns, and the arrows scroll it unclicked. */
+export const SpaceScrollsATallPageFirst: Story = {
+  parameters: {
+    ...open(7792),
+    msw: [
+      withManifest({
+        ...chapters[1132],
+        chapterId: 7792,
+        resumePage: 0,
+        prefs: { ...chapters[1132].prefs, mode: 'paged', fit: 'width', maxWidth: 0, autoWebtoon: false },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    await waitFor(() => expect(surface.scrollHeight).toBeGreaterThan(surface.clientHeight * 1.2))
+    await userEvent.keyboard('{ArrowDown}')
+    await expect(surface).toHaveFocus()
+    for (let press = 0; press < 12; press++) {
+      const { scrollTop, scrollHeight, clientHeight } = surface
+      if (scrollHeight - clientHeight - scrollTop <= 2) break
+      await userEvent.keyboard(' ')
+      await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(scrollTop))
+      await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 1' })).toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    await userEvent.keyboard(' ')
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 2' })
+  },
+}
+
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []
 
 const nextChapterWrites: string[] = []

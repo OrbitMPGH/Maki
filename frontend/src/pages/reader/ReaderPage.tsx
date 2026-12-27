@@ -135,6 +135,8 @@ const STRIP_STEP_CHAIN_MS = 900
 // so a single press cannot chain into a double jump before the first scroll even starts.
 const STRIP_STEP_DEBOUNCE_MS = 90
 const STRIP_BOTTOM_EPSILON = 2
+/** How much of the screen Space and Page Down move within a tall page. */
+const PAGE_SCROLL_SHARE = 0.9
 const MAX_STRIP_HISTORY = 64
 
 /**
@@ -1349,6 +1351,16 @@ export default function ReaderPage() {
     [surface, continuousPastEnd, manifest, goToChapter, settling, clearStripStep, prefs.adaptiveScroll, prefs.scale, prefs.pageGap, stripTracker, first, fit, enhance, zoom, chrome],
   )
 
+  /** Moves most of a screen up or down a page taller than the screen; false once there is no more of it. */
+  const scrollPage = (direction: 1 | -1): boolean => {
+    if (!surface) return false
+    const { scrollTop, scrollHeight, clientHeight } = surface
+    const left = direction > 0 ? scrollHeight - clientHeight - scrollTop : scrollTop
+    if (left <= STRIP_BOTTOM_EPSILON) return false
+    surface.scrollBy({ top: direction * clientHeight * PAGE_SCROLL_SHARE, behavior: scrollBehavior() })
+    return true
+  }
+
   const toggleAutoScroll = useCallback(() => {
     setAutoScroll((on) => !on)
     // Starting it is a request to read, so the bars get out of the way at once.
@@ -1442,6 +1454,11 @@ export default function ReaderPage() {
       return
     }
     if (!action) {
+      // The page is the only thing here that scrolls, and the arrows scroll what has the focus: without
+      // this they do nothing until the first click on it.
+      if ((combo === 'ArrowDown' || combo === 'ArrowUp') && !target?.matches(':focus-visible')) {
+        surface?.focus({ preventScroll: true })
+      }
       if (isScrollKey && isAdaptiveDebugEnabled()) {
         adaptiveDebug.recordEvent('keydown-unbound', {
           key: event.key,
@@ -1483,7 +1500,8 @@ export default function ReaderPage() {
             timeStamp: Math.round(event.timeStamp * 10) / 10,
             targetTag: target?.tagName,
           })
-        } else if (up) previous()
+        } else if (!atEnd && scrollPage(up ? -1 : 1)) break
+        else if (up) previous()
         else next()
         break
       }
@@ -1886,6 +1904,7 @@ export default function ReaderPage() {
       {!atEnd && (
         <div
           ref={setSurface}
+          tabIndex={-1}
           className="reader-surface"
           // Continuous mode scrolls one way only, unless the reader has zoomed in or set 1:1 past
           // 100%, the cases where panning across a page is what was asked for.
