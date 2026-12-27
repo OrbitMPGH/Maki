@@ -393,7 +393,7 @@ public class CuuTruyenSourceTests
     {
         const string body = "<html><body><div>Just a moment...</div></body></html>";
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(
             () => PreUnwrap.UnwrapAsync(body, "https://cuutruyen.net/api/v2/mangas/2637"));
 
         Assert.Contains("https://cuutruyen.net/api/v2/mangas/2637", ex.Message);

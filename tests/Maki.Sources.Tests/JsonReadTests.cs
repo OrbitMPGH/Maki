@@ -1,3 +1,4 @@
+using Maki.Core.Sources;
 using System.Text.Json;
 using Maki.Sources.Common;
 
@@ -131,10 +132,10 @@ public class JsonReadTests
     {
         Assert.Equal(1, JsonRead.ParseOrThrow("[1]", "api/x").GetArrayLength());
 
-        var plain = Assert.Throws<InvalidOperationException>(() => JsonRead.ParseOrThrow(new string('x', 101), "api/x"));
+        var plain = Assert.Throws<SourceErrorException>(() => JsonRead.ParseOrThrow(new string('x', 101), "api/x"));
         Assert.Equal($"Unexpected response from api/x: {new string('x', 100)}", plain.Message);
 
-        var unwrapped = Assert.Throws<InvalidOperationException>(
+        var unwrapped = Assert.Throws<SourceErrorException>(
             () => JsonRead.ParseOrThrow("oops", "api/x", received: "<pre>oops</pre>"));
         Assert.Equal("Unexpected response from api/x: <pre>oops</pre>", unwrapped.Message);
     }

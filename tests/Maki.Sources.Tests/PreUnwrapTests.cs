@@ -1,3 +1,4 @@
+using Maki.Core.Sources;
 using Maki.Sources.Common;
 
 namespace Maki.Sources.Tests;
@@ -20,7 +21,7 @@ public class PreUnwrapTests
     [Fact]
     public void Html_without_a_pre_throws_with_the_url()
     {
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<SourceErrorException>(
             () => PreUnwrap.Unwrap("<html><body>nope</body></html>", "https://x/api"));
         Assert.Contains("https://x/api", ex.Message);
     }

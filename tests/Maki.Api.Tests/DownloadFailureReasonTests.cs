@@ -19,6 +19,11 @@ public class DownloadFailureReasonTests
             DownloadFailureReason.Classify(new SourceErrorException("Invalid user: Invalid user access(11302)")));
 
     [Fact]
+    public void A_block_page_where_the_site_answers_with_data_counts_against_the_source() =>
+        Assert.Equal(DownloadFailureReason.SourceError,
+            DownloadFailureReason.Classify(new System.Text.Json.JsonException("'<' is an invalid start of a value")).Key);
+
+    [Fact]
     public void A_placeholder_chapter_is_its_own_reason_and_names_the_error_page() =>
         Assert.Equal(
             (DownloadFailureReason.GhostChapter, "HTTP 403, 5051 B, 10/20"),

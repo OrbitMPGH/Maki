@@ -111,5 +111,5 @@ internal static class JsonRead
 
     /// <summary>Fetches a JSON document through the client and returns a root that outlives the parse.</summary>
     public static async Task<JsonElement> GetAsync(HttpClient client, string path, CancellationToken ct) =>
-        Parse(await client.GetStringAsync(path, ct));
+        ParseOrThrow(await client.GetStringAsync(path, ct), path);
 }
