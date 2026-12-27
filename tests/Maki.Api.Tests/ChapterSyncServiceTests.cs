@@ -78,6 +78,29 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Extras_sharing_a_title_each_get_a_chapter_and_keep_it()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Bonus(string id) => fake.Chapter(null, title: "Bonus") with { SourceChapterId = id };
+        List<SourceChapter> listed = [Bonus("a")];
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => SourceChapterList.Normalize(listed) };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        var first = Assert.Single(ChaptersOf(seriesId)).Id;
+
+        listed.Add(Bonus("b"));
+        var added = await BuildService(null, source).SyncSeriesAsync(seriesId);
+        var again = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Single(added);
+        Assert.Empty(again);
+        var chapters = ChaptersOf(seriesId);
+        Assert.Equal(["Bonus", "Bonus (2)"], chapters.Select(c => c.Title).Order());
+        Assert.Equal("Bonus", chapters.Single(c => c.Id == first).Title);
+        Assert.Equal(["a", "b"], LinksOf(seriesId).Select(l => l.SourceChapterId).Order());
+    }
+
+    [Fact]
     public async Task A_provider_source_gone_after_a_reload_is_skipped_and_keeps_its_chapters()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("suwayomi-1"));

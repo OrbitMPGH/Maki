@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Http;
@@ -26,7 +27,7 @@ namespace Maki.Api.Services;
 /// (<see cref="Chapter.EditedAt"/>) is matched through its link first (<see cref="EditedClaims"/>)
 /// and keeps the number, volume and title the user gave it.
 /// </summary>
-public class ChapterSyncService(
+public partial class ChapterSyncService(
     MakiDbContext db,
     SourceRegistry sourceRegistry,
     DownloadQueueService queue,
@@ -303,6 +304,7 @@ public class ChapterSyncService(
                     ? null
                     : await db.SourceReleases.Where(r => r.SourceMappingId == mapping.Id).ToListAsync(ct);
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
+                var listedIds = sourceChapters.Select(sc => sc.SourceChapterId).ToHashSet(StringComparer.Ordinal);
                 // A renumbered row this mapping links is found only through its link, never by its new
                 // number: a partial listing that leaves its entry out, or a new upload under that number,
                 // must not take it over.
@@ -314,7 +316,8 @@ public class ChapterSyncService(
                 {
                     var claim = claims.GetValueOrDefault(sc);
                     var match = claim
-                                ?? index.FirstMatch(sc, existing, skip: held)
+                                ?? (sc.Number is null ? UnnumberedMatch(index.Unnumbered, sc, mapping, listedIds, snapshotLinks, held) : null)
+                                ?? (sc.Number is null ? null : index.FirstMatch(sc, existing, skip: held))
                                 ?? MovedVolume(sc, mapping, snapshotLinks)
                                 ?? UntitledOneShot(index.Unnumbered, sc, mapping);
                     if (claim is null && PromotableOneShot(index.Unnumbered, sc) is { } unnumbered &&
@@ -1077,6 +1080,31 @@ public class ChapterSyncService(
         return untitled.FirstOrDefault(c => LinkedId(c) == sc.SourceChapterId)
                ?? untitled.FirstOrDefault(c => LinkedId(c) is null);
     }
+
+    /// <summary>
+    /// The row of an unnumbered listing: the one its own upload made, else the first with its title that no
+    /// other listed chapter of this mapping has. The title alone would give every "Bonus" of a series one row.
+    /// </summary>
+    private static Chapter? UnnumberedMatch(
+        IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping, IReadOnlySet<string> listedIds,
+        Dictionary<Chapter, SourceChapter> taken, IReadOnlySet<Chapter> held)
+    {
+        sc = ChapterIdentity.Labelled(sc);
+        string? LinkedId(Chapter c) => c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
+        static string Base(string? title) => RepeatSuffix().Replace(title?.Trim() ?? "", "");
+
+        var open = unnumbered
+            .Where(c => !taken.ContainsKey(c) && !held.Contains(c) && c.IsOneShot && SourceLanguages.Same(c.Language, sc.Language))
+            .ToList();
+        return open.FirstOrDefault(c => sc.SourceChapterId.Length > 0 && LinkedId(c) == sc.SourceChapterId &&
+                                        string.Equals(Base(c.Title), Base(sc.Title), StringComparison.OrdinalIgnoreCase))
+               ?? open.FirstOrDefault(c => ChapterIdentity.Matches(c, sc) &&
+                                           (LinkedId(c) is not { Length: > 0 } id || id == sc.SourceChapterId || !listedIds.Contains(id)));
+    }
+
+    /// <summary>What <see cref="SourceChapterList"/> adds to a title listed more than once.</summary>
+    [GeneratedRegex(@" \(\d+\)$")]
+    private static partial Regex RepeatSuffix();
 
     /// <summary>
     /// The chapter this same upload was listed as before the source corrected its volume, moved to the new

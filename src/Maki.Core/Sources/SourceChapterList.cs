@@ -23,7 +23,53 @@ public static class SourceChapterList
     public static List<SourceChapter> Normalize(
         IEnumerable<SourceChapter> chapters,
         Func<IEnumerable<SourceChapter>, SourceChapter>? preferred = null) =>
-        Normalize(chapters, c => c, preferred ?? (g => g.First()));
+        preferred is null
+            ? Normalize(NumberRepeats([.. chapters]), c => c, g => g.First())
+            : Normalize(chapters, c => c, preferred);
+
+    /// <summary>
+    /// Gives each further unnumbered chapter listed under a title its own ("Bonus", then "Bonus (2)"), oldest
+    /// first, so they are not taken for one. Uploads of different groups are the same chapter, and one id
+    /// listed twice is one chapter.
+    /// </summary>
+    internal static List<SourceChapter> NumberRepeats(IReadOnlyList<SourceChapter> chapters)
+    {
+        var repeats = chapters
+            .Select((c, at) => (Chapter: ChapterIdentity.Labelled(c), At: at))
+            .Where(x => x.Chapter.Number is null && !string.IsNullOrWhiteSpace(x.Chapter.Title))
+            .GroupBy(x => (Title: x.Chapter.Title!.Trim().ToUpperInvariant(), x.Chapter.Volume,
+                Language: SourceLanguages.Canonical(x.Chapter.Language), Group: x.Chapter.Group?.ToUpperInvariant()))
+            .Select(g => g.DistinctBy(x => x.Chapter.SourceChapterId, StringComparer.Ordinal).ToList())
+            .Where(g => g.Count > 1)
+            .ToList();
+        var result = chapters.ToList();
+        if (repeats.Count == 0)
+        {
+            return result;
+        }
+
+        var numbers = chapters.Select(c => c.Number).OfType<decimal>().ToList();
+        var newestFirst = numbers.Count > 1 && numbers[0] > numbers[^1];
+        foreach (var same in repeats)
+        {
+            if (newestFirst)
+            {
+                same.Reverse();
+            }
+
+            var ids = same.Select((x, n) => (x.Chapter.SourceChapterId, Title: n == 0 ? x.Chapter.Title : $"{x.Chapter.Title} ({n + 1})"))
+                .ToDictionary(x => x.SourceChapterId, x => x.Title, StringComparer.Ordinal);
+            for (var i = 0; i < result.Count; i++)
+            {
+                if (result[i].Number is null && ids.TryGetValue(result[i].SourceChapterId, out var title))
+                {
+                    result[i] = result[i] with { Title = title };
+                }
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// As <see cref="Normalize(IEnumerable{SourceChapter}, Func{IEnumerable{SourceChapter}, SourceChapter}?)"/>,
