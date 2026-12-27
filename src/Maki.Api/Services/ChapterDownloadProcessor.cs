@@ -523,6 +523,11 @@ public class ChapterDownloadProcessor(
                 if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, keptPath, kept,
                         new FileInfo(finalPath).Length, tmpCbz, chapter, series.Id) is { } swapFailure)
                 {
+                    if (!File.Exists(keptPath))
+                    {
+                        note?.Settled();
+                    }
+
                     await FailAsync(item, swapFailure, ct);
                     return DownloadOutcome.Settled;
                 }
@@ -631,9 +636,9 @@ public class ChapterDownloadProcessor(
                 {
                     TryDeleteFile(finalPath);
                 }
-                else
+                else if (await PutOriginalBackAsync(finalPath, keptPath, kept, chapter, series.Id))
                 {
-                    await PutOriginalBackAsync(finalPath, keptPath, kept, chapter, series.Id);
+                    note?.Settled();
                 }
 
                 if (chapterFile is { Id: > 0 })
@@ -647,6 +652,7 @@ public class ChapterDownloadProcessor(
             if (keptPath is not null)
             {
                 TryDeleteFile(keptPath);
+                note?.Settled();
             }
 
             seriesLock.Dispose();
@@ -1152,7 +1158,7 @@ public class ChapterDownloadProcessor(
             }
         }
 
-        IDisposable? begun;
+        SwapJournal.Swap? begun;
         try
         {
             begun = SwapJournal.Begin(paths, rootFolder.Path, series.Id, current.RelativePath, trashRelative, tmpCbz,
@@ -1171,6 +1177,11 @@ public class ChapterDownloadProcessor(
         if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashRelative, trashBytes, tmpCbz,
                 chapter, series.Id) is { } failure)
         {
+            if (!File.Exists(trashPath))
+            {
+                note?.Settled();
+            }
+
             TryDeleteFile(tmpCbz);
             await FailAsync(item, failure, ct);
             return DownloadOutcome.Settled;
@@ -1185,7 +1196,7 @@ public class ChapterDownloadProcessor(
         current.Group = group;
         current.SourceName = mapping.SourceName;
         current.SourceChapterId = sourceChapterId;
-        current.Size = new FileInfo(finalPath).Length;
+        current.Size = size;
         current.PageCount = measurement.PageCount;
         current.MedianWidth = measurement.MedianWidth;
         current.MedianHeight = measurement.MedianHeight;
@@ -1257,10 +1268,16 @@ public class ChapterDownloadProcessor(
             // trash copy, so where that fails it is stamped for the purge and an admin is told where it is.
             logger.LogError("The rows of upgraded {Path} did not commit; putting the original back from {Trash}",
                 finalPath, trashPath);
-            await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, series.Id);
+            if (await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, series.Id))
+            {
+                note?.Settled();
+            }
+
             archives.Invalidate(current.Id);
             throw;
         }
+
+        note?.Settled();
 
         if (queueConversion)
         {

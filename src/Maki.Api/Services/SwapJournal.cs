@@ -10,7 +10,7 @@ namespace Maki.Api.Services;
 /// <summary>
 /// A note on disk about a library file being replaced, written before the original goes into
 /// <c>.maki-trash</c> and removed once the rows are saved or the original is back. When the process ends in
-/// between, nothing else says that the trash holds the only copy of the original: no history row names it, and
+/// between, or anything throws there, nothing else says that the trash holds the only copy of the original: no history row names it, and
 /// a hardlinked copy keeps its old write time, so the purge would take it for expired trash.
 /// <see cref="RecoverAsync"/> puts such an original back. Kept in the config folder, so a start with nothing to
 /// recover never touches a library share.
@@ -37,12 +37,12 @@ public static class SwapJournal
 
     /// <summary>
     /// Records the swap and holds its trash path against a purge (<see cref="UpgradeTrash.KeepWhileSwapping"/>) until
-    /// the returned handle is disposed. Null when either file cannot be read, which the swap then reports itself.
+    /// the returned swap is disposed, which keeps the note unless <see cref="Swap.Settled"/> was called. Null when either file cannot be read, which the swap then reports itself.
     /// Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the note cannot be written;
     /// the swap must not start then.
     /// </summary>
     /// <param name="packaged">The file about to take the original's place.</param>
-    public static IDisposable? Begin(AppPaths paths, string root, int seriesId, string library, string trash, string packaged,
+    public static Swap? Begin(AppPaths paths, string root, int seriesId, string library, string trash, string packaged,
         int? chapterFileId, DateTime? replacedAt, bool dropOriginal, ILogger logger)
     {
         if (LibraryPaths.Resolve(root, library) is not { } libraryPath || Stamp.Of(libraryPath) is not { } original ||
@@ -69,15 +69,24 @@ public static class SwapJournal
             throw;
         }
 
-        return new Handle(note, held, logger);
+        return new Swap(note, held, logger);
     }
 
-    private sealed class Handle(string note, IDisposable held, ILogger logger) : IDisposable
+    public sealed class Swap(string note, IDisposable held, ILogger logger) : IDisposable
     {
+        private bool _settled;
+
+        /// <summary>The rows are saved, or the library holds the original again: nothing is left to recover.</summary>
+        public void Settled() => _settled = true;
+
         public void Dispose()
         {
             // The note goes first: while the path is held no recovery looks at it.
-            TryDelete(note, logger);
+            if (_settled)
+            {
+                TryDelete(note, logger);
+            }
+
             held.Dispose();
         }
     }

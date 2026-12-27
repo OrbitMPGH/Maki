@@ -281,7 +281,7 @@ public class PageConversionService(
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
             var trashRelative = keepOriginal ? await NewTrashPathAsync(row.Root, current, path, ct) : null;
-            IDisposable? begun;
+            SwapJournal.Swap? begun;
             try
             {
                 begun = trashRelative is null
@@ -301,6 +301,11 @@ public class PageConversionService(
             var swap = keepOriginal
                 ? Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
                 : Replace(path, tmp) ? SwapResult.Swapped : SwapResult.LeftAsItWas;
+            if (swap is SwapResult.LeftAsItWas or SwapResult.BeingRead or SwapResult.OriginalGone)
+            {
+                note?.Settled();
+            }
+
             if (swap is SwapResult.OriginalInTrash or SwapResult.OriginalGone)
             {
                 // The library file is neither the original nor the converted copy. A later pass would convert it
@@ -387,10 +392,16 @@ public class PageConversionService(
 
                 await db.SaveChangesAsync(CancellationToken.None);
                 await transaction.CommitAsync(CancellationToken.None);
+                note?.Settled();
             }
             catch when (trashRelative is not null)
             {
                 var back = PutOriginalBack(row.Root, trashRelative, path);
+                if (back != SwapResult.OriginalInTrash)
+                {
+                    note?.Settled();
+                }
+
                 archives.Invalidate(current.Id);
                 if (back is SwapResult.OriginalInTrash or SwapResult.OriginalGone)
                 {

@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Inbox;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -68,15 +69,12 @@ public class SwapJournalTests : IDisposable
 
     /// <summary>
     /// Runs the item and leaves things as a process that ended around the rename does: whatever was written so far stays,
-    /// and so does the note, which only a clean exit removes.
+    /// the note with it.
     /// </summary>
     private async Task KillAsync(int itemId, bool afterRename)
     {
-        string? note = null, text = null;
         _world.MoveOver = (from, to) =>
         {
-            note = Assert.Single(Directory.GetFiles(Notes));
-            text = File.ReadAllText(note);
             if (afterRename)
             {
                 UpgradeTrash.ReplaceFile(from, to);
@@ -86,8 +84,7 @@ public class SwapJournalTests : IDisposable
         };
         await _world.ProcessAsync(itemId);
         _world.MoveOver = UpgradeTrash.ReplaceFile;
-        Assert.NotNull(note);
-        File.WriteAllText(note, text);
+        Assert.Single(NotesLeft());
     }
 
     private async Task PurgeAsync()
@@ -201,6 +198,27 @@ public class SwapJournalTests : IDisposable
 
         Assert.Empty(NotesLeft());
         Assert.Equal(_original, File.ReadAllBytes(_path));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_original_that_could_not_be_put_back_goes_back_once_its_share_answers(bool upgrade)
+    {
+        var itemId = upgrade ? _world.QueueUpgrade(_chapterId, _fileId) : QueuePlain();
+        _world.MoveOver = (_, to) =>
+        {
+            File.Delete(to);
+            throw new IOException("the share went away");
+        };
+        await _world.ProcessAsync(itemId);
+        _world.MoveOver = UpgradeTrash.ReplaceFile;
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, Assert.Single(_world.Inbox.Raised).Type);
+        Assert.False(File.Exists(_path));
+
+        await PurgeAsync();
+
+        AssertOriginalBack();
     }
 
     /// <summary>Fails the save that completes the queue row, once.</summary>

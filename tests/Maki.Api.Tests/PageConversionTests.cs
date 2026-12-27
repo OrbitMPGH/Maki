@@ -1561,13 +1561,11 @@ public sealed class PageConversionSwapTests : PageConversionTestBase
         var (_, fileId, path) = JpegChapter(1);
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-60));
         var originalHash = Hash(path);
-        string? note = null, text = null;
+        var notes = Path.Combine(_world.Paths.ConfigDir, "swaps");
         using (var db = _world.Db.NewContext())
         {
             var service = Service(db, moveOver: (from, to) =>
             {
-                note = Assert.Single(Directory.GetFiles(Path.Combine(_world.Paths.ConfigDir, "swaps")));
-                text = File.ReadAllText(note);
                 UpgradeTrash.ReplaceFile(from, to);
                 throw new InvalidOperationException("the process ended here");
             });
@@ -1575,7 +1573,7 @@ public sealed class PageConversionSwapTests : PageConversionTestBase
         }
 
         Assert.NotEqual(originalHash, Hash(path));
-        File.WriteAllText(note!, text);
+        Assert.Single(Directory.GetFiles(notes));
         using (var db = _world.Db.NewContext())
         {
             await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance, _world.Paths)
@@ -1584,7 +1582,7 @@ public sealed class PageConversionSwapTests : PageConversionTestBase
 
         Assert.Equal(originalHash, Hash(path));
         Assert.Empty(TrashedOriginals());
-        Assert.False(File.Exists(note));
+        Assert.Empty(Directory.GetFiles(notes));
     }
 
     [Fact]
