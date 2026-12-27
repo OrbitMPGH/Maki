@@ -18,6 +18,7 @@ const SSO_ERRORS: Record<string, MessageDescriptor> = {
   linkNewAccountFailed: msg`Could not link that login to a new account`,
   noAccountLinked: msg`No Maki account is linked to that login`,
   noSubject: msg`The identity provider returned no subject`,
+  providerUnreachable: msg`The identity provider could not be reached. Try again later, or sign in with your password.`,
   usernameExists: msg`An account with that username already exists`,
 }
 

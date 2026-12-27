@@ -26,6 +26,7 @@ public static class SsoErrorCodes
         "linkNewAccountFailed",
         "noAccountLinked",
         "noSubject",
+        "providerUnreachable",
         "usernameExists",
         Fallback,
     ];
