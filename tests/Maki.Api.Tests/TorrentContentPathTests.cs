@@ -79,6 +79,22 @@ public class TorrentContentPathTests : IDisposable
         Assert.Equal(Path.Combine(_mounted, "Berserk v01"), await ResolveAsync(item));
     }
 
+    // Parked before the files were recorded, or moved into the shared folder since.
+    [Fact]
+    public async Task A_torrent_without_a_folder_of_its_own_is_planned_from_its_own_files_or_not_at_all()
+    {
+        foreach (var name in new[] { "mine 1.jpg", "theirs 1.jpg" }) File.WriteAllText(Path.Combine(_mounted, name), "page");
+        var item = SeedParked("/dl");
+        _client.Torrents.Add(new ClientTorrent(
+            "abc123", "Berserk v01", 1.0, true, "/dl", DateTimeOffset.UtcNow, false, null, SharesFolder: true));
+
+        Assert.Null(await ResolveAsync(item));
+
+        _client.Files["abc123"] = ["mine 1.jpg"];
+        Assert.NotNull(await ResolveAsync(item));
+        Assert.Equal(["mine 1.jpg"], TorrentImportService.ReleaseInfoOf(item)!.ContentFiles);
+    }
+
     [Fact]
     public async Task A_client_that_is_down_falls_back_to_the_recorded_path_instead_of_throwing()
     {

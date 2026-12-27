@@ -225,4 +225,41 @@ public class TagsControllerTests : IDisposable
         Assert.Empty(await db.SeriesTags.ToListAsync());
         Assert.NotNull(await db.Series.FindAsync(seriesId));
     }
+
+    // A connection without tags covers every series, so losing its only one would widen it.
+    [Fact]
+    public async Task The_only_tag_of_a_notification_connection_cannot_be_deleted()
+    {
+        var only = await CreateTag("Kids");
+        var other = await CreateTag("Action");
+        using (var db = _db.NewContext())
+        {
+            db.Notifications.Add(new Notification { Name = "Family chat", Tags = [new NotificationTag { TagId = only.Id }] });
+            db.Notifications.Add(new Notification
+            {
+                Name = "Both", Tags = [new NotificationTag { TagId = only.Id }, new NotificationTag { TagId = other.Id }],
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.IsType<BadRequestObjectResult>(await Controller().Delete(only.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await Controller().Delete(other.Id, CancellationToken.None));
+
+        using var check = _db.NewContext();
+        Assert.Equal([1, 1], check.Notifications.Include(n => n.Tags).OrderBy(n => n.Name).Select(n => n.Tags.Count).ToList());
+    }
+
+    [Theory]
+    [InlineData("\u00c9cole", "\u00e9cole")]
+    [InlineData("\u00c9cole", "E\u0301cole")]
+    [InlineData("\u0415\u0434\u0430", "\u0435\u0434\u0430")]
+    public async Task Capitals_and_split_accents_outside_ascii_are_the_same_tag(string first, string second)
+    {
+        var tag = await CreateTag(first);
+        var other = await CreateTag("Drama");
+
+        Assert.Equal(tag.Id, (await CreateTag(second)).Id);
+        Assert.IsType<BadRequestObjectResult>(
+            await Controller().Update(other.Id, new UpdateTagRequest(second, null), CancellationToken.None));
+    }
 }

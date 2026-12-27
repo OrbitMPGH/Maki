@@ -26,6 +26,17 @@ fi
 
 export HOME=/config
 
+# With a read-only root and no tmpfs, /tmp takes no files, and large uploads, archive unpacking and the
+# browser all need some.
+if [ -z "${TMPDIR:-}" ] && ! [ -w /tmp ]; then
+  export TMPDIR="${MAKI_CONFIG_DIR:-/config}/cache/tmp"
+  mkdir -p "$TMPDIR"
+  [ "$as_root" -eq 0 ] || chown "$PUID:$PGID" "${TMPDIR%/tmp}" "$TMPDIR"
+fi
+
+# A crash in native code would otherwise leave a core file as big as Maki's memory in the container.
+ulimit -c 0
+
 # Preload jemalloc for Maki (dotnet and its .NET child processes) on x86_64, leaving entrypoint
 # helpers, HEALTHCHECK and Chromium on their own allocators. arm64 defaults to glibc until measured
 # on 4 KiB kernels (opt in with MAKI_ALLOCATOR=jemalloc). Set MAKI_ALLOCATOR=glibc to opt out on

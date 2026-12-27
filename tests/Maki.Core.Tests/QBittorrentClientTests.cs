@@ -301,4 +301,60 @@ public class QBittorrentClientTests
         Assert.Equal(new TorrentSeedLimits(ratio, minutes), limits);
         Assert.Contains("/api/v2/app/preferences", handler.Paths);
     }
+
+    [Fact]
+    public async Task A_changed_password_logs_in_again()
+    {
+        var handler = new RecordingHandler();
+        var client = new QBittorrentClient(handler);
+
+        await client.ListAsync(Settings());
+        await client.ListAsync(Settings() with { Password = "other" });
+
+        Assert.Equal(2, handler.Paths.Count(p => p.EndsWith("/auth/login")));
+    }
+
+    // qBittorrent answers a login that carries a live session cookie as good, whatever the password.
+    [Fact]
+    public async Task A_login_never_carries_the_cookie_of_an_earlier_one()
+    {
+        var cookies = new CookieContainer();
+        cookies.Add(new Uri("http://qbt.test:8080"), new Cookie("SID", "live"));
+        cookies.Add(new Uri("http://other.test"), new Cookie("SID", "kept"));
+
+        await Assert.ThrowsAsync<TorrentClientException>(() =>
+            new QBittorrentClient(new LoginHandler(HttpStatusCode.Unauthorized, null), cookies).PingAsync(Settings()));
+
+        Assert.Empty(cookies.GetCookies(new Uri("http://qbt.test:8080/api/v2/auth/login")));
+        Assert.Single(cookies.GetCookies(new Uri("http://other.test")));
+    }
+
+    [Theory]
+    [InlineData("/dl", "/dl/", true)]
+    [InlineData("D:\\\\dl", "D:/dl", true)]
+    [InlineData("/dl/Berserk", "/dl", false)]
+    [InlineData("/dl/Berserk.cbz", "/dl", false)]
+    public async Task A_torrent_without_a_folder_of_its_own_is_marked(string content, string save, bool shares)
+    {
+        var handler = new RecordingHandler
+        {
+            Torrents = $$"""[{"hash":"a","name":"n","state":"stalledUP","progress":1.0,"content_path":"{{content}}","save_path":"{{save}}","added_on":99999999999999999}]""",
+        };
+
+        var torrent = Assert.Single(await new QBittorrentClient(handler).ListAsync(Settings()));
+
+        Assert.Equal(shares, torrent.SharesFolder);
+        Assert.Equal(DateTimeOffset.UnixEpoch, torrent.AddedAt);
+    }
+
+    [Fact]
+    public async Task Files_are_listed_without_the_ones_left_out_of_the_download()
+    {
+        var handler = new RecordingHandler
+        {
+            Torrents = """[{"name":"v01.cbz","priority":1},{"name":"extras/a.cbz","priority":0},{"name":"extras/b.cbz","priority":7}]""",
+        };
+
+        Assert.Equal(["v01.cbz", "extras/b.cbz"], await new QBittorrentClient(handler).ListFilesAsync(Settings(), "abc"));
+    }
 }

@@ -3140,6 +3140,12 @@ msgstr "\"{label}\"이라는 태그가 이미 있습니다"
 msgid "error.tags.labelRequired"
 msgstr "레이블은 필수입니다"
 
+#. {label} is the tag's name.
+#. English: "{label}" is the only tag of a notification connection, which would notify about every series without it. An admin has to give that connection another tag or delete it first.
+#: src/Maki.Api/Controllers/TagsController.cs
+msgid "error.tags.onlyTagOfNotification"
+msgstr ""
+
 #. English: One or more tag ids do not exist
 #: src/Maki.Api/Controllers/TagsController.cs
 #, fuzzy
@@ -7679,6 +7685,12 @@ msgstr "파일을 읽을 수 없습니다. 다시 사용할 수 있을 때 재�
 #, fuzzy
 msgid "health.finding.accessDenied"
 msgstr "파일에 접근할 수 없습니다"
+
+#. The process ended twice while reading this file, so scans pass over it.
+#. English: Maki stopped twice while reading this file. Scans skip it until the file changes.
+#: src/Maki.Api/Services/HealthScanService.cs
+msgid "health.finding.stopsMaki"
+msgstr ""
 
 #. English: Archive is not linked to any chapter
 #: src/Maki.Api/Services/HealthScanService.cs

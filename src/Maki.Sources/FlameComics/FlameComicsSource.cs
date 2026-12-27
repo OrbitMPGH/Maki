@@ -210,5 +210,5 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     private static DateTime? UnixTime(JsonElement element, string name) =>
-        element.Int64OrNull(name) is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
+        element.Int64OrNull(name) is { } seconds ? Core.UnixTime.FromSeconds(seconds)?.UtcDateTime : null;
 }

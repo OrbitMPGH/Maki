@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Text.Json;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -149,7 +150,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
                 // them all into one row.
                 Title: parsed.Number is null ? rawNumber : null,
                 Language: "es",
-                ReleaseDate: DateTimeOffset.FromUnixTimeMilliseconds(create.Value).UtcDateTime,
+                ReleaseDate: UnixTime.FromMilliseconds(create.Value)?.UtcDateTime,
                 Url: url));
         }
 

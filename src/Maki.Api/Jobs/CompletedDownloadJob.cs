@@ -331,10 +331,16 @@ public class CompletedDownloadJob(
             // Compared on every poll: a client with a temp folder moves the content when it finishes,
             // and a user can move a torrent's storage by hand. Never recorded mid-download, when the
             // files may be preallocated and half written.
-            if (torrent.IsComplete && info.ContentPath != torrent.ContentPath)
+            var folderUnlisted = false;
+            if (torrent.IsComplete && (info.ContentPath != torrent.ContentPath || torrent.SharesFolder != info.ContentFiles is not null))
             {
-                info = info with { ContentPath = torrent.ContentPath };
-                item.ReleaseInfoJson = JsonSerializer.Serialize(info);
+                var files = torrent.SharesFolder ? await TorrentImportService.FilesOfAsync(torrentClients.For(client.Kind), client, torrent, logger, ct) : null;
+                folderUnlisted = torrent.SharesFolder && files is null;
+                if (!folderUnlisted)
+                {
+                    info = info with { ContentPath = torrent.ContentPath, ContentFiles = files };
+                    item.ReleaseInfoJson = JsonSerializer.Serialize(info);
+                }
             }
 
             // A duplicate add the client accepted, or a torrent claimed by name, was in the client before this
@@ -370,7 +376,7 @@ public class CompletedDownloadJob(
 
             // The client reports the path as it sees it; rewrite it to how Maki does
             // when the two run under different mounts (e.g. the client in Docker).
-            if (torrent.IsComplete && item.Status != QueueStatus.AwaitingImport &&
+            if (torrent.IsComplete && !folderUnlisted && item.Status != QueueStatus.AwaitingImport &&
                 !await _imports.TryImportAsync(item, PathRemapper.Map(torrent.ContentPath, pathMap.From, pathMap.To), ct))
             {
                 continue;

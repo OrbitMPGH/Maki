@@ -148,10 +148,21 @@ export function formatWeekdayDateTime(value: string | number | Date): string {
   return Number.isNaN(date.getTime()) ? '' : unbrokenTime(weekdayDateTime(), date)
 }
 
+/**
+ * The day a release window starts or ends on, here. Windows are counted on from the last release, which is a
+ * real moment from some sources and a bare date from others, sent as midnight UTC. That date is the same everywhere.
+ */
+export function windowDay(value: string | number | Date): Date {
+  const date = new Date(value)
+  return date.getTime() % 86_400_000 === 0
+    ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    : date
+}
+
 /** "Fri 24 Oct to Sun 26 Oct" as the language writes a range, collapsing to one day when both fall on it. */
 export function formatDayRange(start: string | number | Date, end: string | number | Date): string {
-  const from = new Date(start)
-  const to = new Date(end)
+  const from = windowDay(start)
+  const to = windowDay(end)
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return ''
   return from.toDateString() === to.toDateString() ? weekdayDate().format(from) : weekdayDate().formatRange(from, to)
 }

@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
-import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime } from '../../format'
+import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime, windowDay } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { IconCalendarEvent, IconClock, type Icon } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
@@ -23,7 +23,7 @@ function startOfDay(value: Date): Date {
 }
 
 /** Whole local days from `today` to the day `value` falls on. Rounded so a DST shift can't skew it. */
-function dayIndex(today: Date, value: string): number {
+function dayIndex(today: Date, value: string | Date): number {
   return Math.round((startOfDay(new Date(value)).getTime() - today.getTime()) / DAY_MS)
 }
 
@@ -41,7 +41,7 @@ function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
       const { windowStart, windowEnd, announcedAt, state } = item.outlook
       const span: [number, number] | null =
         state === 'Expected' && windowStart && windowEnd
-          ? [dayIndex(today, windowStart), dayIndex(today, windowEnd)]
+          ? [dayIndex(today, windowDay(windowStart)), dayIndex(today, windowDay(windowEnd))]
           : null
       const announced = announcedAt ? dayIndex(today, announcedAt) : null
       const first = Math.min(span ? Math.max(span[0], 0) : Infinity, announced ?? Infinity)

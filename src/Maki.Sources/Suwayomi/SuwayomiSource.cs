@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -342,7 +343,7 @@ public sealed partial class SuwayomiSource(
             parsed.Volume,
             TitleOf(chapter.Name),
             language,
-            chapter.UploadDate > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(chapter.UploadDate).UtcDateTime : null,
+            chapter.UploadDate > 0 ? UnixTime.FromMilliseconds(chapter.UploadDate)?.UtcDateTime : null,
             chapter.RealUrl,
             string.IsNullOrWhiteSpace(chapter.Scanlator) ? null : chapter.Scanlator.Trim());
     }

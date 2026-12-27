@@ -227,7 +227,7 @@ public partial class DelugeClient : ITorrentClient
             || state.Equals("Moving", StringComparison.OrdinalIgnoreCase);
 
         var message = String(t, "message");
-        var addedAt = DateTimeOffset.FromUnixTimeMilliseconds((long)(Number(t, "time_added") * 1000));
+        var addedAt = UnixTime.FromMilliseconds((long)(Number(t, "time_added") * 1000)) ?? DateTimeOffset.UnixEpoch;
         return new ClientTorrent(
             hash,
             String(t, "name") ?? string.Empty,

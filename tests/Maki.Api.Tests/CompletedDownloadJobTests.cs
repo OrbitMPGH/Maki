@@ -1335,4 +1335,48 @@ public class CompletedDownloadJobTests : IDisposable
             Directory.Delete(library, recursive: true);
         }
     }
+
+    /// <summary>
+    /// qBittorrent without a subfolder reports its whole downloads folder as the torrent's content. Another
+    /// download lying there must not come in, and nothing is imported while the client has not said which files count.
+    /// </summary>
+    [Fact]
+    public async Task A_torrent_sharing_its_folder_imports_only_its_own_files()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v02 (Digital).cbz"), ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("Berserk - c002 - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            using (var db = _db.NewContext())
+            {
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 2, Volume = 2, Language = "en" });
+                db.SaveChanges();
+            }
+
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null,
+                SharesFolder: true));
+
+            await RunAsync();
+            Assert.Equal(QueueStatus.Downloading, Reload(id).Status);
+            Assert.Null(ContentPathOf(id));
+
+            _client.Files["abc123"] = ["Berserk v01 (Digital).cbz"];
+            await RunAsync();
+
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+            using var check = _db.NewContext();
+            Assert.Equal([1m], check.Chapters.Where(c => c.ChapterFileId != null).Select(c => c.Number!.Value).ToList());
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
 }

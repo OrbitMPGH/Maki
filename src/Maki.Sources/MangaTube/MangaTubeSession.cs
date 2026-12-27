@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -174,7 +175,7 @@ internal sealed partial class MangaTubeSession(
         var colon = value.IndexOf(':');
         var expiryPart = colon >= 0 ? value[..colon] : value;
         return long.TryParse(expiryPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var epochMs)
-            ? DateTimeOffset.FromUnixTimeMilliseconds(epochMs)
+            ? UnixTime.FromMilliseconds(epochMs)
             : null;
     }
 
