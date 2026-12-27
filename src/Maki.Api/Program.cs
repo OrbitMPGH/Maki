@@ -78,6 +78,9 @@ using Microsoft.EntityFrameworkCore;
 using Quartz;
 using Serilog;
 
+// Reading a response in a charset .NET does not carry itself (Shift_JIS, EUC-KR, windows-1251) throws without this.
+System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
 // A child process the upscaler starts to try an engine configuration before the server loads it: no logging, no config.
 if (args is [Maki.Api.Services.Upscaling.UpscaleProbe.Argument, var probeRequest])
 {
