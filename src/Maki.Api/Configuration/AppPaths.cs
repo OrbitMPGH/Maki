@@ -55,9 +55,23 @@ public class AppPaths
     /// typed, which made a folder named "~".
     /// </summary>
     internal static string ExpandHome(string path) =>
-        path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)
-            ? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[1..])
-            : path;
+        ExpandHome(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static string ExpandHome(string path, string home)
+    {
+        if (path != "~" && !path.StartsWith("~/", StringComparison.Ordinal) && !path.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        if (string.IsNullOrEmpty(home))
+        {
+            throw new InvalidOperationException(
+                $"MAKI_CONFIG_DIR is {path}, and the user Maki runs as has no home folder. Write the whole path instead");
+        }
+
+        return path.Length == 1 ? home : home.TrimEnd('/', '\\') + path[1..];
+    }
 
     public string ConfigDir { get; }
     public string ConfigFile => Path.Combine(ConfigDir, "config.json");

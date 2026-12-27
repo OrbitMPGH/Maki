@@ -219,7 +219,7 @@ public static class AuthServiceCollectionExtensions
                     ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                         .CreateLogger("Maki.Api.Auth.Oidc")
                         .LogWarning(ctx.Failure, "Single sign-on remote failure");
-                    ctx.Response.Redirect("/login?ssoError=" + SsoErrorCodes.Fallback);
+                    ctx.Response.Redirect("/login?ssoError=" + SsoErrorCodes.ForFailure(ctx.Failure));
                     return Task.CompletedTask;
                 };
             });

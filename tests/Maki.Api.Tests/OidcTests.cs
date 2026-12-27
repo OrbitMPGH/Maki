@@ -25,6 +25,34 @@ public class OidcTests
 {
     // ---- claims from UserInfo ----
 
+    [Theory]
+    [InlineData("""{"email":"other@example.com","email_verified":true}""", false)]
+    [InlineData("""{"email":"ADA@example.com","email_verified":true}""", true)]
+    [InlineData("""{"email_verified":true}""", true)]
+    public async Task UserInfoVerifiesOnlyItsOwnAddress(string userInfo, bool verified)
+    {
+        using var fixture = new TestDb();
+        var actions = new ClaimActionCollection();
+        AuthServiceCollectionExtensions.MapUserInfoClaims(actions, await LoadAsync(fixture));
+        var identity = new ClaimsIdentity([new Claim("sub", "1"), new Claim("email", "ada@example.com")]);
+        using var info = System.Text.Json.JsonDocument.Parse(userInfo);
+
+        foreach (var action in actions)
+        {
+            action.Run(info.RootElement, identity, "issuer");
+        }
+
+        Assert.Equal(verified, OidcClaimMapper.EmailVerified(identity.Claims.ToList()));
+    }
+
+    [Fact]
+    public void AProviderThatNeverAnsweredIsNotAFailedSignIn()
+    {
+        Assert.Equal("providerUnreachable", SsoErrorCodes.ForFailure(new InvalidOperationException("", new HttpRequestException("refused"))));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(new HttpRequestException("no", null, System.Net.HttpStatusCode.Unauthorized)));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(null));
+    }
+
     [Fact]
     public async Task ClaimsTheProviderOnlyGivesThroughUserInfoCount()
     {

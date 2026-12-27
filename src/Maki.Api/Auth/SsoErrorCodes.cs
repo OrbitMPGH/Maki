@@ -31,6 +31,23 @@ public static class SsoErrorCodes
         Fallback,
     ];
 
+    /// <summary>
+    /// The code for an error the sign-in handler stopped at. A provider that never answered (also behind
+    /// settings read earlier, which the handler keeps for a day) is told apart from one that said no.
+    /// </summary>
+    public static string ForFailure(Exception? failure)
+    {
+        for (var ex = failure; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is HttpRequestException { StatusCode: null } or TaskCanceledException or TimeoutException)
+            {
+                return "providerUnreachable";
+            }
+        }
+
+        return Fallback;
+    }
+
     /// <summary>The code for a catalogue key such as <c>error.auth.ssoAlreadyLinked</c>; the fallback for anything else.</summary>
     public static string FromKey(string? key)
     {

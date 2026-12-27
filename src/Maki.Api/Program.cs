@@ -133,7 +133,6 @@ try
 
     // Apply a restore staged by a previous run before anything reads config.json or opens the DB.
     RestoreBootstrap.ApplyPendingRestore(paths, MakiLogging.CreateLogger("Restore"));
-    ConfigFolderChecks.CloseToOthers(paths, MakiLogging.CreateLogger("Startup"));
     ConfigFolderChecks.SetAsideBrokenKeys(paths, MakiLogging.CreateLogger("Startup"));
 
     configFile = new ConfigFileProvider(paths);
@@ -148,6 +147,8 @@ try
     }
 
     SqliteStartup.Prepare(paths, startupLog);
+    // After the database is there: a first run creates it, with the rights every new file gets.
+    ConfigFolderChecks.CloseToOthers(paths, startupLog);
 }
 catch (Exception ex) when (ex is not HostAbortedException)
 {

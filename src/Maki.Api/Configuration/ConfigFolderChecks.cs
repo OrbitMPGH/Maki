@@ -1,9 +1,10 @@
 using System.Xml;
 using System.Xml.Linq;
+using Maki.Core.Storage;
 
 namespace Maki.Api.Configuration;
 
-/// <summary>What is looked at in the config folder at every start, before anything reads from it.</summary>
+/// <summary>What is looked at in the config folder at every start.</summary>
 public static class ConfigFolderChecks
 {
     private const UnixFileMode Others = UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
@@ -23,7 +24,10 @@ public static class ConfigFolderChecks
         string[] secrets =
         [
             paths.BackupDir, paths.DataProtectionKeysDir, paths.RestorePendingDir,
-            paths.DatabasePath, paths.DatabasePath + "-wal", paths.DatabasePath + "-shm",
+            .. new[] { "", "-wal", "-shm" }.SelectMany(suffix => new[]
+            {
+                paths.DatabasePath + suffix, paths.DatabasePath + suffix + RestoreBootstrap.PreRestoreSuffix,
+            }),
         ];
         foreach (var path in secrets)
         {
@@ -102,11 +106,15 @@ public static class ConfigFolderChecks
             var full = Path.GetFullPath(directory);
             if (OperatingSystem.IsWindows())
             {
-                return full.StartsWith(@"\\", StringComparison.Ordinal) ||
+                var device = full.StartsWith(@"\\?\", StringComparison.Ordinal) && !full.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase);
+                return full.StartsWith(@"\\", StringComparison.Ordinal) && !device ||
                        new DriveInfo(full).DriveType == DriveType.Network ? "SMB" : null;
             }
 
-            return NetworkName(new DriveInfo(full).DriveFormat);
+            // A drive is known by its mount point, which is often a folder above this one.
+            var drives = DriveInfo.GetDrives();
+            var mount = DiskSpace.LongestMount(full, drives.Select(d => d.Name), StringComparison.Ordinal);
+            return drives.FirstOrDefault(d => d.Name == mount) is { } drive ? NetworkName(drive.DriveFormat) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

@@ -19,6 +19,13 @@ internal sealed class UserInfoClaimAction(string name) : ClaimAction(name, Claim
             return;
         }
 
+        // It speaks for UserInfo's own address, which need not be the one the ID token gave.
+        if (ClaimType == "email_verified" && EmailOf(userData) is { } address &&
+            identity.FindFirst("email") is { } email && !string.Equals(email.Value, address, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         foreach (var property in userData.EnumerateObject())
         {
             if (!string.Equals(property.Name, ClaimType, StringComparison.OrdinalIgnoreCase))
@@ -44,4 +51,7 @@ internal sealed class UserInfoClaimAction(string name) : ClaimAction(name, Claim
             }
         }
     }
+
+    private static string? EmailOf(JsonElement userData) =>
+        userData.TryGetProperty("email", out var email) && email.ValueKind == JsonValueKind.String ? email.GetString() : null;
 }

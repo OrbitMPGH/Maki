@@ -3646,7 +3646,7 @@ function SeriesDetailBody() {
                                 changeTab('chapters')
                               }}
                           >
-                            <Plural value={alertDelistedIds.length} one="Show it" other="Show them" />
+                            <Plural value={alertDelistedIds.length} _1="Show it" other="Show them" />
                           </Button>
                           {canEditMetadata && (
                               <Button
@@ -3656,7 +3656,7 @@ function SeriesDetailBody() {
                                   loading={clearDelisted.isPending && keepingFrom === 'alert'}
                                   onClick={() => keepDelisted(alertDelistedIds, 'alert')}
                               >
-                                <Plural value={alertDelistedIds.length} one="Keep it" other="Keep them" />
+                                <Plural value={alertDelistedIds.length} _1="Keep it" other="Keep them" />
                               </Button>
                           )}
                             </>
@@ -3665,7 +3665,7 @@ function SeriesDetailBody() {
                         <Text size="sm">
                           <Plural
                               value={alertDelistedIds.length}
-                              one="No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it."
+                              _1="No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it."
                               other="No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them."
                           />
                         </Text>
@@ -4469,7 +4469,7 @@ function SeriesDetailBody() {
                                   note: (
                                       <Plural
                                           value={deleteFilesPlan.others}
-                                          one="It is in the same volume file."
+                                          _1="It is in the same volume file."
                                           other="They are in the same volume files."
                                       />
                                   ),

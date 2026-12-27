@@ -12,9 +12,10 @@ as_root=1
 # linuxserver-style user mapping: run with the host user's uid/gid so files in
 # /config and the library get the right owner. gosu takes numeric ids directly,
 # so no passwd/group entries are needed (the base image may already use these ids).
-mkdir -p /config
-if [ "$as_root" -eq 0 ] && ! [ -w /config ]; then
-  echo "Error: /config is not writable by user $(id -u):$(id -g). Give that user the folder on the host, or drop the --user option and set PUID and PGID instead." >&2
+if [ "$as_root" -eq 1 ]; then
+  mkdir -p /config
+elif [ "${MAKI_CONFIG_DIR:-/config}" = "/config" ] && ! [ -w /config ]; then
+  echo "Error: /config is missing or not writable by user $(id -u):$(id -g). Give that user the folder on the host, or drop the --user option and set PUID and PGID instead." >&2
   exit 1
 fi
 # Only touch what is not already ours: /config holds the page caches and the multi-GB dump, and a

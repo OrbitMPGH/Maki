@@ -77,7 +77,6 @@ public class HealthScanService(MakiDbContext db)
             if (seriesRootId != null && root.Id != seriesRootId) continue;
             try
             {
-                HealthPaths.Resolve(root.Path, ".maki-health-check");
                 var tracked = await db.ChapterFiles.AsNoTracking()
                     .Where(f => db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == root.Id))
                     .Where(f => scan.SeriesId == null || f.SeriesId == scan.SeriesId)
@@ -86,6 +85,7 @@ public class HealthScanService(MakiDbContext db)
                 // The empty mount point of a share that dropped off would read as every file missing.
                 if (!await RootAvailability.IsOnlineAsync(root.Path, tracked.Count > 0, ct))
                     throw new IOException("Root folder unavailable");
+                HealthPaths.Resolve(root.Path, ".maki-health-check");
                 // A series scan only ever reports that series' tracked files, so it needs only the
                 // inventory rows for them; a row still unlinked from the last full sweep is matched
                 // by path, in either separator, or a second row would be created for the same file.
@@ -124,9 +124,14 @@ public class HealthScanService(MakiDbContext db)
                 foreach (var known in knownFiles.Where(f => !f.Removed)) paths.Add(LibraryPaths.ComparisonKey(known.RelativePath));
                 // Series and selected-file scans do not enumerate unrelated unlinked archives.
                 var enumerated = new HashSet<string>(StringComparer.Ordinal);
+                var unlisted = new List<string>();
                 if (scan.SeriesId == null && selected.Length == 0)
                     foreach (var path in HealthPaths.Archives(root.Path,
-                                 (folder, ex) => scan.Error = HealthScanProblems.WithFolder(scan.Error, root, folder, ex)))
+                                 (folder, ex) =>
+                                 {
+                                     scan.Error = HealthScanProblems.WithFolder(scan.Error, root, folder, ex);
+                                     unlisted.Add(folder + Path.DirectorySeparatorChar);
+                                 }))
                     {
                         ct.ThrowIfCancellationRequested();
                         var key = LibraryPaths.ComparisonKey(Path.GetRelativePath(root.Path, path));
@@ -148,6 +153,13 @@ public class HealthScanService(MakiDbContext db)
                     {
                         scan.Error = HealthScanProblems.WithFolder(scan.Error, root,
                             LibraryPaths.FindLink(root.Path, Path.Combine(root.Path, relative)) ?? root.Path, ex);
+                        StampUnchecked(key, relative, trackedFile);
+                        continue;
+                    }
+
+                    // Its folder could not be listed, so nothing says whether the file is there.
+                    if (unlisted.Any(folder => absolute.StartsWith(folder, LibraryPaths.PathComparison)))
+                    {
                         StampUnchecked(key, relative, trackedFile);
                         continue;
                     }

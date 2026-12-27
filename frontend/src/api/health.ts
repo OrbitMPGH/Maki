@@ -382,7 +382,7 @@ export function useHealthAction() {
     {
       meta: { silent: true },
       // A deleted, unlinked or imported file changes the chapter counts Library and Home show.
-      invalidates: ['health-workspace', 'health', 'needs-you', 'series', 'chapters', 'series-files', ['home', 'recently-added']],
+      invalidates: ['health-workspace', 'health', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
     },
   )
 }

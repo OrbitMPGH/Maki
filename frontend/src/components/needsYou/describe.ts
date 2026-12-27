@@ -233,7 +233,7 @@ export const CAUSES: Record<string, Cause> = {
   }),
   needsPurchase: (entry, source) => ({
     icon: IconLock,
-    title: plural(entry.count, { one: `${source} wants this chapter bought`, other: `${source} wants these chapters bought` }),
+    title: plural(entry.count, { 1: `${source} wants this chapter bought`, other: `${source} wants these chapters bought` }),
     reason: downloads(entry),
     short: msg`Chapters not bought`,
     covers: true,
@@ -241,7 +241,7 @@ export const CAUSES: Record<string, Cause> = {
   earlyAccess: (entry, source) => ({
     icon: IconLock,
     title: plural(entry.count, {
-      one: `${source} has this chapter in early access`,
+      1: `${source} has this chapter in early access`,
       other: `${source} has these chapters in early access`,
     }),
     reason: downloads(entry),
@@ -256,7 +256,7 @@ export const CAUSES: Record<string, Cause> = {
   }),
   noSource: (entry, _source, words) => ({
     icon: IconLinkOff,
-    title: plural(entry.count, { one: 'No source has this chapter', other: 'No source has these chapters' }),
+    title: plural(entry.count, { 1: 'No source has this chapter', other: 'No source has these chapters' }),
     reason: entry.facts.reason === 'error.download.noMoreSources' ? downloads(entry) : downloadsAndWhy(entry, words),
     short: msg`Chapters without source`,
     covers: true,
@@ -299,7 +299,7 @@ export const CAUSES: Record<string, Cause> = {
   }),
   gone: (entry) => ({
     icon: IconGhost,
-    title: plural(entry.count, { one: 'This chapter is gone', other: 'These chapters are gone' }),
+    title: plural(entry.count, { 1: 'This chapter is gone', other: 'These chapters are gone' }),
     reason: downloads(entry),
     short: msg`Chapters are gone`,
     covers: true,

@@ -57,6 +57,16 @@ msgstr "(아래 작품)"
 
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {{source} has this chapter in early access} other {{source} has these chapters in early access}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {{source} wants this chapter bought} other {{source} wants these chapters bought}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
 msgid "{0, plural, =1 {Answer the request} other {Answer # requests}}"
 msgstr ""
 
@@ -75,6 +85,21 @@ msgstr ""
 msgid "{0, plural, =1 {Every minute} other {Every # minutes}}"
 msgstr ""
 
+#. placeholder {0}: deleteFilesPlan.others
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, =1 {It is in the same volume file.} other {They are in the same volume files.}}"
+msgstr ""
+
+#. placeholder {0}: data?.files || 2
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "{0, plural, =1 {It stays on disk.} other {They stay on disk.}}"
+msgstr ""
+
+#. placeholder {0}: alertDelistedIds.length
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, =1 {Keep it} other {Keep them}}"
+msgstr ""
+
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
 msgid "{0, plural, =1 {Look at the file} other {Look at # files}}"
@@ -90,9 +115,24 @@ msgstr ""
 msgid "{0, plural, =1 {Match the series} other {Match # series}}"
 msgstr ""
 
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {No source has this chapter} other {No source has these chapters}}"
+msgstr ""
+
+#. placeholder {0}: alertDelistedIds.length
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, =1 {No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it.} other {No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them.}}"
+msgstr ""
+
 #. placeholder {0}: intervalMinutes / 60
 #: src/pages/settings/IntegrationCards.tsx
 msgid "{0, plural, =1 {On, every hour} other {On, every # hours}}"
+msgstr ""
+
+#. placeholder {0}: alertDelistedIds.length
+#: src/pages/SeriesDetailPage.tsx
+msgid "{0, plural, =1 {Show it} other {Show them}}"
 msgstr ""
 
 #. placeholder {0}: entry.count
@@ -108,6 +148,11 @@ msgstr ""
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
 msgid "{0, plural, =1 {The torrent is not in the download client} other {# torrents are not in the download client}}"
+msgstr ""
+
+#. placeholder {0}: entry.count
+#: src/components/needsYou/describe.ts
+msgid "{0, plural, =1 {This chapter is gone} other {These chapters are gone}}"
 msgstr ""
 
 #. placeholder {0}: entry.count
@@ -167,16 +212,6 @@ msgstr "{0, plural, other {{scanTime}, 하루 업그레이드 #개}}"
 #, fuzzy
 msgid "{0, plural, one {{settings}: # file, {saved} saved} other {{settings}: # files, {saved} saved}}"
 msgstr "{0, plural, other {{settings}: 파일 #개, {saved} 저장됨}}"
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {{source} has this chapter in early access} other {{source} has these chapters in early access}}"
-msgstr ""
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {{source} wants this chapter bought} other {{source} wants these chapters bought}}"
-msgstr ""
 
 #. placeholder {0}: chapters.length
 #: src/pages/HealthPage.tsx
@@ -980,21 +1015,6 @@ msgstr "{0, plural, other {시리즈 #개 가져오기}}"
 msgid "{0, plural, one {Indexing, {scanned} of # series} other {Indexing, {scanned} of # series}}"
 msgstr ""
 
-#. placeholder {0}: deleteFilesPlan.others
-#: src/pages/SeriesDetailPage.tsx
-msgid "{0, plural, one {It is in the same volume file.} other {They are in the same volume files.}}"
-msgstr ""
-
-#. placeholder {0}: data?.files || 2
-#: src/components/series/RemoveSeriesDialog.tsx
-msgid "{0, plural, one {It stays on disk.} other {They stay on disk.}}"
-msgstr ""
-
-#. placeholder {0}: alertDelistedIds.length
-#: src/pages/SeriesDetailPage.tsx
-msgid "{0, plural, one {Keep it} other {Keep them}}"
-msgstr ""
-
 #. placeholder {0}: r.cleared
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -1035,16 +1055,6 @@ msgstr "{0, plural, other {다음 항목은 #일 후 삭제됩니다}}"
 #, fuzzy
 msgid "{0, plural, one {No longer want # chapter} other {No longer want # chapters}}"
 msgstr "{0, plural, other {원하지 않는 챕터 #개}}"
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {No source has this chapter} other {No source has these chapters}}"
-msgstr ""
-
-#. placeholder {0}: alertDelistedIds.length
-#: src/pages/SeriesDetailPage.tsx
-msgid "{0, plural, one {No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it.} other {No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them.}}"
-msgstr ""
 
 #. placeholder {0}: prepared.chapters
 #: src/pages/settings/UpscalingSection.tsx
@@ -1202,11 +1212,6 @@ msgstr "{0, plural, other {시리즈 #개에 페이지 변환 설정}}"
 msgid "{0, plural, one {Show all #} other {Show all #}}"
 msgstr "{0, plural, other {전체 #개 표시}}"
 
-#. placeholder {0}: alertDelistedIds.length
-#: src/pages/SeriesDetailPage.tsx
-msgid "{0, plural, one {Show it} other {Show them}}"
-msgstr ""
-
 #. placeholder {0}: shown.length
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -1253,11 +1258,6 @@ msgstr "{0, plural, other {시리즈 폴더 #개가 모두 있습니다.}}"
 #, fuzzy
 msgid "{0, plural, one {This backup has no manga in the library. # manga that is not in the library was skipped.} other {This backup has no manga in the library. # manga that are not in the library were skipped.}}"
 msgstr "{0, plural, other {이 백업에는 라이브러리에 있는 만화가 없습니다. 라이브러리에 없는 만화 #개를 건너뛰었습니다.}}"
-
-#. placeholder {0}: entry.count
-#: src/components/needsYou/describe.ts
-msgid "{0, plural, one {This chapter is gone} other {These chapters are gone}}"
-msgstr ""
 
 #. placeholder {0}: r.unlinked
 #: src/pages/SeriesDetailPage.tsx
@@ -2659,6 +2659,10 @@ msgstr ""
 msgid "{feel}, {feelReasons}"
 msgstr "{feel}, {feelReasons}"
 
+#: src/pages/HealthPage.tsx
+msgid "{fileCount, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
+
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
@@ -2686,10 +2690,6 @@ msgstr "{fileCount, plural, other {파일 #개}}"
 #, fuzzy
 msgid "{fileCount, plural, one {# single file} other {# single files}}"
 msgstr "{fileCount, plural, other {단일 챕터 파일 #개}}"
-
-#: src/pages/HealthPage.tsx
-msgid "{fileCount, plural, one {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
-msgstr ""
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -27145,6 +27145,7 @@ msgstr "읽음"
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/series/ChapterTableRows.tsx
 #: src/lib/toast.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgctxt "open to read"
@@ -34591,6 +34592,10 @@ msgstr "저장된 소스의 ID는 바꿀 수 없습니다. 대신 새 소스로 
 
 #: src/api/ssoErrors.ts
 msgid "The identity provider could not be reached. Try again later, or sign in with your password."
+msgstr ""
+
+#: src/api/ssoErrors.ts
+msgid "The identity provider could not be reached. Try again later."
 msgstr ""
 
 #: src/api/ssoErrors.ts

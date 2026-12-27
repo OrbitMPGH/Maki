@@ -14,4 +14,12 @@ public class AppPathsHomeTests
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.Equal(expands ? home + configured[1..] : configured, AppPaths.ExpandHome(configured));
     }
+
+    [Fact]
+    public void A_user_without_a_home_folder_is_told_and_the_root_as_home_adds_no_second_slash()
+    {
+        Assert.Throws<InvalidOperationException>(() => AppPaths.ExpandHome("~/.config/Maki", ""));
+        Assert.Equal("/.config/Maki", AppPaths.ExpandHome("~/.config/Maki", "/"));
+        Assert.Equal("/config", AppPaths.ExpandHome("/config", ""));
+    }
 }

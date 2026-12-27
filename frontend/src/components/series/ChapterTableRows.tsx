@@ -603,7 +603,7 @@ export const ChapterRow = memo(function ChapterRow({
                     to={`/read/${c.id}`}
                     variant="subtle"
                     color="brand"
-                    data-tip={t`Read`}
+                    data-tip={t({ message: 'Read', context: 'open to read' })}
                     aria-label={t`Read ${chapterLbl}`}
                 >
                   <IconBook size={19} />

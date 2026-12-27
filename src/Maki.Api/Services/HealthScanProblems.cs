@@ -44,6 +44,8 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
         {
             UnauthorizedAccessException => Denied,
             InvalidOperationException => Link,
+            // Listing a share that does not answer would hang the scan here instead.
+            _ when RootAvailability.IsStalled(root.Path) => Offline,
             _ => LibraryPaths.RootListable(root.Path) ? Unreadable : Offline,
         }));
         return JsonSerializer.Serialize(problems, HealthScanService.Json);

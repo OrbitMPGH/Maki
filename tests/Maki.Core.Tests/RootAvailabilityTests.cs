@@ -7,6 +7,24 @@ public class RootAvailabilityTests
     private static readonly TimeSpan Soon = TimeSpan.FromMilliseconds(50);
 
     [Fact]
+    public async Task A_folder_given_up_on_is_stalled_for_every_check_until_it_answers()
+    {
+        using var mount = new ManualResetEventSlim();
+        var asked = 0;
+        var root = $"/stalled-{Guid.NewGuid():N}";
+        Assert.False(await RootAvailability.IsOnlineAsync(root, "folder", _ => { mount.Wait(); return false; }, Soon, default));
+        Assert.True(RootAvailability.IsStalled(root));
+        Assert.False(await RootAvailability.IsOnlineAsync(root, "files", _ => ++asked > 0, TimeSpan.FromSeconds(10), default));
+        Assert.Equal(0, asked);
+
+        mount.Set();
+        for (var i = 0; i < 100 && RootAvailability.IsStalled(root); i++) await Task.Delay(20);
+
+        // The late answer was no, and is not handed to whoever asks next.
+        Assert.True(await RootAvailability.IsOnlineAsync(root, "folder", _ => true, TimeSpan.FromSeconds(10), default));
+    }
+
+    [Fact]
     public async Task A_folder_that_never_answers_counts_as_offline_and_holds_one_thread()
     {
         using var mount = new ManualResetEventSlim();

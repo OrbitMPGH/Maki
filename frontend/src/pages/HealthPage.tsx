@@ -1890,7 +1890,7 @@ function BulkDeleteModal({
                 note: (
                   <Plural
                     value={fileCount}
-                    one="Its chapters show as not downloaded. This can't be undone."
+                    _1="Its chapters show as not downloaded. This can't be undone."
                     other="Their chapters show as not downloaded. This can't be undone."
                   />
                 ),
