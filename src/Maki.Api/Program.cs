@@ -1902,6 +1902,10 @@ try
         // database, a bad row), so an interrupted health operation never stops the start.
         try { scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }
         catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
+
+        // Before the download and conversion workers start: they would take a half-finished replacement for the original.
+        try { SwapJournal.RecoverAsync(db, paths, startupLog, CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted file replacements failed; continuing startup"); }
         SqliteStartup.KeepAttached(paths);
 
         VersionHistory.RecordAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Naming;
 using Maki.Core.Paths;
@@ -401,7 +402,7 @@ public static class UpgradeHistoryStates
 }
 
 /// <summary>Reports and purges what <see cref="UpgradeTrash"/> holds, the recycle bin included.</summary>
-public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger)
+public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger, AppPaths? paths = null)
 {
     public Task<(long Bytes, int Files)> SizeAsync(CancellationToken ct) => SizeAsync(db, ct);
 
@@ -445,6 +446,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var cutoff = DateTime.UtcNow.AddDays(-options.TrashRetentionDays);
         var binCutoff = DateTime.UtcNow.AddDays(-await RecycleBin.RetentionDaysAsync(settings, ct));
         var purged = await PurgeBinAsync(binCutoff, ct);
+        var interrupted = paths is null ? new HashSet<string>() : await SwapJournal.RecoverAsync(db, paths, logger, ct);
 
         var roots = await db.Series.IgnoreQueryFilters()
             .Select(s => new { s.Id, s.RootFolder!.Path })
@@ -561,7 +563,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                         : StringComparison.Ordinal);
                     // A swap registers its path before the file exists and stamps it before letting go, so
                     // asking first leaves no moment where an unstamped trash copy reads as old.
-                    if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
+                    if (keep.Contains(full) || interrupted.Contains(full) || UpgradeTrash.IsSwapping(full) ||
                         File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
                     {
                         continue;

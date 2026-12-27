@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -56,7 +57,7 @@ public sealed class PageConversionPassCache
 /// </summary>
 public class PageConversionService(
     MakiDbContext db, ReaderArchiveCache archives, KavitaScanService kavitaScans, IAppSettings appSettings,
-    InboxService inbox, ILogger<PageConversionService> logger)
+    InboxService inbox, AppPaths paths, ILogger<PageConversionService> logger)
 {
     public const string TrashPrefix = "conv-";
 
@@ -280,10 +281,23 @@ public class PageConversionService(
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
             var trashRelative = keepOriginal ? await NewTrashPathAsync(row.Root, current, path, ct) : null;
+            IDisposable? begun;
+            try
+            {
+                begun = trashRelative is null
+                    ? null
+                    : SwapJournal.Begin(paths, row.Root, current.SeriesId, current.RelativePath, trashRelative, tmp,
+                        current.Id, current.ReplacedAtUtc, dropOriginal: false, logger);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not note the conversion of {Path}; left as it was", path);
+                LeaveCold();
+                return new FileConversion(FileConversionStatus.Failed);
+            }
+
             // Until the history row names it, the purge's orphan sweep must not read the trash copy as old.
-            using var keptAside = trashRelative is null
-                ? null
-                : UpgradeTrash.KeepWhileSwapping(LibraryPaths.Resolve(row.Root, trashRelative)!);
+            using var note = begun;
             var swap = keepOriginal
                 ? Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
                 : Replace(path, tmp) ? SwapResult.Swapped : SwapResult.LeftAsItWas;

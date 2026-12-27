@@ -27,16 +27,51 @@ public static class RestoreBootstrap
 
     public static void ApplyPendingRestore(AppPaths paths, ILogger logger)
     {
+        ApplyPendingRestore(paths, logger, File.SetLastWriteTimeUtc);
+    }
+
+    /// <param name="stamp">Sets a file's write time.</param>
+    internal static void ApplyPendingRestore(AppPaths paths, ILogger logger, Action<string, DateTime> stamp)
+    {
         var stagedDb = Path.Combine(paths.RestorePendingDir, "maki.db");
+        // The folder goes only once a restore is settled, so with it still here and no live database, an earlier
+        // start put the database aside and got no further. The copies beside it are that database's.
+        var renamed = new List<string>();
+        if (Directory.Exists(paths.RestorePendingDir) && !File.Exists(paths.DatabasePath) &&
+            File.Exists(paths.DatabasePath + PreRestoreSuffix))
+        {
+            renamed.AddRange(Sidecars.Select(suffix => paths.DatabasePath + suffix)
+                .Where(live => !File.Exists(live) && File.Exists(live + PreRestoreSuffix)));
+        }
+
         if (!File.Exists(stagedDb))
+        {
+            if (renamed.Count > 0)
+            {
+                logger.LogWarning("A restore was cut off before it finished; putting the database from before it back");
+                RollBack(paths, renamed, movedIn: false, logger);
+                RequireDatabaseBack(paths);
+                TryDeleteDirectory(paths.RestorePendingDir, logger);
+            }
+
             return;
+        }
 
         logger.LogInformation("Applying staged restore from {Directory}", paths.RestorePendingDir);
 
-        var renamed = new List<string>();
         var movedIn = false;
         try
         {
+            if (renamed.Count == 0)
+            {
+                // An earlier restore's. Left here, a cut-off start could not tell them from this database's own.
+                foreach (var suffix in Sidecars.Skip(1))
+                {
+                    File.Delete(paths.DatabasePath + suffix + PreRestoreSuffix);
+                }
+            }
+
+            // The database goes first, so sidecars put aside always belong to the copy beside them.
             foreach (var suffix in Sidecars)
             {
                 var live = paths.DatabasePath + suffix;
@@ -44,40 +79,37 @@ public static class RestoreBootstrap
                 {
                     continue;
                 }
-                File.Move(live, live + PreRestoreSuffix, overwrite: true);
-                // A rename keeps the old mtime, and the housekeeping purge ages the copy by it.
-                File.SetLastWriteTimeUtc(live + PreRestoreSuffix, DateTime.UtcNow);
+
+                try
+                {
+                    File.Move(live, live + PreRestoreSuffix, overwrite: true);
+                }
+                catch (IOException) when (!File.Exists(live) && File.Exists(live + PreRestoreSuffix))
+                {
+                }
+
                 renamed.Add(live);
+
+                // A rename keeps the old mtime, and the housekeeping purge ages the copy by it.
+                try
+                {
+                    stamp(live + PreRestoreSuffix, DateTime.UtcNow);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not date {File}, which may be deleted early: {Error}", live + PreRestoreSuffix, ex.Message);
+                }
             }
 
             File.Move(stagedDb, paths.DatabasePath, overwrite: true);
             movedIn = true;
             EnsureOpens(paths.DatabasePath);
-
-            // Only drop stale .pre-restore sidecars for missing live files once the new restore is verified.
-            foreach (var suffix in Sidecars)
-            {
-                var live = paths.DatabasePath + suffix;
-                if (renamed.Contains(live))
-                {
-                    continue;
-                }
-
-                // The restore has landed: failing to tidy a leftover must not roll it back.
-                try
-                {
-                    File.Delete(live + PreRestoreSuffix);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning("Could not delete stale {File}: {Error}", live + PreRestoreSuffix, ex.Message);
-                }
-            }
         }
         catch (Exception ex)
         {
             logger.LogError("Staged restore could not be applied, keeping the current database: {Error}", ex.Message);
             RollBack(paths, renamed, movedIn, logger);
+            RequireDatabaseBack(paths);
             TryDeleteDirectory(paths.RestorePendingDir, logger);
             return;
         }
@@ -216,6 +248,20 @@ public static class RestoreBootstrap
             {
                 logger.LogError("Could not put {Path} back: {Error}", live, ex.Message);
             }
+        }
+    }
+
+    /// <summary>
+    /// Stops the start while the database is still under its aside name: going on would create an empty one in its
+    /// place. The pending folder stays, so the next start tries again.
+    /// </summary>
+    private static void RequireDatabaseBack(AppPaths paths)
+    {
+        var aside = paths.DatabasePath + PreRestoreSuffix;
+        if (!File.Exists(paths.DatabasePath) && File.Exists(aside))
+        {
+            throw new IOException($"The database could not be put back after a failed restore. It is at {aside}; " +
+                                  $"rename it to {paths.DatabasePath} if starting again does not help");
         }
     }
 

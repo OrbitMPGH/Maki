@@ -129,10 +129,79 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.Equal(toId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 
-    private SeriesMoveService MoveService(MakiDbContext db) => new(db, new TestCurrentUser(1, permissions: MakiPermission.Admin),
+    private SeriesMoveService MoveService(MakiDbContext db, Action<string, string>? moveFolder = null, Action<string>? deleteFolder = null) => new(db, new TestCurrentUser(1, permissions: MakiPermission.Admin),
         new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(), _db.ScopeFactory(),
             NullLogger<KavitaScanService>.Instance),
-        NullLogger.Instance);
+        NullLogger.Instance)
+    {
+        MoveFolder = moveFolder ?? Directory.Move,
+        DeleteFolder = deleteFolder ?? (path => Directory.Delete(path, recursive: true))
+    };
+
+    /// <summary>A move over a network share can happen and still be reported as failed.</summary>
+    [Fact]
+    public async Task Move_that_reports_a_failure_after_it_happened_keeps_the_files()
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        using var db = _db.NewContext(userId: 1);
+        var service = MoveService(db, (source, target) =>
+        {
+            Directory.Move(source, target);
+            throw new IOException("an NFS retransmit");
+        });
+
+        var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.True(File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
+        Assert.False(Directory.Exists(Path.Combine(from, "Berserk")));
+    }
+
+    [Fact]
+    public async Task Move_that_half_happened_deletes_neither_side()
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        using var db = _db.NewContext(userId: 1);
+        var service = MoveService(db, (source, target) =>
+        {
+            Directory.Move(source, target);
+            // The old name still shows, as a share's cached listing can.
+            Directory.CreateDirectory(source);
+            throw new IOException("an NFS retransmit");
+        });
+
+        var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.True(File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Move_across_volumes_keeps_the_copy_when_the_old_folder_vanishes_and_goes_back_when_it_stays(bool vanishes)
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        using var db = _db.NewContext(userId: 1);
+        var service = MoveService(db, (_, _) => throw new IOException("not the same device"), path =>
+        {
+            if (vanishes)
+            {
+                Directory.Delete(path, recursive: true);
+            }
+
+            throw new IOException("the share went away");
+        });
+
+        var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.Equal(vanishes, result.Succeeded);
+        Assert.Equal(vanishes, File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
+        Assert.Equal(!vanishes, File.Exists(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz")));
+    }
 
     [Fact]
     public async Task Move_acts_on_the_folder_the_series_has_once_it_holds_the_lock()

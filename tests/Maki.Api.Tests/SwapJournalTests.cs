@@ -1,0 +1,294 @@
+using Maki.Api.Services;
+using Maki.Core.Entities;
+using Maki.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Maki.Api.Tests;
+
+/// <summary>
+/// A replaced library file whose rows were never saved, because the save failed or the process ended. The original
+/// has to end up back in the library either way.
+/// </summary>
+public class SwapJournalTests : IDisposable
+{
+    private readonly UpgradeWorld _world = new();
+    private readonly int _chapterId;
+    private readonly int _fileId;
+    private readonly string _path;
+    private readonly byte[] _original;
+
+    public SwapJournalTests()
+    {
+        _world.Seed(minWidth: 140);
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        (_chapterId, var fileId) = _world.Chapter(1, onDisk: true, pages: 4, width: 80);
+        _fileId = fileId!.Value;
+        // The name a download gives this chapter, so a plain one lands on the file.
+        _path = Path.Combine(_world.Library, "Series", "Series Ch.1.cbz");
+        File.Move(Path.Combine(_world.Library, "Series", "Series 001.cbz"), _path);
+        using (var db = _world.Db.NewContext())
+        {
+            db.ChapterFiles.Single().RelativePath = "Series/Series Ch.1.cbz";
+            db.SaveChanges();
+        }
+
+        _original = File.ReadAllBytes(_path);
+        // Older than the trash keeps anything, which a hardlink in the trash shows as its own age.
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddDays(-60));
+    }
+
+    public void Dispose() => _world.Dispose();
+
+    private string Notes => Path.Combine(_world.Paths.ConfigDir, "swaps");
+
+    private string[] NotesLeft() => Directory.Exists(Notes) ? Directory.GetFiles(Notes) : [];
+
+    private string[] Trashed() =>
+        Directory.Exists(UpgradeTrash.SeriesFolder(_world.Library, _world.SeriesId))
+            ? Directory.GetFiles(UpgradeTrash.SeriesFolder(_world.Library, _world.SeriesId))
+            : [];
+
+    private int QueuePlain(int? chapterId = null, string source = "o1")
+    {
+        using var db = _world.Db.NewContext();
+        var item = new DownloadQueueItem
+        {
+            SeriesId = _world.SeriesId, ChapterId = chapterId ?? _chapterId, SourceMappingId = _world.OfficialMappingId,
+            PreferredMappingId = _world.OfficialMappingId, SourceChapterId = source, QueuedAt = DateTime.UtcNow,
+            Origin = DownloadOrigin.Manual
+        };
+        db.DownloadQueue.Add(item);
+        db.SaveChanges();
+        return item.Id;
+    }
+
+    private sealed class Killed : Exception;
+
+    /// <summary>
+    /// Runs the item and leaves things as a process that ended around the rename does: whatever was written so far stays,
+    /// and so does the note, which only a clean exit removes.
+    /// </summary>
+    private async Task KillAsync(int itemId, bool afterRename)
+    {
+        string? note = null, text = null;
+        _world.MoveOver = (from, to) =>
+        {
+            note = Assert.Single(Directory.GetFiles(Notes));
+            text = File.ReadAllText(note);
+            if (afterRename)
+            {
+                UpgradeTrash.ReplaceFile(from, to);
+            }
+
+            throw new Killed();
+        };
+        await _world.ProcessAsync(itemId);
+        _world.MoveOver = UpgradeTrash.ReplaceFile;
+        Assert.NotNull(note);
+        File.WriteAllText(note, text);
+    }
+
+    private async Task PurgeAsync()
+    {
+        using var db = _world.Db.NewContext();
+        await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance, _world.Paths)
+            .PurgeAsync(CancellationToken.None);
+    }
+
+    private void AssertOriginalBack()
+    {
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        Assert.Empty(Trashed());
+        Assert.Empty(NotesLeft());
+        using var db = _world.Db.NewContext();
+        var file = Assert.Single(db.ChapterFiles);
+        Assert.Equal((_fileId, (long)_original.Length, UpgradeWorld.Agg), (file.Id, file.Size, file.SourceName));
+        Assert.Equal(_fileId, db.Chapters.Single(c => c.Id == _chapterId).ChapterFileId);
+        Assert.Empty(db.UpgradeHistory);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task An_original_whose_replacement_was_cut_off_goes_back_before_the_purge_can_take_it(bool upgrade, bool afterRename)
+    {
+        var itemId = upgrade ? _world.QueueUpgrade(_chapterId, _fileId) : QueuePlain();
+        await KillAsync(itemId, afterRename);
+        Assert.Single(Trashed());
+        Assert.Equal(!afterRename, _original.SequenceEqual(File.ReadAllBytes(_path)));
+
+        await PurgeAsync();
+
+        AssertOriginalBack();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_note_left_after_the_rows_were_saved_changes_nothing(bool upgrade)
+    {
+        var itemId = upgrade ? _world.QueueUpgrade(_chapterId, _fileId) : QueuePlain();
+        string? note = null, text = null;
+        _world.MoveOver = (from, to) =>
+        {
+            note = Assert.Single(Directory.GetFiles(Notes));
+            text = File.ReadAllText(note);
+            UpgradeTrash.ReplaceFile(from, to);
+        };
+        await _world.ProcessAsync(itemId);
+        var replaced = File.ReadAllBytes(_path);
+        Assert.NotEqual(_original, replaced);
+        Assert.False(File.Exists(note));
+        Assert.Equal(upgrade ? 1 : 0, Trashed().Length);
+        File.WriteAllText(note!, text);
+        if (!upgrade)
+        {
+            // Ended between the save and the delete of the copy it no longer needed.
+            File.WriteAllBytes(Path.Combine(UpgradeTrash.SeriesFolder(_world.Library, _world.SeriesId), $"dl-{itemId}-Series Ch.1.cbz"), _original);
+        }
+
+        await PurgeAsync();
+
+        Assert.Equal(replaced, File.ReadAllBytes(_path));
+        Assert.Equal(upgrade ? 1 : 0, Trashed().Length);
+        Assert.False(File.Exists(note));
+    }
+
+    [Fact]
+    public async Task A_file_changed_since_the_cut_off_is_left_alone_and_the_original_gets_a_full_retention()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        byte[] other = [1, 2, 3];
+        File.WriteAllBytes(_path, other);
+
+        await PurgeAsync();
+
+        Assert.Equal(other, File.ReadAllBytes(_path));
+        Assert.Equal(_original, File.ReadAllBytes(Assert.Single(Trashed())));
+        Assert.Empty(NotesLeft());
+    }
+
+    [Fact]
+    public async Task A_root_folder_that_is_offline_keeps_its_note_for_later()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        var away = _world.Library + "-away";
+        Directory.Move(_world.Library, away);
+        Directory.CreateDirectory(_world.Library);
+
+        await PurgeAsync();
+
+        Assert.Single(Directory.GetFiles(Notes));
+        Directory.Delete(_world.Library);
+        Directory.Move(away, _world.Library);
+
+        await PurgeAsync();
+
+        AssertOriginalBack();
+    }
+
+    [Fact]
+    public async Task A_note_that_was_cut_off_while_written_is_dropped()
+    {
+        Directory.CreateDirectory(Notes);
+        File.WriteAllText(Path.Combine(Notes, "torn.json"), "{\"Root\":");
+
+        await PurgeAsync();
+
+        Assert.Empty(NotesLeft());
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+    }
+
+    /// <summary>Fails the save that completes the queue row, once.</summary>
+    private sealed class FailCompletion : SaveChangesInterceptor
+    {
+        public bool Fired { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Fired && eventData.Context!.ChangeTracker.Entries<DownloadQueueItem>()
+                    .Any(e => e.State == EntityState.Modified && e.Entity.Status == QueueStatus.Completed))
+            {
+                Fired = true;
+                throw new DbUpdateException("the database is locked");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Fact]
+    public async Task A_download_over_a_file_whose_rows_were_not_saved_puts_the_file_back()
+    {
+        var itemId = QueuePlain();
+        var failure = new FailCompletion();
+
+        await _world.ProcessAsync(itemId, interceptor: failure);
+
+        Assert.True(failure.Fired);
+        AssertOriginalBack();
+        using (var db = _world.Db.NewContext())
+        {
+            var item = db.DownloadQueue.Single(q => q.Id == itemId);
+            Assert.Equal(QueueStatus.Failed, item.Status);
+            Assert.Null(item.CompletedAt);
+            Assert.Null(db.ChapterFiles.Single().ReplacedAtUtc);
+        }
+
+        await _world.ProcessAsync(itemId);
+
+        Assert.NotEqual(_original, File.ReadAllBytes(_path));
+        Assert.Empty(Trashed());
+        using var check = _world.Db.NewContext();
+        Assert.Equal(QueueStatus.Completed, check.DownloadQueue.Single(q => q.Id == itemId).Status);
+        Assert.Equal(new FileInfo(_path).Length, check.ChapterFiles.Single().Size);
+    }
+
+    [Fact]
+    public async Task A_new_download_whose_rows_were_not_saved_leaves_nothing_behind_and_can_be_retried()
+    {
+        var (chapterId, _) = _world.Chapter(2, withFile: false);
+        var path = Path.Combine(_world.Library, "Series", "Series 002.cbz");
+        var itemId = QueuePlain(chapterId, "o2");
+        var failure = new FailCompletion();
+        var before = Directory.GetFiles(Path.GetDirectoryName(_path)!);
+
+        await _world.ProcessAsync(itemId, interceptor: failure);
+
+        Assert.True(failure.Fired);
+        Assert.Equal(before, Directory.GetFiles(Path.GetDirectoryName(_path)!));
+        using (var db = _world.Db.NewContext())
+        {
+            Assert.Equal(QueueStatus.Failed, db.DownloadQueue.Single(q => q.Id == itemId).Status);
+            Assert.Null(db.Chapters.Single(c => c.Id == chapterId).ChapterFileId);
+            Assert.Equal(_fileId, Assert.Single(db.ChapterFiles).Id);
+            Assert.Empty(db.StatsEvents);
+        }
+
+        await _world.ProcessAsync(itemId);
+
+        using var check = _world.Db.NewContext();
+        Assert.Equal(QueueStatus.Completed, check.DownloadQueue.Single(q => q.Id == itemId).Status);
+        Assert.NotNull(check.Chapters.Single(c => c.Id == chapterId).ChapterFileId);
+        Assert.Equal(before.Length + 1, Directory.GetFiles(Path.GetDirectoryName(path)!).Length);
+        Assert.Single(check.StatsEvents);
+    }
+
+    [Fact]
+    public async Task A_download_over_a_file_that_cannot_be_replaced_leaves_it()
+    {
+        var itemId = QueuePlain();
+        _world.MoveOver = (_, _) => throw new IOException("the file is open");
+
+        await _world.ProcessAsync(itemId);
+
+        AssertOriginalBack();
+        using var db = _world.Db.NewContext();
+        Assert.Equal(QueueStatus.Failed, db.DownloadQueue.Single(q => q.Id == itemId).Status);
+    }
+}

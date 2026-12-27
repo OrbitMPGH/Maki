@@ -502,100 +502,153 @@ public class ChapterDownloadProcessor(
             var finalPath = Path.Combine(rootFolder.Path, relativePath);
             var chapterFile = seriesFiles.FirstOrDefault(f => SamePath(f.RelativePath, relativePath));
             Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
-            FileModes.TryCarry(finalPath, tmpCbz);
-            File.Move(tmpCbz, finalPath, overwrite: true);
+
+            // A file already there is kept in the trash until the rows below are saved.
+            var kept = File.Exists(finalPath)
+                ? await UpgradeTrash.NewRelativePathAsync(db, rootFolder.Path, series.Id,
+                    $"dl-{item.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(relativePath), ct)
+                : null;
+            using var note = kept is null
+                ? null
+                : SwapJournal.Begin(paths, rootFolder.Path, series.Id, relativePath, kept, tmpCbz, chapterFile?.Id,
+                    chapterFile?.ReplacedAtUtc, dropOriginal: true, logger);
+            var keptPath = kept is null ? null : LibraryPaths.Resolve(rootFolder.Path, kept);
+            if (kept is null || keptPath is null)
+            {
+                Place(tmpCbz, finalPath);
+            }
+            else
+            {
+                UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
+                if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, keptPath, kept,
+                        new FileInfo(finalPath).Length, tmpCbz, chapter, series.Id) is { } swapFailure)
+                {
+                    await FailAsync(item, swapFailure, ct);
+                    return DownloadOutcome.Settled;
+                }
+            }
 
             // The archive is in the library now, so nothing from here to the save below is cancellable:
             // a cancel in between left the file on disk with no row, or a row no chapter pointed at.
 
-            // The move above overwrote whatever was at this path, so a re-download (switching a
-            // series to a better source, or retrying a bad rip) must update that file's row rather
-            // than insert a second one for the same path — the old row would keep pointing at bytes
-            // that now belong to the new one, and nothing would ever clean it up.
-            var isNewFile = chapterFile is null;
-
-            if (chapterFile is null)
+            var fileBefore = chapter.ChapterFile;
+            try
             {
-                chapterFile = new ChapterFile
+                // The swap above replaced whatever was at this path, so a re-download (switching a
+                // series to a better source, or retrying a bad rip) must update that file's row rather
+                // than insert a second one for the same path — the old row would keep pointing at bytes
+                // that now belong to the new one, and nothing would ever clean it up.
+                var isNewFile = chapterFile is null;
+
+                if (chapterFile is null)
                 {
-                    SeriesId = series.Id,
-                    RelativePath = relativePath,
-                    Size = packagedSize,
-                    SourceName = mapping.SourceName,
-                    DateAdded = DateTime.UtcNow,
-                    NamedByMaki = true
-                };
-                db.ChapterFiles.Add(chapterFile);
-            }
-            else
-            {
-                chapterFile.RelativePath = relativePath;
-                chapterFile.NamedByMaki = true;
-                chapterFile.Size = packagedSize;
-                chapterFile.SourceName = mapping.SourceName;
-                chapterFile.DateAdded = DateTime.UtcNow;
-                chapterFile.ReplacedAtUtc = chapterFile.DateAdded;
-
-                // New bytes, so nothing about the old rip carries over: Stamp never downgrades a
-                // tier or group it finds already set, and a failed measure must leave this unmeasured.
-                chapterFile.Tier = QualityTier.Unknown;
-                chapterFile.Group = null;
-                chapterFile.MeasuredAtUtc = null;
-                chapterFile.ResetConversion();
-                chapterFile.ForgetUpscaleCheck();
-
-                // Same row id, different archive behind it. The reader caches its page list per
-                // ChapterFile, so without this the reader serves the old rip's page names.
-                archives.Invalidate(chapterFile.Id);
-            }
-
-            chapterFile.SourceChapterId = sourceChapterId;
-            if (measured.Measurement is { } measurement)
-            {
-                quality.Stamp(chapterFile, measurement, provenance.Tier, group);
-                if (measured.Upscale is { } upscale)
-                {
-                    quality.StampUpscale(chapterFile, upscale.Factor);
+                    chapterFile = new ChapterFile
+                    {
+                        SeriesId = series.Id,
+                        RelativePath = relativePath,
+                        Size = packagedSize,
+                        SourceName = mapping.SourceName,
+                        DateAdded = DateTime.UtcNow,
+                        NamedByMaki = true
+                    };
+                    db.ChapterFiles.Add(chapterFile);
                 }
-            }
-            else
-            {
-                // The pages could not be read where they lie, so the placed archive is read as before. Not
-                // cancellable: the archive is already in the library.
-                quality.Stamp(chapterFile, finalPath, provenance.Tier, group,
-                    ChapterFileMeasureService.SampleSize, CancellationToken.None);
-                if (chapterFile.MeasuredAtUtc is not null)
+                else
                 {
-                    await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                    chapterFile.RelativePath = relativePath;
+                    chapterFile.NamedByMaki = true;
+                    chapterFile.Size = packagedSize;
+                    chapterFile.SourceName = mapping.SourceName;
+                    chapterFile.DateAdded = DateTime.UtcNow;
+                    chapterFile.ReplacedAtUtc = chapterFile.DateAdded;
+
+                    // New bytes, so nothing about the old rip carries over: Stamp never downgrades a
+                    // tier or group it finds already set, and a failed measure must leave this unmeasured.
+                    chapterFile.Tier = QualityTier.Unknown;
+                    chapterFile.Group = null;
+                    chapterFile.MeasuredAtUtc = null;
+                    chapterFile.ResetConversion();
+                    chapterFile.ForgetUpscaleCheck();
+
+                    // Same row id, different archive behind it. The reader caches its page list per
+                    // ChapterFile, so without this the reader serves the old rip's page names.
+                    archives.Invalidate(chapterFile.Id);
                 }
+
+                chapterFile.SourceChapterId = sourceChapterId;
+                if (measured.Measurement is { } measurement)
+                {
+                    quality.Stamp(chapterFile, measurement, provenance.Tier, group);
+                    if (measured.Upscale is { } upscale)
+                    {
+                        quality.StampUpscale(chapterFile, upscale.Factor);
+                    }
+                }
+                else
+                {
+                    // The pages could not be read where they lie, so the placed archive is read as before. Not
+                    // cancellable: the archive is already in the library.
+                    quality.Stamp(chapterFile, finalPath, provenance.Tier, group,
+                        ChapterFileMeasureService.SampleSize, CancellationToken.None);
+                    if (chapterFile.MeasuredAtUtc is not null)
+                    {
+                        await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                    }
+                }
+                chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
+
+                await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
+                    chapterFile.PageCount, chapterFile.MedianWidth, chapterFile.MedianHeight, chapterFile.QualitySize,
+                    chapterFile.QualityImageFormat, DateTime.UtcNow, CancellationToken.None, chapterFile.UpscaleFactor);
+
+                // Only a chapter the library didn't already have counts. A re-download replaces bytes
+                // at a path that was already there, so recording it again inflates the instance's
+                // download totals and can unlock Library-track achievements nobody earned — switching
+                // a 200-chapter series to a better source would post 200 phantom downloads.
+                if (isNewFile)
+                {
+                    await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, ct: CancellationToken.None);
+                }
+
+                if (downloaded is not null)
+                {
+                    await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
+                }
+
+                // One save for the file row, the chapter's link and Completed, so none lands without the others.
+                chapter.ChapterFile = chapterFile;
+                item.Status = QueueStatus.Completed;
+                item.CompletedAt = DateTime.UtcNow;
+                item.NextAttempt = null;
+                item.ClearError();
+                await db.SaveChangesAsync(CancellationToken.None);
             }
-            chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
-
-            await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
-                chapterFile.PageCount, chapterFile.MedianWidth, chapterFile.MedianHeight, chapterFile.QualitySize,
-                chapterFile.QualityImageFormat, DateTime.UtcNow, CancellationToken.None, chapterFile.UpscaleFactor);
-
-            // Only a chapter the library didn't already have counts. A re-download replaces bytes
-            // at a path that was already there, so recording it again inflates the instance's
-            // download totals and can unlock Library-track achievements nobody earned — switching
-            // a 200-chapter series to a better source would post 200 phantom downloads.
-            if (isNewFile)
+            catch
             {
-                await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, ct: CancellationToken.None);
+                logger.LogError("The rows of downloaded {Path} were not saved; taking the file back out", finalPath);
+                ForgetUnsaved(chapter, fileBefore);
+                if (kept is null || keptPath is null)
+                {
+                    TryDeleteFile(finalPath);
+                }
+                else
+                {
+                    await PutOriginalBackAsync(finalPath, keptPath, kept, chapter, series.Id);
+                }
+
+                if (chapterFile is { Id: > 0 })
+                {
+                    archives.Invalidate(chapterFile.Id);
+                }
+
+                throw;
             }
 
-            if (downloaded is not null)
+            if (keptPath is not null)
             {
-                await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
+                TryDeleteFile(keptPath);
             }
 
-            // One save for the file row, the chapter's link and Completed, so none lands without the others.
-            chapter.ChapterFile = chapterFile;
-            item.Status = QueueStatus.Completed;
-            item.CompletedAt = DateTime.UtcNow;
-            item.NextAttempt = null;
-            item.ClearError();
-            await db.SaveChangesAsync(CancellationToken.None);
             seriesLock.Dispose();
             if (queueConversion)
             {
@@ -1099,8 +1152,22 @@ public class ChapterDownloadProcessor(
             }
         }
 
+        IDisposable? begun;
+        try
+        {
+            begun = SwapJournal.Begin(paths, rootFolder.Path, series.Id, current.RelativePath, trashRelative, tmpCbz,
+                current.Id, current.ReplacedAtUtc, dropOriginal: false, logger);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not note the upgrade of {Path}; left as it was", finalPath);
+            TryDeleteFile(tmpCbz);
+            await FailAsync(item, DownloadFailureReason.Disk, ct, detail: ex.Message);
+            return DownloadOutcome.Settled;
+        }
+
         // Until the history row below names the trash copy, the purge's orphan sweep must not read it as old.
-        using var keptAside = UpgradeTrash.KeepWhileSwapping(trashPath);
+        using var note = begun;
         if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashRelative, trashBytes, tmpCbz,
                 chapter, series.Id) is { } failure)
         {
@@ -1361,6 +1428,41 @@ public class ChapterDownloadProcessor(
             ChapterId: chapter.Id,
             Url: $"/series/{seriesId}"), InboxAudience.Admins);
         return false;
+    }
+
+    /// <summary>Puts a packaged archive where no file is, whole or not at all even when the two are on different volumes.</summary>
+    private void Place(string packaged, string finalPath)
+    {
+        var stamp = StampOf(packaged);
+        try
+        {
+            MoveOver(packaged, finalPath);
+        }
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && stamp is { } placed &&
+                                   UpgradeTrash.LandedAs(packaged, finalPath, placed))
+        {
+            logger.LogDebug(ex, "Placing {Path} reported a failure but the file is there", finalPath);
+        }
+    }
+
+    /// <summary>
+    /// Takes back every change a failed save left on the context. The failure path saves the queue row on the same
+    /// context, and would otherwise link a file that is no longer in the library to its chapter.
+    /// </summary>
+    private void ForgetUnsaved(Chapter chapter, ChapterFile? fileBefore)
+    {
+        var entries = db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList();
+        foreach (var entry in entries.Where(e => e.State == EntityState.Added))
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        chapter.ChapterFile = fileBefore;
+        foreach (var entry in entries.Where(e => e.State is EntityState.Modified or EntityState.Deleted))
+        {
+            entry.CurrentValues.SetValues(entry.OriginalValues);
+            entry.State = EntityState.Unchanged;
+        }
     }
 
     /// <summary>

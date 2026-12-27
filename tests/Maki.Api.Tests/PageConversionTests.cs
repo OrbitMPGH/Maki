@@ -102,7 +102,7 @@ public abstract class PageConversionTestBase : IDisposable
         new(db, archives ?? _world.Archives,
             new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings, _world.Db.ScopeFactory(),
                 NullLogger<KavitaScanService>.Instance),
-            _world.Settings, _world.Inbox, NullLogger<PageConversionService>.Instance)
+            _world.Settings, _world.Inbox, _world.Paths, NullLogger<PageConversionService>.Instance)
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
             MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
@@ -1553,6 +1553,38 @@ public sealed class PageConversionSwapTests : PageConversionTestBase
             Assert.Empty(_world.Inbox.Raised);
             Assert.Empty(TrashedOriginals());
         }
+    }
+
+    [Fact]
+    public async Task A_conversion_cut_off_after_the_rename_gets_its_original_back()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-60));
+        var originalHash = Hash(path);
+        string? note = null, text = null;
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, to) =>
+            {
+                note = Assert.Single(Directory.GetFiles(Path.Combine(_world.Paths.ConfigDir, "swaps")));
+                text = File.ReadAllText(note);
+                UpgradeTrash.ReplaceFile(from, to);
+                throw new InvalidOperationException("the process ended here");
+            });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConvertAsync(fileId, Webp, CancellationToken.None));
+        }
+
+        Assert.NotEqual(originalHash, Hash(path));
+        File.WriteAllText(note!, text);
+        using (var db = _world.Db.NewContext())
+        {
+            await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance, _world.Paths)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+        Assert.False(File.Exists(note));
     }
 
     [Fact]

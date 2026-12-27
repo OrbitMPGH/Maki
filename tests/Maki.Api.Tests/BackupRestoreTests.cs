@@ -208,7 +208,7 @@ public class BackupRestoreTests : IDisposable
     }
 
     [Fact]
-    public void Apply_keeps_pre_restore_copies_when_live_file_is_missing_and_staged_db_fails()
+    public void Apply_puts_the_database_back_when_an_earlier_start_was_cut_off_and_the_staged_db_fails()
     {
         ReleaseLiveDb();
         var original = File.ReadAllBytes(_paths.DatabasePath);
@@ -220,10 +220,54 @@ public class BackupRestoreTests : IDisposable
 
         RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
 
-        Assert.True(File.Exists(preRestore));
-        Assert.Equal(original, File.ReadAllBytes(preRestore));
-        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(preRestore));
         Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_back_when_the_staged_one_is_gone()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var preRestore = _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix;
+        File.Move(_paths.DatabasePath, preRestore, overwrite: true);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(preRestore));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_goes_on_when_the_copy_put_aside_cannot_be_dated()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var staged = ValidDatabase(_configDir, LastKnownMigration);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), staged);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance, (_, _) => throw new IOException("no space"));
+
+        Assert.Equal(staged, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_back_when_anything_else_fails_after_it_was_put_aside()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance, (_, _) => throw new InvalidOperationException());
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
     }
 
     [Fact]
