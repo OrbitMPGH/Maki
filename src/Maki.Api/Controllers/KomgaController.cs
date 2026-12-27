@@ -65,7 +65,11 @@ public class KomgaController(
     [HttpGet("v1/users/me")]
     [HttpGet("v2/users/me")]
     public async Task<IActionResult> Me(CancellationToken ct) =>
-        Ok(await catalog.UserAsync(Access.UserId, Access.AllRootFolders, ct));
+        // Aidoku compares the name it sent with this one, and any name signs in here.
+        Ok(await catalog.UserAsync(Access.UserId, Access.AllRootFolders, ct) is var user &&
+           KomgaAuthenticator.BasicCredential(Request) is { Name: { Length: > 0 } name }
+            ? user with { Email = name }
+            : user);
 
     /// <summary>Komga's way to trade a header credential for its session cookie. The filter already set it.</summary>
     [HttpGet("v1/login/set-cookie")]
@@ -96,7 +100,7 @@ public class KomgaController(
         [FromQuery] bool unpaged = false,
         CancellationToken ct = default) =>
         Ok(await catalog.SeriesAsync(
-            new KomgaSeriesQuery(search, Ids(libraryId), Values(readStatus), Values(status), Group(Values(genre)),
+            new KomgaSeriesQuery(KomgaSearchQuery.Plain(search), Ids(libraryId), Values(readStatus), Values(status), Group(Values(genre)),
                 Group(Values(tag)), Values(publisher), Group(author?.ToList()), sort?.FirstOrDefault()),
             PageNumber(page), PageSize(size, unpaged), ct));
 
@@ -281,9 +285,11 @@ public class KomgaController(
         [FromQuery] int page = 0,
         [FromQuery] int? size = null,
         [FromQuery] bool unpaged = false,
+        [FromQuery(Name = "series_id")] string[]? seriesId = null,
         CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(
-            new KomgaBookQuery(search, Ids(libraryId), Values(readStatus), sort?.FirstOrDefault()),
+            new KomgaBookQuery(KomgaSearchQuery.Plain(search), Ids(libraryId), Values(readStatus), sort?.FirstOrDefault(),
+                Ids(seriesId)),
             PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpPost("v1/books/list")]
@@ -308,8 +314,8 @@ public class KomgaController(
     [HttpGet("v1/books/ondeck")]
     public async Task<IActionResult> OnDeck(
         [FromQuery] int page = 0, [FromQuery] int? size = null, [FromQuery] bool unpaged = false,
-        CancellationToken ct = default) =>
-        Ok(await catalog.OnDeckAsync(PageNumber(page), PageSize(size, unpaged), ct));
+        [FromQuery(Name = "library_id")] string[]? libraryId = null, CancellationToken ct = default) =>
+        Ok(await catalog.OnDeckAsync(Ids(libraryId), PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpGet("v1/books/{id}")]
     public async Task<IActionResult> Book(string id, CancellationToken ct) =>
@@ -376,15 +382,21 @@ public class KomgaController(
     /// One page, 1-based as Komga numbers them. <c>?convert=jpeg</c> or <c>png</c> is what a Komga
     /// client sends for a page whose media type it cannot decode (an AVIF page on an older device, a
     /// WebP page in the Komga web reader on an old browser); the page is re-encoded unless its bytes
-    /// already are that format. Any other value is a 400, as on Komga.
+    /// already are that format. Any other value is a 400, as on Komga. Lagrange counts from 0 and says so
+    /// with <c>?zero_based=true</c>.
     /// </summary>
     [HttpGet("v1/books/{id}/pages/{number:int}")]
     public async Task<IActionResult> Page(string id, int number, [FromQuery] string? convert = null,
-        CancellationToken ct = default)
+        [FromQuery(Name = "zero_based")] bool zeroBased = false, CancellationToken ct = default)
     {
         if (!int.TryParse(id, out var chapterId))
         {
             return NotFound();
+        }
+
+        if (zeroBased)
+        {
+            number++;
         }
 
         TranscodeFormat? target;
@@ -480,9 +492,16 @@ public class KomgaController(
     [HttpGet("v2/authors")]
     public async Task<IActionResult> AuthorsPaged(
         [FromQuery] string? search, [FromQuery] int page = 0, [FromQuery] int? size = null,
-        [FromQuery] bool unpaged = false, CancellationToken ct = default)
+        [FromQuery] bool unpaged = false, [FromQuery] string? role = null,
+        [FromQuery(Name = "library_id")] string[]? libraryId = null,
+        [FromQuery(Name = "series_id")] string? seriesId = null, CancellationToken ct = default)
     {
-        var authors = await catalog.AuthorsAsync(ct);
+        var authors = await catalog.AuthorsAsync(ct, Ids(libraryId), seriesId is null ? null : OneId(seriesId) ?? -1);
+        if (role is { Length: > 0 })
+        {
+            authors = authors.Where(a => a.Role.Equals(role, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
         if (search is { Length: > 0 })
         {
             authors = authors.Where(a => a.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -490,6 +509,25 @@ public class KomgaController(
 
         return Ok(KomgaPage<KomgaAuthor>.Of(authors, PageNumber(page), PageSize(size, unpaged)));
     }
+
+    [HttpGet("v1/languages")]
+    public async Task<IActionResult> Languages([FromQuery(Name = "library_id")] string[]? libraryId, CancellationToken ct) =>
+        Ok(await catalog.LanguagesAsync(Ids(libraryId), ct));
+
+    [HttpGet("v1/series/release-dates")]
+    public async Task<IActionResult> ReleaseDates([FromQuery(Name = "library_id")] string[]? libraryId, CancellationToken ct) =>
+        Ok(await catalog.ReleaseYearsAsync(Ids(libraryId), ct));
+
+    /// <summary>
+    /// What Maki has none of, as bare lists. Aidoku loses every filter and Komelia the rest of the screen when
+    /// one of these fails.
+    /// </summary>
+    [HttpGet("v1/age-ratings")]
+    [HttpGet("v1/sharing-labels")]
+    [HttpGet("v1/tags/book")]
+    [HttpGet("v1/series/{id}/collections")]
+    [HttpGet("v1/books/{id}/readlists")]
+    public IActionResult Nothing() => Ok(Array.Empty<object>());
 
     /// <summary>Maki has no collections or read lists; Komga clients list them, so they get none.</summary>
     [HttpGet("v1/collections")]
@@ -512,10 +550,10 @@ public class KomgaController(
             : NotFound();
 
     /// <summary>
-    /// Anything else under <c>/komga</c> is a Komga endpoint Maki does not serve. Answered here so a
-    /// client gets a 404 rather than the SPA's index page from the fallback route.
+    /// Anything else under <c>/komga/api</c> is a Komga endpoint Maki does not serve. Answered here so a
+    /// client gets Komga's 404; <see cref="KomgaRoutes"/> does the same for the rest of <c>/komga</c>.
     /// </summary>
-    [HttpGet("{**rest}", Order = int.MaxValue)]
+    [AcceptVerbs("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", Route = "{**rest}", Order = int.MaxValue)]
     public IActionResult Unsupported() => NotFound();
 
     /// <summary>
@@ -616,47 +654,15 @@ public class KomgaController(
         return await ConvertedAsync(stream, format, etag, ct);
     }
 
-    /// <summary>
-    /// The page as <paramref name="format"/>. Judged by its bytes, not its name: a page already in that
-    /// format goes out untouched. 415 when no decoder Maki allows can read it (a BMP page), which is
-    /// what Komga answers a conversion it cannot do with too, rather than bytes the client just said
-    /// it cannot show.
-    /// </summary>
+    /// <summary>The page as <paramref name="format"/>, or 415 for one Maki cannot read (a BMP), which is Komga's answer too.</summary>
     private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag,
-        CancellationToken ct)
-    {
-        var src = await PooledStreams.EnsureSeekableAsync(stream, "komga-convert", ct);
-        var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
-        try
+        CancellationToken ct) =>
+        await PageTranscoder.AsAsync(stream, format, ct) switch
         {
-            var startPos = src.Position;
-            var header = new byte[64];
-            var read = await src.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
-            src.Position = startPos;
-            if (ImageValidator.SniffMediaType(header.AsSpan(0, read)) == wanted)
-            {
-                var passthrough = src;
-                src = null!;
-                return File(passthrough, wanted, lastModified: null, entityTag: etag);
-            }
-
-            var weight = ImageWorkGate.Weigh(src);
-            var converted = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(ImageCodec.Transcode(src, format)), weight, ct);
-            return File(converted, wanted, lastModified: null, entityTag: etag);
-        }
-        catch (NetVips.VipsException)
-        {
-            return StatusCode(StatusCodes.Status415UnsupportedMediaType);
-        }
-        finally
-        {
-            if (src is not null)
-            {
-                await src.DisposeAsync();
-            }
-        }
-    }
+            { AsIs: { } same } page => File(same, page.ContentType, lastModified: null, entityTag: etag),
+            { Converted: { } bytes } page => File(bytes, page.ContentType, lastModified: null, entityTag: etag),
+            _ => StatusCode(StatusCodes.Status415UnsupportedMediaType),
+        };
 
     private PhysicalFileResult? Cover(int seriesId)
     {

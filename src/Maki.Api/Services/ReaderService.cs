@@ -252,7 +252,7 @@ public class ReaderService(
 
         var rows = await db.Chapters
             .AsNoTracking()
-            .Where(c => chapterIds.Contains(c.Id) && c.ChapterFileId != null)
+            .Where(c => EF.Parameter(chapterIds).Contains(c.Id) && c.ChapterFileId != null)
             .Select(c => new
             {
                 Chapter = c,

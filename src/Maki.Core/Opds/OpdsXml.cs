@@ -41,7 +41,6 @@ public static class OpdsXml
     public static string MimeType(string path) => ComicFile.IsPdf(path) ? PdfType : ComicBookType;
 
     public const string AcquisitionRel = "http://opds-spec.org/acquisition";
-    public const string OpenAccessRel = "http://opds-spec.org/acquisition/open-access";
     public const string ImageRel = "http://opds-spec.org/image";
     public const string ThumbnailRel = "http://opds-spec.org/image/thumbnail";
     public const string StreamRel = "http://vaemendis.net/opds-pse/stream";

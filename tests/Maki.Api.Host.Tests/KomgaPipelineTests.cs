@@ -133,6 +133,62 @@ public sealed class KomgaPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_session_goes_out_in_the_form_the_app_keeps()
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        const string me = "/komga/api/v2/users/me";
+        var basic = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("someone@example.com:" + _seeded.Token)));
+
+        var plain = await client.SendAsync(Get(me, h => h.Authorization = basic));
+        Assert.False(plain.Headers.Contains(KomgaAuthenticator.SessionHeader));
+        Assert.DoesNotContain(plain.Headers.GetValues("Set-Cookie"), c => c.StartsWith(KomgaAuthenticator.RememberMeCookieName));
+        // Aidoku signs out when the server names somebody else.
+        Assert.Contains("\"email\":\"someone@example.com\"", await plain.Content.ReadAsStringAsync());
+
+        var signedIn = await client.SendAsync(Get(me + "?remember-me=true", h =>
+        {
+            h.Authorization = basic;
+            h.Add(KomgaAuthenticator.SessionHeader, "none");
+        }));
+        var session = signedIn.Headers.GetValues(KomgaAuthenticator.SessionHeader).Single();
+        var remembered = signedIn.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(KomgaAuthenticator.RememberMeCookieName)).Split(';')[0];
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Get(me, h => h.Add(KomgaAuthenticator.SessionHeader, session)))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Get(me, h => h.Add("Cookie", remembered)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get(me, h => h.Add(KomgaAuthenticator.SessionHeader, "made-up")))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/komga", HttpStatusCode.Found, "/")]
+    [InlineData("/komga/series/12", HttpStatusCode.Found, "/series/12")]
+    [InlineData("/komga/book/12", HttpStatusCode.Found, "/read/12")]
+    [InlineData("/komga/sse/v1/events", HttpStatusCode.NotFound, null)]
+    public async Task Outside_the_api_komgas_pages_lead_to_makis_and_the_rest_is_a_404(string path, HttpStatusCode status, string? target)
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        var response = await client.GetAsync(path);
+
+        Assert.Equal((status, target), (response.StatusCode, response.Headers.Location?.OriginalString));
+    }
+
+    [Theory]
+    [InlineData("v1/age-ratings")]
+    [InlineData("v1/sharing-labels")]
+    [InlineData("v1/tags/book")]
+    [InlineData("v1/languages")]
+    [InlineData("v1/series/release-dates")]
+    public async Task Every_filter_list_an_app_loads_is_a_list(string path)
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        var response = await client.SendAsync(Get("/komga/api/" + path, h => h.Add(KomgaAuthenticator.ApiKeyHeader, _seeded.Token)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("[", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Every_time_is_written_in_whole_seconds()
     {
         using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
@@ -180,7 +236,7 @@ public sealed class KomgaPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task The_issued_cookie_alone_carries_the_trackers_put_and_patch_but_never_a_post()
+    public async Task The_issued_cookie_alone_carries_the_trackers_put_and_patch_but_never_a_browsers_post()
     {
         var factory = _shared.Factory;
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -190,8 +246,7 @@ public sealed class KomgaPipelineTests : IDisposable
             Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
 
         // From here the client sends nothing but the cookie, as the Mihon tracker does.
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(FromABrowser(seeded.SeriesId))).StatusCode);
 
         var patched = await client.PatchAsJsonAsync($"/komga/api/v1/books/{seeded.ChapterId}/read-progress", new { page = 1 });
         Assert.Equal(HttpStatusCode.NoContent, patched.StatusCode);
@@ -231,9 +286,14 @@ public sealed class KomgaPipelineTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, books.StatusCode);
         Assert.Contains($"\"id\":\"{seeded.ChapterId}\"", await books.Content.ReadAsStringAsync());
 
-        Assert.Equal(HttpStatusCode.Unauthorized,
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(FromABrowser(seeded.SeriesId))).StatusCode);
+        // An app names no origin, and Komelia marks a series read with nothing but its cookie.
+        Assert.Equal(HttpStatusCode.NoContent,
             (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
     }
+
+    private static HttpRequestMessage FromABrowser(int seriesId) =>
+        new(HttpMethod.Post, $"/komga/api/v1/series/{seriesId}/read-progress") { Headers = { { "Origin", "https://elsewhere.example" } } };
 
     [Fact]
     public async Task A_maki_session_cookie_in_the_jar_does_not_refuse_komga_writes()

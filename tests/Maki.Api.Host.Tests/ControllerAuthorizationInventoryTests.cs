@@ -47,7 +47,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
                     continue;
                 }
 
-                var verbs = method.GetCustomAttributes<HttpMethodAttribute>(inherit: true)
+                var verbs = method.GetCustomAttributes(inherit: true).OfType<IActionHttpMethodProvider>()
                     .SelectMany(a => a.HttpMethods)
                     .ToArray();
                 if (verbs.Length == 0)
@@ -273,6 +273,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.EmptyList",
         "KomgaController.Genres",
         "KomgaController.GlobalClientSettings",
+        "KomgaController.Languages",
         "KomgaController.LatestBooks",
         "KomgaController.Libraries",
         "KomgaController.Library",
@@ -281,6 +282,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Me",
         "KomgaController.NewSeries",
         "KomgaController.NextBook",
+        "KomgaController.Nothing",
         "KomgaController.OnDeck",
         "KomgaController.OneSeries",
         "KomgaController.Page",
@@ -288,6 +290,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Pages",
         "KomgaController.PreviousBook",
         "KomgaController.Publishers",
+        "KomgaController.ReleaseDates",
         "KomgaController.Series",
         "KomgaController.SeriesBooks",
         "KomgaController.SeriesList",
@@ -308,6 +311,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KoreaderSyncController.Pull",
         "KoreaderSyncController.Push",
         "KoreaderSyncController.Register",
+        "OpdsController.ChapterCover",
         "OpdsController.Cover",
         "OpdsController.Download",
         "OpdsController.OnDeck",
@@ -358,12 +362,16 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "SettingsController.SetUi=none",
     ];
 
-    /// <summary>Everything mapped outside the controllers: the SPA bootstrap, the SPA fallback and the hub.</summary>
+    /// <summary>Everything mapped outside the controllers: the SPA bootstrap, the SPA fallback, the hub and what is left under <c>/komga</c>.</summary>
     private static readonly string[] OtherEndpoints =
     [
+        "ANY /komga/{**rest} (anonymous)",
         "ANY /signalr/events (authorize)",
         "ANY /signalr/events/negotiate (authorize)",
         "GET /initialize.json (anonymous)",
+        "GET /komga (anonymous)",
+        "GET /komga/book/{id:int} (anonymous)",
+        "GET /komga/series/{id:int} (anonymous)",
         "GET/HEAD {*path:nonfile} (anonymous)",
     ];
 }

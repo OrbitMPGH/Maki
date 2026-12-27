@@ -408,11 +408,12 @@ public sealed class KoreaderSyncTests : IDisposable
             await reader.SaveProgressAsync(slice!, 1, null, ReaderService.TimeReport.None, default);
         }
 
-        var result = (OkObjectResult)await Controller(_token).Pull(KoreaderDigest.PartialMd5(path), default);
+        var result = (JsonResult)await Controller(_token).Pull(KoreaderDigest.PartialMd5(path), default);
 
         var body = Assert.IsType<KoreaderProgressResponse>(result.Value);
         Assert.Equal("5", body.Progress);
-        Assert.Equal(0.8333, body.Percentage);
+        // KOReader cuts this off itself; rounding it here made it ask to sync to the page it was on.
+        Assert.Equal(5 / 6d, body.Percentage);
         Assert.Equal(KoreaderSyncService.MakiDevice, body.Device);
     }
 
@@ -424,7 +425,7 @@ public sealed class KoreaderSyncTests : IDisposable
         var digest = KoreaderDigest.PartialMd5(path);
         await Pushed(_token, Body(digest, "4", 0.6667));
 
-        var echoed = Assert.IsType<KoreaderProgressResponse>(((OkObjectResult)await Controller(_token).Pull(digest, default)).Value);
+        var echoed = Assert.IsType<KoreaderProgressResponse>(((JsonResult)await Controller(_token).Pull(digest, default)).Value);
         Assert.Equal(("4", "Kobo", "kobo-1"), (echoed.Progress, echoed.Device, echoed.DeviceId));
 
         await using (var db = _db.NewContext(_user))
@@ -434,7 +435,7 @@ public sealed class KoreaderSyncTests : IDisposable
             await reader.SaveProgressAsync(slice!, 1, null, ReaderService.TimeReport.None, default);
         }
 
-        var moved = Assert.IsType<KoreaderProgressResponse>(((OkObjectResult)await Controller(_token).Pull(digest, default)).Value);
+        var moved = Assert.IsType<KoreaderProgressResponse>(((JsonResult)await Controller(_token).Pull(digest, default)).Value);
         Assert.Equal(("5", KoreaderSyncService.MakiDevice), (moved.Progress, moved.Device));
     }
 
@@ -444,7 +445,7 @@ public sealed class KoreaderSyncTests : IDisposable
         var (path, _) = SeedVolume();
         await IndexAsync();
 
-        var result = (OkObjectResult)await Controller(_token).Pull(KoreaderDigest.PartialMd5(path), default);
+        var result = (JsonResult)await Controller(_token).Pull(KoreaderDigest.PartialMd5(path), default);
 
         Assert.IsNotType<KoreaderProgressResponse>(result.Value);
     }

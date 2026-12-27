@@ -2,6 +2,7 @@ using Maki.Api.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Services;
+using Maki.Core.Images;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
 using Maki.Data;
@@ -297,11 +298,28 @@ public class OpdsController(
             progressWriter.Enqueue(settings.UserId, settings.AllRootFolders, slice.ChapterId, page, slice.PageCount);
         }
 
+        return await PageAsync(slice, page, ct);
+    }
+
+    /// <summary>
+    /// The first page at full size, for the feed's <c>image</c> link. Not <c>page/0</c>, because that
+    /// counts as reading; this records nothing.
+    /// </summary>
+    [HttpGet("chapter/{chapterId:int}/cover")]
+    public async Task<IActionResult> ChapterCover(string token, int chapterId, CancellationToken ct) =>
+        await AuthorizeAsync(token, ct) is not null && await ActiveSliceAsync(chapterId, ct) is (var slice, _) && slice.PageCount > 0
+            ? await PageAsync(slice, 0, ct)
+            : NotFound();
+
+    private async Task<IActionResult> PageAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    {
         var entry = slice.Pages[slice.StartPage + page];
-        // OPDS readers (KOReader, Panels, Chunky) mostly cannot decode JPEG XL and never say, so it always goes out as WebP.
+        // OPDS readers (KOReader, Panels, Chunky) mostly cannot decode JPEG XL or AVIF and never say, so the
+        // first always goes out as WebP and the second as JPEG.
         var jpegXl = JpegXlPages.IsJpegXl(entry);
+        var avif = CbzReader.ContentType(entry) == "image/avif";
         var etag = new EntityTagHeaderValue(
-            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{JpegXlPages.Representation(entry, false).ETagSuffix}\"");
+            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(avif ? "-jpeg" : JpegXlPages.Representation(entry, false).ETagSuffix)}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -337,13 +355,23 @@ public class OpdsController(
                 : File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
         }
 
+        if (avif)
+        {
+            return await PageTranscoder.AsAsync(stream, TranscodeFormat.Jpeg, ct) switch
+            {
+                { AsIs: { } same } converted => File(same, converted.ContentType, lastModified: null, entityTag: etag),
+                { Converted: { } bytes } converted => File(bytes, converted.ContentType, lastModified: null, entityTag: etag),
+                _ => NotFound(),
+            };
+        }
+
         return File(stream, CbzReader.ContentType(entry), lastModified: null, entityTag: etag);
     }
 
     /// <summary>
-    /// The chapter's own cover for the feed: its first page, as the same 200px JPEG the native
-    /// reader's strip uses, out of the same disk cache. Chapter entries point their <c>image</c>
-    /// and <c>image/thumbnail</c> links here rather than at <c>page/0</c>, because a page fetch is
+    /// The chapter's own thumbnail for the feed: its first page, as the same 200px JPEG the native
+    /// reader's strip uses, out of the same disk cache. Chapter entries point their
+    /// <c>image/thumbnail</c> link here rather than at <c>page/0</c>, because a page fetch is
     /// the progress signal and a reader rendering its chapter grid would otherwise mark every
     /// chapter it shows as started. This records nothing. A first page that cannot be rendered
     /// falls back to the series cover, which is what chapter entries showed before.

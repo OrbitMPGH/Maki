@@ -166,7 +166,7 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_session_cookie_authenticates_reads_and_puts_but_never_a_post()
+    public async Task The_session_cookie_authenticates_an_apps_writes_but_never_a_browsers_post()
     {
         var (_, token) = SeedReader();
         var first = Request(r => r.Headers[KomgaAuthenticator.ApiKeyHeader] = token);
@@ -176,8 +176,13 @@ public sealed class KomgaControllerTests : IDisposable
         Assert.NotNull(await Authenticator().AuthenticateAsync(Request(r => r.Headers.Cookie = cookie), default));
         Assert.NotNull(await Authenticator().AuthenticateAsync(
             Request(r => { r.Method = "PUT"; r.Headers.Cookie = cookie; }), default));
-        Assert.Null(await Authenticator().AuthenticateAsync(
+        Assert.NotNull(await Authenticator().AuthenticateAsync(
             Request(r => { r.Method = "POST"; r.Headers.Cookie = cookie; }), default));
+        foreach (var (header, value) in new[] { ("Origin", "null"), ("Sec-Fetch-Site", "cross-site") })
+        {
+            Assert.Null(await Authenticator().AuthenticateAsync(
+                Request(r => { r.Method = "POST"; r.Headers.Cookie = cookie; r.Headers[header] = value; }), default));
+        }
     }
 
     /// <summary>
@@ -418,6 +423,177 @@ public sealed class KomgaControllerTests : IDisposable
             {"condition":{"anyOf":[{"tag":{"operator":"is","value":"Fantasy"}},{"tag":{"operator":"is","value":"Adventure"}}]}}
             """);
         Assert.Equal(2, Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(eitherTag, null))).TotalElements);
+    }
+
+    private static string[] Titles(IActionResult result) =>
+        Assert.IsType<KomgaPage<KomgaSeries>>(Ok(result)).Content.Select(s => s.Metadata.Title).Order().ToArray();
+
+    [Theory]
+    [InlineData("""{"genre":{"operator":"isNot","value":"action"}}""", "Beta", "Gamma")]
+    [InlineData("""{"allOf":[{"genre":{"operator":"is","value":"Action"}},{"tag":{"operator":"isNot","value":"Gore"}}]}""", "Alpha")]
+    [InlineData("""{"anyOf":[{"genre":{"operator":"is","value":"Comedy"}},{"tag":{"operator":"is","value":"Gore"}}]}""", "Beta", "Delta")]
+    [InlineData("""{"readStatus":{"operator":"IS_NOT","value":"UNREAD"}}""", "Beta")]
+    [InlineData("""{"language":{"operator":"is","value":"es"}}""", "Gamma")]
+    [InlineData("""{"ageRating":{"operator":"isNot","value":18}}""", "Alpha", "Beta", "Delta", "Gamma")]
+    [InlineData("""{"ageRating":{"operator":"is","value":18}}""")]
+    [InlineData("""{"oneShot":{"operator":"isFalse"}}""", "Alpha", "Beta", "Delta", "Gamma")]
+    [InlineData("""{"oneShot":{"operator":"IS_TRUE"}}""")]
+    [InlineData("""{"releaseDate":{"operator":"after","dateTime":"1999-12-31T00:00:00Z"}}""", "Beta")]
+    [InlineData("""{"releaseDate":{"operator":"isNull"}}""", "Delta", "Gamma")]
+    [InlineData("""{"anyOf":[{"genre":{"operator":"is","value":"Comedy"}},{"poster":{"operator":"is","value":{}}}]}""", "Alpha", "Beta", "Delta", "Gamma")]
+    public async Task A_condition_an_app_can_build_is_applied(string condition, params string[] expected)
+    {
+        var alpha = SeedSeries("Alpha", 1m);
+        var beta = SeedSeries("Beta", 1m, 2m);
+        var gamma = SeedSeries("Gamma", ["en", "es"], 1m);
+        var delta = SeedSeries("Delta", 1m);
+        using (var db = _db.NewContext())
+        {
+            (db.Series.Single(s => s.Id == alpha.SeriesId).Genres, db.Series.Single(s => s.Id == alpha.SeriesId).Year) = (["Action"], 1990);
+            (db.Series.Single(s => s.Id == beta.SeriesId).Genres, db.Series.Single(s => s.Id == beta.SeriesId).Year) = (["Comedy"], 2001);
+            (db.Series.Single(s => s.Id == delta.SeriesId).Genres, db.Series.Single(s => s.Id == delta.SeriesId).Tags) = (["Action"], ["Gore"]);
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        await Controller(userId).SetBookProgress(beta.Chapters[0].ToString(), new KomgaReadProgressUpdate(null, true), default);
+
+        Assert.Equal(expected, Titles(await Controller(userId).SeriesList(Body($$"""{"condition":{{condition}}}"""), null, unpaged: true)));
+        Assert.Equal(4, gamma.Chapters.Count + beta.Chapters.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"readStatus":{"operator":"isNot","value":"READ"}}""", "Alpha 2", "Beta 1")]
+    [InlineData("""{"anyOf":[{"readStatus":{"operator":"is","value":"READ"}},{"tag":{"operator":"is","value":"Gore"}}]}""", "Alpha 1", "Beta 1")]
+    [InlineData("""{"tag":{"operator":"isNot","value":"Gore"}}""", "Alpha 1", "Alpha 2")]
+    [InlineData("""{"author":{"operator":"is","value":{"name":"Miura","role":"writer"}}}""", "Beta 1")]
+    [InlineData("""{"readDate":{"operator":"isInTheLast","duration":"P7D"}}""", "Alpha 1")]
+    [InlineData("""{"readDate":{"operator":"isNull"}}""", "Alpha 2", "Beta 1")]
+    [InlineData("""{"oneShot":{"operator":"isTrue"}}""")]
+    public async Task A_book_condition_an_app_can_build_is_applied(string condition, params string[] expected)
+    {
+        var alpha = SeedSeries("Alpha", 1m, 2m);
+        var beta = SeedSeries("Beta", 1m);
+        using (var db = _db.NewContext())
+        {
+            var series = db.Series.Single(s => s.Id == beta.SeriesId);
+            (series.Tags, series.AuthorStory) = (["Gore"], "Miura");
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        await Controller(userId).SetBookProgress(alpha.Chapters[0].ToString(), new KomgaReadProgressUpdate(null, true), default);
+
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).BooksList(
+            Body($$"""{"condition":{{condition}}}"""), null, unpaged: true)));
+        Assert.Equal(expected, books.Content.Select(b => $"{b.SeriesTitle} {b.Metadata.Number}").Order());
+    }
+
+    [Theory]
+    [InlineData("(gore) OR tag:(gore)", "Beta", "Goreville")]
+    [InlineData("author:(Miura)", "Beta")]
+    [InlineData("title:\"Goreville\"", "Goreville")]
+    [InlineData("Re\\:Zero", "Re:Zero")]
+    [InlineData("Re:Zero", "Re:Zero")]
+    [InlineData("this OR that", "This or that")]
+    public async Task A_search_reads_the_syntax_apps_write_and_takes_the_rest_as_text(string text, params string[] expected)
+    {
+        var beta = SeedSeries("Beta", 1m);
+        SeedSeries("Goreville", 1m);
+        var zero = SeedSeries("Re Zero", 1m);
+        SeedSeries("This or that", 1m);
+        using (var db = _db.NewContext())
+        {
+            var series = db.Series.Single(s => s.Id == beta.SeriesId);
+            (series.Tags, series.AuthorStory) = (["Gore"], "Kentaro Miura");
+            db.Series.Single(s => s.Id == zero.SeriesId).Title = "Re:Zero";
+            db.SaveChanges();
+        }
+
+        Assert.Equal(expected, Titles(await Controller(SeedReader().UserId).SeriesList(
+            Body(JsonSerializer.Serialize(new { fullTextSearch = text })), null, unpaged: true)));
+    }
+
+    [Fact]
+    public async Task Books_sort_by_when_they_were_read_and_a_book_is_found_by_its_file_name()
+    {
+        var seeded = SeedSeries("Sorted", 1m, 2m, 3m);
+        var (userId, _) = SeedReader();
+        foreach (var (chapter, minutes) in new[] { (0, 1), (2, 5), (1, 3) })
+        {
+            await Controller(userId).SetBookProgress(seeded.Chapters[chapter].ToString(), new KomgaReadProgressUpdate(null, true), default);
+            using var db = _db.NewContext();
+            db.ChapterProgress.IgnoreQueryFilters().Single(p => p.ChapterId == seeded.Chapters[chapter]).UpdatedAt =
+                new DateTime(2026, 1, 1, 0, minutes, 0, DateTimeKind.Utc);
+            db.SaveChanges();
+        }
+
+        var read = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).BooksList(null, ["readProgress.readDate,desc"])));
+        Assert.Equal([3d, 2d, 1d], read.Content.Select(b => b.Metadata.NumberSort));
+
+        var named = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).BooksList(Body("""{"fullTextSearch":"2-en"}"""), null)));
+        Assert.Equal(seeded.Chapters[1].ToString(), Assert.Single(named.Content).Id);
+    }
+
+    [Fact]
+    public async Task The_first_page_counts_as_started_and_marking_unread_takes_it_back()
+    {
+        var seeded = SeedSeries("Begun", 1m);
+        var (userId, _) = SeedReader();
+        var id = seeded.Chapters[0].ToString();
+        async Task<KomgaReadProgress?> Now() => Assert.IsType<KomgaBook>(Ok(await Controller(userId).Book(id, default))).ReadProgress;
+
+        await Controller(userId).SetBookProgress(id, new KomgaReadProgressUpdate(1, null), default);
+        Assert.Equal((1, false), ((await Now())!.Page, (await Now())!.Completed));
+        Assert.Equal(1, Assert.IsType<KomgaSeries>(Ok(await Controller(userId).OneSeries(seeded.SeriesId.ToString(), default))).BooksInProgressCount);
+
+        await Controller(userId).ClearBookProgress(id, default);
+        Assert.Null(await Now());
+    }
+
+    [Fact]
+    public async Task A_read_book_opened_again_reports_the_page_it_is_on()
+    {
+        var seeded = SeedSeries("Again", 1m);
+        var (userId, _) = SeedReader();
+        var id = seeded.Chapters[0].ToString();
+        await Controller(userId).SetBookProgress(id, new KomgaReadProgressUpdate(null, true), default);
+        await Controller(userId).SetBookProgress(id, new KomgaReadProgressUpdate(2, null), default);
+
+        var progress = Assert.IsType<KomgaBook>(Ok(await Controller(userId).Book(id, default))).ReadProgress!;
+
+        Assert.Equal((2, true), (progress.Page, progress.Completed));
+    }
+
+    [Fact]
+    public async Task The_next_book_stays_in_the_language_of_this_one()
+    {
+        var seeded = SeedSeries("Bilingual", ["en", "es"], 1m, 2m);
+        var (userId, _) = SeedReader();
+
+        var next = Assert.IsType<KomgaBook>(Ok(await Controller(userId).NextBook(seeded.Chapters[0].ToString(), default)));
+        Assert.Equal(seeded.Chapters[1].ToString(), next.Id);
+        var previous = Assert.IsType<KomgaBook>(Ok(await Controller(userId).PreviousBook(seeded.Chapters[3].ToString(), default)));
+        Assert.Equal(seeded.Chapters[2].ToString(), previous.Id);
+    }
+
+    [Fact]
+    public async Task On_deck_keeps_to_the_library_asked_for_and_a_page_can_count_from_zero()
+    {
+        var one = SeedSeries("One", 1m, 2m);
+        var two = SeedSeries("Two", 1m, 2m);
+        var (userId, _) = SeedReader();
+        foreach (var id in new[] { one.Chapters[0], two.Chapters[0] })
+        {
+            await Controller(userId).SetBookProgress(id.ToString(), new KomgaReadProgressUpdate(null, true), default);
+        }
+
+        var deck = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).OnDeck(
+            libraryId: [RootFolderOf(two.SeriesId).ToString()])));
+        Assert.Equal(two.Chapters[1].ToString(), Assert.Single(deck.Content).Id);
+
+        Assert.IsType<NotFoundResult>(await Controller(userId).Page(one.Chapters[0].ToString(), 0));
+        Assert.IsAssignableFrom<FileResult>(await Controller(userId).Page(one.Chapters[0].ToString(), 0, zeroBased: true));
     }
 
     private static KomgaSearch Body(string json) =>

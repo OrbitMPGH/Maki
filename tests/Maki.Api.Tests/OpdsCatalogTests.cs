@@ -129,12 +129,12 @@ public sealed class OpdsCatalogTests : IDisposable
         var acquisition = entry.Links!.First(l => l.Rel == OpdsXml.AcquisitionRel);
         Assert.Equal(OpdsXml.ComicBookType, acquisition.Type);
         Assert.EndsWith("/file", acquisition.Href);
-        // Readers that only recognise the open-access relation still need a download link.
-        Assert.Contains(entry.Links!, l => l.Rel == OpdsXml.OpenAccessRel);
+        // One link for one file: KOReader draws a button for each.
+        Assert.Single(entry.Links!, l => l.Rel.Contains("acquisition"));
     }
 
     [Fact]
-    public async Task ChapterEntryPointsBothImageLinksAtItsOwnThumbnail()
+    public async Task ChapterEntryPointsItsImageLinksAtItsOwnFirstPage()
     {
         // Reading apps draw a chapter grid from the entry's image links. The series cover there
         // made every chapter look the same, and page/0 would record a read on every grid draw.
@@ -144,8 +144,8 @@ public sealed class OpdsCatalogTests : IDisposable
         var entry = Assert.Single(feed!.Entries);
 
         var image = entry.Links!.Single(l => l.Rel == OpdsXml.ImageRel).Href;
-        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/thumbnail?v=", image);
-        Assert.Equal(image, entry.Links!.Single(l => l.Rel == OpdsXml.ThumbnailRel).Href);
+        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/cover?v=", image);
+        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/thumbnail?v=", entry.Links!.Single(l => l.Rel == OpdsXml.ThumbnailRel).Href);
         Assert.DoesNotContain(entry.Links!, l => l.Href.Contains("/page/0", StringComparison.Ordinal));
     }
 
@@ -328,6 +328,46 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.Contains("Bilingual - Ch.1 [es]", feed.Entries.Select(e => e.Title));
         // Chapter 2 exists in one language only, so it stays clean.
         Assert.Contains("Bilingual - Ch.2", feed.Entries.Select(e => e.Title));
+    }
+
+    [Fact]
+    public async Task ASeriesInTwoLanguagesListsOneAfterTheOtherAndTheOneBeingReadFirst()
+    {
+        // Meguru goes to the next entry after the last page, which was the same chapter in the other language.
+        var seriesId = SeedMultiLanguage("Ordered", "or.cbz", ["001.jpg"], [(1m, "en"), (1m, "es"), (2m, "en"), (2m, "es"), (3m, "en")]);
+        async Task<string[]> Labels() => (await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!
+            .Entries.Select(e => e.Title.Replace("Ordered - ", "")).ToArray();
+
+        Assert.Equal(["Ch.1 [en]", "Ch.2 [en]", "Ch.3", "Ch.1 [es]", "Ch.2 [es]"], await Labels());
+
+        await using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = db.Chapters.Single(c => c.Language == "es" && c.Number == 1).Id,
+                PageCount = 1, Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(["Ch.1 [es]", "Ch.2 [es]", "Ch.1 [en]", "Ch.2 [en]", "Ch.3"], await Labels());
+    }
+
+    [Fact]
+    public async Task AChapterReadAgainReportsThePageItIsOn()
+    {
+        var (seriesId, chapters) = SeedSeriesWithChapters("Again", "ag.cbz", ["001.jpg", "002.jpg", "003.jpg"], [1m]);
+        await using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = chapters[0], PageIndex = 1, PageCount = 3,
+                Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(2, Assert.Single((await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!.Entries).Stream!.LastRead);
     }
 
     [Fact]
