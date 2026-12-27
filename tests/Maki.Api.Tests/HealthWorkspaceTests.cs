@@ -447,8 +447,11 @@ public class HealthWorkspaceTests : IDisposable
         await db.SaveChangesAsync();SeedKoreaderId(chapters[0].ChapterFileId!.Value);var op=await Stage(db,file);var service=Operations(db);
         await Assert.ThrowsAnyAsync<InvalidOperationException>(()=>service.ApplyAsync(op.Id,file.Version,true,false,default));
         Assert.True(File.Exists(Path.Combine(root,"one.cbz")));
+        const UnixFileMode mode=UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.GroupRead;
+        if(!OperatingSystem.IsWindows())File.SetUnixFileMode(Path.Combine(root,"one.cbz"),mode);
         await service.ApplyAsync(op.Id,file.Version,true,true,default);
         Assert.Equal("completed",op.Status);Assert.Equal(2,await db.ChapterFiles.CountAsync());Assert.Empty(db.ReaderBookmarks);
+        if(OperatingSystem.IsLinux())foreach(var path in db.ChapterFiles.AsNoTracking().Select(f=>f.RelativePath).ToList())Assert.Equal(mode,File.GetUnixFileMode(Path.Combine(root,path)));
         Assert.All(db.ChapterProgress,p=>{Assert.Equal(0,p.PageIndex);Assert.True(p.Completed);Assert.Equal(120,p.ReadSeconds);});
         Assert.True(chapters[0].Wanted);Assert.False(chapters[1].Wanted);Assert.Empty(db.StatsEvents);
         // A note outlives the reset, but its page no longer means anything.

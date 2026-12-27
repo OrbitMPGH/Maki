@@ -137,6 +137,22 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_winning_copy_takes_over_the_old_files_permissions()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite;
+        File.SetUnixFileMode(_path, mode);
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertApplied(itemId);
+        Assert.Equal(mode, File.GetUnixFileMode(_path));
+        Assert.Equal(mode, File.GetUnixFileMode(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+    }
+
+    [Fact]
     public async Task A_hardlinked_old_file_is_kept_in_the_trash_and_its_other_link_keeps_its_bytes()
     {
         var seeding = Path.Combine(_world.Root, "torrents", "seeding.cbz");

@@ -517,6 +517,7 @@ public class PageConversionService(
             if (!hardlinks || !Hardlink(path, trash))
             {
                 File.Copy(path, trash);
+                FileModes.TryCarry(path, trash);
                 // A copy is its own file, so it takes its trash time now; a hardlink waits for the rename.
                 StampTrash(trash);
             }
@@ -537,6 +538,7 @@ public class PageConversionService(
 
         try
         {
+            FileModes.TryCarry(path, converted);
             MoveOver(converted, path);
         }
         // A share can report a failure for a rename that happened (an NFS retransmit).
@@ -648,6 +650,7 @@ public class PageConversionService(
 
         try
         {
+            FileModes.TryCarry(path, converted);
             MoveOver(converted, path);
             return true;
         }

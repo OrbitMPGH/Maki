@@ -235,6 +235,7 @@ public static class UpgradeTrash
             try
             {
                 File.Copy(from, staged, overwrite: true);
+                FileModes.TryCarry(from, staged);
                 // As a rename would: the landed checks compare the file's write time with the source's. Without it
                 // a move that reports a failure is taken as one, and the original goes back.
                 FileTimes.TryStamp(staged, File.GetLastWriteTimeUtc(from));

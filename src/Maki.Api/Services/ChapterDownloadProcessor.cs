@@ -502,6 +502,7 @@ public class ChapterDownloadProcessor(
             var finalPath = Path.Combine(rootFolder.Path, relativePath);
             var chapterFile = seriesFiles.FirstOrDefault(f => SamePath(f.RelativePath, relativePath));
             Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
+            FileModes.TryCarry(finalPath, tmpCbz);
             File.Move(tmpCbz, finalPath, overwrite: true);
 
             // The archive is in the library now, so nothing from here to the save below is cancellable:
@@ -1267,6 +1268,7 @@ public class ChapterDownloadProcessor(
             if (!hardlinks || !Hardlink(finalPath, trashPath))
             {
                 File.Copy(finalPath, trashPath);
+                FileModes.TryCarry(finalPath, trashPath);
                 // A copy is its own file, so it can take its trash time now; a hardlink waits for the rename.
                 FileTimes.TryStamp(trashPath, DateTime.UtcNow);
             }
@@ -1277,6 +1279,8 @@ public class ChapterDownloadProcessor(
             TryDeleteFile(trashPath);
             return "error.download.upgradeMoveFailed";
         }
+
+        FileModes.TryCarry(finalPath, tmpCbz);
 
         // A rename keeps the file's length and write time, so the packaged copy's stamp at the library path,
         // with the copy itself gone, is what a move that reported a failure but happened looks like.

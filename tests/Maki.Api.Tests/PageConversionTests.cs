@@ -285,7 +285,11 @@ public sealed class PageConversionTests : PageConversionTestBase
         var before = Row(fileId);
         var originalHash = Hash(path);
 
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
+
         var result = await ConvertAsync(fileId);
+        if (OperatingSystem.IsLinux()) Assert.Equal(mode, File.GetUnixFileMode(path));
 
         Assert.Equal(FileConversionStatus.Converted, result.Status);
         var after = Row(fileId);
