@@ -317,7 +317,8 @@ public static class MihonBackupReader
 
     private static (long SyncId, long RemoteId, float LastRead) ParseTracking(ReadOnlySpan<byte> message)
     {
-        long syncId = 0, mediaIdInt = 0, mediaId = 0;
+        long syncId = 0, libraryId = 0, mediaIdInt = 0, mediaId = 0;
+        long? urlId = null;
         var lastRead = 0f;
         var reader = new ProtoReader(message);
         while (reader.Next(out var field, out var wire))
@@ -327,8 +328,14 @@ public static class MihonBackupReader
                 case 1 when wire == ProtoReader.Varint:
                     syncId = (long)reader.ReadVarint();
                     break;
+                case 2 when wire == ProtoReader.Varint:
+                    libraryId = (long)reader.ReadVarint();
+                    break;
                 case 3 when wire == ProtoReader.Varint:
                     mediaIdInt = (long)reader.ReadVarint();
+                    break;
+                case 4 when wire == ProtoReader.LengthDelimited:
+                    urlId = MangaUrlId(Utf8(reader.ReadBytes()));
                     break;
                 case 6 when wire == ProtoReader.Fixed32:
                     lastRead = reader.ReadFloat();
@@ -342,8 +349,21 @@ public static class MihonBackupReader
             }
         }
 
-        return (syncId, mediaId != 0 ? mediaId : mediaIdInt, lastRead);
+        var remoteId = mediaId != 0 ? mediaId : mediaIdInt;
+        if (syncId == SyncKitsu && libraryId == 0)
+        {
+            // Mihon up to 0.19.1 kept the reader's library entry id here. The address still names the manga.
+            remoteId = urlId ?? 0;
+        }
+
+        return (syncId, remoteId, lastRead);
     }
+
+    private static long? MangaUrlId(string url) =>
+        url.LastIndexOf("/manga/", StringComparison.OrdinalIgnoreCase) is var at and >= 0 &&
+        long.TryParse(url.AsSpan(at + "/manga/".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : null;
 
     private static int? ToId(long id) => id is > 0 and <= int.MaxValue ? (int)id : null;
 
