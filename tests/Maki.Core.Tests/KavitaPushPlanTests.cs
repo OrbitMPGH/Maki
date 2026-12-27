@@ -84,6 +84,27 @@ public class KavitaPushPlanTests
     }
 
     [Fact]
+    public void An_unread_extra_without_a_chapter_mark_does_not_hold_the_chapters_before_it_back()
+    {
+        var boundaries = new Dictionary<int, VolumeChapterProgress.ChapterFileBoundaries> { [1] = new(60, [(1m, 0), (2m, 20)]) };
+
+        var target = Assert.Single(For([Volume(1, Chapter(11, Loose, 60))],
+            [InFile(1, 1, 1), InFile(2, 2, 1), InFile(3, null, 1)], new HashSet<int> { 1, 2 }, boundaries));
+
+        Assert.Equal((59, false), (target.Page, target.Whole));
+    }
+
+    [Fact]
+    public void An_item_for_several_chapters_waits_until_all_of_them_are_read()
+    {
+        var range = Volume(Loose, new KavitaProgress.KavitaChapterDto(1, 3, 60, 0, false, 11));
+
+        Assert.Empty(For([range], [Local(1, 1), Local(2, 2), Local(3, 3)], new HashSet<int> { 1 }));
+        Assert.Equal(11, Assert.Single(For([range], [Local(1, 1, completed: true), Local(2, 2, completed: true), Local(3, 3)],
+            new HashSet<int> { 3 })).ChapterId);
+    }
+
+    [Fact]
     public void A_single_one_shot_is_the_single_special_kavita_has()
     {
         var shot = new LocalChapter(1, null, null, "en", true, 1, null, false);

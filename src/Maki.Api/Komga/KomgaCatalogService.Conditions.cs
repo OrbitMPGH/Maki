@@ -20,7 +20,7 @@ public partial class KomgaCatalogService
     private async Task<SeriesFacts> SeriesFactsAsync(IReadOnlyList<KomgaCondition> conditions, CancellationToken ct) => new(
         await ProgressCountsAsync(ct),
         (conditions.Any(c => Mentions(c, x => x.Language is not null))
-            ? await db.Chapters.AsNoTracking().Where(c => c.ChapterFileId != null)
+            ? await db.Chapters.AsNoTracking().Where(c => c.ChapterFileId != null && c.Language != "")
                 .Select(c => new { c.SeriesId, c.Language }).Distinct().ToListAsync(ct)
             : []).ToLookup(c => c.SeriesId, c => c.Language));
 
@@ -119,7 +119,7 @@ public partial class KomgaCatalogService
 
     /// <summary>Tests for books. Tag and author are the series', since Maki keeps neither for a chapter.</summary>
     private async Task<List<Expression<Func<Chapter, bool>>>> BookTestsAsync(
-        IReadOnlyList<KomgaCondition> conditions, CancellationToken ct)
+        IReadOnlyList<KomgaCondition> conditions, IReadOnlyCollection<int>? seriesIds, CancellationToken ct)
     {
         List<SeriesRow> rows = [];
         SeriesFacts? facts = null;
@@ -128,6 +128,11 @@ public partial class KomgaCatalogService
             rows = await SeriesRowsAsync(ct, overview: false);
             facts = new SeriesFacts([], Array.Empty<int>().ToLookup(i => i, _ => string.Empty));
         }
+
+        // A place in a series, so it means something for one series only.
+        var placed = seriesIds is { Count: 1 } && conditions.Any(c => Mentions(c, x => x.NumberSort is not null))
+            ? (await PlaceAsync(seriesIds, ct)).Values.SelectMany(p => p).ToList()
+            : null;
 
         return conditions
             .Select(c => Test<Expression<Func<Chapter, bool>>>(c, Leaf, (a, b) => Join(a, b, Expression.AndAlso),
@@ -142,6 +147,11 @@ public partial class KomgaCatalogService
                 return SeriesLeaf(new KomgaCondition(Tag: c.Tag, Author: c.Author), facts!) is { } test
                     ? InSeries(rows.Where(test).Select(s => s.Id).ToList())
                     : null;
+            }
+
+            if (KomgaNumberTest.From(c.NumberSort) is { } number)
+            {
+                return placed is null ? null : WithId(placed.Where(p => number.Accepts(p.NumberSort)).Select(p => p.Row.Id).ToList());
             }
 
             return Is(c.LibraryId, v => int.TryParse(v, out var id) ? b => b.Series!.RootFolderId == id : b => false) ??
@@ -167,6 +177,8 @@ public partial class KomgaCatalogService
                 _ => null,
             };
     }
+
+    private static Expression<Func<Chapter, bool>> WithId(List<int> ids) => c => EF.Parameter(ids).Contains(c.Id);
 
     private static Expression<Func<Chapter, bool>> InSeries(List<int> ids) => c => EF.Parameter(ids).Contains(c.SeriesId);
 

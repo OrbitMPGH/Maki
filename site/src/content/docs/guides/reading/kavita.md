@@ -34,7 +34,8 @@ Once Kavita is connected, none of this needs a switch:
   the ComicInfo bulk action brings existing files up to date.
 - Once Kavita has created the series, Maki sends the MangaBaka poster as its cover, the web links, the
   year and the publication status. A cover, year or status you locked in Kavita stays, and so do links
-  you added there. A cover you choose in Maki later replaces the one in Kavita.
+  you added there. The exception is a Hiatus or Cancelled lock from before Maki first sent the series: it
+  is taken for Maki's own. A cover you choose in Maki later replaces the one in Kavita.
 - Reading in Kavita is scrobbled to your trackers, checked every 30 minutes by default. **Sync now**
   on the Scrobble page checks straight away. See [Trackers](/Maki/features/trackers/).
 

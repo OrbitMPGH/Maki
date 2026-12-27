@@ -353,8 +353,11 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.Equal(["Ch.1 [es]", "Ch.2 [es]", "Ch.1 [en]", "Ch.2 [en]", "Ch.3"], await Labels());
     }
 
-    [Fact]
-    public async Task AChapterReadAgainReportsThePageItIsOn()
+    [Theory]
+    [InlineData(1, 2)]
+    // Half read here and finished in Kavita: nothing was written after it.
+    [InlineData(0, 3)]
+    public async Task AChapterReadAgainReportsThePageItIsOn(int minutesAfter, int page)
     {
         var (seriesId, chapters) = SeedSeriesWithChapters("Again", "ag.cbz", ["001.jpg", "002.jpg", "003.jpg"], [1m]);
         await using (var db = _db.NewContext())
@@ -362,12 +365,12 @@ public sealed class OpdsCatalogTests : IDisposable
             db.ChapterProgress.Add(new ChapterProgress
             {
                 UserId = 1, SeriesId = seriesId, ChapterId = chapters[0], PageIndex = 1, PageCount = 3,
-                Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+                Completed = true, StartedAt = DateTime.UtcNow, CompletedAt = DateTime.UtcNow.Date, UpdatedAt = DateTime.UtcNow.Date.AddMinutes(minutesAfter)
             });
             await db.SaveChangesAsync();
         }
 
-        Assert.Equal(2, Assert.Single((await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!.Entries).Stream!.LastRead);
+        Assert.Equal(page, Assert.Single((await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!.Entries).Stream!.LastRead);
     }
 
     [Fact]

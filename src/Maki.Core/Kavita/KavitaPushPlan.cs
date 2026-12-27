@@ -32,6 +32,10 @@ public static class KavitaPushPlan
             .Where(i => i.Chapter is { Id: > 0, Pages: > 0 })
             .ToList();
         var targets = new Dictionary<int, Target>();
+        var repeated = KavitaProgress.RepeatedNumbers(local.Select(c => (c.Number, c.Volume, c.Language)));
+        var byNumber = Numbers(items);
+        var ranges = items.Where(IsRange).ToList();
+        var byFile = local.Where(c => c.FileId is not null).ToLookup(c => c.FileId);
 
         foreach (var chapter in local.Where(c => read.Contains(c.Id)))
         {
@@ -43,12 +47,21 @@ public static class KavitaPushPlan
             {
                 if (VolumeFile(items, volume) is { } file)
                 {
-                    Add(file, PagesRead(file, volume, local.Where(c => c.FileId == chapter.FileId).ToList()));
+                    Add(file, PagesRead(file, volume, [.. byFile[chapter.FileId]]));
                 }
             }
-            else if (Numbered(items, chapter, local) is { } numbered)
+            else if (chapter.Number is { } number)
             {
-                Add(numbered, numbered.Chapter.Pages);
+                if (Numbered([.. byNumber[Math.Round(number, 3)]], chapter, repeated.Contains(number)) is { } numbered)
+                {
+                    Add(numbered, numbered.Chapter.Pages);
+                }
+                else if (!repeated.Contains(number) && ranges.Where(r => Holds(r, number)).Take(2).ToList() is [var range] &&
+                         local.Where(c => c.Number is { } n && Holds(range, n)).All(Done))
+                {
+                    // "1-5" is one item in Kavita, and marking it marks all five.
+                    Add(range, range.Chapter.Pages);
+                }
             }
         }
 
@@ -76,8 +89,14 @@ public static class KavitaPushPlan
                 return 0;
             }
 
-            var next = inside.Boundaries.FirstOrDefault(b => !inFile.Any(c => c.Number == b.Chapter && Done(c)));
-            return Math.Min(next.PageIndex, file.Chapter.Pages - 1);
+            if (inside.Boundaries.Count == 0)
+            {
+                return 0;
+            }
+
+            var gap = inside.Boundaries.Where(b => !inFile.Any(c => c.Number == b.Chapter && Done(c))).Select(b => (int?)b.PageIndex).FirstOrDefault();
+            // No gap leaves an extra without a chapter mark as the only unread part.
+            return Math.Min(gap ?? int.MaxValue, file.Chapter.Pages - 1);
         }
 
         bool Done(LocalChapter c) => c.Completed || read.Contains(c.Id);
@@ -95,19 +114,22 @@ public static class KavitaPushPlan
         return files.Count == 1 ? files[0] : null;
     }
 
-    private static Item? Numbered(List<Item> items, LocalChapter chapter, IReadOnlyList<LocalChapter> local)
-    {
-        if (chapter.Number is not { } number)
-        {
-            return null;
-        }
+    private static bool IsNumbered(Item i) =>
+        !i.Chapter.IsSpecial && i.Chapter.Number is > -1 and < 1e6 && KavitaProgress.IsChapterNumber(i.Chapter, i.Volume);
 
-        var same = items
-            .Where(i => !i.Chapter.IsSpecial && i.Chapter.Number is { } n && Math.Abs(n - (double)number) < 0.001 &&
-                        KavitaProgress.IsChapterNumber(i.Chapter, i.Volume))
-            .ToList();
+    private static bool IsRange(Item i) => IsNumbered(i) && i.Chapter.MaxNumber > i.Chapter.Number;
+
+    private static bool Holds(Item range, decimal number) =>
+        range.Chapter.Number <= (double)number && (double)number <= range.Chapter.MaxNumber;
+
+    private static ILookup<decimal, Item> Numbers(List<Item> items) => items
+        .Where(i => IsNumbered(i) && !IsRange(i))
+        .ToLookup(i => Math.Round((decimal)i.Chapter.Number!.Value, 3));
+
+    private static Item? Numbered(List<Item> same, LocalChapter chapter, bool repeated)
+    {
         var inVolume = same.Where(i => i.Volume.Number == chapter.Volume).Take(2).ToList();
-        if (KavitaProgress.RepeatedNumbers(local.Select(c => (c.Number, c.Volume, c.Language))).Contains(number))
+        if (repeated)
         {
             return inVolume.Count == 1 ? inVolume[0] : null;
         }

@@ -266,7 +266,7 @@ public class KavitaScanService(
         var now = sent ?? new Sent(null, null, null);
 
         var links = SeriesWebLinks.For(series);
-        var kept = Links(Text("webLinks")).Except(sent is null ? SameSite(links, Links(Text("webLinks"))) : Links(sent.Links));
+        var kept = Links(Text("webLinks")).Except(Links(sent?.Links));
         metadata["webLinks"] = string.Join(',', links.Union(kept));
         now = now with { Links = string.Join(',', links) };
 
@@ -322,15 +322,6 @@ public class KavitaScanService(
 
     private static List<string> Links(string? joined) =>
         [.. (joined ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-
-    /// <summary>The links to a site Maki links to as well.</summary>
-    private static IEnumerable<string> SameSite(List<string> links, List<string> existing)
-    {
-        var hosts = links.Select(Host).ToHashSet();
-        return existing.Where(l => hosts.Contains(Host(l)));
-
-        static string Host(string link) => Uri.TryCreate(link, UriKind.Absolute, out var uri) ? uri.Host : link;
-    }
 
     private const int OnGoing = 0, Hiatus = 1, Completed = 2, Cancelled = 3, Ended = 4;
 

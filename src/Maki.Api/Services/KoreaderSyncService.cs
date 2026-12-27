@@ -94,8 +94,9 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
             return null;
         }
 
-        // A finished chapter that is being read again is where the reader is now, not at its end.
-        var rereading = latest.Completed && latest.PageIndex < latest.PageCount - 1;
+        // A finished chapter that is being read again is where the reader is now, not at its end. One finished
+        // elsewhere, in Kavita or on a tracker, keeps its old page too, but nothing was written after it.
+        var rereading = latest.Completed && latest.PageIndex < latest.PageCount - 1 && latest.UpdatedAt > latest.CompletedAt;
         var page = PageFor(slice.StartPage, slice.PageCount, doc.PageCount, latest.PageIndex, latest.Completed && !rereading);
         return new KoreaderProgress(
             (page + 1).ToString(CultureInfo.InvariantCulture),

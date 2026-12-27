@@ -710,6 +710,27 @@ public sealed class KomgaControllerTests : IDisposable
             """,{"numberSort":{"operator":"greaterThan","value":2}},{"numberSort":{"operator":"lessThan","value":4}}""")).Order());
         Assert.Empty(await Numbers(controller, seeded.SeriesId, "metadata.numberSort,asc",
             """,{"numberSort":{"operator":"is","value":2.5}}"""));
+        await controller.SetBookProgress(seeded.Chapters[4].ToString(), new KomgaReadProgressUpdate(null, true), default);
+        Assert.Equal([1, 2, 5], await Numbers(controller, seeded.SeriesId, "metadata.numberSort,asc",
+            """,{"anyOf":[{"numberSort":{"operator":"lessThan","value":3}},{"readStatus":{"operator":"is","value":"READ"}}]}"""));
+    }
+
+    [Fact]
+    public async Task The_series_search_keeps_to_the_series_it_names_and_an_unread_one_is_not_read_lately()
+    {
+        var one = SeedSeries("One", 1m);
+        var two = SeedSeries("Two", 1m);
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+        var named = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(
+            Body($$$"""{"condition": {"seriesId": {"operator": "is", "value": "{{{one.SeriesId}}}" } } }"""), null)));
+        Assert.Equal(one.SeriesId.ToString(), Assert.Single(named.Content).Id);
+
+        await controller.SetBookProgress(two.Chapters[0].ToString(), new KomgaReadProgressUpdate(null, true), default);
+        await controller.SetBookProgress(one.Chapters[0].ToString(), new KomgaReadProgressUpdate(null, true), default);
+        await controller.ClearBookProgress(one.Chapters[0].ToString(), default);
+        var latest = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(Body("{}"), ["readDate,desc"])));
+        Assert.Equal(two.SeriesId.ToString(), latest.Content[0].Id);
     }
 
     [Fact]

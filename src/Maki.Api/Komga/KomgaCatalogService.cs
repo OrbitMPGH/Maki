@@ -26,7 +26,8 @@ public record KomgaSeriesQuery(
     IReadOnlyCollection<string>? Publishers = null,
     IReadOnlyList<IReadOnlyCollection<string>>? Authors = null,
     string? Sort = null,
-    IReadOnlyList<KomgaCondition>? Rest = null);
+    IReadOnlyList<KomgaCondition>? Rest = null,
+    IReadOnlyCollection<int>? SeriesIds = null);
 
 /// <summary>
 /// Book list filters, as Komga's <c>GET books</c> takes them. <paramref name="Numbers"/> come in groups
@@ -173,7 +174,7 @@ public partial class KomgaCatalogService(
     private static bool NeedsMemoryFilter(KomgaSeriesQuery query) =>
         query.Search is { Count: > 0 } || query.Rest is { Count: > 0 } || query.ReadStatus is { Count: > 0 } || query.Status is { Count: > 0 } ||
         query.Genres is { Count: > 0 } || query.Tags is { Count: > 0 } || query.Publishers is { Count: > 0 } ||
-        query.Authors is { Count: > 0 } || ParseSort(query.Sort).Field == "random";
+        query.Authors is { Count: > 0 } || query.SeriesIds is not null || ParseSort(query.Sort).Field == "random";
 
     /// <param name="statuses">Komga status names; matched in SQL through the statuses that read as them.</param>
     private IQueryable<Series> VisibleSeries(IReadOnlyCollection<int>? libraryIds, IReadOnlyCollection<string>? statuses = null)
@@ -226,7 +227,7 @@ public partial class KomgaCatalogService(
                 : source.OrderBy(LastFileModified),
             "readDate" or "lastReadDate" => descending
                 ? source.OrderByDescending(ReadDateOfSeries())
-                : source.OrderBy(s => !db.ChapterProgress.Any(p => p.SeriesId == s.Id)).ThenBy(ReadDateOfSeries()),
+                : source.OrderBy(s => !db.ChapterProgress.Any(p => p.SeriesId == s.Id && (p.Completed || p.PageIndex > 0 || p.UnreadAt == null))).ThenBy(ReadDateOfSeries()),
             "booksMetadata.releaseDate" or "releaseDate" => descending
                 ? source.OrderByDescending(s => s.Year)
                 : source.OrderBy(s => s.Year == null).ThenBy(s => s.Year),
@@ -244,7 +245,7 @@ public partial class KomgaCatalogService(
     /// <summary>The filtered rows in order, without their summaries. Library and status are matched in SQL.</summary>
     private async Task<List<SeriesRow>> FilteredSeriesAsync(KomgaSeriesQuery query, CancellationToken ct)
     {
-        var rows = await SeriesRowsAsync(ct, overview: false, source: VisibleSeries(query.LibraryIds, query.Status));
+        var rows = await SeriesRowsAsync(ct, query.SeriesIds, overview: false, source: VisibleSeries(query.LibraryIds, query.Status));
         var counts = query.ReadStatus is { Count: > 0 } ? await ProgressCountsAsync(ct) : [];
         IEnumerable<SeriesRow> filtered = rows;
 
@@ -280,7 +281,8 @@ public partial class KomgaCatalogService(
         }
 
         var readDates = ParseSort(query.Sort).Field is "readDate" or "lastReadDate"
-            ? await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).GroupBy(p => p.SeriesId)
+            ? await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
+                .Where(p => p.Completed || p.PageIndex > 0 || p.UnreadAt == null).GroupBy(p => p.SeriesId)
                 .Select(g => new { g.Key, At = g.Max(p => p.UpdatedAt) }).ToDictionaryAsync(g => g.Key, g => g.At, ct)
             : [];
         return SortSeries(filtered, query.Sort, readDates).ToList();
@@ -305,7 +307,7 @@ public partial class KomgaCatalogService(
     }
 
     private System.Linq.Expressions.Expression<Func<Series, DateTime?>> ReadDateOfSeries() =>
-        s => db.ChapterProgress.Where(p => p.SeriesId == s.Id).Max(p => (DateTime?)p.UpdatedAt);
+        s => db.ChapterProgress.Where(p => p.SeriesId == s.Id && (p.Completed || p.PageIndex > 0 || p.UnreadAt == null)).Max(p => (DateTime?)p.UpdatedAt);
 
     public async Task<KomgaSeries?> OneSeriesAsync(int id, CancellationToken ct)
     {
@@ -641,7 +643,7 @@ public partial class KomgaCatalogService(
             source = source.Where(HasStatus(readStatus));
         }
 
-        foreach (var test in await BookTestsAsync(query.Rest ?? [], ct))
+        foreach (var test in await BookTestsAsync(query.Rest ?? [], query.SeriesIds, ct))
         {
             source = source.Where(test);
         }
@@ -715,19 +717,14 @@ public partial class KomgaCatalogService(
         var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
+            .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId &&
+                (libraryIds == null || libraryIds.Contains(s.RootFolderId))))
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.UpdatedAt })
             .ToListAsync(ct);
 
-        var recentIds = recent.Select(p => p.SeriesId).Distinct().ToList();
-        var active = (await db.Series.AsNoTracking().Active()
-                .Where(s => recentIds.Contains(s.Id) && (libraryIds == null || libraryIds.Contains(s.RootFolderId)))
-                .Select(s => s.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
         var seriesOrder = recent
-            .Where(p => active.Contains(p.SeriesId))
             .GroupBy(p => p.SeriesId)
             .OrderByDescending(g => g.Max(p => p.UpdatedAt))
             .Select(g => g.Key)
@@ -959,7 +956,8 @@ public partial class KomgaCatalogService(
         await db.ChapterProgress.AsNoTracking()
             .Where(p => EF.Parameter(chapterIds).Contains(p.ChapterId))
             .Select(p => new ProgressRow(p.ChapterId, p.PageIndex, p.Completed, p.StartedAt, p.UpdatedAt,
-                p.PageIndex > 0 || p.UnreadAt == null, p.Completed && p.PageIndex < p.PageCount - 1))
+                p.PageIndex > 0 || p.UnreadAt == null,
+                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt))
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
     private async Task<List<KomgaBook>> ToBooksAsync(

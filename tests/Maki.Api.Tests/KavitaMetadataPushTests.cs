@@ -135,6 +135,14 @@ public sealed class KavitaMetadataPushTests : IDisposable
     }
 
     [Fact]
+    public async Task The_first_push_keeps_a_link_to_a_site_maki_links_to_as_well()
+    {
+        _kavita.Metadata["webLinks"] = "https://anilist.co/manga/77";
+        await Push();
+        Assert.Equal("https://anilist.co/manga/5,https://anilist.co/manga/77", _kavita.Metadata["webLinks"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Completed_in_kavita_is_not_turned_back_into_ended()
     {
         Change(s => s.Status = SeriesStatus.Completed);

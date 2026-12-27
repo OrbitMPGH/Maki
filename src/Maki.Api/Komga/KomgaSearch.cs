@@ -93,11 +93,12 @@ public static partial class KomgaSearchQuery
         var readStatus = terms.OneOf(ReadStatusKey);
         var status = terms.OneOf(StatusKey);
         var publishers = terms.OneOf(PublisherKey);
+        var series = terms.Ids(SeriesKey);
         // Always true, as no series is served as a one-shot, and Paperback can send it with every list.
         terms.Rest.RemoveAll(c => c.OneShot?.Name == "isfalse");
         return new KomgaSeriesQuery(
             Texts(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, status, terms.AllOf(GenreKey),
-            terms.AllOf(TagKey), publishers, terms.AllOf(AuthorKey), sort, terms.Rest);
+            terms.AllOf(TagKey), publishers, terms.AllOf(AuthorKey), sort, terms.Rest, series);
     }
 
     public static KomgaBookQuery Books(KomgaSearch? search, string? sort)

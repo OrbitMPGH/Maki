@@ -502,7 +502,7 @@ public class OpdsCatalogService(
             .Select(p => new
             {
                 p.ChapterId, p.PageIndex, p.UpdatedAt,
-                AtTheEnd = p.Completed && p.PageIndex >= p.PageCount - 1,
+                AtTheEnd = p.Completed && !(p.PageIndex < p.PageCount - 1 && p.CompletedAt != null && p.UpdatedAt > p.CompletedAt),
             })
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
