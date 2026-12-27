@@ -83,7 +83,7 @@ public class ContinueReadingService(MakiDbContext db)
             .AsNoTracking()
             .Where(c => seriesIds.Contains(c.SeriesId))
             .OrderBy(c => c.SeriesId)
-            .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted))
+            .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted, c.Language))
             .AsAsyncEnumerable();
 
         var winners = new List<(int SeriesId, Row Next, int[] Unread, Row? Previous)>();
@@ -162,7 +162,7 @@ public class ContinueReadingService(MakiDbContext db)
             .Where(c => seriesIds.Contains(c.SeriesId))
             .Select(c => new
             {
-                Row = new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted),
+                Row = new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted, c.Language),
                 Unmonitored = c.Series!.MonitorNewItems == NewChapterMonitorMode.None,
             })
             .ToListAsync(ct);
@@ -190,7 +190,7 @@ public class ContinueReadingService(MakiDbContext db)
     }
 
     private readonly record struct Row(
-        int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted);
+        int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted, string Language);
 
     /// <summary>
     /// The chapter to read next in one series, every unread one in reading order and the read one just
@@ -285,7 +285,36 @@ public class ContinueReadingService(MakiDbContext db)
             }
         }
 
+        next = InTheLanguageRead(next);
         return (ordered[next], [.. unread], Previous());
+
+        // With a chapter downloaded in several languages, the copy in the one last read.
+        int InTheLanguageRead(int index)
+        {
+            string? language = null;
+            for (var i = index - 1; i >= 0 && language is null; i--)
+            {
+                if (completed.Contains(ordered[i].Id) && !watched.Contains(ordered[i].Id))
+                {
+                    language = ordered[i].Language;
+                }
+            }
+
+            if (language is null || ordered[index].Language == language || SlotOf(ordered[index].Number, ordered[index].Volume) is not { } slot)
+            {
+                return index;
+            }
+
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                if (ordered[i].Language == language && IsUnread(i) && SlotOf(ordered[i].Number, ordered[i].Volume) == slot)
+                {
+                    return i;
+                }
+            }
+
+            return index;
+        }
 
         // The last read chapter before it, skipping what was never read. Any copy of it will do, so another
         // language's read counts for the one on disk. Ticked off from an anime is not read.

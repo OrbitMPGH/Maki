@@ -95,6 +95,18 @@ public class ContinueReadingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_next_chapter_is_the_copy_in_the_language_being_read()
+    {
+        var seriesId = _db.SeedSeries();
+        Seed(seriesId, 5, null, language: "es");
+        Seed(seriesId, 6, null, language: "es");
+        Read(seriesId, Seed(seriesId, 5, 1));
+        var six = Seed(seriesId, 6, 1);
+
+        Assert.Equal(six, await Next(seriesId));
+    }
+
+    [Fact]
     public async Task A_series_read_through_in_one_language_is_finished_whatever_else_is_downloaded()
     {
         var seriesId = _db.SeedSeries();
