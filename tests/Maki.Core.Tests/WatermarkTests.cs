@@ -872,6 +872,21 @@ public class WatermarkInkTests
         Assert.Equal(Find(1), hits[1]);
     }
 
+    [Fact]
+    public void A_mark_a_few_pixels_wide_is_found_at_another_size()
+    {
+        const int width = 10, height = 90;
+        var rows = new Random(3);
+        var cover = Enumerable.Range(0, height / 6).SelectMany(_ => Enumerable.Repeat((byte)(rows.Next(2) * 255), 6 * width)).ToArray();
+        var ink = new WatermarkInk(width, height, [.. cover.SelectMany(c => new[] { c, c, c })], cover);
+        using var native = Raster.DecodeNative(Stamp(Art(8, 140), ink.Resize(1.2f), 133, 102).EncodePng(1));
+
+        var found = WatermarkSizes.Find(ink, new WatermarkBox(130, 98, 18, 116), native);
+
+        Assert.NotNull(found);
+        Assert.InRange(found.Value.Size.Scale, 1.15f, 1.25f);
+    }
+
     /// <summary>One the detector saw without knowing it, and one that was taken for a copy of the usual size.</summary>
     [Theory]
     [InlineData(0.75f, -1)]

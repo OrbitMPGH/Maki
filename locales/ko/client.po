@@ -15818,10 +15818,6 @@ msgstr ""
 msgid "Finds releases through Prowlarr or Jackett."
 msgstr ""
 
-#: src/pages/settings/LibraryCards.tsx
-msgid "Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are."
-msgstr ""
-
 #: src/pages/settings/DownloadCards.tsx
 msgid "Finds whole volumes, and chapters no source has, as torrents."
 msgstr ""
@@ -19802,6 +19798,10 @@ msgstr "로그인"
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "로그인 페이지, 배경, 표지, 커버, 모자이크, 벽지, login page, background, covers, mosaic, wallpaper"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/LogsSection.tsx

@@ -36,6 +36,9 @@ public sealed class WatermarkScanWorker(
     internal const int MinWidth = 300;
     internal const int MinHeight = 16;
 
+    /// <summary>The largest page at the detector's size, about 180 MB. Only strips under 768 px wide with over 78,000 rows at that size are left out.</summary>
+    internal const long MaxWorkingPixels = 60_000_000;
+
     /// <summary>Memory for the surroundings of one file's finds. Finds past it are still found, but teach nothing.</summary>
     private const long MaxPatchBytes = 32 << 20;
 
@@ -385,6 +388,12 @@ public sealed class WatermarkScanWorker(
                     marks = await MarksAsync(file.Slice, ct);
                     (marks, inks) = await LearnAsync(file.Slice, marks, ct);
                 }
+                catch (Exception e) when (e is not (OperationCanceledException or ScanStoppedException or IOException or UnauthorizedAccessException))
+                {
+                    // Stays due, so the series is tried again later; the files after it are not held up.
+                    logger.LogWarning(e, "Could not search {Archive} for watermarks", file.Slice.ArchivePath);
+                    continue;
+                }
                 finally
                 {
                     DropScanned(file.Slice.ArchivePath);
@@ -427,6 +436,8 @@ public sealed class WatermarkScanWorker(
         row.Inks = inks.Count > 0 ? WatermarkInk.Pack(inks) : null;
         row.ScannedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        // One context serves the whole series, and would hold every file's marks until its end.
+        db.Entry(row).State = EntityState.Detached;
         pages.Update(row);
         if ((hadHits || marks.Count > 0) && _enabled && upscaleCache is not null)
         {
@@ -633,6 +644,7 @@ public sealed class WatermarkScanWorker(
         return await ReadAsync(slice, index, ct) is { } bytes
             && Raster.TryPageShape(bytes) is { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape
             && (long)shape.Width * shape.Height <= ArchiveHealthAnalyzer.MaxPixels
+            && WatermarkCopies.WorkingPixels(shape.Width, shape.Height) <= MaxWorkingPixels
             // Taking a mark off would leave one still picture.
             && !ImageCodec.IsAnimated(bytes)
                 ? (bytes, shape.Width, shape.Height)

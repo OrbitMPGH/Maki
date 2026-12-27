@@ -78,6 +78,11 @@ internal static class WatermarkSizes
             Fit((int)(10_000 * best.Scale * (1 + 0.004f * by)), 0, 0, 3);
         }
 
+        if (least.Left == float.MaxValue)
+        {
+            return null;
+        }
+
         for (var (middle, by) = (least.Size.Share, -3); by <= 3; by++)
         {
             Fit(middle + 10 * by, 0, 0, 2);
@@ -93,7 +98,7 @@ internal static class WatermarkSizes
             Fit(size.Share, size.QuarterX, quarter, 1);
         }
 
-        return least.Left == float.MaxValue ? null : (least.Ink, least.Size, least.X, least.Y);
+        return (least.Ink, least.Size, least.X, least.Y);
 
         void Try(float scale)
         {
@@ -157,7 +162,7 @@ internal static class WatermarkSizes
     /// <summary>The mark's edges on a page of one shade.</summary>
     private static WatermarkStamp Stamp(WatermarkInk ink, float shade)
     {
-        var (width, height) = (ink.Width + 2 * Rim, ink.Height + 2 * Rim);
+        var (width, height) = (Math.Max(WatermarkEdges.LeastWidth, ink.Width + 2 * Rim), ink.Height + 2 * Rim);
         var grey = new byte[width * height];
         Array.Fill(grey, (byte)shade);
         for (var i = 0; i < ink.Opacity.Length; i++)

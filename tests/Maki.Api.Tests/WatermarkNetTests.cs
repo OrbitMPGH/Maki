@@ -121,6 +121,43 @@ public class WatermarkNetTests
         Assert.InRange(Off(page, clean, box, width), 0, before * 0.1);
     }
 
+    /// <summary>A mark too large for the restorer to see at once goes to it in parts, which must meet without a seam.</summary>
+    [Fact]
+    public void A_mark_the_size_of_the_page_is_taken_off_in_parts()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        const int width = 1300, height = 1200;
+        var clean = new byte[width * height * 3];
+        var (colour, opacity) = (new byte[clean.Length], new byte[width * height]);
+        for (var i = 0; i < opacity.Length; i++)
+        {
+            var (y, x) = Math.DivRem(i, width);
+            var line = (x + 2 * y) % 97 < 3 || (3 * x - y + height) % 151 < 3;
+            clean.AsSpan(3 * i, 3).Fill(line ? (byte)30 : (byte)(150 + 60 * y / height));
+            if ((x / 60 + y / 40) % 3 == 0 && y % 40 < 26)
+            {
+                opacity[i] = 77;
+                colour.AsSpan(3 * i, 3).Fill(70);
+            }
+        }
+
+        var page = clean.ToArray();
+        for (var i = 0; i < page.Length; i++)
+        {
+            page[i] = (byte)Math.Round(page[i] * (1 - opacity[i / 3] / 255f) + colour[i]);
+        }
+
+        var box = new WatermarkBox(0, 0, width, height);
+        var before = Off(page, clean, box, width);
+        Assert.True(net.Restore(page, width, height, [new WatermarkSpot(box, new WatermarkInk(width, height, colour, opacity), 0, 0)]));
+
+        // A part put back a pixel off would move the lines and be further from the page than the mark was.
+        var after = Off(page, clean, box, width);
+        Assert.InRange(after, 0, before * 0.9);
+        Assert.InRange(Off(page, clean, new WatermarkBox(828, 0, 8, height), width), 0, after * 1.3);
+        Assert.InRange(Off(page, clean, new WatermarkBox(0, 828, width, 8), width), 0, after * 1.3);
+    }
+
     [Fact]
     public void A_mark_learned_from_its_copies_gives_back_more_of_the_page()
     {

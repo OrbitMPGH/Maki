@@ -824,7 +824,7 @@ export function WatermarkSection() {
       <SettingsRows>
         <SettingRow
           label={t`Remove aggregator watermarks`}
-          hint={t`Finds the logos and names sites stamp on pages and paints them out as pages are served and before they are upscaled. Files on disk stay as they are.`}
+          hint={t`Logos and names sites stamp on pages are taken out as a page is read or upscaled, and files on disk stay as they are.`}
           cue={remove.cue}
           disabled={data == null}
           control={<Switch checked={remove.value} onChange={(e) => remove.change(e.currentTarget.checked)} />}

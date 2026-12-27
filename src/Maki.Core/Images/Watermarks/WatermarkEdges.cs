@@ -15,7 +15,7 @@ internal sealed class WatermarkEdges : IDisposable
 
     /// <summary>How far an edge looks round its pixel, and the least width there is a vector for.</summary>
     private const int Border = 2;
-    private const int LeastWidth = 16;
+    internal const int LeastWidth = 16;
 
     public int Left { get; }
     public int Top { get; }

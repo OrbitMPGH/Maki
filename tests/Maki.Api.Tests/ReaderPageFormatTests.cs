@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Maki.Api.Configuration;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Entities;
 using Maki.Core.Images;
 using Microsoft.AspNetCore.Http;
@@ -80,13 +81,13 @@ public sealed class ReaderPageFormatTests : IDisposable
         new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), null!, null!,
             new ReadingSessionService(db), NullLogger<ReaderService>.Instance);
 
-    private ReaderController Controller(Maki.Data.MakiDbContext db, Action<HttpRequest>? request = null)
+    private ReaderController Controller(Maki.Data.MakiDbContext db, Action<HttpRequest>? request = null, WatermarkPages? watermarks = null)
     {
         var http = new DefaultHttpContext();
         request?.Invoke(http.Request);
         return new ReaderController(new TestLocalizer(), db, Reader(db),
             new ReaderThumbnailCache(_paths, Reader(db), NullLogger<ReaderThumbnailCache>.Instance),
-            null!, null!, null!, null!, _paths, null!, null!, null!)
+            null!, null!, null!, null!, _paths, null!, null!, null!, watermarks)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -127,6 +128,31 @@ public sealed class ReaderPageFormatTests : IDisposable
 
         var refused = Controller(db, r => r.Headers.Accept = "image/jxl;q=0, image/webp");
         Assert.Equal("image/webp", Assert.IsType<FileContentResult>(await refused.Page(chapterId, 0, default)).ContentType);
+    }
+
+    [Fact]
+    public async Task A_marked_page_that_could_not_be_cleaned_still_goes_out_as_webp_and_is_not_kept()
+    {
+        if (Skipped) return;
+        var chapterId = SeedChapter(("001.jxl", JxlPage()));
+        using var db = _db.NewContext();
+        var file = db.ChapterFiles.Single();
+        db.WatermarkScans.Add(new WatermarkScan
+        {
+            ChapterFileId = file.Id, SeriesId = file.SeriesId, FileSize = file.Size, Version = WatermarkScanWorker.Version,
+            Hits = "0:10:10:40:10", ScannedAtUtc = DateTime.UtcNow,
+        });
+        db.SaveChanges();
+        var pages = new WatermarkPages(_db.ScopeFactory(), new FakeAppSettings().Set(Maki.Core.Configuration.SettingKeys.WatermarkRemoval, "true"),
+            new FakeWatermarkNet { CannotRestore = true }, NullLogger<WatermarkPages>.Instance);
+        await pages.StartAsync(default);
+
+        var controller = Controller(db, r => r.Headers.Accept = "image/webp,*/*;q=0.8", pages);
+        var sent = Assert.IsType<FileContentResult>(await controller.Page(chapterId, 0, default));
+
+        Assert.Equal("image/webp", sent.ContentType);
+        Assert.EndsWith("-0-webp\"", sent.EntityTag!.Tag.ToString());
+        Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
     }
 
     [Fact]

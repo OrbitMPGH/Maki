@@ -19,7 +19,8 @@ public class UpscalerIdleUnloadJob(
     CreditNoticeStore? creditNotices = null,
     CreditBank? creditBank = null,
     ReaderCreditsCache? readerCredits = null,
-    WatermarkNet? watermarks = null) : IJob
+    WatermarkNet? watermarks = null,
+    WatermarkPages? watermarkPages = null) : IJob
 {
     public static readonly JobKey Key = new("upscaler-idle-unload");
 
@@ -35,6 +36,7 @@ public class UpscalerIdleUnloadJob(
         var released = upscaler.ReleaseIfIdle(IdleWindow) > 0;
         released |= ocr.ReleaseIfIdle(PageTextReader.IdleWindow);
         released |= watermarks?.ReleaseIfIdle(WatermarkIdleWindow) ?? false;
+        released |= watermarkPages?.ReleaseIfIdle(WatermarkIdleWindow) ?? false;
         released |= creditNotices?.ReleaseIfIdle(CreditIdleWindow) ?? false;
         released |= creditBank?.ReleaseIfIdle(CreditIdleWindow) ?? false;
         released |= readerCredits?.ReleaseIfIdle(CreditIdleWindow) ?? false;

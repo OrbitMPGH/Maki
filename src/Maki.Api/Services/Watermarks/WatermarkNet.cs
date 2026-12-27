@@ -33,8 +33,11 @@ public interface IWatermarkNet
     /// </summary>
     (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct);
 
-    /// <summary>Takes the marks out of an RGB image, in place. False when nothing was changed.</summary>
-    bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots);
+    /// <summary>
+    /// Takes the marks out of an RGB image, in place. False when nothing was changed. When the image is only some rows
+    /// of a page, <paramref name="pageHeight"/> is the page's own height, which says at what size to look at the result.
+    /// </summary>
+    bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots, int? pageHeight = null);
 
     /// <summary>Unloads each network nothing has used for <paramref name="idleFor"/>, and the memory of the search. True when something went.</summary>
     bool ReleaseIfIdle(TimeSpan idleFor);
@@ -86,6 +89,13 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// </summary>
     private const int DetectorStep = 32;
     private const int RestorerStep = 32;
+
+    /// <summary>The largest cut-out the restorer sees at once (about 300 MB). A larger one goes to it in squares of this many pixels a side, with <see cref="Context"/> round each.</summary>
+    private const int MostRestored = 1 << 20;
+    private const int RestorerSide = 832;
+
+    /// <summary>Marks that lie close together are looked at in one go up to this many pixels.</summary>
+    private const int MostTogether = 1 << 22;
 
     /// <summary>
     /// The learner takes a mark in pieces of at most this side, which share this many pixels: it holds every
@@ -302,7 +312,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         var w = Math.Max(DetectorStep, (int)Math.Round(width * scale));
         var h = Math.Max(DetectorStep, (int)Math.Round(height * scale));
         return ImageWorkGate.RunAsync(
-            () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), ImageWorkGate.Weigh(width, height), ct);
+            () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), Math.Max(ImageWorkGate.Weigh(width, height), ImageWorkGate.Weigh(w, h)), ct);
     }
 
     private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, ref byte[] input, CancellationToken ct)
@@ -496,8 +506,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
     }
 
-    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots)
+    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots, int? pageHeight = null)
     {
+        var scale = WatermarkCopies.Scale(width, pageHeight ?? height);
         using var use = _restorer.Use();
         if (use is null)
         {
@@ -518,7 +529,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 var region = found;
                 if (found.Spots[0].Ink is null && found.Spots.Exists(OnKnown))
                 {
-                    var still = StillSeen(rgb, width, height, found).ToList();
+                    var still = StillSeen(rgb, width, scale, found).ToList();
                     region = found with { Spots = found.Spots.FindAll(s => !OnKnown(s) || still.Contains(s.Box)) };
                     if (region.Spots.Count == 0)
                     {
@@ -541,7 +552,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                     continue;
                 }
 
-                var left = StillSeen(rgb, width, height, region).Select(b => new WatermarkSpot(b)).ToList();
+                var left = StillSeen(rgb, width, scale, region).Select(b => new WatermarkSpot(b)).ToList();
                 if (isKnown && left.Count > 0)
                 {
                     // Going over a known mark again only blurs the art it gave back. When it can still be seen, what was
@@ -563,7 +574,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
         foreach (var (region, first) in again)
         {
-            foreach (var box in StillSeen(rgb, width, height, region).ToList())
+            foreach (var box in StillSeen(rgb, width, scale, region).ToList())
             {
                 PutBack(rgb, width, region, first, box);
             }
@@ -640,7 +651,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>The marks of a cleaned region the detector still sees.</summary>
-    private IEnumerable<WatermarkBox> StillSeen(ReadOnlySpan<byte> rgb, int width, int height, Region region)
+    private IEnumerable<WatermarkBox> StillSeen(ReadOnlySpan<byte> rgb, int width, double scale, Region region)
     {
         using var use = _detector.Use();
         if (use is null)
@@ -648,7 +659,6 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             return [];
         }
 
-        var scale = WatermarkCopies.Scale(width, height);
         var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
         using var scaled = Raster.CutScaledNative(
             rgb, width, region.Left, region.Top, region.Right, region.Bottom,
@@ -682,7 +692,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             var region = new Region(
                 Math.Max(0, box.X - context), Math.Max(0, box.Y - context),
                 Math.Min(width, box.Right + context), Math.Min(height, box.Bottom + context), [spot]);
-            while (regions.Find(r => r.Spots.Exists(b => region.Spots.Exists(c => Near(b.Box, c.Box)))) is { } other)
+            while (regions.Find(r => Together(r, region) <= MostTogether && r.Spots.Exists(b => region.Spots.Exists(c => Near(b.Box, c.Box)))) is { } other)
             {
                 regions.Remove(other);
                 region = new Region(
@@ -708,6 +718,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             return (from, from + length);
         }
 
+        static long Together(Region a, Region b) =>
+            (long)(Math.Max(a.Right, b.Right) - Math.Min(a.Left, b.Left)) * (Math.Max(a.Bottom, b.Bottom) - Math.Min(a.Top, b.Top));
+
         static bool Near(WatermarkBox a, WatermarkBox b) =>
             a.X < b.Right + Context && b.X < a.Right + Context && a.Y < b.Bottom + Context && b.Y < a.Bottom + Context;
     }
@@ -716,6 +729,11 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private static (bool[] Hidden, bool[] Changed) Restore(InferenceSession session, Span<byte> rgb, int width, Region region)
     {
         var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
+        if ((long)w * h > MostRestored)
+        {
+            return RestoreInParts(session, rgb, width, region);
+        }
+
         var (paddedWidth, paddedHeight) = (RoundUp(w, RestorerStep), RoundUp(h, RestorerStep));
         var size = paddedWidth * paddedHeight;
         var image = new float[3 * size];
@@ -859,6 +877,48 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
             return step > EdgeStep;
         }
+    }
+
+    /// <summary>As <see cref="Restore(InferenceSession, Span{byte}, int, Region)"/>, square by square. Each one sees the page as it was round it.</summary>
+    private static (bool[] Hidden, bool[] Changed) RestoreInParts(InferenceSession session, Span<byte> rgb, int width, Region region)
+    {
+        var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
+        var before = Cut(rgb, width, region);
+        var (hidden, changed) = (new bool[w * h], new bool[w * h]);
+        for (var y0 = 0; y0 < h; y0 += RestorerSide)
+        {
+            for (var x0 = 0; x0 < w; x0 += RestorerSide)
+            {
+                var (x1, y1) = (Math.Min(w, x0 + RestorerSide), Math.Min(h, y0 + RestorerSide));
+                var part = new Region(Math.Max(0, x0 - Context), Math.Max(0, y0 - Context), Math.Min(w, x1 + Context), Math.Min(h, y1 + Context), []);
+                var (partWidth, partHeight) = (part.Right - part.Left, part.Bottom - part.Top);
+                foreach (var spot in region.Spots)
+                {
+                    var box = spot.Box with { X = spot.Box.X - region.Left - part.Left, Y = spot.Box.Y - region.Top - part.Top };
+                    if (box.X - Margin < partWidth && box.Right + Margin > 0 && box.Y - Margin < partHeight && box.Bottom + Margin > 0)
+                    {
+                        part.Spots.Add(spot with { Box = box, X = spot.X - region.Left - part.Left, Y = spot.Y - region.Top - part.Top });
+                    }
+                }
+
+                if (part.Spots.Count == 0)
+                {
+                    continue;
+                }
+
+                var pixels = Cut(before, w, part);
+                var (partHidden, partChanged) = Restore(session, pixels, partWidth, new Region(0, 0, partWidth, partHeight, part.Spots));
+                for (var y = y0; y < y1; y++)
+                {
+                    var (from, to) = ((y - part.Top) * partWidth + x0 - part.Left, y * w + x0);
+                    pixels.AsSpan(3 * from, 3 * (x1 - x0)).CopyTo(rgb[(3 * ((region.Top + y) * width + region.Left + x0))..]);
+                    partHidden.AsSpan(from, x1 - x0).CopyTo(hidden.AsSpan(to));
+                    partChanged.AsSpan(from, x1 - x0).CopyTo(changed.AsSpan(to));
+                }
+            }
+        }
+
+        return (hidden, changed);
     }
 
     /// <summary>Lays a known mark over the ones already in the region's planes.</summary>

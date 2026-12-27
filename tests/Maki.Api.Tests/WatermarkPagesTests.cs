@@ -17,6 +17,9 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public bool Available { get; set; } = true;
 
+    /// <summary>The restorer cannot be used, as when its model is missing.</summary>
+    public bool CannotRestore { get; init; }
+
     public int Pages;
 
     /// <summary>What the last page was cleaned of.</summary>
@@ -55,9 +58,14 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct) => null;
 
-    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots)
+    public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots, int? pageHeight = null)
     {
         Spots = spots;
+        if (CannotRestore)
+        {
+            return false;
+        }
+
         foreach (var box in spots.Select(s => s.Box))
         {
             for (var y = box.Y; y < box.Bottom; y++)
@@ -132,7 +140,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
         return file.Id;
     }
 
-    protected async Task<WatermarkPages> PagesAsync(bool enabled)
+    protected async Task<WatermarkPages> PagesAsync(bool enabled, IWatermarkNet? net = null)
     {
         var settings = new FakeAppSettings();
         if (enabled)
@@ -140,7 +148,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
             settings.Set(SettingKeys.WatermarkRemoval, "true");
         }
 
-        var pages = new WatermarkPages(_db.ScopeFactory(), settings, _net, NullLogger<WatermarkPages>.Instance);
+        var pages = new WatermarkPages(_db.ScopeFactory(), settings, net ?? _net, NullLogger<WatermarkPages>.Instance);
         await pages.StartAsync(default);
         return pages;
     }
@@ -535,6 +543,50 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task A_file_the_search_fails_on_does_not_hold_up_the_others()
+    {
+        var (seriesId, root, files) = Library(chapters: 3, pagesEach: 6);
+        try
+        {
+            // The newest file is searched first.
+            _net.Hold = number => number == 1 ? throw new ArgumentOutOfRangeException(nameof(number)) : Task.CompletedTask;
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            Assert.Equal([files[0].FileId, files[1].FileId], db.WatermarkScans.Select(r => r.ChapterFileId).ToList().Order());
+            Assert.Null(await worker.NextSeriesAsync(default));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_page_is_not_cleaned_with_the_marks_of_a_later_search()
+    {
+        var packed = WatermarkInk.Pack([new WatermarkInk(40, 10, new byte[1200], new byte[400])]);
+        var file = Seed("0:310:45:40:10:0:310:45", packed);
+        var pages = await PagesAsync(enabled: true);
+        var asked = pages.Current(file, FileSize)!;
+        using (var db = _db.NewContext())
+        {
+            db.WatermarkScans.Single().ScannedAtUtc = DateTime.UtcNow.AddMilliseconds(5);
+            db.SaveChanges();
+        }
+
+        Assert.Null(await pages.CleanAsync(asked, file, 0, MarkedPage().EncodePng(), default));
+
+        await pages.ReloadAsync(default);
+        Assert.NotNull(await pages.CleanAsync(file, FileSize, 0, MarkedPage().EncodePng(), default));
+        Assert.False(pages.ReleaseIfIdle(TimeSpan.FromMinutes(1)));
+        Assert.True(pages.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.False(pages.ReleaseIfIdle(TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task A_missing_model_leaves_every_file_unsearched()
     {
         var (seriesId, root, _) = Library(chapters: 1, pagesEach: 3);
@@ -646,8 +698,10 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
         AssertArt(upright.Span, 330 * upright.Width + (Height - 1 - 50));
     }
 
-    [Fact]
-    public async Task UpscaleWorker_passes_cleaned_native_raster_directly_without_webp_reencode()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpscaleWorker_passes_the_cleaned_page_and_skips_one_that_could_not_be_cleaned(bool cleans)
     {
         var dir = Path.Combine(Path.GetTempPath(), "maki-wm-upscale-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -682,7 +736,7 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
                 db.SaveChanges();
             }
 
-            var pages = await PagesAsync(enabled: true);
+            var pages = await PagesAsync(enabled: true, cleans ? null : new FakeWatermarkNet { CannotRestore = true });
             var marks = pages.Current(fileId, cbzSize);
             Assert.NotNull(marks);
 
@@ -697,10 +751,12 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
             var broadcaster = new Maki.Api.Tests.Upscaling.RecordingBroadcaster();
 
             byte[]? seenBytes = null;
+            string? skip = null;
             (int W, int H, int Bands, byte R, byte G, byte B)? seenNative = null;
             var fakeUpscaler = new CapturingUpscaler((bytes, run) =>
             {
                 seenBytes = bytes;
+                skip = run.Decoded?.SkipReason;
                 var nr = run.Decoded?.NativeSource;
                 if (nr is not null)
                 {
@@ -722,6 +778,12 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
 
             Assert.True(await worker.RunOnceAsync(default));
             await worker.Finishing;
+
+            Assert.Equal(cleans ? null : Maki.Core.Images.Upscaling.UpscaleReasons.InferenceFailed, skip);
+            if (!cleans)
+            {
+                return;
+            }
 
             Assert.NotNull(seenBytes);
             Assert.Equal(png, seenBytes);

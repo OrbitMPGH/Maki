@@ -190,6 +190,13 @@ public sealed class WatermarkCopies
     public static double Scale(int pageWidth, int pageHeight) =>
         WorkingWidth / (pageWidth > pageHeight * 1.1 && pageWidth > 1400 ? pageWidth / 2.0 : pageWidth);
 
+    /// <summary>The pixels of a page at the detector's size. A narrow strip is enlarged for it, so this can be several times the page.</summary>
+    public static long WorkingPixels(int pageWidth, int pageHeight)
+    {
+        var scale = Scale(pageWidth, pageHeight);
+        return (long)(pageWidth * scale * pageHeight * scale);
+    }
+
     private static int Working(int length, double scale) => (int)Math.Round(length * scale);
 
     /// <summary>The finds that show the same mark as <paramref name="start"/>, and the stamp of it.</summary>

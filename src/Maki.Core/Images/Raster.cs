@@ -208,7 +208,10 @@ public sealed class Raster
     /// or null for HEIC, BMP, or unreadable bytes.
     /// </summary>
     public static (int Width, int Height, int Bands)? TryPageShape(ReadOnlySpan<byte> bytes) =>
-        JpegXl.HasSignature(bytes) || IsSupportedRasterFormat(bytes) ? ImageCodec.TryShape(bytes) : null;
+        !JpegXl.HasSignature(bytes) ? IsSupportedRasterFormat(bytes) ? ImageCodec.TryShape(bytes) : null
+        // Its header counts the colours only, so transparency is added here.
+        : ImageCodec.TryShape(bytes) is { } shape ? shape with { Bands = shape.Bands + (JpegXl.HasExtraChannels(bytes) ? 1 : 0) }
+        : null;
 
     /// <summary>
     /// The page as 3-band sRGB at exactly <paramref name="width"/> x <paramref name="height"/>, in native
