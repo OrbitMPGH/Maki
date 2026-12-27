@@ -122,7 +122,7 @@ public static class ArchiveHealthAnalyzer
             if (ComicFile.IsPdf(path)) return await AnalyzePdfAsync(path, result, verify, token);
             // Constructing this reads the central directory and nothing else, which is the whole
             // index layer. An archive that is not a zip throws here and is reported as corrupt.
-            using var archive = new ZipArchive(file, ZipArchiveMode.Read, true);
+            using var archive = new ZipArchive(file, ZipArchiveMode.Read, true, LegacyText.ZipNames);
             if (archive.Entries.Count > 10000 || archive.Entries.Sum(e => (double)e.Length) > MaxExpandedBytes)
                 return Partial(result, "health.finding.analysisLimits");
             var names = CbzReader.PageNames(archive);

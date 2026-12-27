@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
 using Maki.Core.ComicInfo;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 
 namespace Maki.Core.Download;
@@ -47,7 +48,7 @@ public static class CbzPackager
             var wide = new List<bool>();
             foreach (var path in archivePaths)
             {
-                var archive = ZipFile.OpenRead(path);
+                var archive = LegacyText.OpenZip(path);
                 archives.Add(archive);
                 // The entries themselves, in PageNames' order: two can share a name, which a lookup by name mixes up.
                 var pages = archive.Entries.Where(e => CbzReader.IsImage(e.FullName))

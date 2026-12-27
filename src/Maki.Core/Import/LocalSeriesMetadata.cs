@@ -75,7 +75,7 @@ public static class LocalSeriesMetadata
                 return new FileInfo(page).Length is > 0 and <= MaxCoverBytes ? File.ReadAllBytes(page) : null;
             }
 
-            using var zip = ZipFile.OpenRead(first.Path);
+            using var zip = LegacyText.OpenZip(first.Path);
             var entry = zip.GetEntry(first.Pages[0]);
             if (entry is null || entry.Length is <= 0 or > MaxCoverBytes)
             {

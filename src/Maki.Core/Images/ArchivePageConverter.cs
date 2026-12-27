@@ -105,7 +105,7 @@ public static class ArchivePageConverter
 
         try
         {
-            using (var source = ZipFile.OpenRead(sourcePath))
+            using (var source = LegacyText.OpenZip(sourcePath))
             {
                 order = CbzReader.PageNames(source);
                 if (order.Count == 0)
@@ -625,7 +625,7 @@ public static class ArchivePageConverter
         try
         {
             List<MiddleEntry> picked;
-            using (var zip = ZipFile.OpenRead(path))
+            using (var zip = LegacyText.OpenZip(path))
             {
                 if (settings.SplitHeight is { } height && HasTallPage(zip, height, ct))
                 {

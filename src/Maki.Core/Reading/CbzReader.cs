@@ -80,7 +80,7 @@ public static class CbzReader
 
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             return PageNames(archive);
         }
         catch
@@ -119,7 +119,7 @@ public static class CbzReader
         ZipArchive archive;
         try
         {
-            archive = ZipFile.OpenRead(cbzPath);
+            archive = LegacyText.OpenZip(cbzPath);
         }
         catch (InvalidDataException)
         {

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using SharpCompress.Archives;
@@ -210,7 +211,7 @@ public static class ComicSourceScanner
         {
             if (isZip)
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
                 return zip.Entries
                     .Where(e => e.Name.Length > 0)
                     .Select(e => (e.FullName, e.Length))

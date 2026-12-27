@@ -2,6 +2,7 @@
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
+using Maki.Core.Io;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
@@ -827,7 +828,7 @@ public class CbzLinkService(
         IReadOnlyList<decimal> markers;
         try
         {
-            using var archive = System.IO.Compression.ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             markers = VolumeChapterScanner.ChaptersInNames(CbzReader.PageNames(archive));
         }
         catch

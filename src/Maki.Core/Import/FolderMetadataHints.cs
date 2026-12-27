@@ -62,7 +62,7 @@ public static class FolderMetadataHints
 
         try
         {
-            using var zip = ZipFile.OpenRead(first.Path);
+            using var zip = LegacyText.OpenZip(first.Path);
             var entry = zip.Entries
                 .Where(e => string.Equals(e.Name, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(e => e.FullName.Length)
@@ -79,8 +79,7 @@ public static class FolderMetadataHints
                 return null;
             }
 
-            using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-            return ComicInfo.ComicInfoBuilder.Deserialize(new StringReader(reader.ReadToEnd()));
+            return ComicInfo.ComicInfoBuilder.Deserialize(new StringReader(LegacyText.Decode(bytes)));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

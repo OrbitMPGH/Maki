@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Maki.Core.ComicInfo;
 using Maki.Core.Download;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Reading;
@@ -155,7 +156,7 @@ public sealed class ChapterPartJoiner(
         {
             Directory.CreateDirectory(dir);
             var pages = new List<string>();
-            using (var archive = ZipFile.OpenRead(path))
+            using (var archive = LegacyText.OpenZip(path))
             {
                 foreach (var name in CbzReader.PageNames(archive))
                 {
