@@ -8,6 +8,17 @@ public class FileNameBuilderTests
     private static Series SeriesFor(string title) => new() { Title = title, FolderName = FileNameSanitizer.Sanitize(title) };
 
     [Fact]
+    public void Two_long_names_alike_up_to_the_cut_get_partial_files_of_their_own()
+    {
+        var stem = new string('a', 249);
+
+        Assert.NotEqual(
+            FileNameSanitizer.PartialPath(stem + "1.cbz"), FileNameSanitizer.PartialPath(stem + "2.cbz"));
+        Assert.True(FileNameSanitizer.WithMark(stem + "1.cbz", " (2)").Length <= 255);
+        Assert.EndsWith(" (2).cbz", FileNameSanitizer.WithMark(stem + "1.cbz", " (2)"));
+    }
+
+    [Fact]
     public void Names_fit_a_folder_that_takes_only_143_bytes()
     {
         var title = string.Concat(Enumerable.Repeat("\u9032\u6483\u306E\u5DE8\u4EBA", 30));

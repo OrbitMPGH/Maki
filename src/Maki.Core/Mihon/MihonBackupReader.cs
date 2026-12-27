@@ -100,6 +100,7 @@ public static class MihonBackupReader
         var categoryNames = new Dictionary<long, string>();
         var mangaCount = 0;
         var categoryCount = 0;
+        var holdsCategory = false;
         var chaptersLeft = MaxChapterRecords;
 
         while (reader.Next(out var field, out var wire))
@@ -125,11 +126,12 @@ public static class MihonBackupReader
                     mangaCount++;
                     break;
                 case 2:
-                    categoryCount++;
+                    holdsCategory = true;
                     var (name, order) = ParseCategory(reader.ReadMessage());
                     // Suwayomi writes its built-in category too, which holds every manga in no category of its own.
                     if (order != 0 || !name.Equals("Default", StringComparison.OrdinalIgnoreCase))
                     {
+                        categoryCount++;
                         categoryNames.TryAdd(order, name);
                     }
 
@@ -140,7 +142,7 @@ public static class MihonBackupReader
             }
         }
 
-        if (mangaCount == 0 && categoryCount == 0)
+        if (mangaCount == 0 && !holdsCategory)
         {
             throw new MihonBackupException(MihonBackupFailure.NotABackup, "No library data found.");
         }

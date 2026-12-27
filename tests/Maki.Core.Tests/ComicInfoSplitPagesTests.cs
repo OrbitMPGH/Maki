@@ -29,6 +29,23 @@ public class ComicInfoSplitPagesTests
         Assert.Single(pages[2].Attributes());
     }
 
+    [Theory]
+    [InlineData("windows-1251", "Берсерк")]
+    [InlineData("shift_jis", "ベルセルク")]
+    [InlineData("utf-16", "Bérserk")]
+    public void Another_encoding_comes_out_as_utf8(string encoding, string title)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var source = Encoding.GetEncoding(encoding);
+        byte[] xml = [.. source.GetPreamble(), .. source.GetBytes($"<?xml version=\"1.0\" encoding=\"{encoding}\"?><ComicInfo><Title>{title}</Title></ComicInfo>")];
+
+        var bytes = ArchivePageConverter.WithPageCount(xml, 7);
+
+        using var stream = new MemoryStream(bytes);
+        var root = XDocument.Load(stream).Root!;
+        Assert.Equal((title, "7"), (root.Element("Title")!.Value, root.Element("PageCount")!.Value));
+    }
+
     [Fact]
     public void A_block_with_an_unreadable_index_is_dropped()
     {

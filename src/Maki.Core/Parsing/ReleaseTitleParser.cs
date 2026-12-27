@@ -131,6 +131,18 @@ public static partial class ReleaseTitleParser
             withoutTrailing = null;
         }
 
+        // "[Oshi no Ko] 001": what stands behind the bracket is a number, so the bracket is the title.
+        if (candidates is [var only] && ReleaseNameParser.NumbersOnly().Match(only) is { Success: true } bare &&
+            ReleaseNameParser.LeadingBracket(title) is { } named)
+        {
+            candidates = [Clean(named.Replace('_', ' '))];
+            tags = tags.Where(t => t != named).ToList();
+            if (ReleaseNameParser.TryDecimal(bare.Groups[1].Value) is { } number)
+            {
+                (trailingNumber, withoutTrailing) = (number, candidates[0]);
+            }
+        }
+
         if (candidates.Count == 0)
         {
             if (ReleaseNameParser.LeadingBracket(title) is { } bracketed)
@@ -200,7 +212,7 @@ public static partial class ReleaseTitleParser
                 ReleaseNameParser.ChapterRange(m) is var (start, end)
                     ? new Token(m.Index, m.Index + m.Length, TokenKind.Chapter, new NumberRange(start, end ?? start))
                     : null))
-            .Concat(ReleaseNameParser.DecimalVolume().Matches(half).Select(m =>
+            .Concat(profile.DecimalVolumes(half).Select(m =>
                 ReleaseNameParser.TryDecimal(m.Groups[1].Value) is { } number
                     ? new Token(m.Index, m.Index + m.Length, TokenKind.Volume, new NumberRange(number, number))
                     : null))

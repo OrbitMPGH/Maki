@@ -406,8 +406,8 @@ public static class SevenZipExtractor
                 return null;
             }
 
-            using var native = NativeExtraction.Open(archivePath, tool, fileLength, CancellationToken.None);
-            return native.Entries?
+            // Listing takes no dictionary and no disk space, so it does not queue behind an extraction.
+            return TryListEntries(tool, archivePath, fileLength, CancellationToken.None)?
                 .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0)
                 .Select(e => (e.NormalizedPath, e.Size))
                 .ToList();
@@ -455,6 +455,13 @@ public static class SevenZipExtractor
             if (selected.Any(e => e.IsEncrypted))
             {
                 throw EncryptedArchive.Exception(archivePath);
+            }
+
+            // SharpCompress holds these limits while it reads; here they rest on what the archive declares.
+            if (anySize && (selected.Any(e => e.Size > ArchiveHealthAnalyzer.MaxEntryBytes) ||
+                            SumEntrySizes(selected) > ArchiveHealthAnalyzer.MaxExpandedBytes))
+            {
+                return false;
             }
 
             if (selected.Count == 0)
@@ -526,11 +533,12 @@ public static class SevenZipExtractor
         string entryName,
         string targetPath,
         CancellationToken ct,
-        [NotNullWhen(true)] out ExtractedEntryWorkspace? workspace)
+        [NotNullWhen(true)] out ExtractedEntryWorkspace? workspace,
+        bool anySize = false)
     {
         workspace = null;
         var format = ArchiveSignature.Detect(archivePath);
-        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength))
+        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength, anySize))
         {
             return false;
         }
@@ -552,7 +560,7 @@ public static class SevenZipExtractor
                 throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
             }
 
-            if (match.IsDirectory || match.IsLinkOrSpecial)
+            if (match.IsDirectory || match.IsLinkOrSpecial || (anySize && match.Size > ArchiveHealthAnalyzer.MaxExpandedBytes))
             {
                 return false;
             }

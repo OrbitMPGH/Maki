@@ -29,6 +29,25 @@ public class ComicSourceScannerTests : IDisposable
     }
 
     [Fact]
+    public void A_repack_keeps_the_comicinfo_and_leaves_no_partial_file()
+    {
+        var folder = WriteLooseFiles("Series 05", "001.jpg", "002.jpg");
+        File.WriteAllText(Path.Combine(folder, "ComicInfo.xml"), "<ComicInfo><Title>Five</Title></ComicInfo>");
+        var tar = WriteTar("Series 06.cbr", ("001.jpg", Page("one")), ("ComicInfo.xml", Page("<ComicInfo><Title>Six</Title></ComicInfo>")));
+
+        foreach (var (source, title) in new[] { (folder, "Five"), (tar, "Six") })
+        {
+            var output = At("out", title + ".cbz");
+            ComicSourceConverter.Materialize(Assert.Single(ComicSourceScanner.Scan(source)), output, useHardlinks: false);
+
+            using var zip = ZipFile.OpenRead(output);
+            using var reader = new StreamReader(zip.GetEntry("ComicInfo.xml")!.Open());
+            Assert.Contains(title, reader.ReadToEnd());
+            Assert.Single(Directory.GetFiles(At("out"), title + "*"));
+        }
+    }
+
+    [Fact]
     public void Unpadded_pages_are_in_reading_order()
     {
         var zip = WriteZip("Something 1.cbz", "Something - 10.jpg", "Something - 2.jpg", "Something - 1.jpg");

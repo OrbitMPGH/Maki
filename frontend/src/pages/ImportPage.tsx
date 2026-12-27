@@ -18,7 +18,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api/apiHelpers'
-import { apiSlow } from '../api/client'
+import { apiSlow } from '../api/apiHelpers'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
 import {

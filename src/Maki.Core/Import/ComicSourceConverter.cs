@@ -80,11 +80,7 @@ public static class ComicSourceConverter
         // only thing that changes is the name it goes in under.
         if (source.IsReadyToPlace)
         {
-            if (source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip && EncryptedArchive.IsEncryptedZip(source.Path))
-            {
-                throw EncryptedArchive.Exception(source.Path);
-            }
-
+            RefuseLocked(source);
             return FileLinker.Place(source.Path, targetPath, useHardlinks);
         }
 
@@ -96,6 +92,15 @@ public static class ComicSourceConverter
 
         Pack(source, targetPath, ct);
         return FilePlacement.Copied;
+    }
+
+    /// <summary>Throws for a zip whose pages need a password, which would sit in the library as a comic nobody can open.</summary>
+    public static void RefuseLocked(ComicSource source)
+    {
+        if (source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip && EncryptedArchive.IsEncryptedZip(source.Path))
+        {
+            throw EncryptedArchive.Exception(source.Path);
+        }
     }
 
     /// <summary>
@@ -232,7 +237,15 @@ public static class ComicSourceConverter
                     else
                     {
                         ExtractedEntryWorkspace? staged = null;
-                        RunOnRepackLane(() => staged = ExtractEntry(source.Path, source.Entry, targetPath));
+                        try
+                        {
+                            RunOnRepackLane(() => staged = ExtractEntry(source.Path, source.Entry, targetPath));
+                        }
+                        catch (Exception ex) when (SevenZipMayStillReadIt(ex, source.Path) &&
+                            SevenZipExtractor.TryExtractSingleEntry(source.Path, source.Entry, targetPath, ct, out staged, anySize: true))
+                        {
+                        }
+
                         scratchWorkspace = staged;
                         readFrom = staged!.ExtractedFilePath;
                     }
@@ -249,8 +262,9 @@ public static class ComicSourceConverter
                         using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
                         RunOnRepackLane(() => CopyImages(readFrom, archive, source.Slice, ct));
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException && !EncryptedArchive.Is(ex))
+                    catch (Exception ex) when (SevenZipMayStillReadIt(ex, readFrom))
                     {
+                        File.Delete(partialPath);
                         if (!SevenZipExtractor.TryRepackImages(readFrom, partialPath, source.Slice, targetPath, ct, anySize: true))
                         {
                             throw;
@@ -275,6 +289,16 @@ public static class ComicSourceConverter
             scratchWorkspace?.Dispose();
         }
     }
+
+    /// <summary>
+    /// Whether an archive SharpCompress failed on is worth handing to 7-Zip: not one that is locked or expands
+    /// too far, and not one 7-Zip had first and gave up on.
+    /// </summary>
+    private static bool SevenZipMayStillReadIt(Exception ex, string archivePath) =>
+        ex is not (OperationCanceledException or FileNotFoundException) && !EncryptedArchive.Is(ex) && ex.Data[SizeLimitKey] is not true &&
+        !SevenZipExtractor.ShouldUseNative(archivePath, ArchiveSignature.Detect(archivePath), out _, out _);
+
+    private const string SizeLimitKey = "Maki.ArchiveSizeLimit";
 
     private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default)
     {
@@ -337,7 +361,7 @@ public static class ComicSourceConverter
                 expanded += read;
                 if (copied > entryCap || expanded > ArchiveHealthAnalyzer.MaxExpandedBytes)
                 {
-                    throw new InvalidDataException("The archive expands past the import's size limit.");
+                    throw new InvalidDataException("The archive expands past the import's size limit.") { Data = { [SizeLimitKey] = true } };
                 }
 
                 to.Write(buffer, 0, read);
@@ -378,7 +402,7 @@ public static class ComicSourceConverter
 
         var workspace = StagingWorkspace.TryCreate(targetPath, Math.Max(0, entry.Size))
             ?? throw new IOException($"Not enough free disk space to unpack '{entryName}'");
-        var scratch = Path.Combine(workspace.Directory, $"nested{Path.GetExtension(entryName)}");
+        var scratch = Path.Combine(workspace.Directory, "nested.tmp");
         try
         {
             long expanded = 0;

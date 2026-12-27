@@ -362,7 +362,7 @@ public class LibraryImportService(
                 .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsSystemFolder(d) && !LibraryPaths.IsLink(d))
                 .ToList();
             if (children.Count == 0 ||
-                children.Any(d => Directory.EnumerateFiles(d).Any(IsPage)))
+                children.Any(d => FilesIn(d).Any(IsPage)))
             {
                 return false;
             }
@@ -381,6 +381,19 @@ public class LibraryImportService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>The files of a subfolder; none when it cannot be listed, which says nothing about the ones beside it.</summary>
+    private static IEnumerable<string> FilesIn(string dir)
+    {
+        try
+        {
+            return Directory.GetFiles(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
     }
 
@@ -407,7 +420,8 @@ public class LibraryImportService(
     /// </summary>
     private static bool IsPartFolder(string leaf, HashSet<string> words)
     {
-        var parts = leaf.Split([' ', '-', '_', '.', '(', ')', '[', ']', '+', '&', ','], StringSplitOptions.RemoveEmptyEntries);
+        var parts = leaf.Replace("one-shot", "oneshot", StringComparison.OrdinalIgnoreCase)
+            .Split([' ', '-', '_', '.', '(', ')', '[', ']', '+', '&', ','], StringSplitOptions.RemoveEmptyEntries);
         return parts.Any(words.Contains) && parts.All(p => words.Contains(p) || p.All(char.IsAsciiDigit));
     }
 
@@ -420,7 +434,7 @@ public class LibraryImportService(
     private static bool ComicsNameSeries(string dir, string series)
     {
         var key = SeriesKey(series);
-        return key.Length > 0 && Directory.EnumerateFiles(dir)
+        return key.Length > 0 && FilesIn(dir)
             .Where(f => ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f))
             .Take(3)
             .Any(f => LooseSeriesName(Path.GetFileName(f)) is { } name && SeriesKey(name) == key);
@@ -2002,7 +2016,7 @@ public class LibraryImportService(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var used = sources.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var duplicates = new List<string>();
-        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir, child => !LibraryPaths.IsSystemFolder(child), (_, _) => { })
+        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir, ComicSourceScanner.IsUserFolder, (_, _) => { })
                      .Where(f => ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f))
                      .OrderBy(f => f, StringComparer.Ordinal))
         {
@@ -2019,6 +2033,12 @@ public class LibraryImportService(
         var comics = new List<PlannedComic>();
         foreach (var source in sources)
         {
+            if (source.Locked)
+            {
+                unreadable.Add(source.Path);
+                continue;
+            }
+
             if (source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Pdf)
             {
                 comics.Add(new PlannedComic(source, source.Path, ImportFileAction.Register, null));

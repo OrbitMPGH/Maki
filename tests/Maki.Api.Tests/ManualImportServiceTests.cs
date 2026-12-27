@@ -92,6 +92,32 @@ public class ManualImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_move_import_leaves_a_zip_with_a_password_where_it_is()
+    {
+        var (_, seriesId) = Seed();
+        var locked = Path.Combine(_outside, "Vagabond 001.cbz");
+        WriteZip(locked);
+        var bytes = File.ReadAllBytes(locked);
+        for (var i = 0; i + 10 < bytes.Length; i++)
+        {
+            if (bytes[i] != 'P' || bytes[i + 1] != 'K') continue;
+            if (bytes[i + 2] == 3 && bytes[i + 3] == 4) bytes[i + 6] |= 1;
+            if (bytes[i + 2] == 1 && bytes[i + 3] == 2) bytes[i + 8] |= 1;
+        }
+
+        File.WriteAllBytes(locked, bytes);
+        await using var db = _db.NewContext();
+
+        var result = await Service(db).ImportAsync(
+            _outside, seriesId, TorrentImportMode.SkipExisting, null, ImportPlacement.Move, default);
+
+        Assert.False(result!.Applied && result.Imported > 0);
+        Assert.True(File.Exists(locked));
+        await using var check = _db.NewContext();
+        Assert.Empty(await check.ChapterFiles.ToListAsync());
+    }
+
+    [Fact]
     public async Task A_granted_root_does_not_reach_a_folder_spelled_in_other_case_on_a_case_sensitive_host()
     {
         var (rootId, _) = Seed();

@@ -125,7 +125,7 @@ public static partial class ReleaseNameParser
     // match, which is what keeps "Revolution" out of the volume pattern.
     // A capital V with a space after it is a numeral in the title ("World War V 001"), and a decimal
     // ("v04.5") is a volume of its own that must not stand in for volume 4 (see DecimalVolume).
-    [GeneratedRegex(@"(?<![a-z0-9])(?:vol(?:ume)?\.?[\s_]*#?|v\.[\s_]*|(?-i:v)[\s_]*|v)((?>[0-9]+))(?!\.[0-9]{1,2}(?:$|[\s_(\[]))(?:(?:-|\s+-\s*(?=v|[0-9]+\s*(?:$|[(\[+,]|(?:complete|end)\b)))(?:v(?:ol)?\.?[\s_]*)?([0-9]+))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])(?:vol(?:ume)?\.?[\s_]*#?|v\.[\s_]*|(?-i:v)[\s_]*|v)((?>[0-9]+))(?!\.[0-9]{1,2}(?![\p{L}\p{N}]))(?:(?:-|\s+-\s*(?=v|[0-9]+\s*(?:$|[(\[+,]|(?:complete|end)\b)))(?:v(?:ol)?\.?[\s_]*)?([0-9]+))?", RegexOptions.IgnoreCase)]
     internal static partial Regex VolumePattern();
 
     // The "h" is optional because a bare "c049" is the scanlation convention, and this has to accept
@@ -137,19 +137,23 @@ public static partial class ReleaseNameParser
     // hyphen only: Maki's own names put " - " between the number and the chapter title, and
     // "Ch.10 - 15 Years Later" is chapter 10, not 10 to 15.
     // Digits running into a hexadecimal rest ("_c48a1b") are the hash a downloader put behind the name.
-    [GeneratedRegex(@"(?<![a-z0-9])(?:c(?:h(?:apter)?)?|ep(?:isode)?)(?:\.?[\s_]*#?|(?<=chapter)-)((?>[0-9]+(?:\.[0-9]+)?))(?![a-f][0-9a-f]*[0-9])(?:-(?:c(?:h(?:apter)?)?\.?)?([0-9]+(?:\.[0-9]+)?))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])(?:c(?:h(?:apter)?)?|ep(?:isode)?)(?:\.?[\s_]*#?|(?<=chapter|episode)-)((?>[0-9]+(?:\.[0-9]+)?))(?![a-f][0-9a-f]*[0-9])(?:-(?:(?:c(?:h(?:apter)?)?|ep(?:isode)?)\.?)?([0-9]+(?:\.[0-9]+)?))?", RegexOptions.IgnoreCase)]
     internal static partial Regex ChapterPattern();
 
     /// <summary>"v04.5", "Vol. 2.10": a half volume or a split one. Chapter files hold decimals, volumes do not.</summary>
-    [GeneratedRegex(@"(?<![a-z0-9])v(?:ol(?:ume)?)?\.?[\s_]*([0-9]+\.[0-9]{1,2})(?=$|[\s_(\[])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])v(?:ol(?:ume)?)?\.?[\s_]*([0-9]+\.[0-9]{1,2})(?![\p{L}\p{N}])", RegexOptions.IgnoreCase)]
     internal static partial Regex DecimalVolume();
 
     // Western numbering: "Batgirls - #007 - One Way Or Another, Part 1 of 2", "v02 - Issue 001 - Chapter 9 Redemption".
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:issue[\s_]*#?|#)([0-9]+(?:\.[0-9]+)?)(?![\p{L}\p{N}.])", RegexOptions.IgnoreCase)]
     private static partial Regex IssuePattern();
 
+    // "My #1 Fan v05": words on both sides and no dash, so the number belongs to the title in front of the volume.
+    [GeneratedRegex(@"^[^#]*[\p{L}\p{N}][\s_]+#[0-9]+[\s_]+\p{L}[^-]*$")]
+    private static partial Regex TitleIssue();
+
     // The letter of a split chapter: "10a", "Ch. 153b", "397bis". Never the "x1" of "c006-014x1".
-    [GeneratedRegex(@"^(?:([a-e])|(bis))(?![\p{L}\p{N}])")]
+    [GeneratedRegex(@"^(?:([a-eA-E])|(bis))(?![\p{L}\p{N}])")]
     private static partial Regex LetterPart();
 
     [GeneratedRegex(@"(?:^|[\s_])#?([0-9]+)([a-c])$")]
@@ -180,14 +184,14 @@ public static partial class ReleaseNameParser
     private static partial Regex HashSuffix();
 
     // "Ch. 12 v2", "c012-015 v2", "012 v2": a second scan of those chapters, not volume 2.
-    [GeneratedRegex(@"(?<=(?<![a-z0-9])(?:c(?:h(?:apter)?)?\.?[\s_]*[0-9]+(?:\.[0-9]+)?(?:-[0-9]+(?:\.[0-9]+)?)?|0[0-9]+(?:\.[0-9]+)?))[\s_]*v[2-9]$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<=(?<![a-z0-9])(?:(?:c(?:h(?:apter)?)?|ep(?:isode)?)\.?[\s_]*[0-9]+(?:\.[0-9]+)?(?:-[0-9]+(?:\.[0-9]+)?)?|0[0-9]+(?:\.[0-9]+)?))[\s_]*v[2-9]$", RegexOptions.IgnoreCase)]
     private static partial Regex ScanVersion();
 
     // Comiket's own numbering, "(C90) [Circle] Title": the event a book was sold at.
     [GeneratedRegex(@"^C[1-9][0-9]{1,2}$")]
     private static partial Regex ComiketTag();
 
-    [GeneratedRegex(@"(?<=(?:(?<![a-z])ch\.?|chapter|\#|[0-9])[\s_]*)[¼½¾]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<=(?:(?<![a-z])(?:ch|ep)\.?|chapter|episode|\#|[0-9])[\s_]*)[¼½¾]", RegexOptions.IgnoreCase)]
     private static partial Regex Fraction();
 
     [GeneratedRegex(@"(?:^|[\s_])#?([0-9]+(?:\.[0-9]+)?)\s*$")]
@@ -236,8 +240,13 @@ public static partial class ReleaseNameParser
                    .Concat(NameParsingProfile.AllLanguages.ChapterMatches(rest)).Any(m => m.Index == 0);
 
         // Not a year, a language, "Digital" or anything else that describes the release.
-        static bool IsWord(string text) => text.Any(char.IsLetter) && ReleaseTags.Group([text]) is not null;
+        static bool IsWord(string text) => text.Any(char.IsLetter) &&
+            (ReleaseTags.Group([text]) is not null || text.Length == 1 && !char.IsAsciiLetter(text[0]));
     }
+
+    // "001", "01-16". Not "86", which is a title.
+    [GeneratedRegex(@"^\s*#?(0[0-9]+(?:\.[0-9]+)?|[0-9]+\s*-\s*[0-9]+)\s*$")]
+    internal static partial Regex NumbersOnly();
 
     /// <summary>Whether anything is left of a tag-stripped name besides volume and chapter numbers.</summary>
     private static bool HasTitle(string stripped, NameParsingProfile profile)
@@ -248,7 +257,7 @@ public static partial class ReleaseNameParser
             Array.Fill(chars, ' ', marker.Index, marker.Length);
         }
 
-        return chars.Any(char.IsLetterOrDigit);
+        return chars.Any(char.IsLetterOrDigit) && !NumbersOnly().IsMatch(stripped);
     }
 
     /// <summary>The title of a name whose title is itself in brackets: "[Oshi no Ko] v01 (2023) (Digital)".</summary>
@@ -293,7 +302,7 @@ public static partial class ReleaseNameParser
                 profile);
         }
 
-        if (!parsed.IsRecognized && !DecimalVolume().IsMatch(name))
+        if (!parsed.IsRecognized && profile.DecimalVolumes(name).Count == 0)
         {
             parsed = UnmarkedNumber(stripped) is { } unmarked ? new ParsedReleaseFile(unmarked, null, null) : parsed;
         }
@@ -310,7 +319,8 @@ public static partial class ReleaseNameParser
         if (ComiketTag().IsMatch(tag)) return true;
         var chapters = profile.ChapterMatches(tag);
         if (chapters.Count > 1) return true;
-        return chapters is [var only] && only.Index + only.Length is var end && end < tag.Length && char.IsLetterOrDigit(tag[end]);
+        return chapters is [var only] && only.Index + only.Length is var end && end < tag.Length && char.IsLetterOrDigit(tag[end]) &&
+               LetteredPart(tag[end..]) is null;
     }
 
     /// <summary>A number in a place that only means one when nothing else in the name does.</summary>
@@ -337,7 +347,7 @@ public static partial class ReleaseNameParser
     internal static decimal? LetteredPart(string afterNumber)
     {
         var match = LetterPart().Match(afterNumber);
-        return !match.Success ? null : match.Groups[2].Success ? 0.2m : (match.Groups[1].Value[0] - 'a' + 1) * 0.1m;
+        return !match.Success ? null : match.Groups[2].Success ? 0.2m : (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a' + 1) * 0.1m;
     }
 
     /// <summary>Past this a range is a year or a typo rather than contents.</summary>
@@ -499,6 +509,9 @@ public static partial class ReleaseNameParser
 
     private static decimal? MarkerDecimal(string text) => TryDecimal(text) ?? CjkNumeral.Parse(text);
 
+    [GeneratedRegex(@"^[\s_]+-[\s_]")]
+    private static partial Regex DashNext();
+
     [GeneratedRegex(@"^chapter", RegexOptions.IgnoreCase)]
     private static partial Regex SpelledOut();
 
@@ -508,7 +521,8 @@ public static partial class ReleaseNameParser
     /// <summary>
     /// The first chapter marker, unless it is part of the title: "Re:ZERO, Chapter 4 The Sanctuary and the
     /// Witch of Greed Ch.10" is chapter 10, and with "Vol.1" at the end it is a volume. Told by the word
-    /// spelled out, then at least three words, then another marker.
+    /// spelled out, then at least three words, then another marker. With a dash behind the number the words
+    /// are the chapter's own title: "Berserk Chapter 12 - The Black Swordsman v2".
     /// </summary>
     /// <param name="titleOnly">The name's only chapter marker belongs to the title.</param>
     private static Match? ChapterMarker(string text, NameParsingProfile profile, out bool titleOnly)
@@ -521,8 +535,9 @@ public static partial class ReleaseNameParser
 
         var after = first.Index + first.Length;
         bool InTitle(Match next) => next.Index > after && Word().Count(text[after..next.Index]) >= 3;
-        if (chapters.Skip(1).FirstOrDefault(m => !SpelledOut().IsMatch(m.Value) && InTitle(m)) is { } own) return own;
-        titleOnly = chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] && InTitle(volume);
+        var ownTitle = DashNext().IsMatch(text[after..]);
+        if (chapters.Skip(1).FirstOrDefault(m => InTitle(m) && !(ownTitle && SpelledOut().IsMatch(m.Value))) is { } own) return own;
+        titleOnly = !ownTitle && chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] && InTitle(volume);
         return titleOnly ? null : first;
     }
 
@@ -549,7 +564,13 @@ public static partial class ReleaseNameParser
 
         // Volume marker ("v01", "v01-02", "Vol. 3").
         var volume = profile.VolumeMatches(stripped).FirstOrDefault();
+        if (volume is null && OmnibusNumber().Match(stripped) is { Success: true } omnibus && TryInt(omnibus.Groups[1].Value) is { } book)
+        {
+            return new ParsedReleaseFile(null, book, null);
+        }
+
         if (!titleOnly && IssuePattern().Match(stripped) is { Success: true } issue && !SideNumber().IsMatch(stripped) &&
+            !(volume is not null && TitleIssue().IsMatch(stripped[..volume.Index])) &&
             (volume is null || issue.Index >= volume.Index + volume.Length || issue.Index + issue.Length <= volume.Index) &&
             TryDecimal(issue.Groups[1].Value) is { } issueNumber)
         {
@@ -561,12 +582,7 @@ public static partial class ReleaseNameParser
             return new ParsedReleaseFile(null, start, end);
         }
 
-        if (OmnibusNumber().Match(stripped) is { Success: true } omnibus && TryInt(omnibus.Groups[1].Value) is { } book)
-        {
-            return new ParsedReleaseFile(null, book, null);
-        }
-
-        if (DecimalVolume().IsMatch(stripped) || SideNumber().IsMatch(stripped))
+        if (profile.DecimalVolumes(stripped).Count > 0 || SideNumber().IsMatch(stripped))
         {
             return new ParsedReleaseFile(null, null, null);
         }

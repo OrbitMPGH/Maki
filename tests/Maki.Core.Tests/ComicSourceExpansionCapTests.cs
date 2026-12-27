@@ -32,13 +32,16 @@ public class ComicSourceExpansionCapTests
             }
 
             var reservedBefore = SevenZipStaging.ReservedBytes;
+            string workspace;
             using (var staged = ComicSourceConverter.ExtractEntry(pack, "Series c001.cbz", Path.Combine(dir, "out.cbz")))
             {
                 Assert.Equal(inner.ToArray(), File.ReadAllBytes(staged.ExtractedFilePath));
                 Assert.StartsWith(SevenZipStaging.WorkspacePrefix, Path.GetFileName(staged.WorkspaceDir));
                 Assert.True(SevenZipStaging.ReservedBytes >= inner.Length);
+                workspace = staged.WorkspaceDir;
             }
 
+            Assert.False(Directory.Exists(workspace));
             Assert.True(SevenZipStaging.ReservedBytes <= reservedBefore + inner.Length);
             Assert.False(File.Exists(Path.Combine(dir, "out.cbz")));
         }

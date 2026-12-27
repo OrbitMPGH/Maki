@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
@@ -103,18 +104,22 @@ public static class ComicSourceScanner
     private static IEnumerable<IGrouping<string, ComicSource>> ByVolumeFolder(IGrouping<string, ComicSource> same)
     {
         var folders = same
-            .Select(s => (Source: s, Folder: System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(s.Path)) ?? ""))
+            .Select(s => (Source: s, Folder: FolderOf(s)))
             .Select(x => (x.Source, x.Folder, ReleaseNameParser.ParseFileName(x.Folder).Volume))
             .ToList();
-        // A bare number after a volume is not read as a chapter, so one gets the marker.
-        static string Marked(string name) =>
-            decimal.TryParse(System.IO.Path.GetFileNameWithoutExtension(name), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)
-                ? $"Ch.{name}"
-                : name;
+        // A bare number after a volume is not read as a chapter ("Vol 1 001a"), so one gets the marker.
+        static string Named(string folder, string name) => FileNameSanitizer.Fit(
+            ReleaseNameParser.ParseFileName(name).IsChapter && !ReleaseNameParser.ParseFileName($"{folder} {name}").IsChapter
+                ? $"{folder} Ch.{name}"
+                : $"{folder} {name}", FileNameSanitizer.LongestName);
+        static string FolderOf(ComicSource s) =>
+            System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(s.Entry?.Replace(Backslash, '/')) is { Length: > 0 } inside
+                ? inside
+                : System.IO.Path.GetDirectoryName(s.Path)) ?? "";
         return folders.Select(f => f.Volume).OfType<int>().Distinct().Count() < 2
             ? [same]
             : folders
-                .Select(f => f.Volume is null ? f.Source : f.Source with { Name = $"{f.Folder} {Marked(f.Source.Name)}" })
+                .Select(f => f.Volume is null ? f.Source : f.Source with { Name = Named(f.Folder, f.Source.Name) })
                 .GroupBy(s => System.IO.Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -176,7 +181,7 @@ public static class ComicSourceScanner
         }
 
         var isZip = IsZipContainer(path);
-        var entries = Entries(path, isZip);
+        var entries = Entries(path, isZip, out var locked);
         var pages = entries
             .Where(e => CbzReader.IsImage(e.Name))
             .Select(e => e.Name)
@@ -193,7 +198,7 @@ public static class ComicSourceScanner
                     ? ComicSourceKind.Cbz
                     : ComicSourceKind.Zip;
 
-            return [new ComicSource(CbzName(path), kind, path, new FileInfo(path).Length, pages)];
+            return [new ComicSource(CbzName(path), kind, path, new FileInfo(path).Length, pages) { Locked = locked }];
         }
 
         // No pages of its own: an archive of archives, one per chapter. Each inner one is its own
@@ -220,7 +225,7 @@ public static class ComicSourceScanner
     /// Not a system folder and not a hidden one, as in the health scan: a torrent client keeps the files nobody
     /// asked for in ".unwanted", and a trash folder holds what was deleted.
     /// </summary>
-    private static bool IsUserFolder(string directory) =>
+    public static bool IsUserFolder(string directory) =>
         !LibraryPaths.IsSystemFolder(directory) && !System.IO.Path.GetFileName(directory).StartsWith('.');
 
     private static string[] FilesIn(string directory, bool skipUnreadable)
@@ -258,13 +263,18 @@ public static class ComicSourceScanner
                 x.Files.Where(CbzReader.IsImage).Select(System.IO.Path.GetFileName).ToList()!));
 
     /// <summary>Entry name and uncompressed size for every file in an archive; empty if unreadable.</summary>
-    internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip)
+    internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip) => Entries(path, isZip, out _);
+
+    /// <param name="locked">Whether it is a zip whose pages need a password.</param>
+    private static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip, out bool locked)
     {
+        locked = false;
         try
         {
             if (isZip)
             {
                 using var zip = LegacyText.OpenZip(path);
+                locked = EncryptedArchive.HasEncryptedPage(zip);
                 return zip.Entries
                     .Where(e => e.Name.Length > 0)
                     .Select(e => (e.FullName, e.Length))

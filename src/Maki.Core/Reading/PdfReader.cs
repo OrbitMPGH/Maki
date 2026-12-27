@@ -161,12 +161,20 @@ public static class PdfReader
             lock (PdfiumLock)
             {
                 using var handle = OpenReadHandle(fullPath, out var stamp);
-                if (stamp.Length == 0 || NeedsUnbufferedPathLoad(stamp.Length))
+                if (stamp.Length == 0)
                 {
                     return false;
                 }
 
                 EnsureInitialized();
+                if (NeedsUnbufferedPathLoad(stamp.Length))
+                {
+                    var direct = LoadDirectDocument(fullPath);
+                    if (direct == 0) return PdfiumNative.GetLastError() == PdfiumNative.PasswordError;
+                    PdfiumNative.CloseDocument(direct);
+                    return false;
+                }
+
                 using var opened = CachedDocument.TryLoad(fullPath, handle, stamp, Environment.TickCount64);
                 return opened is null && PdfiumNative.GetLastError() == PdfiumNative.PasswordError;
             }

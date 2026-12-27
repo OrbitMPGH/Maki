@@ -59,10 +59,29 @@ public static class FileNameSanitizer
         }
     }
 
-    /// <summary>The path to build <paramref name="target"/> under before it is moved into place, beside it and never too long.</summary>
-    public static string PartialPath(string target, string suffix = ".partial") =>
-        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(target) ?? "",
-            Fit(System.IO.Path.GetFileName(target), LongestName - suffix.Length) + suffix);
+    /// <summary>The path to build <paramref name="target"/> under before it is moved into place, beside it and never too long. A name that had to be cut carries a hash of all of it, so two chapters alike up to the cut stay apart.</summary>
+    public static string PartialPath(string target, string suffix = ".partial")
+    {
+        var name = System.IO.Path.GetFileName(target);
+        if (Encoding.UTF8.GetByteCount(name) + suffix.Length > LongestName)
+        {
+            var mark = $".{HashOf(name)}";
+            var cut = Fit(name, LongestName - suffix.Length - mark.Length);
+            name = System.IO.Path.GetFileNameWithoutExtension(cut) + mark + System.IO.Path.GetExtension(cut);
+        }
+
+        return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(target) ?? "", name + suffix);
+    }
+
+    /// <summary><paramref name="name"/> with <paramref name="mark"/> (" (2)") ahead of its extension, the stem cut where the two would be too long.</summary>
+    public static string WithMark(string name, string mark)
+    {
+        var extension = System.IO.Path.GetExtension(name);
+        return System.IO.Path.GetFileNameWithoutExtension(Fit(name, LongestName - Encoding.UTF8.GetByteCount(mark))) + mark + extension;
+    }
+
+    private static string HashOf(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
 
     /// <summary>Shortens the stem of <paramref name="name"/> by whole characters until it fits <paramref name="maxBytes"/> of UTF-8. The extension stays.</summary>
     public static string Fit(string name, int maxBytes)
@@ -151,8 +170,7 @@ public static class FileNameSanitizer
             return value;
         }
 
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
-        var joint = $" ~{hash} ";
+        var joint = $" ~{HashOf(value)} ";
         var elements = TextElements(value);
         var tail = TrimEdges(TakeBytes(elements.AsEnumerable().Reverse(), TailBytes, reverse: true));
         var head = TrimEdges(TakeBytes(elements, maxBytes - TailBytes - Encoding.UTF8.GetByteCount(joint), reverse: false));

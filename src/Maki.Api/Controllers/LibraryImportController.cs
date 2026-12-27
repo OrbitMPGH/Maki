@@ -59,7 +59,7 @@ public class LibraryImportController(
     /// <summary>Opens the archives of every folder nobody has imported yet, so a large root on a NAS takes minutes.</summary>
     [HttpGet("scan")]
     public Task<IActionResult> Scan([FromQuery] int rootFolderId, CancellationToken ct) =>
-        SlowJson.RunAsync(ScanRootAsync(rootFolderId, ct), ct);
+        SlowJson.RunAsync(() => ScanRootAsync(rootFolderId, ct), ct);
 
     private async Task<IActionResult> ScanRootAsync(int rootFolderId, CancellationToken ct)
     {

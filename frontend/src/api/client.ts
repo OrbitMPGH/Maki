@@ -208,18 +208,6 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 /**
- * `api` for an endpoint behind the server's `SlowJson`. Once such an answer has started its status is 200
- * whatever happens, so a later failure comes as the usual error body with the real `status` in it.
- */
-export async function apiSlow<T>(path: string): Promise<T> {
-  const answer = await api<T | { status: number; error: string; code: string | null }>(path)
-  if (answer && typeof answer === 'object' && 'status' in answer && 'error' in answer) {
-    throw new ApiError(answer.status, answer.error, answer.code)
-  }
-  return answer as T
-}
-
-/**
  * `api`, plus whether the answer came from this device's offline copy rather than the server. For
  * a caller that must not mistake a cached manifest for a live one (saving a chapter for offline).
  */

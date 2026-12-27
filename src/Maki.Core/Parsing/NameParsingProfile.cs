@@ -46,6 +46,7 @@ public sealed class NameParsingProfile
     }
 
     private readonly Regex? volume;
+    private readonly Regex? decimalVolume;
     private readonly Regex? weakVolume;
     private readonly Regex? chapter;
     private readonly Regex? volumeSuffix;
@@ -71,8 +72,9 @@ public sealed class NameParsingProfile
             // The same range rule as the English pattern: a bare hyphen, or a spaced one when the end
             // repeats the marker or closes the name.
             volume = new Regex(
-                $@"{WordStart}(?:{v})\.?[\s_]*{Integer}(?:(?:-|\s+-\s*(?=(?:{v})|[0-9]+\s*(?:$|[(\[+,]|(?:complete|end)\b)))(?:(?:{v})\.?[\s_]*)?{Integer})?{NoLetterAfter}",
+                $@"{WordStart}(?:{v})\.?[\s_]*{Integer}(?!\.[0-9]{{1,2}}(?![\p{{L}}\p{{N}}]))(?:(?:-|\s+-\s*(?=(?:{v})|[0-9]+\s*(?:$|[(\[+,]|(?:complete|end)\b)))(?:(?:{v})\.?[\s_]*)?{Integer})?{NoLetterAfter}",
                 Options);
+            decimalVolume = new Regex($@"{WordStart}(?:{v})\.?[\s_]*([0-9]+\.[0-9]{{1,2}})(?![\p{{L}}\p{{N}}])", Options);
         }
 
         if (Alternation(MarkerKind.WeakVolume) is { } weak)
@@ -134,6 +136,10 @@ public sealed class NameParsingProfile
         var strong = InOrder(text, ReleaseNameParser.VolumePattern(), volume, volumeSuffix, anchoredVolumeSuffix);
         return strong.Count > 0 || weakVolume is null ? strong : weakVolume.Matches(text).ToList();
     }
+
+    /// <summary>"v04.5", "Tome 4.5": what <see cref="VolumeMatches"/> leaves out.</summary>
+    internal IReadOnlyList<Match> DecimalVolumes(string text) =>
+        InOrder(text, ReleaseNameParser.DecimalVolume(), decimalVolume);
 
     internal IReadOnlyList<Match> ChapterMatches(string text) =>
         InOrder(text, ReleaseNameParser.ChapterPattern(), chapter, chapterSuffix, anchoredChapterSuffix);

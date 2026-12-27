@@ -19,11 +19,23 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("ReZERO -Starting Life in Another World-, Chapter 4 The Sanctuary and the Witch of Greed Ch.10.cbz", 10, null)]
     [InlineData("ReZERO -Starting Life in Another World-, Chapter 4 The Sanctuary and the Witch of Greed Vol.2 Ch.10.cbz", 10, 2)]
     [InlineData("ReZERO -Starting Life in Another World-, Chapter 4 The Sanctuary and the Witch of Greed Vol.1.cbz", null, 1)]
+    [InlineData("ReZERO Chapter 4 The Sanctuary and the Witch of Greed Chapter 10.cbz", 10, null)]
+    [InlineData("Berserk Chapter 12 - The Black Swordsman Returns Vol. 2.cbz", 12, 2)]
+    [InlineData("Berserk Chapter 12 - The Long Road to Chapter 40.cbz", 12, null)]
+    [InlineData("My #1 Fan v05.cbz", null, 5)]
+    [InlineData("Batgirls #7 v2.cbz", 7, 2)]
     [InlineData("DC vs Vampires World War V 001 (2024).cbr", 1, null)]
     // Letters behind the number
     [InlineData("Series Ch.10a.cbz", 10.1, null)]
     [InlineData("Series Ch.10b.cbz", 10.2, null)]
     [InlineData("Series Ch.397bis.cbz", 397.2, null)]
+    [InlineData("Series Ch.10A.cbz", 10.1, null)]
+    [InlineData("My Series (c010a).cbz", 10.1, null)]
+    [InlineData("Series Episode ½.cbz", 0.5, null)]
+    // A decimal volume is none of the whole ones, whatever stands behind it
+    [InlineData("Naruto (v04.5).cbz", null, null)]
+    [InlineData("Naruto v04.5-Digital.cbz", null, null)]
+    [InlineData("Batman Omnibus #1.cbz", null, 1)]
     [InlineData("Series 12a.cbz", 12.1, null)]
     // A second scan
     [InlineData("Series Ch. 12 v2.cbz", 12, null)]
@@ -31,6 +43,8 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("Series Ch. 12-15 v2.cbz", 12, null)]
     [InlineData("Mob Psycho 100 v2.cbz", null, 2)]
     [InlineData("Series c012 v02.cbz", 12, 2)]
+    [InlineData("Series Episode 12 v2.cbz", 12, null)]
+    [InlineData("Series Episode-223.cbz", 223, null)]
     // Brackets that say something else
     [InlineData("(C90) [Author] Title.cbz", null, null)]
     [InlineData("[C97] Title.cbz", null, null)]
@@ -96,6 +110,10 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("Citrus+ v01-06 (Digital)", "Citrus+", null)]
     [InlineData("Naruto v01-06 + 049-057 (Digital)", "Naruto", null)]
     [InlineData("Naruto (Viz) v01-06 (Digital)", "Naruto", "Viz")]
+    [InlineData("[Oshi no Ko] 001", "Oshi no Ko", null)]
+    [InlineData("[Oshi no Ko] 01-16 (Digital)", "Oshi no Ko", null)]
+    [InlineData("[Group] 86 v01", "86", "Group")]
+    [InlineData("からかい上手の(元)高木さん v01", "からかい上手の(元)高木さん", null)]
     [InlineData("Naruto (Digital) (Viz) Colored v01", "Naruto Colored", "Viz")]
     [InlineData("[Group] Naruto (Color) The Movie v01", "Naruto The Movie", "Group")]
     public void Title_in_brackets(string release, string title, string? group)
@@ -108,6 +126,8 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("[Oshi no Ko] (2020)", "[Oshi no Ko]")]
     [InlineData("[Oshi no Ko] v01-16 (2020-2024) (Digital) (1r0n)", "[Oshi no Ko]")]
     [InlineData("[Oshi no Ko]", "[Oshi no Ko]")]
+    [InlineData("[Oshi no Ko] 01-16", "[Oshi no Ko]")]
+    [InlineData("[Group] 86", "86")]
     [InlineData("Rent-A-(Really Shy!)-Girlfriend (Digital)", "Rent-A-(Really Shy!)-Girlfriend")]
     [InlineData("Naruto (1999) (Digital)", "Naruto")]
     public void Folder_title_in_brackets(string folder, string title) =>

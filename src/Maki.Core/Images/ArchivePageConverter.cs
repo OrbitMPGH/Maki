@@ -476,11 +476,7 @@ public static class ArchivePageConverter
     {
         try
         {
-            XDocument document;
-            using (var reader = new MemoryStream(xml))
-            {
-                document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-            }
+            var document = XDocument.Parse(LegacyText.Decode(xml), LoadOptions.PreserveWhitespace);
 
             if (document.Root is not { } root)
             {

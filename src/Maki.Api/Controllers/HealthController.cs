@@ -1333,7 +1333,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         }
 
         input.Position = 0;
-        using var archive = new System.IO.Compression.ZipArchive(input, System.IO.Compression.ZipArchiveMode.Read, true);
+        using var archive = new System.IO.Compression.ZipArchive(input, System.IO.Compression.ZipArchiveMode.Read, true, Maki.Core.Io.LegacyText.ZipNames);
         var entry = archive.GetEntry(page.Name);
         if (entry == null || entry.Length > ArchiveHealthAnalyzer.MaxEntryBytes) return NotFound();
         await using var content = entry.Open();

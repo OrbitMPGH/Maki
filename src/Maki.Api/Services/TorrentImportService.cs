@@ -6,6 +6,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Import;
+using Maki.Core.Naming;
 using Maki.Core.Inbox;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
@@ -636,12 +637,12 @@ public class TorrentImportService(
         bool? linkFallback = null;
         foreach (var source in sourceFiles)
         {
-            var target = Path.Combine(seriesDir, source.Name);
+            var target = Path.Combine(seriesDir, FileNameSanitizer.Fit(source.Name, FileNameSanitizer.LongestName));
             if (direct is not null)
             {
                 target = FreeName(target, source, earlier!);
             }
-            else if (File.Exists(target) && !SameComic(source, target, converted))
+            else
             {
                 // Another comic under the same name ("001.cbz"): keeping the one there and reporting this one
                 // as imported lost it.
@@ -658,6 +659,7 @@ public class TorrentImportService(
                     // which is a fresh copy however the setting reads.
                     if (placement == ImportPlacement.Move && source is { IsReadyToPlace: true, Entry: null })
                     {
+                        ComicSourceConverter.RefuseLocked(source);
                         linkFallback ??= UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger);
                         MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
@@ -1423,11 +1425,11 @@ public class TorrentImportService(
         string target, ComicSource source, IReadOnlySet<string> earlier, IReadOnlySet<string>? converted = null)
     {
         var folder = Path.GetDirectoryName(target)!;
-        var stem = Path.GetFileNameWithoutExtension(target);
+        var name = Path.GetFileName(target);
         for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) &&
              !(converted is null ? SameBytes(source, target) : SameComic(source, target, converted)); n++)
         {
-            target = Path.Combine(folder, $"{stem} ({n.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(target)}");
+            target = Path.Combine(folder, FileNameSanitizer.WithMark(name, $" ({n.ToString(CultureInfo.InvariantCulture)})"));
         }
 
         return target;
@@ -1501,8 +1503,9 @@ public class TorrentImportService(
 
         var mine = ComicSourceScanner.PageSizes(source);
         var theirs = ComicSourceScanner.PageSizes(target);
-        return mine.SequenceEqual(theirs) ||
-               (converted.Contains(Path.GetFileName(target)) && mine.Count == theirs.Count);
+        // Nothing read out of either says nothing about the two.
+        return mine.Count > 0 && (mine.SequenceEqual(theirs) ||
+               (converted.Contains(Path.GetFileName(target)) && mine.Count == theirs.Count));
     }
 
     private static bool SameBytes(ComicSource source, string target)
