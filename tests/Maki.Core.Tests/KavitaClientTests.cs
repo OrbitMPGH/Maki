@@ -32,6 +32,25 @@ public class KavitaClientTests
     private static string Series(int from, int count) =>
         JsonSerializer.Serialize(Enumerable.Range(from, count).Select(i => new { id = i, name = "S" + i }));
 
+    private sealed class SignIn(string claims) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new
+                {
+                    token = $"e30.{Convert.ToBase64String(Encoding.UTF8.GetBytes(claims)).TrimEnd('=')}.x"
+                })),
+            });
+    }
+
+    [Theory]
+    [InlineData("""{"nameid":"9","role":"Login"}""", false)]
+    [InlineData("""{"nameid":"9","role":["Login","Admin"]}""", true)]
+    [InlineData("""{"role":"Login"}""", true)]
+    public async Task Only_a_token_that_says_so_belongs_to_somebody_who_is_not_an_admin(string claims, bool admin) =>
+        Assert.Equal(admin, await new KavitaClient(new Factory(new SignIn(claims))).IsAdminAsync("http://kavita.test", "key"));
+
     [Fact]
     public async Task Paging_ends_when_a_page_repeats_the_previous_one()
     {

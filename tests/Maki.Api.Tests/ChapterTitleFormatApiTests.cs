@@ -204,7 +204,7 @@ public sealed class ChapterTitleFormatApiTests : IDisposable
         Assert.Equal(["Chapter 1 (en)", "Chapter 1 (es)"], komgaPage!.Content.Select(b => b.Metadata.Title).ToList());
 
         var opdsFeed = await Opds(db).ChaptersFeedAsync(new OpdsContext(string.Empty, "tok"), seriesId, 0, CancellationToken.None);
-        Assert.Equal(["Chapter 1 (en)", "Chapter 1 (es)"], opdsFeed!.Entries.Select(e => e.Title).ToList());
+        Assert.Equal(["Dandadan - Chapter 1 (en)", "Dandadan - Chapter 1 (es)"], opdsFeed!.Entries.Select(e => e.Title).ToList());
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public sealed class ChapterTitleFormatApiTests : IDisposable
             Assert.Equal(["First [en]", "Primero [es]"], komgaPage!.Content.Select(b => b.Metadata.Title).ToList());
 
             var opdsFeed = await Opds(db).ChaptersFeedAsync(new OpdsContext(string.Empty, "tok"), seriesId, 0, CancellationToken.None);
-            Assert.Equal(["First [en]", "Primero [es]"], opdsFeed!.Entries.Select(e => e.Title).ToList());
+            Assert.Equal(["Dandadan - First [en]", "Dandadan - Primero [es]"], opdsFeed!.Entries.Select(e => e.Title).ToList());
         }
 
         // OriginalTitle is null so the optional series token drops out -> Recent must still prepend series title.

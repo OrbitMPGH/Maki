@@ -127,6 +127,12 @@ public class Series
     public RootFolder? RootFolder { get; set; }
     public string FolderName { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The status, year and links the last metadata push set in Kavita, so the next one can tell them from what
+    /// somebody set there. Written by <c>KavitaScanService</c> only.
+    /// </summary>
+    public string? KavitaSentJson { get; set; }
+
     public string? CoverPath { get; set; }
     public int? TotalChapters { get; set; }
     public int? TotalVolumes { get; set; }

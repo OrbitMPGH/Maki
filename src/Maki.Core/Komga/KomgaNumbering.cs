@@ -8,7 +8,9 @@ namespace Maki.Core.Komga;
 /// numberSort N", so these have to be stable and never decrease along reading order. A chapter's own
 /// number is used where it fits; a chapter with none (one-shots, volume-only uploads) or one that
 /// <c>ChapterOrder</c> placed after a higher number takes the previous value plus one or the previous
-/// value, so the sequence stays monotonic.
+/// value, so the sequence stays monotonic. Where plus one would reach the next chapter's own number, the
+/// unnumbered one goes halfway: volume 11 between chapters 80 and 81 is 80.5, or reading either would
+/// mark both.
 /// </para>
 /// </summary>
 public static class KomgaNumbering
@@ -20,7 +22,7 @@ public static class KomgaNumbering
         double? last = null;
         for (var i = 0; i < numbers.Count; i++)
         {
-            var value = numbers[i] is { } n ? (double)n : (last ?? 0) + 1;
+            var value = numbers[i] is { } n ? (double)n : After(last ?? 0, numbers.Skip(i).FirstOrDefault(x => x is not null));
             if (last is { } previous && value < previous)
             {
                 value = previous;
@@ -32,6 +34,9 @@ public static class KomgaNumbering
 
         return result;
     }
+
+    private static double After(double last, decimal? next) =>
+        next is { } n && (double)n > last && last + 1 >= (double)n ? last + (((double)n - last) / 2) : last + 1;
 
     /// <summary>
     /// The highest <c>numberSort</c> reached without a gap: every group at or below it has a read

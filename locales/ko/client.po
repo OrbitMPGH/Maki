@@ -20842,6 +20842,10 @@ msgstr "MangaBaka 점수, 10점 만점에 {value}점."
 msgid "mangabaka, local database, dump, snapshot, refresh metadata"
 msgstr "MangaBaka, 로컬 데이터베이스, 덤프, 스냅샷, 메타데이터 새로 고침"
 
+#: src/components/import/mihonRows.ts
+msgid "MangaUpdates"
+msgstr ""
+
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/pages/settings/CustomSourceWizard.tsx

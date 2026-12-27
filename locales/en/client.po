@@ -17488,6 +17488,10 @@ msgstr "MangaBaka score, {value} out of 10."
 msgid "mangabaka, local database, dump, snapshot, refresh metadata"
 msgstr "mangabaka, local database, dump, snapshot, refresh metadata"
 
+#: src/components/import/mihonRows.ts
+msgid "MangaUpdates"
+msgstr "MangaUpdates"
+
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/pages/settings/CustomSourceWizard.tsx

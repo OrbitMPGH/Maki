@@ -1,3 +1,4 @@
+using Maki.Core.Reading;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
@@ -168,8 +169,11 @@ public class BackupService(
 
     /// <summary>Write time of the newest backup zip of any kind, or <see cref="DateTime.MinValue"/> when there is none.</summary>
     public static DateTime NewestBackupUtc(AppPaths paths) =>
-        Directory.EnumerateFiles(paths.BackupDir, "*.zip").Select(File.GetLastWriteTimeUtc)
+        Zips(paths).Select(File.GetLastWriteTimeUtc)
             .DefaultIfEmpty(DateTime.MinValue).Max();
+
+    private static IEnumerable<string> Zips(AppPaths paths) =>
+        Directory.EnumerateFiles(paths.BackupDir, "*.zip").Where(f => !ComicFile.IsMacStub(f));
 
     public IReadOnlyList<BackupInfo> List()
     {
@@ -177,7 +181,7 @@ public class BackupService(
             return [];
 
         var list = new List<BackupInfo>();
-        foreach (var file in Directory.EnumerateFiles(paths.BackupDir, "*.zip"))
+        foreach (var file in Zips(paths))
         {
             var info = new FileInfo(file);
             list.Add(new BackupInfo(info.Name, info.Length, ReadManifest(file) ?? FallbackManifest(info)));

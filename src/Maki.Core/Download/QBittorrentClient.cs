@@ -24,7 +24,12 @@ public class QBittorrentClient : ITorrentClient
         [property: JsonPropertyName("ratio")] double? Ratio = null,
         [property: JsonPropertyName("seeding_time")] long? SeedingTime = null,
         [property: JsonPropertyName("num_seeds")] int? Seeds = null,
-        [property: JsonPropertyName("num_leechs")] int? Leechers = null);
+        [property: JsonPropertyName("num_leechs")] int? Leechers = null,
+        [property: JsonPropertyName("save_path")] string? SavePath = null);
+
+    private sealed record QbtFile(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("priority")] int? Priority = null);
 
     private sealed record QbtPreferences(
         [property: JsonPropertyName("max_ratio_enabled")] bool MaxRatioEnabled = false,
@@ -33,20 +38,23 @@ public class QBittorrentClient : ITorrentClient
         [property: JsonPropertyName("max_seeding_time")] int MaxSeedingTime = -1);
 
     private readonly SemaphoreSlim _loginLock = new(1, 1);
-    private (string BaseUrl, string Username)? _authenticatedFor;
+    private readonly CookieContainer? _cookies;
+    private (string BaseUrl, string Username, string Password)? _authenticatedFor;
 
     public QBittorrentClient()
     {
         // Own client: the auth cookie must persist across requests, which the
         // factory's rotating handlers would discard. That also means the factory's
         // resilience handlers don't apply, so the retry is stacked here by hand.
-        var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true };
+        _cookies = new CookieContainer();
+        var handler = new HttpClientHandler { CookieContainer = _cookies, UseCookies = true };
         var retry = new TransientRetryHandler { InnerHandler = handler };
         Client = new HttpClient(retry) { Timeout = TimeSpan.FromSeconds(30) };
     }
 
-    internal QBittorrentClient(HttpMessageHandler handler)
+    internal QBittorrentClient(HttpMessageHandler handler, CookieContainer? cookies = null)
     {
+        _cookies = cookies;
         Client = new HttpClient(handler);
     }
 
@@ -213,6 +221,28 @@ public class QBittorrentClient : ITorrentClient
             return (torrents ?? []).Select(ToClientTorrent).ToList();
         }, ct);
 
+    /// <summary>Names are relative to the save path, always with "/". Priority 0 is a file the user chose not to download.</summary>
+    public Task<IReadOnlyList<string>?> ListFilesAsync(TorrentClientSettings settings, string hash, CancellationToken ct = default) =>
+        GuardAsync<IReadOnlyList<string>?>(async () =>
+        {
+            await EnsureLoginAsync(settings, force: false, ct);
+            using var response = await SendAuthenticatedAsync(
+                settings, HttpMethod.Get, $"torrents/files?hash={Uri.EscapeDataString(hash)}", null, ct);
+            response.EnsureSuccessStatusCode();
+            var files = await response.Content.ReadFromJsonAsync<List<QbtFile>>(cancellationToken: ct);
+            return files?.Where(f => f.Priority != 0).Select(f => f.Name).OfType<string>().ToList();
+        }, ct);
+
+    /// <summary>
+    /// A torrent of several files added without a subfolder: the content path qBittorrent reports is then the save
+    /// path itself, with every other download in it.
+    /// </summary>
+    private static bool SharesFolder(QbtTorrent t)
+    {
+        static string Plain(string path) => path.Replace('\\', '/').TrimEnd('/');
+        return t.SavePath is { Length: > 0 } save && string.Equals(Plain(save), Plain(t.ContentPath), StringComparison.Ordinal);
+    }
+
     private static ClientTorrent ToClientTorrent(QbtTorrent t)
     {
         var errored = t.State is "error" or "missingFiles";
@@ -225,13 +255,14 @@ public class QBittorrentClient : ITorrentClient
             t.Progress,
             t.Progress >= 1.0 && !errored && !checking && !moving,
             t.ContentPath,
-            DateTimeOffset.FromUnixTimeSeconds(t.AddedOn),
+            UnixTime.FromSeconds(t.AddedOn) ?? DateTimeOffset.UnixEpoch,
             errored,
             null,
             checking || moving || t.State is "queuedDL" or "pausedDL" or "stoppedDL" or "allocating",
             t.Seeds is null && t.Leechers is null ? null : (t.Seeds ?? 0) + (t.Leechers ?? 0),
             t.Ratio is { } ratio && ratio >= 0 ? ratio : null,
-            t.SeedingTime is { } seconds && seconds >= 0 ? TimeSpan.FromSeconds(seconds) : null);
+            t.SeedingTime is { } seconds && seconds >= 0 ? TimeSpan.FromSeconds(seconds) : null,
+            SharesFolder(t));
     }
 
     /// <summary>A transport failure, or a reply that is not qBittorrent's API, becomes <see cref="TorrentClientFailure.Unreachable"/>.</summary>
@@ -265,7 +296,7 @@ public class QBittorrentClient : ITorrentClient
 
     private async Task EnsureLoginAsync(TorrentClientSettings settings, bool force, CancellationToken ct)
     {
-        var session = (settings.Url, settings.Username);
+        var session = (settings.Url, settings.Username, settings.Password);
         if (!force && _authenticatedFor == session)
         {
             return;
@@ -279,6 +310,10 @@ public class QBittorrentClient : ITorrentClient
                 return;
             }
 
+            // qBittorrent answers a login sent with a live session cookie as good without looking at the
+            // password, so a wrong one would pass the connection test.
+            _authenticatedFor = null;
+            ForgetCookies(settings.Url);
             using var response = await SendAsync(settings.Url, HttpMethod.Post, "auth/login", () => new FormUrlEncodedContent(
                 new Dictionary<string, string>
                 {
@@ -302,6 +337,14 @@ public class QBittorrentClient : ITorrentClient
         finally
         {
             _loginLock.Release();
+        }
+    }
+
+    private void ForgetCookies(string baseUrl)
+    {
+        foreach (Cookie cookie in _cookies?.GetCookies(new Uri(baseUrl.TrimEnd('/') + "/api/v2/auth/login")) ?? [])
+        {
+            cookie.Expired = true;
         }
     }
 

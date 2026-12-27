@@ -152,4 +152,18 @@ public class LibraryImportLayoutTests : IDisposable
     [InlineData("", false)]
     public void Only_plain_relative_folder_paths_are_accepted(string name, bool valid) =>
         Assert.Equal(valid, LibraryImportService.IsImportFolderPath(name));
+
+    [Fact]
+    public void Makis_config_folder_is_known_only_when_it_lies_inside_the_library()
+    {
+        var config = Directory.CreateDirectory(Path.Combine(_root, "maki-config", "cache")).Parent!.FullName;
+        WriteZip("maki-config", "cache", "chapter-1.cbz");
+        WriteZip("Vagabond", "Vagabond v01.cbz");
+
+        Assert.Equal(config, HealthPaths.ConfigInside(config, _root));
+        Assert.Null(HealthPaths.ConfigInside(_root, _root));
+        Assert.Null(HealthPaths.ConfigInside(_root, config));
+        Assert.Equal(["Vagabond v01.cbz"], HealthPaths.ArchivesOutside(config, _root).Select(Path.GetFileName));
+        Assert.Single(HealthPaths.ArchivesOutside(_root, config));
+    }
 }

@@ -316,7 +316,7 @@ public class FileRelinkPlanner(
                 continue;
             }
 
-            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(seriesDir)
+            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(seriesDir, child => !LibraryPaths.IsSystemFolder(child))
                          .Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal))
             {
                 var relativePath = Path.Combine(folder, Path.GetRelativePath(seriesDir, file));

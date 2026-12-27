@@ -210,8 +210,7 @@ public static class ComicSourceConverter
             if (source.Kind == ComicSourceKind.LooseImages)
             {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
-                foreach (var file in Directory
-                             .GetFiles(source.Path)
+                foreach (var file in (source.OwnFiles ?? Directory.GetFiles(source.Path))
                              .Where(IsKept)
                              .OrderBy(f => f, NaturalFileNameComparer.Instance))
                 {

@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using System.IO.Compression;
 using Maki.Api.Auth;
 using Maki.Api.Controllers;
@@ -356,6 +357,21 @@ public class HealthWorkspaceTests : IDisposable
         Assert.DoesNotContain(db.HealthFindings,f=>f.State=="open");
         Assert.DoesNotContain(db.HealthFindings,f=>f.Kind=="missing");
     }
+    // Listed by a version that still looked at them, and on disk all the same.
+    [Fact] public async Task A_scan_retires_rows_of_mac_stubs_and_of_makis_own_config_folder()
+    {
+        using var db=fixture.NewContext();var file=await Seed(db);
+        var config=Directory.CreateDirectory(Path.Combine(root,"config","cache")).Parent!.FullName;
+        foreach(var path in new[]{"._one.cbz","config/cache/staged.cbz"})
+        {
+            File.Copy(Path.Combine(root,"one.cbz"),Path.Combine(root,path));
+            db.HealthFiles.Add(new HealthFile{RootFolderId=file.RootFolderId,RelativePath=path,Status="complete"});
+        }
+        var scan=new HealthScan();db.HealthScans.Add(scan);await db.SaveChangesAsync();
+        await new HealthScanService(db,new AppPaths(config)).RunAsync(scan,default);
+        db.ChangeTracker.Clear();
+        Assert.Equal(["one.cbz"],db.HealthFiles.Where(f=>!f.Removed).Select(f=>f.RelativePath).ToList());
+    }
     [Fact] public async Task A_full_scan_retires_rows_of_a_root_that_no_longer_exists_and_clears_the_duplicate_on_the_twin()
     {
         // A series moved to another root before its rows followed it, then the old root deleted:
@@ -447,8 +463,11 @@ public class HealthWorkspaceTests : IDisposable
         await db.SaveChangesAsync();SeedKoreaderId(chapters[0].ChapterFileId!.Value);var op=await Stage(db,file);var service=Operations(db);
         await Assert.ThrowsAnyAsync<InvalidOperationException>(()=>service.ApplyAsync(op.Id,file.Version,true,false,default));
         Assert.True(File.Exists(Path.Combine(root,"one.cbz")));
+        const UnixFileMode mode=UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.GroupRead;
+        if(!OperatingSystem.IsWindows())File.SetUnixFileMode(Path.Combine(root,"one.cbz"),mode);
         await service.ApplyAsync(op.Id,file.Version,true,true,default);
         Assert.Equal("completed",op.Status);Assert.Equal(2,await db.ChapterFiles.CountAsync());Assert.Empty(db.ReaderBookmarks);
+        if(OperatingSystem.IsLinux())foreach(var path in db.ChapterFiles.AsNoTracking().Select(f=>f.RelativePath).ToList())Assert.Equal(mode,File.GetUnixFileMode(Path.Combine(root,path)));
         Assert.All(db.ChapterProgress,p=>{Assert.Equal(0,p.PageIndex);Assert.True(p.Completed);Assert.Equal(120,p.ReadSeconds);});
         Assert.True(chapters[0].Wanted);Assert.False(chapters[1].Wanted);Assert.Empty(db.StatsEvents);
         // A note outlives the reset, but its page no longer means anything.

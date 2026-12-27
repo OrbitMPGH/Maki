@@ -3140,6 +3140,12 @@ msgstr "名为 \"{label}\" 的标签已存在"
 msgid "error.tags.labelRequired"
 msgstr "标签名不能为空"
 
+#. {label} is the tag's name.
+#. English: "{label}" is the only tag of a notification connection, which would notify about every series without it. An admin has to give that connection another tag or delete it first.
+#: src/Maki.Api/Controllers/TagsController.cs
+msgid "error.tags.onlyTagOfNotification"
+msgstr ""
+
 #. English: One or more tag ids do not exist
 #: src/Maki.Api/Controllers/TagsController.cs
 #, fuzzy
@@ -3834,6 +3840,11 @@ msgstr "{count, plural, other {当前的下载客户端和标签下仍有 # 个�
 #, fuzzy
 msgid "error.settings.kavitaNoResponse"
 msgstr "Kavita 未响应（请检查 URL 或 API 密钥）"
+
+#. English: Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts.
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.settings.kavitaNotAdmin"
+msgstr ""
 
 #. English: No FlareSolverr URL configured
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -7679,6 +7690,12 @@ msgstr "无法读取文件；文件可用后请重新扫描"
 #, fuzzy
 msgid "health.finding.accessDenied"
 msgstr "无法访问文件"
+
+#. The process ended twice while reading this file, so scans pass over it.
+#. English: Maki stopped twice while reading this file. Scans skip it until the file changes.
+#: src/Maki.Api/Services/HealthScanService.cs
+msgid "health.finding.stopsMaki"
+msgstr ""
 
 #. English: Archive is not linked to any chapter
 #: src/Maki.Api/Services/HealthScanService.cs

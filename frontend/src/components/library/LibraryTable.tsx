@@ -19,7 +19,7 @@ import { seriesProgressVisual, seriesStatusVisual, statusColor } from '../ui/sta
 import { LightBadge } from '../series/lightMantine'
 import { relativeTime } from '../ui/time'
 import { useLabel } from '../../i18n-context'
-import { formatBytes, formatCalendarDate, formatRecentDate } from '../../format'
+import { formatBytes, formatCalendarDate, formatDate, formatRecentDate } from '../../format'
 import { shownRating, isProvisional } from '../../lib/rating'
 import {
   LIBRARY_COLUMN_LABELS,
@@ -257,7 +257,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         return formatRecentDate(series.added)
       case 'lastRead':
         return series.lastReadAt ? (
-          <span title={formatCalendarDate(series.lastReadAt)}>
+          <span title={formatDate(series.lastReadAt)}>
             {relativeTime(series.lastReadAt, 'narrow')}
           </span>
         ) : (
@@ -325,7 +325,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
             <Trans>Due</Trans>
           </LightBadge>
         ) : (
-          <span title={formatCalendarDate(at)}>
+          <span title={formatDate(at)}>
             {relativeTime(at, 'narrow')}
           </span>
         )

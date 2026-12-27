@@ -620,7 +620,7 @@ public class ActivityStatsService(
         return (pages, started);
     }
 
-    private static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson)
+    internal static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson)
     {
         if (payloadJson is null)
         {
@@ -729,7 +729,7 @@ public class ActivityStatsService(
         }).ToList();
     }
 
-    private sealed record RemovedSeriesSnapshot(
+    internal sealed record RemovedSeriesSnapshot(
         [property: System.Text.Json.Serialization.JsonPropertyName("genres")] List<string>? Genres,
         [property: System.Text.Json.Serialization.JsonPropertyName("tags")] List<string>? Tags,
         [property: System.Text.Json.Serialization.JsonPropertyName("providerId")] string? ProviderId,

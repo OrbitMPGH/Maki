@@ -74,7 +74,7 @@ public static class AnimeListFields
 
     /// <summary>A tracker's Unix-seconds timestamp, null when missing or zero.</summary>
     public static DateTime? FromUnixSeconds(long? seconds) =>
-        seconds is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds(seconds.Value).UtcDateTime : null;
+        seconds is > 0 ? UnixTime.FromSeconds(seconds.Value)?.UtcDateTime : null;
 
     /// <summary>An ISO 8601 timestamp as UTC, null when missing or unreadable.</summary>
     public static DateTime? ParseTimestamp(string? raw) =>

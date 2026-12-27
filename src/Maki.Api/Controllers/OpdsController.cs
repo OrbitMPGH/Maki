@@ -2,6 +2,7 @@ using Maki.Api.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Services;
+using Maki.Core.Images;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
 using Maki.Data;
@@ -220,8 +221,13 @@ public class OpdsController(
     /// over a superset is both cheaper and recoverable — the reader shows extra pages rather than
     /// silently missing some, which is the same trade <c>ReaderService.SliceBounds</c> makes.
     /// </para>
+    /// <para>
+    /// HEAD answers with the headers alone: KOReader asks for the name that way when "Use server
+    /// filenames" is on, and calls every file "file" without it.
+    /// </para>
     /// </summary>
     [HttpGet("chapter/{chapterId:int}/file")]
+    [HttpHead("chapter/{chapterId:int}/file")]
     public async Task<IActionResult> Download(string token, int chapterId, CancellationToken ct)
     {
         if (await AuthorizeAsync(token, ct) is null)
@@ -238,19 +244,25 @@ public class OpdsController(
         var name = SanitizeFileName(
             $"{slice.Series.Title} - {ChapterLabel.For(slice.Chapter)}{Path.GetExtension(slice.ArchivePath)}");
 
-        // So KOReader's progress sync can name this file by the bytes it is about to receive.
-        try
+        var disposition = Disposition(name, chapterId);
+
+        if (!HttpMethods.IsHead(Request.Method))
         {
-            await koreaderDocuments.RecordServedAsync(slice.ChapterFileId, slice.ArchivePath, name, ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            logger.LogWarning(e, "Recording KOReader document ids for chapter {ChapterId} failed", chapterId);
+            // So KOReader's progress sync can name this file by the bytes it is about to receive.
+            try
+            {
+                await koreaderDocuments.RecordServedAsync(slice.ChapterFileId, slice.ArchivePath,
+                    [name, HeaderUtilities.RemoveQuotes(disposition.FileName).ToString()], ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "Recording KOReader document ids for chapter {ChapterId} failed", chapterId);
+            }
         }
 
+        Response.Headers.ContentDisposition = disposition.ToString();
         return PhysicalFile(
-            slice.ArchivePath, OpdsXml.MimeType(slice.ArchivePath), name,
-            enableRangeProcessing: true);
+            slice.ArchivePath, OpdsXml.MimeType(slice.ArchivePath), enableRangeProcessing: true);
     }
 
     /// <summary>
@@ -286,11 +298,28 @@ public class OpdsController(
             progressWriter.Enqueue(settings.UserId, settings.AllRootFolders, slice.ChapterId, page, slice.PageCount);
         }
 
+        return await PageAsync(slice, page, ct);
+    }
+
+    /// <summary>
+    /// The first page at full size, for the feed's <c>image</c> link. Not <c>page/0</c>, because that
+    /// counts as reading; this records nothing.
+    /// </summary>
+    [HttpGet("chapter/{chapterId:int}/cover")]
+    public async Task<IActionResult> ChapterCover(string token, int chapterId, CancellationToken ct) =>
+        await AuthorizeAsync(token, ct) is not null && await ActiveSliceAsync(chapterId, ct) is (var slice, _) && slice.PageCount > 0
+            ? await PageAsync(slice, 0, ct)
+            : NotFound();
+
+    private async Task<IActionResult> PageAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    {
         var entry = slice.Pages[slice.StartPage + page];
-        // OPDS readers (KOReader, Panels, Chunky) mostly cannot decode JPEG XL and never say, so it always goes out as WebP.
+        // OPDS readers (KOReader, Panels, Chunky) mostly cannot decode JPEG XL or AVIF and never say, so the
+        // first always goes out as WebP and the second as JPEG.
         var jpegXl = JpegXlPages.IsJpegXl(entry);
+        var avif = CbzReader.ContentType(entry) == "image/avif";
         var etag = new EntityTagHeaderValue(
-            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{JpegXlPages.Representation(entry, false).ETagSuffix}\"");
+            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(avif ? "-jpeg" : JpegXlPages.Representation(entry, false).ETagSuffix)}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -326,13 +355,23 @@ public class OpdsController(
                 : File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
         }
 
+        if (avif)
+        {
+            return await PageTranscoder.AsAsync(stream, TranscodeFormat.Jpeg, ct) switch
+            {
+                { AsIs: { } same } converted => File(same, converted.ContentType, lastModified: null, entityTag: etag),
+                { Converted: { } bytes } converted => File(bytes, converted.ContentType, lastModified: null, entityTag: etag),
+                _ => NotFound(),
+            };
+        }
+
         return File(stream, CbzReader.ContentType(entry), lastModified: null, entityTag: etag);
     }
 
     /// <summary>
-    /// The chapter's own cover for the feed: its first page, as the same 200px JPEG the native
-    /// reader's strip uses, out of the same disk cache. Chapter entries point their <c>image</c>
-    /// and <c>image/thumbnail</c> links here rather than at <c>page/0</c>, because a page fetch is
+    /// The chapter's own thumbnail for the feed: its first page, as the same 200px JPEG the native
+    /// reader's strip uses, out of the same disk cache. Chapter entries point their
+    /// <c>image/thumbnail</c> link here rather than at <c>page/0</c>, because a page fetch is
     /// the progress signal and a reader rendering its chapter grid would otherwise mark every
     /// chapter it shows as started. This records nothing. A first page that cannot be rendered
     /// falls back to the series cover, which is what chapter entries showed before.
@@ -381,6 +420,28 @@ public class OpdsController(
 
     private OpdsContext Context(string token) => new(Request.PathBase.Value ?? string.Empty, token);
 
+    /// <summary>
+    /// A quote or backslash goes on every system: it would be escaped in the header, and KOReader ends
+    /// the name there.
+    /// </summary>
     private static string SanitizeFileName(string name) =>
-        string.Concat(name.Select(c => InvalidFileNameChars.Contains(c) ? '_' : c));
+        string.Concat(name.Select(c => c is '"' or '\\' || InvalidFileNameChars.Contains(c) ? '_' : c));
+
+    /// <summary>
+    /// KOReader reads only the plain <c>filename=</c>, which cannot carry a letter outside ASCII. A
+    /// Japanese title would be nothing but underscores there and match the next one, so a name that
+    /// lost letters gets the chapter's id.
+    /// </summary>
+    internal static ContentDispositionHeaderValue Disposition(string name, int chapterId)
+    {
+        var disposition = new ContentDispositionHeaderValue("attachment");
+        disposition.SetHttpFileName(name);
+        var plain = HeaderUtilities.RemoveQuotes(disposition.FileName).ToString();
+        if (plain != name)
+        {
+            disposition.FileName = $"{Path.GetFileNameWithoutExtension(plain)} [{chapterId}]{Path.GetExtension(plain)}";
+        }
+
+        return disposition;
+    }
 }

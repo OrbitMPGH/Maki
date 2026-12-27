@@ -4,7 +4,6 @@ using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Net.Http.Headers;
 
 namespace Maki.Api.Services;
 
@@ -24,14 +23,14 @@ public class KoreaderDocumentIndexer(MakiDbContext db, ILogger<KoreaderDocumentI
     private static int _passedThrough;
 
     /// <summary>
-    /// Records the digests of a file an OPDS client is downloading, under the name it was served as.
-    /// KOReader stores that name only when "Use server filenames" is on, but the bytes always match.
+    /// Records the digests of a file an OPDS client is downloading, under the names it was served as.
+    /// KOReader stores one of them only when "Use server filenames" is on, but the bytes always match.
     /// </summary>
-    public async Task RecordServedAsync(int chapterFileId, string path, string servedName, CancellationToken ct)
+    public async Task RecordServedAsync(int chapterFileId, string path, IReadOnlyList<string> servedNames, CancellationToken ct)
     {
         var known = await KnownAsync([chapterFileId], ct);
         var found = new Found();
-        Missing(chapterFileId, path, [servedName, HeaderFileName(servedName), Path.GetFileName(path)],
+        Missing(chapterFileId, path, [.. servedNames, Path.GetFileName(path)],
             known.GetValueOrDefault(chapterFileId) ?? new Known(), found);
         await SaveAsync(found, ct);
     }
@@ -309,17 +308,6 @@ public class KoreaderDocumentIndexer(MakiDbContext db, ILogger<KoreaderDocumentI
         {
             Add(KoreaderDigestKind.FileName, KoreaderDigest.FileName(name), null);
         }
-    }
-
-    /// <summary>
-    /// The plain <c>filename=</c> parameter ASP.NET writes next to <c>filename*</c>, with anything
-    /// outside ASCII replaced. KOReader reads that one.
-    /// </summary>
-    private static string HeaderFileName(string name)
-    {
-        var disposition = new ContentDispositionHeaderValue("attachment");
-        disposition.SetHttpFileName(name);
-        return HeaderUtilities.RemoveQuotes(disposition.FileName).ToString();
     }
 
     private async Task<int> SaveAsync(Found found, CancellationToken ct)

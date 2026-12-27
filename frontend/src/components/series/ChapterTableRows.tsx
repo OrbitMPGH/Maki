@@ -42,7 +42,7 @@ import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
 import { queueErrorMessage, queueProgressText } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
 import type { ChapterDto, QueueItemDto } from '../../api/types'
-import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate } from '../../format'
+import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate, formatDate } from '../../format'
 import type { OfflineChapter } from '../../pwa/contract'
 import type { SaveProgress } from '../../pwa/offlineChapters'
 import type { AnimeMarker, AnimeRange, AnimeSpan } from '../../lib/animeCoverage'
@@ -468,7 +468,7 @@ export const ChapterRow = memo(function ChapterRow({
                         0,
                         Math.ceil((Date.parse(c.fileDeleteDueAt) - Date.now()) / 86_400_000),
                     )
-                    const dueOn = formatCalendarDate(c.fileDeleteDueAt)
+                    const dueOn = formatDate(c.fileDeleteDueAt)
                     return (
                         <HoverTooltip
                             label={t`Everyone has read this chapter, so read file cleanup deletes the file around ${dueOn}. It gets no upgrades until then.`}
@@ -488,7 +488,7 @@ export const ChapterRow = memo(function ChapterRow({
                 </>
             ) : c.fileRemovedAt && c.fileAutoRemoved ? (
                 (() => {
-                  const removedOn = formatCalendarDate(c.fileRemovedAt)
+                  const removedOn = formatDate(c.fileRemovedAt)
                   return (
                       <HoverTooltip
                           label={t`Read file cleanup deleted the file on ${removedOn} after everyone read it. Turn Wanted back on to download it again.`}
@@ -512,7 +512,7 @@ export const ChapterRow = memo(function ChapterRow({
                 </LightBadge>
             )}
             {c.delistedAt && (() => {
-              const delistedOn = formatCalendarDate(c.delistedAt)
+              const delistedOn = formatDate(c.delistedAt)
               return (
                   <HoverTooltip
                       label={t`No source has listed this chapter since ${delistedOn}. A source may have filed it here by mistake, so check the file. Sources also drop chapters after a licence takedown, and then the file is fine.`}

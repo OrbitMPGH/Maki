@@ -6,6 +6,7 @@ using Maki.Api.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
 using Maki.Core.Paths;
+using Maki.Core.Storage;
 using Maki.Core.Reading;
 using Maki.Core.Io;
 using Maki.Data;
@@ -442,6 +443,8 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             await db.SaveChangesAsync(ct);
             try
             {
+                foreach (var candidate in candidates)
+                    FileModes.TryCarry(original, HealthPaths.Resolve(root.Path, candidate.RelativePath));
                 // The rollback name is an operation journal, not user-visible quarantine.
                 if (File.Exists(original)) File.Move(original, rollback);
                 foreach (var candidate in candidates)

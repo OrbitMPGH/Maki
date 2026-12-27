@@ -25,6 +25,7 @@ internal sealed class InertKavitaPusher : KavitaProgressPusher
             new UserSettingsStoreService(scopeFactory),
             new KavitaUserResolver(scopeFactory, settings),
             null!,
+            null!,
             NullLogger<KavitaProgressPusher>.Instance)
     {
     }
@@ -32,13 +33,13 @@ internal sealed class InertKavitaPusher : KavitaProgressPusher
     public static InertKavitaPusher For(IServiceScopeFactory scopeFactory) =>
         new(scopeFactory, new SettingsService(scopeFactory));
 
-    public List<(int SeriesId, decimal? Number)> Pushes { get; } = [];
+    public List<(int SeriesId, int ChapterId)> Pushes { get; } = [];
 
-    public override void QueuePush(int userId, int seriesId, decimal? chapterNumber)
+    public override void QueuePush(int userId, int seriesId, IReadOnlyCollection<int> chapterIds)
     {
         lock (Pushes)
         {
-            Pushes.Add((seriesId, chapterNumber));
+            Pushes.AddRange(chapterIds.Select(id => (seriesId, id)));
         }
     }
 }

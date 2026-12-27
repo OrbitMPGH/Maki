@@ -117,10 +117,29 @@ public class KavitaProgressTests
                 Chapter(6, 20, 19)),
         ]);
 
-        Assert.Equal([(1m, 5m)], progress.Chapters);
+        Assert.Equal([(1m, 5m)], progress.Chapters.Select(r => (r.From, r.To)));
         Assert.True(progress.CoversChapter(3.5m));
         Assert.False(progress.CoversChapter(6m));
         Assert.Equal(5, progress.MaxChapter);
+    }
+
+    [Fact]
+    public void Chapter_zero_counts_unless_it_is_how_an_old_kavita_numbered_a_volume_file()
+    {
+        Assert.True(KavitaProgress.Compute([Volume(-100000, 40, 0, Chapter(0, 20, 20), Chapter(1, 20, 0))]).CoversChapter(0));
+        Assert.True(KavitaProgress.Compute([Volume(1, 40, 0, Chapter(0, 20, 20), Chapter(1, 20, 0))]).CoversChapter(0));
+
+        var old = KavitaProgress.Compute([Volume(1, 180, 0, Chapter(0, 180, 180))]);
+        Assert.False(old.CoversChapter(0));
+        Assert.Equal([(1, 1)], old.Volumes);
+    }
+
+    [Fact]
+    public void Only_a_series_of_one_item_reports_it_as_the_only_one_read()
+    {
+        Assert.True(KavitaProgress.Compute([Volume(100000, 40, 0, Chapter(-100000, 40, 40, isSpecial: true))]).OnlyItemRead);
+        Assert.False(KavitaProgress.Compute([Volume(100000, 40, 0, Chapter(-100000, 40, 39, isSpecial: true))]).OnlyItemRead);
+        Assert.False(KavitaProgress.Compute([Volume(1, 40, 0, Chapter(1, 20, 20), Chapter(2, 20, 0))]).OnlyItemRead);
     }
 
     [Fact]

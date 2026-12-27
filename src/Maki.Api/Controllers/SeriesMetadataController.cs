@@ -283,7 +283,8 @@ public class SeriesMetadataController(
 
         if (refreshed && series.RootFolder is { } rootFolder)
         {
-            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
+            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id,
+                newCover: resetCover && result.CoverReplaced);
         }
 
         return Ok(new MetadataStateDto(

@@ -278,7 +278,8 @@ public class TorrentImportService(
     /// it lists the torrent; once it doesn't (removed there, or the client is down), the path recorded
     /// when the download finished, even if that is gone too, so the plan can name it. Null when the
     /// torrent was never seen finished and the client no longer has it. A direct release is wherever Maki
-    /// staged it.
+    /// staged it. Null too when the torrent shares its folder with other downloads and the client did not say which
+    /// files are its own; when it did, they are put on <paramref name="item"/> for the plan.
     /// </summary>
     public async Task<string?> ResolveContentPathAsync(DownloadQueueItem item, CancellationToken ct)
     {
@@ -294,22 +295,63 @@ public class TorrentImportService(
         }
 
         var pathMap = await releaseService.GetClientPathMapAsync(ct);
-        var reported = await ListedContentPathAsync(hash, ct) ?? info.ContentPath;
+        var reported = info.ContentPath;
+        if (await ListedTorrentAsync(hash, ct) is { } listed)
+        {
+            reported = listed.Torrent.ContentPath;
+            if (listed.Torrent.SharesFolder && listed.Files is null)
+            {
+                return null;
+            }
+
+            if (listed.Torrent.SharesFolder || info.ContentFiles is not null)
+            {
+                item.ReleaseInfoJson = JsonSerializer.Serialize(info with { ContentPath = reported, ContentFiles = listed.Files });
+            }
+        }
+
         return reported is null ? null : PathRemapper.Map(reported, pathMap.From, pathMap.To);
     }
 
-    private async Task<string?> ListedContentPathAsync(string hash, CancellationToken ct)
+    /// <summary>The torrent as the client lists it now, with its files when it <see cref="ClientTorrent.SharesFolder"/>.</summary>
+    private async Task<(ClientTorrent Torrent, IReadOnlyList<string>? Files)?> ListedTorrentAsync(string hash, CancellationToken ct)
     {
         try
         {
             var client = await releaseService.GetClientSettingsAsync(ct);
-            var torrents = await torrentClients.For(client.Kind).ListAsync(client, ct);
-            return torrents.FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase))?.ContentPath;
+            var driver = torrentClients.For(client.Kind);
+            var torrent = (await driver.ListAsync(client, ct))
+                .FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase));
+            if (torrent is null)
+            {
+                return null;
+            }
+
+            return (torrent, torrent.SharesFolder ? await FilesOfAsync(driver, client, torrent, logger, ct) : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
                                    (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             // Not configured or not answering. TorrentClientException is an InvalidOperationException.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The files of a torrent lying loose in a folder with other downloads. Null when the client did not say: nothing
+    /// may be imported then, since the folder alone would bring in every other download's comics.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>?> FilesOfAsync(
+        ITorrentClient driver, TorrentClientSettings client, ClientTorrent torrent, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            var files = await driver.ListFilesAsync(client, torrent.Hash, ct);
+            return files is { Count: > 0 } ? files : null;
+        }
+        catch (TorrentClientException ex)
+        {
+            logger.LogWarning(ex, "Could not list the files of '{Title}', which shares its folder with other downloads", torrent.Name);
             return null;
         }
     }
@@ -332,12 +374,13 @@ public class TorrentImportService(
             return Empty("error.torrentImport.pathNotAccessible", new { path = contentPath });
         }
 
-        var sources = ScanSplittingPacks(contentPath);
+        var listed = ReleaseInfoOf(item)?.ContentFiles;
+        var sources = ScanSplittingPacks(contentPath, releaseName, listed);
         if (sources.Count == 0)
         {
             // Naming what was actually there: "no comics found" on its own reads exactly like a
             // download that arrived empty, and the two want completely different things done.
-            var census = ComicSourceScanner.Census(contentPath);
+            var census = ComicSourceScanner.Census(contentPath, listed);
             return census.Count == 0
                 ? Empty("error.torrentImport.noComicsEmpty")
                 : Empty("error.torrentImport.noComicsOfType",
@@ -560,7 +603,7 @@ public class TorrentImportService(
 
         // Safe to key on the name: the scan already returns one comic per name, which is the same
         // set PlanAsync named its rows after.
-        var byName = SourcesOf(plan, contentPath!).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
+        var byName = SourcesOf(plan, contentPath!, item).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var sourceFiles = wanted
             .Select(f => byName.GetValueOrDefault(f.FileName))
             .Where(s => s is not null)
@@ -1137,7 +1180,7 @@ public class TorrentImportService(
             return null;
         }
 
-        var byName = SourcesOf(plan, contentPath).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
+        var byName = SourcesOf(plan, contentPath, item).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var files = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == series.Id).ToDictionaryAsync(f => f.Id, ct);
         var tolerance = (await evaluation.ForSeriesAsync(series.Id, ct))?.Profile.PageTolerancePercent ?? 10;
         var replaced = upgrade.ReplacedFileIds.ToHashSet();
@@ -1282,8 +1325,10 @@ public class TorrentImportService(
         return new UnattendedDecision(false, null, plan.SuggestedSkips.ToHashSet(StringComparer.Ordinal));
     }
 
-    private static IReadOnlyList<ComicSource> SourcesOf(TorrentImportPlan plan, string contentPath) =>
-        plan.Sources.Count > 0 ? plan.Sources : ScanSplittingPacks(contentPath);
+    private static IReadOnlyList<ComicSource> SourcesOf(TorrentImportPlan plan, string contentPath, DownloadQueueItem item) =>
+        plan.Sources.Count > 0
+            ? plan.Sources
+            : ScanSplittingPacks(contentPath, ReleaseInfoOf(item)?.Title ?? item.Title, ReleaseInfoOf(item)?.ContentFiles);
 
     /// <summary>
     /// A multi-volume pack becomes one comic per volume here and not in the scanner, because the
@@ -1291,9 +1336,16 @@ public class TorrentImportService(
     /// A pack whose volume names clash with another comic in the download stays whole, since the
     /// import keys comics by name.
     /// </summary>
-    internal static List<ComicSource> ScanSplittingPacks(string contentPath)
+    /// <param name="listed">
+    /// The download's own files when it shares its folder (<see cref="ReleaseInfo.ContentFiles"/>); loose pages in that
+    /// folder are then named after <paramref name="releaseName"/>, since the folder's name says nothing about them.
+    /// </param>
+    internal static List<ComicSource> ScanSplittingPacks(
+        string contentPath, string? releaseName = null, IReadOnlyCollection<string>? listed = null)
     {
-        var scanned = ComicSourceScanner.Scan(contentPath);
+        var scanned = listed is null
+            ? ComicSourceScanner.Scan(contentPath)
+            : ComicSourceScanner.Scan(contentPath, FileNameSanitizer.Sanitize(releaseName ?? "Release"), only: listed);
         var split = scanned.Select(VolumePackSplitter.Split).ToList();
         var clashing = split
             .SelectMany(parts => parts)
