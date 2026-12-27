@@ -1936,6 +1936,10 @@ try
         scope.ServiceProvider.GetRequiredService<ImportPathRepairService>()
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
 
+        CoverService.RepointStoredCoversAsync(
+                scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scope.ServiceProvider.GetRequiredService<AppPaths>())
+            .GetAwaiter().GetResult();
+
         // Entries saved under a MangaBaka id that a dump installed while Maki was down merged away.
         // Skipped while neither the dump nor the shortlist changed since the last clean pass.
         try
