@@ -67,7 +67,8 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
 
         if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.Ordinal))
         {
-            if (await db.Tags.AnyAsync(t => t.Label == label && t.Id != id, ct))
+            label = TagService.Normalize(label);
+            if (await tagService.FindAsync(label, ct) is { } same && same.Id != id)
             {
                 return this.Fail(localizer, "error.tags.labelExists", new { label });
             }
@@ -84,7 +85,10 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         return Ok(new TagDto(tag.Id, tag.Label, tag.Color, await SeriesCount(tag.Id, ct)));
     }
 
-    /// <summary>Deletes the tag and unlinks it from every series (the join rows cascade).</summary>
+    /// <summary>
+    /// Deletes the tag and unlinks it from every series (the join rows cascade). Refused while it is the only
+    /// tag of a notification connection: one without tags covers every series, so the delete would widen it.
+    /// </summary>
     [Authorize(Policy = Policies.ManageTags)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
@@ -93,6 +97,17 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         if (tag is null)
         {
             return NotFound();
+        }
+
+        var narrowed = await db.Notifications
+            .Where(n => n.Tags.Count == 1 && n.Tags.Any(t => t.TagId == id))
+            .OrderBy(n => n.Name)
+            .Select(n => n.Name)
+            .ToListAsync(ct);
+        if (narrowed.Count > 0)
+        {
+            return this.Fail(localizer, "error.tags.onlyTagOfNotification",
+                new { label = tag.Label, names = string.Join(", ", narrowed) });
         }
 
         db.Tags.Remove(tag);

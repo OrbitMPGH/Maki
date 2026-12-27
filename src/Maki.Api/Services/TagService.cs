@@ -10,10 +10,38 @@ public class TagService(MakiDbContext db)
     private static readonly string[] Palette =
         ["blue", "grape", "teal", "orange", "violet", "cyan", "pink", "lime", "indigo", "red"];
 
+    /// <summary>One spelling for a label typed or pasted with separate accents, as macOS writes them.</summary>
+    public static string Normalize(string label)
+    {
+        try
+        {
+            return label.Normalize();
+        }
+        catch (ArgumentException)
+        {
+            // Half of a surrogate pair.
+            return label;
+        }
+    }
+
+    /// <summary>The tag with this label in any capitals. Compared here because SQLite's NOCASE folds only A to Z.</summary>
+    public async Task<Tag?> FindAsync(string label, CancellationToken ct)
+    {
+        label = Normalize(label);
+        var id = (await db.Tags.AsNoTracking().Select(t => new { t.Id, t.Label }).ToListAsync(ct))
+            .Where(t => string.Equals(Normalize(t.Label), label, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(t => t.Label == label)
+            .ThenBy(t => t.Id)
+            .Select(t => (int?)t.Id)
+            .FirstOrDefault();
+        return id is null ? null : await db.Tags.FirstOrDefaultAsync(t => t.Id == id, ct);
+    }
+
     /// <summary>Finds the tag case-insensitively or creates it; a lost race re-reads the winner's row.</summary>
     public async Task<(Tag Tag, bool Created)> FindOrCreateAsync(string label, string? color, CancellationToken ct)
     {
-        var existing = await db.Tags.FirstOrDefaultAsync(t => t.Label == label, ct);
+        label = Normalize(label);
+        var existing = await FindAsync(label, ct);
         if (existing is not null)
         {
             return (existing, false);
