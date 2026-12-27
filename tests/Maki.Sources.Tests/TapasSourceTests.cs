@@ -229,6 +229,37 @@ public class TapasSourceTests
     }
 
     [Fact]
+    public async Task Dotted_titles_give_the_numbers_and_everything_else_is_an_extra()
+    {
+        // From The Beginning After the End, where scene 17 is a wallpaper post and scene 18 is chapter 17.
+        string[] titles =
+        [
+            "1. The End of the Tunnel", "2. My Life Now", "Extra (BTS + free wallpapers!)", "3. My Life Now (2)", "Season 2 Teaser",
+            "4. Ups and Downs", "9/23: Live Q&A", "TBATE Vol. 2 Available Now!", "Side Story - Jasmine: Wind-Borne Ep. 1",
+            "4. Ups and Downs", "Episode 5", "6.5. In Between", "7."
+        ];
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes([.. titles.Select((t, i) => (i + 1, t))]) })
+            .ListChaptersAsync("1");
+
+        decimal?[] expected = [1, 2, null, 3, null, 4, null, null, null, null, 5, 6.5m, 7];
+        Assert.Equal(expected, chapters.OrderBy(c => int.Parse(c.SourceChapterId)).Select(c => c.Number));
+        Assert.All(chapters, c => Assert.Null(c.Volume));
+        Assert.Equal("Season 2 Teaser", chapters.Single(c => c.SourceChapterId == "5").Title);
+    }
+
+    [Theory]
+    [InlineData("1... and Nothing", "2... and Something")]
+    [InlineData("2024.12.25 Something", "The Storm")]
+    [InlineData("10.000 Years Ago", "The Storm")]
+    [InlineData("The Beginning", "2. A Storm")]
+    public async Task Titles_that_do_not_start_a_dotted_run_still_use_the_sequence(string first, string second)
+    {
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes([(1, first), (2, second)]) }).ListChaptersAsync("1");
+
+        Assert.Equal([1m, 2m], chapters.Select(c => c.Number!.Value));
+    }
+
+    [Fact]
     public async Task An_episode_without_a_title_is_listed_untitled()
     {
         var source = SourceFor(new()

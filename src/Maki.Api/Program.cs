@@ -1131,6 +1131,7 @@ try
     builder.Services.AddScoped<ImportPathRepairService>();
     builder.Services.AddScoped<ChapterFileDuplicateRepairService>();
     builder.Services.AddScoped<BaoziChapterRenumberRepairService>();
+    builder.Services.AddScoped<TapasChapterRenumberRepairService>();
     builder.Services.AddScoped<ActivityStatsService>();
     builder.Services.AddScoped<UserViewResolver>();
     builder.Services.AddScoped<LibraryCompositionService>();
@@ -1980,6 +1981,10 @@ try
         // Renumbers Baozi Manhua chapters synced before chapter numbers came from the site's label
         // instead of the zero-based chapter_slot. Same ordering reason as the duplicate repair above.
         scope.ServiceProvider.GetRequiredService<BaoziChapterRenumberRepairService>()
+            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        // The same for Tapas series whose episodes are titled "118. Homecoming".
+        scope.ServiceProvider.GetRequiredService<TapasChapterRenumberRepairService>()
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         // The auth.* settings configure things built exactly once — the cookie's Secure policy, HSTS,
