@@ -147,7 +147,7 @@
   -webkit-line-clamp: 3;
   color: var(--ink-hi);
   font-family: var(--font-title);
-  font-size: clamp(2rem, 3.6vw, 3.5rem);
+  font-size: clamp(2rem, 3.6vw, 4rem);
   font-weight: var(--fw-heavy);
   letter-spacing: -0.02em;
   line-height: 0.96;

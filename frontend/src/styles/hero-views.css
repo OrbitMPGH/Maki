@@ -1418,10 +1418,11 @@ button.run-c {
 }
 
 /* Beside the text when there is room for it (22rem at least), between the copy and the grid. The empty
-   card has no stage, so its copy keeps the whole space. */
+   card has no stage, so its copy keeps the whole space. Past that width the copy takes half of what the
+   card gains, up to 40rem, so a title at its largest does not break into three short lines. */
 @container continue-card (min-width: 95rem) {
   .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr) var(--glance-w);
+    grid-template-columns: auto minmax(0, clamp(27rem, 50cqi - 20.5rem, 40rem)) minmax(22rem, 1fr) var(--glance-w);
   }
   .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body > .home-glance {
     grid-column: 4;
@@ -1436,7 +1437,7 @@ button.run-c {
 }
 @container continue-card (min-width: 71rem) {
   .continue-lead .continue-hero:not([data-glance]):not([data-empty]) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr);
+    grid-template-columns: auto minmax(0, clamp(27rem, 50cqi - 8.5rem, 40rem)) minmax(22rem, 1fr);
   }
   .continue-lead .continue-hero:not([data-glance]) .hstage {
     grid-column: 3;
