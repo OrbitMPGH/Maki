@@ -633,6 +633,8 @@ public sealed class WatermarkScanWorker(
         return await ReadAsync(slice, index, ct) is { } bytes
             && Raster.TryPageShape(bytes) is { Bands: 1 or 3, Width: >= MinWidth, Height: >= MinHeight } shape
             && (long)shape.Width * shape.Height <= ArchiveHealthAnalyzer.MaxPixels
+            // Taking a mark off would leave one still picture.
+            && !ImageCodec.IsAnimated(bytes)
                 ? (bytes, shape.Width, shape.Height)
                 : null;
     }

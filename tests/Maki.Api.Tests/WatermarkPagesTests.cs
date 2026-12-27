@@ -451,6 +451,35 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task A_page_that_moves_is_not_searched()
+    {
+        var (seriesId, root, files) = Library(chapters: 1, pagesEach: 6);
+        try
+        {
+            using (var still = NetVips.Image.NewFromBuffer(MarkedPage().EncodePng()))
+            using (var frames = NetVips.Image.Arrayjoin([still, still.Invert()], across: 1))
+            using (var paged = frames.Mutate(m => m.Set(NetVips.GValue.GIntType, "page-height", still.Height)))
+            using (var zip = System.IO.Compression.ZipFile.Open(files[0].Path, System.IO.Compression.ZipArchiveMode.Update))
+            {
+                using var entry = zip.CreateEntry("007.webp").Open();
+                entry.Write(paged.WebpsaveBuffer(lossless: true));
+            }
+
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            Assert.Equal(6, _net.Pages);
+            Assert.DoesNotContain("6:", db.WatermarkScans.Single().Hits);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task Pages_that_overtake_each_other_are_stored_in_their_order()
     {
         var (seriesId, root, _) = Library(chapters: 1, pagesEach: 6);

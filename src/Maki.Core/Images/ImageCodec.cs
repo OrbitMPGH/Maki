@@ -2286,8 +2286,19 @@ public static class ImageCodec
     internal static VipsImage FromMemory(byte[] pixels, int width, int height, int bands) =>
         VipsImage.NewFromMemory(pixels, width, height, bands, Enums.BandFormat.Uchar);
 
+    /// <summary>Whether a GIF, WebP or PNG moves. JPEG XL pages are read as stills.</summary>
     public static bool IsAnimated(byte[] bytes)
     {
+        if (JpegXl.HasSignature(bytes))
+        {
+            return false;
+        }
+
+        if (PageConversion.IsAnimatedPng(bytes))
+        {
+            return true;
+        }
+
         try
         {
             using var image = Load(bytes, access: Enums.Access.Sequential);
