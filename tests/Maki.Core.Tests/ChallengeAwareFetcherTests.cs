@@ -103,6 +103,19 @@ public class ChallengeAwareFetcherTests
 
     private static HttpResponseMessage Challenge(HttpRequestMessage _) => new(HttpStatusCode.Forbidden) { Content = new StringContent("") };
 
+    [Theory]
+    [InlineData(200, true)]
+    [InlineData(403, false)]
+    public async Task A_refused_browser_session_is_not_kept(int status, bool kept)
+    {
+        var (fetcher, handler) = Build();
+        handler.FlareStatus = status;
+
+        await fetcher.GetBrowserSessionAsync(Target, ProxyRoute.Direct);
+
+        Assert.Equal(kept, fetcher.SessionHeadersFor("example.test", "r", ProxyRoute.Direct).ContainsKey("Cookie"));
+    }
+
     [Fact]
     public async Task A_solve_that_still_shows_the_challenge_is_a_failure_and_its_cookies_are_not_kept()
     {
@@ -135,7 +148,7 @@ public class ChallengeAwareFetcherTests
     {
         var (fetcher, handler) = Build();
         handler.OnTarget = Challenge;
-        handler.FlareHtml = "<html><head><title>Just a Moment, Please chapter 3</title></head><body>pages</body></html>".Replace("<title>Just", "<title>Read Just");
+        handler.FlareHtml = "<html><head><title>Just a Moment, Please chapter 3</title></head><body>pages</body></html>";
 
         Assert.Contains("pages", await fetcher.GetHtmlAsync(Target));
     }

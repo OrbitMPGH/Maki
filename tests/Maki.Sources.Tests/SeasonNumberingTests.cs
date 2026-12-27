@@ -13,6 +13,8 @@ public class SeasonNumberingTests
     [InlineData("[Season 3] Ep. 1", 1, 3)]
     [InlineData("Season 1 Episode 7", 7, 1)]
     [InlineData("S.2 Vol.4 Ch.3", 3, 4)]
+    [InlineData("S2 Vol.4 Ch.3", 3, 4)]
+    [InlineData("S.2 - Chapter 3", 3, 2)]
     [InlineData("Chapter 5", 5, null)]
     [InlineData("Boss 2 - Chapter 5", 5, null)]
     public void A_season_in_front_of_the_chapter_is_its_volume(string label, int number, int? volume)
@@ -38,6 +40,7 @@ public class SeasonNumberingTests
     [Theory]
     [InlineData("Prologue 1")]
     [InlineData("Side Story 3")]
+    [InlineData("S2 - Prologue 1")]
     public void A_numbered_prologue_is_not_a_chapter(string label) => Assert.Null(WeebCentralSource.ParseLabel(label).Number);
 
     [Fact]

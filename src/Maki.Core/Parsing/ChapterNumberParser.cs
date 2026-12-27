@@ -93,7 +93,7 @@ public static partial class ChapterNumberParser
     private static partial Regex VolumePattern();
 
     // "S2 - Chapter 5", "[Season 3] Ep. 1": numbering starts over with every season.
-    [GeneratedRegex(@"^\s*[\[(]?(?:season\s*|s)([0-9]{1,2})[\])]?[\s:.,–-]*(?=(?:ch(?:apter)?|ep(?:isode)?)[.\s]*[0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*[\[(]?(?:season\s*|s\.?\s*)([0-9]{1,2})[\])]?[\s:.,–-]*(?=(?:ch(?:apter)?|ep(?:isode)?)[.\s]*[0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SeasonPattern();
 
     [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -102,6 +102,12 @@ public static partial class ChapterNumberParser
     // "/chapter-225", "one-piece-chapter-1187", "chapter-12-5/" (12.5), MangaKatana's "/c1050.5"
     [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:-([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();
+
+    /// <summary>The season <see cref="Parse"/> took for the volume of this label, null when the label names a volume or no season.</summary>
+    internal static int? Season(string? label) =>
+        label is not null && !VolumePattern().IsMatch(label) && SeasonPattern().Match(label) is { Success: true } season
+            ? int.Parse(season.Groups[1].Value, CultureInfo.InvariantCulture)
+            : null;
 
     public static ParsedChapter Parse(string? chapterRaw, string? volumeRaw = null)
     {

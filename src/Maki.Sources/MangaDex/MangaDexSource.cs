@@ -408,7 +408,9 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
 
         return names.Count > 0
             ? string.Join(", ", names)
-            : chapter.Relationships.FirstOrDefault(r => r.Type == "user")?.Attributes?.Username;
+            : chapter.Relationships.FirstOrDefault(r => r.Type == "user")?.Attributes?.Username is { } name && !string.IsNullOrWhiteSpace(name)
+                ? name.Trim()
+                : null;
     }
 
     private static readonly (string Code, string Service)[] MdLinkServices =

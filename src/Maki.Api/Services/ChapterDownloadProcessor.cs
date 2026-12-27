@@ -331,6 +331,7 @@ public class ChapterDownloadProcessor(
             // The archive's pages as it will list them, so the file is measured from here rather than read
             // back once it is in the library.
             var archivePages = new List<ChapterFileMeasurer.PageFile>(pageFiles.Count);
+            var allValid = validated.All(page => page.IsValid);
             for (var i = 0; i < pageFiles.Count; i++)
             {
                 var file = pageFiles[i];
@@ -343,7 +344,8 @@ public class ChapterDownloadProcessor(
                     return DownloadOutcome.Settled;
                 }
 
-                if (ImageValidator.ExtensionOf(file) is { } extension && !SameFormat(extension, Path.GetExtension(file)))
+                // Only once every page is good: a retry looks for the names the downloader gave them.
+                if (allValid && ImageValidator.ExtensionOf(file) is { } extension && !SameFormat(extension, Path.GetExtension(file)))
                 {
                     var named = Path.ChangeExtension(file, extension);
                     File.Move(file, named, overwrite: true);

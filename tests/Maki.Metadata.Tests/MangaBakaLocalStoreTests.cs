@@ -59,6 +59,20 @@ public class MangaBakaLocalStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Of_several_exact_titles_the_popular_one_leads_even_in_a_list_of_one()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            _db.AddSeries(100 + i, "One One", popularity: 10 + i);
+        }
+
+        _db.AddSeries(6, "One", popularity: 9000).AddSeries(7, "One", popularity: 1).BuildSearchIndex();
+
+        Assert.Equal("7", Assert.Single(await Store.SearchAsync("one", ContentRating.Pornographic, limit: 1)).ProviderId);
+        Assert.Equal(["7", "6"], (await Store.SearchAsync("one", ContentRating.Pornographic, limit: 5)).Take(2).Select(r => r.ProviderId));
+    }
+
+    [Fact]
     public async Task An_exact_title_comes_before_every_longer_one()
     {
         for (var i = 0; i < 30; i++)

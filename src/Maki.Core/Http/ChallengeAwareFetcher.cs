@@ -177,7 +177,11 @@ public class ChallengeAwareFetcher(
             logger.LogInformation("Solving challenge for {Host} via FlareSolverr (browser session){Via}", host, ViaText(route));
             var solution = await flareSolverr.GetAsync(flareUrl, url, route, ct);
             RefuseUnsolved(host, solution);
-            StoreSession(key, solution);
+            if (solution.Status is not (403 or 503))
+            {
+                StoreSession(key, solution);
+            }
+
             return new BrowserSession(solution.Cookies, solution.UserAgent);
         }
         finally
@@ -198,7 +202,7 @@ public class ChallengeAwareFetcher(
         if (LooksLikeChallenge(solution.Html) &&
             (solution.Html.Contains("cf-chl", StringComparison.OrdinalIgnoreCase) ||
              solution.Html.Contains("cf_chl_", StringComparison.OrdinalIgnoreCase) ||
-             solution.Html.Contains("<title>Just a moment", StringComparison.OrdinalIgnoreCase)))
+             solution.Html.Contains("<title>Just a moment...<", StringComparison.OrdinalIgnoreCase)))
         {
             throw new ChallengeNotSolvedException(host, $"FlareSolverr could not get past the anti-bot check of {host}");
         }

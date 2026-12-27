@@ -229,7 +229,12 @@ public sealed class SeriesBulkWorker(
 
         var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
         await refresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
-            reloadSeries: () => SeriesMetadataLocks.ReloadAsync(db, series, ct));
+            reloadSeries: async () =>
+            {
+                await SeriesMetadataLocks.ReloadAsync(db, series, ct);
+                // The cover took a while, and the series may have another identity by now.
+                if (db.Entry(series).State != EntityState.Detached) (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
+            });
         if (db.Entry(series).State == EntityState.Detached)
         {
             return Text(services, "error.seriesRename.notFound");

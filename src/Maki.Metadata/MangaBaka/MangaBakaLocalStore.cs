@@ -394,9 +394,9 @@ public class MangaBakaLocalStore(
         }
 
         // The text rank puts "One" behind dozens of longer titles that start with it, past the end of the list.
-        if (exact.Count > 1 && Intersect(restriction, [.. await GetExactTitleIdsAsync(conn, text, ct)]) is { Count: > 0 } titled)
+        if (exact.Count > 0 && Intersect(restriction, [.. await GetExactTitleIdsAsync(conn, text, ct)]) is { Count: > 0 } titled)
         {
-            exact = (await RunMatchAsync(conn, match, allowed, titled, limit, ct))
+            exact = (await ListByIdsAsync(conn, await ByPopularityAsync(conn, titled, ct), allowed, limit, ct))
                 .Concat(exact).DistinctBy(hit => hit.ProviderId).Take(Math.Max(1, limit)).ToList();
         }
 
@@ -845,6 +845,24 @@ public class MangaBakaLocalStore(
     {
         using var conn = Open();
         return await GetExactTitleIdsAsync(conn, query, ct);
+    }
+
+    private static async Task<List<long>> ByPopularityAsync(SqliteConnection conn, IReadOnlyCollection<long> ids, CancellationToken ct)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            ORDER BY popularity_global_current IS NULL, popularity_global_current
+            """;
+        var ordered = new List<long>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ordered.Add(reader.GetInt64(0));
+        }
+
+        return ordered;
     }
 
     private async Task<IReadOnlySet<long>> GetExactTitleIdsAsync(
