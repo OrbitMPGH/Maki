@@ -8,7 +8,9 @@ using Maki.Core.Entities;
 using Maki.Core.Http;
 using Maki.Core.Inbox;
 using Maki.Core.Indexers;
+using Maki.Core.Naming;
 using Maki.Core.Notifications;
+using Maki.Core.Paths;
 using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Sources.Suwayomi;
@@ -132,6 +134,10 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             }
             catch { Add("library-check", "library", "unavailable", "health.check.libraryUnavailable"); }
             var roots = await db.RootFolders.ToListAsync(ct);
+            var rootsWithFiles = (await db.Series.IgnoreQueryFilters()
+                .Where(s => db.ChapterFiles.Any(f => f.SeriesId == s.Id))
+                .Select(s => s.RootFolderId).Distinct().ToListAsync(ct))
+                .Select(rootId => $"{RootCheckPrefix}{rootId}").ToHashSet(StringComparer.Ordinal);
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var shortfalls = new Dictionary<string, long>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             var drives = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -142,7 +148,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 var probedAt = DateTime.UtcNow;
                 try
                 {
-                    online = Directory.Exists(directory);
+                    // An empty folder that should hold files is the mount point of a share that dropped off.
+                    online = rootsWithFiles.Contains(id) ? LibraryPaths.RootListable(directory) : Directory.Exists(directory);
                     if (!online) throw new IOException();
                     if (writeProbe.WriteDue(directory, probedAt))
                     {
@@ -151,6 +158,11 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         await using (var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                             await stream.WriteAsync(new byte[] { 1 }, ct);
                         File.Delete(probe);
+                        if (id != "config" && !FileNameSanitizer.LongNamesFit(directory))
+                        {
+                            FileNameSanitizer.UseShortNames();
+                        }
+
                         writeProbe.RecordWrite(directory, true, probedAt);
                     }
                     Add(id, "storage", "healthy", "health.check.writable", new { path = directory });

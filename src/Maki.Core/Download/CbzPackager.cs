@@ -2,6 +2,7 @@ using System.Buffers;
 using System.IO.Compression;
 using Maki.Core.ComicInfo;
 using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Reading;
 
 namespace Maki.Core.Download;
@@ -39,7 +40,7 @@ public static class CbzPackager
     public static IReadOnlyList<int> Join(
         IReadOnlyList<string> archivePaths, Func<int, IReadOnlyList<bool>, string> comicInfo, string targetPath)
     {
-        var partialPath = $"{targetPath}.{Guid.NewGuid():N}.partial";
+        var partialPath = FileNameSanitizer.PartialPath(targetPath, $".{Guid.NewGuid():N}.partial");
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
         var archives = new List<ZipArchive>();
         try
@@ -139,7 +140,7 @@ public static class CbzPackager
     /// </summary>
     public static void Package(IReadOnlyList<string> pageFiles, string comicInfoXml, string targetPath)
     {
-        var partialPath = $"{targetPath}.{Guid.NewGuid():N}.partial";
+        var partialPath = FileNameSanitizer.PartialPath(targetPath, $".{Guid.NewGuid():N}.partial");
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
 
         var copyBuffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);

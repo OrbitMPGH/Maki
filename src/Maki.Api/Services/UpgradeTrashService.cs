@@ -1,5 +1,6 @@
 using System.Globalization;
 using Maki.Core.Configuration;
+using Maki.Core.Naming;
 using Maki.Core.Paths;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -59,10 +60,14 @@ public static class UpgradeTrash
             .Select(p => p.Normalize(System.Text.NormalizationForm.FormC))
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-        var candidate = $"{folder}/{prefix}-{name}";
+        // The name keeps its real length only when the prefix still fits beside it; the rows hold the real one.
+        string Named(string before) =>
+            $"{folder}/{before}-{FileNameSanitizer.Fit(name, FileNameSanitizer.LongestName - before.Length - 1)}";
+
+        var candidate = Named(prefix);
         for (var n = 2; Taken(candidate); n++)
         {
-            candidate = $"{folder}/{prefix}-{n.ToString(CultureInfo.InvariantCulture)}-{name}";
+            candidate = Named($"{prefix}-{n.ToString(CultureInfo.InvariantCulture)}");
         }
 
         return candidate;

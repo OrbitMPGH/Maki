@@ -378,6 +378,8 @@ public class HealthWorkspaceTests : IDisposable
     {
         using var db=fixture.NewContext();await Seed(db,true);
         File.Delete(Path.Combine(root,"one.cbz"));
+        // An empty root reads as a share that dropped off.
+        File.WriteAllText(Path.Combine(root,"other.txt"),"");
         var scan=new HealthScan();db.HealthScans.Add(scan);await db.SaveChangesAsync();
         await new HealthScanService(db).RunAsync(scan,default);
         db.ChangeTracker.Clear();

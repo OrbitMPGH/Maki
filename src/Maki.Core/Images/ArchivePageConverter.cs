@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Reading;
 using NetVips;
 
@@ -82,7 +83,7 @@ public static class ArchivePageConverter
             : null;
         var written = new List<string>();
         var sourceBytes = new FileInfo(sourcePath).Length;
-        var partial = targetPath + ".partial";
+        var partial = FileNameSanitizer.PartialPath(targetPath);
         var skipped = new Dictionary<PageSkip, int>();
         var sourceFormats = new List<string>();
         var resultFormats = new List<string>();

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Maki.Core.Entities;
+using Maki.Core.Paths;
 
 namespace Maki.Api.Services;
 
@@ -43,7 +44,7 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
         {
             UnauthorizedAccessException => Denied,
             InvalidOperationException => Link,
-            _ => Directory.Exists(root.Path) ? Unreadable : Offline,
+            _ => LibraryPaths.RootListable(root.Path) ? Unreadable : Offline,
         }));
         return JsonSerializer.Serialize(problems, HealthScanService.Json);
     }

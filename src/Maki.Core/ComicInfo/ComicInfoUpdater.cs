@@ -188,7 +188,7 @@ public static class ComicInfoUpdater
     /// </summary>
     private static void RewriteArchive(string cbzPath, string comicInfoXml)
     {
-        var partialPath = cbzPath + ".partial";
+        var partialPath = FileNameSanitizer.PartialPath(cbzPath);
         try
         {
             using (var source = LegacyText.OpenZip(cbzPath))

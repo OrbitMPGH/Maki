@@ -46,6 +46,20 @@ public class UpgradeTrashTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_at_the_limit_is_shortened_to_make_room_for_the_trash_prefix()
+    {
+        var name = new string('a', 251) + ".cbz";
+        using var db = _world.Db.NewContext();
+
+        var relative = await UpgradeTrash.NewRelativePathAsync(db, _world.Library, _world.SeriesId, "conv-1234", name, default);
+
+        var fitted = Path.GetFileName(relative);
+        Assert.Equal(255, fitted.Length);
+        Assert.StartsWith("conv-1234-aaa", fitted);
+        Assert.EndsWith(".cbz", fitted);
+    }
+
+    [Fact]
     public async Task Housekeeping_purges_trash_past_retention_and_clears_its_path()
     {
         var old = SeedTrash("1-old.cbz", ageDays: 20);

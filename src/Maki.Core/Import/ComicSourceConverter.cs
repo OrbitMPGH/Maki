@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using Maki.Core.Naming;
 using Maki.Core.Reading;
 using Maki.Core.Storage;
 using SharpCompress.Archives;
@@ -191,7 +192,7 @@ public static class ComicSourceConverter
     /// </summary>
     private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
     {
-        var partialPath = targetPath + ".partial";
+        var partialPath = FileNameSanitizer.PartialPath(targetPath);
         string? scratch = null;
         ExtractedEntryWorkspace? scratchWorkspace = null;
 
