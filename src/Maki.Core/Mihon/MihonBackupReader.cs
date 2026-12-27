@@ -127,7 +127,12 @@ public static class MihonBackupReader
                 case 2:
                     categoryCount++;
                     var (name, order) = ParseCategory(reader.ReadMessage());
-                    categoryNames.TryAdd(order, name);
+                    // Suwayomi writes its built-in category too, which holds every manga in no category of its own.
+                    if (order != 0 || !name.Equals("Default", StringComparison.OrdinalIgnoreCase))
+                    {
+                        categoryNames.TryAdd(order, name);
+                    }
+
                     break;
                 default:
                     reader.Skip(wire);

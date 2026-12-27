@@ -34,7 +34,8 @@ public static class LocalSeriesMetadata
         AuthorStory = Clean(info?.Writer),
         AuthorArt = Clean(info?.Penciller),
         Publisher = Clean(info?.Publisher),
-        Genres = Split(info?.Genre),
+        Genres = Genres(info?.Genre),
+        Tags = Split(info?.Tags),
         Type = info?.Manga?.Trim().ToLowerInvariant() is "yes" or "yesandrighttoleft" ? SeriesTypes.Manga : null,
         ContentRating = ContentRatingOf(info?.AgeRating),
         Status = SeriesStatus.Unknown,
@@ -109,6 +110,22 @@ public static class LocalSeriesMetadata
         var trimmed = value?.Trim();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
+
+    /// <summary>
+    /// The genre names, without the group Komikku writes in front of them ("Demographic: Shounen", "Tags: Romance").
+    /// Its content rating is not a genre.
+    /// </summary>
+    private static IReadOnlyList<string> Genres(string? list) =>
+        Split(list)
+            .Where(g => !g.StartsWith("Content Rating:", StringComparison.OrdinalIgnoreCase))
+            .Select(g => GenreGroups.FirstOrDefault(p => g.StartsWith(p, StringComparison.OrdinalIgnoreCase)) is { } group
+                ? g[group.Length..].Trim()
+                : g)
+            .Where(g => g.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static readonly string[] GenreGroups = ["Tags:", "Demographic:"];
 
     private static IReadOnlyList<string> Split(string? list) =>
         string.IsNullOrWhiteSpace(list)

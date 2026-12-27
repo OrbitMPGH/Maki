@@ -28,6 +28,56 @@ public class ComicSourceScannerTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Unpadded_pages_are_in_reading_order()
+    {
+        var zip = WriteZip("Something 1.cbz", "Something - 10.jpg", "Something - 2.jpg", "Something - 1.jpg");
+        Directory.CreateDirectory(At("Something 2"));
+        foreach (var n in new[] { 10, 2, 1 }) File.WriteAllText(At("Something 2", $"{n}.jpg"), "page");
+
+        Assert.Equal(["Something - 1.jpg", "Something - 2.jpg", "Something - 10.jpg"], Assert.Single(ComicSourceScanner.Scan(zip)).Pages);
+        Assert.Equal(["1.jpg", "2.jpg", "10.jpg"], Assert.Single(ComicSourceScanner.Scan(At("Something 2"))).Pages);
+    }
+
+    [Fact]
+    public void Hidden_folders_below_the_download_are_left_alone()
+    {
+        WriteZip("grab/Series 01.cbz", "1.jpg");
+        WriteZip("grab/.unwanted/Series 02.cbz", "1.jpg");
+        Directory.CreateDirectory(At("grab", ".Trash-1000", "Series 03"));
+        File.WriteAllText(At("grab", ".Trash-1000", "Series 03", "1.jpg"), "page");
+
+        Assert.Equal("Series 01.cbz", Assert.Single(ComicSourceScanner.Scan(At("grab"))).Name);
+    }
+
+    [Fact]
+    public void A_zip_with_a_password_is_refused_instead_of_placed()
+    {
+        var zip = WriteZip("Locked 1.cbz", "1.jpg", "2.jpg");
+        Lock(zip);
+
+        var source = Assert.Single(ComicSourceScanner.Scan(zip));
+        var target = At("library", "Locked 1.cbz");
+
+        var refused = Assert.Throws<InvalidDataException>(() => ComicSourceConverter.Materialize(source, target));
+        Assert.Contains("encrypted", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
+    }
+
+    /// <summary>Sets the encryption flag on every entry, in the directory and in front of its bytes.</summary>
+    internal static void Lock(string zip)
+    {
+        var bytes = File.ReadAllBytes(zip);
+        for (var i = 0; i + 10 < bytes.Length; i++)
+        {
+            if (bytes[i] != 'P' || bytes[i + 1] != 'K') continue;
+            if (bytes[i + 2] == 3 && bytes[i + 3] == 4) bytes[i + 6] |= 1;
+            if (bytes[i + 2] == 1 && bytes[i + 3] == 2) bytes[i + 8] |= 1;
+        }
+
+        File.WriteAllBytes(zip, bytes);
+    }
+
     private string At(params string[] parts) => Path.Combine([_root, .. parts]);
 
     private string WriteZip(string relativePath, params string[] entries)

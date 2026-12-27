@@ -80,6 +80,11 @@ public static class ComicSourceConverter
         // only thing that changes is the name it goes in under.
         if (source.IsReadyToPlace)
         {
+            if (source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip && EncryptedArchive.IsEncryptedZip(source.Path))
+            {
+                throw EncryptedArchive.Exception(source.Path);
+            }
+
             return FileLinker.Place(source.Path, targetPath, useHardlinks);
         }
 
@@ -203,7 +208,7 @@ public static class ComicSourceConverter
                 foreach (var file in Directory
                              .GetFiles(source.Path)
                              .Where(IsKept)
-                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                             .OrderBy(f => f, NaturalFileNameComparer.Instance))
                 {
                     ct.ThrowIfCancellationRequested();
                     archive.CreateEntryFromFile(
@@ -305,7 +310,7 @@ public static class ComicSourceConverter
         foreach (var entry in source.Entries
                      .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && IsKept(key)
                                  && InSlice(key, slice))
-                     .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+                     .OrderBy(e => e.Key, NaturalFileNameComparer.Instance))
         {
             ct.ThrowIfCancellationRequested();
             using var writing = Entry(target, WithoutSlice(entry.Key!, slice));

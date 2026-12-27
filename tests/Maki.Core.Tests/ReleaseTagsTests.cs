@@ -4,6 +4,11 @@ namespace Maki.Core.Tests;
 
 public class ReleaseTagsTests
 {
+    [Theory]
+    [InlineData("완결")]
+    [InlineData("完結")]
+    public void A_mark_for_a_finished_series_is_not_a_group(string tag) => Assert.Null(ReleaseTags.Group([tag]));
+
     [Fact]
     public void Reads_group_year_and_digital_from_a_scanlation_release()
     {

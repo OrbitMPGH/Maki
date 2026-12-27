@@ -180,7 +180,7 @@ public static class ComicSourceScanner
         var pages = entries
             .Where(e => CbzReader.IsImage(e.Name))
             .Select(e => e.Name)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, NaturalFileNameComparer.Instance)
             .ToList();
 
         if (pages.Count > 0)
@@ -216,7 +216,12 @@ public static class ComicSourceScanner
     private static bool IsEbook(string path) =>
         System.IO.Path.GetExtension(path).ToLowerInvariant() is ".epub" or ".mobi" or ".azw" or ".azw3";
 
-    private static bool IsUserFolder(string directory) => !LibraryPaths.IsSystemFolder(directory);
+    /// <summary>
+    /// Not a system folder and not a hidden one, as in the health scan: a torrent client keeps the files nobody
+    /// asked for in ".unwanted", and a trash folder holds what was deleted.
+    /// </summary>
+    private static bool IsUserFolder(string directory) =>
+        !LibraryPaths.IsSystemFolder(directory) && !System.IO.Path.GetFileName(directory).StartsWith('.');
 
     private static string[] FilesIn(string directory, bool skipUnreadable)
     {
@@ -238,7 +243,7 @@ public static class ComicSourceScanner
             .Select(directory => new
             {
                 Directory = directory,
-                Files = FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+                Files = FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, NaturalFileNameComparer.Instance).ToList()
             })
             // A folder holding an archive or a PDF is that comic's, not a loose set: the images
             // beside it are as likely to be a cover or a sample as they are to be a chapter nobody

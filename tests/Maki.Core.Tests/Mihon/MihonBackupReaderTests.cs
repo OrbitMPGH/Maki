@@ -274,6 +274,18 @@ public class MihonBackupReaderTests
     }
 
     [Fact]
+    public void The_built_in_default_category_is_not_one()
+    {
+        var backup = new ProtoWriter()
+            .Message(1, Manga("A", m => m.Varint(17, 0).Varint(17, 5)))
+            .Message(2, new ProtoWriter().String(1, "Default").Varint(2, 0))
+            .Message(2, new ProtoWriter().String(1, "Reading").Varint(2, 5))
+            .ToArray();
+
+        Assert.Equal(["Reading"], Assert.Single(Read(backup).Manga).Categories);
+    }
+
+    [Fact]
     public void Packed_categories_and_duplicates_are_handled()
     {
         var backup = new ProtoWriter()

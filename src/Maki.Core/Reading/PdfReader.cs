@@ -152,6 +152,31 @@ public static class PdfReader
         }
     }
 
+    /// <summary>Whether a document that would not open is protected with a password rather than damaged.</summary>
+    internal static bool NeedsPassword(string path)
+    {
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            lock (PdfiumLock)
+            {
+                using var handle = OpenReadHandle(fullPath, out var stamp);
+                if (stamp.Length == 0 || NeedsUnbufferedPathLoad(stamp.Length))
+                {
+                    return false;
+                }
+
+                EnsureInitialized();
+                using var opened = CachedDocument.TryLoad(fullPath, handle, stamp, Environment.TickCount64);
+                return opened is null && PdfiumNative.GetLastError() == PdfiumNative.PasswordError;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Renders one zero-based page to a JPEG stream positioned at 0, fitted to a
     /// <paramref name="maxEdge"/> square with its aspect ratio kept. Throws when the index is out
@@ -1298,6 +1323,12 @@ public static class PdfReader
 
         [DllImport(Library, EntryPoint = "FPDF_LoadCustomDocument", CallingConvention = CallingConvention.Cdecl)]
         public static extern nint LoadCustomDocument(PdfFileAccess* fileAccess, byte* password);
+
+        public const uint PasswordError = 4;
+
+        /// <summary>Why the last load failed. C `unsigned long`, whose low 32 bits are enough on every platform.</summary>
+        [DllImport(Library, EntryPoint = "FPDF_GetLastError", CallingConvention = CallingConvention.Cdecl)]
+        public static extern uint GetLastError();
 
         [DllImport(Library, EntryPoint = "FPDF_CloseDocument", CallingConvention = CallingConvention.Cdecl)]
         public static extern void CloseDocument(nint document);

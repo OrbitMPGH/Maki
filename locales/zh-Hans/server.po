@@ -7655,6 +7655,12 @@ msgstr "已达到分析时间限制"
 msgid "health.finding.corrupt"
 msgstr "压缩包结构或条目数据已损坏"
 
+#. The file, a CBZ or a PDF, is locked with a password. Maki has nowhere to type one.
+#. English: The file is protected with a password, so Maki cannot read its pages
+#: src/Maki.Core/Reading/ArchiveHealthAnalyzer.cs
+msgid "health.finding.encrypted"
+msgstr ""
+
 #. A PDF has no zip index to disagree with itself; PDFium refused to open it or read its page count.
 #. English: Document structure or page data is corrupt
 #: src/Maki.Core/Reading/ArchiveHealthAnalyzer.cs

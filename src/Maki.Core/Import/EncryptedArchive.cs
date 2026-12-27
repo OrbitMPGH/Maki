@@ -1,3 +1,7 @@
+using System.IO.Compression;
+using Maki.Core.Io;
+using Maki.Core.Reading;
+
 namespace Maki.Core.Import;
 
 /// <summary>
@@ -15,6 +19,23 @@ internal static class EncryptedArchive
         ex.Data[MarkerKey] = true;
         return ex;
     }
+
+    /// <summary>Whether any page of the zip needs a password. False when the file cannot be read as a zip.</summary>
+    public static bool IsEncryptedZip(string path)
+    {
+        try
+        {
+            using var zip = LegacyText.OpenZip(path);
+            return HasEncryptedPage(zip);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public static bool HasEncryptedPage(ZipArchive zip) =>
+        zip.Entries.Any(e => e.IsEncrypted && CbzReader.IsImage(e.FullName));
 
     public static bool Is(Exception ex) => ex is InvalidDataException && ex.Data[MarkerKey] is true;
 }
