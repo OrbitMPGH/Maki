@@ -11469,6 +11469,10 @@ msgstr "条件"
 msgid "Config key"
 msgstr "配置密钥"
 
+#: src/components/needsYou/describe.ts
+msgid "Config on a network share"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Confirm"
@@ -20686,12 +20690,20 @@ msgid "Masterpiece"
 msgstr "神作"
 
 #: src/components/import/MihonReview.tsx
-#: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Match"
 msgstr "匹配"
+
+#: src/components/library/LibraryFilterPanel.tsx
+msgctxt "any or all of the rules"
+msgid "Match"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgctxt "both came out the same"
+msgid "Match"
+msgstr ""
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -27116,16 +27128,13 @@ msgstr ""
 msgid "read"
 msgstr "已读"
 
-#: src/components/discover/PreviewChapterButton.tsx
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
-#: src/components/NotificationBell.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
-#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -27133,6 +27142,14 @@ msgstr "已读"
 #, fuzzy
 msgid "Read"
 msgstr "已读"
+
+#: src/components/discover/PreviewChapterButton.tsx
+#: src/components/NotificationBell.tsx
+#: src/lib/toast.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgctxt "open to read"
+msgid "Read"
+msgstr ""
 
 #. placeholder {0}: read.label
 #: src/lib/toast.tsx
@@ -33157,6 +33174,10 @@ msgstr "剧透：{description}"
 msgid "Sports"
 msgstr "体育"
 
+#: src/components/needsYou/describe.ts
+msgid "SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Stacked height"
@@ -34261,6 +34282,10 @@ msgstr "日文书写中使用的汉字。"
 msgid "The chosen GPU was not found, so pages run on the CPU."
 msgstr "未找到所选的 GPU，因此页面在 CPU 上运行。"
 
+#: src/components/needsYou/describe.ts
+msgid "The config folder is on a network share"
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "The counts could not be loaded. The rules still save as you wrote them."
@@ -34563,6 +34588,10 @@ msgstr "平安时代（794 至 1185 年），日本以京都为中心、宫廷�
 #, fuzzy
 msgid "The id of a saved source can't change. Import it as a new source instead."
 msgstr "已保存来源的 ID 无法更改。请改为将其导入为新来源。"
+
+#: src/api/ssoErrors.ts
+msgid "The identity provider could not be reached. Try again later, or sign in with your password."
+msgstr ""
 
 #: src/api/ssoErrors.ts
 #, fuzzy

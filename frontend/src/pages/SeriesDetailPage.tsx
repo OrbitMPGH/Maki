@@ -2992,7 +2992,7 @@ function SeriesDetailBody() {
         : t`Continue reading`
       : nextChapter
         ? t`Read ${nextChapter}`
-        : t`Read`
+        : t({ message: 'Read', context: 'open to read' })
   const readOfDownloaded = progress.read === null ? null : Math.min(progress.read, progress.readable)
 
   return (

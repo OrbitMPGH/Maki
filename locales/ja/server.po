@@ -257,6 +257,12 @@ msgstr "このシングルサインオンアカウントは、別のユーザー
 msgid "error.auth.ssoChallengeRejected"
 msgstr "IDプロバイダーがサインイン要求を拒否しました。OIDCクライアントの設定を確認してください。"
 
+#. Only ever sent as a code in the redirect; the login page has its own sentence for it.
+#. English: The identity provider could not be reached. Try again later, or sign in with your password.
+#: src/Maki.Api/Controllers/AuthController.cs
+msgid "error.auth.ssoProviderUnreachable"
+msgstr ""
+
 #. The external cookie the OIDC handler deposits was missing or unauthenticated when the callback
 #. ran: an expired correlation, a second reload of the callback URL.
 #. English: The sign-in did not complete. Please try again.
@@ -6740,6 +6746,12 @@ msgstr "{drive}：空き容量{gib} GiB（{percent}%）"
 #, fuzzy
 msgid "health.check.diskUnavailable"
 msgstr "ディスク容量を利用できません"
+
+#. {path} is a directory on disk and {share} is NFS or SMB; neither is translated.
+#. English: {path} is on a network share ({share}), where the database can be damaged. Keep the config folder on a local disk.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.configOnShare"
+msgstr ""
 
 #. English: No backup available
 #: src/Maki.Api/Services/HealthMonitor.cs

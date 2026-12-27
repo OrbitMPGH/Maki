@@ -11469,6 +11469,10 @@ msgstr "Koşullar"
 msgid "Config key"
 msgstr "Yapılandırma anahtarı"
 
+#: src/components/needsYou/describe.ts
+msgid "Config on a network share"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Confirm"
@@ -20686,12 +20690,20 @@ msgid "Masterpiece"
 msgstr "Başyapıt"
 
 #: src/components/import/MihonReview.tsx
-#: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Match"
 msgstr "Eşleştir"
+
+#: src/components/library/LibraryFilterPanel.tsx
+msgctxt "any or all of the rules"
+msgid "Match"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgctxt "both came out the same"
+msgid "Match"
+msgstr ""
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -27116,16 +27128,13 @@ msgstr ""
 msgid "read"
 msgstr "okundu"
 
-#: src/components/discover/PreviewChapterButton.tsx
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
-#: src/components/NotificationBell.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
-#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -27133,6 +27142,14 @@ msgstr "okundu"
 #, fuzzy
 msgid "Read"
 msgstr "Oku"
+
+#: src/components/discover/PreviewChapterButton.tsx
+#: src/components/NotificationBell.tsx
+#: src/lib/toast.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgctxt "open to read"
+msgid "Read"
+msgstr ""
 
 #. placeholder {0}: read.label
 #: src/lib/toast.tsx
@@ -33157,6 +33174,10 @@ msgstr "Spoiler: {description}"
 msgid "Sports"
 msgstr "Spor"
 
+#: src/components/needsYou/describe.ts
+msgid "SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Stacked height"
@@ -34261,6 +34282,10 @@ msgstr "Japonca yazıda kullanılan Çince karakterler."
 msgid "The chosen GPU was not found, so pages run on the CPU."
 msgstr "Seçilen GPU bulunamadı, bu yüzden sayfalar CPU'da çalışır."
 
+#: src/components/needsYou/describe.ts
+msgid "The config folder is on a network share"
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "The counts could not be loaded. The rules still save as you wrote them."
@@ -34563,6 +34588,10 @@ msgstr "Heian dönemi (794-1185): Japonya'nın Kyoto'daki imparatorluk saray kü
 #, fuzzy
 msgid "The id of a saved source can't change. Import it as a new source instead."
 msgstr "Kaydedilmiş bir kaynağın kimliği değiştirilemez. Bunun yerine yeni bir kaynak olarak içe aktarın."
+
+#: src/api/ssoErrors.ts
+msgid "The identity provider could not be reached. Try again later, or sign in with your password."
+msgstr ""
 
 #: src/api/ssoErrors.ts
 #, fuzzy

@@ -9621,6 +9621,10 @@ msgstr "Conditions"
 msgid "Config key"
 msgstr "Config key"
 
+#: src/components/needsYou/describe.ts
+msgid "Config on a network share"
+msgstr "Config on a network share"
+
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Confirm"
 msgstr "Confirm"
@@ -17273,9 +17277,17 @@ msgid "Masterpiece"
 msgstr "Masterpiece"
 
 #: src/components/import/MihonReview.tsx
-#: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/ImportPage.tsx
+msgid "Match"
+msgstr "Match"
+
+#: src/components/library/LibraryFilterPanel.tsx
+msgctxt "any or all of the rules"
+msgid "Match"
+msgstr "Match"
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
+msgctxt "both came out the same"
 msgid "Match"
 msgstr "Match"
 
@@ -22610,20 +22622,25 @@ msgstr "Reachable on port {port}"
 msgid "read"
 msgstr "read"
 
-#: src/components/discover/PreviewChapterButton.tsx
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
-#: src/components/NotificationBell.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
-#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
+msgid "Read"
+msgstr "Read"
+
+#: src/components/discover/PreviewChapterButton.tsx
+#: src/components/NotificationBell.tsx
+#: src/lib/toast.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgctxt "open to read"
 msgid "Read"
 msgstr "Read"
 
@@ -27633,6 +27650,10 @@ msgstr "Spoiler: {description}"
 msgid "Sports"
 msgstr "Sports"
 
+#: src/components/needsYou/describe.ts
+msgid "SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk."
+msgstr "SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk."
+
 #: src/pages/HealthPage.tsx
 msgid "Stacked height"
 msgstr "Stacked height"
@@ -28551,6 +28572,10 @@ msgstr "The Chinese characters used in written Japanese."
 msgid "The chosen GPU was not found, so pages run on the CPU."
 msgstr "The chosen GPU was not found, so pages run on the CPU."
 
+#: src/components/needsYou/describe.ts
+msgid "The config folder is on a network share"
+msgstr "The config folder is on a network share"
+
 #: src/pages/PageConversionWizardPage.tsx
 msgid "The counts could not be loaded. The rules still save as you wrote them."
 msgstr "The counts could not be loaded. The rules still save as you wrote them."
@@ -28807,6 +28832,10 @@ msgstr "The Heian period (794 to 1185), Japan's classical age of imperial court 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "The id of a saved source can't change. Import it as a new source instead."
 msgstr "The id of a saved source can't change. Import it as a new source instead."
+
+#: src/api/ssoErrors.ts
+msgid "The identity provider could not be reached. Try again later, or sign in with your password."
+msgstr "The identity provider could not be reached. Try again later, or sign in with your password."
 
 #: src/api/ssoErrors.ts
 msgid "The identity provider rejected the sign-in request. Check the OIDC client configuration."
