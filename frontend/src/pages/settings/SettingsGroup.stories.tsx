@@ -104,7 +104,8 @@ export const AllFourWays: Story = {
 export const PageOpen: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await rowOf(canvas, /^Madokami/))
-    await expect(await canvas.findByRole('button', { name: 'Back Madokami' })).toHaveFocus()
+    const back = await canvas.findByRole('button', { name: 'Back Madokami' })
+    await waitFor(() => expect(back).toHaveFocus())
     await expect(await canvas.findByRole('textbox', { name: 'Username' })).toBeVisible()
     await expect(canvas.queryByRole('button', { name: /^FlareSolverr/ })).toBeNull()
   },
@@ -125,7 +126,8 @@ export const NotSavedOnAClosedRow: Story = {
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Username' }), '2')
     await expect(await canvas.findByText('Username is not saved')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Back Madokami' }))
-    await expect(await rowOf(canvas, /^Madokami.*Not saved/)).toHaveFocus()
+    const madokami = await rowOf(canvas, /^Madokami.*Not saved/)
+    await waitFor(() => expect(madokami).toHaveFocus())
 
     const flare = await rowOf(canvas, /^FlareSolverr/)
     await userEvent.click(flare)
@@ -204,7 +206,8 @@ export const UnsavedInRows: Story = {
     await DrillInRows.play!(context)
     const { canvas, userEvent } = context
     await userEvent.click(canvas.getByRole('button', { name: 'Back Speed and retries' }))
-    await expect(await rowOf(canvas, /^Speed and retries/)).toHaveFocus()
+    const speed = await rowOf(canvas, /^Speed and retries/)
+    await waitFor(() => expect(speed).toHaveFocus())
     await expect(await canvas.findByRole('button', { name: 'Save' })).toBeVisible()
   },
 }

@@ -114,6 +114,7 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
   const names = Object.keys(module)
     .filter((name) => name !== 'default' && isExportStory(name, meta as never))
     .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  let pendingProgress: Promise<void> | undefined
   for (const exportName of names) {
     const story = module[exportName]
     const parts = getCsfFactoryAnnotations(story as never, meta as never)
@@ -123,7 +124,8 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
       skipped++
       continue
     }
-    await window.__makiProgress({ file, name, previous: results.at(-1) })
+    await pendingProgress
+    pendingProgress = window.__makiProgress({ file, name, previous: results.at(-1) })
     const started = performance.now()
     const errors: string[] = []
     let passed = false
@@ -151,5 +153,6 @@ window.__makiRun = async (file, { timeout, retries, grep, skip }) => {
     results.push({ name, ms: Math.round(performance.now() - started), passed, errors })
     if (stuck) break
   }
+  await pendingProgress
   return { last: results.at(-1), stuck, skipped, stories: names.length }
 }
