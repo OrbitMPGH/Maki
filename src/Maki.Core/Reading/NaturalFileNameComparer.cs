@@ -6,6 +6,10 @@ namespace Maki.Core.Reading;
 /// case-insensitively (invariant culture is not involved anywhere - this only ever looks at
 /// ASCII digits and does an ordinal character comparison otherwise).
 /// <para>
+/// A folder separator comes before every other character, so "chapter 03/" is read before "chapter 03.5/"
+/// and "chapter 03 extra/" instead of after them.
+/// </para>
+/// <para>
 /// Two names that differ only in how much a digit run is padded ("1.jpg" vs "01.jpg") carry the
 /// same numeric value, so the shorter run sorts first; this keeps the order deterministic instead
 /// of falling back to input order for that pair. Anything left over after digit values and
@@ -54,7 +58,7 @@ public sealed class NaturalFileNameComparer : StringComparer
                 continue;
             }
 
-            var byChar = char.ToUpperInvariant(cx).CompareTo(char.ToUpperInvariant(cy));
+            var byChar = Rank(cx).CompareTo(Rank(cy));
             if (byChar != 0) return byChar;
             i++;
             j++;
@@ -68,6 +72,8 @@ public sealed class NaturalFileNameComparer : StringComparer
         // comparer is a strict total order (equal iff exactly equal), matching Equals below.
         return string.CompareOrdinal(x, y);
     }
+
+    private static char Rank(char c) => c is '/' or '\\' ? '\0' : char.ToUpperInvariant(c);
 
     private static ReadOnlySpan<char> TrimLeadingZeros(ReadOnlySpan<char> digits)
     {
