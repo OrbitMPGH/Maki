@@ -632,7 +632,7 @@ export default function SettingsPage() {
         description={
           <Plural
             value={unsavedCount}
-            one="Something on this page isn't saved. Leaving drops it."
+            _1="Something on this page isn't saved. Leaving drops it."
             other="# things on this page aren't saved. Leaving drops them."
           />
         }

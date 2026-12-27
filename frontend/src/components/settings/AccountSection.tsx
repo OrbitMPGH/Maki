@@ -280,12 +280,15 @@ function PasswordRow() {
     setOpen(false)
   }
 
+  // An account made by single sign-on has no current password to type, so there is nothing to change here.
+  if (status && !status.hasPassword) {
+    return <SettingsRow title={<Trans>Password</Trans>} status={{ tone: 'neutral', label: t`Not set up` }} />
+  }
+
   return (
     <SettingsRow
       title={<Trans>Password</Trans>}
-      status={
-        status ? (status.hasPassword ? { tone: 'ok', label: t`Set` } : { tone: 'neutral', label: t`Not set up` }) : null
-      }
+      status={status ? { tone: 'ok', label: t`Set` } : null}
       summary={<Trans>Changing it signs out your other devices.</Trans>}
       opened={open}
       onToggle={() => setOpen((value) => !value)}

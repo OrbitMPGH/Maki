@@ -4,6 +4,7 @@ using System.IO.Compression;
 using Maki.Api.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Reading;
@@ -232,7 +233,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
 
             try
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
                 var count = CbzReader.PageNames(zip).Count;
                 var shapes = ArchivePageConverter.PageShapes(zip, ct)
                     .Where(s => page is null || s.Index == page)
@@ -262,7 +263,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         byte[]? bytes;
         try
         {
-            using var zip = ZipFile.OpenRead(found.Path);
+            using var zip = LegacyText.OpenZip(found.Path);
             bytes = ReadPage(zip, CbzReader.PageNames(zip)[found.Page]);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -351,7 +352,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         {
             if (kind is not { } wanted)
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
                 var names = CbzReader.PageNames(zip);
                 return names.Count == 0 ? null : new Probe(SuggestPage(zip, names), names.Count);
             }
@@ -370,7 +371,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         var info = new FileInfo(path);
         var candidates = new List<(int Page, string Extension, byte[] Bytes, double Detail)>();
         int pageCount;
-        using (var zip = ZipFile.OpenRead(path))
+        using (var zip = LegacyText.OpenZip(path))
         {
             var names = CbzReader.PageNames(zip);
             pageCount = names.Count;
@@ -517,7 +518,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         string name;
         try
         {
-            using var zip = ZipFile.OpenRead(path);
+            using var zip = LegacyText.OpenZip(path);
             var names = CbzReader.PageNames(zip);
             if (page >= names.Count)
             {

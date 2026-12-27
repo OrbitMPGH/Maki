@@ -95,15 +95,42 @@ public static partial class ScrobbleMatching
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
+    /// <summary>A sign that ends a title and makes it another work: "Citrus+", 不安の種＊, 呪術廻戦≡.</summary>
+    [GeneratedRegex(@"[\w!?.)\]]\s*([+*≡])[\s!?.]*$")]
+    private static partial Regex SequelSign();
+
+    private const string PlusWord = "plus";
+
     /// <summary>
     /// Casefolds, strips Latin accents and punctuation, and writes Chinese in its Simplified form, so
-    /// 名偵探柯南 compares equal to 名侦探柯南.
+    /// 名偵探柯南 compares equal to 名侦探柯南. A closing "+", "*" or "≡" stays as a word: "Citrus+" is
+    /// not "Citrus". A closing "!!" does go, because sites leave it out of the same title all the time.
     /// </summary>
     public static string NormalizeTitle(string title)
     {
         var t = ChineseScript.ToSimplified(StripLatinAccents(title).Normalize(NormalizationForm.FormKC)).ToLowerInvariant();
-        t = NonWord().Replace(t, " ");
-        return Whitespace().Replace(t, " ").Trim();
+        var sign = SequelSign().Match(t) is { Success: true } m ? m.Groups[1].Value : null;
+        t = Whitespace().Replace(NonWord().Replace(t, " "), " ").Trim();
+        return sign is null || t.Length == 0 ? t : $"{t} {(sign == "+" ? PlusWord : sign)}";
+    }
+
+    /// <summary>Whether one normalized title is the other plus the sign that names its sequel.</summary>
+    private static bool DifferBySequelSign(string na, string nb)
+    {
+        var (shorter, longer) = na.Length < nb.Length ? (na, nb) : (nb, na);
+        return longer.StartsWith(shorter, StringComparison.Ordinal) &&
+               longer[shorter.Length..] is " " + PlusWord or " *" or " ≡";
+    }
+
+    /// <summary>
+    /// The title as written, apart from case, width and spacing: what tells "Doubt!!" from "Doubt" when both
+    /// turn up and <see cref="NormalizeTitle"/> reads them as one.
+    /// </summary>
+    public static bool SameAsWritten(string a, string b)
+    {
+        return string.Equals(Fold(a), Fold(b), StringComparison.OrdinalIgnoreCase);
+
+        static string Fold(string title) => Whitespace().Replace(title.Normalize(NormalizationForm.FormKC), " ").Trim();
     }
 
     /// <summary>
@@ -244,21 +271,23 @@ public static partial class ScrobbleMatching
         IReadOnlyList<string> queries, IReadOnlyList<ScrobbleCandidate> candidates,
         double threshold = MatchThreshold)
     {
-        // Never below what the caller asked for: a caller stricter than StandaloneThreshold (the
-        // scrobbler is, at 0.93) gets its own threshold on both branches, so the relaxation is
-        // invisible to it.
-        var standalone = Math.Max(threshold, StandaloneThreshold);
-
         ScrobbleCandidate? best = null;
         var bestScore = 0.0;
+        var bestWritten = false;
         foreach (var candidate in candidates)
         {
-            var score = new[] { candidate.Title }.Concat(candidate.AltTitles)
-                .Select(n => MatchScore(queries, n, threshold))
-                .Max();
-            if (score > bestScore || (score == bestScore && best is { Novel: true } && !candidate.Novel))
+            var names = new[] { candidate.Title }.Concat(candidate.AltTitles).ToList();
+            var score = names.Select(n => MatchScore(queries, n, threshold)).Max();
+            if (score < bestScore || score == 0)
             {
-                (best, bestScore) = (candidate, score);
+                continue;
+            }
+
+            var written = score == 1 && names.Any(n => queries.Any(q => SameAsWritten(q, n)));
+            if (score > bestScore || (best is { Novel: true } && !candidate.Novel) ||
+                (written && !bestWritten && best?.Novel == candidate.Novel))
+            {
+                (best, bestScore, bestWritten) = (candidate, score, written);
             }
         }
 
@@ -272,6 +301,9 @@ public static partial class ScrobbleMatching
     /// </summary>
     public static double MatchScore(IReadOnlyList<string> queries, string name, double threshold = MatchThreshold)
     {
+        // Never below what the caller asked for: a caller stricter than StandaloneThreshold (the
+        // scrobbler is, at 0.93) gets its own threshold on both branches, so the relaxation is
+        // invisible to it.
         var standalone = Math.Max(threshold, StandaloneThreshold);
         return queries
             .Select(q => Score(q, name))
@@ -281,6 +313,11 @@ public static partial class ScrobbleMatching
         double Score(string query, string title)
         {
             var similarity = TitleSimilarity(query, title);
+            if (similarity < 1 && DifferBySequelSign(NormalizeTitle(query), NormalizeTitle(title)))
+            {
+                return 0;
+            }
+
             if (similarity < 1 && SameLettersSpacedDifferently(query, title))
             {
                 return RespacedScore;

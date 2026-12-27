@@ -47,7 +47,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
         var ext = webp ? "webp" : "jpg";
         var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.{ext}");
 
-        if (File.Exists(cached))
+        if (ReaderPageCache.Hit(cached))
         {
             return cached;
         }

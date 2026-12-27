@@ -11,6 +11,8 @@ import {
   Table,
   Text,
   UnstyledButton,
+  type ComboboxItem,
+  type OptionsFilter,
 } from '@mantine/core'
 import { t as staticT } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -27,6 +29,7 @@ import { errorText } from '../../api/errorText'
 import { formatBytes, formatNumber } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
 import { useShownInline } from '../../lib/inlineErrors'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
@@ -99,7 +102,7 @@ function fileLabel(f: ManualImportFile) {
  * file covers and which existing files it would replace before anything is touched.
  */
 export function ManualImport({ initialPath = null }: { initialPath?: string | null }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [path, setPath] = useState<string | null>(initialPath)
   const [picked, setPicked] = useState<string | null>(initialPath)
   const [seriesId, setSeriesId] = useState<string | null>(null)
@@ -119,9 +122,23 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
     () =>
       (series ?? [])
         .map((s) => ({ value: String(s.id), label: s.displayTitle ?? s.title }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
+        .sort((a, b) => a.label.localeCompare(b.label, i18n.locale)),
+    [series, i18n.locale],
+  )
+  // Found under any of its titles, as in the library's own search.
+  const seriesById = useMemo(() => new Map((series ?? []).map((s) => [String(s.id), s])), [series])
+  const titlesOf = useMemo(
+    () =>
+      titleIndex(series ?? [], (s) => [
+        s.displayTitle, s.title, s.sortTitle, s.originalTitle, ...(s.altTitleNames ?? []),
+      ]),
     [series],
   )
+  const findSeries: OptionsFilter = ({ options, search }) =>
+    fuzzyFilter(options as ComboboxItem[], search, (option) => {
+      const row = seriesById.get(option.value)
+      return row ? titlesOf(row) : []
+    })
 
   const listing = browse.data
   const open = (next: string | null) => {
@@ -255,6 +272,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             aria-label={t`Series`}
             placeholder={t`Import into series`}
             data={seriesOptions}
+            filter={findSeries}
             value={seriesId}
             onChange={setSeriesId}
             nothingFoundMessage={t`No series found`}

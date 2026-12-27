@@ -353,7 +353,7 @@ export function ScrobbleSection() {
               value={
                 data &&
                 (isAdmin
-                  ? plural(data.intervalMinutes, { one: 'Every minute', other: 'Every # minutes' })
+                  ? plural(data.intervalMinutes, { 1: 'Every minute', other: 'Every # minutes' })
                   : data.planToRead
                     ? t`Unread series go in as plan-to-read`
                     : t`Only series you have read`)
@@ -644,8 +644,8 @@ function ImportListSettingsAdmin() {
             const { enabled: on, intervalMinutes } = query.data!
             if (!on) return t`Off`
             return intervalMinutes % 60 === 0
-              ? plural(intervalMinutes / 60, { one: 'On, every hour', other: 'On, every # hours' })
-              : plural(intervalMinutes, { one: 'On, every minute', other: 'On, every # minutes' })
+              ? plural(intervalMinutes / 60, { 1: 'On, every hour', other: 'On, every # hours' })
+              : plural(intervalMinutes, { 1: 'On, every minute', other: 'On, every # minutes' })
           }}
         </SettingsSummary>
       }

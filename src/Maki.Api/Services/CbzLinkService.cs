@@ -2,6 +2,7 @@
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
+using Maki.Core.Io;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
@@ -68,7 +69,6 @@ public class CbzLinkService(
             .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
             .Where(c => !leaveRemoved || !Chapter.IsRemoved(c))
             .ToList();
-        var byNumber = ByNumber(chapters);
         var volumeFileIds = await VolumeFileIdsAsync(series.Id, ct);
         var linked = 0;
         var unrecognized = 0;
@@ -77,6 +77,7 @@ public class CbzLinkService(
         // import links the original folder while FolderName already names the standard one.
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(seriesDir));
         var ordered = files.OrderBy(f => f).ToList();
+        var byNumber = ByNumber(chapters, ordered.Select(f => ReleaseNameParser.ParseFileName(f)));
         var (existing, created) = await AddMissingRowsAsync(series, seriesDir, ordered, sourceName, releaseName,
             queueConversion, ct);
         var index = 0;
@@ -330,7 +331,9 @@ public class CbzLinkService(
 
         // An empty root is usually an unmounted share's mount point, so a folder missing from it
         // says nothing. Under a root that lists anything, a missing folder was deleted or renamed.
-        var rootListable = Directory.EnumerateFileSystemEntries(rootPath).Any();
+        var rootListable = LibraryPaths.RootListable(rootPath);
+        // Folders that could not be listed: what they hold is unknown, so none of it counts as deleted.
+        var unlisted = new List<string>();
         var onDisk = new List<(string SeriesDir, string AbsolutePath, string RelativePath)>();
         var readableFolders = new HashSet<string>(LibraryPaths.FolderComparer);
         foreach (var folder in folders)
@@ -352,10 +355,23 @@ public class CbzLinkService(
                 continue;
             }
 
-            onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(seriesDir)
-                .Where(ComicFile.IsComic)
-                .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f)))));
-            readableFolders.Add(folder);
+            try
+            {
+                onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(
+                        seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, ex) =>
+                        {
+                            logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, child);
+                            unlisted.Add(child + Path.DirectorySeparatorChar);
+                        })
+                    .Where(ComicFile.IsComic)
+                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f))))
+                    .ToList());
+                readableFolders.Add(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, seriesDir);
+            }
         }
 
         // A 7z or RAR under a ".cbz" name links fine and then reads as having no pages. A known file measured
@@ -382,6 +398,29 @@ public class CbzLinkService(
             }
         }
 
+        // A known file replaced outside Maki: what was measured and recorded about it was the old one's.
+        foreach (var file in onDisk)
+        {
+            if (knownByKey.GetValueOrDefault(LibraryPaths.ComparisonKey(file.RelativePath)) is { } known &&
+                SizeOf(file.AbsolutePath) is { } size && size != known.Size)
+            {
+                var now = DateTime.UtcNow;
+                if (known.ReplacedAtUtc == known.DateAdded)
+                {
+                    // The two being equal is what says a re-download is no new content.
+                    known.DateAdded = now;
+                }
+
+                known.ReplacedAtUtc = now;
+                known.Size = size;
+                known.PageCount = null;
+                known.MeasuredAtUtc = null;
+                known.ResetConversion();
+                known.ForgetUpscaleCheck();
+                archives.Invalidate(known.Id);
+            }
+        }
+
         var diskRelPaths = onDisk
             .Select(f => LibraryPaths.ComparisonKey(f.RelativePath))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -401,7 +440,8 @@ public class CbzLinkService(
             // The listing above never returns a linked file, but one that is there was not deleted. A
             // linked folder on the way still counts as gone, as it always has.
             return LibraryPaths.ResolveForDelete(rootPath, f.RelativePath) is not { } path ||
-                   !(File.Exists(path) || LibraryPaths.IsLink(path));
+                   !(File.Exists(path) || LibraryPaths.IsLink(path) ||
+                     unlisted.Any(dir => path.StartsWith(dir, LibraryPaths.PathComparison)));
         }
 
         var removed = 0;
@@ -422,7 +462,8 @@ public class CbzLinkService(
             removed++;
         }
 
-        var byNumber = ByNumber(chapters);
+        var parsedNames = dbFiles.Select(f => ReleaseNameParser.ParseFileName(f.RelativePath)).ToList();
+        var byNumber = ByNumber(chapters, parsedNames);
         ReleaseUnmarkedChapters(chapters, dbFiles, rootPath);
 
         // 2. Known files no chapter points at: retry matching with current chapter data. A file only a
@@ -442,7 +483,7 @@ public class CbzLinkService(
 
         // One whose file was removed on purpose is not missing, though a volume that was here all along holds it.
         var kept = chapters.Where(c => !Chapter.IsRemoved(c)).ToList();
-        var keptByNumber = ByNumber(kept);
+        var keptByNumber = ByNumber(kept, parsedNames);
         var relinked = 0;
         foreach (var (dbFile, parsed) in unlinkedFiles)
         {
@@ -758,6 +799,18 @@ public class CbzLinkService(
         }
     }
 
+    private static long? SizeOf(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Whether a known file was measured with pages at the size it has now, and not written since: the
     /// measurement opened it as a zip (<see cref="Maki.Core.Quality.ChapterFileMeasurer.MeasureArchive"/> reads
@@ -783,8 +836,23 @@ public class CbzLinkService(
     }
 
     /// <summary>Chapters by number, in list order. Built once a pass, while no chapter joins or leaves the list.</summary>
-    private static ILookup<decimal, Chapter> ByNumber(List<Chapter> chapters) =>
-        chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value);
+    /// <param name="files">The names of the files being placed, which can be all that says the numbering restarts.</param>
+    private static NumberedChapters ByNumber(List<Chapter> chapters, IEnumerable<ParsedReleaseFile> files) =>
+        new(chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value),
+            VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
+                .Concat(files.Select(f => (f.Number ?? f.Chapters?.First, f.Volume)))));
+
+    private sealed record NumberedChapters(ILookup<decimal, Chapter> Chapters, bool Restarts)
+    {
+        /// <summary>
+        /// The chapters a file means by <paramref name="number"/>: every one with it, or only those of the file's
+        /// own volumes when each volume starts at chapter 1 again.
+        /// </summary>
+        public IEnumerable<Chapter> For(decimal number, ParsedReleaseFile file) =>
+            !Restarts || file.Volume is not { } from
+                ? Chapters[number]
+                : Chapters[number].Where(c => c.Volume is not { } v || (v >= from && v <= (file.VolumeEnd ?? from)));
+    }
 
     private Dictionary<string, IReadOnlyList<decimal>>? _markers;
 
@@ -811,7 +879,7 @@ public class CbzLinkService(
         IReadOnlyList<decimal> markers;
         try
         {
-            using var archive = System.IO.Compression.ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             markers = VolumeChapterScanner.ChaptersInNames(CbzReader.PageNames(archive));
         }
         catch
@@ -930,7 +998,7 @@ public class CbzLinkService(
     /// boundaries disagree with the metadata provider's. Returns the chapters that were linked.
     /// </summary>
     private List<Chapter> LinkVolumeByContents(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
+        List<Chapter> chapters, NumberedChapters byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null)
     {
         var numbers = parsed.Contents(Markers(cbzPath), chapters.Select(c => c.Number));
@@ -944,7 +1012,7 @@ public class CbzLinkService(
         List<Chapter> targets = [];
         foreach (var number in numbers)
         {
-            var numbered = byNumber[number];
+            var numbered = byNumber.For(number, parsed);
             var match = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                         ?? numbered.FirstOrDefault(c => ChapterFileLanguage.Allows(languages, c)
                                                         && VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable));
@@ -1031,7 +1099,7 @@ public class CbzLinkService(
     /// chapters newly linked.
     /// </summary>
     private int FillVolumeContents(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber,
+        List<Chapter> chapters, NumberedChapters byNumber,
         IEnumerable<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)> files,
         HashSet<int> volumeFileIds, bool replaceExisting, IReadOnlySet<int>? displaceable = null)
     {
@@ -1052,7 +1120,7 @@ public class CbzLinkService(
 
             foreach (var number in parsed.Contents(Markers(path), chapters.Select(c => c.Number)))
             {
-                var numbered = byNumber[number];
+                var numbered = byNumber.For(number, parsed);
                 var chapter = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                               ?? numbered.FirstOrDefault(c =>
                                   c.ChapterFileId != fileId && ChapterFileLanguage.Allows(languages, c) &&
@@ -1089,7 +1157,7 @@ public class CbzLinkService(
     /// backs yet.
     /// </param>
     private List<Chapter> LinkChapters(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, int chapterFileId, string? filePath,
+        List<Chapter> chapters, NumberedChapters byNumber, ParsedReleaseFile parsed, int chapterFileId, string? filePath,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null)
     {
         List<Chapter> targets = [];
@@ -1105,7 +1173,7 @@ public class CbzLinkService(
                 : parsed.Contents(filePath is null ? [] : Markers(filePath), chapters.Select(c => c.Number));
             foreach (var number in numbers)
             {
-                var numbered = byNumber[number];
+                var numbered = byNumber.For(number, parsed);
                 var match = numbered.FirstOrDefault(c => Fits(c) && c.ChapterFileId == null)
                             ?? (replaceExisting
                                 ? numbered.FirstOrDefault(c =>

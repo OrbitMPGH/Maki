@@ -82,7 +82,7 @@ public class OidcRuntimeOptions
     /// rather than cached so a restart with the variable set is all it takes.
     /// </summary>
     public static bool BreakGlassSet =>
-        Environment.GetEnvironmentVariable(BreakGlassVariable) is "1" or "true" or "True";
+        Environment.GetEnvironmentVariable(BreakGlassVariable)?.Trim().ToLowerInvariant() is "1" or "true";
 
     /// <summary>
     /// Whether the provider is the authority on permissions. When neither claim mapping is

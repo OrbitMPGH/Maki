@@ -4,6 +4,7 @@ using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OAuth.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -147,6 +148,9 @@ public static class AuthServiceCollectionExtensions
                 o.ClientId = oidc.ClientId;
                 o.ClientSecret = oidc.ClientSecret.Length > 0 ? oidc.ClientSecret : null;
 
+                // The default is a minute, which a visitor spends on a blank page when the provider is down.
+                o.BackchannelTimeout = TimeSpan.FromSeconds(15);
+
                 // Follows the issuer the operator actually typed. The handler otherwise refuses any
                 // http:// authority outright — and refuses it by throwing while its options are
                 // built, which AuthenticationMiddleware does on *every* request, so a single
@@ -190,6 +194,7 @@ public static class AuthServiceCollectionExtensions
                 o.SaveTokens = false;
                 o.GetClaimsFromUserInfoEndpoint = true;
                 o.MapInboundClaims = false;
+                MapUserInfoClaims(o.ClaimActions, oidc);
 
                 o.Scope.Clear();
                 o.Scope.Add("openid");
@@ -214,7 +219,7 @@ public static class AuthServiceCollectionExtensions
                     ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                         .CreateLogger("Maki.Api.Auth.Oidc")
                         .LogWarning(ctx.Failure, "Single sign-on remote failure");
-                    ctx.Response.Redirect("/login?ssoError=" + SsoErrorCodes.Fallback);
+                    ctx.Response.Redirect("/login?ssoError=" + SsoErrorCodes.ForFailure(ctx.Failure));
                     return Task.CompletedTask;
                 };
             });
@@ -312,6 +317,21 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<LoginRateLimiter>();
 
         return services;
+    }
+
+    /// <summary>Every claim <see cref="OidcClaimMapper"/> reads that the handler does not take from UserInfo itself.</summary>
+    internal static void MapUserInfoClaims(ClaimActionCollection actions, OidcRuntimeOptions oidc)
+    {
+        foreach (var name in new[]
+                 {
+                     "email_verified", "preferred_username", oidc.UsernameClaim, oidc.AdminClaim?.Name, oidc.PermissionClaim
+                 }.OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!actions.Any(a => string.Equals(a.ClaimType, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                actions.Add(new UserInfoClaimAction(name));
+            }
+        }
     }
 
     private static CookieSecurePolicy SecurePolicy(AuthRuntimeOptions auth) =>

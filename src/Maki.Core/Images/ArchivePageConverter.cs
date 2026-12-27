@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Reading;
 using NetVips;
 
@@ -82,7 +83,7 @@ public static class ArchivePageConverter
             : null;
         var written = new List<string>();
         var sourceBytes = new FileInfo(sourcePath).Length;
-        var partial = targetPath + ".partial";
+        var partial = FileNameSanitizer.PartialPath(targetPath);
         var skipped = new Dictionary<PageSkip, int>();
         var sourceFormats = new List<string>();
         var resultFormats = new List<string>();
@@ -105,7 +106,7 @@ public static class ArchivePageConverter
 
         try
         {
-            using (var source = ZipFile.OpenRead(sourcePath))
+            using (var source = LegacyText.OpenZip(sourcePath))
             {
                 order = CbzReader.PageNames(source);
                 if (order.Count == 0)
@@ -475,11 +476,7 @@ public static class ArchivePageConverter
     {
         try
         {
-            XDocument document;
-            using (var reader = new MemoryStream(xml))
-            {
-                document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-            }
+            var document = XDocument.Parse(LegacyText.Decode(xml), LoadOptions.PreserveWhitespace);
 
             if (document.Root is not { } root)
             {
@@ -625,7 +622,7 @@ public static class ArchivePageConverter
         try
         {
             List<MiddleEntry> picked;
-            using (var zip = ZipFile.OpenRead(path))
+            using (var zip = LegacyText.OpenZip(path))
             {
                 if (settings.SplitHeight is { } height && HasTallPage(zip, height, ct))
                 {

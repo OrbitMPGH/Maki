@@ -226,7 +226,7 @@ public class MangaDeniziSourceTests
     }
 
     [Fact]
-    public async Task GetPages_throws_InvalidOperation_on_an_unexpected_reader_shape()
+    public async Task GetPages_throws_on_an_unexpected_reader_shape()
     {
         var source = SourceFor(new()
         {
@@ -236,7 +236,7 @@ public class MangaDeniziSourceTests
         var chapter = new SourceChapter(
             "mangadenizi", "solo-leveling", "solo-leveling/000", "0", 0m, null, null, "tr", null);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(chapter));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.GetPagesAsync(chapter));
         Assert.Contains("reader/solo-leveling/000", ex.Message);
     }
 

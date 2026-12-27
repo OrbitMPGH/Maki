@@ -6,9 +6,11 @@ using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Import;
+using Maki.Core.Naming;
 using Maki.Core.Inbox;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
+using Maki.Core.Reading;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Maki.Core.Storage;
@@ -622,6 +624,12 @@ public class TorrentImportService(
             .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
             .ToListAsync(ct);
         var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
+        var converted = (await db.ChapterFiles.AsNoTracking()
+                .Where(f => f.SeriesId == series.Id && f.OriginalImageFormat != null)
+                .Select(f => f.RelativePath)
+                .ToListAsync(ct))
+            .Select(p => Path.GetFileName(LibraryPaths.ComparisonKey(p)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var placed = new List<string>();
         var imported = new List<string>();
         var hardlinked = 0;
@@ -629,10 +637,16 @@ public class TorrentImportService(
         bool? linkFallback = null;
         foreach (var source in sourceFiles)
         {
-            var target = Path.Combine(seriesDir, source.Name);
+            var target = Path.Combine(seriesDir, FileNameSanitizer.Fit(source.Name, FileNameSanitizer.LongestName));
             if (direct is not null)
             {
                 target = FreeName(target, source, earlier!);
+            }
+            else
+            {
+                // Another comic under the same name ("001.cbz"): keeping the one there and reporting this one
+                // as imported lost it.
+                target = FreeName(target, source, NoNames, converted);
             }
 
             if (!File.Exists(target))
@@ -645,6 +659,7 @@ public class TorrentImportService(
                     // which is a fresh copy however the setting reads.
                     if (placement == ImportPlacement.Move && source is { IsReadyToPlace: true, Entry: null })
                     {
+                        ComicSourceConverter.RefuseLocked(source);
                         linkFallback ??= UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger);
                         MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
@@ -1403,13 +1418,18 @@ public class TorrentImportService(
     /// taking the one already there for this one would link the wrong archive. One an earlier try of this import
     /// placed is used again, and so is the very same file.
     /// </summary>
-    private static string FreeName(string target, ComicSource source, IReadOnlySet<string> earlier)
+    private static readonly HashSet<string> NoNames = [];
+
+    /// <param name="converted">See <see cref="SameComic"/>; null compares the bytes alone.</param>
+    private static string FreeName(
+        string target, ComicSource source, IReadOnlySet<string> earlier, IReadOnlySet<string>? converted = null)
     {
         var folder = Path.GetDirectoryName(target)!;
-        var stem = Path.GetFileNameWithoutExtension(target);
-        for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) && !SameBytes(source, target); n++)
+        var name = Path.GetFileName(target);
+        for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) &&
+             !(converted is null ? SameBytes(source, target) : SameComic(source, target, converted)); n++)
         {
-            target = Path.Combine(folder, $"{stem} ({n.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(target)}");
+            target = Path.Combine(folder, FileNameSanitizer.WithMark(name, $" ({n.ToString(CultureInfo.InvariantCulture)})"));
         }
 
         return target;
@@ -1461,6 +1481,31 @@ public class TorrentImportService(
         {
             logger.LogWarning(ex, "Could not take back the files of a failed import for series {SeriesId}", seriesId);
         }
+    }
+
+    /// <summary>
+    /// Whether the library's file is this comic from an earlier import. Its ComicInfo may have been written since,
+    /// or the archive rebuilt, so the pages' sizes decide; one whose pages were converted since only keeps their number.
+    /// </summary>
+    /// <param name="converted">The names of the series' files with converted pages.</param>
+    private static bool SameComic(ComicSource source, string target, IReadOnlySet<string> converted)
+    {
+        // Pages of an archive inside an archive are not known without extracting it.
+        if (source.Entry is not null || source.Slice is not null || SameBytes(source, target))
+        {
+            return true;
+        }
+
+        if (source.Kind == ComicSourceKind.Pdf || ComicFile.IsPdf(target))
+        {
+            return false;
+        }
+
+        var mine = ComicSourceScanner.PageSizes(source);
+        var theirs = ComicSourceScanner.PageSizes(target);
+        // Nothing read out of either says nothing about the two.
+        return mine.Count > 0 && (mine.SequenceEqual(theirs) ||
+               (converted.Contains(Path.GetFileName(target)) && mine.Count == theirs.Count));
     }
 
     private static bool SameBytes(ComicSource source, string target)

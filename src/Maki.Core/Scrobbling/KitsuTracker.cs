@@ -146,11 +146,48 @@ public class KitsuTracker(
             return false;
         }
 
-        var token = await tokens.GetAsync(userId, Name, ct);
-        if (token is not null && token.AccessToken.Length > 0 &&
-            (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow.AddMinutes(5)))
+        if (Usable(await tokens.GetAsync(userId, Name, ct)))
         {
             return true;
+        }
+
+        var gate = SignInLock(userId);
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await SignInAsync(userId, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// One sign-in per user at a time: Kitsu replaces the refresh token with each use, so of two at once the
+    /// second is refused. The caller that waited finds the new token stored.
+    /// </summary>
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> SignInLocks = new();
+
+    private static SemaphoreSlim SignInLock(int userId) => SignInLocks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+
+    private static bool Usable(ScrobbleToken? token) =>
+        token is not null && token.AccessToken.Length > 0 &&
+        (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow.AddMinutes(5));
+
+    private async Task<bool> SignInAsync(int userId, CancellationToken ct)
+    {
+        var token = await tokens.GetAsync(userId, Name, ct);
+        if (Usable(token))
+        {
+            return true;
+        }
+
+        // Asked for on every status poll, and what was just turned down is turned down again.
+        if (_authCache.TryGetValue(userId, out var cached) && !cached.Ok &&
+            DateTime.UtcNow - cached.CheckedAt < TimeSpan.FromMinutes(5))
+        {
+            return false;
         }
 
         if (token?.RefreshToken is not null)
@@ -166,12 +203,6 @@ public class KitsuTracker(
             }
         }
 
-        if (_authCache.TryGetValue(userId, out var cached) &&
-            DateTime.UtcNow - cached.CheckedAt < TimeSpan.FromMinutes(5))
-        {
-            return cached.Ok;
-        }
-
         var ok = false;
         try
         {
@@ -183,7 +214,7 @@ public class KitsuTracker(
             logger.LogWarning("Kitsu login failed: {Error}", e.Message);
             if (e is TrackerSignInRefusedException)
             {
-                _signInRefused[userId] = true;
+                await SignOutAsync(userId, token, ct);
             }
         }
 
@@ -208,7 +239,76 @@ public class KitsuTracker(
         }, "login", ct);
         await StoreTokenAsync(userId, body, ct);
         _cachedUserId.TryRemove(userId, out _);
-        await FetchProfileAsync(userId, ct);
+        await FetchProfileAsync(userId, ct, renew: false);
+    }
+
+    /// <summary>
+    /// A new access token after a 401: from the refresh token, or by signing in again when there is none or Kitsu
+    /// turns it down. A refused sign-in empties the stored token, so it is not sent again until it runs out.
+    /// </summary>
+    /// <param name="seenAccessToken">The token Kitsu turned down. A different one stored since is somebody else's renewal.</param>
+    private async Task RenewAsync(int userId, string? seenAccessToken, CancellationToken ct)
+    {
+        var gate = SignInLock(userId);
+        await gate.WaitAsync(ct);
+        try
+        {
+            await RenewLockedAsync(userId, seenAccessToken, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task RenewLockedAsync(int userId, string? seenAccessToken, CancellationToken ct)
+    {
+        var token = await tokens.GetAsync(userId, Name, ct);
+        if (token is { AccessToken.Length: > 0 } && token.AccessToken != seenAccessToken)
+        {
+            return;
+        }
+
+        if (token is { AccessToken.Length: 0 })
+        {
+            // Another request was refused while this one waited.
+            throw new TrackerSignInRefusedException("Kitsu refused the sign-in");
+        }
+
+        if (token?.RefreshToken is { } refresh)
+        {
+            try
+            {
+                await RefreshAsync(userId, refresh, ct);
+                return;
+            }
+            catch (TrackerSignInRefusedException e)
+            {
+                logger.LogInformation("Kitsu token refresh refused, signing in again: {Error}", e.Message);
+            }
+        }
+
+        try
+        {
+            await LoginAsync(userId, ct);
+        }
+        catch (TrackerSignInRefusedException)
+        {
+            await SignOutAsync(userId, token, ct);
+            throw;
+        }
+    }
+
+    /// <summary>Remembers a refused sign-in and empties the stored token, so neither is sent again.</summary>
+    private async Task SignOutAsync(int userId, ScrobbleToken? token, CancellationToken ct)
+    {
+        _signInRefused[userId] = true;
+        _authCache[userId] = (DateTime.UtcNow, false);
+        if (token is not null)
+        {
+            await tokens.SaveAsync(
+                new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = token.Username }, ct);
+        }
     }
 
     private async Task RefreshAsync(int userId, string refreshToken, CancellationToken ct)
@@ -276,10 +376,10 @@ public class KitsuTracker(
         _signInRefused.TryRemove(userId, out _);
     }
 
-    private async Task<string> FetchProfileAsync(int userId, CancellationToken ct)
+    private async Task<string> FetchProfileAsync(int userId, CancellationToken ct, bool renew = true)
     {
         var data = await RequestAsync(
-            userId, HttpMethod.Get, "/users?filter[self]=true&fields[users]=name", auth: true, ct: ct);
+            userId, HttpMethod.Get, "/users?filter[self]=true&fields[users]=name", auth: true, ct: ct, renew: renew);
         var user = data.TryGetProperty("data", out var arr) && arr.ValueKind == JsonValueKind.Array && arr.GetArrayLength() > 0
             ? arr[0]
             : throw new TrackerException("Kitsu profile lookup returned no user");
@@ -307,7 +407,7 @@ public class KitsuTracker(
 
     private async Task<JsonElement> RequestAsync(
         int userId, HttpMethod method, string path, bool auth = false, JsonObject? jsonBody = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool renew = true)
     {
         ThrowIfBlocked();
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -318,7 +418,9 @@ public class KitsuTracker(
             {
                 var token = await tokens.GetAsync(userId, Name, ct)
                             ?? throw new TrackerException("Kitsu is not connected");
-                bearer = token.AccessToken;
+                bearer = token.AccessToken.Length > 0
+                    ? token.AccessToken
+                    : throw new TrackerSignInRefusedException("Kitsu refused the sign-in");
             }
 
             HttpResponseMessage response;
@@ -356,16 +458,9 @@ public class KitsuTracker(
 
             try
             {
-                if ((int)response.StatusCode == 401 && auth && attempt == 0)
+                if ((int)response.StatusCode == 401 && auth && renew && attempt == 0)
                 {
-                    var token = await tokens.GetAsync(userId, Name, ct);
-                    if (token?.RefreshToken is not null)
-                    {
-                        await RefreshAsync(userId, token.RefreshToken, ct);
-                        continue;
-                    }
-
-                    await LoginAsync(userId, ct);
+                    await RenewAsync(userId, bearer, ct);
                     continue;
                 }
 

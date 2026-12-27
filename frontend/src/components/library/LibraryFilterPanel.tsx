@@ -230,7 +230,7 @@ export function LibraryFilterPanel({
       help,
     )
   const matchField = (label: string, mode: string, onChange: (mode: string) => void) => (
-    <DrillField icon={IconAdjustmentsHorizontal} title={t`Match`}>
+    <DrillField icon={IconAdjustmentsHorizontal} title={t({ message: 'Match', context: 'any or all of the rules' })}>
       <SegmentedControl
         aria-label={t`Match mode for ${label}`}
         size="xs"

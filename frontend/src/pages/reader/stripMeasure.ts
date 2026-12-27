@@ -125,6 +125,19 @@ export function anchorStripAt(
   }
 }
 
+/** The scrollTop that shows a saved anchor's point again, at whatever size its page is drawn now. */
+export function stripAnchorTop(
+  scroller: HTMLElement,
+  pages: readonly (HTMLImageElement | null)[],
+  anchor: StripAnchor,
+): number | null {
+  const element = pages[anchor.page]
+  if (!element) return null
+  const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
+  const metrics = pageMetrics(element, origin)
+  return metrics.height > 0 ? metrics.top + anchor.fraction * metrics.height : null
+}
+
 /** Reprojects a saved strip anchor to a live scrollTop, or null if the anchored page itself resized. */
 export function resolveStripAnchor(
   scroller: HTMLElement,

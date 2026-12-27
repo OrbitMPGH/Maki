@@ -131,7 +131,7 @@ public class ChapterController(
             return meta;
         }
 
-        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.Id).Select(c =>
+        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id).Select(c =>
         {
             var meta = c.File is null ? null : ((string? VolumeLabel, ChapterFileQualityDto Quality)?)MetaFor(c.File, c.Language);
             return new ChapterRowDto(

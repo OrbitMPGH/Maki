@@ -300,7 +300,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
                 ZipArchive archive;
                 try
                 {
-                    archive = new ZipArchive(stream, ZipArchiveMode.Read);
+                    archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, LegacyText.ZipNames);
                 }
                 catch (InvalidDataException)
                 {

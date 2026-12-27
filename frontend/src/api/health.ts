@@ -379,7 +379,11 @@ export function useHealthAction() {
   return useApiMutation(
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
-    { meta: { silent: true }, invalidates: ['health-workspace', 'health', 'needs-you'] },
+    {
+      meta: { silent: true },
+      // A deleted, unlinked or imported file changes the chapter counts Library and Home show.
+      invalidates: ['health-workspace', 'health', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
+    },
   )
 }
 

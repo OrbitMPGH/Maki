@@ -1,3 +1,5 @@
+using Maki.Core.Sources;
+
 namespace Maki.Sources.Common;
 
 internal static class BodyText
@@ -10,6 +12,6 @@ internal static class BodyText
     public static string Snippet(string body) => body.Length <= 100 ? body : body[..100];
 
     /// <summary>The failure for a response that is not the shape a source reads, quoting the start of its body.</summary>
-    public static InvalidOperationException Unexpected(object url, string body) =>
+    public static SourceErrorException Unexpected(object url, string body) =>
         new($"Unexpected response from {url}: {Snippet(body)}");
 }

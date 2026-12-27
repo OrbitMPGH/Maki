@@ -55,6 +55,22 @@ public sealed class OpdsCatalogTests : IDisposable
     // ---- feed shape ----
 
     [Fact]
+    public async Task AnUpgradedFileMovesTheEntrysUpdatedDate()
+    {
+        var added = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var (seriesId, _) = SeedSeriesWithChapters("Berserk", "one.cbz", ["1.jpg"], [1m], addedAt: added);
+        using (var db = _db.NewContext())
+        {
+            db.ChapterFiles.Single().ReplacedAtUtc = added.AddDays(3);
+            db.SaveChanges();
+        }
+
+        var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
+
+        Assert.Equal(added.AddDays(3), Assert.Single(feed!.Entries).Updated);
+    }
+
+    [Fact]
     public void RootIsANavigationFeedWithASearchDescriptionLink()
     {
         var xml = XDocument.Parse(OpdsXml.Render(Catalog().Root(Ctx)));

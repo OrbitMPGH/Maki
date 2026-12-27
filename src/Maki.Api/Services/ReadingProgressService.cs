@@ -196,8 +196,9 @@ public class ReadingProgressService(
     /// import would emit a delta of hundreds.
     /// </para>
     /// </summary>
+    /// <param name="readAt">When the reading did happen in Maki and was counted already: dates the last progress.</param>
     public async Task ImportSilentAsync(int userId, int seriesId, int? kavitaSeriesId, string title,
-        double maxChapter, double maxVolume, CancellationToken ct) =>
+        double maxChapter, double maxVolume, CancellationToken ct, DateTime? readAt = null) =>
         await WithGateAsync(async () =>
         {
             var now = DateTime.UtcNow;
@@ -234,6 +235,11 @@ public class ReadingProgressService(
                 state.MaxVolume = Math.Max(state.MaxVolume, maxVolume);
                 // Deliberately not touching LastProgressAt: this reading didn't happen now, and
                 // that field is what Rewind's "dropped series" staleness is measured from.
+            }
+
+            if (readAt > state.LastProgressAt)
+            {
+                state.LastProgressAt = readAt.Value;
             }
 
             state.Finished |= await IsSeriesFinishedAsync(state.SeriesId, state.MaxChapter, ct);
@@ -352,10 +358,10 @@ public class ReadingProgressService(
     /// commit in the same transaction as the progress row's <see cref="ChapterProgress.CountedAt"/>.
     /// </summary>
     public async Task<StatsEvent> UnnumberedReadEventAsync(int userId, int seriesId, string title,
-        DateTime at, CancellationToken ct) =>
+        DateTime at, CancellationToken ct, StatsEventType type = StatsEventType.ChaptersRead) =>
         new()
         {
-            Type = StatsEventType.ChaptersRead,
+            Type = type,
             UserId = userId,
             Timestamp = at,
             SeriesId = seriesId,

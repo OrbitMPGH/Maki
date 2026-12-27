@@ -65,6 +65,23 @@ public class TagService(MakiDbContext db)
         }
     }
 
+    /// <summary>
+    /// Runs a change to series tag links, and once more from a fresh read when another save of the same
+    /// links got in between, as a double click on Save does.
+    /// </summary>
+    public static async Task<T> SaveLinksAsync<T>(MakiDbContext db, Func<Task<T>> change)
+    {
+        try
+        {
+            return await change();
+        }
+        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || DbErrors.IsUniqueViolation(e))
+        {
+            db.ChangeTracker.Clear();
+            return await change();
+        }
+    }
+
     /// <summary>The labels of the series' user tags, for ComicInfo's SeriesGroup.</summary>
     public static Task<List<string>> LabelsForSeriesAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
         db.SeriesTags

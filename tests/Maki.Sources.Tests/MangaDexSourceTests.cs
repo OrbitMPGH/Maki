@@ -389,6 +389,22 @@ public class MangaDexSourceTests
         $"\"attributes\":{{\"name\":\"{(official ? "Manga UP!" : "Fan Scans")}\",\"official\":{(official ? "true" : "false")}}}}}]}}";
 
     [Fact]
+    public async Task An_upload_without_a_group_is_known_by_its_uploader()
+    {
+        var chapter = FeedChapter("11111111-1111-1111-1111-111111111111", "9", null, 31, official: false)
+            .Replace("\"scanlation_group\"", "\"user\"").Replace("\"name\"", "\"username\"");
+        var factory = new FakeHttpClientFactory(new()
+        {
+            ["feed"] = $"{{\"result\":\"ok\",\"response\":\"collection\",\"limit\":500,\"offset\":0,\"total\":1,\"data\":[{chapter}]}}"
+        });
+
+        var chapters = await new MangaDexSource(factory).ListChaptersAsync("2bc33c69");
+
+        Assert.Equal("Fan Scans", Assert.Single(chapters).Group);
+        Assert.Contains("includes[]=user", Assert.Single(factory.Requests));
+    }
+
+    [Fact]
     public async Task The_listing_carries_page_counts_and_the_publishers_numbering()
     {
         var data = string.Join(",",

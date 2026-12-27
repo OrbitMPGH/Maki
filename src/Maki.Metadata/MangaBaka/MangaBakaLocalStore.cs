@@ -243,6 +243,12 @@ public class MangaBakaLocalStore(
         }
 
         var exactIds = await RunIdMatchAsync(conn, match, allowed, restriction, limit, ct);
+        var inside = await RunInsideMatchAsync(conn, text, exactIds.Count, allowed, restriction, limit, ct);
+        if (inside.Count > 0)
+        {
+            return (ToRankedPairs(inside.Concat(exactIds).Distinct().Take(Math.Max(1, limit)).ToList()), null);
+        }
+
         if (exactIds.Count == 0)
         {
             var byParts = await RunPartsMatchAsync(conn, text, allowed, restriction, limit, ct);
@@ -380,6 +386,25 @@ public class MangaBakaLocalStore(
         }
 
         var exact = await RunMatchAsync(conn, match, allowed, restriction, limit, ct);
+        var inside = await RunInsideMatchAsync(conn, text, exact.Count, allowed, restriction, limit, ct);
+        if (inside.Count > 0)
+        {
+            exact = (await ListByIdsAsync(conn, inside, allowed, limit, ct))
+                .Concat(exact).DistinctBy(hit => hit.ProviderId).Take(Math.Max(1, limit)).ToList();
+        }
+
+        // The text rank puts "One" behind dozens of longer titles that start with it, past the end of the list.
+        if (exact.Count > 0 && Intersect(restriction, [.. await GetExactTitleIdsAsync(conn, text, ct)]) is { Count: > 0 } titled)
+        {
+            exact = (await ListByIdsAsync(conn, await ByPopularityAsync(conn, titled, ct), allowed, limit, ct))
+                .Concat(exact).DistinctBy(hit => hit.ProviderId).Take(Math.Max(1, limit)).ToList();
+        }
+
+        if (inside.Count > 0)
+        {
+            return new TitleSearchOutcome(exact, null, credits.Credits);
+        }
+
         if (exact.Count == 0)
         {
             var byParts = await RunPartsMatchAsync(conn, text, allowed, restriction, limit, ct);
@@ -701,6 +726,67 @@ public class MangaBakaLocalStore(
         return await RunMatchAsync(conn, any, allowed, restriction, limit, ct);
     }
 
+    /// <summary>
+    /// The index keeps a run of CJK text as one word, so "巨人" finds the titles that start with it and not
+    /// "進撃の巨人". For a query of only such text this reads the titles themselves, most popular series first.
+    /// It costs a pass over every title, so it runs only when the word index left room in the list, or for a
+    /// few characters, where the titles that start with them are rarely the ones meant.
+    /// </summary>
+    private async Task<IReadOnlyList<long>> RunInsideMatchAsync(
+        SqliteConnection conn,
+        string text,
+        int found,
+        IReadOnlyList<string> allowed,
+        IReadOnlyCollection<long>? restrictToIds,
+        int limit,
+        CancellationToken ct)
+    {
+        const int shortText = 4;
+        if (ScriptParts(text) is not [{ Length: >= 2 } part] || !part.All(IsCjk) || (found >= limit && part.Length > shortText))
+        {
+            return [];
+        }
+
+        using var cmd = conn.CreateCommand();
+        var variants = ChineseScript.Variants(part).ToList();
+        var restriction = restrictToIds is null
+            ? "1=1"
+            : $"s.id IN ({string.Join(",", restrictToIds.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
+        cmd.CommandText = $"""
+            SELECT s.id
+            FROM (
+                SELECT DISTINCT series_id
+                FROM {MangaBakaDumpService.SearchTableName}
+                WHERE {string.Join(" OR ", variants.Select((_, i) => $"instr(title, $part{i}) > 0"))}
+            ) m
+            JOIN {MangaBakaDumpService.BrowseSource(conn)} s ON s.id = m.series_id
+            WHERE s.type != 'novel'
+              AND {restriction}
+              AND s.content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})
+            ORDER BY s.popularity_global_current IS NULL, s.popularity_global_current
+            LIMIT $limit
+            """;
+        for (var i = 0; i < variants.Count; i++)
+        {
+            cmd.Parameters.AddWithValue($"$part{i}", variants[i]);
+        }
+
+        for (var i = 0; i < allowed.Count; i++)
+        {
+            cmd.Parameters.AddWithValue($"$allow{i}", allowed[i]);
+        }
+
+        cmd.Parameters.AddWithValue("$limit", Math.Max(1, limit));
+        var ids = new List<long>();
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(reader.GetInt64(0));
+        }
+
+        return ids;
+    }
+
     /// <summary>One part of <see cref="RunPartsMatchAsync"/>, in either Chinese script.</summary>
     private static string PartExpression(string part, bool prefix) =>
         string.Join(" OR ", ChineseScript.Variants(part).Select(v => prefix ? $"\"{v}\" *" : $"\"{v}\""));
@@ -759,6 +845,24 @@ public class MangaBakaLocalStore(
     {
         using var conn = Open();
         return await GetExactTitleIdsAsync(conn, query, ct);
+    }
+
+    private static async Task<List<long>> ByPopularityAsync(SqliteConnection conn, IReadOnlyCollection<long> ids, CancellationToken ct)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            ORDER BY popularity_global_current IS NULL, popularity_global_current
+            """;
+        var ordered = new List<long>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ordered.Add(reader.GetInt64(0));
+        }
+
+        return ordered;
     }
 
     private async Task<IReadOnlySet<long>> GetExactTitleIdsAsync(

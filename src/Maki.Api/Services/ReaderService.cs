@@ -41,6 +41,8 @@ public class ReaderService(
         QualityTier FileTier = QualityTier.Unknown)
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
+
+        public bool IsWholeFile => StartPage == 0 && PageCount == Pages.Count;
     }
 
     /// <summary>
@@ -110,13 +112,13 @@ public class ReaderService(
 
         var file = row.File;
         var absolute = LibraryPaths.Resolve(row.RootPath, file.RelativePath);
-        if (absolute is null || StampOf(absolute) is not { } stamp)
+        if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
         {
             logger.LogWarning("Chapter {ChapterId} file is missing: {Path}", chapterId, file.RelativePath);
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, absolute, ct);
+        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -124,11 +126,11 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
-        var pageSlice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
         archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
 
         return new ChapterSlice(
-            row.Chapter, row.Series, file.Id, absolute, file.Size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
+            row.Chapter, row.Series, file.Id, absolute, size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
             info.Entries, file.Tier);
     }
 
@@ -201,24 +203,25 @@ public class ReaderService(
         }
 
         var absolute = LibraryPaths.Resolve(row.RootPath, file.RelativePath);
-        if (absolute is null || StampOf(absolute) is not { } stamp)
+        if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
         {
             logger.LogWarning("Chapter {ChapterId} file is missing: {Path}", chapterId, file.RelativePath);
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, absolute, ct);
+        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        var slice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
         archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
         return slice;
     }
 
+    /// <summary>The size comes from the disk, not the row, which is behind until a rescan when the file was replaced outside Maki.</summary>
     private static (long Stamp, long Size)? StampAndSizeOf(string absolutePath)
     {
         var info = new FileInfo(absolutePath);
@@ -269,12 +272,12 @@ public class ReaderService(
             }
 
             var absolute = LibraryPaths.Resolve(row.RootPath, row.File.RelativePath);
-            if (absolute is null || StampOf(absolute) is not { } stamp)
+            if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
             {
                 continue;
             }
 
-            var info = await archives.GetAsync(row.File.Id, row.File.Size, absolute, ct);
+            var info = await archives.GetAsync(row.File.Id, size, stamp, absolute, ct);
             if (info.Pages.Count == 0)
             {
                 continue;
@@ -282,7 +285,7 @@ public class ReaderService(
 
             var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
             slices[row.Chapter.Id] = new ChapterSlice(
-                row.Chapter, row.Series, row.File.Id, absolute, row.File.Size, info.Pages, start, count, stamp,
+                row.Chapter, row.Series, row.File.Id, absolute, size, info.Pages, start, count, stamp,
                 EdgeKeyOf(info, start, count), info.Entries);
         }
 
@@ -374,7 +377,7 @@ public class ReaderService(
             }
             else
             {
-                misses.Add((row.Id, row.Number, row.FileId, row.Size, row.SharesFile, absolute, stamp));
+                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp));
             }
         }
 
@@ -383,7 +386,7 @@ public class ReaderService(
             new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
             async (miss, token) =>
             {
-                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Path, token);
+                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token);
                 if (info.Pages.Count > 0)
                 {
                     var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);
@@ -507,8 +510,9 @@ public class ReaderService(
     /// <summary>
     /// The previous/next downloaded chapter of the same series and language, skipping chapters with
     /// Wanted off (a special that came inside a volume file) the way Continue reading does; on a None
-    /// series every switch is off, so there they all count. The open chapter always keeps its place,
-    /// with or without a file.
+    /// series every switch is off, so there they all count, and so does a whole volume, whose switch is
+    /// always off. The open chapter always keeps its place, with or without a file. Chapters that open
+    /// the same whole file as this one are passed over: Next would show the same pages from the start.
     /// </summary>
     public async Task<(int? Previous, int? Next)> NeighboursAsync(Chapter chapter, CancellationToken ct)
     {
@@ -520,15 +524,41 @@ public class ReaderService(
         var siblings = await db.Chapters
             .AsNoTracking()
             .Where(c => c.SeriesId == chapter.SeriesId && c.Language == chapter.Language
-                && (c.Id == chapter.Id || (c.ChapterFileId != null && (unmonitored || c.Wanted))))
-            .Select(c => new { c.Id, c.Number, c.Volume })
+                && (c.Id == chapter.Id || (c.ChapterFileId != null &&
+                    (unmonitored || c.Wanted || (c.Number == null && !c.IsOneShot && c.Volume != null)))))
+            .Select(c => new { c.Id, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId })
             .ToListAsync(ct);
-        var ordered = ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.Id).Select(c => c.Id).ToList();
+        var sharing = siblings
+            .Where(c => c.Id != chapter.Id && c.ChapterFileId is not null && c.ChapterFileId == chapter.ChapterFileId)
+            .Select(c => c.Id)
+            .ToList();
+        var samePages = await SamePagesAsync(chapter.Id, sharing, ct);
+        var ordered = ChapterOrder.Sort(
+                siblings.Where(c => !samePages.Contains(c.Id)), c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id)
+            .Select(c => c.Id)
+            .ToList();
         var at = ordered.IndexOf(chapter.Id);
         return at < 0
             ? (null, null)
             : (at > 0 ? ordered[at - 1] : null,
                 at + 1 < ordered.Count ? ordered[at + 1] : null);
+    }
+
+    /// <summary>
+    /// Which of <paramref name="sharing"/>, chapters on the same file as <paramref name="chapterId"/>, open
+    /// the whole file as it does: a volume whose page names don't say where each chapter starts.
+    /// </summary>
+    private async Task<HashSet<int>> SamePagesAsync(int chapterId, IReadOnlyCollection<int> sharing, CancellationToken ct)
+    {
+        if (sharing.Count == 0)
+        {
+            return [];
+        }
+
+        var slices = await SlicesAsync([chapterId, .. sharing], ct);
+        return slices.TryGetValue(chapterId, out var own) && own.IsWholeFile
+            ? [.. sharing.Where(id => slices.TryGetValue(id, out var other) && other.IsWholeFile)]
+            : [];
     }
 
     /// <summary>
@@ -611,10 +641,10 @@ public class ReaderService(
         var siblings = await db.Chapters
             .AsNoTracking()
             .Where(c => c.SeriesId == seriesId && c.Language == language && c.ChapterFileId != null)
-            .Select(c => new { c.Id, c.Number, c.Volume })
+            .Select(c => new { c.Id, c.Number, c.Volume, c.IsOneShot })
             .ToListAsync(ct);
 
-        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.Id).Select(c => c.Id)];
+        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id).Select(c => c.Id)];
     }
 
     /// <summary>
@@ -781,12 +811,74 @@ public class ReaderService(
         // Only the save that flipped the row gets here, and only once its write has committed.
         if (written.JustCompleted)
         {
-            await OnChapterCompletedAsync(slice.Series, chapter, written.At, CancellationToken.None);
-            await ArmRatingCheckpointAsync(slice.Series, chapter);
+            var last = await CompleteSamePagesAsync(slice, written.At, CancellationToken.None);
+            await OnChapterCompletedAsync(slice.Series, last, written.At, CancellationToken.None);
+            await ArmRatingCheckpointAsync(slice.Series, last);
             prepareAhead?.Nudge();
         }
 
         return written.JustCompleted;
+    }
+
+    /// <summary>
+    /// Reading a volume whose page names don't say where each chapter starts reads every chapter on it,
+    /// so the others are finished with the one that was open. They are ticked off in bulk: one sitting,
+    /// one read counted. Returns the furthest chapter read. A failure costs the others their tick and
+    /// nothing else.
+    /// </summary>
+    private async Task<Chapter> CompleteSamePagesAsync(ChapterSlice slice, DateTime at, CancellationToken ct)
+    {
+        var chapter = slice.Chapter;
+        if (!slice.IsWholeFile)
+        {
+            return chapter;
+        }
+
+        try
+        {
+            var sharing = await db.Chapters.AsNoTracking()
+                .Where(c => c.ChapterFileId == slice.ChapterFileId && c.Id != chapter.Id && c.Language == chapter.Language)
+                .ToListAsync(ct);
+            var same = await SamePagesAsync(chapter.Id, sharing.Select(c => c.Id).ToList(), ct);
+            if (same.Count == 0)
+            {
+                return chapter;
+            }
+
+            var rows = await db.ChapterProgress.Where(p => same.Contains(p.ChapterId)).ToDictionaryAsync(p => p.ChapterId, ct);
+            foreach (var other in sharing.Where(c => same.Contains(c.Id)))
+            {
+                if (!rows.TryGetValue(other.Id, out var row))
+                {
+                    row = new ChapterProgress { SeriesId = other.SeriesId, ChapterId = other.Id, StartedAt = at };
+                    db.ChapterProgress.Add(row);
+                }
+                else if (row is { Completed: true, Watched: false } || row.UpdatedAt > at)
+                {
+                    continue;
+                }
+
+                row.PageIndex = slice.PageCount - 1;
+                row.PageCount = slice.PageCount;
+                row.Completed = true;
+                row.CompletedAt = at;
+                row.BulkMarked = true;
+                row.Watched = false;
+                row.External = false;
+                row.UnreadAt = null;
+                row.UpdatedAt = at;
+            }
+
+            await db.SaveChangesAsync(ct);
+            return sharing.Where(c => same.Contains(c.Id)).Append(chapter)
+                .MaxBy(c => (c.Number ?? decimal.MinValue, c.Volume ?? int.MinValue))!;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Finishing the other chapters on file {FileId} failed", slice.ChapterFileId);
+            db.ChangeTracker.Clear();
+            return chapter;
+        }
     }
 
     private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted);
@@ -890,7 +982,8 @@ public class ReaderService(
         // with its event so no later completion (after a mark-unread) can count it again.
         if (justCompleted && chapter.Number is null && row.CountedAt is null)
         {
-            db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct));
+            db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct,
+                Chapter.IsVolumeEntry(chapter) ? StatsEventType.VolumesRead : StatsEventType.ChaptersRead));
             row.CountedAt = DateTime.UtcNow;
         }
 
@@ -1400,12 +1493,21 @@ public class ReaderService(
 
             // A one-shot's read was counted with the progress write; see ReadingProgressService.
             // RecordUnnumberedReadAsync for why it never moves the mark.
-            if (chapter.Number is null)
+            if (chapter.Number is null && !Chapter.IsVolumeEntry(chapter))
             {
                 return;
             }
 
             var (maxChapter, maxVolume) = await RecomputeMarksAsync(series.Id, ct);
+            if (chapter.Number is null)
+            {
+                // A whole volume was counted the same way, but its volume does move the mark, which is
+                // what the trackers are sent.
+                await progress.ImportSilentAsync(UserId, series.Id, kavitaSeriesId: null, series.Title,
+                    maxChapter, maxVolume, ct, readAt: at);
+                return;
+            }
+
             await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at);
         }
         catch (Exception e) when (e is not OperationCanceledException)

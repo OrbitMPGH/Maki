@@ -10,6 +10,82 @@ public class SourceChapterListTests
         new("test", "series-1", id, number?.ToString(), number, volume, title, language, released);
 
     [Fact]
+    public void A_repeated_extra_skips_a_number_the_source_already_uses()
+    {
+        var result = SourceChapterList.Normalize(
+            [Ch(null, id: "a", title: "Bonus"), Ch(null, id: "b", title: "Bonus (2)"), Ch(null, id: "c", title: "Bonus")]);
+
+        Assert.Equal(["Bonus", "Bonus (2)", "Bonus (3)"], result.Select(c => c.Title).Order());
+        Assert.Equal("Bonus (3)", result.Single(c => c.SourceChapterId == "c").Title);
+    }
+
+    [Fact]
+    public void Extras_of_a_newest_first_list_keep_their_order_when_seasons_start_over_or_only_dates_tell()
+    {
+        var seasons = SourceChapterList.Normalize(
+            [Ch(1, 3, id: "s3-1"), Ch(null, id: "new", title: "Bonus"), Ch(2, 1, id: "s1-2"), Ch(1, 1, id: "s1-1"), Ch(null, id: "old", title: "Bonus")]);
+        var dated = SourceChapterList.Normalize(
+            [Ch(null, id: "new", title: "Bonus", released: new(2026, 2, 1)), Ch(null, id: "old", title: "Bonus", released: new(2026, 1, 1))]);
+
+        Assert.Equal("Bonus", seasons.Single(c => c.SourceChapterId == "old").Title);
+        Assert.Equal("Bonus", dated.Single(c => c.SourceChapterId == "old").Title);
+    }
+
+    private static SourceChapter Labelled(string label, string id)
+    {
+        var parsed = Maki.Core.Parsing.ChapterNumberParser.Parse(label);
+        return new("test", "series-1", id, label, parsed.Number, parsed.Volume, null, "en", null);
+    }
+
+    [Fact]
+    public void Plain_chapters_beside_a_second_season_that_starts_over_are_season_1()
+    {
+        var result = SourceChapterList.Normalize([Labelled("S2 - Chapter 1", "b"), Labelled("Chapter 2", "c"), Labelled("Chapter 1", "a")]);
+
+        Assert.Equal([("a", 1), ("b", 2), ("c", 1)], result.Select(c => (c.SourceChapterId, c.Volume!.Value)));
+    }
+
+    [Fact]
+    public void A_season_that_counts_on_is_no_volume()
+    {
+        var result = SourceChapterList.Normalize([Labelled("S2 - Chapter 51", "b"), Labelled("Chapter 50", "a")]);
+
+        Assert.All(result, c => Assert.Null(c.Volume));
+    }
+
+    [Fact]
+    public void Extras_sharing_a_title_are_numbered_oldest_first()
+    {
+        var result = SourceChapterList.Normalize(
+            [Ch(2, id: "2"), Ch(null, id: "new", title: "Bonus"), Ch(1, id: "1"), Ch(null, id: "old", title: "bonus")]);
+
+        Assert.Equal("bonus", result.Single(c => c.SourceChapterId == "old").Title);
+        Assert.Equal("Bonus (2)", result.Single(c => c.SourceChapterId == "new").Title);
+    }
+
+    [Fact]
+    public void One_extra_listed_twice_or_by_two_groups_keeps_its_title()
+    {
+        var twice = SourceChapterList.Normalize([Ch(null, id: "a", title: "Bonus"), Ch(null, id: "a", title: "Bonus")]);
+        var groups = ScanlationGroupChoice.Pick(
+            [Ch(null, id: "a", title: "Bonus") with { Group = "A" }, Ch(null, id: "b", title: "Bonus") with { Group = "B" }],
+            ScanlationGroupPreference.None);
+
+        Assert.Equal("Bonus", Assert.Single(twice).Title);
+        Assert.Equal("Bonus", Assert.Single(groups).Title);
+    }
+
+    [Fact]
+    public void Extras_of_one_group_sharing_a_title_are_all_picked()
+    {
+        var picked = ScanlationGroupChoice.Pick(
+            [Ch(null, id: "a", title: "Bonus") with { Group = "A" }, Ch(null, id: "b", title: "Bonus") with { Group = "A" }],
+            ScanlationGroupPreference.None);
+
+        Assert.Equal(["Bonus", "Bonus (2)"], picked.Select(c => c.Title).Order());
+    }
+
+    [Fact]
     public void Orders_Ascending_By_Number()
     {
         var result = SourceChapterList.Normalize([Ch(3), Ch(1), Ch(2)]);
@@ -87,7 +163,7 @@ public class SourceChapterListTests
             Ch(null, volume: 1, id: "c", title: "extra"),
         ]);
 
-        Assert.Equal(["a", "b"], result.Select(c => c.SourceChapterId));
+        Assert.Equal(["Extra", "Afterword", "extra (2)"], result.Select(c => c.Title));
     }
 
     [Fact]
@@ -108,8 +184,8 @@ public class SourceChapterListTests
             Ch(null, id: "c") with { NumberRaw = "special" },
         ]);
 
-        Assert.Equal(["a", "b"], result.Select(c => c.SourceChapterId));
-        Assert.Equal(["Special", "Extra"], result.Select(c => c.Title));
+        Assert.Equal(["a", "b", "c"], result.Select(c => c.SourceChapterId));
+        Assert.Equal(["Special", "Extra", "special (2)"], result.Select(c => c.Title));
     }
 
     [Fact]

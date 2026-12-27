@@ -41,12 +41,24 @@ public sealed class ProxyRoutingHandler(Func<Uri?, HttpMessageHandler> build) : 
         EnableMultipleHttp2Connections = true,
     };
 
+    private HttpMessageHandler Build(Uri? proxy, bool ownCookies)
+    {
+        var handler = build(proxy);
+        if (ownCookies && handler is SocketsHttpHandler sockets)
+        {
+            sockets.UseCookies = false;
+        }
+
+        return handler;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var route = ProxyRoute.Of(request);
-        var invoker = _routes.GetOrAdd(route.Fingerprint, _ => new Lazy<HttpMessageInvoker>(
-            () => new HttpMessageInvoker(build(route.Proxy), disposeHandler: true))).Value;
+        var ownCookies = ProxyRoute.SendsOnlyOwnCookies(request);
+        var invoker = _routes.GetOrAdd(ownCookies ? route.Fingerprint + "|own-cookies" : route.Fingerprint,
+            _ => new Lazy<HttpMessageInvoker>(() => new HttpMessageInvoker(Build(route.Proxy, ownCookies), disposeHandler: true))).Value;
 
         if (route.IsDirect)
         {

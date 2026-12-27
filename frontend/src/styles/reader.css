@@ -148,6 +148,8 @@ body.reader-open {
   overscroll-behavior: contain;
   /* Keeps the browser's own double-tap zoom and its tap delay out of the way of the reader's. */
   touch-action: manipulation;
+  /* Takes the focus so the arrow keys scroll it; it is the whole screen, so a ring says nothing. */
+  outline: none;
 }
 /* The last chapter's page, held over the next one until that can be drawn (heldPicture.tsx). */
 .reader-held {

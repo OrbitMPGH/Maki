@@ -260,8 +260,9 @@ public sealed class RootFolderPathService(
         var p = System.IO.Path.TrimEndingDirectorySeparator(path);
         var f = System.IO.Path.TrimEndingDirectorySeparator(folder);
         return string.Equals(p, f, PathComparison)
+            // A drive root ("D:\\", "/") keeps its separator.
             || (p.Length > f.Length && p.StartsWith(f, PathComparison)
-                && (p[f.Length] == System.IO.Path.DirectorySeparatorChar || p[f.Length] == System.IO.Path.AltDirectorySeparatorChar));
+                && (System.IO.Path.EndsInDirectorySeparator(f) || p[f.Length] == System.IO.Path.DirectorySeparatorChar || p[f.Length] == System.IO.Path.AltDirectorySeparatorChar));
     }
 
     internal static string? Rebase(string path, string oldRoot, string newRoot)

@@ -25,15 +25,25 @@ internal static partial class EpisodeTitles
     /// as the volume, in list order (oldest first). A number its season already used is null, so a
     /// "Special Episode 3" after "Episode 3", or a season that restarts without saying so, never takes
     /// an earlier episode's place; such an episode is listed unnumbered under its title.
+    /// Episodes before the first marked season are season 1 when that one is a later season: with no
+    /// season of their own, "S2 Episode 1" was taken for the same chapter as "Episode 1".
     /// </summary>
     public static List<(decimal? Number, int? Season)> Numbers(IReadOnlyList<string> titles)
     {
         var seen = new HashSet<(decimal, int?)>();
-        var result = new List<(decimal? Number, int? Season)>(titles.Count);
-        foreach (var title in titles)
+        var firstMarked = -1;
+        for (var i = 0; i < titles.Count && firstMarked < 0; i++)
         {
-            var season = Season(title);
+            firstMarked = Season(titles[i]) is not null ? i : -1;
+        }
+
+        var unmarkedFirst = firstMarked > 0 && Season(titles[firstMarked]) == 2;
+        var result = new List<(decimal? Number, int? Season)>(titles.Count);
+        for (var i = 0; i < titles.Count; i++)
+        {
+            var title = titles[i];
             var number = ChapterNumberParser.Parse(title).NumberWithPart;
+            var season = Season(title) ?? (unmarkedFirst && i < firstMarked && number is not null ? 1 : null);
             result.Add(number is { } value && seen.Add((value, season)) ? (value, season) : (null, season));
         }
 

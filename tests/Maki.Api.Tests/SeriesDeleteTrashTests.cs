@@ -88,6 +88,43 @@ public class SeriesDeleteTrashTests : IDisposable
         return (series.Id, trashed, kept);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_says_how_many_files_are_still_there(bool permanent)
+    {
+        var (seriesId, _, kept) = Seed();
+        // Windows refuses an open file; Linux refuses a change to a folder without the write bit.
+        using var held = OperatingSystem.IsWindows() ? new FileStream(kept, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+        if (!OperatingSystem.IsWindows())
+        {
+            if (Environment.UserName == "root")
+            {
+                return;
+            }
+
+            File.SetUnixFileMode(Path.GetDirectoryName(kept)!, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        try
+        {
+            using var db = _db.NewContext();
+            var result = await Controller(db).Delete(seriesId, deleteFiles: true, TestDeletion.For(db), default, permanent);
+
+            Assert.Equal(1, Assert.IsType<SeriesController.SeriesRemovedDto>(Assert.IsType<OkObjectResult>(result).Value).FailedFiles);
+            Assert.Empty(db.Series);
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(Path.GetDirectoryName(kept)!, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        Assert.True(File.Exists(kept));
+    }
+
     [Fact]
     public async Task Delete_keeping_files_leaves_the_trashed_originals()
     {

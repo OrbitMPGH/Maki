@@ -217,7 +217,7 @@ export const CAUSES: Record<string, Cause> = {
       icon: IconFolder,
       title: path
         ? t`Maki can't write to ${path}`
-        : plural(folders, { one: `Maki can't write to a library folder`, other: `Maki can't write to # library folders` }),
+        : plural(folders, { 1: `Maki can't write to a library folder`, other: `Maki can't write to # library folders` }),
       reason: downloads(entry),
       short: msg`Folder not writable`,
     }
@@ -225,7 +225,7 @@ export const CAUSES: Record<string, Cause> = {
   upgradeBlocked: (entry, _source, words) => ({
     icon: IconFolder,
     title: plural(entry.count, {
-      one: `The better copy couldn't be put in place`,
+      1: `The better copy couldn't be put in place`,
       other: `# better copies couldn't be put in place`,
     }),
     reason: downloadsAndWhy(entry, words),
@@ -233,7 +233,7 @@ export const CAUSES: Record<string, Cause> = {
   }),
   needsPurchase: (entry, source) => ({
     icon: IconLock,
-    title: plural(entry.count, { one: `${source} wants this chapter bought`, other: `${source} wants these chapters bought` }),
+    title: plural(entry.count, { 1: `${source} wants this chapter bought`, other: `${source} wants these chapters bought` }),
     reason: downloads(entry),
     short: msg`Chapters not bought`,
     covers: true,
@@ -241,7 +241,7 @@ export const CAUSES: Record<string, Cause> = {
   earlyAccess: (entry, source) => ({
     icon: IconLock,
     title: plural(entry.count, {
-      one: `${source} has this chapter in early access`,
+      1: `${source} has this chapter in early access`,
       other: `${source} has these chapters in early access`,
     }),
     reason: downloads(entry),
@@ -256,7 +256,7 @@ export const CAUSES: Record<string, Cause> = {
   }),
   noSource: (entry, _source, words) => ({
     icon: IconLinkOff,
-    title: plural(entry.count, { one: 'No source has this chapter', other: 'No source has these chapters' }),
+    title: plural(entry.count, { 1: 'No source has this chapter', other: 'No source has these chapters' }),
     reason: entry.facts.reason === 'error.download.noMoreSources' ? downloads(entry) : downloadsAndWhy(entry, words),
     short: msg`Chapters without source`,
     covers: true,
@@ -266,10 +266,10 @@ export const CAUSES: Record<string, Cause> = {
     title:
       entry.facts.reason === 'error.download.torrentRemoved' || entry.facts.reason === 'error.download.torrentMissing'
         ? plural(entry.count, {
-            one: 'The torrent is not in the download client',
+            1: 'The torrent is not in the download client',
             other: '# torrents are not in the download client',
           })
-        : plural(entry.count, { one: `The torrent doesn't move`, other: `# torrents don't move` }),
+        : plural(entry.count, { 1: `The torrent doesn't move`, other: `# torrents don't move` }),
     reason: downloadsAndWhy(entry, words),
     short: msg`Torrent is stuck`,
     covers: true,
@@ -292,14 +292,14 @@ export const CAUSES: Record<string, Cause> = {
   }),
   releaseUnusable: (entry, _source, words) => ({
     icon: IconFileOff,
-    title: plural(entry.count, { one: `This release can't be used`, other: `# releases can't be used` }),
+    title: plural(entry.count, { 1: `This release can't be used`, other: `# releases can't be used` }),
     reason: downloadsAndWhy(entry, words),
     short: msg`Release not usable`,
     covers: true,
   }),
   gone: (entry) => ({
     icon: IconGhost,
-    title: plural(entry.count, { one: 'This chapter is gone', other: 'These chapters are gone' }),
+    title: plural(entry.count, { 1: 'This chapter is gone', other: 'These chapters are gone' }),
     reason: downloads(entry),
     short: msg`Chapters are gone`,
     covers: true,
@@ -389,6 +389,13 @@ function check(entry: NeedsYouEntry): Words {
       return { icon: IconFolder, title: t`Maki can't read its repair folder`, reason: started, short: msg`Repair folder unreadable` }
     case 'health.check.diskUnavailable':
       return { icon: IconServer, title: t`Maki can't tell how full a disk is`, reason: started, short: msg`Disk not readable` }
+    case 'health.check.configOnShare':
+      return {
+        icon: IconServer,
+        title: t`The config folder is on a network share`,
+        reason: t`SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk.`,
+        short: msg`Config on a network share`,
+      }
     case 'health.check.browserFailed':
       return {
         icon: IconWorld,
@@ -548,7 +555,7 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
               : plural(count, { one: '# comic waits in the drop folder', other: '# comics wait in the drop folder' }),
       reason: files.length > 0 ? formatList(listed) : text(entry.facts.problem),
       short: msg`Drop folder waits`,
-      main: plural(count, { one: 'Look at the file', other: 'Look at # files' }),
+      main: plural(count, { 1: 'Look at the file', other: 'Look at # files' }),
     }
   },
   'drop-folder-offline': (entry) => {
@@ -571,7 +578,7 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
       reason: entry.count === 1 ? since(entry) : names(entry),
       short: msg`Requests wait`,
       covers: true,
-      main: plural(entry.count, { one: 'Answer the request', other: 'Answer # requests' }),
+      main: plural(entry.count, { 1: 'Answer the request', other: 'Answer # requests' }),
     }
   },
   'folder-offline': (entry) => {
@@ -637,7 +644,7 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
       short:
         problem === 'missing' ? msg`Files are missing` : problem && DAMAGED.has(problem) ? msg`Files are damaged` : msg`Files need a look`,
       covers: true,
-      main: plural(entry.count, { one: 'Look at the file', other: 'Look at # files' }),
+      main: plural(entry.count, { 1: 'Look at the file', other: 'Look at # files' }),
     }
   },
   'repair-review': (entry) => {
@@ -651,7 +658,7 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
       reason: entry.count === 1 ? since(entry) : names(entry, 0),
       short: msg`Repair waits`,
       covers: true,
-      main: plural(entry.count, { one: 'Look at the repair', other: 'Look at # repairs' }),
+      main: plural(entry.count, { 1: 'Look at the repair', other: 'Look at # repairs' }),
     }
   },
   'repair-failed': (entry) => {
@@ -704,7 +711,7 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
       title: plural(entry.count, { one: `# series found no match on ${name}`, other: `# series found no match on ${name}` }),
       reason: names(entry),
       short: msg`Series not matched`,
-      main: plural(entry.count, { one: 'Match the series', other: 'Match # series' }),
+      main: plural(entry.count, { 1: 'Match the series', other: 'Match # series' }),
     }
   },
   'kavita-down': (entry) => ({

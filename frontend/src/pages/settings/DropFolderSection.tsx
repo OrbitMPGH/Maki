@@ -82,9 +82,9 @@ export function DropFolderSection() {
                 <Trans>Couldn't read the folder</Trans>
               </span>
             ) : stored.placement === 'move' ? (
-              <Plural value={stored.intervalMinutes} one="Every minute, moves" other="Every # minutes, moves" />
+              <Plural value={stored.intervalMinutes} _1="Every minute, moves" other="Every # minutes, moves" />
             ) : (
-              <Plural value={stored.intervalMinutes} one="Every minute, copies" other="Every # minutes, copies" />
+              <Plural value={stored.intervalMinutes} _1="Every minute, copies" other="Every # minutes, copies" />
             )
           }
         </SettingsSummary>

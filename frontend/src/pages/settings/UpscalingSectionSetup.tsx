@@ -638,7 +638,7 @@ function MeasureStep({
             step={step}
             label={t`Compare its pages with the CPU`}
             detail={t`Each page size is checked once.`}
-            result={t`Match`}
+            result={t({ message: 'Match', context: 'both came out the same' })}
           />
         )
       case 'time': {

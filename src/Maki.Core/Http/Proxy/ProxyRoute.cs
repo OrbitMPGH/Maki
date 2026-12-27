@@ -39,6 +39,17 @@ public sealed class ProxyRoute : IEquatable<ProxyRoute>
 
     public void ApplyTo(HttpRequestMessage request) => request.Options.Set(Option, this);
 
+    private static readonly HttpRequestOptionsKey<bool> OwnCookiesOption = new("maki.own-cookies");
+
+    /// <summary>
+    /// The request's own Cookie header is all it sends. The handler otherwise adds what earlier answers set,
+    /// so an old clearance or bot cookie would go out beside the one just solved.
+    /// </summary>
+    public static void SendOnlyOwnCookies(HttpRequestMessage request) => request.Options.Set(OwnCookiesOption, true);
+
+    internal static bool SendsOnlyOwnCookies(HttpRequestMessage request) =>
+        request.Options.TryGetValue(OwnCookiesOption, out var own) && own;
+
     public bool Equals(ProxyRoute? other) => other is not null && Fingerprint == other.Fingerprint;
 
     public override bool Equals(object? obj) => Equals(obj as ProxyRoute);

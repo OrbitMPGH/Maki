@@ -24,7 +24,8 @@ Home Screen" still works over plain HTTP, without the offline parts.
 - **Progress.** Pages read offline are queued on the device and sent when Maki is reachable again.
   Reading time lands on the day you actually read.
 - **iPhone and iPad.** Safari clears site data after seven days without use unless Maki is added to
-  the home screen, and only delivers push to the installed app. Install it before saving chapters.
+  the home screen, and only delivers push to the installed app. Install it before saving chapters. Maki needs iOS or
+  iPadOS 16.4 or later.
 - **Push.** Turn it on per device under **Settings → Preferences → Push to this device** (**Send
   test** checks it). **Events** above it opens a table with a Push column next to Bell. A push
   needs Bell on for that event, and push turned on for the device. New chapters and finished downloads

@@ -281,7 +281,9 @@ public static class SevenZipExtractor
     /// Small archives, plain zips, tars, and stored (uncompressed) RARs stay in-process so they never
     /// pay child-process spawn or staging disk overhead.
     /// </summary>
-    internal static bool ShouldUseNative(string archivePath, ArchiveSignature.Format format, out ToolInfo tool, out long fileLength)
+    /// <param name="anySize">Take small and stored archives too: SharpCompress already failed on this one.</param>
+    internal static bool ShouldUseNative(
+        string archivePath, ArchiveSignature.Format format, out ToolInfo tool, out long fileLength, bool anySize = false)
     {
         tool = null!;
         fileLength = 0;
@@ -305,14 +307,14 @@ public static class SevenZipExtractor
             return false;
         }
 
-        if (fileLength < MinArchiveBytes)
+        if (!anySize && fileLength < MinArchiveBytes)
         {
             return false;
         }
 
         // Stored (-m0) RAR archives need no decompression dictionary; streaming directly from
         // SharpCompress into the CBZ avoids a staging pass and runs at disk bandwidth.
-        if (format == ArchiveSignature.Format.Rar && IsStoredArchive(archivePath))
+        if (!anySize && format == ArchiveSignature.Format.Rar && IsStoredArchive(archivePath))
         {
             return false;
         }
@@ -394,6 +396,29 @@ public static class SevenZipExtractor
         }
     }
 
+    /// <summary>The files of an archive SharpCompress could not open, or null when 7-Zip cannot read it either.</summary>
+    internal static IReadOnlyList<(string Name, long Size)>? TryList(string archivePath)
+    {
+        try
+        {
+            if (!ShouldUseNative(archivePath, ArchiveSignature.Detect(archivePath), out var tool, out var fileLength, anySize: true))
+            {
+                return null;
+            }
+
+            // Listing takes no dictionary and no disk space, so it does not queue behind an extraction.
+            return TryListEntries(tool, archivePath, fileLength, CancellationToken.None)?
+                .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0)
+                .Select(e => (e.NormalizedPath, e.Size))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or TimeoutException or System.ComponentModel.Win32Exception || EncryptedArchive.Is(ex))
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Attempts to repack image entries from <paramref name="archivePath"/> into a new CBZ at
     /// <paramref name="partialZipPath"/> using native 7-Zip. Returns <c>true</c> if handled (the
@@ -404,10 +429,11 @@ public static class SevenZipExtractor
         string partialZipPath,
         string? slice,
         string targetPath,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool anySize = false)
     {
         var format = ArchiveSignature.Detect(archivePath);
-        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength))
+        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength, anySize))
         {
             return false;
         }
@@ -422,13 +448,20 @@ public static class SevenZipExtractor
 
             var selected = entries
                 .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0 &&
-                            CbzReader.IsImage(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
-                .OrderBy(e => e.NormalizedPath, StringComparer.OrdinalIgnoreCase)
+                            ComicSourceConverter.IsKept(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
+                .OrderBy(e => e.NormalizedPath, NaturalFileNameComparer.Instance)
                 .ToList();
 
             if (selected.Any(e => e.IsEncrypted))
             {
                 throw EncryptedArchive.Exception(archivePath);
+            }
+
+            // SharpCompress holds these limits while it reads; here they rest on what the archive declares.
+            if (anySize && (selected.Any(e => e.Size > ArchiveHealthAnalyzer.MaxEntryBytes) ||
+                            SumEntrySizes(selected) > ArchiveHealthAnalyzer.MaxExpandedBytes))
+            {
+                return false;
             }
 
             if (selected.Count == 0)
@@ -500,11 +533,12 @@ public static class SevenZipExtractor
         string entryName,
         string targetPath,
         CancellationToken ct,
-        [NotNullWhen(true)] out ExtractedEntryWorkspace? workspace)
+        [NotNullWhen(true)] out ExtractedEntryWorkspace? workspace,
+        bool anySize = false)
     {
         workspace = null;
         var format = ArchiveSignature.Detect(archivePath);
-        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength))
+        if (!ShouldUseNative(archivePath, format, out var tool, out var fileLength, anySize))
         {
             return false;
         }
@@ -526,7 +560,7 @@ public static class SevenZipExtractor
                 throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
             }
 
-            if (match.IsDirectory || match.IsLinkOrSpecial)
+            if (match.IsDirectory || match.IsLinkOrSpecial || (anySize && match.Size > ArchiveHealthAnalyzer.MaxExpandedBytes))
             {
                 return false;
             }

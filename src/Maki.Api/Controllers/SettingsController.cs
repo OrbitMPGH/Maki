@@ -92,6 +92,7 @@ public class SettingsController(
     IScrobbleTokenStore? scrobbleTokens = null,
     MangaUpdatesTracker? mangaUpdates = null,
     KitsuTracker? kitsu = null,
+    MangaBakaTracker? mangaBaka = null,
     ConnectionTestStore? connectionTests = null,
     Maki.Sources.Madokami.MadokamiSource? madokami = null) : ControllerBase
 {
@@ -364,6 +365,12 @@ public class SettingsController(
         string.IsNullOrWhiteSpace(url) ||
         (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
          (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+
+    /// <summary>
+    /// A URL, key or token without the spaces and line breaks a copy often brings along. Never for a
+    /// password, where they may be meant.
+    /// </summary>
+    private static string? Pasted(string? value) => value?.Trim();
 
     /// <summary>
     /// The same complaint for every service whose URL is a plain setting. <paramref name="service"/>
@@ -1863,6 +1870,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.indexerBackendInvalid");
         }
 
+        request = request with { Url = Pasted(request.Url), ApiKey = Pasted(request.ApiKey) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError(backend.DisplayName());
@@ -1971,8 +1979,8 @@ public class SettingsController(
         var stored = await IndexerSettingsStore.LoadAsync(settings, ct, chosen);
         var candidate = stored with
         {
-            Url = request.Url ?? stored.Url,
-            ApiKey = request.ApiKey ?? stored.ApiKey,
+            Url = Pasted(request.Url) ?? stored.Url,
+            ApiKey = Pasted(request.ApiKey) ?? stored.ApiKey,
         };
         if (!candidate.IsConfigured)
         {
@@ -2017,6 +2025,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.downloadClientKindInvalid");
         }
 
+        request = request with { Url = Pasted(request.Url) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError(kind.DisplayName());
@@ -2169,7 +2178,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.downloadClientKindInvalid");
         }
 
-        var url = request.Url ?? stored.Url;
+        var url = Pasted(request.Url) ?? stored.Url;
         if (string.IsNullOrWhiteSpace(url))
         {
             return this.Fail(localizer, "error.settings.urlRequired");
@@ -2229,6 +2238,7 @@ public class SettingsController(
     [HttpPut("kavita")]
     public async Task<IActionResult> SetKavita([FromBody] KavitaSettings request, CancellationToken ct)
     {
+        request = request with { Url = Pasted(request.Url), ApiKey = Pasted(request.ApiKey) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError("Kavita");
@@ -2350,8 +2360,8 @@ public class SettingsController(
     [HttpPost("kavita/test")]
     public async Task<IActionResult> TestKavita([FromBody] KavitaSettings request, CancellationToken ct)
     {
-        var url = request.Url ?? await settings.GetAsync(SettingKeys.KavitaUrl, ct);
-        var apiKey = request.ApiKey ?? await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
+        var url = Pasted(request.Url) ?? await settings.GetAsync(SettingKeys.KavitaUrl, ct);
+        var apiKey = Pasted(request.ApiKey) ?? await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(apiKey))
         {
             return this.Fail(localizer, "error.settings.urlAndApiKeyRequired");
@@ -2378,6 +2388,7 @@ public class SettingsController(
     [HttpPut("flaresolverr")]
     public async Task<IActionResult> SetFlareSolverr([FromBody] FlareSolverrSettings request, CancellationToken ct)
     {
+        request = request with { Url = Pasted(request.Url) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError("FlareSolverr");
@@ -2391,7 +2402,7 @@ public class SettingsController(
     [HttpPost("flaresolverr/test")]
     public async Task<IActionResult> TestFlareSolverr([FromBody] FlareSolverrSettings request, CancellationToken ct)
     {
-        var url = request.Url ?? await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
+        var url = Pasted(request.Url) ?? await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
         if (string.IsNullOrWhiteSpace(url))
         {
             return this.Fail(localizer, "error.settings.flaresolverrNotConfigured");
@@ -3248,7 +3259,7 @@ public class SettingsController(
     public async Task<IActionResult> SetScrobble([FromBody] ScrobbleSettings request, CancellationToken ct)
     {
         // The caller's own remote accounts, always writable.
-        if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
+        if (SecretWrite(request, "mangaBakaToken", Pasted(request.MangaBakaToken)) is (true, var mangaBakaToken))
         {
             var before = await userSettings.GetAsync(SettingKeys.ScrobbleMangaBakaToken, ct);
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
@@ -3260,6 +3271,7 @@ public class SettingsController(
                     await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
                 }
 
+                mangaBaka?.Forget(currentUser.UserId);
                 await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
             }
         }
@@ -3278,15 +3290,15 @@ public class SettingsController(
             return await GetScrobble(ct);
         }
 
-        await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, request.AniListClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleMalClientId, request.MalClientId, ct);
+        await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, Pasted(request.AniListClientId), ct);
+        await settings.SetAsync(SettingKeys.ScrobbleMalClientId, Pasted(request.MalClientId), ct);
         // GET never returns the secrets, so an empty one leaves the stored one as it is.
-        if (SecretWrite(request, "aniListClientSecret", request.AniListClientSecret) is (true, var aniListSecret))
+        if (SecretWrite(request, "aniListClientSecret", Pasted(request.AniListClientSecret)) is (true, var aniListSecret))
         {
             await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, aniListSecret, ct);
         }
 
-        if (SecretWrite(request, "malClientSecret", request.MalClientSecret) is (true, var malSecret))
+        if (SecretWrite(request, "malClientSecret", Pasted(request.MalClientSecret)) is (true, var malSecret))
         {
             await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, malSecret, ct);
         }
@@ -3548,8 +3560,10 @@ public class SettingsController(
         await settings.SetAsync(SettingKeys.AuthOidcEnabled, request.Enabled ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.AuthOidcAuthority, authority, ct);
         await settings.SetAsync(SettingKeys.AuthOidcClientId, (request.ClientId ?? string.Empty).Trim(), ct);
-        await settings.SetAsync(SettingKeys.AuthOidcClientSecret, request.ClientSecret, ct);
-        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes, ct);
+        await settings.SetAsync(SettingKeys.AuthOidcClientSecret, Pasted(request.ClientSecret), ct);
+        // A blank row is deleted and reads back as the default scopes, so a cleared field is kept as the one
+        // scope every sign-in asks for anyway.
+        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes?.Trim() is "" ? "openid" : request.Scopes, ct);
         await settings.SetAsync(SettingKeys.AuthOidcDisplayName, request.DisplayName, ct);
         await settings.SetAsync(SettingKeys.AuthOidcOnly, request.OidcOnly ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.AuthOidcAutoProvision, request.AutoProvision ? "true" : "false", ct);

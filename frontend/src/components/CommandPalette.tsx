@@ -2,7 +2,7 @@ import { Box, type MantineTransition, ScrollArea, Stack, Text } from '@mantine/c
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { IconArchive, IconBell, IconBooks, IconPlus, IconSend, IconSettings } from '../lib/icons'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
+import { exactTitlesFirst, fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_ARRIVE_CSS, MOVE, pacedMs } from '../lib/motion'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { Link, useNavigate } from 'react-router-dom'
@@ -325,7 +325,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close, startWit
         : []
 
     const seriesMatches = q
-      ? fuzzyFilter(series ?? [], q, seriesTitles)
+      ? exactTitlesFirst(fuzzyFilter(series ?? [], q, seriesTitles), q, seriesTitles)
           .slice(0, MAX_SERIES_RESULTS)
           .map((s) => ({
             kind: 'series' as const,

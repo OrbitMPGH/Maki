@@ -77,13 +77,15 @@ public class HealthScanService(MakiDbContext db)
             if (seriesRootId != null && root.Id != seriesRootId) continue;
             try
             {
-                HealthPaths.Resolve(root.Path, ".maki-health-check");
-                if (!Directory.Exists(root.Path)) throw new IOException("Root folder unavailable");
                 var tracked = await db.ChapterFiles.AsNoTracking()
                     .Where(f => db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == root.Id))
                     .Where(f => scan.SeriesId == null || f.SeriesId == scan.SeriesId)
                     .Select(f => new TrackedFile(f.Id, f.SeriesId, f.RelativePath))
                     .ToListAsync(ct);
+                // The empty mount point of a share that dropped off would read as every file missing.
+                if (!await RootAvailability.IsOnlineAsync(root.Path, tracked.Count > 0, ct))
+                    throw new IOException("Root folder unavailable");
+                HealthPaths.Resolve(root.Path, ".maki-health-check");
                 // A series scan only ever reports that series' tracked files, so it needs only the
                 // inventory rows for them; a row still unlinked from the last full sweep is matched
                 // by path, in either separator, or a second row would be created for the same file.
@@ -122,8 +124,14 @@ public class HealthScanService(MakiDbContext db)
                 foreach (var known in knownFiles.Where(f => !f.Removed)) paths.Add(LibraryPaths.ComparisonKey(known.RelativePath));
                 // Series and selected-file scans do not enumerate unrelated unlinked archives.
                 var enumerated = new HashSet<string>(StringComparer.Ordinal);
+                var unlisted = new List<string>();
                 if (scan.SeriesId == null && selected.Length == 0)
-                    foreach (var path in HealthPaths.Archives(root.Path))
+                    foreach (var path in HealthPaths.Archives(root.Path,
+                                 (folder, ex) =>
+                                 {
+                                     scan.Error = HealthScanProblems.WithFolder(scan.Error, root, folder, ex);
+                                     unlisted.Add(folder + Path.DirectorySeparatorChar);
+                                 }))
                     {
                         ct.ThrowIfCancellationRequested();
                         var key = LibraryPaths.ComparisonKey(Path.GetRelativePath(root.Path, path));
@@ -135,8 +143,27 @@ public class HealthScanService(MakiDbContext db)
                 {
                     ct.ThrowIfCancellationRequested();
                     var relative = key.Replace('/', Path.DirectorySeparatorChar);
-                    var absolute = HealthPaths.Resolve(root.Path, key);
                     var trackedFile = trackedByKey.GetValueOrDefault(key);
+                    string absolute;
+                    try
+                    {
+                        absolute = HealthPaths.Resolve(root.Path, key);
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        scan.Error = HealthScanProblems.WithFolder(scan.Error, root,
+                            LibraryPaths.FindLink(root.Path, Path.Combine(root.Path, relative)) ?? root.Path, ex);
+                        StampUnchecked(key, relative, trackedFile);
+                        continue;
+                    }
+
+                    // Its folder could not be listed, so nothing says whether the file is there.
+                    if (unlisted.Any(folder => absolute.StartsWith(folder, LibraryPaths.PathComparison)))
+                    {
+                        StampUnchecked(key, relative, trackedFile);
+                        continue;
+                    }
+
                     // Another spelling of a file a record already names. As its own row it read as an
                     // unlinked duplicate of itself, and deleting that "spare" deleted the only copy.
                     if (aliases.Contains(key))
@@ -181,6 +208,24 @@ public class HealthScanService(MakiDbContext db)
                     if (linkageChanged) file.Status = "pending";
                     file.Removed = false;
                     files.Add(file);
+                }
+
+                // Never looked at, but stamped: the worker queues a scan for every tracked file without
+                // a stamp, so an unstamped file behind a link was scanned again on every pass.
+                void StampUnchecked(string key, string relative, TrackedFile? trackedFile)
+                {
+                    if (trackedFile == null || selected.Length > 0) return;
+                    if (scan.SeriesId != null && trackedFile.SeriesId != scan.SeriesId) return;
+                    var row = knownByKey.GetValueOrDefault(key)?[0];
+                    if (row == null)
+                    {
+                        row = new HealthFile { RootFolderId = root.Id, RelativePath = relative };
+                        db.HealthFiles.Add(row);
+                    }
+                    row.ChapterFileId = trackedFile.Id;
+                    row.SeriesId = trackedFile.SeriesId;
+                    row.Removed = false;
+                    row.AnalyzedAt = DateTime.UtcNow;
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

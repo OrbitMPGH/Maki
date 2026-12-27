@@ -87,7 +87,7 @@ public class QueueController(
         pageSize = Math.Clamp(pageSize, 1, 100);
         page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
-        var query = HistoryQuery(status, search);
+        var query = await HistoryQueryAsync(status, search, ct);
 
         var total = await query.CountAsync(ct);
         // Id breaks ties so rows sharing a timestamp cannot repeat or vanish between pages.
@@ -115,7 +115,7 @@ public class QueueController(
         page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
         // Every settled row, slim: housekeeping keeps 30 days of them, so this stays small.
-        var slim = await HistoryQuery(status, search)
+        var slim = await (await HistoryQueryAsync(status, search, ct))
             .OrderByDescending(q => q.CompletedAt ?? q.QueuedAt)
             .ThenByDescending(q => q.Id)
             .Select(q => new QueueHistoryRuns.Row(
@@ -144,7 +144,7 @@ public class QueueController(
         return Ok(new QueueHistoryGroupsDto(entries, runs.Count, slim.Count, page, pageSize));
     }
 
-    private IQueryable<DownloadQueueItem> HistoryQuery(string? status, string? search)
+    private async Task<IQueryable<DownloadQueueItem>> HistoryQueryAsync(string? status, string? search, CancellationToken ct)
     {
         var query = status?.ToLowerInvariant() switch
         {
@@ -157,8 +157,21 @@ public class QueueController(
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = "%" + LikeEscape(search.Trim()) + "%";
-            query = query.Where(q => q.Series != null && EF.Functions.Like(q.Series.Title, pattern, "\\"));
+            var needle = search.Trim();
+            if (needle.All(char.IsAscii))
+            {
+                var pattern = "%" + LikeEscape(needle) + "%";
+                query = query.Where(q => q.Series != null && EF.Functions.Like(q.Series.Title, pattern, "\\"));
+            }
+            else
+            {
+                // SQLite's LIKE only ignores case for plain Latin letters.
+                var titles = await query.Where(q => q.Series != null)
+                    .Select(q => new { q.SeriesId, q.Series!.Title }).Distinct().ToListAsync(ct);
+                var ids = titles.Where(s => s.Title.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    .Select(s => s.SeriesId).ToList();
+                query = query.Where(q => ids.Contains(q.SeriesId));
+            }
         }
 
         return query;

@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Maki.Core.Entities;
+using Maki.Core.Paths;
 
 namespace Maki.Api.Services;
 
+/// <param name="Path">The library root, or a folder in it when only that one was left out.</param>
 /// <param name="Reason">One of <see cref="HealthScanProblems.Offline"/>, <c>Denied</c>, <c>Link</c> or
 /// <c>Unreadable</c>. A code, since a scan runs with no reader and its page is read in any language.</param>
 public record SkippedRoot(int Id, string Path, string Reason);
@@ -29,14 +31,22 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
         catch (JsonException) { return null; }
     }
 
-    public static string WithRoot(string? stored, RootFolder root, Exception ex)
+    public static string WithRoot(string? stored, RootFolder root, Exception ex) => With(stored, root, root.Path, ex);
+
+    /// <summary>One folder of a root the scan went on without. Named once, however many files are in it.</summary>
+    public static string WithFolder(string? stored, RootFolder root, string folder, Exception ex) =>
+        Parse(stored)?.Roots.Any(r => r.Id == root.Id && r.Path == folder) == true ? stored! : With(stored, root, folder, ex);
+
+    private static string With(string? stored, RootFolder root, string path, Exception ex)
     {
         var problems = Parse(stored) ?? new([]);
-        problems.Roots.Add(new(root.Id, root.Path, ex switch
+        problems.Roots.Add(new(root.Id, path, ex switch
         {
             UnauthorizedAccessException => Denied,
             InvalidOperationException => Link,
-            _ => Directory.Exists(root.Path) ? Unreadable : Offline,
+            // Listing a share that does not answer would hang the scan here instead.
+            _ when RootAvailability.IsStalled(root.Path) => Offline,
+            _ => LibraryPaths.RootListable(root.Path) ? Unreadable : Offline,
         }));
         return JsonSerializer.Serialize(problems, HealthScanService.Json);
     }
@@ -57,7 +67,7 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
     public static (List<SkippedRoot> Roots, Dictionary<int, int> Unread, string? Stored) Outstanding(IEnumerable<HealthScan> newestFirst)
     {
         var roots = new List<SkippedRoot>();
-        var seen = new HashSet<int>();
+        var seen = new HashSet<(int, string)>();
         var covered = new HashSet<int>();
         var unread = new Dictionary<int, int>();
         string? stored = null;
@@ -67,10 +77,9 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
             if (problems == null) stored ??= scan.Error;
             foreach (var (root, count) in problems?.Unread ?? [])
                 if (!covered.Contains(root)) unread[root] = Math.Max(unread.GetValueOrDefault(root), count);
-            roots.AddRange((problems?.Roots ?? []).Where(r => seen.Add(r.Id)));
+            roots.AddRange((problems?.Roots ?? []).Where(r => !covered.Contains(r.Id) && seen.Add((r.Id, r.Path))));
             if (scan.SeriesId != null || scan.FileIdsJson != "[]") continue;
             if (scan.RootFolderId is not { } id) break;
-            seen.Add(id);
             covered.Add(id);
         }
         return (roots, unread, stored);

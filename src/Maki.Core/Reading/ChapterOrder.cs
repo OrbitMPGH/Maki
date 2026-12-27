@@ -17,32 +17,50 @@ namespace Maki.Core.Reading;
 /// numbered chapter when the series has no volumes at all. Anywhere is closer than first: a
 /// "Volume 10" upload on a series with nothing read was offered as the place to start.
 /// </para>
+/// <para>
+/// A whole volume without a number (<see cref="Maki.Core.Entities.Chapter.IsVolumeEntry"/>) sorts the
+/// same way, so volume 11 leads on to the chapters after it. Beside chapters that name no volume it
+/// comes first when they start past chapter 1 (volumes 1 to 10, then loose chapters from 81).
+/// </para>
 /// </summary>
 public static class ChapterOrder
 {
     public static List<T> Sort<T>(
-        IEnumerable<T> chapters, Func<T, decimal?> number, Func<T, int?> volume, Func<T, int> id)
+        IEnumerable<T> chapters, Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, int> id)
     {
         List<T> list = [.. chapters];
         Dictionary<int, (decimal Start, decimal End)>? volumes = null;
         decimal? highest = null;
+        decimal? lowest = null;
+        bool VolumeEntry(T c) => number(c) is null && volume(c) is not null && !oneShot(c);
 
         // The number a chapter sorts at, and whether it goes before (-1) or after (1) a chapter
         // with that same number.
         (decimal Key, int Side) Position(T c)
         {
-            var n = number(c)!.Value;
+            var entry = VolumeEntry(c);
+            var n = number(c) ?? 0;
             if (n != 0)
             {
                 return (n, 0);
             }
 
-            if (volume(c) is not { } v || v <= 1)
+            if (volume(c) is not { } v || (v <= 1 && !entry))
             {
                 return (0, -1);
             }
 
             var volumeStart = volumes ??= Volumes();
+            if (entry && volumeStart.Count == 0)
+            {
+                return lowest is { } from && from <= 1 ? (highest!.Value, 1) : (0, -1);
+            }
+
+            if (v <= 1)
+            {
+                return (0, -1);
+            }
+
             if (volumeStart.TryGetValue(v, out var own))
             {
                 return (own.Start, -1);
@@ -77,6 +95,7 @@ public static class ChapterOrder
                 }
 
                 highest = highest is { } h ? Math.Max(h, n) : n;
+                lowest = lowest is { } l ? Math.Min(l, n) : n;
                 if (volume(c) is { } v)
                 {
                     found[v] = found.TryGetValue(v, out var known)
@@ -93,8 +112,9 @@ public static class ChapterOrder
         for (var i = 0; i < keys.Length; i++)
         {
             var c = list[i];
-            var (key, side) = number(c) is null ? (0m, 0) : Position(c);
-            keys[i] = new SortKey(number(c) is null, key, side, volume(c), id(c), i);
+            var unnumbered = number(c) is null && !VolumeEntry(c);
+            var (key, side) = unnumbered ? (0m, 0) : Position(c);
+            keys[i] = new SortKey(unnumbered, key, side, volume(c), id(c), i);
         }
 
         keys.AsSpan().Sort(CollectionsMarshal.AsSpan(list));

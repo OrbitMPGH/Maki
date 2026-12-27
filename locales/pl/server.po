@@ -257,6 +257,12 @@ msgstr "To konto logowania jednokrotnego jest już powiązane z innym użytkowni
 msgid "error.auth.ssoChallengeRejected"
 msgstr "Dostawca tożsamości odrzucił żądanie logowania. Sprawdź konfigurację klienta OIDC."
 
+#. Only ever sent as a code in the redirect; the login page has its own sentence for it.
+#. English: The identity provider could not be reached. Try again later, or sign in with your password.
+#: src/Maki.Api/Controllers/AuthController.cs
+msgid "error.auth.ssoProviderUnreachable"
+msgstr ""
+
 #. The external cookie the OIDC handler deposits was missing or unauthenticated when the callback
 #. ran: an expired correlation, a second reload of the callback URL.
 #. English: The sign-in did not complete. Please try again.
@@ -6302,6 +6308,12 @@ msgstr "Nie udało się dopasować tej serii: {detail}"
 msgid "scrobble.error.backedOff"
 msgstr "{service} ogranicza liczbę zapytań albo je blokuje, więc synchronizacja z nim jest wstrzymana."
 
+#. {service} is the tracker's name. The reader has to connect the tracker again, or enter a new token or password.
+#. English: {service} no longer accepts your sign-in. Connect it again to keep syncing.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.signInRefused"
+msgstr ""
+
 #. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
 #: src/Maki.Api/Services/ScrobbleService.cs
@@ -6735,6 +6747,12 @@ msgstr "{drive}: {gib} GiB wolnego miejsca ({percent}%)"
 #, fuzzy
 msgid "health.check.diskUnavailable"
 msgstr "Pojemność dysku jest niedostępna"
+
+#. {path} is a directory on disk and {share} is NFS or SMB; neither is translated.
+#. English: {path} is on a network share ({share}), where the database can be damaged. Keep the config folder on a local disk.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.configOnShare"
+msgstr ""
 
 #. English: No backup available
 #: src/Maki.Api/Services/HealthMonitor.cs
@@ -7638,6 +7656,12 @@ msgstr "Przekroczono limit czasu analizy."
 #, fuzzy
 msgid "health.finding.corrupt"
 msgstr "Uszkodzona struktura archiwum lub dane wpisu."
+
+#. The file, a CBZ or a PDF, is locked with a password. Maki has nowhere to type one.
+#. English: The file is protected with a password, so Maki cannot read its pages
+#: src/Maki.Core/Reading/ArchiveHealthAnalyzer.cs
+msgid "health.finding.encrypted"
+msgstr ""
 
 #. A PDF has no zip index to disagree with itself; PDFium refused to open it or read its page count.
 #. English: Document structure or page data is corrupt

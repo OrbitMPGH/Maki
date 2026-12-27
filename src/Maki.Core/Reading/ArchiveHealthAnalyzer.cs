@@ -9,6 +9,7 @@ using System.Runtime.Intrinsics.X86;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Maki.Core.Images;
+using Maki.Core.Import;
 using Maki.Core.Io;
 
 namespace Maki.Core.Reading;
@@ -122,7 +123,7 @@ public static class ArchiveHealthAnalyzer
             if (ComicFile.IsPdf(path)) return await AnalyzePdfAsync(path, result, verify, token);
             // Constructing this reads the central directory and nothing else, which is the whole
             // index layer. An archive that is not a zip throws here and is reported as corrupt.
-            using var archive = new ZipArchive(file, ZipArchiveMode.Read, true);
+            using var archive = new ZipArchive(file, ZipArchiveMode.Read, true, LegacyText.ZipNames);
             if (archive.Entries.Count > 10000 || archive.Entries.Sum(e => (double)e.Length) > MaxExpandedBytes)
                 return Partial(result, "health.finding.analysisLimits");
             var names = CbzReader.PageNames(archive);
@@ -130,6 +131,12 @@ public static class ArchiveHealthAnalyzer
             if (names.Count > MaxPages) return Partial(result, "health.finding.pageLimit");
             if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
                 result.Problems.Add(new("ambiguousNames", "error", "health.finding.ambiguousNames"));
+
+            if (EncryptedArchive.HasEncryptedPage(archive))
+            {
+                result.Problems.Add(new("corrupt", "error", "health.finding.encrypted"));
+                return result;
+            }
 
             if (!verify)
             {
@@ -370,7 +377,8 @@ public static class ArchiveHealthAnalyzer
     {
         if (!PdfReader.TryPageCount(path, out var count))
         {
-            result.Problems.Add(new("corrupt", "error", "health.finding.pdfCorrupt"));
+            result.Problems.Add(new("corrupt", "error",
+                PdfReader.NeedsPassword(path) ? "health.finding.encrypted" : "health.finding.pdfCorrupt"));
             return result;
         }
 

@@ -349,7 +349,7 @@ function ReadButton({
     </ActionIcon>
   ) : (
     <Button component={Link} {...shared} size="xs" leftSection={<IconBook size={16} />}>
-      <Trans>Read</Trans>
+      <Trans context="open to read">Read</Trans>
     </Button>
   )
 }

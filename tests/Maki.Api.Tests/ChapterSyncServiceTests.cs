@@ -78,6 +78,53 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_second_season_that_starts_over_leaves_the_first_ones_chapters_alone()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        static SourceChapter Listed(string label, string id)
+        {
+            var parsed = Maki.Core.Parsing.ChapterNumberParser.Parse(label);
+            return new("fake", "x", id, label, parsed.Number, parsed.Volume, null, "en", null, "");
+        }
+
+        List<SourceChapter> listed = [Listed("Chapter 2", "s1-2"), Listed("Chapter 1", "s1-1")];
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => SourceChapterList.Normalize(listed) };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        var first = ChaptersOf(seriesId).Single(c => c.Number == 1).Id;
+
+        listed.Insert(0, Listed("S2 - Chapter 1", "s2-1"));
+        var added = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Single(added);
+        Assert.Equal(3, ChaptersOf(seriesId).Count);
+        Assert.Equal("s1-1", LinksOf(seriesId).Single(l => l.ChapterId == first).SourceChapterId);
+        Assert.Empty(await BuildService(null, source).SyncSeriesAsync(seriesId));
+    }
+
+    [Fact]
+    public async Task Extras_sharing_a_title_each_get_a_chapter_and_keep_it()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Bonus(string id) => fake.Chapter(null, title: "Bonus") with { SourceChapterId = id };
+        List<SourceChapter> listed = [Bonus("a")];
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => SourceChapterList.Normalize(listed) };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        var first = Assert.Single(ChaptersOf(seriesId)).Id;
+
+        listed.Add(Bonus("b"));
+        var added = await BuildService(null, source).SyncSeriesAsync(seriesId);
+        var again = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Single(added);
+        Assert.Empty(again);
+        var chapters = ChaptersOf(seriesId);
+        Assert.Equal(["Bonus", "Bonus (2)"], chapters.Select(c => c.Title).Order());
+        Assert.Equal("Bonus", chapters.Single(c => c.Id == first).Title);
+        Assert.Equal(["a", "b"], LinksOf(seriesId).Select(l => l.SourceChapterId).Order());
+    }
+
+    [Fact]
     public async Task A_provider_source_gone_after_a_reload_is_skipped_and_keeps_its_chapters()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("suwayomi-1"));
@@ -100,6 +147,26 @@ public class ChapterSyncServiceTests : IDisposable
         Assert.Single(LinksOf(seriesId));
         using var db = _db.NewContext();
         Assert.Null(db.SourceMappings.Single(m => m.SeriesId == seriesId).LastError);
+    }
+
+    [Fact]
+    public async Task A_volume_the_source_corrects_moves_the_chapter_instead_of_adding_it_again()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var volume = 1;
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnListChapters = id => [new SourceChapter("fake", id, "upload-a", "5", 5m, volume, null, "en", null)]
+        };
+        await BuildService(Sources.AllEnabled, null, source).SyncSeriesAsync(seriesId);
+        var before = Assert.Single(ChaptersOf(seriesId));
+
+        volume = 2;
+        Assert.Empty(await BuildService(Sources.AllEnabled, null, source).SyncSeriesAsync(seriesId));
+
+        var after = Assert.Single(ChaptersOf(seriesId));
+        Assert.Equal((before.Id, (int?)2, (DateTime?)null), (after.Id, after.Volume, after.DelistedAt));
     }
 
     [Fact]

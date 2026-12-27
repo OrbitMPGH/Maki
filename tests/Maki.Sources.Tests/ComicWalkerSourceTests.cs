@@ -121,7 +121,7 @@ public class ComicWalkerSourceTests
             ["details/work"] = "{\"work\":{\"code\":\"KC_002386_S\",\"title\":\"t\",\"language\":\"ja\"}}"
         });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
         Assert.Contains("details/work", ex.Message);
     }
 
@@ -134,7 +134,7 @@ public class ComicWalkerSourceTests
                 "{\"work\":{\"code\":\"KC_002386_S\",\"title\":\"t\",\"language\":\"ja\"},\"latestEpisodes\":{\"result\":{}}}"
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class ComicWalkerSourceTests
                 """
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
     }
 
     [Fact]
@@ -303,17 +303,17 @@ public class ComicWalkerSourceTests
             ["contents/viewer"] = "{\"manuscripts\":[{\"drmMode\":\"xor\",\"page\":1}]}"
         });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(new SourceChapter(
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.GetPagesAsync(new SourceChapter(
             "comicwalker", "KC_002386_S", "some-id", "第1話", 1m, null, null, "ja", null)));
         Assert.Contains("contents/viewer", ex.Message);
     }
 
     [Fact]
-    public async Task Unexpected_search_shape_throws_InvalidOperationException_with_url_and_body()
+    public async Task Unexpected_search_shape_throws_with_url_and_body()
     {
         var source = SourceFor(new() { ["search/keywords"] = "{\"oops\":true}" });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("リゼロ"));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.SearchAsync("リゼロ"));
         Assert.Contains("search/keywords", ex.Message);
         Assert.Contains("oops", ex.Message);
     }

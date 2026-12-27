@@ -133,14 +133,22 @@ try
 
     // Apply a restore staged by a previous run before anything reads config.json or opens the DB.
     RestoreBootstrap.ApplyPendingRestore(paths, MakiLogging.CreateLogger("Restore"));
+    ConfigFolderChecks.SetAsideBrokenKeys(paths, MakiLogging.CreateLogger("Startup"));
 
     configFile = new ConfigFileProvider(paths);
     loggingOptions = LoggingOptions.From(configFile.Config);
     logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
+    if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
+    {
+        startupLog.LogWarning("The config folder {Folder} is on a network share ({Share}). SQLite is not reliable there " +
+                              "and the database can be damaged; keep the config folder on a local disk", paths.ConfigDir, share);
+    }
 
     SqliteStartup.Prepare(paths, startupLog);
+    // After the database is there: a first run creates it, with the rights every new file gets.
+    ConfigFolderChecks.CloseToOthers(paths, startupLog);
 }
 catch (Exception ex) when (ex is not HostAbortedException)
 {
@@ -1935,6 +1943,10 @@ try
 
         scope.ServiceProvider.GetRequiredService<ImportPathRepairService>()
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        CoverService.RepointStoredCoversAsync(
+                scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scope.ServiceProvider.GetRequiredService<AppPaths>())
+            .GetAwaiter().GetResult();
 
         // Entries saved under a MangaBaka id that a dump installed while Maki was down merged away.
         // Skipped while neither the dump nor the shortlist changed since the last clean pass.

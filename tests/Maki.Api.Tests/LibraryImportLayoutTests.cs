@@ -100,6 +100,21 @@ public class LibraryImportLayoutTests : IDisposable
     }
 
     [Fact]
+    public void A_series_kept_in_folders_for_its_parts_is_one_folder()
+    {
+        WriteZip("One-Punch Man", "Volumes", "v01.cbz");
+        WriteZip("One-Punch Man", "Chapters 101-200", "c101.cbz");
+        WriteZip("Bleach", "Volumes", "v01.cbz");
+        WriteZip("Bleach", "Artbook by Kubo", "a.cbz");
+        WriteZip("Naruto", "Digital", "v01.cbz");
+        WriteZip("Naruto", "Side Stories", "a.cbz");
+        WriteZip("Shelf", "Chapter House", "v01.cbz");
+        WriteZip("Shelf", "Volume Zero Hour", "v01.cbz");
+
+        Assert.Equal(["Bleach", "Naruto", "One-Punch Man", "Shelf/Chapter House", "Shelf/Volume Zero Hour"], Folders());
+    }
+
+    [Fact]
     public void An_ignored_nested_folder_is_skipped_and_depth_is_capped()
     {
         WriteZip("A-Z", "Berserk", "Berserk v01.cbz");

@@ -272,6 +272,7 @@ import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScro
 import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
 import { useRowFold } from '../components/series/useRowFold'
 import { offersPermanentDelete } from '../api/recycleBin'
+import { filesLeftBehind } from '../lib/filesLeftBehind'
 import { BinNote } from '../components/BinNote'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -528,6 +529,7 @@ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
 const notify = {
   ok: (message: string) => notifications.show({ message, color: 'var(--ok)' }),
   info: (message: string) => notifications.show({ message, color: 'var(--info)' }),
+  warn: (message: string) => notifications.show({ message, color: 'var(--warn)' }),
   err: (message: string) => notifications.show({ message, color: 'var(--danger)' }),
 }
 
@@ -2747,8 +2749,9 @@ function SeriesDetailBody() {
     deleteSeries.mutate(
       { id: series.id, deleteFiles: deleteSeriesFiles, permanent },
       {
-        onSuccess: () => {
-          notify.ok(staticT`Series removed`)
+        onSuccess: (failedFiles) => {
+          if (failedFiles > 0) notify.warn(filesLeftBehind(failedFiles))
+          else notify.ok(staticT`Series removed`)
           navigate('/library')
         },
         onError: onBinRefused('series'),
@@ -2989,7 +2992,7 @@ function SeriesDetailBody() {
         : t`Continue reading`
       : nextChapter
         ? t`Read ${nextChapter}`
-        : t`Read`
+        : t({ message: 'Read', context: 'open to read' })
   const readOfDownloaded = progress.read === null ? null : Math.min(progress.read, progress.readable)
 
   return (
@@ -3643,7 +3646,7 @@ function SeriesDetailBody() {
                                 changeTab('chapters')
                               }}
                           >
-                            <Plural value={alertDelistedIds.length} one="Show it" other="Show them" />
+                            <Plural value={alertDelistedIds.length} _1="Show it" other="Show them" />
                           </Button>
                           {canEditMetadata && (
                               <Button
@@ -3653,7 +3656,7 @@ function SeriesDetailBody() {
                                   loading={clearDelisted.isPending && keepingFrom === 'alert'}
                                   onClick={() => keepDelisted(alertDelistedIds, 'alert')}
                               >
-                                <Plural value={alertDelistedIds.length} one="Keep it" other="Keep them" />
+                                <Plural value={alertDelistedIds.length} _1="Keep it" other="Keep them" />
                               </Button>
                           )}
                             </>
@@ -3662,7 +3665,7 @@ function SeriesDetailBody() {
                         <Text size="sm">
                           <Plural
                               value={alertDelistedIds.length}
-                              one="No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it."
+                              _1="No source lists it any more. A source may have filed it here by mistake, or dropped it after a licence takedown, so check the file before reading it."
                               other="No source lists them any more. A source may have filed them here by mistake, or dropped them after a licence takedown, so check the files before reading them."
                           />
                         </Text>
@@ -4466,7 +4469,7 @@ function SeriesDetailBody() {
                                   note: (
                                       <Plural
                                           value={deleteFilesPlan.others}
-                                          one="It is in the same volume file."
+                                          _1="It is in the same volume file."
                                           other="They are in the same volume files."
                                       />
                                   ),
@@ -5008,6 +5011,9 @@ function sameCreators(story: string | null | undefined, art: string | null | und
   return key !== '' && key === creatorKey(art)
 }
 
+// The comma in "BookLive Co., Ltd." is part of the name.
+const NAME_COMMA = /,(?!\s*(?:Ltd|Inc|LLC|Co|Corp|GmbH)\b\.?\s*(?:,|$))/i
+
 function CreatorNames({
                         role,
                         names,
@@ -5015,7 +5021,7 @@ function CreatorNames({
   role: 'author' | 'artist' | 'studio'
   names: string
 }) {
-  const values = names.split(',').map((n) => n.trim()).filter(Boolean)
+  const values = names.split(NAME_COMMA).map((n) => n.trim()).filter(Boolean)
   return (
       <Text size="sm" c="var(--ink-2)">
         {values.map((value, i) => (

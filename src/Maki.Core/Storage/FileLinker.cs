@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Maki.Core.Naming;
 
 namespace Maki.Core.Storage;
 
@@ -53,7 +54,7 @@ public static class FileLinker
             throw new IOException($"The file '{target}' already exists.");
         }
 
-        var partial = target + ".partial";
+        var partial = FileNameSanitizer.PartialPath(target);
         try
         {
             File.Copy(source, partial, overwrite: true);

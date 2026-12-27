@@ -10,6 +10,7 @@ using Maki.Core.Naming;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
+using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Maki.Core.Storage;
 using Maki.Core.Tags;
@@ -317,7 +318,7 @@ public class LibraryImportService(
             {
                 var leaf = Path.GetFileName(child);
                 var name = prefix is null ? leaf : $"{prefix}/{leaf}";
-                if (leaf.StartsWith('.') || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
+                if (leaf.StartsWith('.') || LibraryPaths.IsSystemFolder(leaf) || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
                     (prefix is null && claimed.Contains(leaf)) ||
                     otherRoots?.Any(other =>
                         RootFolderPathService.Under(other, child) || RootFolderPathService.Under(child, other)) == true)
@@ -342,23 +343,26 @@ public class LibraryImportService(
     /// comic or image of its own, at least one subfolder, and no subfolder that is a chapter or volume
     /// of a series (a folder of loose pages, or most of them named like <c>Vol. 01</c>). A series kept
     /// in edition folders is not one either: every subfolder named like <c>VIZBIG Edition</c> or
-    /// <c>[Group]</c>, or any subfolder whose comics carry the folder's own name.
+    /// <c>[Group]</c> or for a part (<c>Specials</c>), any subfolder called <c>Volumes</c> or
+    /// <c>Chapters</c>, or any whose comics carry the folder's own name.
     /// </summary>
     internal static bool IsGroupingFolder(string dir)
     {
+        static bool IsPage(string file) => CbzReader.IsImage(file) && !ComicSourceScanner.IsCover(file);
+
         try
         {
             if (Directory.EnumerateFiles(dir).Any(f =>
-                    ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f) || CbzReader.IsImage(f)))
+                    ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f) || IsPage(f)))
             {
                 return false;
             }
 
             var children = Directory.GetDirectories(dir)
-                .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsLink(d))
+                .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsSystemFolder(d) && !LibraryPaths.IsLink(d))
                 .ToList();
             if (children.Count == 0 ||
-                children.Any(d => Directory.EnumerateFiles(d).Any(CbzReader.IsImage)))
+                children.Any(d => FilesIn(d).Any(IsPage)))
             {
                 return false;
             }
@@ -370,7 +374,8 @@ public class LibraryImportService(
             }
 
             var own = Path.GetFileName(dir);
-            return !children.All(d => IsEditionFolder(Path.GetFileName(d))) &&
+            return !children.All(d => IsEditionFolder(Path.GetFileName(d)) || IsPartFolder(Path.GetFileName(d), PartWords)) &&
+                   !children.Any(d => IsPartFolder(Path.GetFileName(d), ContentsWords)) &&
                    !children.Any(d => ComicsNameSeries(d, own));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -379,11 +384,46 @@ public class LibraryImportService(
         }
     }
 
+    /// <summary>The files of a subfolder; none when it cannot be listed, which says nothing about the ones beside it.</summary>
+    private static IEnumerable<string> FilesIn(string dir)
+    {
+        try
+        {
+            return Directory.GetFiles(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
     private static readonly HashSet<string> EditionWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "edition", "editions", "digital", "omnibus", "deluxe", "colored", "coloured", "fullcolor",
         "raw", "raws", "scans", "scanlation", "vizbig", "kanzenban", "webrip",
     };
+
+    private static readonly HashSet<string> ContentsWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "volume", "volumes", "vol", "vols", "chapter", "chapters", "tankobon", "tankoubon",
+    };
+
+    private static readonly HashSet<string> PartWords = new(ContentsWords, StringComparer.OrdinalIgnoreCase)
+    {
+        "special", "specials", "extra", "extras", "bonus", "omake", "oneshot", "oneshots", "side", "story",
+        "stories", "season", "seasons", "part", "parts", "main", "prologue", "epilogue", "artbook", "artbooks",
+    };
+
+    /// <summary>
+    /// A subfolder like <c>Volumes</c>, <c>Chapters 101-200</c> or <c>Side Stories</c>: nothing in its name but
+    /// <paramref name="words"/> and numbers.
+    /// </summary>
+    private static bool IsPartFolder(string leaf, HashSet<string> words)
+    {
+        var parts = leaf.Replace("one-shot", "oneshot", StringComparison.OrdinalIgnoreCase)
+            .Split([' ', '-', '_', '.', '(', ')', '[', ']', '+', '&', ','], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Any(words.Contains) && parts.All(p => words.Contains(p) || p.All(char.IsAsciiDigit));
+    }
 
     /// <summary>A subfolder like <c>VIZBIG Edition</c>, <c>Digital</c> or <c>[Group]</c> that holds one release of its parent series.</summary>
     private static bool IsEditionFolder(string leaf) =>
@@ -394,7 +434,7 @@ public class LibraryImportService(
     private static bool ComicsNameSeries(string dir, string series)
     {
         var key = SeriesKey(series);
-        return key.Length > 0 && Directory.EnumerateFiles(dir)
+        return key.Length > 0 && FilesIn(dir)
             .Where(f => ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f))
             .Take(3)
             .Any(f => LooseSeriesName(Path.GetFileName(f)) is { } name && SeriesKey(name) == key);
@@ -635,7 +675,8 @@ public class LibraryImportService(
         IReadOnlyList<ComicSource> comics;
         try
         {
-            comics = ComicSourceScanner.Scan(dir);
+            comics = ComicSourceScanner.Scan(dir, unreadable: (folder, ex) =>
+                logger.LogWarning(ex, "The import scan could not read {Folder}", folder));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -734,7 +775,11 @@ public class LibraryImportService(
                 // caller's own root folder, so a ceiling here hides nothing they cannot already see
                 // and would instead leave those folders permanently unmatchable, with nothing on
                 // screen to say why. The ceiling governs discovering new series, not adopting files.
-                return (await provider.SearchAsync(query, ContentRating.Pornographic, ct)).Take(MaxMatches).ToList();
+                // The search ranks by popularity among equal words, which put "Doubt" first for a "Doubt!!" folder.
+                return (await provider.SearchAsync(query, ContentRating.Pornographic, ct))
+                    .OrderBy(m => ScrobbleMatching.SameAsWritten(m.Title, query) ? 0 : 1)
+                    .Take(MaxMatches)
+                    .ToList();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -769,7 +814,8 @@ public class LibraryImportService(
     {
         try
         {
-            return Directory.Exists(dir) || File.Exists(dir) ? ComicSourceScanner.Scan(dir) : [];
+            return Directory.Exists(dir) || File.Exists(dir) ? ComicSourceScanner.Scan(dir, unreadable: (folder, ex) =>
+                logger.LogWarning(ex, "The local import could not read {Folder}", folder)) : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1959,7 +2005,8 @@ public class LibraryImportService(
     /// <param name="rootName">See <see cref="ComicSourceScanner.Scan"/>; the import itself never passes it.</param>
     internal static ComicPlan PlanComics(string dir, string? rootName = null)
     {
-        var sources = ComicSourceScanner.Scan(dir, rootName);
+        var unreadable = new List<string>();
+        var sources = ComicSourceScanner.Scan(dir, rootName, (folder, _) => unreadable.Add(folder));
 
         // An archive the scan read nothing out of drops from its list without a trace. One whose
         // name a found comic shares is a second copy of it (an X.cbr beside X.cbz), not a failure.
@@ -1968,9 +2015,8 @@ public class LibraryImportService(
             .Select(WithoutExtension)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var used = sources.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unreadable = new List<string>();
         var duplicates = new List<string>();
-        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir)
+        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir, ComicSourceScanner.IsUserFolder, (_, _) => { })
                      .Where(f => ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f))
                      .OrderBy(f => f, StringComparer.Ordinal))
         {
@@ -1987,6 +2033,12 @@ public class LibraryImportService(
         var comics = new List<PlannedComic>();
         foreach (var source in sources)
         {
+            if (source.Locked)
+            {
+                unreadable.Add(source.Path);
+                continue;
+            }
+
             if (source.Kind is ComicSourceKind.Cbz or ComicSourceKind.Pdf)
             {
                 comics.Add(new PlannedComic(source, source.Path, ImportFileAction.Register, null));

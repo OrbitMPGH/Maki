@@ -259,7 +259,7 @@ public class DropFolderImportService(
 
     internal sealed record LibrarySeriesRef(int Id, string Title, int? MangaBakaId);
 
-    internal sealed record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles);
+    internal sealed record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles, IReadOnlyList<string> Written);
 
     private async Task<List<LibrarySeries>> LibraryAsync(CancellationToken ct) =>
         (await db.Series.AsNoTracking()
@@ -271,7 +271,8 @@ public class DropFolderImportService(
             s.AltTitles.Select(a => a.Title).Append(s.Title)
                 .Select(ScrobbleMatching.NormalizeTitle)
                 .Where(t => t.Length > 0)
-                .ToHashSet(StringComparer.Ordinal)))
+                .ToHashSet(StringComparer.Ordinal),
+            [.. s.AltTitles.Select(a => a.Title).Append(s.Title)]))
         .ToList();
 
     /// <summary>Imports the entry, or says why it stays. Null when it was imported.</summary>
@@ -345,26 +346,35 @@ public class DropFolderImportService(
             return [byId];
         }
 
-        var names = NamesOf(Path.GetFileName(entry), File.Exists(entry));
+        var written = NamesOf(Path.GetFileName(entry), File.Exists(entry)).ToList();
         if (hints.SeriesName is { } hinted)
         {
-            names.Add(ScrobbleMatching.NormalizeTitle(hinted));
+            written.Add(hinted);
         }
 
-        names.RemoveWhere(n => n.Length == 0);
-        return library.Where(l => l.Titles.Overlaps(names)).Select(l => l.Series).ToList();
+        var names = written.Select(ScrobbleMatching.NormalizeTitle).Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var matches = library.Where(l => l.Titles.Overlaps(names)).ToList();
+        // "Doubt" and "Doubt!!" are one name here; with both in the library, the one spelled like the entry is meant.
+        if (matches.Count > 1 && matches.Where(l => l.Written.Any(t => written.Any(w => ScrobbleMatching.SameAsWritten(w, t))))
+                .ToList() is [var exact])
+        {
+            matches = [exact];
+        }
+
+        return matches.Select(l => l.Series).ToList();
     }
 
-    /// <summary>The normalized titles a drop folder entry's name carries, with its volume and chapter span cut off.</summary>
-    internal static HashSet<string> NamesOf(string name, bool isFile)
+    /// <summary>The titles a drop folder entry's name carries, with its volume and chapter span cut off.</summary>
+    internal static IReadOnlyList<string> NamesOf(string name, bool isFile)
     {
         var bare = isFile ? Path.GetFileNameWithoutExtension(name) : name;
         var parsed = ReleaseTitleParser.Parse(bare);
         return parsed.TitleCandidates
             .Append(parsed.TitleWithoutTrailingNumber ?? "")
             .Append(ReleaseNameParser.CleanFolderTitle(bare))
-            .Select(ScrobbleMatching.NormalizeTitle)
-            .ToHashSet(StringComparer.Ordinal);
+            .Where(n => n.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>After a move, the folders the entry left empty go, deepest first; never a recursive delete.</summary>

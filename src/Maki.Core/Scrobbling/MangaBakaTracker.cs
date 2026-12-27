@@ -59,7 +59,27 @@ public class MangaBakaTracker(
     public Task<bool> ConfiguredAsync(CancellationToken ct = default) => Task.FromResult(true);
 
     public async Task<bool> AuthenticatedAsync(int userId, CancellationToken ct = default) =>
-        !string.IsNullOrWhiteSpace(await ApiKeyAsync(userId, ct));
+        await ApiKeyAsync(userId, ct) is { } key && !string.IsNullOrWhiteSpace(key) && !Refused(userId, key);
+
+    /// <summary>
+    /// Tokens MangaBaka answered with a 401. One is left alone for <see cref="RefusedFor"/> and then tried once
+    /// more, in case the refusal was the site's mistake.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (string Key, DateTime At)> _refused = new();
+
+    private static readonly TimeSpan RefusedFor = TimeSpan.FromHours(6);
+
+    private bool Refused(int userId, string key) =>
+        _refused.TryGetValue(userId, out var refused) && refused.Key == key && DateTime.UtcNow - refused.At < RefusedFor;
+
+    public bool SignInRefused(int userId) => _refused.ContainsKey(userId);
+
+    /// <summary>Drops what is remembered about the user's token, for when it changes.</summary>
+    public void Forget(int userId)
+    {
+        _refused.TryRemove(userId, out _);
+        _usernameCache.TryRemove(userId, out _);
+    }
 
     private Task<string?> ApiKeyAsync(int userId, CancellationToken ct) =>
         userSettings.GetAsync(userId, SettingKeys.ScrobbleMangaBakaToken, ct);
@@ -127,6 +147,11 @@ public class MangaBakaTracker(
             {
                 throw new TrackerException("MangaBaka API key is not configured");
             }
+
+            if (Refused(userId, apiKey))
+            {
+                throw new TrackerSignInRefusedException("MangaBaka refused the token, enter a new one");
+            }
         }
 
         for (var attempt = 0; attempt < 2; attempt++)
@@ -171,6 +196,12 @@ public class MangaBakaTracker(
                     continue;
                 }
 
+                if ((int)response.StatusCode == 401 && apiKey is not null)
+                {
+                    _refused[userId] = (apiKey, DateTime.UtcNow);
+                    throw new TrackerSignInRefusedException("MangaBaka refused the token (401), enter a new one");
+                }
+
                 var body = await response.Content.ReadAsStringAsync(ct);
                 if (notFoundIsGone && (int)response.StatusCode == 404)
                 {
@@ -183,6 +214,11 @@ public class MangaBakaTracker(
                     throw (int)response.StatusCode >= 500
                         ? new TrackerUnreachableException(failed)
                         : new TrackerException(failed);
+                }
+
+                if (apiKey is not null)
+                {
+                    _refused.TryRemove(userId, out _);
                 }
 
                 if (body.Length == 0)

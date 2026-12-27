@@ -32,6 +32,34 @@ public class ImageValidatorTests : IDisposable
     /// download over a file that decodes perfectly well.
     /// </summary>
     [Fact]
+    public async Task Accepts_a_bitmap()
+    {
+        const int width = 40, height = 30, stride = width * 3;
+        var bytes = new byte[54 + (stride * height)];
+        "BM"u8.CopyTo(bytes);
+        BitConverter.GetBytes(bytes.Length).CopyTo(bytes, 2);
+        BitConverter.GetBytes(54).CopyTo(bytes, 10);
+        BitConverter.GetBytes(40).CopyTo(bytes, 14);
+        BitConverter.GetBytes(width).CopyTo(bytes, 18);
+        BitConverter.GetBytes(height).CopyTo(bytes, 22);
+        BitConverter.GetBytes((short)1).CopyTo(bytes, 26);
+        BitConverter.GetBytes((short)24).CopyTo(bytes, 28);
+        var path = Write("page.jpg", bytes);
+
+        Assert.True(await ImageValidator.IsValidImageAsync(path));
+        Assert.Equal(".bmp", ImageValidator.ExtensionOf(path));
+    }
+
+    [Fact]
+    public void A_page_is_named_by_its_bytes()
+    {
+        Assert.Equal(".png", ImageValidator.ExtensionOf(WritePng("page.jpg", 4, 4)));
+        Assert.Equal(".jxl", ImageValidator.ExtensionOf(Write("page.webp", [0xFF, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])));
+        Assert.Null(ImageValidator.ExtensionOf(Write("odd.jpg", "neither"u8.ToArray())));
+        Assert.Null(ImageValidator.ExtensionOf(Write("empty.jpg", [])));
+    }
+
+    [Fact]
     public async Task Accepts_a_tiny_but_decodable_image()
     {
         var path = WritePng("separator.png", 1, 1);

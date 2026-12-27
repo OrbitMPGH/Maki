@@ -239,7 +239,7 @@ public sealed class SeriesBulkOperationsTests : IDisposable
 /// <summary>A worker over a <see cref="TestDb"/>, with just enough of the request scope for each series.</summary>
 internal static class SeriesBulkTestKit
 {
-    public static ServiceProvider Services(TestDb db)
+    public static ServiceProvider Services(TestDb db, Action<IServiceCollection>? more = null)
     {
         var services = new ServiceCollection();
         services.AddScoped<DataScope>();
@@ -250,6 +250,7 @@ internal static class SeriesBulkTestKit
         services.AddSingleton<IUserLocaleResolver>(new TestUserLocaleResolver());
         services.AddScoped<RequestLocaleContext>();
         services.AddSingleton<ILocalizer>(new TestLocalizer());
+        more?.Invoke(services);
         return services.BuildServiceProvider();
     }
 

@@ -101,7 +101,7 @@ export function RemoveSeriesDialog({
               )}
             </>
           ) : (
-            <Plural value={data?.files || 2} one="It stays on disk." other="They stay on disk." />
+            <Plural value={data?.files || 2} _1="It stays on disk." other="They stay on disk." />
           ),
           choice: {
             value: deleteFiles ? 'delete' : 'keep',

@@ -100,6 +100,7 @@ public static class MihonBackupReader
         var categoryNames = new Dictionary<long, string>();
         var mangaCount = 0;
         var categoryCount = 0;
+        var holdsCategory = false;
         var chaptersLeft = MaxChapterRecords;
 
         while (reader.Next(out var field, out var wire))
@@ -125,9 +126,15 @@ public static class MihonBackupReader
                     mangaCount++;
                     break;
                 case 2:
-                    categoryCount++;
+                    holdsCategory = true;
                     var (name, order) = ParseCategory(reader.ReadMessage());
-                    categoryNames.TryAdd(order, name);
+                    // Suwayomi writes its built-in category too, which holds every manga in no category of its own.
+                    if (order != 0 || !name.Equals("Default", StringComparison.OrdinalIgnoreCase))
+                    {
+                        categoryCount++;
+                        categoryNames.TryAdd(order, name);
+                    }
+
                     break;
                 default:
                     reader.Skip(wire);
@@ -135,7 +142,7 @@ public static class MihonBackupReader
             }
         }
 
-        if (mangaCount == 0 && categoryCount == 0)
+        if (mangaCount == 0 && !holdsCategory)
         {
             throw new MihonBackupException(MihonBackupFailure.NotABackup, "No library data found.");
         }
@@ -317,7 +324,8 @@ public static class MihonBackupReader
 
     private static (long SyncId, long RemoteId, float LastRead) ParseTracking(ReadOnlySpan<byte> message)
     {
-        long syncId = 0, mediaIdInt = 0, mediaId = 0;
+        long syncId = 0, libraryId = 0, mediaIdInt = 0, mediaId = 0;
+        long? urlId = null;
         var lastRead = 0f;
         var reader = new ProtoReader(message);
         while (reader.Next(out var field, out var wire))
@@ -327,8 +335,14 @@ public static class MihonBackupReader
                 case 1 when wire == ProtoReader.Varint:
                     syncId = (long)reader.ReadVarint();
                     break;
+                case 2 when wire == ProtoReader.Varint:
+                    libraryId = (long)reader.ReadVarint();
+                    break;
                 case 3 when wire == ProtoReader.Varint:
                     mediaIdInt = (long)reader.ReadVarint();
+                    break;
+                case 4 when wire == ProtoReader.LengthDelimited:
+                    urlId = MangaUrlId(Utf8(reader.ReadBytes()));
                     break;
                 case 6 when wire == ProtoReader.Fixed32:
                     lastRead = reader.ReadFloat();
@@ -342,8 +356,21 @@ public static class MihonBackupReader
             }
         }
 
-        return (syncId, mediaId != 0 ? mediaId : mediaIdInt, lastRead);
+        var remoteId = mediaId != 0 ? mediaId : mediaIdInt;
+        if (syncId == SyncKitsu && libraryId == 0)
+        {
+            // Mihon up to 0.19.1 kept the reader's library entry id here. The address still names the manga.
+            remoteId = urlId ?? 0;
+        }
+
+        return (syncId, remoteId, lastRead);
     }
+
+    private static long? MangaUrlId(string url) =>
+        url.LastIndexOf("/manga/", StringComparison.OrdinalIgnoreCase) is var at and >= 0 &&
+        long.TryParse(url.AsSpan(at + "/manga/".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : null;
 
     private static int? ToId(long id) => id is > 0 and <= int.MaxValue ? (int)id : null;
 

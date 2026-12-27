@@ -13,8 +13,8 @@ import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type Stret
 import { FULL_REGION } from './pageShape'
 import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
-import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
-import type { StripTracker } from './stripPosition'
+import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip, stripAnchorTop } from './stripMeasure'
+import type { StripAnchor, StripTracker } from './stripPosition'
 import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
 import { median } from './pageWidth'
@@ -769,13 +769,57 @@ export default memo(function ContinuousView({
       { root: scroller, rootMargin: '0px 0px 600px 0px', threshold: 0 },
     )
     observer.observe(target)
+    // The margin above makes the first observer fire while the end is still below the screen, and
+    // then not again when it scrolls into view, so the end coming into view has its own.
+    const endObserver = new IntersectionObserver(() => reportEnd.current(), { root: scroller, threshold: 0 })
+    endObserver.observe(target)
     return () => {
       observer.disconnect()
+      endObserver.disconnect()
       nearEndObservedRef.current = false
       nearEndRef.current = false
       reportEnd.current = () => {}
     }
   }, [urls, onPageChange])
+
+  // What the last scroll left at the top of the screen. A new fit, width or gap, a turned phone and full
+  // screen all resize the pages above it, and the browser keeps the pixel offset, not the place.
+  const held = useRef<{ urls: string[]; anchor: StripAnchor; top: number } | null>(null)
+  const heldSize = useRef('')
+  const keepPlace = useCallback(() => {
+    const scroller = container.current?.parentElement
+    if (!scroller) return
+    heldSize.current = `${scroller.clientWidth}x${scroller.clientHeight}`
+    if (settling.current.size > 0) {
+      scrollToSeek(false)
+      return
+    }
+    if (held.current?.urls !== urls) return
+    const top = stripAnchorTop(scroller, pages.current, held.current.anchor)
+    if (top === null || Math.abs(top - scroller.scrollTop) <= 1) return
+    held.current.top = top
+    scroller.scrollTo({ top, behavior: 'instant' })
+  }, [urls, scrollToSeek])
+  useEffect(() => {
+    const scroller = container.current?.parentElement
+    if (!scroller || urls.length === 0) return
+    const hold = () => {
+      const { scrollTop } = scroller
+      // A shorter strip pulls the offset back to its new end. That is not the reader scrolling: the resize
+      // that did it is about to put the held place back.
+      if (held.current?.urls === urls && heldSize.current !== `${scroller.clientWidth}x${scroller.clientHeight}`) return
+      const anchor = anchorStripAt(scroller, pages.current, Math.min(pageRef.current, urls.length - 1), urls.length, scrollTop)
+      held.current = anchor ? { urls, anchor, top: scrollTop } : null
+    }
+    scroller.addEventListener('scroll', hold, { passive: true })
+    const resized = new ResizeObserver(keepPlace)
+    resized.observe(scroller)
+    return () => {
+      scroller.removeEventListener('scroll', hold)
+      resized.disconnect()
+    }
+  }, [urls, keepPlace])
+  useLayoutEffect(keepPlace, [keepPlace, fit, scale, maxWidth, gap, drawnWidth])
 
   const remeasure = useRef<() => void>(() => {})
   useEffect(() => {

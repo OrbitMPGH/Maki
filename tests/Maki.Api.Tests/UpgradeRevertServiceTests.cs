@@ -48,13 +48,13 @@ public class UpgradeRevertServiceTests : IDisposable
     public async Task Round_trip_restores_the_bytes_and_the_columns()
     {
         Assert.NotEqual(_original, _upgraded);
-        await _world.Archives.GetAsync(_fileId, _upgraded.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _upgraded.Length, 0, _path);
         var loads = _world.Archives.Loads;
 
         Assert.Equal(UpgradeRevertError.None, await RevertAsync());
 
         Assert.Equal(_original, File.ReadAllBytes(_path));
-        await _world.Archives.GetAsync(_fileId, _upgraded.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _upgraded.Length, 0, _path);
         Assert.Equal(loads + 1, _world.Archives.Loads);
 
         using var db = _world.Db.NewContext();

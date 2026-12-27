@@ -165,7 +165,8 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
             chapters,
             c => c.Chapter,
             group => group.OrderByDescending(c => c.Label.Contains("Uncensored", StringComparison.OrdinalIgnoreCase))
-                .First());
+                .First(),
+            numberRepeats: true);
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
 using Maki.Core.Io;
+using Maki.Core.Paths;
 
 namespace Maki.Core.Reading;
 
@@ -35,13 +36,15 @@ public static class CbzReader
     /// <summary>
     /// macOS clutter that only looks like a page: Finder zips carry a <c>__MACOSX/</c> folder with
     /// a <c>._name.jpg</c> resource-fork stub per page, and copying to a network share leaves the
-    /// same stubs beside the real files. Any dot file is treated the same way.
+    /// same stubs beside the real files. Any dot file is treated the same way, and so is what a NAS
+    /// left behind in a folder of its own (<see cref="LibraryPaths.IsSystemFolder"/>).
     /// </summary>
     public static bool IsMacMetadata(string entryName)
     {
         var segments = entryName.Split('/', '\\');
         return segments[^1].StartsWith('.') ||
-               segments.Any(s => s.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase));
+               segments.Any(s => s.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase)) ||
+               segments.SkipLast(1).Any(LibraryPaths.IsSystemFolder);
     }
 
     /// <summary>
@@ -77,7 +80,7 @@ public static class CbzReader
 
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             return PageNames(archive);
         }
         catch
@@ -116,7 +119,7 @@ public static class CbzReader
         ZipArchive archive;
         try
         {
-            archive = ZipFile.OpenRead(cbzPath);
+            archive = LegacyText.OpenZip(cbzPath);
         }
         catch (InvalidDataException)
         {

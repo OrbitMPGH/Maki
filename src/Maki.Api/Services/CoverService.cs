@@ -2,6 +2,8 @@ using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Data;
+using Microsoft.EntityFrameworkCore;
 using Maki.Core.Io;
 using Maki.Core.Notifications;
 using System.Security.Cryptography;
@@ -28,6 +30,18 @@ public class CoverService(
 
         return await PooledStreams.CopyCappedAsync(stream, cap, "cover-download", ct, expectedLength: contentLength)
             ?? throw new InvalidDataException($"Cover is over the {cap} byte limit");
+    }
+
+    /// <summary>
+    /// Points the stored covers at this config folder. The path is kept whole, so after a move or a restore on
+    /// another machine it named the old folder, and covers were no longer sent to Kavita.
+    /// </summary>
+    public static Task<int> RepointStoredCoversAsync(MakiDbContext db, AppPaths paths, CancellationToken ct = default)
+    {
+        var folder = paths.MediaCoverDir + Path.DirectorySeparatorChar;
+        var file = Path.DirectorySeparatorChar + "cover.jpg";
+        return db.Database.ExecuteSqlAsync(
+            $"""UPDATE "Series" SET "CoverPath" = {folder} || "Id" || {file} WHERE "CoverPath" IS NOT NULL AND "CoverPath" <> {folder} || "Id" || {file}""", ct);
     }
 
     public string CoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.jpg");

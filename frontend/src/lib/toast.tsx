@@ -196,7 +196,7 @@ function NewsToast({ data, onClose }: { data: NewsToastData; onClose: () => void
             read.onClick()
           }}
         >
-          {t`Read`}
+          {t({ message: 'Read', context: 'open to read' })}
         </Button>
       )}
       <ActionIcon

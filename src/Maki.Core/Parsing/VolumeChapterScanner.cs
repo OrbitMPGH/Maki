@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 
 namespace Maki.Core.Parsing;
@@ -34,7 +35,7 @@ public static partial class VolumeChapterScanner
         if (ComicFile.IsPdf(cbzPath)) return [];
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             return ChaptersInNames(CbzReader.PageNames(archive));
         }
         catch
@@ -82,7 +83,7 @@ public static partial class VolumeChapterScanner
         if (ComicFile.IsPdf(cbzPath)) return (CbzReader.PageNames(cbzPath).Count, []);
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             // Same page order the reader serves — see CbzReader.PageNames.
             var names = CbzReader.PageNames(archive);
             return (names.Count, BoundariesInNames(names));

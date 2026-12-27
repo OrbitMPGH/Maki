@@ -331,6 +331,7 @@ public class ChapterDownloadProcessor(
             // The archive's pages as it will list them, so the file is measured from here rather than read
             // back once it is in the library.
             var archivePages = new List<ChapterFileMeasurer.PageFile>(pageFiles.Count);
+            var allValid = validated.All(page => page.IsValid);
             for (var i = 0; i < pageFiles.Count; i++)
             {
                 var file = pageFiles[i];
@@ -341,6 +342,14 @@ public class ChapterDownloadProcessor(
                     logger.LogWarning("Queue item {Id}: page {Page} is not an image", item.Id, Path.GetFileName(file));
                     await FailAsync(item, "error.download.invalidPage", ct, detail: Path.GetFileName(file));
                     return DownloadOutcome.Settled;
+                }
+
+                // Only once every page is good: a retry looks for the names the downloader gave them.
+                if (allValid && ImageValidator.ExtensionOf(file) is { } extension && !SameFormat(extension, Path.GetExtension(file)))
+                {
+                    var named = Path.ChangeExtension(file, extension);
+                    File.Move(file, named, overwrite: true);
+                    file = pageFiles[i] = named;
                 }
 
                 // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
@@ -2013,6 +2022,10 @@ public class ChapterDownloadProcessor(
             logger.LogDebug(ex, "Could not clean working dir {Dir}", dir);
         }
     }
+
+    private static bool SameFormat(string extension, string other) =>
+        string.Equals(extension, other, StringComparison.OrdinalIgnoreCase) ||
+        (extension == ".jpg" && other.Equals(".jpeg", StringComparison.OrdinalIgnoreCase));
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

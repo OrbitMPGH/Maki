@@ -144,7 +144,8 @@ public sealed partial class SuwayomiSource(
         return SourceChapterList.Normalize(
             chapters,
             c => ToSourceChapter(c, sourceSeriesId, language),
-            group => group.OrderByDescending(c => c.UploadDate).ThenBy(c => c.SourceOrder).First());
+            group => group.OrderByDescending(c => c.UploadDate).ThenBy(c => c.SourceOrder).First(),
+            numberRepeats: true);
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)

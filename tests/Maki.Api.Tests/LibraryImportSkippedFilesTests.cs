@@ -42,6 +42,20 @@ public class LibraryImportSkippedFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_hidden_folder_is_neither_imported_nor_reported()
+    {
+        WriteZip("Series Ch.1.cbz");
+        Directory.CreateDirectory(Path.Combine(_dir, ".unwanted"));
+        File.WriteAllText(Path.Combine(_dir, ".unwanted", "Series Ch.2.cbz"), "half a download");
+        using var db = _db.NewContext();
+
+        var (files, unreadable, _) = Service(db).MaterializeComics(_dir);
+
+        Assert.Single(files);
+        Assert.Empty(unreadable);
+    }
+
+    [Fact]
     public async Task Unreadable_and_unmatched_files_are_reported_with_their_reason()
     {
         var linkedFile = WriteZip("Series Ch.1.cbz");
