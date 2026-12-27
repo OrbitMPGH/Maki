@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Maki.Core.Http;
@@ -199,7 +200,7 @@ public partial class TeamXSource(IHtmlFetcher htmlFetcher) : ISource
             var parsed = ChapterNumberParser.Parse(numberRaw);
 
             DateTime? releaseDate = long.TryParse(card.GetAttribute("data-date"), out var unixSeconds)
-                ? DateTimeOffset.FromUnixTimeSeconds(unixSeconds).UtcDateTime
+                ? UnixTime.FromSeconds(unixSeconds)?.UtcDateTime
                 : null;
 
             var title = ChapterTitle(card.QuerySelector("div.chapter-title")?.TextContent, numberRaw);

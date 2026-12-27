@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Runtime.ExceptionServices;
@@ -281,7 +282,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
                 Volume: null,
                 Title: string.IsNullOrEmpty(episode.EpisodeTitle) ? null : WebUtility.HtmlDecode(episode.EpisodeTitle),
                 Language: language,
-                DateTimeOffset.FromUnixTimeMilliseconds(episode.ExposureDateMillis).UtcDateTime,
+                UnixTime.FromMilliseconds(episode.ExposureDateMillis)?.UtcDateTime,
                 Url: absoluteViewerUrl));
         }
 

@@ -1,3 +1,4 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -125,7 +126,7 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
 
             double? score = Int(node, "score") is int s and > 0 ? s / 10.0 : null;
             var date = Int(node, "createdAt") is int unix
-                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                ? UnixTime.FromSeconds(unix)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : null;
             var author = node.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
                 ? String(user, "name")
