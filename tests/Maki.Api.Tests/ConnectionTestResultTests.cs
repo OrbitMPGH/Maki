@@ -1,3 +1,4 @@
+using Maki.Core.Indexers;
 using System.Net;
 using System.Reflection;
 using Maki.Api.Auth;
@@ -49,6 +50,24 @@ public sealed class ConnectionTestResultTests : IDisposable
     private async Task<List<ConnectionTestStatus>> Results() =>
         Assert.IsAssignableFrom<IEnumerable<ConnectionTestStatus>>(
             Assert.IsType<OkObjectResult>(await Controller().GetConnectionTests(default)).Value).ToList();
+
+    [Fact]
+    public async Task Spaces_pasted_around_a_url_or_a_key_are_dropped_but_a_password_keeps_its_own()
+    {
+        await Controller().SetFlareSolverr(new(" http://flare:8191\n"), default);
+        await Controller().SetKavita(new("http://kavita:5000 ", "\tkey-1 ", null, null), default);
+        await Controller().SetIndexer(new("prowlarr", " http://prowlarr:9696", "key-2\r\n"), default);
+        await Controller().SetDownloadClient(new("qbittorrent", " http://qbt:8080 ", "admin", " secret ", null, null, null), default);
+
+        var indexer = IndexerSettingsStore.KeysFor(IndexerBackend.Prowlarr);
+        Assert.Equal("http://flare:8191", await _settings.GetAsync(SettingKeys.FlareSolverrUrl));
+        Assert.Equal("http://kavita:5000", await _settings.GetAsync(SettingKeys.KavitaUrl));
+        Assert.Equal("key-1", await _settings.GetAsync(SettingKeys.KavitaApiKey));
+        Assert.Equal("http://prowlarr:9696", await _settings.GetAsync(indexer.Url));
+        Assert.Equal("key-2", await _settings.GetAsync(indexer.ApiKey));
+        Assert.Equal("http://qbt:8080", await _settings.GetAsync(SettingKeys.DownloadClientUrl));
+        Assert.Equal(" secret ", await _settings.GetAsync(SettingKeys.DownloadClientPassword));
+    }
 
     [Fact]
     public async Task Nothing_tested_reads_as_no_results()
