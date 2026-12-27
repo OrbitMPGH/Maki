@@ -327,8 +327,8 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
         var settings = new FakeAppSettings();
         var rewriting = new RewritingSeries();
         var worker = new WatermarkScanWorker(_db.ScopeFactory(), settings,
-            new WatermarkPages(_db.ScopeFactory(), settings, NullLogger<WatermarkPages>.Instance),
-            new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), NullLogger<WatermarkScanWorker>.Instance, rewriting: rewriting);
+            new WatermarkPages(_db.ScopeFactory(), settings, _net, NullLogger<WatermarkPages>.Instance),
+            _net, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), NullLogger<WatermarkScanWorker>.Instance, rewriting: rewriting);
 
         using (rewriting.Hold(seriesId))
         {
