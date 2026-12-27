@@ -2,10 +2,12 @@ import '../../styles/rewind-dark.css'
 import '../../styles/rewind.css'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { t as now } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { RewindDto } from '../../api/rewind'
 import { IconBrandMark } from '../../components/IconBrandMark'
 import { IconArrowBackUp, IconChevronLeft, IconChevronRight, IconHome, IconX } from '../../lib/icons'
+import { notifications } from '../../lib/toast'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { Engine } from './flight/engine'
 import { css } from './flight/math'
@@ -67,11 +69,16 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
     calls.current = { onReady, onLeave, onClosed }
   })
 
-  const leave = useCallback(() => player.current?.leave(), [])
+  const leave = useCallback(() => {
+    if (opened.current) return player.current?.leave()
+    // Back while the covers still load: nothing to fly back from yet.
+    setOpen(false)
+    calls.current.onClosed()
+  }, [])
   useModalHistory(open, leave)
 
   // Read once: what is shown is the year as it was when Rewind was opened.
-  const given = useRef({ data, back, origin })
+  const given = useRef({ data, back, origin, startAt })
   const locale = i18n.locale
   useEffect(() => {
     const stage = stageRef.current
@@ -106,16 +113,20 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
     wall(roomOf(window.innerWidth, window.innerHeight).p)
 
     let turn = 0
+    let laid = ''
+    const size = () => `${stage.clientWidth} ${stage.clientHeight}`
     const lay = () => {
       const it = player.current
-      if (!it) return
+      if (!it || it.leaving) return
       turn += 1
+      laid = size()
       setShown({ ...it.compose(), turn })
     }
     let timer = 0
     const watch = new ResizeObserver(() => {
-      if (!player.current || !opened.current) return
       clearTimeout(timer)
+      // It also reports once when it starts to watch.
+      if (!opened.current || size() === laid) return
       timer = window.setTimeout(lay, 80)
     })
 
@@ -143,8 +154,8 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
           { year, race, wall, layers, pal, ui, tone, words: { back: place, counts: { chapters: dto.chapters, volumes: dto.volumes } } },
           from,
           {
-            page: (k, stop) => {
-              setAt(k)
+            page: setAt,
+            settled: (stop) => {
               if (stop.id === 'keep' || stop.id === 'bye') watched.current = true
             },
             leaving: (page) => {
@@ -160,6 +171,7 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
       .catch((error: unknown) => {
         if (quit.signal.aborted) return
         console.error('Rewind could not be prepared', error)
+        notifications.show({ color: 'var(--danger)', message: now`Rewind didn't load. Try again.` })
         calls.current.onClosed()
       })
 
@@ -185,8 +197,8 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
     overlayRef.current?.removeAttribute('data-waiting')
     calls.current.onReady?.()
     stageRef.current?.focus({ preventScroll: true })
-    it.open(startAt)
-  }, [shown, startAt])
+    it.open(given.current.startAt)
+  }, [shown])
 
   // Nothing behind it can be reached while it is open, and the focus goes back to where it came from.
   const showing = shown !== null

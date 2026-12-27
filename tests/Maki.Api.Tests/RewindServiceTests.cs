@@ -24,8 +24,19 @@ public sealed class RewindServiceTests : IDisposable
     {
         public readonly Dictionary<(int, string), string?> Values = [];
 
-        public Task<string?> GetAsync(int userId, string key, CancellationToken ct = default) =>
-            Task.FromResult(Values.GetValueOrDefault((userId, key)));
+        /// <summary>Held up after reading, so that two saves at once both see the old value unless they take turns.</summary>
+        public TimeSpan Reading;
+
+        public async Task<string?> GetAsync(int userId, string key, CancellationToken ct = default)
+        {
+            var value = Values.GetValueOrDefault((userId, key));
+            if (Reading > TimeSpan.Zero && key == SettingKeys.UiRewind)
+            {
+                await Task.Delay(Reading, ct);
+            }
+
+            return value;
+        }
 
         public Task SetAsync(int userId, string key, string? value, CancellationToken ct = default)
         {
@@ -170,6 +181,50 @@ public sealed class RewindServiceTests : IDisposable
         Assert.Equal("Gone", series.Title);
         Assert.Equal(["Drama"], series.Genres);
         Assert.Null(series.Left);
+        Assert.Null(series.Mature);
+    }
+
+    [Fact]
+    public async Task A_series_in_a_folder_the_caller_cannot_see_keeps_only_its_title()
+    {
+        var id = _db.SeedSeries("Hidden", configure: s => s.ContentRating = "Safe");
+        Progress(id, chapters: 30, read: 2, Utc(4, 1));
+        Read(id, Utc(4, 1), 2, title: "Hidden");
+
+        var year = await Service(db: _db.NewContext(Reader, allRootFolders: false)).GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        var series = Assert.Single(year.Series);
+        Assert.Equal("Hidden", series.Title);
+        Assert.Null(series.SeriesId);
+        Assert.Null(series.CoverUrl);
+        Assert.Null(series.Left);
+        Assert.Null(series.Mature);
+        Assert.Null(series.Rating);
+        Assert.Equal(2, year.Chapters);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Safe", false)]
+    [InlineData("Pornographic", true)]
+    public async Task A_series_without_a_rating_is_not_taken_for_a_safe_one(string? rating, bool? mature)
+    {
+        Read(_db.SeedSeries("A", configure: s => s.ContentRating = rating), Utc(5, 1));
+
+        Assert.Equal(mature, Assert.Single((await YearAsync()).Series).Mature);
+    }
+
+    [Fact]
+    public async Task What_was_read_in_a_later_year_does_not_change_where_a_series_began()
+    {
+        var id = _db.SeedSeries("A");
+        Progress(id, chapters: 10, read: 4, Utc(4, 1, year: 2025));
+        Read(id, Utc(4, 1, year: 2025), 4);
+        Progress(id, chapters: 20, read: 6, Utc(2, 1));
+        Read(id, Utc(2, 1), 6);
+
+        Assert.True(Assert.Single((await YearAsync(2025)).Series).Started);
+        Assert.False(Assert.Single((await YearAsync()).Series).Started);
     }
 
     [Fact]
@@ -204,12 +259,20 @@ public sealed class RewindServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(NewChapterMonitorMode.All, 17)]
+    [InlineData(NewChapterMonitorMode.All, null, 17)]
+    // The metadata knows all thirty, but ten of them were turned down.
+    [InlineData(NewChapterMonitorMode.All, 30, 17)]
+    [InlineData(NewChapterMonitorMode.All, 40, 27)]
     // Every chapter of an unmonitored series is stamped off, which says nothing about the reader.
-    [InlineData(NewChapterMonitorMode.None, 27)]
-    public async Task Chapters_switched_off_are_not_left(NewChapterMonitorMode mode, int left)
+    [InlineData(NewChapterMonitorMode.None, null, 27)]
+    [InlineData(NewChapterMonitorMode.None, 40, 37)]
+    public async Task Chapters_switched_off_are_not_left(NewChapterMonitorMode mode, int? total, int left)
     {
-        var id = _db.SeedSeries("A", configure: s => s.MonitorNewItems = mode);
+        var id = _db.SeedSeries("A", configure: s =>
+        {
+            s.MonitorNewItems = mode;
+            s.TotalChapters = total;
+        });
         Progress(id, chapters: 30, read: 3, Utc(4, 1));
         Read(id, Utc(4, 1), 3);
         using (var db = _db.NewContext())
@@ -281,6 +344,35 @@ public sealed class RewindServiceTests : IDisposable
         db.SaveChanges();
         Assert.Equal(new RewindCardDto(true, 2027, false, null),
             await Service(Utc(12, 24, year: 2027)).CardAsync(Reader, 0, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Only_the_year_on_offer_is_remembered()
+    {
+        Read(_db.SeedSeries("A"), Utc(5, 1), 40);
+
+        // Played from the Stats page in June: the finished year is still offered in December.
+        await Service(Utc(6, 1)).SaveCardAsync(Reader, 2026, new RewindCardUpdate(Watched: true), CancellationToken.None);
+        Assert.True((await Service().CardAsync(Reader, 0, CancellationToken.None)).Show);
+
+        // Put away, and in January the new year is looked at from the Stats page: the old one stays away.
+        var january = Service(Utc(1, 5, year: 2027));
+        await january.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: true), CancellationToken.None);
+        await january.SaveCardAsync(Reader, 2027, new RewindCardUpdate(Page: "dial"), CancellationToken.None);
+        Assert.Equal(new RewindCardDto(false, 2026, false, null), await january.CardAsync(Reader, 0, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Two_saves_at_once_keep_what_the_other_wrote()
+    {
+        Read(_db.SeedSeries("A"), Utc(5, 1), 40);
+        _settings.Reading = TimeSpan.FromMilliseconds(30);
+
+        await Task.WhenAll(
+            Service().SaveCardAsync(Reader, 2026, new RewindCardUpdate(Page: "dial"), CancellationToken.None),
+            Service().SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: true), CancellationToken.None));
+
+        Assert.Equal(new RewindCardDto(false, 2026, false, "dial"), await Service().CardAsync(Reader, 0, CancellationToken.None));
     }
 
     [Fact]

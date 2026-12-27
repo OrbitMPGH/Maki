@@ -71,10 +71,14 @@ export interface Base {
 }
 
 export interface Listener {
-  /** Arrived on a page. */
-  page(at: number, stop: Stop): void
-  /** On the way out; `closed` follows once the window is back where it came from. */
-  /** `page`: the one that was open or on its way, null while that is still the welcome. */
+  /** Nearer to this page than to any other. */
+  page(at: number): void
+  /** The flight there has ended, and its buttons work. */
+  settled(stop: Stop): void
+  /**
+   * On the way out; `closed` follows once the window is back where it came from. `page` is the one that was
+   * open or on its way, null while that is still the welcome.
+   */
   leaving(page: string | null): void
   closed(): void
 }
@@ -342,9 +346,15 @@ export class Player {
     this.hud(0, '', '')
     this.seen = -1
     this.drawn = {}
+    const cut = this.p !== this.to
     this.p = this.to = clamp(Math.round(this.to), 1, this.end)
     this.again = null
     this.drag = null
+    if (cut) {
+      // Its words can only be read out once they show.
+      this.render()
+      this.arrive()
+    }
     this.wake()
   }
 
@@ -539,7 +549,7 @@ export class Player {
     const { at } = this
     if (this.drawn.at !== at) {
       this.drawn.at = at
-      this.on.page(at, stops[at])
+      this.on.page(at)
     }
     return u > 0.5 ? B : A
   }
@@ -731,13 +741,7 @@ export class Player {
     }
     if (this.p !== this.to && !drag) {
       this.travel(dt)
-      if (this.p === this.to) {
-        this.rate = 1
-        this.speed = 0
-        this.again = null
-        this.parts.stage.removeAttribute('data-mute')
-        this.settle()
-      }
+      if (this.p === this.to) this.arrive()
     }
     for (const j of [0, 1] as const) eased[j] += (pointer[j] - eased[j]) * (1 - Math.exp(-dt / 230))
     let more = this.p !== this.to || Math.abs(pointer[0] - eased[0]) + Math.abs(pointer[1] - eased[1]) > 0.002
@@ -796,11 +800,25 @@ export class Player {
     if (!this.raf && !this.shut) this.raf = requestAnimationFrame(this.frame)
   }
 
+  private arrive(): void {
+    this.rate = 1
+    this.speed = 0
+    this.again = null
+    this.parts.stage.removeAttribute('data-mute')
+    this.settle()
+  }
+
   /** Arrived. A screen reader hears what the page says. */
   private settle(): void {
     const s = this.stops[this.at]
+    this.on.settled(s)
     const words = [...s.el.querySelectorAll<HTMLElement>('.rw-w')].map((n) => n.innerText)
     this.parts.live.textContent = words.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
+  /** On its way out, or gone. */
+  get leaving(): boolean {
+    return this.left || this.shut
   }
 
   private get busy(): boolean {

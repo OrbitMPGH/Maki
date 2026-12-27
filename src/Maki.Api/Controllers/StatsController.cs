@@ -145,7 +145,7 @@ public class StatsController(
         return Ok(await standing.GetAsync(target, ct));
     }
 
-    /// <summary>One calendar year chapter by chapter, for Rewind. Asked for when it is played.</summary>
+    /// <summary>One calendar year chapter by chapter, for Rewind. Asked for when it is played, and by the card on Home.</summary>
     [HttpGet("rewind")]
     public async Task<IActionResult> Rewind(
         [FromQuery] int year, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
@@ -175,7 +175,7 @@ public class StatsController(
         return Ok(await rewind.CardAsync(currentUser.UserId, utcOffsetMinutes, ct));
     }
 
-    /// <summary>Records how far the caller got with one year's Rewind, or that they put its card away.</summary>
+    /// <summary>Records how far the caller got with the year Home offers, or that they put its card away. Any other year is ignored.</summary>
     [HttpPut("rewind/card/{year:int}")]
     public async Task<IActionResult> SaveRewindCard(int year, [FromBody] RewindCardUpdate update, CancellationToken ct)
     {

@@ -82,8 +82,18 @@ function RaceWords({ sc, ms }: { sc: Scene; ms: number }) {
               sc.replay = { ms: race.ms(Number(e.currentTarget.value)) + 900, held: true, fast: 1 }
               sc.wake()
             }}
-            onPointerUp={() => sc.letGo()}
+            onPointerDown={() => {
+              // It may be let go of beside the line.
+              const up = () => {
+                window.removeEventListener('pointerup', up)
+                window.removeEventListener('pointercancel', up)
+                sc.letGo()
+              }
+              window.addEventListener('pointerup', up)
+              window.addEventListener('pointercancel', up)
+            }}
             onKeyUp={() => sc.letGo()}
+            onBlur={() => sc.letGo()}
           />
         </div>
       </div>
@@ -112,13 +122,19 @@ export function raceStop(sc: Scene): StopDef {
   }
   const firstOf = sc.picks.map((s) => pieces.findIndex((c) => c.s === s))
   const mostDay = Math.max(1, ...year.tilesDay)
+  // The count stands behind its row, so the longest row leaves it the room.
+  const widest = Math.max(1, ...race.final.map((r) => r.wide))
+  /** How much of the room a number of its pieces fills: the last column may be a piece or two short. */
+  const fills = (r: Runner, n: number, top: number) => (n * r.wide) / (top + (thin - 1) * widest)
+  const digits = formatNumber(Math.max(0, ...race.final.map((r) => Math.round(r.chapters)))).length
+  const room = w < 520 ? Math.max(60, 18 + digits * 13) : Math.max(84, 18 + digits * 20)
 
   const layout = (q: Slots) => {
     const rows = q.at.rows ?? { x: w / 2, y: h / 2, w: w / 2, h: h / 2 }
     const spark = q.at.spark ?? { x: w / 2, y: h * 0.9, w: w / 2, h: 60 }
     const rh = rows.h / SHOWN
     const x0 = rows.x - rows.w / 2 + rh * 0.62
-    const len = rows.w - rh * 0.62 - (w < 520 ? 60 : 84)
+    const len = rows.w - rh * 0.62 - room
     const bh = (rh * 0.56) / thin
     const y0 = rows.y - rows.h / 2
     const sw = spark.w / year.days
@@ -139,12 +155,12 @@ export function raceStop(sc: Scene): StopDef {
         ry: 0,
         o: clamp(r.v, 0, 1) * smooth(0.3, 1, r.inn),
       }),
-      row: (i: number, rank: number, top: number) => {
-        const bw = (len * thin) / top
+      row: (i: number, r: Runner, top: number) => {
+        const bw = len * fills(r, thin, top)
         const { ns } = pieces[i]
         return {
           x: x0 + (Math.floor(ns / thin) + 0.5) * bw,
-          y: y0 + (rank + 0.5) * rh + rh * 0.13 + ((ns % thin) - (thin - 1) / 2) * bh,
+          y: y0 + (Math.min(SHOWN, r.rank) + 0.5) * rh + rh * 0.13 + ((ns % thin) - (thin - 1) / 2) * bh,
           w: Math.max(0.6, bw - 1.2),
           h: bh - 1.2,
         }
@@ -168,7 +184,7 @@ export function raceStop(sc: Scene): StopDef {
     const n = into[i]
     const go = n < 0 ? 0 : MOVE((now - launch[i]) / FLY) * runners[n].inn
     if (go <= 0) return q
-    const r = f.row(i, Math.min(SHOWN, runners[n].rank), top)
+    const r = f.row(i, runners[n], top)
     for (const k of ['x', 'y', 'w', 'h'] as const) q[k] = mix(q[k], r[k], go)
     q.dim = 0
     q.ord = 2 + (SHOWN - runners[n].rank) * 0.04
@@ -216,7 +232,7 @@ export function raceStop(sc: Scene): StopDef {
       const o = clamp(r.v, 0, 1) * smooth(0.3, 1, r.inn) * r.say
       n.style.opacity = o.toFixed(3)
       if (!o) continue
-      n.style.setProperty('--v', ((r.v + thin - 1) / top).toFixed(4))
+      n.style.setProperty('--v', fills(r, r.v + thin - 1, top).toFixed(4))
       n.style.setProperty('--at', r.rank.toFixed(3))
       n.toggleAttribute('data-first', r.rank < 0.5)
       const count = formatNumber(Math.round(r.chapters))

@@ -117,6 +117,55 @@ export const BackCloses: Story = {
   },
 }
 
+/** Back while the covers still load gives up, instead of opening after all. */
+export const BackWhileLoading: Story = {
+  beforeEach: () => {
+    const { decode } = HTMLImageElement.prototype
+    HTMLImageElement.prototype.decode = () => new Promise(() => {})
+    return () => {
+      HTMLImageElement.prototype.decode = decode
+    }
+  },
+  play: async ({ canvasElement, args }) => {
+    const win = canvasElement.ownerDocument.defaultView!
+    await waitFor(() => expect(win.history.state?.modal).toBeTruthy())
+    win.history.back()
+    await waitFor(() => expect(args.onClosed).toHaveBeenCalledOnce(), SLOW)
+    await expect(args.onReady).not.toHaveBeenCalled()
+    await expect(args.onLeave).not.toHaveBeenCalled()
+  },
+}
+
+/** What a pointer drags in the picture has a control for the keyboard, which keeps the arrows to itself. */
+export const LineByKeyboard: Story = {
+  args: { startAt: 'hours' },
+  play: async ({ canvasElement, userEvent }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('hours'), SLOW)
+    const line = await body.findByRole('slider', { name: 'Move the line to another hour' }, SLOW)
+    const was = Number(line.getAttribute('aria-valuenow'))
+    line.focus()
+    await userEvent.keyboard('{End}')
+    await waitFor(() => expect(Number(line.getAttribute('aria-valuenow'))).toBeGreaterThan(was))
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(dialog.dataset.page).toBe('hours')
+  },
+}
+
+export const StickersByKeyboard: Story = {
+  args: { startAt: 'keep' },
+  play: async ({ canvasElement, userEvent }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('keep'), SLOW)
+    const [sticker] = within(await body.findByRole('group', { name: 'Stickers' }, SLOW)).getAllByRole('button')
+    sticker.focus()
+    const was = parseFloat(sticker.style.left)
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+    await waitFor(() => expect(parseFloat(sticker.style.left)).toBeGreaterThan(was))
+    await expect(dialog.dataset.page).toBe('keep')
+  },
+}
+
 /** A year with six chapters has fewer pages, and still a card to keep. */
 export const SmallYear: Story = {
   args: { data: smallYear(), startAt: 'keep' },

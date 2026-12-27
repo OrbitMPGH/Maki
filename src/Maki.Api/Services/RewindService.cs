@@ -28,6 +28,9 @@ public class RewindService(
     /// <summary>Below this a year is too thin to offer on Home. Stats still plays it.</summary>
     internal const int MinChaptersForCard = 20;
 
+    /// <summary>One save at a time: closing Rewind and putting its card away can arrive together, and each keeps what the other wrote.</summary>
+    private static readonly SemaphoreSlim Saving = new(1, 1);
+
     /// <summary>Longest page id a client may store as where it left off.</summary>
     private const int MaxPageLength = 32;
 
@@ -74,7 +77,7 @@ public class RewindService(
 
         var groups = reads.GroupBy(e => e.GroupKey).ToList();
         var index = groups.Select((g, i) => (g.Key, i)).ToDictionary(x => x.Key, x => x.i);
-        var series = await SeriesAsync(userId, groups, events, own, utcStart, ct);
+        var series = await SeriesAsync(userId, groups, events, own, utcStart, utcEnd, ct);
 
         return new RewindDto(
             year,
@@ -102,7 +105,7 @@ public class RewindService(
 
     private async Task<List<RewindSeriesDto>> SeriesAsync(
         int userId, List<IGrouping<string, EventRow>> groups, List<EventRow> events, IQueryable<StatsEvent> own,
-        DateTime utcStart, CancellationToken ct)
+        DateTime utcStart, DateTime utcEnd, CancellationToken ct)
     {
         var ids = groups.SelectMany(g => g).Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
         // Query filter left on: this is the join that reaches live rows, and one in a folder the
@@ -116,8 +119,8 @@ public class RewindService(
             })
             .ToDictionaryAsync(s => s.Id, ct);
 
-        // Counted as the series page counts it, so a chapter the reader switched off is not "left". In a
-        // None series every chapter is stamped off, which says nothing about the reader.
+        // A chapter the reader switched off is not "left". In a None series every chapter is stamped off,
+        // which says nothing about the reader.
         var tallies = await LibraryListRows.ChapterTalliesAsync(
             db.Chapters.AsNoTracking().IgnoreQueryFilters().Where(c => ids.Contains(c.SeriesId)),
             ReadCounts.SeenFor(db, userId),
@@ -129,6 +132,8 @@ public class RewindService(
             {
                 SeriesId = g.Key,
                 Read = g.Count(p => p.Completed),
+                // A past year is not told by what was read after it.
+                ReadByThen = g.Count(p => p.Completed && p.StartedAt < utcEnd),
                 Before = g.Any(p => p.StartedAt < utcStart)
             })
             .ToDictionaryAsync(x => x.SeriesId, ct);
@@ -157,21 +162,23 @@ public class RewindService(
             {
                 var done = progress.GetValueOrDefault(sid);
                 var tally = tallies.GetValueOrDefault(sid);
-                var listed = tally is { Wanted: > 0 } && row.MonitorNewItems != NewChapterMonitorMode.None
-                    ? tally.Wanted
-                    : tally?.Known ?? 0;
-                var length = Math.Max(row.TotalChapters ?? 0, listed);
+                // The metadata counts whole chapters, the ones switched off here among them.
+                var length = tally is { Wanted: > 0 } && row.MonitorNewItems != NewChapterMonitorMode.None
+                    ? Math.Max((row.TotalChapters ?? 0) - (tally.SwitchedOff - tally.SwitchedOffSpecials), tally.Wanted)
+                    : Math.Max(row.TotalChapters ?? 0, tally?.Known ?? 0);
                 // More chapters marked read than the year has events for: the rest came from an import,
                 // which logs none, so this is somebody carrying on rather than starting.
                 var isNew = !earlier.Contains(group.Key) && done?.Before != true &&
-                            (done?.Read ?? 0) <= group.Sum(e => e.Value);
+                            (done?.ReadByThen ?? 0) <= group.Sum(e => e.Value);
                 result.Add(new RewindSeriesDto(
                     sid,
                     named.SeriesTitle,
                     SeriesDto.CoverUrlFor(sid, row.CoverPath, row.LastMetadataRefresh),
                     Math.Max(0, length - (done?.Read ?? 0)),
                     row.Genres,
-                    row.ContentRating?.ToLowerInvariant() is "erotica" or "pornographic",
+                    string.IsNullOrWhiteSpace(row.ContentRating)
+                        ? null
+                        : row.ContentRating.ToLowerInvariant() is "erotica" or "pornographic",
                     finished.Contains(group.Key),
                     isNew,
                     ratings.TryGetValue(sid, out var rating) ? rating : null,
@@ -183,7 +190,7 @@ public class RewindService(
             {
                 var payload = group.Select(e => e.PayloadJson).LastOrDefault(p => p != null);
                 result.Add(new RewindSeriesDto(
-                    null, named.SeriesTitle, null, null, ActivityStatsService.SnapshotGenres(payload), false,
+                    null, named.SeriesTitle, null, null, ActivityStatsService.SnapshotGenres(payload), null,
                     finished.Contains(group.Key), !earlier.Contains(group.Key), null, null));
             }
         }
@@ -219,8 +226,7 @@ public class RewindService(
 
     public async Task<RewindCardDto> CardAsync(int userId, int utcOffsetMinutes, CancellationToken ct)
     {
-        var zone = await ZoneAsync(userId, utcOffsetMinutes, ct);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, zone));
+        var today = await TodayAsync(userId, utcOffsetMinutes, ct);
         if (SeasonYear(today) is not int year)
         {
             return new RewindCardDto(false, today.Year, false, null);
@@ -233,6 +239,7 @@ public class RewindService(
             return new RewindCardDto(false, year, state.Watched, state.Page);
         }
 
+        var zone = await ZoneAsync(userId, utcOffsetMinutes, ct);
         var utcStart = StatsInsightsService.ToUtc(new DateTime(year, 1, 1), zone);
         var utcEnd = StatsInsightsService.ToUtc(new DateTime(year + 1, 1, 1), zone);
         var read = await db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters()
@@ -242,23 +249,37 @@ public class RewindService(
         return new RewindCardDto(read >= MinChaptersForCard, year, state.Watched, state.Page);
     }
 
-    /// <summary>Remembers how far somebody got with one year. A later year replaces an earlier one.</summary>
+    /// <summary>
+    /// Remembers how far somebody got with the year Home offers today. Stats plays any year on any day, and
+    /// that says nothing about the card: one watched in June would hide the finished year in December.
+    /// </summary>
     public async Task SaveCardAsync(int userId, int year, RewindCardUpdate update, CancellationToken ct)
     {
-        var stored = await userSettings.GetAsync(userId, SettingKeys.UiRewind, ct);
-        if (RewindCardState.YearOf(stored) > year)
+        if (SeasonYear(await TodayAsync(userId, 0, ct)) != year)
         {
             return;
         }
 
-        var state = RewindCardState.Parse(stored, year);
-        var page = update.Page is { Length: > 0 and <= MaxPageLength } p ? p : null;
-        await userSettings.SetAsync(userId, SettingKeys.UiRewind, new RewindCardState(
-            year,
-            update.Hidden ?? state.Hidden,
-            update.Watched ?? state.Watched,
-            update.Watched == true ? null : page ?? state.Page).Serialize(), ct);
+        await Saving.WaitAsync(ct);
+        try
+        {
+            var state = RewindCardState.Parse(await userSettings.GetAsync(userId, SettingKeys.UiRewind, ct), year);
+            var page = update.Page is { Length: > 0 and <= MaxPageLength } p ? p : null;
+            await userSettings.SetAsync(userId, SettingKeys.UiRewind, new RewindCardState(
+                year,
+                update.Hidden ?? state.Hidden,
+                update.Watched ?? state.Watched,
+                update.Watched == true ? null : page ?? state.Page).Serialize(), ct);
+        }
+        finally
+        {
+            Saving.Release();
+        }
     }
+
+    private async Task<DateOnly> TodayAsync(int userId, int utcOffsetMinutes, CancellationToken ct) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+            clock.GetUtcNow().UtcDateTime, await ZoneAsync(userId, utcOffsetMinutes, ct)));
 
     private static string GroupKeyOf(string? key, int? seriesId, int? kavitaId, string title) =>
         key ?? (seriesId is int sid ? $"s{sid}" : kavitaId is int kid ? $"k{kid}" : title);
@@ -289,8 +310,6 @@ internal sealed record RewindCardState(int Year, bool Hidden, bool Watched, stri
 
     public static RewindCardState Parse(string? json, int year) =>
         Read(json) is { } state && state.Year == year ? state : new RewindCardState(year, false, false, null);
-
-    public static int YearOf(string? json) => Read(json)?.Year ?? 0;
 
     public string Serialize() => JsonSerializer.Serialize(this, Json);
 

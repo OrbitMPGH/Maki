@@ -1,6 +1,9 @@
+import type { CSSProperties } from 'react'
+import { useReducer } from 'react'
+import { t } from '@lingui/core/macro'
 import { Trans } from '@lingui/react/macro'
 import { IconDownload } from '../../../lib/icons'
-import type { CardPlan } from '../card'
+import type { CardPlan, Sticker } from '../card'
 import { cellUv, inRing, planCard } from '../card'
 import type { Camera } from '../flight/camera'
 import { camOf } from '../flight/camera'
@@ -162,6 +165,41 @@ function CardWords({ sc, width, onFlip }: { sc: Scene; width?: number; onFlip: (
   )
 }
 
+const ARROWS: Partial<Record<string, [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
+/** The stickers are part of the picture. For the keyboard each has a button over it, which the arrow keys move. */
+function StickerKeys({ sc, stickers, box, onMove }: { sc: Scene; stickers: Sticker[]; box: (n: number) => CSSProperties; onMove: (n: number, dx: number, dy: number) => void }) {
+  const flipped = useUi(sc.ui, (s) => s.flipped)
+  const [, look] = useReducer((n: number) => n + 1, 0)
+  if (flipped) return null
+  return (
+    <div role="group" aria-label={t`Stickers`}>
+      {stickers.map((s, n) => {
+        const name = s.ninja ? 'Maki' : `${s.big} ${s.text}`
+        return (
+          <button
+            key={n}
+            type="button"
+            className="rw-sticker"
+            style={box(n)}
+            aria-label={t`Move the sticker ${name} with the arrow keys`}
+            // A pointer may have moved it since.
+            onFocus={look}
+            onKeyDown={(e) => {
+              const way = ARROWS[e.key]
+              if (!way) return
+              e.preventDefault()
+              e.stopPropagation()
+              onMove(n, way[0], way[1])
+              look()
+            }}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 const late = (start: number, len: number) => clamp(start / (1 - len), 0, 1)
 
 export function keepStop(sc: Scene): StopDef {
@@ -238,6 +276,15 @@ export function keepStop(sc: Scene): StopDef {
       if (Math.abs(u - s.u - a) < s.w * 0.56 && Math.abs(v - s.v - b) < s.h * 0.62) return n
     }
     return -1
+  }
+
+  /** Moves a sticker as far as asked, but never off the card. */
+  const stick = (n: number, x: number, y: number) => {
+    const s = stickers[n]
+    const mx = s.w * 0.45
+    const my = s.h * 0.45
+    ui.moved[n] = [clamp(x, mx - s.u, 1 - mx - s.u), clamp(y, my - s.v, 1.25 - my - s.v)]
+    sc.wake()
   }
 
   /** The chapters leave the wall as a swarm around the card and dive into their places, hour by hour. */
@@ -324,18 +371,11 @@ export function keepStop(sc: Scene): StopDef {
     grab: (x, y) => {
       const n = stickerAt(x, y)
       if (n < 0) return null
-      const s = stickers[n]
       const [a, b] = ui.moved[n] ?? [0, 0]
-      const mx = s.w * 0.45
-      const my = s.h * 0.45
       return {
         move: (tx, ty) => {
           held = n
-          ui.moved[n] = [
-            clamp(a + (tx - x) / C.w, mx - s.u, 1 - mx - s.u),
-            clamp(b + (ty - y) / C.w, my - s.v, 1.25 - my - s.v),
-          ]
-          sc.wake()
+          stick(n, a + (tx - x) / C.w, b + (ty - y) / C.w)
         },
         drop: () => {
           held = -1
@@ -367,7 +407,25 @@ export function keepStop(sc: Scene): StopDef {
       const when = `${dayText(year, c.d)}, ${hourText(c.hr)}`
       return shareable ? [x, y - h * 0.05, title, when] : [x, y - h * 0.05, when]
     },
-    over: <CardWords sc={sc} onFlip={flip} width={p ? undefined : C.x - cw / 2 - w * 0.09} />,
+    over: (
+      <>
+        <CardWords sc={sc} onFlip={flip} width={p ? undefined : C.x - cw / 2 - w * 0.09} />
+        <StickerKeys
+          sc={sc}
+          stickers={stickers}
+          box={(n) => {
+            const s = stickers[n]
+            const [a, b] = ui.moved[n] ?? [0, 0]
+            const [x, y, k] = eng.project(C.x + (s.u + a - 0.5) * C.w, C.y + (s.v + b - 0.625) * C.w, 0.045 * C.w, camOf(cam))
+            return { left: x, top: y, width: s.w * C.w * k, height: s.h * C.w * k, rotate: `${s.rz}rad`, borderRadius: s.w === s.h ? '50%' : undefined }
+          }}
+          onMove={(n, dx, dy) => {
+            const [a, b] = ui.moved[n] ?? [0, 0]
+            stick(n, a + dx * 0.03, b + dy * 0.03)
+          }}
+        />
+      </>
+    ),
     way: {
       ms: 3800,
       camEase: (u) => INOUT(u / 0.55),

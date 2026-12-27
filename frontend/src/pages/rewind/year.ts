@@ -157,7 +157,7 @@ const NO_SUBJECT = new Set([
   'Josei', 'Seinen', 'Shoujo', 'Shounen', 'Ecchi', 'Adult', 'Erotica', 'Hentai', 'Pornographic', 'Smut',
 ])
 
-const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)
+export const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0)
 const DAY = 86_400_000
 const utc = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
@@ -178,23 +178,43 @@ interface Read {
   n: number
 }
 
-/** Chapters read one after the other on the same day in the same series share a piece once there are too many to draw. */
+/**
+ * Chapters of a series share a piece once there are too many to draw: those of the same hour first, and only
+ * when that is not enough those of the same day, which then lie in the hour of the first. A year with more
+ * series on more days than that keeps one piece for each.
+ */
 function packed(reads: Read[], most: number): Read[] {
-  for (let k = 1; ; k++) {
+  const pack = (key: (r: Read) => string, k: number): Read[] => {
     const out: Read[] = []
+    const open = new Map<string, Read>()
     for (const r of reads) {
       let left = r.n
-      const last = out[out.length - 1]
-      if (last && last.s === r.s && last.d === r.d && last.n < k) {
+      const at = key(r)
+      const last = open.get(at)
+      if (last && last.n < k) {
         const take = Math.min(left, k - last.n)
         last.n += take
         left -= take
       }
-      for (; left > 0; left -= k) out.push({ ...r, n: Math.min(k, left) })
-      if (out.length > most && k < 500) break
+      for (; left > 0; left -= k) {
+        const piece = { ...r, n: Math.min(k, left) }
+        out.push(piece)
+        open.set(at, piece)
+      }
     }
-    if (out.length <= most || k >= 500) return out
+    return out
   }
+  const byHour = (r: Read) => `${r.s} ${r.d} ${Math.floor(r.h)}`
+  const byDay = (r: Read) => `${r.s} ${r.d}`
+  if (sum(reads.map((r) => r.n)) <= most) return pack(byHour, 1)
+  for (const key of [byHour, byDay]) {
+    if (new Set(reads.map(key)).size > most) continue
+    for (let k = 2; ; k++) {
+      const out = pack(key, k)
+      if (out.length <= most) return out
+    }
+  }
+  return pack(byDay, Infinity)
 }
 
 function monthsOf(first: Date, days: number, perDay: number[], from: string, to: string): Month[] {
@@ -379,7 +399,7 @@ export function readYear(data: RewindDto, most: number): RewindYear {
     .sort((a, b) => counts[b] - counts[a] || seen[a] - seen[b])
   const place = new Map(order.map((s, i) => [s, i]))
   const series = order.map(
-    (s, i): YearSeries => ({ ...data.series[s], i, chapters: counts[s], days: daySets[s].size, pieces: [], shareable: !data.series[s].mature && data.series[s].seriesId !== null }),
+    (s, i): YearSeries => ({ ...data.series[s], i, chapters: counts[s], days: daySets[s].size, pieces: [], shareable: data.series[s].mature === false }),
   )
 
   const perDay = Array<number>(days).fill(0)

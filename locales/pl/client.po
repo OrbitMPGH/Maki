@@ -21926,6 +21926,10 @@ msgstr "Przenieś pliki na dysku do nowego folderu głównego"
 msgid "Move the line to another hour"
 msgstr ""
 
+#: src/pages/rewind/scenes/keep.tsx
+msgid "Move the sticker {name} with the arrow keys"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Move them to the recycle bin ({emptiedSize})"
@@ -30022,6 +30026,10 @@ msgstr ""
 msgid "Rewind {year}"
 msgstr ""
 
+#: src/pages/rewind/Rewind.tsx
+msgid "Rewind didn't load. Try again."
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
@@ -33811,6 +33819,10 @@ msgstr "Krok {stepNumber} z {stepTotal}"
 #, fuzzy
 msgid "Steps"
 msgstr "Kroki"
+
+#: src/pages/rewind/scenes/keep.tsx
+msgid "Stickers"
+msgstr ""
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy

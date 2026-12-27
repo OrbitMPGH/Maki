@@ -25,7 +25,10 @@ public record RewindDto(
 
 /// <param name="SeriesId">Null once the series has left the library, or when the caller cannot see it.</param>
 /// <param name="Left">Chapters Maki knows of that the reader has not read. Null for a series that is gone.</param>
-/// <param name="Mature">Erotica or pornographic. The saved picture leaves these out unless asked.</param>
+/// <param name="Mature">
+/// Erotica or pornographic. Null while no rating is known: before the first metadata refresh, and once the
+/// series is gone. Only a series that is known not to be goes on the picture people share.
+/// </param>
 /// <param name="Started">The first read of this series fell in the year.</param>
 /// <param name="CommunityRating">MangaBaka's average out of ten, null without the local catalogue.</param>
 public record RewindSeriesDto(
@@ -34,7 +37,7 @@ public record RewindSeriesDto(
     string? CoverUrl,
     int? Left,
     IReadOnlyList<string> Genres,
-    bool Mature,
+    bool? Mature,
     bool Finished,
     bool Started,
     double? Rating,

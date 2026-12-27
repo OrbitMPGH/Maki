@@ -25,6 +25,26 @@ describe('readYear', () => {
     expect(y.chapters).toBe(1)
   })
 
+  it('keeps to the limit when two series take turns, and every hour keeps its chapters', () => {
+    const turns: RewindDto['reads'] = Array.from({ length: 5202 }, (_, i) => [i % 2, Math.floor(i / 20), 600 + (i % 20) * 10, 1])
+    const y = year(turns)
+    const few = readYear({ ...fullYear(), reads: turns }, 2600)
+    expect(few.pieces.length).toBeLessThanOrEqual(2600)
+    expect(few.pieces.reduce((sum, p) => sum + p.n, 0)).toBe(5202)
+    expect(few.series.map((x) => x.chapters)).toEqual(y.series.map((x) => x.chapters))
+    const inHours = Array<number>(24).fill(0)
+    for (const p of few.pieces) inHours[p.hr] += p.n
+    expect(inHours).toEqual(few.perHour)
+  })
+
+  it('puts a day together only when the hours are still too many', () => {
+    const reads: RewindDto['reads'] = Array.from({ length: 40 }, (_, i) => [0, Math.floor(i / 4), 480 + (i % 4) * 120, 1])
+    expect(readYear({ ...fullYear(), reads }, 40).pieces).toHaveLength(40)
+    expect(readYear({ ...fullYear(), reads }, 12).pieces.map((p) => p.n)).toEqual(Array(10).fill(4))
+    // Nothing is thrown away, not even past the limit.
+    expect(readYear({ ...fullYear(), reads }, 5).pieces).toHaveLength(10)
+  })
+
   it('puts chapters together once there are too many to draw, without losing any', () => {
     const data = fullYear()
     const y = readYear(data, 300)
@@ -66,8 +86,8 @@ describe('readYear', () => {
 })
 
 describe('what may be shown around', () => {
-  it('names no series on the card that is for adults, or whose rating went with it', () => {
-    const series = fullYear().series.map((s, i) => ({ ...s, mature: i === 0, seriesId: i === 1 ? null : s.seriesId }))
+  it('names no series on the card that is for adults, or whose rating nobody knows', () => {
+    const series = fullYear().series.map((s, i) => ({ ...s, mature: i === 0 ? true : i === 1 ? null : false }))
     const y = year([[0, 0, 600, 3], [1, 0, 610, 2], [2, 0, 620, 1]], { series })
     expect(y.series.map((s) => s.shareable)).toEqual([false, false, true])
   })
@@ -122,6 +142,18 @@ describe('runRace', () => {
   it('never runs backwards, and finds the day of a moment', () => {
     for (let d = 1; d < y.days; d++) expect(race.ms(d)).toBeGreaterThan(race.ms(d - 1))
     for (const d of [0, 12.5, 200.25, 364]) expect(race.day(race.ms(d))).toBeCloseTo(d, 3)
+  })
+
+  it('makes a row as long as its chapters, also when a cover stands for several', () => {
+    // The same number of covers for both.
+    const reads: RewindDto['reads'] = Array.from({ length: 60 }, (_, d) => [[0, d, 600, 9], [1, d, 900, 4]] as RewindDto['reads']).flat()
+    const packed = readYear({ ...fullYear(), reads }, 130)
+    const { final, finalTop } = runRace(packed)
+    const [a, b] = [0, 1].map((n) => final.find((r) => packed.series[r.s].chapters === [540, 240][n])!)
+    expect(packed.pieces.length).toBeLessThanOrEqual(130)
+    expect((a.v * a.wide) / (b.v * b.wide)).toBeCloseTo(540 / 240)
+    expect(finalTop).toBeCloseTo(a.v * a.wide)
+    expect(race.final.every((r) => r.wide === 1)).toBe(true)
   })
 
   it('hurries through the days before the first chapter', () => {

@@ -732,6 +732,23 @@
   outline: 3px solid var(--brand);
 }
 
+/* --- the stickers, for the keyboard --- */
+.rw-page button.rw-sticker {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-overlay);
+  background: none;
+  translate: -50% -50%;
+  /* A pointer takes hold of the picture under it. */
+  pointer-events: none;
+}
+/* The card is in the accent, so the ring is not. */
+.rw-page button.rw-sticker:focus-visible {
+  outline: 3px solid var(--deep);
+  outline-offset: 4px;
+}
+
 /* --- the race --- */
 .rw-race {
   position: absolute;
@@ -1237,7 +1254,7 @@
   padding: 14px;
 }
 [data-p] .rw-race :is(.rw-h, .rw-month) {
-  --rewind-type-heading: 1.45rem;
+  --rewind-type-heading: min(1.45rem, 6.2vw);
   white-space: nowrap;
 }
 [data-p] .rw-row span {

@@ -9,8 +9,8 @@ export interface RewindSeriesDto {
   /** Chapters Maki knows of that you have not read. Null for a series that is gone. */
   left: number | null
   genres: string[]
-  /** Erotica or pornographic. */
-  mature: boolean
+  /** Erotica or pornographic. Null while no rating is known: not refreshed yet, or gone from the library. */
+  mature: boolean | null
   finished: boolean
   /** Its first read fell in this year. */
   started: boolean
@@ -49,7 +49,7 @@ export function useRewind(year: number, enabled = true) {
   return useApiQuery<RewindDto>(
     rewindKey(year),
     `/stats/rewind?year=${year}&utcOffsetMinutes=${new Date().getTimezoneOffset()}`,
-    { enabled, staleTime: 60_000 },
+    { enabled, staleTime: 5 * 60_000 },
   )
 }
 

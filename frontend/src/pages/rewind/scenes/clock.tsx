@@ -222,6 +222,8 @@ function PeakLine({ hour }: { hour: number }) {
   return <Trans>Tomorrow you had to pay for that.</Trans>
 }
 
+const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -24, End: 24 }
+
 function HoursWords({ sc, onSeam, left, width }: { sc: Scene; onSeam: (h: number) => void; left: number; width: number }) {
   const { year, w } = sc
   const hour = useUi(sc.ui, (s) => s.seam)
@@ -260,9 +262,14 @@ function HoursWords({ sc, onSeam, left, width }: { sc: Scene; onSeam: (h: number
           data-left={turned || undefined}
           // The picture moves it from here on.
           style={{ left: `${(year.seam / 24) * 100}%` }}
+          role="slider"
           aria-label={t`Move the line to another hour`}
+          aria-valuemin={0}
+          aria-valuemax={24}
+          aria-valuenow={hour}
+          aria-valuetext={hourText(hour)}
           onKeyDown={(e) => {
-            const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+            const step = STEPS[e.key] ?? 0
             if (!step) return
             e.preventDefault()
             e.stopPropagation()

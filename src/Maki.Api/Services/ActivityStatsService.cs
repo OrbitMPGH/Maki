@@ -182,7 +182,7 @@ public class ActivityStatsService(
         return dto;
     }
 
-    /// <summary>The Overview and Rewind each ask for one window at a time, plus a comparison.</summary>
+    /// <summary>The Overview asks for one window at a time, plus a comparison.</summary>
     private const int WindowsPerReader = 4;
 
     /// <summary>The last few answers, newest first; anything older is dropped.</summary>

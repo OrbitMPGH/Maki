@@ -1,6 +1,6 @@
 import { clamp, lastIndex, mix, smooth } from './flight/math'
 import type { RewindYear } from './year'
-import { monthAt } from './year'
+import { monthAt, sum } from './year'
 
 /**
  * The race of the series, worked out once: where every row stands at every moment. It is paced by
@@ -25,6 +25,8 @@ export interface Runner {
   /** Pieces and chapters so far. */
   v: number
   chapters: number
+  /** How wide its pieces are: a row is as long as its chapters, also when a piece stands for several. */
+  wide: number
   rank: number
   /** How clearly its words can be read, and whether it is one of the five. */
   say: number
@@ -40,7 +42,7 @@ export interface Race {
   ms(day: number): number
   day(ms: number): number
   at(ms: number): Runner[]
-  /** How many pieces fill the width at a moment. */
+  /** How many pieces of width 1 fill the width at a moment. */
   top(ms: number): number
   final: Runner[]
   finalTop: number
@@ -151,15 +153,19 @@ export function runRace(year: RewindYear): Race {
   // The count follows the chapters as they land, and a row starts to climb once they have.
   const v = tiles.map((per) => soft((s) => along(per, s), 480, 280))
   const count = chapters === tiles ? v : chapters.map((per) => soft((s) => along(per, s), 480, 280))
-  const least = Math.max(12, Math.max(0, ...tiles.map((per) => per[days])) * 0.38)
-  const most = Float32Array.from({ length: n }, (_, j) => Math.max(least, ...v.map((l) => l[j])))
+  const each = sum(chapters.map((per) => per[days])) / Math.max(1, sum(tiles.map((per) => per[days])))
+  const wide = racers.map((_, a) => (chapters === tiles ? 1 : chapters[a][days] / tiles[a][days] / each))
+  const long = v.map((l, a) => l.map((x) => x * wide[a]))
+  const longest = Math.max(0, ...tiles.map((per, a) => per[days] * wide[a]))
+  const least = Math.max(12, longest * 0.38)
+  const most = Float32Array.from({ length: n }, (_, j) => Math.max(least, ...long.map((l) => l[j])))
   // Where two rows cross, the one behind steps back, and never within a blink.
   const say = racers.map((_, a) => {
     const clear = Float32Array.from({ length: n }, (_, j) => {
       let o = 1
       for (let b = 0; b < racers.length; b++) {
         if (b === a) continue
-        const behind = smooth(-0.5, 0.5, v[b][j] - v[a][j]) * smooth(0.5, 1.5, v[b][j])
+        const behind = smooth(-0.5, 0.5, long[b][j] - long[a][j]) * smooth(0.5, 1.5, long[b][j])
         o = Math.min(o, 1 - behind * (1 - smooth(0.45, 0.9, Math.abs(rank[b][j] - rank[a][j]))))
       }
       return o
@@ -175,6 +181,7 @@ export function runRace(year: RewindYear): Race {
       s: q,
       v: glide(v[a], s),
       chapters: glide(count[a], s),
+      wide: wide[a],
       rank: glide(rank[a], s),
       say: glide(say[a], s),
       inn: glide(inn[a], s),
@@ -206,11 +213,12 @@ export function runRace(year: RewindYear): Race {
       s,
       v: tiles[a][days],
       chapters: chapters[a][days],
+      wide: wide[a],
       rank: place[days][a],
       say: 1,
       inn: +(place[days][a] < SHOWN),
     })),
-    finalTop: Math.max(least, ...tiles.map((per) => per[days])),
+    finalTop: Math.max(least, longest),
     leads,
     slot,
   }
