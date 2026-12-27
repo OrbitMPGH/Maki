@@ -294,7 +294,7 @@ public class OpdsCatalogService(
 
         // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
         // carry no number and must sort last rather than first on a null.
-        var ordered = ChapterOrder.Sort(all, c => c.Number, c => c.Volume, c => c.Id);
+        var ordered = ChapterOrder.Sort(all, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
         var entries = await ChapterEntriesAsync(

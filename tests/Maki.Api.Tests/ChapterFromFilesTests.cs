@@ -181,6 +181,38 @@ public class ChapterFromFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task Chapters_numbered_from_one_in_every_volume_each_get_their_own_row()
+    {
+        var series = SeedSeries();
+
+        await LinkAsync(series,
+            WriteFile("Berserk Vol.1 Ch.1.cbz"), WriteFile("Berserk Vol.1 Ch.2.cbz"),
+            WriteFile("Berserk Vol.2 Ch.1.cbz"), WriteFile("Berserk Vol.2 Ch.2.cbz"));
+        // A volume that arrives later is placed the same way, and takes nothing from the others.
+        await LinkAsync(series, WriteFile("Berserk Vol.3 Ch.1.cbz"), WriteFile("Berserk Vol.3 Ch.2.cbz"));
+
+        var chapters = ChaptersOf(series);
+        Assert.Equal(
+            [(1, 1m), (1, 2m), (2, 1m), (2, 2m), (3, 1m), (3, 2m)],
+            chapters.Select(c => (c.Volume!.Value, c.Number!.Value)).Order());
+        Assert.Equal(6, chapters.Select(c => c.ChapterFileId).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_volume_that_disagrees_with_the_listing_does_not_stop_a_file_from_linking()
+    {
+        var series = SeedSeries();
+        SeedSourceListed(series, 1, volume: 1);
+        SeedSourceListed(series, 9, volume: 2);
+
+        await LinkAsync(series, WriteFile("Berserk Vol.1 Ch.9.cbz"));
+
+        var chapters = ChaptersOf(series);
+        Assert.Equal(2, chapters.Count);
+        Assert.NotNull(chapters.Single(c => c.Number == 9m).ChapterFileId);
+    }
+
+    [Fact]
     public async Task A_volume_past_every_listed_volume_becomes_an_entry_beside_the_listed_chapters()
     {
         var series = SeedSeries();

@@ -1,0 +1,33 @@
+namespace Maki.Core.Parsing;
+
+/// <summary>
+/// Whether a series numbers its chapters from 1 again in every volume (or season). Then "chapter 2" alone
+/// names several chapters, and the volume has to tell them apart. For every other series the volume must not
+/// be asked: sources and release names often disagree on which volume a chapter is in.
+/// </summary>
+public static class VolumeNumbering
+{
+    /// <summary>Chapter 1 is in two volumes.</summary>
+    public static bool Restarts(IEnumerable<(decimal? Number, int? Volume)> chapters)
+    {
+        int? seen = null;
+        foreach (var (number, volume) in chapters)
+        {
+            if (number != 1 || volume is not { } v)
+            {
+                continue;
+            }
+
+            if (seen is { } other && other != v)
+            {
+                return true;
+            }
+
+            seen = v;
+        }
+
+        return false;
+    }
+
+    public static bool SameVolume(int? a, int? b) => a is null || b is null || a == b;
+}

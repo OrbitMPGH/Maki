@@ -792,7 +792,7 @@ public class KomgaCatalogService(
         var result = new Dictionary<int, List<Placed>>();
         foreach (var group in chapters.GroupBy(seriesId))
         {
-            var ordered = ChapterOrder.Sort(group, number, volume, id);
+            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id);
             var sorts = KomgaNumbering.NumberSorts(ordered.Select(number).ToList());
             var ambiguous = ordered
                 .GroupBy(c => (number(c), volume(c), oneShot(c)))

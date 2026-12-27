@@ -69,7 +69,6 @@ public class CbzLinkService(
             .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
             .Where(c => !leaveRemoved || !Chapter.IsRemoved(c))
             .ToList();
-        var byNumber = ByNumber(chapters);
         var volumeFileIds = await VolumeFileIdsAsync(series.Id, ct);
         var linked = 0;
         var unrecognized = 0;
@@ -78,6 +77,7 @@ public class CbzLinkService(
         // import links the original folder while FolderName already names the standard one.
         var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(seriesDir));
         var ordered = files.OrderBy(f => f).ToList();
+        var byNumber = ByNumber(chapters, ordered.Select(f => ReleaseNameParser.ParseFileName(f)));
         var (existing, created) = await AddMissingRowsAsync(series, seriesDir, ordered, sourceName, releaseName,
             queueConversion, ct);
         var index = 0;
@@ -439,7 +439,8 @@ public class CbzLinkService(
             removed++;
         }
 
-        var byNumber = ByNumber(chapters);
+        var parsedNames = dbFiles.Select(f => ReleaseNameParser.ParseFileName(f.RelativePath)).ToList();
+        var byNumber = ByNumber(chapters, parsedNames);
         ReleaseUnmarkedChapters(chapters, dbFiles, rootPath);
 
         // 2. Known files no chapter points at: retry matching with current chapter data. A file only a
@@ -459,7 +460,7 @@ public class CbzLinkService(
 
         // One whose file was removed on purpose is not missing, though a volume that was here all along holds it.
         var kept = chapters.Where(c => !Chapter.IsRemoved(c)).ToList();
-        var keptByNumber = ByNumber(kept);
+        var keptByNumber = ByNumber(kept, parsedNames);
         var relinked = 0;
         foreach (var (dbFile, parsed) in unlinkedFiles)
         {
@@ -800,8 +801,23 @@ public class CbzLinkService(
     }
 
     /// <summary>Chapters by number, in list order. Built once a pass, while no chapter joins or leaves the list.</summary>
-    private static ILookup<decimal, Chapter> ByNumber(List<Chapter> chapters) =>
-        chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value);
+    /// <param name="files">The names of the files being placed, which can be all that says the numbering restarts.</param>
+    private static NumberedChapters ByNumber(List<Chapter> chapters, IEnumerable<ParsedReleaseFile> files) =>
+        new(chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value),
+            VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
+                .Concat(files.Select(f => (f.Number, f.Volume)))));
+
+    private sealed record NumberedChapters(ILookup<decimal, Chapter> Chapters, bool Restarts)
+    {
+        /// <summary>
+        /// The chapters a file means by <paramref name="number"/>: every one with it, or only those of the file's
+        /// own volumes when each volume starts at chapter 1 again.
+        /// </summary>
+        public IEnumerable<Chapter> For(decimal number, ParsedReleaseFile file) =>
+            !Restarts || file.Volume is not { } from
+                ? Chapters[number]
+                : Chapters[number].Where(c => c.Volume is not { } v || (v >= from && v <= (file.VolumeEnd ?? from)));
+    }
 
     private Dictionary<string, IReadOnlyList<decimal>>? _markers;
 
@@ -947,7 +963,7 @@ public class CbzLinkService(
     /// boundaries disagree with the metadata provider's. Returns the chapters that were linked.
     /// </summary>
     private List<Chapter> LinkVolumeByContents(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
+        List<Chapter> chapters, NumberedChapters byNumber, ParsedReleaseFile parsed, string cbzPath, int chapterFileId,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null)
     {
         var numbers = parsed.Contents(Markers(cbzPath), chapters.Select(c => c.Number));
@@ -961,7 +977,7 @@ public class CbzLinkService(
         List<Chapter> targets = [];
         foreach (var number in numbers)
         {
-            var numbered = byNumber[number];
+            var numbered = byNumber.For(number, parsed);
             var match = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                         ?? numbered.FirstOrDefault(c => ChapterFileLanguage.Allows(languages, c)
                                                         && VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable));
@@ -1048,7 +1064,7 @@ public class CbzLinkService(
     /// chapters newly linked.
     /// </summary>
     private int FillVolumeContents(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber,
+        List<Chapter> chapters, NumberedChapters byNumber,
         IEnumerable<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)> files,
         HashSet<int> volumeFileIds, bool replaceExisting, IReadOnlySet<int>? displaceable = null)
     {
@@ -1069,7 +1085,7 @@ public class CbzLinkService(
 
             foreach (var number in parsed.Contents(Markers(path), chapters.Select(c => c.Number)))
             {
-                var numbered = byNumber[number];
+                var numbered = byNumber.For(number, parsed);
                 var chapter = numbered.FirstOrDefault(c => c.ChapterFileId == null && ChapterFileLanguage.Allows(languages, c))
                               ?? numbered.FirstOrDefault(c =>
                                   c.ChapterFileId != fileId && ChapterFileLanguage.Allows(languages, c) &&
@@ -1106,7 +1122,7 @@ public class CbzLinkService(
     /// backs yet.
     /// </param>
     private List<Chapter> LinkChapters(
-        List<Chapter> chapters, ILookup<decimal, Chapter> byNumber, ParsedReleaseFile parsed, int chapterFileId, string? filePath,
+        List<Chapter> chapters, NumberedChapters byNumber, ParsedReleaseFile parsed, int chapterFileId, string? filePath,
         HashSet<int> volumeFileIds, bool replaceExisting = true, IReadOnlySet<int>? displaceable = null)
     {
         List<Chapter> targets = [];
@@ -1122,7 +1138,7 @@ public class CbzLinkService(
                 : parsed.Contents(filePath is null ? [] : Markers(filePath), chapters.Select(c => c.Number));
             foreach (var number in numbers)
             {
-                var numbered = byNumber[number];
+                var numbered = byNumber.For(number, parsed);
                 var match = numbered.FirstOrDefault(c => Fits(c) && c.ChapterFileId == null)
                             ?? (replaceExisting
                                 ? numbered.FirstOrDefault(c =>

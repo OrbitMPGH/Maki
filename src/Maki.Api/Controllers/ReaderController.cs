@@ -458,14 +458,15 @@ public class ReaderController(
                 .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
                 .FirstOrDefaultAsync(ct)
             : null;
-        // Chapters the reading order leaves out because they are switched off are still here, so the
-        // jump over them is not one over missing chapters.
+        // Chapters the reading order leaves out because they are switched off, or because this volume's file
+        // held them too, are still here, so the jump over them is not one over missing chapters.
         List<int> passedOver = [];
         if (current.Number is { } from && nextChapter?.Number is { } to && to - from > 1)
         {
             var off = await db.Chapters.AsNoTracking()
                 .Where(c => c.SeriesId == seriesId && c.Language == current.Language &&
-                            c.ChapterFileId != null && !c.Wanted && c.Number != null)
+                            c.ChapterFileId != null && (!c.Wanted || c.ChapterFileId == current.ChapterFileId) &&
+                            c.Number != null)
                 .Select(c => c.Number!.Value)
                 .ToListAsync(ct);
             // x.1 stands for x as its first part; an extra such as x.5 does not.

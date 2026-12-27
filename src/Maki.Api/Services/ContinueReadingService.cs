@@ -75,7 +75,7 @@ public class ContinueReadingService(MakiDbContext db)
 
         // Every chapter, not just downloaded ones: a volume's chapter 0 sorts by where the rest of
         // its volume sits, and those chapters may not be on disk. A chapter with Wanted off is never
-        // offered, though it can be on disk (specials inside a volume file); a None series has every
+        // offered, though it can be on disk (specials inside a volume file), except a whole volume; a None series has every
         // switch off, so there they mean nothing. Title is omitted here and fetched only for the
         // winning next chapter per series, and the one before it, below. Read one series at a time: a rail of a hundred
         // series would otherwise hold every chapter of them at once.
@@ -208,7 +208,7 @@ public class ContinueReadingService(MakiDbContext db)
             }
         }
 
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
         var read = new bool[ordered.Count];
         var unread = new List<int>();
         var firstUnread = -1;
@@ -229,7 +229,9 @@ public class ContinueReadingService(MakiDbContext db)
             return null;
         }
 
-        bool IsUnread(int i) => !read[i] && ordered[i].HasFile && (ordered[i].Wanted || unmonitored);
+        // A whole volume with no chapters listed always has the switch off: nothing can download it.
+        bool IsUnread(int i) => !read[i] && ordered[i].HasFile &&
+            (ordered[i].Wanted || unmonitored || ordered[i] is { Number: null, IsOneShot: false, Volume: not null });
 
         static bool Whole(decimal? number) => number is { } n && n >= 0 && n % 1 == 0;
         bool FollowsARead(int index)
