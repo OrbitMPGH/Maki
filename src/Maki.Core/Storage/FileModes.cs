@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Maki.Core.Storage;
 
@@ -7,12 +8,14 @@ public static class FileModes
 {
     private const UnixFileMode Permissions = (UnixFileMode)0b111_111_111;
     private const uint Unchanged = uint.MaxValue;
+    private const string PosixAcl = "system.posix_acl_access";
 
     /// <summary>
-    /// Gives <paramref name="made"/> the owner, group and permissions of <paramref name="replaced"/>, as far as Maki
-    /// may set them. Only root can hand over the owner, and anybody else only a group they are in. A mode such as 640
-    /// means nothing without its group, so where either could not be carried over the file only gains permissions:
-    /// taking the usual ones away would lock out whoever read the old file through that group. Nothing happens when
+    /// Gives <paramref name="made"/> the owner, group, permissions and POSIX ACL of <paramref name="replaced"/>, as far
+    /// as Maki may set them. Only root can hand over the owner, and anybody else only a group they are in. A mode such
+    /// as 640 means nothing without its group, so where either could not be carried over the file only gains
+    /// permissions: taking the usual ones away would lock out whoever read the old file through that group. With an
+    /// ACL that cannot come along the mode is left alone, since it does not say who may read. Nothing happens when
     /// <paramref name="replaced"/> is no regular file. Never call it on a file that may be hardlinked elsewhere.
     /// </summary>
     public static void TryCarry(string replaced, string made)
@@ -31,12 +34,23 @@ public static class FileModes
             }
 
             var mode = (from.UnixFileMode & Permissions) | UnixFileMode.UserRead;
-            if (!CarryOwners(replaced, made))
+            var owners = CarryOwners(replaced, made);
+            if (!CarryAcl(replaced, made, owners))
             {
-                mode |= File.GetUnixFileMode(made) & Permissions;
+                return;
             }
 
-            File.SetUnixFileMode(made, mode);
+            var has = File.GetUnixFileMode(made) & Permissions;
+            if (!owners)
+            {
+                mode |= has;
+            }
+
+            // Setting even the same mode drops the ACL a NAS keeps beside it (Synology, ZFS).
+            if (mode != has)
+            {
+                File.SetUnixFileMode(made, mode);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -70,6 +84,43 @@ public static class FileModes
         }
 
         return chown(made, Unchanged, group) == 0;
+    }
+
+    /// <summary>False when <paramref name="replaced"/> has an ACL that <paramref name="made"/> did not get.</summary>
+    private static bool CarryAcl(string replaced, string made, bool owners)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return true;
+        }
+
+        try
+        {
+            var names = new byte[65536];
+            var length = (int)llistxattr(replaced, names, names.Length);
+            var acls = length <= 0
+                ? []
+                : Encoding.UTF8.GetString(names, 0, length).Split('\0')
+                    .Where(n => n.Contains("acl", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (acls.Count == 0)
+            {
+                return true;
+            }
+
+            // Its entry for the group names nobody, so it means as little as the mode without the group.
+            if (!owners || acls is not [PosixAcl])
+            {
+                return false;
+            }
+
+            var acl = new byte[65536];
+            var size = lgetxattr(replaced, PosixAcl, acl, acl.Length);
+            return size > 0 && lsetxattr(made, PosixAcl, acl, size, 0) == 0;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return true;
+        }
     }
 
     /// <summary>
@@ -108,5 +159,14 @@ public static class FileModes
 
     [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
     private static extern int lstat(string path, [Out] byte[] buffer);
+
+    [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
+    private static extern nint llistxattr(string path, [Out] byte[] list, nint size);
+
+    [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
+    private static extern nint lgetxattr(string path, string name, [Out] byte[] value, nint size);
+
+    [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
+    private static extern int lsetxattr(string path, string name, byte[] value, nint size, int flags);
 #pragma warning restore SYSLIB1054, IDE1006
 }

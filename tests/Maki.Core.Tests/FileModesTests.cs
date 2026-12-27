@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Maki.Core.Storage;
 
 namespace Maki.Core.Tests;
@@ -68,6 +69,41 @@ public sealed class FileModesTests : IDisposable
         Assert.Equal($"640 {other}", Run("stat", "-c", "%a %g", made));
         Assert.Equal(Run("stat", "-c", "%u %g", old), Run("stat", "-c", "%u %g", made));
     }
+
+    [NotWindowsFact]
+    public void Somebody_let_in_by_name_still_is()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var old = Make("old", UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var made = Make("made", Usual);
+        // Version 2, then tag, permissions and id: owner rw, user 12345 r, group none, mask r, others none.
+        byte[] acl =
+        [
+            2, 0, 0, 0,
+            0x01, 0, 6, 0, 0xff, 0xff, 0xff, 0xff,
+            0x02, 0, 4, 0, 0x39, 0x30, 0, 0,
+            0x04, 0, 0, 0, 0xff, 0xff, 0xff, 0xff,
+            0x10, 0, 4, 0, 0xff, 0xff, 0xff, 0xff,
+            0x20, 0, 0, 0, 0xff, 0xff, 0xff, 0xff,
+        ];
+        // A temp folder on a filesystem without ACLs has nothing to test.
+        if (lsetxattr(old, "system.posix_acl_access", acl, acl.Length, 0) != 0) return;
+
+        FileModes.TryCarry(old, made);
+
+        var carried = new byte[256];
+        var size = (int)lgetxattr(made, "system.posix_acl_access", carried, carried.Length);
+        Assert.Equal(acl, carried[..Math.Max(size, 0)]);
+        Assert.Equal(File.GetUnixFileMode(old), File.GetUnixFileMode(made));
+    }
+
+#pragma warning disable SYSLIB1054, IDE1006, CA2101
+    [DllImport("libc", CharSet = CharSet.Ansi)]
+    private static extern int lsetxattr(string path, string name, byte[] value, nint size, int flags);
+
+    [DllImport("libc", CharSet = CharSet.Ansi)]
+    private static extern nint lgetxattr(string path, string name, [Out] byte[] value, nint size);
+#pragma warning restore SYSLIB1054, IDE1006, CA2101
 
     [NotWindowsFact]
     public void Permissions_only_grow_when_the_owner_cannot_come_along()

@@ -3140,8 +3140,8 @@ msgstr "Já existe uma tag chamada \"{label}\""
 msgid "error.tags.labelRequired"
 msgstr "O rótulo é obrigatório"
 
-#. {label} is the tag's name, {names} the notification connections' names, separated by commas.
-#. English: "{label}" is the only tag of these notification connections: {names}. Without it they would notify about every series. Give them another tag or turn them off first.
+#. {label} is the tag's name.
+#. English: "{label}" is the only tag of a notification connection, which would notify about every series without it. An admin has to give that connection another tag or delete it first.
 #: src/Maki.Api/Controllers/TagsController.cs
 msgid "error.tags.onlyTagOfNotification"
 msgstr ""

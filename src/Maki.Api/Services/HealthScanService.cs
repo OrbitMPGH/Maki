@@ -142,6 +142,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                         enumerated.Add(key);
                     }
                 var aliases = CaseAliases(root.Path, paths, trackedByKey, enumerated);
+                var configInside = HealthPaths.ConfigInside(appPaths?.ConfigDir, root.Path);
                 foreach (var key in paths)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -168,8 +169,10 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                     }
 
                     // Another spelling of a file a record already names. As its own row it read as an
-                    // unlinked duplicate of itself, and deleting that "spare" deleted the only copy.
-                    if (aliases.Contains(key))
+                    // unlinked duplicate of itself, and deleting that "spare" deleted the only copy. Nor does a row
+                    // an earlier version made for a file that is no longer looked at stay.
+                    if (aliases.Contains(key) || trackedFile == null &&
+                        (!ComicFile.IsComic(absolute) || configInside is not null && RootFolderPathService.Under(absolute, configInside)))
                     {
                         foreach (var row in knownByKey.GetValueOrDefault(key) ?? [])
                             if (!row.Removed) { row.Removed = true; retired.Add(row.Id); }

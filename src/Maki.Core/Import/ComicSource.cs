@@ -56,6 +56,12 @@ public sealed record ComicSource(
     public bool Locked { get; init; }
 
     /// <summary>
+    /// The files of <see cref="ComicSourceKind.LooseImages"/> in a folder that holds other downloads too, which are
+    /// all that goes into the CBZ. Null when the whole folder is the comic's.
+    /// </summary>
+    public IReadOnlyList<string>? OwnFiles { get; init; }
+
+    /// <summary>
     /// Whether the file itself can be placed in the library, rather than rebuilt. A slice is one
     /// volume of a multi-volume pack, so it is always rebuilt from the pack's pages.
     /// </summary>

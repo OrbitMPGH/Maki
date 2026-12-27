@@ -2176,10 +2176,10 @@ msgstr "A tag called \"{label}\" already exists"
 msgid "error.tags.labelRequired"
 msgstr "Label is required"
 
-#. {label} is the tag's name, {names} the notification connections' names, separated by commas.
+#. {label} is the tag's name.
 #: src/Maki.Api/Controllers/TagsController.cs
 msgid "error.tags.onlyTagOfNotification"
-msgstr "\"{label}\" is the only tag of these notification connections: {names}. Without it they would notify about every series. Give them another tag or turn them off first."
+msgstr "\"{label}\" is the only tag of a notification connection, which would notify about every series without it. An admin has to give that connection another tag or delete it first."
 
 #: src/Maki.Api/Controllers/TagsController.cs
 msgid "error.tags.unknownTagIds"

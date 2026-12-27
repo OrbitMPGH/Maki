@@ -428,6 +428,10 @@ public class ComicSourceScannerTests : IDisposable
         var loose = Assert.Single(ComicSourceScanner.Scan(_root, "Berserk v03", only: ["p1.jpg", "p2.jpg"]));
         Assert.Equal("Berserk v03.cbz", loose.Name);
         Assert.Equal(["p1.jpg", "p2.jpg"], loose.Pages);
+        var built = At("built.cbz");
+        ComicSourceConverter.Materialize(loose, built);
+        using (var zip = ZipFile.OpenRead(built)) Assert.Equal(["p1.jpg", "p2.jpg"], zip.Entries.Select(e => e.Name));
+        File.Delete(built);
         Assert.Equal([(".jpg", 1)], ComicSourceScanner.Census(_root, ["p1.jpg"]));
     }
 

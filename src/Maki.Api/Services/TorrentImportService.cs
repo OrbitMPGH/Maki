@@ -278,7 +278,8 @@ public class TorrentImportService(
     /// it lists the torrent; once it doesn't (removed there, or the client is down), the path recorded
     /// when the download finished, even if that is gone too, so the plan can name it. Null when the
     /// torrent was never seen finished and the client no longer has it. A direct release is wherever Maki
-    /// staged it.
+    /// staged it. Null too when the torrent shares its folder with other downloads and the client did not say which
+    /// files are its own; when it did, they are put on <paramref name="item"/> for the plan.
     /// </summary>
     public async Task<string?> ResolveContentPathAsync(DownloadQueueItem item, CancellationToken ct)
     {
@@ -294,22 +295,63 @@ public class TorrentImportService(
         }
 
         var pathMap = await releaseService.GetClientPathMapAsync(ct);
-        var reported = await ListedContentPathAsync(hash, ct) ?? info.ContentPath;
+        var reported = info.ContentPath;
+        if (await ListedTorrentAsync(hash, ct) is { } listed)
+        {
+            reported = listed.Torrent.ContentPath;
+            if (listed.Torrent.SharesFolder && listed.Files is null)
+            {
+                return null;
+            }
+
+            if (listed.Torrent.SharesFolder || info.ContentFiles is not null)
+            {
+                item.ReleaseInfoJson = JsonSerializer.Serialize(info with { ContentPath = reported, ContentFiles = listed.Files });
+            }
+        }
+
         return reported is null ? null : PathRemapper.Map(reported, pathMap.From, pathMap.To);
     }
 
-    private async Task<string?> ListedContentPathAsync(string hash, CancellationToken ct)
+    /// <summary>The torrent as the client lists it now, with its files when it <see cref="ClientTorrent.SharesFolder"/>.</summary>
+    private async Task<(ClientTorrent Torrent, IReadOnlyList<string>? Files)?> ListedTorrentAsync(string hash, CancellationToken ct)
     {
         try
         {
             var client = await releaseService.GetClientSettingsAsync(ct);
-            var torrents = await torrentClients.For(client.Kind).ListAsync(client, ct);
-            return torrents.FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase))?.ContentPath;
+            var driver = torrentClients.For(client.Kind);
+            var torrent = (await driver.ListAsync(client, ct))
+                .FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase));
+            if (torrent is null)
+            {
+                return null;
+            }
+
+            return (torrent, torrent.SharesFolder ? await FilesOfAsync(driver, client, torrent, logger, ct) : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
                                    (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             // Not configured or not answering. TorrentClientException is an InvalidOperationException.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The files of a torrent lying loose in a folder with other downloads. Null when the client did not say: nothing
+    /// may be imported then, since the folder alone would bring in every other download's comics.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>?> FilesOfAsync(
+        ITorrentClient driver, TorrentClientSettings client, ClientTorrent torrent, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            var files = await driver.ListFilesAsync(client, torrent.Hash, ct);
+            return files is { Count: > 0 } ? files : null;
+        }
+        catch (TorrentClientException ex)
+        {
+            logger.LogWarning(ex, "Could not list the files of '{Title}', which shares its folder with other downloads", torrent.Name);
             return null;
         }
     }

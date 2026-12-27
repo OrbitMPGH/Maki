@@ -18,6 +18,10 @@ describe('dates west of Greenwich', () => {
     expect(formatDayRange('2026-12-20T00:00:00Z', '2026-12-22T00:00:00Z')).not.toContain('19')
   })
 
+  it('shows a window counted from a real moment on the days it is here', () => {
+    expect(formatDayRange('2026-12-20T03:00:00Z', '2026-12-20T03:00:00Z')).toContain('19')
+  })
+
   it('shows a real moment on the day it was here', () => {
     expect(formatDate('2026-12-20T03:00:00Z')).toContain('19')
   })

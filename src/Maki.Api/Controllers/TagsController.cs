@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
@@ -93,25 +94,23 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        // Takes SQLite's write lock before the check, or two deletes at once could take both tags of a connection.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id, ct);
         if (tag is null)
         {
             return NotFound();
         }
 
-        var narrowed = await db.Notifications
-            .Where(n => n.Tags.Count == 1 && n.Tags.Any(t => t.TagId == id))
-            .OrderBy(n => n.Name)
-            .Select(n => n.Name)
-            .ToListAsync(ct);
-        if (narrowed.Count > 0)
+        // Which connection is not said: only admins may see them, and managing tags takes less.
+        if (await db.Notifications.AnyAsync(n => n.Tags.Count == 1 && n.Tags.Any(t => t.TagId == id), ct))
         {
-            return this.Fail(localizer, "error.tags.onlyTagOfNotification",
-                new { label = tag.Label, names = string.Join(", ", narrowed) });
+            return this.Fail(localizer, "error.tags.onlyTagOfNotification", new { label = tag.Label });
         }
 
         db.Tags.Remove(tag);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return NoContent();
     }
 

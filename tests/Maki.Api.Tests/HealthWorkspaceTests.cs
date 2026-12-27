@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using System.IO.Compression;
 using Maki.Api.Auth;
 using Maki.Api.Controllers;
@@ -355,6 +356,21 @@ public class HealthWorkspaceTests : IDisposable
         Assert.True((await db.HealthFiles.SingleAsync()).Removed);
         Assert.DoesNotContain(db.HealthFindings,f=>f.State=="open");
         Assert.DoesNotContain(db.HealthFindings,f=>f.Kind=="missing");
+    }
+    // Listed by a version that still looked at them, and on disk all the same.
+    [Fact] public async Task A_scan_retires_rows_of_mac_stubs_and_of_makis_own_config_folder()
+    {
+        using var db=fixture.NewContext();var file=await Seed(db);
+        var config=Directory.CreateDirectory(Path.Combine(root,"config","cache")).Parent!.FullName;
+        foreach(var path in new[]{"._one.cbz","config/cache/staged.cbz"})
+        {
+            File.Copy(Path.Combine(root,"one.cbz"),Path.Combine(root,path));
+            db.HealthFiles.Add(new HealthFile{RootFolderId=file.RootFolderId,RelativePath=path,Status="complete"});
+        }
+        var scan=new HealthScan();db.HealthScans.Add(scan);await db.SaveChangesAsync();
+        await new HealthScanService(db,new AppPaths(config)).RunAsync(scan,default);
+        db.ChangeTracker.Clear();
+        Assert.Equal(["one.cbz"],db.HealthFiles.Where(f=>!f.Removed).Select(f=>f.RelativePath).ToList());
     }
     [Fact] public async Task A_full_scan_retires_rows_of_a_root_that_no_longer_exists_and_clears_the_duplicate_on_the_twin()
     {

@@ -86,7 +86,7 @@ public static class ComicSourceScanner
 
             found.AddRange(LooseImages(
                 listed.GroupBy(f => System.IO.Path.GetDirectoryName(f)!, StringComparer.Ordinal).Select(g => (g.Key, g.AsEnumerable())),
-                System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(contentPath)), rootName));
+                System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(contentPath)), rootName, listed: true));
         }
         else if (Directory.Exists(contentPath))
         {
@@ -276,7 +276,7 @@ public static class ComicSourceScanner
             root, rootName);
 
     private static IEnumerable<ComicSource> LooseImages(
-        IEnumerable<(string Directory, IEnumerable<string> Files)> folders, string root, string? rootName) =>
+        IEnumerable<(string Directory, IEnumerable<string> Files)> folders, string root, string? rootName, bool listed = false) =>
         folders
             .OrderBy(f => f.Directory, StringComparer.Ordinal)
             .Select(f => new { f.Directory, Files = f.Files.OrderBy(p => p, NaturalFileNameComparer.Instance).ToList() })
@@ -290,7 +290,10 @@ public static class ComicSourceScanner
                 ComicSourceKind.LooseImages,
                 x.Directory,
                 x.Files.Where(CbzReader.IsImage).Sum(f => new FileInfo(f).Length),
-                x.Files.Where(CbzReader.IsImage).Select(System.IO.Path.GetFileName).ToList()!));
+                x.Files.Where(CbzReader.IsImage).Select(System.IO.Path.GetFileName).ToList()!)
+            {
+                OwnFiles = listed ? x.Files : null
+            });
 
     /// <summary>Entry name and uncompressed size for every file in an archive; empty if unreadable.</summary>
     internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip) => Entries(path, isZip, out _);

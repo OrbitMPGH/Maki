@@ -334,7 +334,7 @@ public class CompletedDownloadJob(
             var folderUnlisted = false;
             if (torrent.IsComplete && (info.ContentPath != torrent.ContentPath || torrent.SharesFolder != info.ContentFiles is not null))
             {
-                var files = torrent.SharesFolder ? await FilesOfAsync(client, torrent, ct) : null;
+                var files = torrent.SharesFolder ? await TorrentImportService.FilesOfAsync(torrentClients.For(client.Kind), client, torrent, logger, ct) : null;
                 folderUnlisted = torrent.SharesFolder && files is null;
                 if (!folderUnlisted)
                 {
@@ -805,24 +805,6 @@ public class CompletedDownloadJob(
                     entry.State = EntityState.Detached;
                 }
             }
-        }
-    }
-
-    /// <summary>
-    /// The files of a torrent lying loose in a folder with other downloads. Null when the client did not say: the
-    /// import then waits for the next poll, since the folder alone would bring in every other download's comics.
-    /// </summary>
-    private async Task<IReadOnlyList<string>?> FilesOfAsync(TorrentClientSettings client, ClientTorrent torrent, CancellationToken ct)
-    {
-        try
-        {
-            var files = await torrentClients.For(client.Kind).ListFilesAsync(client, torrent.Hash, ct);
-            return files is { Count: > 0 } ? files : null;
-        }
-        catch (TorrentClientException ex)
-        {
-            logger.LogWarning(ex, "Could not list the files of '{Title}'; trying again at the next poll", torrent.Name);
-            return null;
         }
     }
 
