@@ -142,11 +142,11 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
     }
 
     [Fact]
-    public async Task A_series_with_another_source_is_untouched()
+    public async Task A_series_with_another_source_is_skipped()
     {
         var series = SeedOld(otherSources: "mangadex");
 
-        Assert.Equal((0, 0, 0), await Service().RepairAsync());
+        Assert.Equal((0, 0, 1), await Service().RepairAsync());
         Assert.Equal(Enumerable.Range(1, 6).Select(i => (decimal?)i), Rows(series).Select(r => r.Number));
     }
 

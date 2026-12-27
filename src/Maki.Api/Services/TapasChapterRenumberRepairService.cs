@@ -62,7 +62,7 @@ public class TapasChapterRenumberRepairService(
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var group in mappings.GroupBy(m => m.SeriesId))
         {
-            if (group.Count() != 1 || group.Single() is not { SourceName: TapasSourceName } mapping)
+            if (group.FirstOrDefault(m => m.SourceName == TapasSourceName) is not { } mapping)
             {
                 continue;
             }
@@ -85,7 +85,10 @@ public class TapasChapterRenumberRepairService(
                 continue;
             }
 
-            if (await ReasonToSkipAsync(mapping.SeriesId, chapters, listed, numbers, ct) is { } reason)
+            var reason = group.Count() > 1
+                ? "another source is mapped to it"
+                : await ReasonToSkipAsync(mapping.SeriesId, chapters, listed, numbers, ct);
+            if (reason is not null)
             {
                 skipped++;
                 logger.LogWarning(
