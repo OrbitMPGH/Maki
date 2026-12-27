@@ -1,5 +1,6 @@
 using Maki.Core.Entities;
 using Maki.Core.Reading;
+using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -75,7 +76,7 @@ public class ContinueReadingService(MakiDbContext db)
 
         // Every chapter, not just downloaded ones: a volume's chapter 0 sorts by where the rest of
         // its volume sits, and those chapters may not be on disk. A chapter with Wanted off is never
-        // offered, though it can be on disk (specials inside a volume file); a None series has every
+        // offered, though it can be on disk (specials inside a volume file), except a whole volume; a None series has every
         // switch off, so there they mean nothing. Title is omitted here and fetched only for the
         // winning next chapter per series, and the one before it, below. Read one series at a time: a rail of a hundred
         // series would otherwise hold every chapter of them at once.
@@ -83,7 +84,7 @@ public class ContinueReadingService(MakiDbContext db)
             .AsNoTracking()
             .Where(c => seriesIds.Contains(c.SeriesId))
             .OrderBy(c => c.SeriesId)
-            .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted))
+            .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted, c.Language))
             .AsAsyncEnumerable();
 
         var winners = new List<(int SeriesId, Row Next, int[] Unread, Row? Previous)>();
@@ -144,8 +145,53 @@ public class ContinueReadingService(MakiDbContext db)
         return result;
     }
 
+    /// <summary>
+    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/> would answer with, for
+    /// several readers at once and without the labels. Two queries however many there are of either.
+    /// </summary>
+    public async Task<Dictionary<(int UserId, int SeriesId), int>> NextIdsForAsync(
+        IReadOnlyCollection<int> seriesIds, IReadOnlyCollection<int> userIds, CancellationToken ct)
+    {
+        var next = new Dictionary<(int UserId, int SeriesId), int>();
+        if (seriesIds.Count == 0 || userIds.Count == 0)
+        {
+            return next;
+        }
+
+        var chapters = await db.Chapters
+            .AsNoTracking()
+            .Where(c => seriesIds.Contains(c.SeriesId))
+            .Select(c => new
+            {
+                Row = new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted, c.Language),
+                Unmonitored = c.Series!.MonitorNewItems == NewChapterMonitorMode.None,
+            })
+            .ToListAsync(ct);
+        var completed = (await db.ChapterProgress
+                .AsNoTracking()
+                .Where(p => userIds.Contains(p.UserId) && seriesIds.Contains(p.SeriesId) && p.Completed)
+                .Select(p => new { p.UserId, p.SeriesId, p.ChapterId })
+                .ToListAsync(ct))
+            .ToLookup(p => (p.UserId, p.SeriesId), p => p.ChapterId);
+
+        foreach (var series in chapters.GroupBy(c => c.Row.SeriesId))
+        {
+            var rows = series.Select(c => c.Row).ToList();
+            var unmonitored = series.First().Unmonitored;
+            foreach (var userId in userIds)
+            {
+                if (Next(rows, completed[(userId, series.Key)].ToHashSet(), [], unmonitored) is { } found)
+                {
+                    next[(userId, series.Key)] = found.Next.Id;
+                }
+            }
+        }
+
+        return next;
+    }
+
     private readonly record struct Row(
-        int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted);
+        int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted, string Language);
 
     /// <summary>
     /// The chapter to read next in one series, every unread one in reading order and the read one just
@@ -157,13 +203,13 @@ public class ContinueReadingService(MakiDbContext db)
         HashSet<(decimal, int?)>? readSlots = null;
         foreach (var c in chapters)
         {
-            if (completed.Contains(c.Id) && SlotOf(c.Number, c.Volume) is { } slot)
+            if (completed.Contains(c.Id) && SlotOf(c) is { } slot)
             {
                 (readSlots ??= []).Add(slot);
             }
         }
 
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
         var read = new bool[ordered.Count];
         var unread = new List<int>();
         var firstUnread = -1;
@@ -171,7 +217,7 @@ public class ContinueReadingService(MakiDbContext db)
         {
             var c = ordered[i];
             read[i] = completed.Contains(c.Id) ||
-                      (readSlots is not null && SlotOf(c.Number, c.Volume) is { } slot && readSlots.Contains(slot));
+                      (readSlots is not null && SlotOf(c) is { } slot && readSlots.Contains(slot));
             if (IsUnread(i))
             {
                 firstUnread = firstUnread < 0 ? i : firstUnread;
@@ -184,7 +230,9 @@ public class ContinueReadingService(MakiDbContext db)
             return null;
         }
 
-        bool IsUnread(int i) => !read[i] && ordered[i].HasFile && (ordered[i].Wanted || unmonitored);
+        // A whole volume with no chapters listed always has the switch off: nothing can download it.
+        bool IsUnread(int i) => !read[i] && ordered[i].HasFile &&
+            (ordered[i].Wanted || unmonitored || IsWholeVolume(ordered[i]));
 
         static bool Whole(decimal? number) => number is { } n && n >= 0 && n % 1 == 0;
         bool FollowsARead(int index)
@@ -228,17 +276,55 @@ public class ContinueReadingService(MakiDbContext db)
             furthestRead = furthestAny;
         }
 
+        // Started at volume 5 of a series on disk as whole volumes: volume 6 is next, not volume 1. One read
+        // past chapters that are not does not mark the place.
+        for (var i = 0; readSlots is not null && furthestAny < 0 && i < ordered.Count; i++)
+        {
+            if (IsWholeVolume(ordered[i]))
+            {
+                furthestRead = read[i] ? i : furthestRead;
+            }
+            else if (IsUnread(i))
+            {
+                break;
+            }
+        }
+
         var next = firstUnread;
         for (var i = furthestRead + 1; i < ordered.Count; i++)
         {
-            if (IsUnread(i) && (furthestRead < 0 || ordered[i].Number != ordered[furthestRead].Number))
+            if (IsUnread(i) && (furthestRead < 0 || SlotOf(ordered[i]) != SlotOf(ordered[furthestRead])))
             {
                 next = i;
                 break;
             }
         }
 
+        next = InTheLanguageRead(next);
         return (ordered[next], [.. unread], Previous());
+
+        // With a chapter downloaded in several languages, the copy in the one last read.
+        int InTheLanguageRead(int index)
+        {
+            var before = ordered.FindLastIndex(Math.Max(index - 1, 0), WasRead);
+            var last = before >= 0 ? before : ordered.FindLastIndex(WasRead);
+            if (last < 0 || SourceLanguages.Same(ordered[index].Language, ordered[last].Language) || SlotOf(ordered[index]) is not { } slot)
+            {
+                return index;
+            }
+
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                if (SourceLanguages.Same(ordered[i].Language, ordered[last].Language) && IsUnread(i) && SlotOf(ordered[i]) == slot)
+                {
+                    return i;
+                }
+            }
+
+            return index;
+
+            bool WasRead(Row c) => completed.Contains(c.Id) && !watched.Contains(c.Id);
+        }
 
         // The last read chapter before it, skipping what was never read. Any copy of it will do, so another
         // language's read counts for the one on disk. Ticked off from an anime is not read.
@@ -257,8 +343,8 @@ public class ContinueReadingService(MakiDbContext db)
 
             Row? copy = null;
             var readHere = false;
-            var slot = SlotOf(ordered[last].Number, ordered[last].Volume);
-            for (var i = last; i >= 0 && (i == last || (slot is not null && SlotOf(ordered[i].Number, ordered[i].Volume) == slot)); i--)
+            var slot = SlotOf(ordered[last]);
+            for (var i = last; i >= 0 && (i == last || (slot is not null && SlotOf(ordered[i]) == slot)); i--)
             {
                 if (watched.Contains(ordered[i].Id))
                 {
@@ -284,6 +370,12 @@ public class ContinueReadingService(MakiDbContext db)
     /// </summary>
     internal static (decimal Number, int? Volume)? SlotOf(decimal? number, int? volume) =>
         number is { } n ? (n, n > 0 ? null : volume) : null;
+
+    /// <summary>As above, and a whole volume with no chapters listed is one volume in every language too.</summary>
+    private static (decimal Number, int? Volume)? SlotOf(Row c) =>
+        SlotOf(c.Number, c.Volume) ?? (IsWholeVolume(c) ? (decimal.MinValue, c.Volume) : null);
+
+    private static bool IsWholeVolume(Row c) => c is { Number: null, IsOneShot: false, Volume: not null };
 
     /// <summary>Convenience wrapper for the single-series reader endpoint.</summary>
     public async Task<NextChapter?> NextForAsync(int seriesId, CancellationToken ct) =>

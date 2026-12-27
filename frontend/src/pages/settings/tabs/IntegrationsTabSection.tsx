@@ -2,6 +2,8 @@ import { NotificationsSection } from '../../../components/NotificationsSection'
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from '../IntegrationCards'
 import { SuwayomiCard } from '../SuwayomiCards'
 
+export { Layout } from './IntegrationsTabLayout'
+
 export default function IntegrationsTabSection({ id }: { id: string }) {
   switch (id) {
     case 'kavita':

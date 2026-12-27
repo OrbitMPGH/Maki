@@ -5,7 +5,6 @@ import {
   Button,
   ColorSwatch,
   Group,
-  Modal,
   Popover,
   Stack,
   TextInput,
@@ -14,6 +13,7 @@ import { IconCheck, IconPencil, IconPlus, IconTrash, IconX } from '../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useCreateTag, useDeleteTag, useTags, useUpdateTag } from '../api/hooks'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { Modal } from './ui/Modal'
 import { EmptyState } from './ui/EmptyState'
 import { ListState, SkeletonRows } from './ui/ListState'
 import { ModalHeading } from './ui/ModalShell'

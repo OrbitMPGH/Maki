@@ -50,7 +50,7 @@ public static partial class ReleaseTags
         "German", "Deutsch", "French", "Français", "Francais", "VF", "VOSTFR", "Spanish", "Español",
         "Espanol", "Portuguese", "Português", "Portugues", "Polish", "Polski", "Russian", "Русский",
         "Turkish", "Türkçe", "Turkce", "Japanese", "日本語", "Korean", "한국어", "Chinese", "中文", "简体",
-        "BW", "c2c", "Censored", "Chapter", "Chapters", "cmp", "Color", "Colored", "Colour", "Coloured",
+        "완결", "完結", "完结", "BW", "c2c", "Censored", "Chapter", "Chapters", "cmp", "Color", "Colored", "Colour", "Coloured",
         "Compilation", "compilation", "Complete", "Completed", "Digital", "Digital-HD",
         "Digital-Compilation", "dig", "English", "Fan", "Fanmade", "Fixed", "HD", "mag", "Manga", "Manhua",
         "Manhwa", "Official", "Omnibus", "One-shot", "Oneshot", "Ongoing", "Raw", "Raws", "rip",

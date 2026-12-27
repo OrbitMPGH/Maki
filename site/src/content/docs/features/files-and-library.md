@@ -34,11 +34,11 @@ Conversion can also split very tall webtoon pages into shorter ones in the blank
 panels, which e-readers and KOReader handle far better.
 
 New downloads, upgrades and torrent imports are converted in a background queue after they land, so
-downloads finish sooner. A file waits while someone is reading it, and the page conversion card
+downloads finish sooner. A file waits while someone is reading it, and Page conversion in Settings
 shows how many files are queued.
 
 A pausable library pass converts the files already on disk, one at a time, and shows what it saved.
-Several pages of a file are encoded at once; the card sets how many (by default half the cores,
+Several pages of a file are encoded at once; the setup sets how many (by default half the cores,
 between 2 and 4).
 
 **Skipped on purpose**
@@ -80,7 +80,8 @@ The first search of a library runs in the background, one page at a time, and wa
 Grid, list or table view, with density options. Shows download state, read progress and monitor
 status. Each cover has a menu on hover or focus to open, continue, monitor or mute the series.
 Reading progress is a ring around the status disc, which turns into a check once you've read
-everything. It can sit on the progress bar instead, under **Settings → Preferences → Series cards**.
+everything. It can sit on the progress bar instead, under **Settings → Preferences →
+Reading progress on covers**.
 **Automatic** switches to the bar once you have read in Maki's reader on 3 days in the last 30. "N new" counts the unread chapters in the series' latest batch of added files. The
 title filter tolerates typos, and shows the closest titles when nothing matches exactly.
 
@@ -101,15 +102,19 @@ title filter tolerates typos, and shows the closest titles when nothing matches 
   page conversion setting, and series added within the last N days.
 - **Sorts** include year, community score, most unread, latest chapter released, chapter count and
   author. Series with no value for a sort always go last.
-- **Saved filters** can be renamed, reordered, and one can be the view the Library opens with. The
+- **Shelves** stand above the covers: one for each reading status and one for each saved filter.
+  Saved filters can be renamed and reordered, and one can be the view the Library opens with. The
   search, sort, filters, grouping and view also live in the address bar, so a view can be bookmarked
   or sent to someone.
-- **Select mode** works on a range with shift-click. Bulk actions: refresh, rescan files, metadata,
-  search missing, monitoring, move, rename files, mark read or unread, reading status, incognito,
-  clean up read files and page conversion. They run on the server as one job, keep going if you
-  close the tab, and can be stopped.
+- **Select mode** works on a range with shift-click, and a bar at the bottom holds the actions:
+  refresh, rescan files, metadata, search missing, monitoring, move, rename files, mark read or
+  unread, reading status, incognito, clean up read files and page conversion. They run on the server
+  as one job, keep going if you close the tab, and can be stopped.
+- **Selected series stay selected** while you search, filter or group. The bar says how many of them
+  are hidden, such as "5 selected, 2 hidden", and an action takes the hidden ones too. Click
+  **2 hidden** to see only what is selected.
 
-![Library in select mode with a bar showing the selected count, Select all, and Search missing, Monitoring, Tags, Refresh, More, Archive, Remove and Done actions above the cover grid](../../../assets/ui/library/select.webp)
+![Library in select mode with a bar at the bottom showing the selected count, All, Search missing, Monitoring, Tags, Refresh, a menu with the rest, Archive and Remove](../../../assets/ui/library/select.webp)
 
 Per-series incognito has two levels: **No scrobble** keeps a title out of trackers, and **Full** keeps it
 out of trackers and Stats. Neither hides it from the library.
@@ -118,8 +123,8 @@ Every series also has your own **reading status**: Plan to read, Reading, Comple
 Dropped. A new series starts as Plan to read, and reading it anywhere Maki can see moves it to
 Reading. It becomes Completed when MangaBaka lists the series as completed and you have read every
 chapter its progress counts. On hold and Dropped series leave Continue reading until you read them
-again. Connected trackers get the status too. **Settings, Reading status** can put a series on hold,
-or drop it, after a number of days without reading, counting only days when something was waiting
+again. Connected trackers get the status too. **When I stop reading a series** (Settings, Reading) can put a
+series on hold, or drop it, after a number of days without reading, counting only days when something was waiting
 to be read.
 
 ![Reading status card with switches to put a series on hold or drop it when you stop reading it, both off](../../../assets/ui/settings/reading-status.webp)
@@ -142,7 +147,7 @@ A missing archive that moved, for example after a series folder was renamed outs
 by name, size and page hashes and relinked by itself after each library scan. A match on name alone
 waits on the Missing filter for you to confirm. Spare duplicates can be deleted in one click. The
 Overview tab also shows what Maki is busy with right now and the scheduled jobs, with **Run now**. Repeated findings of one kind fold into one row
-with **Acknowledge all**. Replacement and deletion
+that can be hidden until it gets worse, for a week or for good. Replacement and deletion
 operations are reviewed before they run, and unlinked CBZs can be imported. The History tab
 keeps a timeline of status changes, and failed repairs can be retried or dismissed. See
 [Health checks](/Maki/guides/running/health-checks/).

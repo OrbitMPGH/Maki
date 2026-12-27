@@ -1,6 +1,6 @@
 import '../../styles/discover-weekly.css'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
-import { Button, Menu } from '@mantine/core'
+import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -37,6 +37,7 @@ import { useLabel } from '../../i18n-context'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { HeroChips } from '../series/HeroChips'
 import { ListError } from '../ui/ListState'
+import { Menu } from '../ui/Menu'
 import { TagChip } from '../ui/TagChip'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
@@ -446,7 +447,7 @@ function PickInfo({
             {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
           </Button>
         )}
-        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} source={source} inline />}
+        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} cover={item.thumbUrl ?? item.coverUrl} source={source} inline />}
         <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
           <Trans>Details</Trans>
         </Button>

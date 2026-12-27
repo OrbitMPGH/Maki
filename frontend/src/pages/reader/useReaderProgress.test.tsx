@@ -62,3 +62,43 @@ describe('useReaderProgress, a write still in flight when the reader leaves', ()
     expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined)
   })
 })
+
+/** The hook the way ReaderPage drives it: off, and without a chapter, until the new chapter has resumed. */
+function Reader({ chapterId, resumed, page }: { chapterId: number | undefined; resumed: boolean; page: number }) {
+  useReaderProgress(chapterId, 7, page, 20, undefined, resumed, clock)
+  return null
+}
+
+describe('useReaderProgress, over a chapter change', () => {
+  const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  const chapters = (write: typeof saveProgress | typeof flushProgress) => vi.mocked(write).mock.calls.map(([id, , page]) => [id, page])
+
+  it('never writes the page of the chapter that was left to the one being opened', async () => {
+    setProgressDebounceForTest(0, 0)
+    vi.mocked(saveProgress).mockResolvedValue(undefined as never)
+    vi.mocked(flushProgress).mockResolvedValue(undefined)
+    const banked = vi.spyOn(clock, 'pending').mockReturnValue(5)
+    const root = createRoot(document.createElement('div'))
+    const show = (chapterId: number | undefined, resumed: boolean, page: number) =>
+      act(async () => root.render(<Reader chapterId={chapterId} resumed={resumed} page={page} />))
+    await show(1, true, 17)
+    // The next chapter: first without a manifest, then with one that has not resumed. `page` is still 17.
+    await show(undefined, false, 17)
+    await show(2, false, 17)
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await wait()
+    expect(chapters(saveProgress)).toEqual([])
+    expect(chapters(flushProgress)).toEqual([])
+
+    await show(2, true, 0)
+    await wait()
+    await show(2, true, 1)
+    await wait()
+    await act(async () => root.unmount())
+    await wait()
+    const written = [...chapters(saveProgress), ...chapters(flushProgress)].filter(([id]) => id === 2)
+    expect(written.length).toBeGreaterThan(0)
+    expect(written.every(([, page]) => page === 0 || page === 1)).toBe(true)
+    banked.mockRestore()
+  })
+})

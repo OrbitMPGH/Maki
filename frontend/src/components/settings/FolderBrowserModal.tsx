@@ -4,7 +4,6 @@ import {
   ActionIcon,
   Button,
   Group,
-  Modal,
   ScrollArea,
   Skeleton,
   Stack,
@@ -18,6 +17,7 @@ import { useBrowseFolders } from '../../api/hooks'
 import { isOfflineUnavailable } from '../../api/client'
 import { errorText } from '../../api/errorText'
 import { Callout } from '../ui/Callout'
+import { Modal } from '../ui/Modal'
 import { EmptyState } from '../ui/EmptyState'
 import { listState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
@@ -72,6 +72,7 @@ export function FolderBrowserModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      dirty={false}
       title={
         <ModalHeading
           title={t`Choose a folder`}

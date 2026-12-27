@@ -181,7 +181,7 @@ export const DelistedChapters: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('2 downloaded chapters are no longer listed')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Show them' }))
-    await waitFor(() => expect(canvas.getAllByText('Delisted')).toHaveLength(2))
+    await waitFor(() => expect(canvas.getAllByText('Delisted', { selector: 'td *' })).toHaveLength(2))
   },
 }
 

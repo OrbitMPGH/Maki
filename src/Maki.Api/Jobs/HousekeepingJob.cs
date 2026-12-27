@@ -224,7 +224,7 @@ public class HousekeepingJob(
         // What a process killed mid-way leaves outside the library: page-hash downloads, backup snapshots and
         // unfinished zips, restore staging folders. Each is removed by the work that made it when it finishes.
         var dayAgo = DateTime.UtcNow.AddDays(-1);
-        SweepLeftovers(Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder), ["*"], dayAgo, logger);
+        SweepLeftovers(paths.PageHashDir, ["*"], dayAgo, logger);
         SweepLeftovers(paths.BackupDir, BackupService.BackupLeftovers, dayAgo, logger);
         SweepLeftovers(Path.GetDirectoryName(paths.RestorePendingDir)!, BackupService.RestoreLeftovers, dayAgo, logger);
 
@@ -284,6 +284,8 @@ public class HousekeepingJob(
                     logger.LogDebug(ex, "Could not clean reader cache dir {Dir}", dir);
                 }
             }
+
+            ReaderPageCache.Trim(paths.ReaderCacheDir);
         }
 
         // Credit edge strips: a file whose edge key no stored answer names, a week after it was written,

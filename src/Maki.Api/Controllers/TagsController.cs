@@ -65,7 +65,7 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             return NotFound();
         }
 
-        if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.OrdinalIgnoreCase))
+        if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.Ordinal))
         {
             if (await db.Tags.AnyAsync(t => t.Label == label && t.Id != id, ct))
             {
@@ -113,32 +113,29 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         }
 
         var wanted = add.Concat(remove).Distinct().ToList();
-        var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
-        if (tags.Count != wanted.Count)
+        if (await db.Tags.CountAsync(t => wanted.Contains(t.Id), ct) != wanted.Count)
         {
             return this.Fail(localizer, "error.tags.unknownTagIds");
         }
 
-        var series = await db.Series
-            .Include(s => s.UserTags)
-            .Where(s => request.SeriesIds.Contains(s.Id))
-            .ToListAsync(ct);
-
-        foreach (var s in series)
+        var updated = await TagService.SaveLinksAsync(db, async () =>
         {
-            foreach (var tagId in add)
+            var known = await db.Tags.Where(t => add.Contains(t.Id)).ToListAsync(ct);
+            var series = await db.Series
+                .Include(s => s.UserTags)
+                .Where(s => request.SeriesIds.Contains(s.Id))
+                .ToListAsync(ct);
+
+            foreach (var s in series)
             {
-                if (s.UserTags.All(t => t.Id != tagId))
-                {
-                    s.UserTags.Add(tags[tagId]);
-                }
+                s.UserTags.AddRange(known.Where(tag => s.UserTags.All(t => t.Id != tag.Id)).ToList());
+                s.UserTags.RemoveAll(t => remove.Contains(t.Id));
             }
 
-            s.UserTags.RemoveAll(t => remove.Contains(t.Id));
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Ok(new { updated = series.Count });
+            await db.SaveChangesAsync(ct);
+            return series.Count;
+        });
+        return Ok(new { updated });
     }
 
     private Task<int> SeriesCount(int tagId, CancellationToken ct) =>

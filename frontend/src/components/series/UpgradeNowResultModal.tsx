@@ -1,4 +1,4 @@
-import { Button, Modal, Stack, Text } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { upgradeReasonLabel } from '../../api/upgrades'
@@ -6,6 +6,7 @@ import type { UpgradeCandidateOutcomeDto, UpgradeScanResultDto } from '../../api
 import { useLabel } from '../../i18n-context'
 import { useSourceLabel } from '../../sourceLabels'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 

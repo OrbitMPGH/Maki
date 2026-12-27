@@ -1,3 +1,5 @@
+using Maki.Core.Sources;
+
 namespace Maki.Sources.Common;
 
 /// <summary>
@@ -40,7 +42,7 @@ internal static class PreUnwrap
         // An HTML body with no <pre> is neither a direct JSON response nor FlareSolverr's usual
         // wrapper. Returning it as-is would fail later as a cryptic JsonException from the caller.
         var snippet = trimmed.Length > 100 ? trimmed[..100] : trimmed;
-        throw new InvalidOperationException(
+        throw new SourceErrorException(
             $"Response for {url ?? "(unknown URL)"} looks like HTML with no <pre> to unwrap: \"{snippet}\"");
     }
 }

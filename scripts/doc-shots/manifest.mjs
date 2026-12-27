@@ -243,7 +243,7 @@ const SELECT_CHAPTERS = (rows) => [
   ...rows.map((nth) => ({ click: { css: 'main tbody tr td:nth-child(2)', nth }, settle: 300 })),
   SCROLL_TO_CHAPTERS,
 ]
-const CHAPTER_MENU = (item) => [{ click: { css: 'main button', text: 'More' } }, { waitFor: '.mantine-Menu-dropdown' }, { click: { css: '[role=menuitem]', text: item } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }]
+const CHAPTER_MENU = (item) => [{ click: { css: '.selection-bar-more' } }, { waitFor: '.mantine-Menu-dropdown' }, { click: { css: '[role=menuitem]', text: item } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }]
 const RENUMBER = {
   path: frierenChapters,
   steps: [
@@ -516,7 +516,7 @@ export const SHOTS = [
 
   { name: 'health/scan-menu', path: '/health', steps: [{ click: 'Scan files' }, { waitFor: '.mantine-Menu-dropdown' }], capture: { css: '.mantine-Menu-dropdown' } },
 
-  { name: 'settings/notification-editor', path: '/settings?s=notifications', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add connection' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  { name: 'settings/notification-editor', path: '/settings?s=notifications', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add notification' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   { name: 'settings/user-editor', path: '/settings?s=users', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add user' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   { name: 'settings/manage-sources', path: '/settings?s=sources', steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   {
@@ -557,7 +557,7 @@ export const SHOTS = [
   {
     name: 'library/select',
     path: '/library',
-    steps: [{ click: { label: 'Select' } }, { click: { css: '.library-card', nth: 0 } }, { click: { css: '.library-card', nth: 2 } }, { click: { css: '.library-card', nth: 3 } }, { wait: 600 }],
+    steps: [{ click: { css: '.page-header button', text: 'Select' } }, { click: { css: '.library-card .cover-card', nth: 0 } }, { click: { css: '.library-card .cover-card', nth: 2 } }, { click: { css: '.library-card .cover-card', nth: 3 } }, { wait: 600 }],
   },
 
   {
@@ -669,7 +669,7 @@ export const SHOTS = [
     name: 'settings/recycle-bin-window',
     path: '/settings?s=recycle-bin',
     rewrites: FAKE.RECYCLE_BIN,
-    steps: [{ wait: 1500 }, { click: 'Open recycle bin' }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }],
+    steps: [{ wait: 1500 }, { click: { css: '#setting-recycle-bin button', text: 'Deleted files' } }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }],
     capture: { css: '.mantine-Modal-content' },
     pad: 0,
     note: 'Faked bin contents',

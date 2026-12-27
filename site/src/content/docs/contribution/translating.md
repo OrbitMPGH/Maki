@@ -3,7 +3,7 @@ title: Translating Maki
 description: How the eleven languages are maintained and how to help.
 ---
 
-The interface ships in English, German, French, Spanish, Brazilian Portuguese, Polish, Russian, Turkish, Japanese, Simplified Chinese and Korean. Pick one under **Settings → Preferences → Language**, or leave it on Automatic to follow the browser. The choice is per account. **Title language** is a separate setting.
+The interface ships in English, German, French, Spanish, Brazilian Portuguese, Polish, Russian, Turkish, Japanese, Simplified Chinese and Korean. Pick one under **Settings → Preferences → Interface language**, or leave it on Automatic to follow the browser. The choice is per account. **Series titles** is a separate setting.
 
 English is the source language. **Everything else is machine-translated and marked as needing review**, so expect awkward phrasing. Untranslated strings fall back to English.
 

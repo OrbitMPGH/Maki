@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Group, Modal, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconBan,
   IconEye,
@@ -18,7 +18,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api/apiHelpers'
-import { api } from '../api/client'
+import { apiSlow } from '../api/apiHelpers'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
 import {
@@ -40,11 +40,13 @@ import { ManualImport } from '../components/import/ManualImport'
 import { MihonImport } from '../components/import/MihonImport'
 import { RecentImports, UndoBatchButton } from '../components/import/RecentImports'
 import { StepStrip, type Step } from '../components/ui/StepStrip'
+import { Modal } from '../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
 import { Thumb } from '../components/ui/Thumb'
@@ -214,6 +216,7 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
+      <NeedsYouGroup area="import" />
       <div className="tab-panel-stage" {...tabFade}>
         {mihonMode ? (
           <MihonImport />
@@ -321,7 +324,7 @@ function FolderImport() {
   const latestScanRef = useRef(0)
   const scan = useMutation({
     mutationFn: (folderId: number) =>
-      api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
+      apiSlow<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
     // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
     meta: candidates ? undefined : { silent: true },
     onMutate: () => ++latestScanRef.current,
@@ -911,7 +914,7 @@ function FolderImport() {
                       <Table.Td>
                         <Group wrap="nowrap" gap="xs">
                           {match?.coverUrl && (
-                            <Thumb src={match.coverUrl} width={32} />
+                            <Thumb src={match.coverUrl} />
                           )}
                           {rowProgress ? (() => {
                             const hasCount = rowProgress.total != null && rowProgress.total > 0

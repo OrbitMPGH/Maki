@@ -7,6 +7,8 @@ import { ReadingProfilesSection } from '../../../components/settings/ReadingProf
 import { ReadingStatusSection } from '../../../components/settings/ReadingStatusSection'
 import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from '../ReadingCards'
 
+export { Layout } from './ReadingTabLayout'
+
 export default function ReadingTabSection({ id }: { id: string }) {
   switch (id) {
     case 'reader':

@@ -1,13 +1,12 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Link } from 'react-router-dom'
 import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
 import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { IconCalendarEvent, IconClock, type Icon } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
 import { ListError } from '../ui/ListState'
@@ -236,15 +235,20 @@ function UpcomingName({ item }: { item: UpcomingSeriesDto }) {
   const { seriesId, title, coverUrl, outlook } = item
   const showsWindow = outlook.state === 'Expected' || outlook.state === 'Late'
   return (
-    <Link to={`/series/${seriesId}`} className="upcoming-name-cell upcoming-name">
-      <Thumb src={coverUrl} size="sm" aria-hidden />
-      <span className="upcoming-title series-title" data-lines="1">{title}</span>
-      {showsWindow && (
-        <span className="upcoming-confidence" data-level={confidenceLevel(outlook.confidence)}>
-          {formatPercent(outlook.confidence)}
-        </span>
-      )}
-    </Link>
+    <SeriesLine
+      size="sm"
+      className="upcoming-name-cell upcoming-name"
+      seriesId={seriesId}
+      title={title}
+      coverUrl={coverUrl}
+      end={
+        showsWindow && (
+          <span className="upcoming-confidence" data-level={confidenceLevel(outlook.confidence)}>
+            {formatPercent(outlook.confidence)}
+          </span>
+        )
+      }
+    />
   )
 }
 
@@ -358,8 +362,8 @@ function UpcomingSkeleton() {
             </div>
             {SKELETON_SPANS.map(([from, to], i) => (
               <div key={i} className="upcoming-row">
-                <div className="upcoming-name-cell upcoming-name">
-                  <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+                <div className="series-line upcoming-name-cell upcoming-name" data-size="sm">
+                  <Skeleton w={24} h={36} radius="var(--mantine-radius-xs)" />
                   <Skeleton h={12} w="60%" />
                 </div>
                 <div className="upcoming-track">
@@ -374,8 +378,8 @@ function UpcomingSkeleton() {
         <Stack gap="xs">
           {[0, 1, 2].map((i) => (
             <div key={i} className="upcoming-line">
-              <div className="upcoming-name-cell upcoming-name">
-                <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+              <div className="series-line upcoming-name-cell upcoming-name" data-size="sm">
+                <Skeleton w={24} h={36} radius="var(--mantine-radius-xs)" />
                 <Skeleton h={12} w="55%" />
               </div>
               <Stack gap={8} className="upcoming-line-text">

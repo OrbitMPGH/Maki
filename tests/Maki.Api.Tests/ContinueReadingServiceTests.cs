@@ -44,6 +44,55 @@ public class ContinueReadingServiceTests : IDisposable
     private async Task<int?> Next(int seriesId) =>
         (await new ContinueReadingService(_db.NewContext()).NextForAsync(seriesId, CancellationToken.None))?.ChapterId;
 
+    private int SeedVolume(int seriesId, int volume, string language = "en")
+    {
+        using var db = _db.NewContext();
+        var chapter = new Chapter
+        {
+            SeriesId = seriesId, Volume = volume, Language = language,
+            ChapterFile = new ChapterFile { SeriesId = seriesId, RelativePath = $"v{volume}-{language}.cbz" },
+        };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
+    }
+
+    [Fact]
+    public async Task Starting_at_a_later_whole_volume_goes_on_from_there()
+    {
+        var seriesId = _db.SeedSeries();
+        SeedVolume(seriesId, 1);
+        Read(seriesId, SeedVolume(seriesId, 2));
+        var three = SeedVolume(seriesId, 3);
+
+        Assert.Equal(three, await Next(seriesId));
+    }
+
+    [Fact]
+    public async Task A_whole_volume_read_in_one_language_is_read()
+    {
+        var seriesId = _db.SeedSeries();
+        SeedVolume(seriesId, 1, "es");
+        Read(seriesId, SeedVolume(seriesId, 1));
+        Assert.Null(await Next(seriesId));
+
+        SeedVolume(seriesId, 2, "es");
+        var two = SeedVolume(seriesId, 2);
+        Assert.Equal(two, await Next(seriesId));
+    }
+
+    [Fact]
+    public async Task Going_back_to_the_start_keeps_the_language_read_later_on()
+    {
+        var seriesId = _db.SeedSeries();
+        Seed(seriesId, 1, null, language: "es");
+        var one = Seed(seriesId, 1, null);
+        Read(seriesId, Seed(seriesId, 5, null));
+        Read(seriesId, Seed(seriesId, 6, null));
+
+        Assert.Equal(one, await Next(seriesId));
+    }
+
     [Fact]
     public async Task A_volumes_chapter_zero_is_not_offered_before_chapter_one()
     {
@@ -90,6 +139,18 @@ public class ContinueReadingServiceTests : IDisposable
         Read(seriesId, Seed(seriesId, 5, null));
         Seed(seriesId, 5, null, language: "es");
         var six = Seed(seriesId, 6, null);
+
+        Assert.Equal(six, await Next(seriesId));
+    }
+
+    [Fact]
+    public async Task The_next_chapter_is_the_copy_in_the_language_being_read()
+    {
+        var seriesId = _db.SeedSeries();
+        Seed(seriesId, 5, null, language: "es");
+        Seed(seriesId, 6, null, language: "es");
+        Read(seriesId, Seed(seriesId, 5, 1));
+        var six = Seed(seriesId, 6, 1);
 
         Assert.Equal(six, await Next(seriesId));
     }

@@ -43,7 +43,7 @@ public sealed class UnhandledExceptionHandler(ILogger<UnhandledExceptionHandler>
 
     // Resolving the locale can read the database, which is the likeliest thing to be why we are here.
     // The key itself is what ILocalizer answers for an unknown message, so it is the fallback too.
-    private static string Message(HttpContext context)
+    internal static string Message(HttpContext context)
     {
         try
         {

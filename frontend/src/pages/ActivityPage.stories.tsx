@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import {
   awaitingImportItem,
@@ -19,6 +19,14 @@ import {
   upgradesSummary,
   volumeInPlaceItem,
 } from '../../.storybook/mocks/operations/queue'
+import {
+  failedCause,
+  needsYouWith,
+  otherKinds,
+  removeFailed,
+  retryFailed,
+  waitingCause,
+} from '../../.storybook/mocks/operations/needsYou'
 import ActivityPage from './ActivityPage'
 
 const meta = {
@@ -84,6 +92,97 @@ export const EmptyQueue: Story = {
   },
 }
 
+const sentFailed = fn()
+const failuresByCause = [
+  failedCause('needsPurchase', 'error.download.sourceNeedsPurchase', 'comick', [
+    removeFailed('error.download.sourceNeedsPurchase', 'comick'),
+    retryFailed('error.download.sourceNeedsPurchase', 'comick'),
+  ]),
+  failedCause('notDelivered', 'error.download.noPages', 'mangadex', [retryFailed('error.download.noPages', 'mangadex')], { count: 4 }),
+  waitingCause('weebcentral', 25),
+]
+
+/** Failures by cause above the queue. Remove asks with the number it counted, and Cancel sends nothing. */
+export const FailuresByCause: Story = {
+  beforeEach: () => {
+    sentFailed.mockClear()
+  },
+  parameters: {
+    msw: [
+      ...needsYouWith(failuresByCause),
+      http.get(api('/queue/failed'), () =>
+        HttpResponse.json([
+          { reasonKey: 'error.download.sourceNeedsPurchase', sourceName: 'comick', count: 12 },
+          { reasonKey: 'error.download.noPages', sourceName: 'mangadex', count: 4 },
+        ]),
+      ),
+      http.post(api('/queue/remove-failed'), () => {
+        sentFailed()
+        return HttpResponse.json({ affected: 12 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Needs you' })).toBeVisible()
+    await expect(canvas.getByText(/wants these chapters bought$/)).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove from queue' }))
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: /Remove 12 failed downloads\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /Remove 12 failed downloads\?/ })).toBeNull())
+    await expect(sentFailed).not.toHaveBeenCalled()
+  },
+}
+
+/** The group says that the disk is full, so the banner under it doesn't. A pause stays the banner's own. */
+export const FullDiskIsSaidOnce: Story = {
+  parameters: {
+    msw: [
+      ...needsYouWith(otherKinds),
+      http.get(api('/queue/pause'), () => HttpResponse.json(pausedSeriesAndDisk)),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/has no room for more downloads$/)).toBeVisible()
+    await waitFor(() => expect(canvas.queryByText(/wait for disk space/)).toBeNull())
+    await expect(canvas.queryByText('Downloads are paused')).toBeNull()
+  },
+}
+
+/** `/activity#queue` goes to the rows, also when what stands above them comes later. */
+export const ArrivesAtTheQueue: Story = {
+  parameters: {
+    router: { path: '/activity', initialEntries: ['/activity#queue'] },
+    msw: [
+      http.get(api('/needs-you'), async () => {
+        await delay(400)
+      }),
+      ...needsYouWith(failuresByCause),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const table = () => canvasElement.querySelector('.activity-queue-table')
+    await waitFor(() => expect(table()).not.toBeNull())
+    await waitFor(() => expect(canvasElement.ownerDocument.activeElement?.contains(table())).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    await expect(table()!.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2)
+    await expect(table()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+  },
+}
+
+/** On a phone a row is two lines, with its buttons behind one menu. */
+export const QueueOnAPhone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll('.activity-queue-table tbody tr').length).toBeGreaterThan(0))
+    const table = canvasElement.querySelector('.activity-queue-table')!
+    await waitFor(() => expect(table.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth))
+    await userEvent.click(canvas.getAllByRole('button', { name: /^More actions for / })[0])
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Remove' })).toBeVisible()
+  },
+}
+
 /** Nothing to count, so the figure strip stays out of the page. */
 export const StatsStripHiddenAtZero: Story = {
   parameters: {
@@ -113,12 +212,12 @@ export const StatsStripShownWithValue: Story = {
   },
   play: async ({ canvasElement }) => {
     const strip = await waitFor(() => {
-      const found = canvasElement.querySelector('.figure-strip-reveal')
+      const found = canvasElement.querySelector('.figure-strip-reveal:not([data-hidden])')
       expect(found).not.toBeNull()
       return found!
     })
     await expect(strip).not.toHaveAttribute('data-hidden')
-    await expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible()
+    await waitFor(() => expect(within(strip as HTMLElement).getByText('Failed')).toBeVisible())
   },
 }
 
@@ -147,7 +246,8 @@ export const QueueLoadFailed: Story = {
 export const AllDownloadsPaused: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Downloads paused')).toBeVisible()
+    // The page bar says it too, once the header has scrolled away.
+    await expect(await canvas.findByText('Downloads paused', { ignore: '[inert] *' })).toBeVisible()
     await waitFor(() => expect((canvas.getAllByText('Paused')).length).toBeGreaterThan(0))
   },
 }
@@ -176,14 +276,14 @@ export const TimeLeft: Story = {
   },
 }
 
-/** A row's time left sits under the series title, lined up with its text rather than its cover. */
-export const TimeLeftLinesUpWithTheTitle: Story = {
+/** A row's time left shares the line under the title with the chapter, so it never makes the row taller. */
+export const TimeLeftSharesTheChapterLine: Story = {
   play: async ({ canvas }) => {
-    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
-    const title = (eta.closest('td') as HTMLElement).querySelector('.series-cell-text') as HTMLElement
-    const text = eta.ownerDocument.createRange()
-    text.selectNodeContents(eta)
-    await expect(Math.abs(text.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2)
+    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .series-line-keep' }))[0]
+    const facts = eta.closest('.series-line-facts') as HTMLElement
+    const chapter = facts.querySelector('.series-line-meta') as HTMLElement
+    await expect(eta.getBoundingClientRect().left).toBeGreaterThan(chapter.getBoundingClientRect().left)
+    await expect(Math.abs(eta.getBoundingClientRect().bottom - facts.getBoundingClientRect().bottom)).toBeLessThanOrEqual(2)
   },
 }
 
@@ -261,7 +361,8 @@ export const ClearQueueConfirm: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
     const dialog = await body.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByText(/Pending downloads will be removed/)).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText(/^\d+ waiting downloads?$/)).toBeVisible())
+    await expect(within(dialog).getByText('Everything already downloaded')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   },
@@ -308,7 +409,7 @@ export const RemoveOneDownloadUndo: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.queryByRole('dialog')).toBeNull()
-    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await expect(await body.findByText('Removed from the queue')).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },
@@ -346,7 +447,7 @@ export const HistoryGroupedRun: Story = {
 export const HistoryUngrouped: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Group chapters' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Grouped' }))
     await waitFor(() => expect(canvas.queryByText('10 chapters')).toBeNull())
     await waitFor(() => expect(localStorage.getItem('maki.activity.historyGrouped')).toBe('off'))
   },
@@ -356,7 +457,7 @@ export const HistoryUngrouped: Story = {
 export const HistoryFilteredEmpty: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
-    await userEvent.type(await canvas.findByRole('textbox', { name: 'Filter by series' }), 'zzz')
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Search series' }), 'zzz')
     await expect(await canvas.findByText('Nothing matches these filters')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Clear filters' }))
     await expect(await canvas.findByText('10 chapters')).toBeVisible()

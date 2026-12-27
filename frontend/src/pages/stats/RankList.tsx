@@ -2,7 +2,7 @@ import type { Icon } from '../../lib/icons'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
-import { SeriesLink, SeriesThumb } from './SeriesLink'
+import { SeriesLine } from '../../components/ui/SeriesLine'
 
 export interface RankItem {
   seriesId: number | null
@@ -44,12 +44,14 @@ export function RankList({
       <ul className="stats-rows">
         {items.map((item, i) => (
           <li className="stats-row stats-row-ranked" key={`${item.seriesId ?? item.title}-${i}`}>
-            <span className="tnum stats-row-rank">{i + 1}</span>
-            <SeriesThumb url={item.coverUrl} alt={item.title} seriesId={item.seriesId} />
-            <span className="stats-row-title">
-              <SeriesLink id={item.seriesId} title={item.title} />
-            </span>
-            <span className="stats-row-value">{item.value}</span>
+            <SeriesLine
+              size="sm"
+              lead={<span className="tnum stats-row-rank">{i + 1}</span>}
+              seriesId={item.seriesId}
+              title={item.title}
+              coverUrl={item.coverUrl}
+              end={<span className="stats-row-value">{item.value}</span>}
+            />
           </li>
         ))}
       </ul>

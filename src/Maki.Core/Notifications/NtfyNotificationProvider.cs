@@ -25,8 +25,8 @@ public class NtfyNotificationProvider(IHttpClientFactory httpClientFactory) : IN
     public async Task SendAsync(Notification connection, NotificationMessage message, CancellationToken ct = default)
     {
         var fields = NotificationConfig.Fields(connection.ConfigJson);
-        var serverUrl = fields.Require("serverUrl").TrimEnd('/');
         var topic = fields.Require("topic");
+        var serverUrl = ServerUrl(fields.Require("serverUrl"), topic);
         var token = fields["token"];
         var priority = fields.Int("priority") ?? DefaultPriority(message);
 
@@ -56,6 +56,18 @@ public class NtfyNotificationProvider(IHttpClientFactory httpClientFactory) : IN
         var client = httpClientFactory.CreateClient(DiscordNotificationProvider.HttpClientName);
         using var response = await client.SendAsync(request, ct);
         NotificationDeliveryException.ThrowIfFailed("ntfy", response);
+    }
+
+    /// <summary>
+    /// The server without the topic, for someone who pasted the topic's own address. ntfy reads JSON only at the
+    /// root: posted to a topic it is delivered as the raw text of the message.
+    /// </summary>
+    internal static string ServerUrl(string url, string topic)
+    {
+        var trimmed = url.Trim().TrimEnd('/');
+        return trimmed.EndsWith("/" + topic, StringComparison.Ordinal) && !trimmed.EndsWith("//" + topic, StringComparison.Ordinal)
+            ? trimmed[..^(topic.Length + 1)]
+            : trimmed;
     }
 
     private static string Body(NotificationMessage message)

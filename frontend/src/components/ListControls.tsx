@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Menu, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconSortAscending, IconSortDescending, type Icon } from '../lib/icons'
 import { formatNumber } from '../format'
+import { Menu } from './ui/Menu'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -81,6 +82,8 @@ export interface ChoiceOption {
   value: string
   label: string
   count?: number
+  /** What the choice means, on hover and focus, where its name alone doesn't say. */
+  tip?: string
 }
 
 function ChoiceLabel({ option }: { option: ChoiceOption }) {
@@ -175,7 +178,7 @@ export function FilterMenuButton({
   const picked = options.find((o) => o.value === value)
   const reportOpen = useReportOpen(onOpenChange)
   return (
-    <Menu position="bottom-start" withinPortal onChange={reportOpen} disabled={disabled}>
+    <Menu position="bottom-start" withinPortal sheetTitle={label} onChange={reportOpen} disabled={disabled}>
       <Menu.Target>
         <FilterMenuFace
           icon={icon}
@@ -193,7 +196,7 @@ export function FilterMenuButton({
             </Menu.RadioItem>
           )}
           {options.map((o) => (
-            <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick>
+            <Menu.RadioItem key={o.value} value={o.value} closeMenuOnClick data-tip={o.tip}>
               <ChoiceLabel option={o} />
             </Menu.RadioItem>
           ))}
@@ -221,7 +224,7 @@ export function FilterMultiMenuButton({
   const names = value.map((v) => options.find((o) => o.value === v)?.label ?? v)
   const reportOpen = useReportOpen(onOpenChange)
   return (
-    <Menu position="bottom-start" withinPortal onChange={reportOpen} disabled={disabled}>
+    <Menu position="bottom-start" withinPortal sheetTitle={label} onChange={reportOpen} disabled={disabled}>
       <Menu.Target>
         <FilterMenuFace
           icon={icon}
@@ -252,5 +255,30 @@ export function FilterMultiMenuButton({
         )}
       </Menu.Dropdown>
     </Menu>
+  )
+}
+
+/** A filter with two states, as a pill in the row of the menus: pressed while it is on. */
+export function FilterToggleButton({
+  icon: ToggleIcon,
+  label,
+  pressed,
+  onChange,
+}: {
+  icon: Icon
+  label: string
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+}) {
+  return (
+    <UnstyledButton
+      className="filter-bar-button"
+      data-active={pressed || undefined}
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+    >
+      <ToggleIcon size={16} aria-hidden className="filter-bar-button-icon" />
+      <span>{label}</span>
+    </UnstyledButton>
   )
 }

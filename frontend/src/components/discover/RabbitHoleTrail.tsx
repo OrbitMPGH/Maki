@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Group, Popover, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -14,12 +14,14 @@ import {
 import type { RecommendationItem } from '../../api/hooks'
 import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
+import { willLeave } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { PanelTitle } from '../ui/PanelTitle'
+import { Drawer } from '../ui/Drawer'
 import { Tooltip } from '../ui/Tooltip'
 
 const PHONE = '(max-width: 47.9375em)'
@@ -49,7 +51,7 @@ function PanelStop({
   onOpen: () => void
 }) {
   const { t } = useLingui()
-  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop))
+  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop), coverOf(stop.item))
   const cover = coverOf(stop.item)
   const title = stop.item.title
   const Glyph = stop.lens ? LENS_GLYPH[stop.lens] : null
@@ -117,50 +119,32 @@ function TrailButtons({
       .mutateAsync(savable)
       .then(({ added, failed }) => {
         const addedCount = added.length
-        const undo =
-          addedCount > 0 ? (
-            <Button
-              size="xs"
-              variant="subtle"
-              onClick={() => {
-                notifications.hide(toast)
-                removeMany.mutate(added)
-              }}
-            >
-              {t`Undo`}
-            </Button>
-          ) : null
-        const toast = notifications.show({
-          autoClose: 8000,
-          withAction: addedCount > 0,
-          color: failed > 0 ? 'var(--danger)' : undefined,
-          message: (
-            <Group gap="xs" wrap="wrap">
-              <Text size="sm">
-                {failed > 0
-                  ? plural(failed, {
-                      one: 'Could not add # title to your shortlist.',
-                      other: 'Could not add # titles to your shortlist.',
-                    })
-                  : addedCount === 0
-                    ? t`Everything on this trail is already on your shortlist.`
-                    : plural(addedCount, {
-                        one: 'Added # title to your shortlist.',
-                        other: 'Added # titles to your shortlist.',
-                      })}
-              </Text>
-              {failed > 0 && addedCount > 0 && (
-                <Text size="sm">
-                  {plural(addedCount, {
-                    one: 'Added # title.',
-                    other: 'Added # titles.',
-                  })}
-                </Text>
-              )}
-              {undo}
-            </Group>
-          ),
-        })
+        if (addedCount > 0) {
+          const stops = added.flatMap((id) => trail.stops.find((s) => Number(s.item.providerId) === id) ?? [])
+          const first = stops[0].item.title
+          const more = addedCount - 1
+          notifications.undo({
+            autoClose: 8000,
+            name: more > 0 ? plural(more, { one: `${first} and # more`, other: `${first} and # more` }) : first,
+            covers: stops.map((s) => coverOf(s.item)),
+            did: t`Added to your shortlist`,
+            onUndo: () => {
+              willLeave(...added.map((id) => `shortlist:${id}`))
+              return removeMany.mutateAsync(added)
+            },
+          })
+        }
+        if (failed > 0) {
+          notifications.show({
+            color: 'var(--danger)',
+            message: plural(failed, {
+              one: 'Could not add # title to your shortlist.',
+              other: 'Could not add # titles to your shortlist.',
+            }),
+          })
+        } else if (addedCount === 0) {
+          notifications.show({ message: t`Everything on this trail is already on your shortlist.` })
+        }
       })
       .catch(() => {})
   }
@@ -280,8 +264,6 @@ function TrailPanel({
         <Drawer
           opened={opened}
           onClose={() => onChange(false)}
-          position="bottom"
-          size="auto"
           zIndex={1002}
           withCloseButton={false}
           title={null}
@@ -334,7 +316,7 @@ function GrowStop({
   onOpen: () => void
 }) {
   const { t } = useLingui()
-  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop))
+  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop), coverOf(stop.item))
   const cover = coverOf(stop.item)
   const title = stop.item.title
   const stopNumber = index + 1

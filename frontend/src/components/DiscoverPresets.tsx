@@ -2,7 +2,7 @@ import { errorText } from '../api/errorText'
 import { useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Group, Menu, Modal, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import {
   IconBookmark,
@@ -27,6 +27,8 @@ import { TermPicker } from './CatalogueRules'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { CustomRailEditor } from './rails/CustomRailEditor'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { Menu } from './ui/Menu'
+import { Modal } from './ui/Modal'
 import { Tooltip } from './ui/Tooltip'
 
 /**
@@ -57,38 +59,14 @@ export function PresetMenu({
   const [railSpec, setRailSpec] = useState<CustomRailSpec | null>(null)
 
   const removePreset = (preset: DiscoverPreset) => {
-    const name = preset.name
     remove.mutate(preset.id, {
       onSuccess: () => {
-        const toastId = notifications.show({
+        notifications.undo({
           autoClose: 8000,
-          withAction: true,
-          message: (
-            <Group gap="xs" wrap="nowrap" justify="space-between">
-              <Text size="sm">
-                <Trans>Deleted saved filter {name}.</Trans>
-              </Text>
-              <Button
-                size="xs"
-                variant="subtle"
-                style={{ flexShrink: 0 }}
-                onClick={() => {
-                  notifications.hide(toastId)
-                  restore.mutate(
-                    { name: preset.name, spec: preset.spec },
-                    {
-                      onError: (err) => {
-                        const detail = errorText(err)
-                        notifications.show({ color: 'var(--danger)', message: now`Failed to restore filter: ${detail}` })
-                      },
-                    },
-                  )
-                }}
-              >
-                <Trans>Undo</Trans>
-              </Button>
-            </Group>
-          ),
+          name: preset.name,
+          icon: IconBookmark,
+          did: now`Saved filter deleted`,
+          onUndo: () => restore.mutateAsync({ name: preset.name, spec: preset.spec }),
         })
       },
     })
@@ -96,7 +74,7 @@ export function PresetMenu({
 
   return (
     <>
-      <Menu position="bottom-start" withinPortal shadow="md" width={280}>
+      <Menu position="bottom-start" withinPortal sheetTitle={t`Saved filters`} shadow="md" width={280}>
         <Menu.Target>
           {compact ? (
             <Tooltip label={t`Saved filters`}>

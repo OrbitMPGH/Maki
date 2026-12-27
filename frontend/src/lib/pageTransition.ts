@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
 import { holdTint, tintSettled } from './coverTint'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, PAGE, pacedMs } from './motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
 import { reapplyPendingScroll } from './navHistory'
 import { pageScroller } from './pageScroll'
@@ -302,7 +302,7 @@ function rise(fade: boolean, drift = true) {
   const from: Keyframe[] = []
   const to: Keyframe = {}
   if (drift) {
-    from.push({ transform: 'translateY(6px)', offset: 0, easing: EASE_CSS })
+    from.push({ transform: `translateY(${MOVE.rise}px)`, offset: 0, easing: EASE_CSS })
     to.transform = 'none'
   }
   if (fade) {

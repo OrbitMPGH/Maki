@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using Maki.Core.Images;
 
@@ -297,7 +298,7 @@ public static class ChapterFileMeasurer
         ZipArchive archive;
         try
         {
-            archive = ZipFile.OpenRead(path);
+            archive = LegacyText.OpenZip(path);
         }
         catch (InvalidDataException)
         {
@@ -361,7 +362,7 @@ public static class ChapterFileMeasurer
         ZipArchive archive;
         try
         {
-            archive = ZipFile.OpenRead(path);
+            archive = LegacyText.OpenZip(path);
         }
         catch (InvalidDataException)
         {

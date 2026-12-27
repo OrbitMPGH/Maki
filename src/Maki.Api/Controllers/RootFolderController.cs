@@ -245,13 +245,18 @@ public class RootFolderController(
         return NoContent();
     }
 
-    private static object ToDto(RootFolder folder) => new
+    private static object ToDto(RootFolder folder)
     {
-        folder.Id,
-        folder.Path,
-        FreeSpace = DiskSpace.AvailableFor(folder.Path),
-        Accessible = Directory.Exists(folder.Path),
-        folder.MinFreeBytes,
-        DefaultMinFreeBytes = RootFolder.DefaultMinFreeBytes,
-    };
+        var space = DiskSpace.For(folder.Path);
+        return new
+        {
+            folder.Id,
+            folder.Path,
+            FreeSpace = space?.Free,
+            TotalSpace = space?.Total,
+            Accessible = Directory.Exists(folder.Path),
+            folder.MinFreeBytes,
+            DefaultMinFreeBytes = RootFolder.DefaultMinFreeBytes,
+        };
+    }
 }

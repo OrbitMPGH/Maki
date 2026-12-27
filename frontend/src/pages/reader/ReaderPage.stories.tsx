@@ -413,7 +413,146 @@ export const ScrollingWithinATallPageWaitsToSave: Story = {
   },
 }
 
+/** Narrowing the strip leaves the same spot of the same page at the top of the screen. */
+export const ContinuousKeepsItsPlaceWhenThePagesResize: Story = {
+  parameters: {
+    ...open(7791),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        chapterId: 7791,
+        prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 0, pageGap: 0, adaptiveScroll: false },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const second = await canvas.findByRole('img', { name: 'Chapter 40 - page 2' })
+    await waitFor(() => expect(second).toHaveAttribute('data-loaded', 'true'))
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const share = () => {
+      const box = second.getBoundingClientRect()
+      return (surface.getBoundingClientRect().top - box.top) / box.height
+    }
+    surface.scrollTop += second.getBoundingClientRect().top - surface.getBoundingClientRect().top + second.getBoundingClientRect().height * 0.4
+    await waitFor(() => expect(share()).toBeCloseTo(0.4, 1))
+    const height = second.getBoundingClientRect().height
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const width = surface.clientWidth
+    surface.style.right = `${Math.round(width / 2)}px`
+    await waitFor(() => expect(second.getBoundingClientRect().height).toBeLessThan(height * 0.7))
+    await waitFor(() => expect(Math.abs(share() - 0.4)).toBeLessThan(0.02))
+  },
+}
+
+/** Space reads to the bottom of a page taller than the screen before it turns, and the arrows scroll it unclicked. */
+export const SpaceScrollsATallPageFirst: Story = {
+  parameters: {
+    ...open(7792),
+    msw: [
+      withManifest({
+        ...chapters[1132],
+        chapterId: 7792,
+        resumePage: 0,
+        prefs: { ...chapters[1132].prefs, mode: 'paged', fit: 'width', maxWidth: 0, autoWebtoon: false },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    await waitFor(() => expect(surface.scrollHeight).toBeGreaterThan(surface.clientHeight * 1.2))
+    await userEvent.keyboard('{ArrowDown}')
+    await expect(surface).toHaveFocus()
+    for (let press = 0; press < 12; press++) {
+      const { scrollTop, scrollHeight, clientHeight } = surface
+      if (scrollHeight - clientHeight - scrollTop <= 2) break
+      await userEvent.keyboard(' ')
+      await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(scrollTop))
+      await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 1' })).toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    await userEvent.keyboard(' ')
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 2' })
+  },
+}
+
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []
+
+const nextChapterWrites: string[] = []
+let openNextChapter: () => void = () => {}
+
+/**
+ * The last page stays while the next chapter loads, as a picture only: keys do nothing yet, nothing
+ * about the old page is written to the new chapter, and a card says that it is loading. The same card
+ * then names the chapter.
+ */
+export const NextChapterKeepsThePage: Story = {
+  parameters: {
+    ...open(7810),
+    msw: [
+      http.get(api('/reader/chapter/:id'), async ({ params }) => {
+        if (params.id === '7810') {
+          return HttpResponse.json({
+            ...chapters[1132],
+            chapterId: 7810,
+            resumePage: 17,
+            nextChapterId: 7811,
+            prefs: { ...chapters[1132].prefs, autoNextChapter: true, showPageNumber: true },
+          })
+        }
+        await new Promise<void>((resolve) => (openNextChapter = resolve))
+        return HttpResponse.json({
+          ...chapters[1132],
+          chapterId: 7811,
+          label: 'Chapter 133',
+          number: 133,
+          resumePage: 0,
+          previousChapterId: 7810,
+          nextChapterId: null,
+          prefs: { ...chapters[1132].prefs, showPageNumber: true },
+        })
+      }),
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        if (params.id === '7811') nextChapterWrites.push(`page ${((await request.json()) as { pageIndex: number }).pageIndex}`)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.put(api('/reader/chapter/:id/bookmark/:page'), ({ params }) => {
+        nextChapterWrites.push(`bookmark ${params.id}/${params.page}`)
+        return HttpResponse.json({ bookmarked: true })
+      }),
+    ],
+  },
+  beforeEach: () => {
+    nextChapterWrites.length = 0
+    setProgressDebounceForTest(50, 50)
+    return () => {
+      openNextChapter()
+      setProgressDebounceForTest(null, null)
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const held = () => canvasElement.querySelector<HTMLElement>('.reader-held')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(held()?.querySelector('canvas')).toBeVisible())
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
+    await userEvent.keyboard('b{ArrowLeft}{ArrowRight}{End}')
+    const card = () => canvasElement.querySelector<HTMLElement>('.reader-chapter-banner')
+    await waitFor(() => expect(card()).toHaveTextContent('Loading…'))
+    await expect(canvasElement.querySelector('.reader-opening-veil')).not.toBeNull()
+    const opened = card()
+    openNextChapter()
+    await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toBeVisible()
+    await waitFor(() => expect(held()).toBeNull())
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeNull()
+    await expect(card()).toBe(opened)
+    await expect(card()).toHaveTextContent('Chapter 133')
+    await expect(card()).toHaveTextContent('18 pages')
+    await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(nextChapterWrites).toEqual(['page 1']))
+  },
+}
 
 /** The first half of a wide last page is not the end: the chapter completes on the second half. */
 export const SplitLastPageCompletesOnItsSecondHalf: Story = {

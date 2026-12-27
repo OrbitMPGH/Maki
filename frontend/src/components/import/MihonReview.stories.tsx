@@ -51,7 +51,8 @@ type Story = StoryObj<typeof meta>
 
 export const AllMatched: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Moth Orchard')).toBeVisible()
+    // Once as the backup names it, once as the match.
+    await expect(await canvas.findAllByText('Moth Orchard')).toHaveLength(2)
   },
 }
 

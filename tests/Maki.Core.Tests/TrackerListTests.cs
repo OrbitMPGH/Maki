@@ -149,7 +149,7 @@ public class TrackerListTests
     {
         var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"errors":[{"message":"Invalid token"}]}""");
 
-        await Assert.ThrowsAsync<TrackerException>(() => AniList(handler).ListAsync(UserId, ReadingAndPlanned));
+        await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => AniList(handler).ListAsync(UserId, ReadingAndPlanned));
     }
 
     /// <summary>
@@ -342,7 +342,7 @@ public class TrackerListTests
     {
         var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"error":"invalid_grant"}""");
 
-        await Assert.ThrowsAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
+        await Assert.ThrowsAnyAsync<TrackerException>(() => Kitsu(handler).ListAsync(UserId, ReadingAndPlanned));
     }
 
     // ---- MangaBaka ----
@@ -421,7 +421,7 @@ public class TrackerListTests
     {
         var handler = new Handler().Always(HttpStatusCode.Unauthorized, """{"message":"No session found","status":401}""");
 
-        await Assert.ThrowsAsync<TrackerException>(() => MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned));
+        await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => MangaBaka(handler).ListAsync(UserId, ReadingAndPlanned));
     }
 
     // ---- MangaUpdates ----

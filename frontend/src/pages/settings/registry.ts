@@ -1,6 +1,31 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { Permission } from '../../api/auth'
+import {
+  IconArchive,
+  IconBell,
+  IconBook,
+  IconBooks,
+  IconDatabase,
+  IconDownload,
+  IconFileText,
+  IconFolder,
+  IconLanguage,
+  IconLayoutGrid,
+  IconPalette,
+  IconPhoto,
+  IconPlugConnected,
+  IconRefresh,
+  IconServer,
+  IconStar,
+  IconTarget,
+  IconTrash,
+  IconTrophy,
+  IconUserCircle,
+  IconUsers,
+  IconWorld,
+  type Icon,
+} from '../../lib/icons'
 
 /**
  * The settings page is a set of tabs, and this is the single description of what lives where.
@@ -40,6 +65,8 @@ export type SettingsTabKey =
 
 export interface SettingsTab {
   key: SettingsTabKey
+  /** Beside its name in the list a phone shows. */
+  icon: Icon
   label: MessageDescriptor
 }
 
@@ -47,6 +74,8 @@ export interface SettingsEntry {
   /** Anchor id; also the `s` query parameter the palette deep-links with. Never translated. */
   id: string
   tab: SettingsTabKey
+  /** The section of its tab, from SETTINGS_SECTIONS. On every entry without `within` of a tab that has sections. */
+  section?: string
   title: MessageDescriptor
   /** A comma-separated list in one message. Split with `entryKeywords`. */
   keywords: MessageDescriptor
@@ -66,7 +95,8 @@ export interface SettingsEntry {
   nested?: boolean
   /**
    * The release this card or control first shipped in. Write `'next'` for unreleased work; the
-   * release commit stamps the real version (`npm run settings:stamp-since -- <version>`). Anything
+   * release commit stamps the real version (`npm run settings:stamp-since -- <version>`). An entry
+   * for something older names the release that brought it, so it isn't called new. Anything
    * newer than the version an instance upgraded from is listed on the New tab and gets a New pill.
    */
   since?: SettingsSince
@@ -77,36 +107,84 @@ export type SettingsSince = 'next' | `${number}.${number}.${number}`
 export const SETTINGS_TABS: SettingsTab[] = [
   {
     key: 'account',
+    icon: IconUserCircle,
     label: msg`Account`,
   },
   {
     key: 'preferences',
+    icon: IconPalette,
     label: msg`Preferences`,
   },
   {
     key: 'reading',
+    icon: IconBook,
     label: msg`Reading`,
   },
   {
     key: 'library',
+    icon: IconBooks,
     label: msg`Library`,
   },
   {
     key: 'downloads',
+    icon: IconDownload,
     label: msg`Downloads`,
   },
   {
     key: 'integrations',
+    icon: IconPlugConnected,
     label: msg`Integrations`,
   },
   {
     key: 'users',
+    icon: IconUsers,
     label: msg`Users & security`,
   },
   {
     key: 'system',
+    icon: IconServer,
     label: msg`System`,
   },
+]
+
+export interface SettingsSectionDef {
+  /** Anchor `section-{id}` and the `section` of its entries. Never translated. */
+  id: string
+  tab: SettingsTabKey
+  title: MessageDescriptor
+  icon: Icon
+  /** Everything in it is kept on this device: the heading says "This device". */
+  device?: boolean
+}
+
+/** Account and Users & security have none: their cards stand on their own. */
+export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
+  { tab: 'preferences', id: 'look', title: msg`Look`, icon: IconPalette, device: true },
+  { tab: 'preferences', id: 'covers', title: msg`Covers and pages`, icon: IconLayoutGrid },
+  { tab: 'preferences', id: 'language', title: msg`Language and content`, icon: IconLanguage },
+  { tab: 'preferences', id: 'alerts', title: msg`Notifications`, icon: IconBell },
+  { tab: 'preferences', id: 'access', title: msg`Accessibility`, icon: IconUserCircle, device: true },
+  { tab: 'reading', id: 'profiles', title: msg`Reader profiles`, icon: IconBook },
+  { tab: 'reading', id: 'goals', title: msg`Goals and progress`, icon: IconTarget },
+  { tab: 'reading', id: 'rating', title: msg`Rating and status`, icon: IconStar },
+  { tab: 'reading', id: 'elsewhere', title: msg`Reading elsewhere`, icon: IconPlugConnected },
+  { tab: 'library', id: 'folders', title: msg`Folders`, icon: IconFolder },
+  { tab: 'library', id: 'files', title: msg`Names and files`, icon: IconFileText },
+  { tab: 'library', id: 'pages', title: msg`Pages in the reader`, icon: IconPhoto },
+  { tab: 'library', id: 'new-series', title: msg`New series`, icon: IconBooks },
+  { tab: 'library', id: 'catalogue', title: msg`Catalogue data`, icon: IconDatabase },
+  { tab: 'library', id: 'trash', title: msg`Deleted and replaced files`, icon: IconTrash },
+  { tab: 'downloads', id: 'sources', title: msg`Sources`, icon: IconWorld },
+  { tab: 'downloads', id: 'connections', title: msg`Connections`, icon: IconPlugConnected },
+  { tab: 'downloads', id: 'queue', title: msg`Queue`, icon: IconDownload },
+  { tab: 'downloads', id: 'quality', title: msg`Quality and upgrades`, icon: IconTrophy },
+  { tab: 'integrations', id: 'apps', title: msg`Reading apps`, icon: IconBook },
+  { tab: 'integrations', id: 'trackers', title: msg`Trackers`, icon: IconRefresh },
+  { tab: 'integrations', id: 'services', title: msg`Notifications`, icon: IconBell },
+  { tab: 'system', id: 'server', title: msg`This server`, icon: IconServer },
+  { tab: 'system', id: 'backups', title: msg`Backup`, icon: IconArchive },
+  { tab: 'system', id: 'logs', title: msg`Logs`, icon: IconFileText },
+  { tab: 'system', id: 'network', title: msg`Network and storage`, icon: IconWorld },
 ]
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = [
@@ -132,6 +210,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'appearance',
     tab: 'preferences',
+    section: 'look',
     title: msg`Appearance`,
     keywords: msg({
       message: `theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion`,
@@ -152,6 +231,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'accessibility',
     tab: 'preferences',
+    section: 'access',
     since: '0.39.0',
     title: msg`Accessibility`,
     keywords: msg({
@@ -261,17 +341,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'series-cards',
     tab: 'preferences',
+    section: 'covers',
     since: '0.38.0',
-    title: msg`Series cards`,
+    title: msg`Reading progress on covers`,
     keywords: msg({
-      message: `cards, covers, progress bar, downloads, reading progress, read ring`,
+      message: `series cards, cards, covers, progress bar, downloads, reading progress, read ring`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'language',
     tab: 'preferences',
-    title: msg`Language`,
+    section: 'language',
+    title: msg`Interface language`,
     // Deliberately overlaps 'title-language' below on the bare word "language": somebody typing it
     // could mean either, and showing both cards is the answer to that rather than guessing.
     keywords: msg({
@@ -282,7 +364,8 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'title-language',
     tab: 'preferences',
-    title: msg`Title language`,
+    section: 'language',
+    title: msg`Series titles`,
     keywords: msg({
       message: `language, title language, japanese titles, romaji, native title, original title, localised, localized`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -291,6 +374,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'discover-rating',
     tab: 'preferences',
+    section: 'language',
     title: msg`Content rating`,
     permission: 'ChangeContentRating',
     keywords: msg({
@@ -301,6 +385,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'home-screen',
     tab: 'preferences',
+    section: 'covers',
     title: msg`Start page & Home`,
     keywords: msg({
       message: `home sections, rails, continue reading, recently added, section order, edit layout, drag, reorder, hero, glance, discover layout, disable home, start page, landing page, opens on, default page`,
@@ -310,6 +395,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'series-page',
     tab: 'preferences',
+    section: 'covers',
     title: msg`Series page`,
     keywords: msg({
       message: `related series, more like this, similar, recommendations, rails, sequels, spin-offs`,
@@ -330,6 +416,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'notification-prefs',
     tab: 'preferences',
+    section: 'alerts',
     title: msg`Notifications`,
     keywords: msg({
       message: `bell, inbox, alerts, toast, in-app notifications, new chapters, achievements, level up`,
@@ -376,7 +463,8 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'push-notifications',
     tab: 'preferences',
-    title: msg`Push notifications`,
+    section: 'alerts',
+    title: msg`Push to this device`,
     keywords: msg({
       message: `push, push notifications, phone notifications, desktop notifications, new chapters, notify this device`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -386,6 +474,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'reader',
     tab: 'reading',
+    section: 'profiles',
     title: msg`Reader profiles`,
     keywords: msg({
       message: `reading direction, right to left, rtl, ltr, webtoon, vertical, double page, page fit, tap zones, auto next chapter, reader defaults, reading profiles, profile, manga, manhwa, manhua, oel, series type, auto select, per series`,
@@ -479,6 +568,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'keyboard-shortcuts',
     tab: 'reading',
+    section: 'profiles',
     since: '0.38.0',
     title: msg`Keyboard shortcuts`,
     keywords: msg({
@@ -489,6 +579,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'progress',
     tab: 'reading',
+    section: 'goals',
     title: msg`Progress & achievements`,
     keywords: msg({
       message: `achievement, badge, level, xp, streak, goal, leaderboard, gamification, time zone, timezone`,
@@ -498,27 +589,30 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'rating-prompts',
     tab: 'reading',
-    title: msg`Rating prompts`,
+    section: 'rating',
+    title: msg`Ask how a series is going`,
     keywords: msg({
-      message: `rating, rate, so far, provisional, score, prompt, ask, stars`,
+      message: `rating prompts, rating, rate, so far, provisional, score, prompt, ask, stars`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'ratings',
     tab: 'reading',
+    section: 'rating',
     since: '0.38.0',
-    title: msg`Ratings`,
+    title: msg`Scores`,
     keywords: msg({
-      message: `rating, decimal, precision, breakdown, category, categories, story, art, characters, weight, score`,
+      message: `ratings, rating, decimal, precision, breakdown, category, categories, story, art, characters, weight, score`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'reading-status',
     tab: 'reading',
+    section: 'rating',
     since: '0.37.0',
-    title: msg`Reading status`,
+    title: msg`When I stop reading a series`,
     keywords: msg({
       message: `reading status, plan to read, on hold, paused, dropped, drop, abandon, stop reading, inactive, days, automatic`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
@@ -527,17 +621,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'opds',
     tab: 'reading',
-    title: msg`OPDS catalogue`,
+    section: 'elsewhere',
+    title: msg`Reading apps (OPDS)`,
     permission: 'UseOpds',
     keywords: msg({
-      message: `feed url, catalogue, catalog, panels, chunky, koreader, tachiyomi, mihon, streaming, token, track progress, komga, tachimanga, api key`,
+      message: `opds catalogue, feed url, catalogue, catalog, panels, chunky, koreader, tachiyomi, mihon, streaming, token, track progress, komga, tachimanga, api key`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'koreader-sync',
     tab: 'reading',
-    title: msg`KOReader progress sync`,
+    section: 'elsewhere',
+    title: msg`KOReader sync`,
     permission: 'UseOpds',
     keywords: msg({
       message: `koreader, kosync, progress sync, sync server, offline, ereader, kobo, kindle, read progress`,
@@ -547,18 +643,20 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'offline-reading',
     tab: 'reading',
-    title: msg`Offline reading`,
+    section: 'elsewhere',
+    title: msg`Offline on this device`,
     keywords: msg({
-      message: `offline, save for offline, download to device, read offline, storage, install app, home screen, pwa`,
+      message: `offline reading, offline, save for offline, download to device, read offline, storage, install app, home screen, pwa`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'kavita-sync',
     tab: 'reading',
-    title: msg`Kavita read sync`,
+    section: 'elsewhere',
+    title: msg`Kavita read status`,
     keywords: msg({
-      message: `mark read in kavita, push to kavita, import read status, kavita progress, live sync, instant`,
+      message: `kavita read sync, mark read in kavita, push to kavita, import read status, kavita progress, live sync, instant`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -566,6 +664,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'root-folders',
     tab: 'library',
+    section: 'folders',
     title: msg`Root folders`,
     admin: true,
     keywords: msg({
@@ -589,17 +688,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'root-folder-rules',
     tab: 'library',
+    section: 'folders',
     since: '0.37.0',
-    title: msg`Root folder rules`,
+    title: msg`Where new series go`,
     admin: true,
     keywords: msg({
-      message: `root folder rules, routing, default folder, webtoon folder, adult folder, manhwa, manhua, content rating, where new series go`,
+      message: `root folder rules, rules, routing, default folder, webtoon folder, adult folder, manhwa, manhua, content rating`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
   {
     id: 'naming',
     tab: 'library',
+    section: 'files',
     title: msg`Naming`,
     admin: true,
     keywords: msg({
@@ -622,6 +723,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'name-parsing',
     tab: 'library',
+    section: 'folders',
     title: msg`File name parsing`,
     admin: true,
     keywords: msg({
@@ -632,6 +734,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'drop-folder',
     tab: 'library',
+    section: 'folders',
     since: '0.37.0',
     title: msg`Drop folder`,
     admin: true,
@@ -643,6 +746,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'library-files',
     tab: 'library',
+    section: 'files',
     title: msg`ComicInfo & covers`,
     admin: true,
     keywords: msg({
@@ -653,6 +757,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'page-conversion',
     tab: 'library',
+    section: 'files',
     title: msg`Page conversion`,
     admin: true,
     keywords: msg({
@@ -663,6 +768,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling',
     tab: 'library',
+    section: 'pages',
     title: msg`Server upscaling`,
     admin: true,
     keywords: msg({
@@ -746,6 +852,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'credit-scan',
     tab: 'library',
+    section: 'pages',
     since: '0.37.0',
     title: msg`Credit pages`,
     admin: true,
@@ -757,6 +864,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'watermarks',
     tab: 'library',
+    section: 'pages',
     since: '0.39.0',
     title: msg`Watermarks`,
     admin: true,
@@ -768,6 +876,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'recycle-bin',
     tab: 'library',
+    section: 'trash',
     title: msg`Recycle bin`,
     permission: 'DeleteSeries',
     keywords: msg({
@@ -778,6 +887,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'auto-tag-rules',
     tab: 'library',
+    section: 'new-series',
     since: '0.37.0',
     title: msg`Auto-tag rules`,
     permission: 'ManageTags',
@@ -789,6 +899,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'monitoring',
     tab: 'library',
+    section: 'new-series',
     title: msg`New series defaults`,
     admin: true,
     keywords: msg({
@@ -811,6 +922,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'metadata',
     tab: 'library',
+    section: 'catalogue',
     title: msg`Metadata database`,
     admin: true,
     keywords: msg({
@@ -821,6 +933,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'recommendations',
     tab: 'library',
+    section: 'catalogue',
     title: msg`Semantic search & recommendations`,
     admin: true,
     keywords: msg({
@@ -832,6 +945,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'downloads',
     tab: 'downloads',
+    section: 'queue',
     title: msg`Download queue`,
     admin: true,
     keywords: msg({
@@ -865,6 +979,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'read-cleanup',
     tab: 'downloads',
+    section: 'queue',
     title: msg`Clean up read chapters`,
     admin: true,
     keywords: msg({
@@ -875,6 +990,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'languages',
     tab: 'downloads',
+    section: 'sources',
     title: msg`Languages`,
     admin: true,
     keywords: msg({
@@ -885,6 +1001,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'sources',
     tab: 'downloads',
+    section: 'sources',
     title: msg`Sources`,
     admin: true,
     keywords: msg({
@@ -931,6 +1048,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'flaresolverr',
     tab: 'downloads',
+    section: 'connections',
     title: msg`FlareSolverr`,
     admin: true,
     keywords: msg({
@@ -941,6 +1059,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'madokami',
     tab: 'downloads',
+    section: 'connections',
     since: '0.42.0',
     title: msg`Madokami`,
     admin: true,
@@ -952,6 +1071,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'source-proxy',
     tab: 'downloads',
+    section: 'connections',
     since: '0.38.0',
     title: msg`Source proxy`,
     admin: true,
@@ -963,6 +1083,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'indexer',
     tab: 'downloads',
+    section: 'connections',
     title: msg`Indexer`,
     admin: true,
     keywords: msg({
@@ -973,6 +1094,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'downloadclient',
     tab: 'downloads',
+    section: 'connections',
     title: msg`Download client`,
     admin: true,
     keywords: msg({
@@ -1007,6 +1129,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'profiles',
     tab: 'downloads',
+    section: 'quality',
     title: msg`Quality profiles`,
     admin: true,
     keywords: msg({
@@ -1017,6 +1140,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'formats',
     tab: 'downloads',
+    section: 'quality',
     title: msg`Quality formats`,
     admin: true,
     keywords: msg({
@@ -1027,6 +1151,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upgrades',
     tab: 'downloads',
+    section: 'quality',
     title: msg`Upgrade scan`,
     admin: true,
     keywords: msg({
@@ -1049,6 +1174,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'volume-releases',
     tab: 'downloads',
+    section: 'quality',
     title: msg`Volume releases`,
     admin: true,
     keywords: msg({
@@ -1096,6 +1222,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'kavita',
     tab: 'integrations',
+    section: 'apps',
     title: msg`Kavita`,
     admin: true,
     keywords: msg({
@@ -1106,6 +1233,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'suwayomi',
     tab: 'integrations',
+    section: 'apps',
     title: msg`Suwayomi`,
     admin: true,
     keywords: msg({
@@ -1116,6 +1244,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'scrobbling',
     tab: 'integrations',
+    section: 'trackers',
     title: msg`Trackers`,
     permission: 'UseTrackers',
     keywords: msg({
@@ -1152,6 +1281,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'import-lists',
     tab: 'integrations',
+    section: 'trackers',
     title: msg`Import lists`,
     permission: 'UseTrackers',
     keywords: msg({
@@ -1162,6 +1292,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'notifications',
     tab: 'integrations',
+    section: 'services',
     title: msg`Notification connections`,
     admin: true,
     keywords: msg({
@@ -1236,6 +1367,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'network',
     tab: 'system',
+    section: 'network',
     title: msg`Network`,
     admin: true,
     keywords: msg({
@@ -1246,6 +1378,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'backup',
     tab: 'system',
+    section: 'backups',
     title: msg`Backup & restore`,
     admin: true,
     keywords: msg({
@@ -1256,6 +1389,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'image-cache',
     tab: 'system',
+    section: 'network',
     title: msg`Image cache`,
     admin: true,
     keywords: msg({
@@ -1266,6 +1400,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'health',
     tab: 'system',
+    section: 'network',
     title: msg`Library health`,
     admin: true,
     keywords: msg({
@@ -1276,6 +1411,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'logs',
     tab: 'system',
+    section: 'logs',
     title: msg`Logs`,
     admin: true,
     since: '0.39.0',
@@ -1287,10 +1423,23 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'updates',
     tab: 'system',
+    section: 'server',
     title: msg`Updates`,
     admin: true,
     keywords: msg({
       message: `new version, check for updates, release, github`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'setup-guide',
+    tab: 'system',
+    section: 'server',
+    title: msg`Setup guide`,
+    admin: true,
+    since: '0.16.0',
+    keywords: msg({
+      message: `setup wizard, first run, welcome, start over, onboarding`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -1321,11 +1470,6 @@ export function entryVisible(
   return true
 }
 
-/**
- * Substring match over the title, the tab's own label and the keyword list, so "rtl", "cloudflare"
- * and "reading" all land somewhere sensible. Deliberately not fuzzy: a settings list this small
- * gets noisier from fuzziness, not more useful.
- */
 /** The card's search vocabulary, as written for the active language. */
 export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescriptor) => string): string[] {
   return render(entry.keywords)
@@ -1335,6 +1479,10 @@ export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescripto
 }
 
 /**
+ * For the command palette (Settings itself uses `findSettings`). Substring match over the title, the
+ * tab's own label and the keyword list, so "rtl", "cloudflare" and "reading" all land somewhere
+ * sensible. Deliberately not fuzzy: a settings list this small gets noisier from fuzziness, not more useful.
+ *
  * Takes a renderer rather than reading the descriptors itself, because it is a plain function and
  * cannot call a hook. Pass `_` from `useLingui()`, and key the caller's memo on `i18n.locale`.
  */
@@ -1354,4 +1502,12 @@ export function matchesSettingsQuery(
 /** Deep link the command palette hands to the router. */
 export function settingsPath(entry: SettingsEntry): string {
   return `/settings?tab=${entry.tab}&s=${entry.id}`
+}
+
+/** What a tab is made of: its sections, or its cards where they stand on their own (Account, Users & security). */
+export function tabParts(visible: SettingsEntry[], tab: string): { sections: SettingsSectionDef[]; cards: SettingsEntry[] } {
+  return {
+    sections: SETTINGS_SECTIONS.filter((s) => s.tab === tab && visible.some((e) => e.section === s.id)),
+    cards: visible.filter((e) => e.tab === tab && !e.within),
+  }
 }

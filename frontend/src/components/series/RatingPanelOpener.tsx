@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Drawer, Popover } from '@mantine/core'
+import { Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { usePhoneSheet } from '../notes/phone'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { RatingPanel } from './RatingPanel'
 import { ModalHeading } from '../ui/ModalShell'
+import { Drawer } from '../ui/Drawer'
 
 /** Fixed, so the panel never resizes (and moves) as its content changes. */
 const PANEL_WIDTH = 384
@@ -25,7 +26,7 @@ export function RatingPanelOpener({
   zIndex?: number
 }) {
   const { t } = useLingui()
-  const phone = usePhoneSheet()
+  const phone = usePhoneWidth()
   const [opened, setOpened] = useState(false)
   const toggle = () => setOpened((o) => !o)
   const body = <RatingPanel {...panel} />
@@ -36,8 +37,8 @@ export function RatingPanelOpener({
       <Drawer
         opened={opened}
         onClose={() => setOpened(false)}
-        position="bottom"
-        size="auto"
+        // It saves what was typed as it closes.
+        dirty={false}
         zIndex={zIndex}
         title={<ModalHeading title={t`Your rating`} />}
         classNames={{ content: 'rating-panel-drawer', body: 'rating-panel-sheet' }}

@@ -185,6 +185,18 @@ export function fuzzyFilter<T>(
   return close.filter((c) => c.score === best).map((c) => c.item)
 }
 
+/** `items` with those titled exactly `query` first, the rest in the order they came in. */
+export function exactTitlesFirst<T>(
+  items: readonly T[],
+  query: string,
+  titlesOf: (item: T) => readonly PreparedTitle[],
+): T[] {
+  const prepared = prepareQuery(query)
+  const isExact = (item: T) =>
+    titlesOf(item).some((title) => title.raw === prepared.raw || (prepared.spaced !== '' && title.spaced === prepared.spaced))
+  return [...items.filter(isExact), ...items.filter((item) => !isExact(item))]
+}
+
 /** Prepares each item's titles once, keyed by the item object, for repeated `fuzzyFilter` calls. */
 export function titleIndex<T extends object>(
   items: readonly T[],

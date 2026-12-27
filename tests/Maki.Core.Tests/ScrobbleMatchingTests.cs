@@ -315,6 +315,36 @@ public class ScrobbleMatchingTests
         Assert.Null(ScrobbleMatching.BestCandidate("Boy Meets Maria", null, candidates, threshold: 0.6));
     }
 
+    [Theory]
+    [InlineData("Citrus", "Citrus+")]
+    [InlineData("Citrus", "Citrus Plus")]
+    [InlineData("不安の種", "不安の種＊")]
+    [InlineData("不安の種＊", "不安の種＋")]
+    [InlineData("呪術廻戦", "呪術廻戦≡")]
+    public void A_sequel_named_by_a_sign_is_another_work(string title, string sequel)
+    {
+        Assert.NotEqual(ScrobbleMatching.NormalizeTitle(title), ScrobbleMatching.NormalizeTitle(sequel));
+        Assert.Equal(0, ScrobbleMatching.MatchScore([title], sequel, 0.6));
+        Assert.Equal(1, ScrobbleMatching.MatchScore([sequel], sequel, 0.6));
+    }
+
+    [Theory]
+    [InlineData("Citrus+", "Citrus Plus")]
+    [InlineData("Haikyu!!", "Haikyu")]
+    [InlineData("1+1", "1 1")]
+    public void The_same_title_written_differently_is_one(string a, string b) =>
+        Assert.Equal(ScrobbleMatching.NormalizeTitle(a), ScrobbleMatching.NormalizeTitle(b));
+
+    [Fact]
+    public void Of_two_equal_matches_the_one_written_the_same_wins()
+    {
+        List<ScrobbleCandidate> both = [new("1", "Doubt", [], ""), new("2", "Doubt!!", [], "")];
+
+        Assert.Equal("2", ScrobbleMatching.BestCandidate("Doubt!!", null, both)!.Id);
+        Assert.Equal("1", ScrobbleMatching.BestCandidate("doubt", null, both)!.Id);
+        Assert.Equal("1", ScrobbleMatching.BestCandidate("Doubt!!", null, [both[0]])!.Id);
+    }
+
     [Fact]
     public void MatchScore_is_zero_when_a_gate_fails()
     {

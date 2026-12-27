@@ -141,7 +141,7 @@ export default function ShortcutSheet({
   rtl: boolean
   onClose: () => void
 }) {
-  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.medium))
+  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.fast))
   if (!mounted) return null
   return <ShortcutSheetContent opened={opened} rtl={rtl} onClose={onClose} />
 }

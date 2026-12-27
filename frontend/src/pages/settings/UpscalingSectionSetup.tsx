@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Radio, Stack, Text } from '@mantine/core'
+import { Anchor, Badge, Button, Checkbox, Group, Loader, Radio, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -19,6 +19,7 @@ import {
 import { notifications } from '../../lib/toast'
 import { randomUUID } from '../../lib/uuid'
 import { Callout, type CalloutTone } from '../../components/ui/Callout'
+import { Modal } from '../../components/ui/Modal'
 import { Note } from '../../components/ui/Note'
 import { StepStrip } from '../../components/ui/StepStrip'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
@@ -28,7 +29,7 @@ import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { formatBytes, formatDecimal, formatList, formatSeconds } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { enhanceMethodInfo, type ModelRating } from '../reader/enhanceMethods'
-import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
+import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, leadingModel, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
 import {
   cancelSetupMeasure,
   gpuDisplayName,
@@ -637,7 +638,7 @@ function MeasureStep({
             step={step}
             label={t`Compare its pages with the CPU`}
             detail={t`Each page size is checked once.`}
-            result={t`Match`}
+            result={t({ message: 'Match', context: 'both came out the same' })}
           />
         )
       case 'time': {
@@ -1028,7 +1029,7 @@ export function UpscalingSetupSummary({
   const setup = state.setup
   const engine = state.engine
   const legacy = setup?.state !== 'done'
-  const leading = engine?.models.find((m) => m.model === DEFAULT_MODEL) ?? engine?.models[0]
+  const leading = leadingModel(engine)
   const onGpu = leading?.engine === 'openvino-gpu'
   const onOpenVino = leading?.engine === 'openvino-cpu'
   const gpus = engine?.gpus ?? []

@@ -332,15 +332,10 @@
 /* --- Show more: a rail as a page in place of the sections ---------------------------------------- */
 /* The tab stage fades it in; it also rises a little, as a page opened from the row would. */
 .rail-expand {
-  animation: rail-expand-in var(--dur-medium) var(--ease) backwards;
+  animation: mv-rise var(--dur-medium) var(--ease) backwards;
 }
 .rail-expand:focus {
   outline: none;
-}
-@keyframes rail-expand-in {
-  from {
-    transform: translateY(12px);
-  }
 }
 :root[data-reduce-motion] .rail-expand {
   animation: none;
@@ -355,7 +350,7 @@ button.page-back-link {
    reach however far the list runs. */
 .rail-expand-bar {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   margin: 0 calc(-1 * var(--mantine-spacing-md)) var(--mantine-spacing-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);

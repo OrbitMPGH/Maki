@@ -418,7 +418,7 @@ public sealed class DownloadBatchNotifier : IDisposable
             if (automatic)
             {
                 _inbox.RaiseForSeries(InboxEventType.ChapterDownloaded, new InboxMessage(
-                    Key: "inbox.chapters.downloaded",
+                    Key: InboxEventTypes.ChaptersDownloadedKey,
                     Params: InboxMessage.Args(new { count = batch.Completed }),
                     SeriesId: seriesId,
                     Url: $"/series/{seriesId}"), seriesId);

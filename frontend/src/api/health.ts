@@ -1,6 +1,7 @@
-import { keepPreviousData } from '@tanstack/react-query'
-import { useApiMutation, useApiQuery } from './apiHelpers'
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
+import { apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
+import { useSaveSettingsRecord } from './settingsRecord'
 
 /** Status that changes on its own (background jobs), with no live event to refresh it. */
 export const STATUS_STALE_MS = 15_000
@@ -12,7 +13,21 @@ export interface HealthCheck {
   message: string
   url?: string
   checkedAt: string
+  /** Hidden now. The two below say for how long. */
   acknowledged: boolean
+  hiddenFor?: HideFor | null
+  /** Only for a week: when it is over. */
+  hiddenUntil?: string | null
+}
+
+/** Until it gets worse, for a week, or for good. */
+export type HideFor = 'worse' | 'week' | 'good'
+
+/** Null shows them again. `until` is the end of a week that is brought back, which never starts it anew. */
+export interface HideRequest {
+  ids: string[]
+  for: HideFor | null
+  until?: string
 }
 
 export interface HealthFinding {
@@ -181,6 +196,8 @@ export interface RunningWork {
 export interface HealthOverview {
   checks: HealthCheck[]
   openFindings: number
+  /** The files those are in, as many as the Files tab lists. */
+  openFiles: number
   files: number
   scans: HealthScan[]
   /** What the last scans could not look at, one worded sentence each. */
@@ -362,6 +379,42 @@ export function useHealthAction() {
   return useApiMutation(
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
-    { meta: { silent: true }, invalidates: ['health-workspace', 'health'] },
+    {
+      meta: { silent: true },
+      // A deleted, unlinked or imported file changes the chapter counts Library and Home show.
+      invalidates: ['health-workspace', 'health', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
+    },
+  )
+}
+
+/** Takes checks out of the counts, the header's badge and Needs you, or shows them again. One request per way of hiding. */
+export function useHideChecks({ silent = false }: { silent?: boolean } = {}) {
+  return useApiMutation(
+    (requests: HideRequest[]) =>
+      Promise.all(requests.map((request) => apiPost<{ updated: number }>('/health/checks/hide', request))),
+    { meta: { silent }, invalidates: ['health-workspace', 'health', 'needs-you'] },
+  )
+}
+
+const OPTIONS_KEY = ['health-workspace', '/options']
+
+/**
+ * Takes only what changed. The card says why a save failed, so no toast does. `optimistic` for the
+ * row that saves at once, not for the card's Save.
+ */
+export function useSaveHealthOptions({ optimistic = false }: { optimistic?: boolean } = {}) {
+  const queryClient = useQueryClient()
+  return useSaveSettingsRecord<HealthOptions>(
+    OPTIONS_KEY,
+    '/health/options',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['health'] })
+      // The options themselves hold what was just saved; refetching them could undo a later change.
+      void queryClient.invalidateQueries({
+        queryKey: ['health-workspace'],
+        predicate: (query) => query.queryKey[1] !== OPTIONS_KEY[1],
+      })
+    },
+    { optimistic, meta: { silent: true } },
   )
 }

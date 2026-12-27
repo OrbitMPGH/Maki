@@ -53,7 +53,7 @@ Retention is set in Settings and defaults to 14 days for both kinds. `0` purges 
 |---|---|
 | `/` | The web app. |
 | `/api/v1` | The REST API. See [API keys and the OpenAPI spec](/Maki/reference/api/). |
-| `/api/v1/opds/{token}` | OPDS feed for reading apps. Token from **Settings → Reading → OPDS catalogue**. |
+| `/api/v1/opds/{token}` | OPDS feed for reading apps. Token from **Settings → Reading → Reading apps (OPDS)**. |
 | `/komga` | Komga-compatible API. Komga-only apps use `http://host:8990/komga` as their address. |
 | `/signalr/events` | Live-update connection for the web app. |
 | `/initialize.json` | Startup info for the web app. The health check requests it. |

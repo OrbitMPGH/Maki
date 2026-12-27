@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Button, Group, Modal, SegmentedControl, Skeleton, Slider, Stack, Text, VisuallyHidden } from '@mantine/core'
-import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
+import { Button, Group, SegmentedControl, Skeleton, Slider, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
 import { IconCircleCheckFilled, IconPhotoSearch } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../api/pageConversion'
 import { formatBytes, formatPercent } from '../../format'
 import { Callout } from '../ui/Callout'
+import { Modal } from '../ui/Modal'
 import { ListError, listState } from '../ui/ListState'
 import { SelectCards } from '../SelectCards'
 import { ComparePicker } from './ComparePicker'
@@ -71,14 +72,12 @@ export function TargetSheet({
   samplesRequest: RowSamplesRequest | null
   onChange: (target: PageTarget | null) => void
 }) {
-  const narrow = useMediaQuery('(max-width: 48em)')
   return (
     <Modal
       opened={opened}
       onClose={onClose}
       title={<ModalHeading title={title} />}
       size={MODAL_SIZE.xwide}
-      fullScreen={narrow}
       centered
     >
       {opened && (

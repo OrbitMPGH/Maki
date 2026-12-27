@@ -1,12 +1,13 @@
 namespace Maki.Core.Entities;
 
-/// <summary>Which delete put a file in the recycle bin.</summary>
+/// <summary>Which delete put a file in the recycle bin. Stored as its number, so new ones go last.</summary>
 public enum RecycleReason
 {
     DeleteFile,
     RemoveChapter,
     SeriesDelete,
-    SeriesArchive
+    SeriesArchive,
+    SourceRemoval
 }
 
 /// <summary>

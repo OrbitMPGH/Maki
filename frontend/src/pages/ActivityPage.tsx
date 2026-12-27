@@ -1,7 +1,8 @@
-import { SearchInput } from '../components/ui/SearchInput'
-import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ListToolbar } from '../components/ui/ListToolbar'
+import { FilterMenuButton, FilterToggleButton } from '../components/ListControls'
+import { Fragment, Suspense, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Skeleton, Stack, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -10,26 +11,29 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconHistory,
+  IconListCheck,
   IconPackage,
   IconPlayerPause,
   IconPlayerPlay,
   IconRefresh,
   IconSearch,
+  IconStack,
   IconCircleArrowUp,
   IconTarget,
   IconX,
 } from '../lib/icons'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { forget, useLastExit, willLeave, willReturn } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
-import { reduceMotion } from '../lib/a11yPrefs'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
+import { goToOnPage } from '../lib/pageScroll'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import {
   useClearQueue,
   useGroupedQueueHistory,
@@ -66,6 +70,7 @@ import type {
   UpgradeQueueInfoDto,
 } from '../api/upgrades'
 import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
+import type { NeedsYouEntry } from '../api/needsYou'
 import { DIRECT_PROTOCOL } from '../api/directReleases'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
@@ -75,20 +80,24 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 const ImportReviewModal = retryableLazy(() =>
   import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
 )
-import { QueuePauseBanner, QueuePauseButton } from '../components/QueuePause'
+import { QueuePauseBanner, QueuePauseButton, QueuePauseState } from '../components/QueuePause'
 import { FileQualityBadge } from '../components/series/FileQualityBadge'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
+import { PageBar, PageBarSearch } from '../components/ui/PageBar'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
+import { Reflow } from '../components/ui/Reflow'
+import { SkeletonSwap } from '../components/ui/SkeletonSwap'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip, FigureStripReveal } from '../components/ui/FigureStrip'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { StatusDot } from '../components/ui/StatusDot'
-import { TagChip, TagChips } from '../components/ui/TagChip'
+import { TagChip } from '../components/ui/TagChip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { isQueueActive, needsImportReview, queueStatusVisual, statusToken } from '../components/ui/status'
 import {
@@ -115,11 +124,31 @@ import {
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { UpcomingView } from '../components/releases/UpcomingView'
 import { MetaList } from '../components/ui/MetaList'
+import { Menu } from '../components/ui/Menu'
+import { OverflowButton } from '../components/ui/OverflowButton'
 import { Tooltip } from '../components/ui/Tooltip'
 
 const HISTORY_PAGE_SIZE = 25
 const UPGRADES_PAGE_SIZE = 25
 const UPGRADE_HISTORY_PAGE_SIZE = 25
+const STRIP_SHOWN_KEY = 'maki.activity.strip'
+
+function readStripShown(): boolean {
+  try {
+    return localStorage.getItem(STRIP_SHOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeStripShown(shown: boolean) {
+  try {
+    if (shown) localStorage.setItem(STRIP_SHOWN_KEY, '1')
+    else localStorage.removeItem(STRIP_SHOWN_KEY)
+  } catch {
+    // Without storage the strip opens its row once the counts are in.
+  }
+}
 
 /** "Ch. 148", "Ch. 148: Title", or the chapter's own title/"One-shot" when it has no number. */
 function chapterRowLabel(row: { chapterNumber: number | null; chapterTitle: string | null }): string {
@@ -309,14 +338,15 @@ function HistoryRunChips({ items, mainSource }: { items: QueueItemDto[]; mainSou
 type ActivityTab = 'queue' | 'upgrades' | 'upcoming'
 
 /** What a section shows in place of its skeleton once its first fetch has failed. */
-function QueueSeriesCell({ item, small }: { item: QueueItemDto; small?: boolean }) {
+function QueueSeriesLine({ item, covers, eta }: { item: QueueItemDto; covers?: string | null; eta?: string }) {
   return (
-    <SeriesCell
+    <SeriesLine
       seriesId={item.seriesId}
       title={item.seriesTitle}
       coverUrl={item.seriesCoverUrl}
-      detail={queueItemLabel(item)}
-      small={small}
+      meta={[queueItemLabel(item), covers]}
+      metaLines={2}
+      keep={eta}
     />
   )
 }
@@ -327,20 +357,22 @@ function diskHoldLine(path: string, free: string): string {
 }
 
 interface QueueRowActions {
-  clearExitRow: (id: number) => void
   moveToTop: (index: number) => void
   moveItem: (index: number, direction: -1 | 1) => void
   toggleSeriesPause: (seriesId: number, paused: boolean) => void
   review: (id: number) => void
   retry: (id: number) => void
-  remove: (item: QueueItemDto, button: HTMLButtonElement) => void
+  remove: (item: QueueItemDto) => void
 }
+
+/** By chapter where there is one: a row the user puts back has a new id. */
+const queueRowKey = (item: Pick<QueueItemDto, 'id' | 'chapterId'>) =>
+  item.chapterId === null ? `queue:row-${item.id}` : `queue:${item.chapterId}`
 
 const QueueRow = memo(function QueueRow({
   item: q,
   index,
   isLast,
-  exiting,
   hold,
   diskHoldText,
   seriesPaused,
@@ -348,13 +380,13 @@ const QueueRow = memo(function QueueRow({
   canManageQueue,
   reorderPending,
   pausePending,
+  phone,
   moveButton,
   actions,
 }: {
   item: QueueItemDto
   index: number
   isLast: boolean
-  exiting: boolean
   hold: ReturnType<typeof queueHold>
   diskHoldText: string | null
   seriesPaused: boolean
@@ -362,6 +394,8 @@ const QueueRow = memo(function QueueRow({
   canManageQueue: boolean
   reorderPending: boolean
   pausePending: boolean
+  /** Two lines instead of columns, with the buttons behind one menu. */
+  phone: boolean
   moveButton: ReturnType<typeof useReorderFocus>
   actions: QueueRowActions
 }) {
@@ -374,6 +408,7 @@ const QueueRow = memo(function QueueRow({
   const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
   const seriesTitle = q.seriesTitle
   const pausable = q.protocol === DIRECT_PROTOCOL || (q.releaseTitle === null && q.sourceName !== 'torrent')
+  const canPause = pausable && (reorderable || q.status === 'Resolving')
   const { retryCount, nextAttempt } = q
   const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
   const retryInfo =
@@ -390,7 +425,6 @@ const QueueRow = memo(function QueueRow({
   const failure = queueErrorMessage(q, renderLabel)
   const tooltipLabel =
     diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
-  const covers = queueCoversText(q)
   const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
@@ -401,39 +435,24 @@ const QueueRow = memo(function QueueRow({
     </Badge>
   )
 
-  return (
-    <Table.Tr
-      data-queue-id={q.id}
-      data-exiting={exiting || undefined}
-      aria-hidden={exiting || undefined}
-      inert={exiting || undefined}
-      className={exiting ? 'queue-row-leaving' : undefined}
-      onAnimationEnd={
-        exiting
-          ? (e) => {
-              if (
-                e.target instanceof HTMLElement &&
-                e.target.parentElement === e.currentTarget &&
-                (e.animationName === 'queue-row-leaving' || e.animationName === 'source-row-leaving-reduced')
-              ) {
-                actions.clearExitRow(q.id)
-              }
-            }
-          : undefined
-      }
+  const eta = etaSeconds != null && etaSeconds > 0 ? queueEtaText(etaSeconds) : undefined
+
+  const review = needsImportReview(q.status) && canManageQueue && (
+    <Button
+      size={phone ? 'xs' : 'compact-sm'}
+      h={phone ? 44 : undefined}
+      variant="light"
+      color="var(--warn)"
+      onClick={() => actions.review(q.id)}
     >
-      <Table.Td>
-        <QueueSeriesCell item={q} />
-        {covers && (
-          <Text size="xs" c="var(--ink-3)" className="queue-eta">
-            {covers}
-          </Text>
-        )}
-        {etaSeconds != null && etaSeconds > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="queue-eta">
-            {queueEtaText(etaSeconds)}
-          </Text>
-        )}
+      <Trans>Review</Trans>
+    </Button>
+  )
+
+  return (
+    <Table.Tr data-reflow={queueRowKey(q)}>
+      <Table.Td data-stack="lead">
+        <QueueSeriesLine item={q} covers={queueCoversText(q)} eta={phone ? undefined : eta} />
       </Table.Td>
       <Table.Td data-priority="low">
         {q.status === 'Resolving' ? (
@@ -459,7 +478,7 @@ const QueueRow = memo(function QueueRow({
           </Stack>
         )}
       </Table.Td>
-      <Table.Td>
+      <Table.Td className="queue-progress">
         {q.pagesTotal > 0 && (
           <Group gap="xs" wrap="nowrap">
             <ProgressBar
@@ -475,8 +494,13 @@ const QueueRow = memo(function QueueRow({
             </Text>
           </Group>
         )}
+        {phone && eta && (
+          <Text size="xs" c="var(--ink-3)">
+            {eta}
+          </Text>
+        )}
       </Table.Td>
-      <Table.Td>
+      <Table.Td className="queue-status">
         <StatusDot
           tone={rejectionText || held ? 'warn' : statusToken(visual.color)}
           live={isQueueActive(q.status)}
@@ -496,10 +520,11 @@ const QueueRow = memo(function QueueRow({
             {failure}
           </Text>
         )}
+        {phone && review}
       </Table.Td>
-      <Table.Td>
+      <Table.Td data-stack="end">
         <Group gap={4} wrap="nowrap" justify="flex-end">
-          {canManageQueue && reorderable && !exiting && (
+          {canManageQueue && !phone && reorderable && (
             <>
               <ActionIcon
                 variant="subtle"
@@ -530,7 +555,7 @@ const QueueRow = memo(function QueueRow({
               </ActionIcon>
             </>
           )}
-          {canManageQueue && pausable && (reorderable || q.status === 'Resolving') && (
+          {canManageQueue && !phone && canPause && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -546,12 +571,8 @@ const QueueRow = memo(function QueueRow({
               {seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
             </ActionIcon>
           )}
-          {needsImportReview(q.status) && canManageQueue && (
-            <Button size="compact-sm" variant="light" color="var(--warn)" onClick={() => actions.review(q.id)}>
-              <Trans>Review</Trans>
-            </Button>
-          )}
-          {canManageQueue && q.status === 'Failed' && (
+          {!phone && review}
+          {canManageQueue && !phone && q.status === 'Failed' && (
             <ActionIcon
               variant="subtle"
               color="var(--neutral)"
@@ -562,13 +583,64 @@ const QueueRow = memo(function QueueRow({
               <IconRefresh size={16} />
             </ActionIcon>
           )}
-          {canManageQueue && !exiting && (
+          {canManageQueue && phone && (
+            <Menu position="bottom-end" withinPortal sheetTitle={itemName}>
+              <Menu.Target>
+                <OverflowButton size={44} data-reflow-focus aria-label={t`More actions for ${itemName}`} />
+              </Menu.Target>
+              <Menu.Dropdown>
+                {q.status === 'Failed' && (
+                  <Menu.Item leftSection={<IconRefresh size={16} />} onClick={() => actions.retry(q.id)}>
+                    {t`Retry`}
+                  </Menu.Item>
+                )}
+                {reorderable && (
+                  <>
+                    <Menu.Item
+                      leftSection={<IconArrowBarToUp size={16} />}
+                      disabled={index === 0 || reorderPending}
+                      onClick={() => actions.moveToTop(index)}
+                    >
+                      {t`Move to top`}
+                    </Menu.Item>
+                    <Menu.Item
+                      leftSection={<IconArrowUp size={16} />}
+                      disabled={index === 0 || reorderPending}
+                      onClick={() => actions.moveItem(index, -1)}
+                    >
+                      {t`Move up`}
+                    </Menu.Item>
+                    <Menu.Item
+                      leftSection={<IconArrowDown size={16} />}
+                      disabled={isLast || reorderPending}
+                      onClick={() => actions.moveItem(index, 1)}
+                    >
+                      {t`Move down`}
+                    </Menu.Item>
+                  </>
+                )}
+                {canPause && (
+                  <Menu.Item
+                    leftSection={seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
+                    disabled={pausePending}
+                    onClick={() => actions.toggleSeriesPause(q.seriesId, seriesPaused)}
+                  >
+                    {seriesPaused ? t`Resume this series` : t`Pause this series`}
+                  </Menu.Item>
+                )}
+                <Menu.Item color="var(--danger)" leftSection={<IconX size={16} />} onClick={() => actions.remove(q)}>
+                  {t`Remove`}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
+          {canManageQueue && !phone && (
             <ActionIcon
               variant="subtle"
               color="var(--danger)"
               data-tip={t`Remove`}
-              data-queue-remove=""
-              onClick={(e) => actions.remove(q, e.currentTarget)}
+              data-reflow-focus
+              onClick={() => actions.remove(q)}
               aria-label={t`Remove ${itemName} from the queue`}
             >
               <IconX size={16} />
@@ -777,14 +849,14 @@ export default function ActivityPage() {
     return (
       <Table.Tr key={q.id}>
         {nested ? (
-          <Table.Td className="series-cell-indent">
+          <Table.Td className="series-line-indent">
             <Text size="xs" c="var(--ink-3)">
               {queueItemLabel(q)}
             </Text>
           </Table.Td>
         ) : (
           <Table.Td>
-            <QueueSeriesCell item={q} small />
+            <QueueSeriesLine item={q} />
           </Table.Td>
         )}
         <Table.Td data-priority="low">
@@ -899,155 +971,11 @@ export default function ActivityPage() {
   const shownQueueCount = queueItems.length
   const totalQueueCount = queue?.total ?? 0
 
-  // Smooth exits and FLIP reorders for queue rows. Keyed only on row identity/order so
-  // high-frequency SignalR page-progress updates never trigger DOM reads or animations.
+  // Rows also move for what the queue does by itself. Keyed on their order alone, so the page progress
+  // that arrives many times a second never measures or moves anything.
   const queueTbodyRef = useRef<HTMLTableSectionElement>(null)
-  const prevTopsRef = useRef<Map<number, number>>(new Map())
-  const prevQueueItemsRef = useRef<QueueItemDto[] | null>(null)
-  const exitTimersRef = useRef<Map<number, number>>(new Map())
-  const [exitingRows, setExitingRows] = useState<Array<{ item: QueueItemDto; index: number }>>([])
-
-  const clearExitRow = useCallback((id: number) => {
-    const timer = exitTimersRef.current.get(id)
-    if (timer !== undefined) {
-      window.clearTimeout(timer)
-      exitTimersRef.current.delete(id)
-    }
-    setExitingRows((prev) => (prev.some((r) => r.item.id === id) ? prev.filter((r) => r.item.id !== id) : prev))
-  }, [])
-
-  useEffect(() => {
-    const timers = exitTimersRef.current
-    return () => {
-      for (const timer of timers.values()) window.clearTimeout(timer)
-      timers.clear()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!queueTabActive) {
-      prevTopsRef.current.clear()
-      prevQueueItemsRef.current = null
-      for (const timer of exitTimersRef.current.values()) window.clearTimeout(timer)
-      exitTimersRef.current.clear()
-      setExitingRows((prev) => (prev.length > 0 ? [] : prev))
-      return
-    }
-    if (!queue) return
-    const prev = prevQueueItemsRef.current
-    prevQueueItemsRef.current = queueItems
-    if (!prev) return
-
-    const liveIds = new Set(queueItems.map((q) => q.id))
-    // Drop any row that reappeared (e.g. optimistic remove rolled back on error).
-    for (const id of liveIds) {
-      if (exitTimersRef.current.has(id)) clearExitRow(id)
-    }
-
-    if (reduceMotion()) {
-      setExitingRows((curr) => (curr.length > 0 ? [] : curr))
-      return
-    }
-
-    const removed: Array<{ item: QueueItemDto; index: number }> = []
-    prev.forEach((item, index) => {
-      if (!liveIds.has(item.id)) removed.push({ item, index })
-    })
-    if (removed.length === 0) return
-
-    setExitingRows((curr) => {
-      const seen = new Set(curr.map((r) => r.item.id))
-      const additions = removed.filter((r) => !seen.has(r.item.id))
-      return additions.length > 0 ? [...curr, ...additions] : curr
-    })
-    const fallbackMs = pacedMs(DUR.base) + 140
-    for (const { item } of removed) {
-      const existing = exitTimersRef.current.get(item.id)
-      if (existing !== undefined) window.clearTimeout(existing)
-      exitTimersRef.current.set(
-        item.id,
-        window.setTimeout(() => clearExitRow(item.id), fallbackMs),
-      )
-    }
-  }, [queueTabActive, queue, queueItems, clearExitRow])
-
-  const displayQueueRows = useMemo(() => {
-    const rows: Array<{ item: QueueItemDto; liveIndex: number; exiting: boolean }> = queueItems.map((item, idx) => ({
-      item,
-      liveIndex: idx,
-      exiting: false,
-    }))
-    if (exitingRows.length === 0) return rows
-    const liveIds = new Set(queueItems.map((q) => q.id))
-    const sortedExiting = [...exitingRows]
-      .filter((r) => !liveIds.has(r.item.id))
-      .sort((a, b) => a.index - b.index)
-    for (const ex of sortedExiting) {
-      const at = Math.min(ex.index, rows.length)
-      rows.splice(at, 0, { item: ex.item, liveIndex: -1, exiting: true })
-    }
-    return rows
-  }, [queueItems, exitingRows])
-
-  const queueRowOrderKey = useMemo(
-    () => displayQueueRows.map((r) => `${r.item.id}:${r.exiting ? 'x' : 'l'}`).join(','),
-    [displayQueueRows],
-  )
-
-  useLayoutEffect(() => {
-    const tbody = queueTbodyRef.current
-    if (!tbody) {
-      prevTopsRef.current.clear()
-      return
-    }
-    const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-queue-id]'))
-    const tbodyTop = tbody.getBoundingClientRect().top
-    const nextTops = new Map<number, number>()
-    const hadPrevious = prevTopsRef.current.size > 0
-    const allowMotion = !reduceMotion()
-
-    for (const row of rows) {
-      const id = Number(row.dataset.queueId)
-      // Measure relative to tbody so page scrolling never registers as a row position change.
-      const top = row.getBoundingClientRect().top - tbodyTop
-      nextTops.set(id, top)
-      if (!allowMotion || !hadPrevious || row.hasAttribute('data-exiting')) continue
-
-      const oldTop = prevTopsRef.current.get(id)
-      if (oldTop !== undefined) {
-        const dy = oldTop - top
-        if (Math.abs(dy) >= 1 && Math.abs(dy) < 600) {
-          row.getAnimations().forEach((a) => a.cancel())
-          row.animate(
-            [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
-            { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS },
-          )
-        }
-      } else {
-        row.getAnimations().forEach((a) => a.cancel())
-        row.animate(
-          [
-            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
-            { transform: 'translateY(-6px)', offset: 0, easing: EASE_CSS },
-            { opacity: 1, transform: 'translateY(0)' },
-          ],
-          { duration: pacedMs(DUR.base) },
-        )
-      }
-    }
-    prevTopsRef.current = nextTops
-  }, [queueRowOrderKey])
-
-  const focusAdjacentQueueRow = useCallback((removingId: number) => {
-    const tbody = queueTbodyRef.current
-    if (!tbody) return
-    const liveRows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-queue-id]:not([data-exiting])'))
-    const idx = liveRows.findIndex((r) => Number(r.dataset.queueId) === removingId)
-    if (idx === -1) return
-    const nextRow = liveRows[idx + 1] ?? liveRows[idx - 1]
-    const nextButton = nextRow?.querySelector<HTMLElement>('[data-queue-remove]')
-    nextButton?.focus()
-  }, [])
+  const queueOrder = useMemo(() => queueItems.map((q) => q.id).join(','), [queueItems])
+  const showQueueRows = useLastExit(queueItems.length, true)
 
   const moveItem = (index: number, direction: -1 | 1) => {
     const target = index + direction
@@ -1099,7 +1027,6 @@ export default function ActivityPage() {
   }
 
   const queueActionsRef = useRef<QueueRowActions>({
-    clearExitRow,
     moveToTop,
     moveItem,
     toggleSeriesPause,
@@ -1108,38 +1035,44 @@ export default function ActivityPage() {
     remove: () => {},
   })
   queueActionsRef.current = {
-    clearExitRow,
     moveToTop,
     moveItem,
     toggleSeriesPause,
     review: setReviewing,
     retry: (id) => retry.mutate(id),
-    remove: (q, button) => {
+    remove: (q) => {
       if (q.releaseTitle === null) {
-        if (document.activeElement === button) focusAdjacentQueueRow(q.id)
         // A chapter row goes at once with Undo; the server keeps it a few minutes to put it back.
         const undoable = q.sourceName !== 'torrent'
         const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+        const listed = queueRowKey(q)
+        willLeave(listed)
         remove
           .mutateAsync({ id: q.id })
           .then(() => {
             if (!undoable) return
             notifications.undo({
-              message: t`Removed ${itemName} from the queue.`,
-              onUndo: () =>
-                void restore.mutateAsync(q.id).catch((error: unknown) =>
-                  notifications.show({
-                    color: 'var(--danger)',
-                    // 409: the chapter was queued again since. Anything else: past the few minutes, or a restart.
-                    message:
-                      error instanceof ApiError && error.status === 409
-                        ? error.message
-                        : t`Couldn't put ${itemName} back in the queue.`,
-                  }),
-                ),
+              name: itemName,
+              cover: q.seriesCoverUrl,
+              did: t`Removed from the queue`,
+              join: {
+                action: 'queue-remove',
+                did: (count) => plural(count, { one: '# removed from the queue', other: '# removed from the queue' }),
+              },
+              onUndo: async () => {
+                willReturn(listed)
+                try {
+                  await restore.mutateAsync(q.id)
+                } catch (error) {
+                  forget(listed)
+                  // 409: the chapter was queued again since. Anything else: past the few minutes, or a restart.
+                  if (error instanceof ApiError && error.status === 409) throw error
+                  throw new Error(t`Couldn't put ${itemName} back in the queue.`)
+                }
+              },
             })
           })
-          .catch(() => {})
+          .catch(() => forget(listed))
         return
       }
       setBlockRelease(true)
@@ -1149,13 +1082,12 @@ export default function ActivityPage() {
   }
   const queueRowActions = useMemo<QueueRowActions>(
     () => ({
-      clearExitRow: (id) => queueActionsRef.current.clearExitRow(id),
       moveToTop: (index) => queueActionsRef.current.moveToTop(index),
       moveItem: (index, direction) => queueActionsRef.current.moveItem(index, direction),
       toggleSeriesPause: (seriesId, paused) => queueActionsRef.current.toggleSeriesPause(seriesId, paused),
       review: (id) => queueActionsRef.current.review(id),
       retry: (id) => queueActionsRef.current.retry(id),
-      remove: (item, button) => queueActionsRef.current.remove(item, button),
+      remove: (item) => queueActionsRef.current.remove(item),
     }),
     [],
   )
@@ -1175,19 +1107,94 @@ export default function ActivityPage() {
       failed: Math.max(summary?.failed ?? 0, listedFailed),
     }
   }, [queueItems, summary])
-  const stripShown = stats.downloading + stats.queued + stats.review + stats.failed > 0
+  const queueLoading = !queue && !queueQuery.isError
+  const queueCounts = stats.downloading + stats.queued + stats.review + stats.failed > 0
+  // While the queue loads, the strip's place is held if this browser last saw one.
+  const [stripLastTime] = useState(readStripShown)
+  const stripShown = queue ? queueCounts : queueLoading && stripLastTime
+  useEffect(() => {
+    if (queue) writeStripShown(queueCounts)
+  }, [queue, queueCounts])
+  // What "Clear queue" takes, from the summary alone: the server clears failed and parked rows along with
+  // the waiting ones, and lets a release that is being imported finish.
+  const importingReleases = summary?.importingReleases ?? 0
+  const clearing = summary && {
+    waiting: (summary.queued ?? 0) + (summary.waiting ?? 0) + summary.failed + summary.awaitingImport,
+    running: Math.max(0, queueDownloading(summary) - importingReleases),
+  }
+  const clearable = clearing ? clearing.waiting + clearing.running : (queue?.total ?? 0)
+  // What stands in Needs you, so the page doesn't say it a second time.
+  const [needsYou, setNeedsYou] = useState<NeedsYouEntry[]>([])
+  const needsYouRef = useRef<HTMLDivElement>(null)
+  const queueRef = useRef<HTMLDivElement>(null)
+  const failuresGrouped = needsYou.some((entry) => entry.kind === 'download-failed' && !entry.retryAt)
+  const showFailed = () => {
+    const target = (failuresGrouped ? needsYouRef : queueRef).current
+    if (target) goToOnPage(target)
+  }
+  // `/activity#queue` leads to the rows below everything else, once per press and once they are there.
+  const location = useLocation()
+  const arrivedBy = useRef(location.key)
+  const shownFor = useRef<string | null>(null)
+  const queueReady = queue !== undefined
+  useEffect(() => {
+    if (location.hash !== '#queue' || tab !== 'queue' || !queueReady || shownFor.current === location.key) return
+    const target = queueRef.current
+    if (!target?.parentElement) return
+    if (location.key !== arrivedBy.current) {
+      shownFor.current = location.key
+      goToOnPage(target)
+      return
+    }
+    // The page is still filling: what opens above would push the rows away, so it goes there again until someone acts.
+    const observer = new ResizeObserver(() => goToOnPage(target, 'instant'))
+    observer.observe(target.parentElement)
+    const acts = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    const stop = () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+      for (const act of acts) window.removeEventListener(act, done)
+    }
+    const done = () => {
+      shownFor.current = location.key
+      stop()
+    }
+    const timer = window.setTimeout(done, 2000)
+    for (const act of acts) window.addEventListener(act, done, { passive: true })
+    return stop
+  }, [location.hash, location.key, tab, queueReady])
   const tabSwitched = useTabSwitched(tab)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const phone = usePhoneWidth()
 
   return (
-    <SurfaceFrame pageStyle="operational">
+    <SurfaceFrame pageStyle="operational" data-page-bar="wide">
+      <PageBar
+        title={t`Activity`}
+        tabs={[
+          { value: 'queue', label: t`Queue` },
+          { value: 'upgrades', label: t`Upgrades`, count: pendingProposals > 0 ? pendingProposals : undefined },
+          { value: 'upcoming', label: t`Upcoming` },
+        ]}
+        value={tab}
+        onChange={changeTab}
+        watch={tabRow}
+        meta={<QueuePauseState />}
+        actions={
+          <>
+            <PageBarSearch />
+            {canManageQueue && <QueuePauseButton size="xs" />}
+          </>
+        }
+      />
       <PageHeader
         compact
         title={t`Activity`}
         actions={
           canManageQueue ? (
-            <Group gap="xs">
-              <QueuePauseButton />
-              <QueueActions onClearQueue={queue && queue.total > 0 ? () => setClearConfirmOpen(true) : undefined} />
+            <Group gap="xs" wrap="nowrap">
+              <QueuePauseButton iconOnly={phone} />
+              <QueueActions onClearQueue={clearable > 0 ? () => setClearConfirmOpen(true) : undefined} />
             </Group>
           ) : undefined
         }
@@ -1202,7 +1209,7 @@ export default function ActivityPage() {
         onChange={changeTab}
         keepMounted={false}
       >
-        <Tabs.List>
+        <Tabs.List ref={tabRow}>
           <Tabs.Tab value="queue"><Trans>Queue</Trans></Tabs.Tab>
           <Tabs.Tab value="upgrades">
             <Trans>Upgrades</Trans>
@@ -1216,236 +1223,58 @@ export default function ActivityPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="queue">
-      <QueuePauseBanner canManage={canManageQueue} />
-      {/* Mounted once the queue has loaded, so the first state shows without a transition. */}
-      {queue && (
-        <FigureStripReveal shown={stripShown}>
-          <FigureStrip
-            figures={[
-              { label: t`Downloading`, value: stats.downloading, tone: 'info' },
-              { label: t`Queued`, value: stats.queued },
-              { label: t`Needs review`, value: stats.review, tone: 'warn' },
-              { label: t`Failed`, value: stats.failed, tone: 'danger' },
-              ...(eta?.queueSeconds
-                ? [
-                    {
-                      label: t`Time left`,
-                      value: queueEtaSpan(eta.queueSeconds),
-                      tip: t`A rough guess from how fast each source has been downloading lately. Paused and held downloads are left out.`,
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </FigureStripReveal>
-      )}
-
-      {!queue ? (
-        queueQuery.isError ? (
-          <LoadFailed query={queueQuery} />
-        ) : (
-          // Two rows stand as tall as the empty state, so an idle queue does not pull History up.
-          <TableSkeleton columns={5} rows={2} />
-        )
-      ) : displayQueueRows.length === 0 ? (
-        <EmptyState
-          compact
-          framed
-          mood="asleep"
-          title={t`Nothing in the queue`}
-          actionLabel={t`Open library`}
-          actionTo="/library"
-        />
-      ) : (
-        <Panel p={0} className="table-panel">
-          <Table.ScrollContainer minWidth={720}>
-            <Table className="panel-table activity-queue-table" verticalSpacing="sm">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>
-                    <Trans>Series</Trans>
-                  </Table.Th>
-                  <Table.Th data-priority="low">
-                    <Trans>Source</Trans>
-                  </Table.Th>
-                  <Table.Th>
-                    <Trans>Progress</Trans>
-                  </Table.Th>
-                  <Table.Th>
-                    <Trans>Status</Trans>
-                  </Table.Th>
-                  <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody ref={queueTbodyRef}>
-                {displayQueueRows.map(({ item: q, liveIndex: index, exiting }) => {
-                  const hold =
-                    q.status === 'Queued' || q.status === 'RateLimited' ? queueHold(queuePause, q) : null
-                  const diskHold =
-                    hold === 'disk' ? queuePause?.diskHolds?.find((h) => h.rootFolderId === q.rootFolderId) : undefined
-                  const diskHoldText = diskHold ? diskHoldLine(diskHold.path, formatBytes(diskHold.freeBytes)) : null
-                  const etaSeconds = firstRowOfSeries.has(q.id) ? (seriesEta.get(q.seriesId)?.seconds ?? null) : null
-                  return (
-                    <QueueRow
-                      key={q.id}
-                      item={q}
-                      index={index}
-                      isLast={index === queueItems.length - 1}
-                      exiting={exiting}
-                      hold={hold}
-                      diskHoldText={diskHoldText}
-                      seriesPaused={isSeriesPaused(queuePause, q.seriesId)}
-                      etaSeconds={etaSeconds}
-                      canManageQueue={canManageQueue}
-                      reorderPending={reorder.isPending}
-                      pausePending={pauseSeries.isPending || resumeSeries.isPending}
-                      moveButton={moveButton}
-                      actions={queueRowActions}
-                    />
-                  )
-                })}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        </Panel>
-      )}
-
-      {truncated && (
-        <Text size="xs" c="var(--ink-3)" mt="xs">
-          <Trans>
-            Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are still queued
-            and will download, they're just not listed here.
-          </Trans>
-        </Text>
-      )}
-
-      {reviewing !== null && (
-        <Suspense fallback={null}>
-          <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
-        </Suspense>
-      )}
-
-      <ConfirmDialog
-        opened={removingRelease !== null}
-        onClose={() => setRemovingRelease(null)}
-        title={<Trans>Remove this release?</Trans>}
-        description={
-          removingCovers > 0 ? (
-            <Plural
-              value={removingCovers}
-              one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
-              other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
-            />
-          ) : undefined
-        }
-        confirmLabel={<Trans>Remove</Trans>}
-        loading={remove.isPending}
-        onConfirm={() => {
-          if (removingRelease === null) return
-          remove.mutate({ id: removingRelease, blockRelease }, { onSuccess: () => setRemovingRelease(null) })
-        }}
-      >
-        <Checkbox
-          checked={blockRelease}
-          onChange={(e) => setBlockRelease(e.currentTarget.checked)}
-          label={t`Don't grab this release again`}
-        />
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        opened={clearConfirmOpen}
-        onClose={() => setClearConfirmOpen(false)}
-        title={
-          <Plural
-            value={queue?.total ?? 0}
-            one="Clear # queued download?"
-            other="Clear # queued downloads?"
-          />
-        }
-        description={<Trans>Pending downloads will be removed. Downloads already in progress will be cancelled.</Trans>}
-        confirmLabel={<Trans>Clear queue</Trans>}
-        loading={clear.isPending}
-        onConfirm={() => {
-          clear.mutate(undefined, { onSuccess: () => setClearConfirmOpen(false) })
-        }}
-      />
-
-      <Stack gap="sm" mt="xl">
-        <SectionHeader icon={IconHistory} title={t`History`} count={history?.itemTotal} />
-
-        {history && (history.total > 0 || historyFiltered) && (
-          <Group gap="sm" justify="space-between" wrap="wrap">
-            <TagChips>
-              {HISTORY_FILTERS.map((filter) => (
-                <TagChip
-                  key={filter.value}
-                  active={historyStatus === filter.value}
-                  onClick={() => {
-                    setHistoryStatus(filter.value)
-                    setHistoryPage(1)
-                  }}
-                >
-                  {renderLabel(filter.label)}
-                </TagChip>
-              ))}
-            </TagChips>
-            <Group gap="md" wrap="wrap">
-              <Switch
-                size="sm"
-                label={t`Group chapters`}
-                checked={groupHistory}
-                onChange={(event) => changeGroupHistory(event.currentTarget.checked)}
+          <div ref={needsYouRef} className="activity-target">
+            <NeedsYouGroup area="activity" onEntries={setNeedsYou} />
+          </div>
+          <QueuePauseBanner canManage={canManageQueue} disk={!needsYou.some((entry) => entry.kind === 'disk-full')} />
+          <FigureStripReveal shown={stripShown}>
+            <SkeletonSwap
+              loading={!queue}
+              skeleton={
+                <FigureStrip
+                  loading
+                  figures={[t`Downloading`, t`Queued`, t`Needs review`, t`Failed`].map((label) => ({ label, value: 0 }))}
+                />
+              }
+            >
+              <FigureStrip
+                figures={[
+                  { label: t`Downloading`, value: stats.downloading, tone: 'info' },
+                  { label: t`Queued`, value: stats.queued },
+                  { label: t`Needs review`, value: stats.review, tone: 'warn' },
+                  { label: t`Failed`, value: stats.failed, tone: 'danger', action: t`Show`, onPress: showFailed },
+                  ...(eta?.queueSeconds
+                    ? [
+                        {
+                          label: t`Time left`,
+                          value: queueEtaSpan(eta.queueSeconds),
+                          tip: t`A rough guess from how fast each source has been downloading lately. Paused and held downloads are left out.`,
+                        },
+                      ]
+                    : []),
+                ]}
               />
-              <SearchInput
-                w={220}
-                placeholder={t`Filter by series`}
-                aria-label={t`Filter by series`}
-                value={historySearch}
-                onClear={() => {
-                  setHistorySearch('')
-                  setHistoryPage(1)
-                }}
-                onChange={(event) => {
-                  setHistorySearch(event.currentTarget.value)
-                  setHistoryPage(1)
-                }}
-              />
-            </Group>
-          </Group>
-        )}
+            </SkeletonSwap>
+          </FigureStripReveal>
 
-        {!history ? (
-          historyQuery.isError ? (
-            <LoadFailed query={historyQuery} />
-          ) : (
-            <TableSkeleton columns={5} />
-          )
-        ) : history.entries.length === 0 ? (
-          historyFiltered ? (
-            <EmptyState
-              compact
-              framed
-              title={t`Nothing matches these filters`}
-              actionLabel={t`Clear filters`}
-              onAction={() => {
-                setHistoryStatus('all')
-                setHistorySearch('')
-                setHistoryPage(1)
-              }}
-            />
-          ) : (
+          {/* Two rows stand as tall as the empty state, so an idle queue does not pull History up. */}
+          <div ref={queueRef} className="activity-target">
+          <SkeletonSwap loading={queueLoading} skeleton={<TableSkeleton columns={5} rows={2} />}>
+          {!queue ? (
+            <LoadFailed query={queueQuery} />
+          ) : !showQueueRows ? (
             <EmptyState
               compact
               framed
               mood="asleep"
-              title={t`No history yet`}
+              title={t`Nothing in the queue`}
+              actionLabel={t`Open library`}
+              actionTo="/library"
             />
-          )
-        ) : (
-          <>
+          ) : (
             <Panel p={0} className="table-panel">
-              <Table.ScrollContainer minWidth={640}>
-                <Table className="panel-table activity-history-table" verticalSpacing="sm">
+              <Table.ScrollContainer minWidth={720} scrollAreaProps={{ scrollbars: 'x' }}>
+                <Table className="panel-table activity-queue-table table-stack" verticalSpacing="sm">
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>
@@ -1455,130 +1284,364 @@ export default function ActivityPage() {
                         <Trans>Source</Trans>
                       </Table.Th>
                       <Table.Th>
-                        <Trans>Status</Trans>
+                        <Trans>Progress</Trans>
                       </Table.Th>
-                      <Table.Th data-priority="low">
-                        <Trans>Completed</Trans>
+                      <Table.Th>
+                        <Trans>Status</Trans>
                       </Table.Th>
                       <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                     </Table.Tr>
                   </Table.Thead>
-                  <Table.Tbody>
-                    {history.entries.map((entry) => {
-                      if (entry.items.length === 1) return historyItemRow(entry.items[0])
-                      const runKey = entry.items[entry.items.length - 1].id
-                      const expanded = expandedRuns.has(runKey)
-                      const first = entry.items[0]
-                      const runTitle = first.seriesTitle
-                      const count = entry.items.length
-                      const sources = sourceCounts(entry.items)
-                      const [mainSource] = sources[0]
-                      const others = sources.slice(1).map(([source, n]) => {
-                        const name = sourceLabel(source)
-                        return plural(n, { one: `# from ${name}`, other: `# from ${name}` })
-                      })
-                      const status = historyRunStatus(entry.items)
-                      return (
-                        <Fragment key={`run-${runKey}`}>
-                          <Table.Tr
-                            className="history-run-head"
-                            onClick={(event) => {
-                              if ((event.target as HTMLElement).closest('a, button, input')) return
-                              toggleRun(runKey)
-                            }}
-                          >
-                            <Table.Td>
-                              <SeriesCell
-                                seriesId={first.seriesId}
-                                title={first.seriesTitle}
-                                coverUrl={first.seriesCoverUrl}
-                                small
-                                detail={
-                                  <Group component="span" gap={8} wrap="nowrap">
-                                    <span>{historyRunRange(entry.items)}</span>
-                                    <Badge size="sm" variant="light" color="var(--neutral)">
-                                      {plural(count, { one: '# chapter', other: '# chapters' })}
-                                    </Badge>
-                                  </Group>
-                                }
-                              />
-                            </Table.Td>
-                            <Table.Td data-priority="low">
-                              <Stack gap={2}>
-                                <Group gap={4} wrap="nowrap">
-                                  <Text size="sm" c="var(--ink-3)">
-                                    {sourceLabel(mainSource)}
-                                  </Text>
-                                  {first.upgrade && (
-                                    <Badge size="sm" variant="light" color="var(--info)">
-                                      <Trans>Upgrade</Trans>
-                                    </Badge>
-                                  )}
-                                </Group>
-                                {others.length > 0 && (
-                                  <Text size="xs" c="var(--ink-3)">
-                                    {others.join(', ')}
-                                  </Text>
-                                )}
-                              </Stack>
-                            </Table.Td>
-                            <Table.Td>
-                              <StatusDot tone={status.tone}>{status.text}</StatusDot>
-                            </Table.Td>
-                            <Table.Td data-priority="low">
-                              <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
-                                {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
-                              </Text>
-                            </Table.Td>
-                            <Table.Td>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--neutral)"
-                                onClick={() => toggleRun(runKey)}
-                                aria-label={t`Chapters of ${runTitle}`}
-                                aria-expanded={expanded}
-                              >
-                                {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-                              </ActionIcon>
-                            </Table.Td>
-                          </Table.Tr>
-                          {expanded &&
-                            (first.upgrade ? (
-                              entry.items.map((q) => historyItemRow(q, true))
-                            ) : (
-                              <Table.Tr className="history-run-detail">
-                                <Table.Td colSpan={5} className="series-cell-indent">
-                                  <HistoryRunChips items={entry.items} mainSource={mainSource} />
-                                </Table.Td>
-                              </Table.Tr>
-                            ))}
-                        </Fragment>
-                      )
-                    })}
+                  <Table.Tbody ref={queueTbodyRef}>
+                    <Reflow within={queueTbodyRef} kind="row" order={queueOrder}>
+                      {queueItems.map((q, index) => {
+                        const hold =
+                          q.status === 'Queued' || q.status === 'RateLimited' ? queueHold(queuePause, q) : null
+                        const diskHold =
+                          hold === 'disk' ? queuePause?.diskHolds?.find((h) => h.rootFolderId === q.rootFolderId) : undefined
+                        const diskHoldText = diskHold ? diskHoldLine(diskHold.path, formatBytes(diskHold.freeBytes)) : null
+                        const etaSeconds = firstRowOfSeries.has(q.id) ? (seriesEta.get(q.seriesId)?.seconds ?? null) : null
+                        return (
+                          <QueueRow
+                            key={q.id}
+                            item={q}
+                            index={index}
+                            isLast={index === queueItems.length - 1}
+                            hold={hold}
+                            diskHoldText={diskHoldText}
+                            seriesPaused={isSeriesPaused(queuePause, q.seriesId)}
+                            etaSeconds={etaSeconds}
+                            canManageQueue={canManageQueue}
+                            reorderPending={reorder.isPending}
+                            pausePending={pauseSeries.isPending || resumeSeries.isPending}
+                            phone={phone}
+                            moveButton={moveButton}
+                            actions={queueRowActions}
+                          />
+                        )
+                      })}
+                    </Reflow>
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
             </Panel>
+          )}
+          </SkeletonSwap>
+          </div>
 
-            {historyPageCount > 1 && (
-              <Group justify="center">
-                <Pagination total={historyPageCount} value={historyPage} onChange={setHistoryPage} />
-              </Group>
+          {truncated && (
+            <Text size="xs" c="var(--ink-3)" mt="xs">
+              <Trans>
+                Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are still queued
+                and will download, they're just not listed here.
+              </Trans>
+            </Text>
+          )}
+
+          {reviewing !== null && (
+            <Suspense fallback={null}>
+              <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+            </Suspense>
+          )}
+
+          <ConfirmDialog
+            opened={removingRelease !== null}
+            onClose={() => setRemovingRelease(null)}
+            title={<Trans>Remove this release?</Trans>}
+            description={
+              removingCovers > 0 ? (
+                <Plural
+                  value={removingCovers}
+                  one="The chapter it was taken in place of stays wanted, but won't download until you or Smart Download queues it."
+                  other="The # chapters it was taken in place of stay wanted, but won't download until you or Smart Download queues them."
+                />
+              ) : undefined
+            }
+            confirmLabel={<Trans>Remove</Trans>}
+            loading={remove.isPending}
+            onConfirm={() => {
+              if (removingRelease === null) return
+              willLeave(`queue:row-${removingRelease}`)
+              remove.mutate({ id: removingRelease, blockRelease }, { onSuccess: () => setRemovingRelease(null) })
+            }}
+          >
+            <Checkbox
+              checked={blockRelease}
+              onChange={(e) => setBlockRelease(e.currentTarget.checked)}
+              label={t`Don't grab this release again`}
+            />
+          </ConfirmDialog>
+
+          <ConfirmDialog
+            opened={clearConfirmOpen}
+            onClose={() => setClearConfirmOpen(false)}
+            title={
+              <Plural
+                value={clearable}
+                one="Clear # queued download?"
+                other="Clear # queued downloads?"
+              />
+            }
+            items={[
+              ...(clearing?.waiting === 0
+                ? []
+                : [
+                    {
+                      effect: 'goes' as const,
+                      label: clearing ? (
+                        <Plural value={clearing.waiting} one="# waiting download" other="# waiting downloads" />
+                      ) : (
+                        <Trans>Waiting downloads</Trans>
+                      ),
+                      note:
+                        summary && summary.failed + summary.awaitingImport > 0 ? (
+                          <Trans>Failed ones and releases waiting for review go too.</Trans>
+                        ) : undefined,
+                    },
+                  ]),
+              ...(clearing?.running === 0
+                ? []
+                : [
+                    {
+                      effect: 'goes' as const,
+                      label: clearing ? (
+                        <Plural value={clearing.running} one="# download in progress" other="# downloads in progress" />
+                      ) : (
+                        <Trans>Downloads in progress</Trans>
+                      ),
+                      note: clearing?.running === 1 ? <Trans>It is cancelled.</Trans> : <Trans>They are cancelled.</Trans>,
+                    },
+                  ]),
+              { effect: 'stays', label: <Trans>Everything already downloaded</Trans> },
+              ...(importingReleases > 0
+                ? [{ effect: 'stays' as const, label: <Trans>A release being imported finishes</Trans> }]
+                : []),
+            ]}
+            confirmLabel={<Trans>Clear queue</Trans>}
+            loading={clear.isPending}
+            onConfirm={() => {
+              clear.mutate(undefined, { onSuccess: () => setClearConfirmOpen(false) })
+            }}
+          />
+
+          <Stack gap="sm" mt="xl">
+            <SectionHeader icon={IconHistory} title={t`History`} />
+
+            <SkeletonSwap
+              loading={!history && !historyQuery.isError}
+              skeleton={
+                <Stack gap="sm">
+                  <Skeleton h={36} w="min(26rem, 80%)" radius="sm" aria-hidden />
+                  <TableSkeleton columns={5} />
+                </Stack>
+              }
+            >
+            <Stack gap="sm">
+            {history && (history.total > 0 || historyFiltered) && (
+              <ListToolbar
+                label={t`Search and filter the history`}
+                search={{
+                  value: historySearch,
+                  onChange: (value) => {
+                    setHistorySearch(value)
+                    setHistoryPage(1)
+                  },
+                  onClear: () => {
+                    setHistorySearch('')
+                    setHistoryPage(1)
+                  },
+                  placeholder: t`Search series`,
+                  pending: historySearch !== debouncedHistorySearch || (debouncedHistorySearch !== '' && historyQuery.isPlaceholderData),
+                }}
+                filterCount={historyStatus === 'all' ? 0 : 1}
+                filters={
+                  <>
+                    <FilterMenuButton
+                      icon={IconListCheck}
+                      label={t`Status`}
+                      anyLabel={t`All`}
+                      value={historyStatus === 'all' ? null : historyStatus}
+                      onChange={(value) => {
+                        setHistoryStatus((value ?? 'all') as QueueHistoryStatusFilter)
+                        setHistoryPage(1)
+                      }}
+                      options={HISTORY_FILTERS.filter((filter) => filter.value !== 'all').map((filter) => ({
+                        value: filter.value,
+                        label: renderLabel(filter.label),
+                      }))}
+                    />
+                    <FilterToggleButton icon={IconStack} label={t`Grouped`} pressed={groupHistory} onChange={changeGroupHistory} />
+                  </>
+                }
+                count={
+                  groupHistory ? (
+                    <Plural value={history.total} one="# run" other="# runs" />
+                  ) : (
+                    <Plural value={history.itemTotal} one="# chapter" other="# chapters" />
+                  )
+                }
+                shown={groupHistory ? history.total : history.itemTotal}
+              />
             )}
-          </>
-        )}
-      </Stack>
+
+            {!history ? (
+              <LoadFailed query={historyQuery} />
+            ) : history.entries.length === 0 ? (
+              historyFiltered ? (
+                <EmptyState
+                  compact
+                  framed
+                  title={t`Nothing matches these filters`}
+                  actionLabel={t`Clear filters`}
+                  onAction={() => {
+                    setHistoryStatus('all')
+                    setHistorySearch('')
+                    setHistoryPage(1)
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  compact
+                  framed
+                  mood="asleep"
+                  title={t`No history yet`}
+                />
+              )
+            ) : (
+              <>
+                <Panel p={0} className="table-panel">
+                  <Table.ScrollContainer minWidth={640}>
+                    <Table className="panel-table activity-history-table" verticalSpacing="sm">
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>
+                            <Trans>Series</Trans>
+                          </Table.Th>
+                          <Table.Th data-priority="low">
+                            <Trans>Source</Trans>
+                          </Table.Th>
+                          <Table.Th>
+                            <Trans>Status</Trans>
+                          </Table.Th>
+                          <Table.Th data-priority="low">
+                            <Trans>Completed</Trans>
+                          </Table.Th>
+                          <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {history.entries.map((entry) => {
+                          if (entry.items.length === 1) return historyItemRow(entry.items[0])
+                          const runKey = entry.items[entry.items.length - 1].id
+                          const expanded = expandedRuns.has(runKey)
+                          const first = entry.items[0]
+                          const runTitle = first.seriesTitle
+                          const count = entry.items.length
+                          const sources = sourceCounts(entry.items)
+                          const [mainSource] = sources[0]
+                          const others = sources.slice(1).map(([source, n]) => {
+                            const name = sourceLabel(source)
+                            return plural(n, { one: `# from ${name}`, other: `# from ${name}` })
+                          })
+                          const status = historyRunStatus(entry.items)
+                          return (
+                            <Fragment key={`run-${runKey}`}>
+                              <Table.Tr
+                                className="history-run-head"
+                                onClick={(event) => {
+                                  if ((event.target as HTMLElement).closest('a, button, input')) return
+                                  toggleRun(runKey)
+                                }}
+                              >
+                                <Table.Td>
+                                  <SeriesLine
+                                    seriesId={first.seriesId}
+                                    title={first.seriesTitle}
+                                    coverUrl={first.seriesCoverUrl}
+                                    meta={[historyRunRange(entry.items)]}
+                                    pills={
+                                      <Badge size="sm" variant="light" color="var(--neutral)">
+                                        {plural(count, { one: '# chapter', other: '# chapters' })}
+                                      </Badge>
+                                    }
+                                  />
+                                </Table.Td>
+                                <Table.Td data-priority="low">
+                                  <Stack gap={2}>
+                                    <Group gap={4} wrap="nowrap">
+                                      <Text size="sm" c="var(--ink-3)">
+                                        {sourceLabel(mainSource)}
+                                      </Text>
+                                      {first.upgrade && (
+                                        <Badge size="sm" variant="light" color="var(--info)">
+                                          <Trans>Upgrade</Trans>
+                                        </Badge>
+                                      )}
+                                    </Group>
+                                    {others.length > 0 && (
+                                      <Text size="xs" c="var(--ink-3)">
+                                        {others.join(', ')}
+                                      </Text>
+                                    )}
+                                  </Stack>
+                                </Table.Td>
+                                <Table.Td>
+                                  <StatusDot tone={status.tone}>{status.text}</StatusDot>
+                                </Table.Td>
+                                <Table.Td data-priority="low">
+                                  <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
+                                    {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
+                                  </Text>
+                                </Table.Td>
+                                <Table.Td>
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="var(--neutral)"
+                                    onClick={() => toggleRun(runKey)}
+                                    aria-label={t`Chapters of ${runTitle}`}
+                                    aria-expanded={expanded}
+                                  >
+                                    {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+                                  </ActionIcon>
+                                </Table.Td>
+                              </Table.Tr>
+                              {expanded &&
+                                (first.upgrade ? (
+                                  entry.items.map((q) => historyItemRow(q, true))
+                                ) : (
+                                  <Table.Tr className="history-run-detail">
+                                    <Table.Td colSpan={5} className="series-line-indent">
+                                      <HistoryRunChips items={entry.items} mainSource={mainSource} />
+                                    </Table.Td>
+                                  </Table.Tr>
+                                ))}
+                            </Fragment>
+                          )
+                        })}
+                      </Table.Tbody>
+                    </Table>
+                  </Table.ScrollContainer>
+                </Panel>
+
+                {historyPageCount > 1 && (
+                  <Group justify="center">
+                    <Pagination total={historyPageCount} value={historyPage} onChange={setHistoryPage} />
+                  </Group>
+                )}
+              </>
+            )}
+            </Stack>
+            </SkeletonSwap>
+          </Stack>
         </Tabs.Panel>
 
         <Tabs.Panel value="upgrades">
+          <SkeletonSwap
+            loading={upgradesSummary ? upgradeHistoryQuery.isPending : !upgradesSummaryQuery.isError}
+            skeleton={<TableSkeleton columns={4} rows={4} />}
+          >
           {!upgradesSummary ? (
-            upgradesSummaryQuery.isError ? (
-              <LoadFailed query={upgradesSummaryQuery} />
-            ) : (
-              <TableSkeleton columns={4} rows={4} />
-            )
-          ) : upgradeHistoryQuery.isPending ? (
-            <TableSkeleton columns={4} rows={4} />
+            <LoadFailed query={upgradesSummaryQuery} />
           ) : upgradesUnset ? (
             <EmptyState
               compact
@@ -1705,11 +1768,12 @@ export default function ActivityPage() {
                                 return (
                                   <Table.Tr key={entry.key}>
                                     <Table.Td>
-                                      <SeriesCell
+                                      <SeriesLine
                                         seriesId={first.seriesId}
                                         title={first.seriesTitle}
                                         coverUrl={first.seriesCoverUrl}
-                                        detail={chapterRowLabel(first)}
+                                        meta={[chapterRowLabel(first)]}
+                                        metaLines={2}
                                       />
                                     </Table.Td>
                                     <Table.Td>
@@ -1759,28 +1823,25 @@ export default function ActivityPage() {
                                 <Fragment key={entry.key}>
                                   <Table.Tr>
                                     <Table.Td>
-                                      <Group gap={6} wrap="nowrap" justify="space-between">
-                                        <SeriesCell
-                                          seriesId={first.seriesId}
-                                          title={first.seriesTitle}
-                                          coverUrl={first.seriesCoverUrl}
-                                          detail={
-                                            <span style={{ overflowWrap: 'anywhere' }}>
-                                              <Trans>{fileName} replaced {filesText}</Trans>
-                                            </span>
-                                          }
-                                        />
-                                        <ActionIcon
-                                          variant="subtle"
-                                          color="var(--neutral)"
-                                          size="sm"
-                                          onClick={() => toggleGroup(groupId)}
-                                          aria-label={expanded ? t`Hide replaced files` : t`Show replaced files`}
-                                          aria-expanded={expanded}
-                                        >
-                                          {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-                                        </ActionIcon>
-                                      </Group>
+                                      <SeriesLine
+                                        seriesId={first.seriesId}
+                                        title={first.seriesTitle}
+                                        coverUrl={first.seriesCoverUrl}
+                                        meta={[<Trans key="replaced">{fileName} replaced {filesText}</Trans>]}
+                                        metaLines={2}
+                                        end={
+                                          <ActionIcon
+                                            variant="subtle"
+                                            color="var(--neutral)"
+                                            size="sm"
+                                            onClick={() => toggleGroup(groupId)}
+                                            aria-label={expanded ? t`Hide replaced files` : t`Show replaced files`}
+                                            aria-expanded={expanded}
+                                          >
+                                            {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+                                          </ActionIcon>
+                                        }
+                                      />
                                     </Table.Td>
                                     <Table.Td>
                                       <Text size="sm" c="var(--ink-3)">
@@ -1820,7 +1881,7 @@ export default function ActivityPage() {
                                   {expanded &&
                                     entry.rows.map((row) => (
                                       <Table.Tr key={row.id}>
-                                        <Table.Td colSpan={2} className="series-cell-indent">
+                                        <Table.Td colSpan={2} className="series-line-indent">
                                           <Text size="xs" c="var(--ink-3)">
                                             <MetaList
                                               inline
@@ -1861,12 +1922,12 @@ export default function ActivityPage() {
                   title={t`Cutoff unmet`}
                   count={upgradesSummary.profilesConfigured ? cutoffUnmet?.total : undefined}
                 />
+                <SkeletonSwap
+                  loading={!cutoffUnmet && !cutoffUnmetQuery.isError}
+                  skeleton={<TableSkeleton columns={5} rows={4} />}
+                >
                 {!cutoffUnmet ? (
-                  cutoffUnmetQuery.isError ? (
-                    <LoadFailed query={cutoffUnmetQuery} />
-                  ) : (
-                    <TableSkeleton columns={5} rows={4} />
-                  )
+                  <LoadFailed query={cutoffUnmetQuery} />
                 ) : !upgradesSummary.profilesConfigured ? (
                   <EmptyState
                     compact
@@ -1891,7 +1952,7 @@ export default function ActivityPage() {
                     title={t`Every file meets its cutoff`}
                   />
                 ) : (
-                  <>
+                  <Stack gap="sm">
                     <Panel p={0} className="table-panel">
                       <Table.ScrollContainer minWidth={780}>
                         <Table className="panel-table activity-upgrades-table" verticalSpacing="sm">
@@ -1910,12 +1971,12 @@ export default function ActivityPage() {
                               return (
                               <Table.Tr key={row.fileId}>
                                 <Table.Td>
-                                  <SeriesCell
+                                  <SeriesLine
                                     seriesId={row.seriesId}
                                     title={row.seriesTitle}
                                     coverUrl={row.seriesCoverUrl}
-                                    detail={chapterRowLabel(row)}
-                                    small
+                                    meta={[chapterRowLabel(row)]}
+                                    metaLines={2}
                                   />
                                 </Table.Td>
                                 <Table.Td>
@@ -1951,12 +2012,14 @@ export default function ActivityPage() {
                         <Pagination total={upgradesPageCount} value={upgradesPage} onChange={setUpgradesPage} />
                       </Group>
                     )}
-                  </>
+                  </Stack>
                 )}
+                </SkeletonSwap>
               </Stack>
               )}
             </Stack>
           )}
+          </SkeletonSwap>
         </Tabs.Panel>
       </Tabs>
     </SurfaceFrame>

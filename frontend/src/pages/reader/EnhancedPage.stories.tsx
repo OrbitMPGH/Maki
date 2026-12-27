@@ -242,7 +242,7 @@ export const UpscaleFadesInOnAPageOnScreen: Story = {
     await waitFor(() => expect(events).toContain('showing:true'))
     observer.disconnect()
     await expect(events).toContain('fade')
-    await expect(events).toContain('fade:reader-enhanced-in')
+    await expect(events).toContain('fade:mv-fade')
     await expect(events.indexOf('fade')).toBeLessThan(events.indexOf('showing:true'))
     await waitFor(() => expect(serverImage(canvasElement)?.dataset.fade).toBeUndefined())
   },

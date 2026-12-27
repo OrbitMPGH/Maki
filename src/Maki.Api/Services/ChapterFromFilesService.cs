@@ -101,13 +101,18 @@ public class ChapterFromFilesService(
 
         // The languages each number and each volume entry already has, kept up to date as rows are built,
         // so a file's numbers are checked against them rather than against every chapter of the series.
-        var numberLanguages = new Dictionary<decimal, List<string>>();
+        // Volume 2's chapter 1 is a chapter of its own only when the numbering starts over in each volume.
+        var files = unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var restarts = VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
+            .Concat(files.Select(f => (f.Parsed.Number ?? f.Parsed.Chapters?.First, f.Parsed.Volume))));
+        var numberLanguages = new Dictionary<decimal, List<(string Language, int? Volume)>>();
         var volumeEntryLanguages = new Dictionary<int, List<string>>();
         void Note(Chapter c)
         {
             if (c.Number is { } number)
             {
-                (numberLanguages.TryGetValue(number, out var list) ? list : numberLanguages[number] = []).Add(ChapterFileLanguage.Of(c));
+                (numberLanguages.TryGetValue(number, out var list) ? list : numberLanguages[number] = [])
+                    .Add((ChapterFileLanguage.Of(c), c.Volume));
             }
 
             if (Chapter.IsVolumeEntry(c) && c.Volume is { } entryVolume)
@@ -117,15 +122,18 @@ public class ChapterFromFilesService(
             }
         }
 
-        static bool Has<TKey>(Dictionary<TKey, List<string>> languages, TKey key, string language) where TKey : notnull =>
-            languages.TryGetValue(key, out var list) && list.Any(l => SourceLanguages.Same(l, language));
+        bool HasNumber(decimal number, int? volume, string language) =>
+            numberLanguages.TryGetValue(number, out var list) && list.Any(l => SourceLanguages.Same(l.Language, language) &&
+                (!restarts || VolumeNumbering.SameVolume(l.Volume, volume)));
+        bool HasVolumeEntry(int volume, string language) =>
+            volumeEntryLanguages.TryGetValue(volume, out var list) && list.Any(l => SourceLanguages.Same(l, language));
 
         foreach (var chapter in chapters)
         {
             Note(chapter);
         }
 
-        foreach (var file in unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+        foreach (var file in files)
         {
             // A name that could be several of the series' languages names none of them.
             var language = fileLanguage ?? ChapterFileLanguage.FromName(file.Path, seriesLanguages) switch
@@ -145,7 +153,7 @@ public class ChapterFromFilesService(
                 ? [parsed.Number!.Value]
                 : parsed.Contents(markers(file.Path), parsed.NamedChapters.Select(n => (decimal?)n));
             var fresh = numbers
-                .Where(n => n > 0 && !Has(numberLanguages, n, language) &&
+                .Where(n => n > 0 && !HasNumber(n, volume, language) &&
                             folded?.Any(p => p.Number == n && SourceLanguages.Same(p.Language, language)) is not true)
                 .ToList();
             foreach (var number in fresh)
@@ -169,7 +177,7 @@ public class ChapterFromFilesService(
 
             for (var v = parsed.Volume!.Value; v <= (parsed.VolumeEnd ?? parsed.Volume.Value); v++)
             {
-                if (v <= above || Has(volumeEntryLanguages, v, language))
+                if (v <= above || HasVolumeEntry(v, language))
                 {
                     continue;
                 }
@@ -230,7 +238,7 @@ public class ChapterFromFilesService(
         {
             var takers = ChapterOrder.Sort(
                 chapters.Where(c => c.Number != null && c.ChapterFileId == entry.ChapterFileId),
-                c => c.Number, c => c.Volume, c => c.Id);
+                c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
             foreach (var row in rows.Where(p => p.ChapterId == entry.Id).ToList())
             {
                 var free = takers.Where(t => !rows.Any(p => p.UserId == row.UserId && p.ChapterId == t.Id)).ToList();

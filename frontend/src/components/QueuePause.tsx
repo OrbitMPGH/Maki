@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Group, Popover, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Group, Popover, Stack, Text, TextInput } from '@mantine/core'
 import { IconClockPlay, IconPlayerPause, IconPlayerPlay, IconWorld } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -47,11 +47,20 @@ type PausePage = 'main' | 'scope' | 'resume'
 
 const PAUSE_PARENTS: Record<PausePage, PausePage> = { main: 'main', scope: 'main', resume: 'main' }
 
+/** That everything is paused, and until when, on one line for the page bar. Nothing while downloads run. */
+export function QueuePauseState() {
+  const { t } = useLingui()
+  const all = useQueuePause().data?.all
+  if (!all) return null
+  const time = all.until ? untilText(all.until) : null
+  return <>{time ? t`Downloads paused until ${time}` : t`Downloads paused`}</>
+}
+
 /**
  * A drill panel for pausing every scraper download, or one source's. While everything is paused the
- * button resumes instead.
+ * button resumes instead. `iconOnly` for a phone's page header, `size="xs"` for the page bar.
  */
-export function QueuePauseButton() {
+export function QueuePauseButton({ iconOnly = false, size }: { iconOnly?: boolean; size?: 'xs' }) {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const sources = useSources().data
@@ -115,6 +124,14 @@ export function QueuePauseButton() {
       onError: () => notifications.show({ message: t`Couldn't resume the downloads`, color: 'var(--danger)' }),
     })
 
+  const label = paused ? t`Resume downloads` : t`Pause downloads`
+  const press = {
+    variant: paused ? 'light' : 'default',
+    loading: resume.isPending,
+    'aria-expanded': paused ? undefined : open,
+    onClick: () => (open ? setOpen(false) : paused ? resumeAll() : openPanel()),
+  }
+
   return (
     <Popover
       opened={open}
@@ -129,15 +146,19 @@ export function QueuePauseButton() {
     >
       <Popover.Target>
         {/* One button for both, so focus still has a place to return to when a pause closes the panel. */}
-        <Button
-          variant={paused ? 'light' : 'default'}
-          leftSection={paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
-          loading={resume.isPending}
-          aria-expanded={paused ? undefined : open}
-          onClick={() => (open ? setOpen(false) : paused ? resumeAll() : openPanel())}
-        >
-          {paused ? <Trans>Resume downloads</Trans> : <Trans>Pause downloads</Trans>}
-        </Button>
+        {iconOnly ? (
+          <ActionIcon {...press} size="input-sm" aria-label={label}>
+            {paused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
+          </ActionIcon>
+        ) : (
+          <Button
+            {...press}
+            size={size}
+            leftSection={paused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
+          >
+            {label}
+          </Button>
+        )}
       </Popover.Target>
       <Popover.Dropdown
         p={6}
@@ -227,9 +248,10 @@ export function QueuePauseButton() {
 
 /**
  * One line per active pause, each with its own Resume, plus one per root folder held for disk space,
- * which lifts by itself. Renders nothing while the queue is running.
+ * which lifts by itself. Renders nothing while the queue is running. `disk` false leaves the folders out,
+ * for a page that already says it above.
  */
-export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
+export function QueuePauseBanner({ canManage, disk = true }: { canManage: boolean; disk?: boolean }) {
   const { t } = useLingui()
   const sourceLabel = useSourceLabel()
   const pause = useQueuePause().data
@@ -237,7 +259,7 @@ export function QueuePauseBanner({ canManage }: { canManage: boolean }) {
   const resumeSeries = useResumeSeriesQueue()
 
   const series = pause?.series ?? []
-  const diskHolds = pause?.diskHolds ?? []
+  const diskHolds = (disk ? pause?.diskHolds : undefined) ?? []
   if (!pause || (pause.all === null && pause.sources.length === 0 && series.length === 0 && diskHolds.length === 0)) {
     return null
   }

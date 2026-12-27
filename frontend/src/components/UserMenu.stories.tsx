@@ -76,3 +76,13 @@ export const SignOut: Story = {
     await waitFor(() => expect(canvas.queryByText('Maki')).toBeNull())
   },
 }
+
+/** The avatar alone, at the end of a phone's top bar. */
+export const Compact: Story = {
+  args: { compact: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Account menu, Maki' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await waitFor(async () => expect(await body.findByRole('menuitem', { name: 'Sign out' })).toBeVisible())
+  },
+}

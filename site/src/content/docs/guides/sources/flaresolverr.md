@@ -47,11 +47,12 @@ compose file, use the service name, for example `http://flaresolverr:8191`.
 
 ## Set the URL in Maki
 
-1. In **Settings → Downloads**, find the **FlareSolverr** card.
+1. In **Settings → Downloads → Connections**, open the **FlareSolverr** row.
 2. Enter the URL, such as `http://flaresolverr:8191` (the placeholder shows `http://localhost:8191`).
-3. Select **Test** to check that Maki can reach it, then save. The card keeps the last result:
-   **Connected** or **Failed** with the reason and when it ran, or **Not tested**. Changing the
-   address puts it back to Not tested.
+3. Select **Test** to check that Maki can reach it, then save. The row keeps the last result:
+   **Connected** or **Failing** with the reason and when it ran, or **Not tested**. Changing the
+   address puts it back to Not tested. **Test all** at the top of Connections asks every service that
+   is set up.
 
 ![The FlareSolverr card with a URL field, a Test button and the status Not tested](../../../../assets/ui/settings/flaresolverr.webp)
 

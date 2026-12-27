@@ -79,7 +79,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     public async Task A_winning_copy_replaces_the_file_at_the_same_path_and_trashes_the_old_one()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
-        await _world.Archives.GetAsync(_fileId, _original.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _original.Length, 0, _path);
         var loadsBefore = _world.Archives.Loads;
         DateTime dateAdded;
         using (var db = _world.Db.NewContext())
@@ -97,7 +97,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(160, ChapterFileMeasurer.MeasureArchive(_path, 0, CancellationToken.None).MedianWidth);
         Assert.False(File.Exists(TmpPath(itemId)));
 
-        await _world.Archives.GetAsync(_fileId, _original.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _original.Length, 0, _path);
         Assert.Equal(loadsBefore + 1, _world.Archives.Loads);
 
         using var check = _world.Db.NewContext();

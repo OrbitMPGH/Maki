@@ -3,7 +3,7 @@
    Paths are relative to this file, so link it from wherever the mockup lives. Needs
    frontend/node_modules (run `npm ci` in frontend/ once). See docs/mockup-baseline.md.
 
-   Do not open theme.css to look up values: it is 16k lines (about 120k tokens). Use the tokens
+   Do not open theme.css to look up values: it is over 17k lines (about 120k tokens). Use the tokens
    through var(); their names are listed in docs/mockup-baseline.md. Only grep -n theme.css for the
    class names of the surface you are changing. */
 

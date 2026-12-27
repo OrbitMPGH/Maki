@@ -15,6 +15,7 @@ import {
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
+  type PickedState,
 } from './ChapterTableRows'
 import type { FileOrigin, VolumeGroup } from './chapterTable'
 import { useChapterTableWindow } from './useChapterTableWindow'
@@ -71,6 +72,8 @@ export interface ChapterTableBodyProps {
   fileOrigin: (name: string, releaseName: string | null) => FileOrigin
   renderLabel: (label: string | MessageDescriptor) => string
   chapterRowActions: ChapterRowActions
+  /** The chapter Read opens, marked in its row. */
+  nextChapterId: number | undefined
 }
 
 /**
@@ -124,6 +127,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
   fileOrigin,
   renderLabel,
   chapterRowActions,
+  nextChapterId,
 }: ChapterTableBodyProps) {
   const tableWindow = useChapterTableWindow(
     shownRows,
@@ -138,6 +142,12 @@ export const ChapterTableBody = memo(function ChapterTableBody({
   useEffect(() => {
     onWindowChange()
   }, [onWindowChange, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+
+  const pickedOf = (chapters: ChapterDto[]): PickedState | undefined => {
+    if (!selectMode) return undefined
+    const count = chapters.reduce((n, c) => (selected.has(c.id) ? n + 1 : n), 0)
+    return count === 0 ? 'none' : count === chapters.length ? 'all' : 'some'
+  }
 
   const renderRow = (row: RenderedRow, index: number, pinned = false) => {
     if (row.kind === 'volume') {
@@ -159,6 +169,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
           downloadDisabled={archived}
           wantedPending={wantedPending}
           downloadPending={downloadPending}
+          picked={pickedOf(row.group.chapters)}
           actions={volumeRowActions}
           rowIndex={index}
           pinned={pinned}
@@ -176,6 +187,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
           readTracking={readTracking}
           canEditMetadata={canEditMetadata}
           wantedPending={wantedPending}
+          picked={pickedOf(row.rows)}
           actions={spanRowActions}
           rowIndex={index}
         />
@@ -187,6 +199,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
       <ChapterRow
         key={c.id}
         chapter={c}
+        next={c.id === nextChapterId}
         progress={readProgress.get(c.id)}
         noteCounts={noteCounts.get(c.id)}
         queueItem={queueByChapterId.get(c.id)}

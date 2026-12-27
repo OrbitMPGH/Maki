@@ -1,8 +1,10 @@
-import { useMemo } from 'react'
-import { Button, Group, Switch, Text } from '@mantine/core'
+import { useMemo, type ChangeEvent } from 'react'
+import { Button, Group, Stack, Switch, Text } from '@mantine/core'
 import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
 import { notifications } from '../lib/toast'
 import { Note } from './ui/Note'
+import { SettingRow } from './settings/SettingRow'
+import { SettingsRows, SettingsRowsBlock } from './settings/SettingsRow'
 import { IconCheck } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
@@ -71,11 +73,14 @@ export function RecommendationModelSwitch({
   onSelect,
   busy,
   description,
+  row = false,
 }: {
   status: RecommendationIndexStatus | undefined
   onSelect: (kind: string) => void
   busy: boolean
   description?: string
+  /** A row and a block for a Settings card without padding, instead of a switch with its label. */
+  row?: boolean
 }) {
   const selected = status?.embeddingModel ?? ON_MODEL
   const running = status?.running ?? false
@@ -96,16 +101,15 @@ export function RecommendationModelSwitch({
   const { t, i18n } = useLingui()
   const line = useMemo(() => statusLine(status), [status, i18n.locale])
 
-  return (
-    <>
-      <Switch
-        label={t`Semantic search and recommendations`}
-        description={description ?? t`Uses about 150 MB of RAM.`}
-        checked={selected !== 'off'}
-        disabled={disabled}
-        onChange={(e) => onSelect(e.currentTarget.checked ? ON_MODEL : 'off')}
-      />
+  const label = t`Semantic search and recommendations`
+  const hint = description ?? t`Uses about 150 MB of RAM.`
+  const toggle = {
+    checked: selected !== 'off',
+    onChange: (e: ChangeEvent<HTMLInputElement>) => onSelect(e.currentTarget.checked ? ON_MODEL : 'off'),
+  }
 
+  const state = (
+    <Stack gap="sm">
       {(running || switching || pct !== null) && !complete && selected !== 'off' && (
         <ProgressBar
           // Blue is work under way; once it stands still the bar is a plain share.
@@ -114,19 +118,17 @@ export function RecommendationModelSwitch({
           value={running ? pct : switching ? null : (pct ?? 0)}
           tone={status?.lastError ? 'danger' : undefined}
           label={t`Model download progress`}
-          style={{ marginTop: 'var(--mantine-spacing-sm)' }}
         />
       )}
 
       <Group justify="space-between">
-        <Group gap={6} mt="sm" wrap="nowrap">
+        <Group gap={6} wrap="nowrap">
           {complete && <IconCheck size={16} color="var(--ok)" aria-hidden style={{ flexShrink: 0 }} />}
           <Text size="sm">{line}</Text>
         </Group>
         <Button
           variant="default"
           size="xs"
-          mt="sm"
           loading={download.isPending}
           disabled={!status || running || switching || download.isPending || off}
           onClick={() =>
@@ -161,6 +163,23 @@ export function RecommendationModelSwitch({
           <Trans>Last error: {lastError}</Trans>
         </Note>
       )}
-    </>
+    </Stack>
+  )
+
+  if (row) {
+    return (
+      <>
+        <SettingsRows>
+          <SettingRow label={label} hint={hint} disabled={disabled} control={<Switch {...toggle} />} />
+        </SettingsRows>
+        <SettingsRowsBlock>{state}</SettingsRowsBlock>
+      </>
+    )
+  }
+  return (
+    <Stack gap="sm">
+      <Switch label={label} description={hint} disabled={disabled} {...toggle} />
+      {state}
+    </Stack>
   )
 }

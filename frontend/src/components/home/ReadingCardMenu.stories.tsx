@@ -44,7 +44,7 @@ export const RemoveShowsUndo: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
     await userEvent.click(await body.findByRole('menuitem', { name: 'Remove from Continue reading' }))
-    await expect(await body.findByText(/Removed Lanterns Over Kasumi/)).toBeVisible()
+    await expect(await body.findByText('Removed until you read it again')).toBeVisible()
     await waitFor(() => expect(hideRequested).toHaveBeenCalledWith('1'))
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(body.queryByRole('button', { name: 'Undo' })).toBeNull())

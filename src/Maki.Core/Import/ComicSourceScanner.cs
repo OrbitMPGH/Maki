@@ -1,4 +1,8 @@
+using System.Globalization;
 using System.IO.Compression;
+using Maki.Core.Io;
+using Maki.Core.Naming;
+using Maki.Core.Parsing;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using SharpCompress.Archives;
@@ -51,14 +55,17 @@ public static class ComicSourceScanner
     /// The walk is recursive but the import is flat: everything lands in the series folder under
     /// its own name, so two sources that would produce the same name can never both be imported —
     /// the second would find the first already there and link the same bytes twice. Dropping it
-    /// here is what keeps the plan honest about that.
+    /// here is what keeps the plan honest about that. The exception is a pack with a folder per volume
+    /// whose files start at 001 in each: those take their folder's name in front (<see cref="ByVolumeFolder"/>).
     /// </para>
     /// <para>
     /// <paramref name="rootName"/> names loose pages lying directly in <paramref name="contentPath"/>
     /// as if the folder had that name, for a preview of a folder that is renamed before it is built.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<ComicSource> Scan(string contentPath, string? rootName = null)
+    /// <param name="unreadable">Told of each subfolder that cannot be listed, instead of the scan throwing.</param>
+    public static IReadOnlyList<ComicSource> Scan(
+        string contentPath, string? rootName = null, Action<string, Exception>? unreadable = null)
     {
         List<ComicSource> found = [];
         if (File.Exists(contentPath))
@@ -67,26 +74,64 @@ public static class ComicSourceScanner
         }
         else if (Directory.Exists(contentPath))
         {
-            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(contentPath)
+            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(contentPath, IsUserFolder, unreadable)
                          .Where(IsArchiveOrPdf)
                          .OrderBy(f => f, StringComparer.Ordinal))
             {
                 found.AddRange(FromArchive(file));
             }
 
-            found.AddRange(LooseImageFolders(contentPath, rootName));
+            found.AddRange(LooseImageFolders(contentPath, rootName, unreadable is null ? null : (_, _) => { }));
         }
 
         return found
             // Without the extension so "X.pdf" and the "X.cbz" a previous import made of it
             // collide too, not only two archive kinds that would both produce "X.cbz".
             .GroupBy(s => System.IO.Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase)
+            .SelectMany(ByVolumeFolder)
             // A folder holding both "X.cbr" and the "X.cbz" a previous import made of it wants the
             // finished one, whichever way round the two sort. Ready-to-place kinds (Cbz/Zip/Pdf)
             // outrank one that still needs repacking, and Cbz outranks the other ready kinds.
             .Select(g => g.OrderBy(Preference).First())
             .ToList();
     }
+
+    /// <summary>
+    /// Comics sharing one name, told apart by the volume folders they lie in ("Vol 1/001.cbz" and
+    /// "Vol 2/001.cbz" become "Vol 1 Ch.001.cbz" and "Vol 2 Ch.001.cbz"); one group when their folders name no
+    /// two volumes.
+    /// </summary>
+    private static IEnumerable<IGrouping<string, ComicSource>> ByVolumeFolder(IGrouping<string, ComicSource> same)
+    {
+        var folders = same
+            .Select(s => (Source: s, Folder: FolderOf(s)))
+            .Select(x => (x.Source, x.Folder, ReleaseNameParser.ParseFileName(x.Folder).Volume))
+            .ToList();
+        // A bare number after a volume is not read as a chapter ("Vol 1 001a"), so one gets the marker.
+        static string Named(string folder, string name) => FileNameSanitizer.Fit(
+            ReleaseNameParser.ParseFileName(name).IsChapter && !ReleaseNameParser.ParseFileName($"{folder} {name}").IsChapter
+                ? $"{folder} Ch.{name}"
+                : $"{folder} {name}", FileNameSanitizer.LongestName);
+        static string FolderOf(ComicSource s) =>
+            System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(s.Entry?.Replace(Backslash, '/')) is { Length: > 0 } inside
+                ? inside
+                : System.IO.Path.GetDirectoryName(s.Path)) ?? "";
+        return folders.Select(f => f.Volume).OfType<int>().Distinct().Count() < 2
+            ? [same]
+            : folders
+                .Select(f => f.Volume is null ? f.Source : f.Source with { Name = Named(f.Folder, f.Source.Name) })
+                .GroupBy(s => System.IO.Path.GetFileNameWithoutExtension(s.Name), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The uncompressed sizes of a comic's pages, smallest first; empty when it cannot be read.</summary>
+    public static IReadOnlyList<long> PageSizes(ComicSource source) =>
+        source.Kind == ComicSourceKind.LooseImages
+            ? [.. source.Pages.Select(p => new FileInfo(System.IO.Path.Combine(source.Path, p)).Length).Order()]
+            : PageSizes(source.Path);
+
+    /// <inheritdoc cref="PageSizes(ComicSource)"/>
+    public static IReadOnlyList<long> PageSizes(string archive) =>
+        [.. Entries(archive, IsZipContainer(archive)).Where(e => CbzReader.IsImage(e.Name)).Select(e => e.Size).Order()];
 
     /// <summary>
     /// Which of two comics producing one name is used, lowest first: a CBZ, then another kind that
@@ -136,11 +181,11 @@ public static class ComicSourceScanner
         }
 
         var isZip = IsZipContainer(path);
-        var entries = Entries(path, isZip);
+        var entries = Entries(path, isZip, out var locked);
         var pages = entries
             .Where(e => CbzReader.IsImage(e.Name))
             .Select(e => e.Name)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, NaturalFileNameComparer.Instance)
             .ToList();
 
         if (pages.Count > 0)
@@ -153,7 +198,7 @@ public static class ComicSourceScanner
                     ? ComicSourceKind.Cbz
                     : ComicSourceKind.Zip;
 
-            return [new ComicSource(CbzName(path), kind, path, new FileInfo(path).Length, pages)];
+            return [new ComicSource(CbzName(path), kind, path, new FileInfo(path).Length, pages) { Locked = locked }];
         }
 
         // No pages of its own: an archive of archives, one per chapter. Each inner one is its own
@@ -165,19 +210,50 @@ public static class ComicSourceScanner
             .ToList();
     }
 
-    private static IEnumerable<ComicSource> LooseImageFolders(string root, string? rootName) =>
-        LibraryPaths.EnumerateDirectoriesNoLinks(root)
+    /// <summary>A picture kept beside comics rather than a page of one: cover, folder or poster, or the folder's own name.</summary>
+    public static bool IsCover(string path)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(path);
+        return LocalSeriesMetadata.CoverNames.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+               string.Equals(name, System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsEbook(string path) =>
+        System.IO.Path.GetExtension(path).ToLowerInvariant() is ".epub" or ".mobi" or ".azw" or ".azw3";
+
+    /// <summary>
+    /// Not a system folder and not a hidden one, as in the health scan: a torrent client keeps the files nobody
+    /// asked for in ".unwanted", and a trash folder holds what was deleted.
+    /// </summary>
+    public static bool IsUserFolder(string directory) =>
+        !LibraryPaths.IsSystemFolder(directory) && !System.IO.Path.GetFileName(directory).StartsWith('.');
+
+    private static string[] FilesIn(string directory, bool skipUnreadable)
+    {
+        try
+        {
+            return Directory.GetFiles(directory);
+        }
+        catch (Exception ex) when (skipUnreadable && ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static IEnumerable<ComicSource> LooseImageFolders(
+        string root, string? rootName, Action<string, Exception>? unreadable) =>
+        LibraryPaths.EnumerateDirectoriesNoLinks(root, IsUserFolder, unreadable)
             .Append(root)
             .OrderBy(d => d, StringComparer.Ordinal)
             .Select(directory => new
             {
                 Directory = directory,
-                Files = Directory.GetFiles(directory).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+                Files = FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, NaturalFileNameComparer.Instance).ToList()
             })
             // A folder holding an archive or a PDF is that comic's, not a loose set: the images
             // beside it are as likely to be a cover or a sample as they are to be a chapter nobody
-            // packed.
-            .Where(x => x.Files.Any(f => CbzReader.IsImage(f)) && !x.Files.Any(IsArchiveOrPdf))
+            // packed. The same goes for an e-book, and for a folder whose only pictures are its cover.
+            .Where(x => x.Files.Any(f => CbzReader.IsImage(f) && !IsCover(f)) && !x.Files.Any(f => IsArchiveOrPdf(f) || IsEbook(f)))
             .Select(x => new ComicSource(
                 (rootName is not null && string.Equals(x.Directory, root, StringComparison.Ordinal) ? rootName : new DirectoryInfo(x.Directory).Name) +
                 ".cbz",
@@ -187,13 +263,18 @@ public static class ComicSourceScanner
                 x.Files.Where(CbzReader.IsImage).Select(System.IO.Path.GetFileName).ToList()!));
 
     /// <summary>Entry name and uncompressed size for every file in an archive; empty if unreadable.</summary>
-    internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip)
+    internal static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip) => Entries(path, isZip, out _);
+
+    /// <param name="locked">Whether it is a zip whose pages need a password.</param>
+    private static IReadOnlyList<(string Name, long Size)> Entries(string path, bool isZip, out bool locked)
     {
+        locked = false;
         try
         {
             if (isZip)
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
+                locked = EncryptedArchive.HasEncryptedPage(zip);
                 return zip.Entries
                     .Where(e => e.Name.Length > 0)
                     .Select(e => (e.FullName, e.Length))
@@ -208,7 +289,7 @@ public static class ComicSourceScanner
         }
         catch
         {
-            return [];
+            return isZip ? [] : SevenZipExtractor.TryList(path) ?? [];
         }
     }
 

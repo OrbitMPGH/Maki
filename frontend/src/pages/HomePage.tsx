@@ -68,6 +68,7 @@ import { SectionHeader, SectionTagContext } from '../components/ui/SectionHeader
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { useConnectivity } from '../lib/connectivity'
+import { useLastExit } from '../lib/reflow'
 import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
 import { useOfflineChapters } from '../pwa/offlineChapters'
 
@@ -160,6 +161,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   const recentLoading = recentQueryLoading || (on('recent') && homeBundlePending)
   // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: fromAnime, isLoading: fromAnimeQueryLoading } = useHomeFromAnime(on('fromanime') && !homeBundlePending)
+  const showFromAnime = useLastExit(fromAnime?.items.length ?? 0)
   const fromAnimeLoading = fromAnimeQueryLoading || (on('fromanime') && homeBundlePending)
   // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: rails, isLoading: railsQueryLoading } = useDiscover(0, needsDiscover && on('popular') && !homeBundlePending, 'popular')
@@ -325,7 +327,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     fromanime: fromAnimeLoading ? (
       <RailSkeleton title titleWidth={210} />
     ) : (
-      fromAnime && fromAnime.items.length > 0 && (
+      fromAnime && showFromAnime && (
         <>
           <SectionHeader
             icon={IconDeviceTv}

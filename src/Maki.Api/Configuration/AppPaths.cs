@@ -42,12 +42,35 @@ public class AppPaths
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return configured;
+            return ExpandHome(configured.Trim());
         }
 
         return Directory.Exists("/config")
             ? "/config"
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maki");
+    }
+
+    /// <summary>
+    /// A leading "~/" is the home folder. A shell expands it, but a compose file or a service unit hands it over as
+    /// typed, which made a folder named "~".
+    /// </summary>
+    internal static string ExpandHome(string path) =>
+        ExpandHome(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static string ExpandHome(string path, string home)
+    {
+        if (path != "~" && !path.StartsWith("~/", StringComparison.Ordinal) && !path.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        if (string.IsNullOrEmpty(home))
+        {
+            throw new InvalidOperationException(
+                $"MAKI_CONFIG_DIR is {path}, and the user Maki runs as has no home folder. Write the whole path instead");
+        }
+
+        return path.Length == 1 ? home : home.TrimEnd('/', '\\') + path[1..];
     }
 
     public string ConfigDir { get; }
@@ -148,6 +171,12 @@ public class AppPaths
     /// and settings. Throwaway: HousekeepingJob drops anything written over a day ago.
     /// </summary>
     public string ConversionPreviewDir => Path.Combine(CacheDir, "conversion-preview");
+
+    /// <summary>
+    /// A chapter's pages while they are hashed, one folder per chapter. Not the system temp folder, which is
+    /// often memory in a container. HousekeepingJob drops what a killed run leaves.
+    /// </summary>
+    public string PageHashDir => Path.Combine(CacheDir, "page-hashes");
     public string MediaCoverDir => Path.Combine(ConfigDir, "MediaCover");
     public string BackupDir => Path.Combine(ConfigDir, "backups");
 

@@ -10,6 +10,7 @@ import type { MetadataSearchResult } from '../../api/types'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { TagChip } from '../ui/TagChip'
+import { SeriesLine } from '../ui/SeriesLine'
 import { Thumb } from '../ui/Thumb'
 import { LightBadge } from '../series/lightMantine'
 import { okButtonVars } from '../ui/status'
@@ -321,14 +322,12 @@ export function MihonReview({
                             leftSectionWidth={match?.coverUrl ? 36 : undefined}
                           />
                         ) : match ? (
-                          <Group wrap="nowrap" gap="xs">
-                            <Thumb src={match.coverUrl} width={32} />
-                            <div style={{ minWidth: 0 }}>
-                              <Text size="sm" lineClamp={1}>
-                                {match.title}
-                                {match.year ? ` (${match.year})` : ''}
-                              </Text>
-                              <Group gap={4}>
+                          <SeriesLine
+                            title={match.title}
+                            coverUrl={match.coverUrl}
+                            meta={[match.year]}
+                            pills={
+                              <>
                                 {matchedBy && !choice?.manual && (
                                   <LightBadge color="var(--neutral)">
                                     {label(MATCHED_BY_LABELS[matchedBy])}
@@ -339,9 +338,9 @@ export function MihonReview({
                                     <Trans>In library</Trans>
                                   </LightBadge>
                                 )}
-                              </Group>
-                            </div>
-                          </Group>
+                              </>
+                            }
+                          />
                         ) : (
                           <Text size="sm" c="var(--danger)">
                             <Trans>No match found.</Trans>

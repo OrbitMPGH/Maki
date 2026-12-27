@@ -238,7 +238,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         // Earlier chapters in reading order, one step per chapter number so other languages' copies
         // count as one chapter. A step takes its newest finished copy that can be read and stops the
         // walk when no copy qualifies.
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
         var anchorIndex = ordered.FindIndex(c => c.Id == anchorId);
         var walked = new HashSet<(decimal, int?)>();
         if (ContinueReadingService.SlotOf(onDisk[anchorId].Number, onDisk[anchorId].Volume) is { } anchorSlot)
@@ -355,7 +355,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot, OnDisk = c.ChapterFileId != null })
             .ToListAsync(ct);
 
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
 
         // One cell per read chapter number, drawn from a copy on disk when there is one so the cell opens.
         var readCopy = ordered

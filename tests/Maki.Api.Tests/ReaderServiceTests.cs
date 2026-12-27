@@ -340,7 +340,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task TheFirstReadOfASeriesAddedMidwayIsOneChapter()
     {
-        var (seriesId, chapters) = SeedFromCbz("midway.cbz", ["001.jpg"], [(150m, null), (151m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("midway.cbz", ["S - c150 - p001.jpg", "S - c151 - p001.jpg"], [(150m, null), (151m, null)]);
 
         await ReadAsync(Reader(), chapters[151m]);
 
@@ -352,7 +352,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task SkippingAheadIsOneChapter()
     {
-        var (_, chapters) = SeedFromCbz("skip.cbz", ["001.jpg"], [(5m, null), (100m, null)]);
+        var (_, chapters) = SeedFromCbz("skip.cbz", ["S - c005 - p001.jpg", "S - c100 - p001.jpg"], [(5m, null), (100m, null)]);
         var reader = Reader();
 
         await ReadAsync(reader, chapters[5m]);
@@ -364,7 +364,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task TheNextChapterIsOneChapter()
     {
-        var (_, chapters) = SeedFromCbz("next.cbz", ["001.jpg"], [(5m, null), (6m, null)]);
+        var (_, chapters) = SeedFromCbz("next.cbz", ["S - c005 - p001.jpg", "S - c006 - p001.jpg"], [(5m, null), (6m, null)]);
         var reader = Reader();
 
         await ReadAsync(reader, chapters[5m]);
@@ -376,7 +376,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task ADecimalChapterReadAfterItsWholeNumberCounts()
     {
-        var (_, chapters) = SeedFromCbz("decimal.cbz", ["001.jpg"], [(10m, null), (10.5m, null), (11m, null)]);
+        var (_, chapters) = SeedFromCbz("decimal.cbz", ["S - c010 - p001.jpg", "S - c010.5 - p001.jpg", "S - c011 - p001.jpg"], [(10m, null), (10.5m, null), (11m, null)]);
         var reader = Reader();
 
         await ReadAsync(reader, chapters[10m]);
@@ -452,7 +452,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task BulkMarkUnreadTombstonesEveryRow()
     {
-        var (seriesId, chapters) = SeedFromCbz("bulkunread.cbz", ["001.jpg"], [(1m, null), (2m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("bulkunread.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         var reader = Reader();
         await reader.MarkReadAsync([chapters[1m], chapters[2m]], CancellationToken.None);
 
@@ -622,7 +622,7 @@ public sealed class ReaderServiceTests : IDisposable
 
     private async Task<(ReaderService Reader, Dictionary<decimal, int> Chapters)> SeedFinishableAsync()
     {
-        var (seriesId, chapters) = SeedFromCbz("reread.cbz", ["001.jpg"], [(1m, null), (2m, null), (3m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("reread.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg", "S - c003 - p001.jpg"], [(1m, null), (2m, null), (3m, null)]);
         using (var db = _db.NewContext())
         {
             db.Series.Single(s => s.Id == seriesId).Status = SeriesStatus.Completed;
@@ -1222,7 +1222,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task AZeroSecondCompletionCreditsTheOpenSession()
     {
-        var (_, chapters) = SeedFromCbz("zerosit.cbz", ["001.jpg", "002.jpg"], [(1m, null), (2m, null)]);
+        var (_, chapters) = SeedFromCbz("zerosit.cbz", ["S - c001 - p001.jpg", "S - c001 - p002.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         var reader = Reader();
         var first = await reader.SliceAsync(chapters[1m], CancellationToken.None);
         await reader.SaveProgressAsync(first!, 0, null, new(60, false), CancellationToken.None);
@@ -1354,6 +1354,69 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Equal(special, from50.Next);
     }
 
+    [Fact]
+    public async Task NextLeadsFromOneWholeVolumeToTheNext()
+    {
+        var seriesId = SeedSeriesAt();
+        var first = LinkVolume(seriesId, WriteCbz("e1.cbz", "001.jpg"), 1);
+        var second = LinkVolume(seriesId, WriteCbz("e2.cbz", "001.jpg"), 2);
+        var chapter = LinkChapters(seriesId, WriteCbz("e21.cbz", "001.jpg"), [(21m, null)]).Single().Id;
+
+        var reader = Reader();
+        var from = (await reader.SliceAsync(second, CancellationToken.None))!.Chapter;
+
+        Assert.Equal((first, chapter), await reader.NeighboursAsync(from, CancellationToken.None));
+        Assert.Equal(first, (await new ContinueReadingService(_db.NewContext(TestUser)).NextForAsync(seriesId, CancellationToken.None))!.ChapterId);
+    }
+
+    [Fact]
+    public async Task FinishingAWholeVolumeMovesTheVolumeMarkAndCountsOneVolume()
+    {
+        var seriesId = SeedSeriesAt();
+        var volume = LinkVolume(seriesId, WriteCbz("m3.cbz", "001.jpg"), 3);
+
+        var reader = Reader();
+        await ReadChaptersAsync(reader, volume);
+
+        using var db = _db.NewContext();
+        Assert.Equal((0, 3), db.ReadingStates.Where(r => r.SeriesId == seriesId).AsEnumerable()
+            .Select(r => (r.MaxChapter, r.MaxVolume)).Single());
+        var read = Assert.Single(Events());
+        Assert.Equal((StatsEventType.VolumesRead, 1), (read.Type, read.Value));
+    }
+
+    [Fact]
+    public async Task AVolumeWithoutChapterMarksIsReadOnceForAllItsChapters()
+    {
+        var (seriesId, c) = SeedFromCbz("w1.cbz", ["001.jpg", "002.jpg"], [(1m, 1), (2m, 1), (3m, 1)]);
+        var after = LinkChapters(seriesId, WriteCbz("w4.cbz", "001.jpg"), [(4m, 2)]).Single().Id;
+
+        var reader = Reader();
+        var slice = (await reader.SliceAsync(c[1m], CancellationToken.None))!;
+        Assert.Equal((null, after), await reader.NeighboursAsync(slice.Chapter, CancellationToken.None));
+        await reader.SaveProgressAsync(slice, 1, true, ReaderService.TimeReport.None, CancellationToken.None);
+
+        using var db = _db.NewContext();
+        Assert.Equal(3, db.ChapterProgress.Count(p => p.SeriesId == seriesId && p.Completed));
+        Assert.Equal((3, 1), db.ReadingStates.Where(r => r.SeriesId == seriesId).AsEnumerable()
+            .Select(r => (r.MaxChapter, r.MaxVolume)).Single());
+        Assert.Equal(1, Assert.Single(Events()).Value);
+    }
+
+    [Fact]
+    public async Task AVolumeWithChapterMarksStillReadsOneChapterAtATime()
+    {
+        var (seriesId, c) = SeedFromCbz("k1.cbz", ["S - c001 - p001.png", "S - c002 - p001.png"], [(1m, 1), (2m, 1)]);
+
+        var reader = Reader();
+        var slice = (await reader.SliceAsync(c[1m], CancellationToken.None))!;
+        Assert.Equal((null, c[2m]), await reader.NeighboursAsync(slice.Chapter, CancellationToken.None));
+        await ReadChaptersAsync(reader, c[1m]);
+
+        using var db = _db.NewContext();
+        Assert.Equal(1, db.ChapterProgress.Count(p => p.SeriesId == seriesId && p.Completed));
+    }
+
     // ---- watched ----
 
     /// <summary>
@@ -1363,7 +1426,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task MarkingWatchedCompletesTheChaptersWithoutEmittingAnything()
     {
-        var (seriesId, chapters) = SeedFromCbz("watched.cbz", ["001.jpg", "002.jpg"],
+        var (seriesId, chapters) = SeedFromCbz("watched.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"],
             [(1m, null), (2m, null)]);
         var reader = Reader();
 
@@ -1379,6 +1442,160 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Empty(Events());
     }
 
+    public enum Was
+    {
+        NoRow,
+        HalfWay,
+        Read,
+        Watched,
+    }
+
+    private static Task MarkAsync(ReaderService reader, string state, int[] ids, List<ReadMark> before) => state switch
+    {
+        "read" => reader.MarkReadAsync(ids, CancellationToken.None, before),
+        "watched" => reader.MarkWatchedAsync(ids, CancellationToken.None, before),
+        _ => reader.ClearProgressAsync(ids, CancellationToken.None, before),
+    };
+
+    /// <summary>The whole row as text, so a restore that forgets a field fails.</summary>
+    private string? RowOf(int chapterId)
+    {
+        using var db = _db.NewContext(TestUser);
+        return db.ChapterProgress.Where(p => p.ChapterId == chapterId).ToList()
+            .Select(p => string.Join('|', p.PageIndex, p.PageOffset, p.PageCount, p.Completed, p.External, p.Watched,
+                p.BulkMarked, p.CompletedAt?.Ticks, p.UnreadAt?.Ticks, p.UpdatedAt.Ticks, p.StartedAt.Ticks,
+                p.ReadSeconds, p.CountedAt?.Ticks))
+            .SingleOrDefault();
+    }
+
+    public static TheoryData<string, Was> MarksOverRows()
+    {
+        var data = new TheoryData<string, Was>();
+        foreach (var state in new[] { "read", "watched", "unread" })
+        {
+            foreach (var was in Enum.GetValues<Was>())
+            {
+                data.Add(state, was);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MarksOverRows))]
+    public async Task RestoringABulkMarkPutsBackExactlyWhatWas(string state, Was was)
+    {
+        var (_, chapters) = SeedFromCbz("restore.cbz", ["001.jpg", "002.jpg", "003.jpg", "004.jpg"], [(1m, null)]);
+        var id = chapters[1m];
+        switch (was)
+        {
+            case Was.HalfWay:
+                await Reader().SaveProgressAsync((await Reader().SliceAsync(id, default))!, 2, false,
+                    ReaderService.TimeReport.None, default, pageOffset: 0.4);
+                break;
+            case Was.Read:
+                await ReadAsync(Reader(), id);
+                break;
+            case Was.Watched:
+                await Reader().MarkWatchedAsync([id], default);
+                break;
+        }
+
+        var row = RowOf(id);
+        var events = Events().Count;
+        var before = new List<ReadMark>();
+        await MarkAsync(Reader(), state, [id], before);
+        // Through JSON, the way it travels to the browser and back.
+        var sent = System.Text.Json.JsonSerializer.Deserialize<ReadMark[]>(
+            System.Text.Json.JsonSerializer.Serialize(before))!;
+
+        Assert.Equal(before.Count, await Reader().RestoreMarksAsync(sent, default));
+
+        Assert.Equal(row, RowOf(id));
+        Assert.Equal(events, Events().Count);
+    }
+
+    [Fact]
+    public async Task RestoringDoesNotTouchAnotherReadersRow()
+    {
+        var (_, chapters) = SeedFromCbz("restoreother.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        var before = new List<ReadMark>();
+        await Reader().MarkReadAsync([chapters[1m]], default, before);
+        var row = RowOf(chapters[1m]);
+
+        using var other = _db.NewContext(TestUser + 1);
+        Assert.Equal(0, await Reader(scoped: other).RestoreMarksAsync(before, default));
+
+        Assert.Equal(row, RowOf(chapters[1m]));
+    }
+
+    [Fact]
+    public async Task RestoringLeavesAChapterChangedSinceAlone()
+    {
+        var (_, chapters) = SeedFromCbz("restoresince.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
+        var before = new List<ReadMark>();
+        await Reader().ClearProgressAsync([chapters[1m], chapters[2m]], default, before);
+        Assert.Empty(before);
+        await Reader().MarkReadAsync([chapters[1m], chapters[2m]], default, before);
+        await Reader().ClearProgressAsync(chapters[1m], default);
+        await ReadAsync(Reader(), chapters[1m]);
+        var row = RowOf(chapters[1m]);
+
+        Assert.Equal(1, await Reader().RestoreMarksAsync(before, default));
+
+        Assert.Equal(row, RowOf(chapters[1m]));
+        Assert.Null(RowOf(chapters[2m]));
+    }
+
+    /// <summary>
+    /// A read made offline before the mark and sent after it moves neither the position nor
+    /// <see cref="ChapterProgress.UpdatedAt"/>, so the row still looks like the one the mark wrote.
+    /// </summary>
+    [Theory]
+    [InlineData("read", true)]
+    [InlineData("watched", true)]
+    [InlineData("read", false)]
+    [InlineData("watched", false)]
+    public async Task RestoringKeepsWhatWasReadOffline(string state, bool finished)
+    {
+        var (_, chapters) = SeedFromCbz("restoreoffline.cbz", ["001.jpg", "002.jpg", "003.jpg"], [(1m, null)]);
+        var id = chapters[1m];
+        var readAt = DateTime.UtcNow.AddMinutes(-5);
+        var before = new List<ReadMark>();
+        await MarkAsync(Reader(), state, [id], before);
+        await Reader().SaveProgressAsync((await Reader().SliceAsync(id, default))!, finished ? 2 : 1, finished,
+            new ReaderService.TimeReport(40, false), default, clientTime: readAt);
+
+        Assert.Equal(finished ? 0 : 1, await Reader().RestoreMarksAsync(before, default));
+
+        using var db = _db.NewContext(TestUser);
+        var row = db.ChapterProgress.Single(p => p.ChapterId == id);
+        Assert.Equal(finished, row.Completed);
+        Assert.False(row.Watched);
+        Assert.False(row.BulkMarked);
+        Assert.Equal(40, row.ReadSeconds);
+    }
+
+    [Fact]
+    public async Task RestoringIsNotReading()
+    {
+        var (seriesId, chapters) = SeedFromCbz("restorestatus.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        await ReadAsync(Reader(), chapters[1m]);
+        var before = new List<ReadMark>();
+        await Reader().ClearProgressAsync([chapters[1m]], default, before);
+        using (var db = _db.NewContext(TestUser))
+        {
+            db.UserSeriesStates.Single(s => s.SeriesId == seriesId).Status = ReadingStatus.Dropped;
+            db.SaveChanges();
+        }
+
+        await Reader().RestoreMarksAsync(before, default);
+
+        using var after = _db.NewContext(TestUser);
+        Assert.Equal(ReadingStatus.Dropped, after.UserSeriesStates.Single(s => s.SeriesId == seriesId).Status);
+    }
+
     /// <summary>
     /// The mark still has to rise, or the first chapter genuinely read after a watched season would
     /// emit a delta of the whole season. It rises silently, the way the Kavita import raises it.
@@ -1386,7 +1603,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task MarkingWatchedRaisesTheHighWaterMarkSilently()
     {
-        var (seriesId, chapters) = SeedFromCbz("watchedmark.cbz", ["001.jpg"],
+        var (seriesId, chapters) = SeedFromCbz("watchedmark.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg", "S - c003 - p001.jpg"],
             [(1m, null), (2m, null), (3m, null)]);
         var reader = Reader();
 
@@ -1553,7 +1770,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task ASingleTickFlagsTheRowButNotAChapterThatWasAlreadyRead()
     {
-        var (_, chapters) = SeedFromCbz("singletick.cbz", ["001.jpg", "002.jpg"], [(1m, null), (2m, null)]);
+        var (_, chapters) = SeedFromCbz("singletick.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         var reader = Reader();
         var slice2 = await reader.SliceAsync(chapters[2m], CancellationToken.None);
         await reader.SaveProgressAsync(slice2!, 1, true, new(60, true), CancellationToken.None);
@@ -1604,7 +1821,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task AFullyIncognitoSeriesIsNotPushedToKavita()
     {
-        var (seriesId, chapters) = SeedFromCbz("incognito-push.cbz", ["001.jpg", "002.jpg"], [(1m, null), (2m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("incognito-push.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         using (var db = _db.NewContext())
         {
             db.Series.Single(s => s.Id == seriesId).Incognito = IncognitoMode.Full;
@@ -1623,7 +1840,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task ANormalSeriesIsPushedToKavitaOnCompletionAndBulkTick()
     {
-        var (seriesId, chapters) = SeedFromCbz("normal-push.cbz", ["001.jpg", "002.jpg"], [(1m, null), (2m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("normal-push.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         var pusher = InertKavitaPusher.For(_db.ScopeFactory());
         var reader = Reader(pusher: pusher);
         var slice = await reader.SliceAsync(chapters[1m], CancellationToken.None);
@@ -1743,7 +1960,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task ABulkTickWhoseMarkNeverLandedDoesNotEmitTheWholeTickOnTheNextRead()
     {
-        var (seriesId, chapters) = SeedFromCbz("ticknomark.cbz", ["001.jpg"],
+        var (seriesId, chapters) = SeedFromCbz("ticknomark.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg", "S - c003 - p001.jpg", "S - c004 - p001.jpg"],
             [(1m, null), (2m, null), (3m, null), (4m, null)]);
         using (var db = _db.NewContext())
         {
@@ -1825,7 +2042,7 @@ public sealed class ReaderServiceTests : IDisposable
     [Fact]
     public async Task ReadCountsIncludesWatchedForTheUiAndExcludesItForProgression()
     {
-        var (seriesId, chapters) = SeedFromCbz("counts.cbz", ["001.jpg"], [(1m, null), (2m, null)]);
+        var (seriesId, chapters) = SeedFromCbz("counts.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
         var reader = Reader();
         await reader.MarkWatchedAsync([chapters[1m]], CancellationToken.None);
         var slice = await reader.SliceAsync(chapters[2m], CancellationToken.None);
@@ -2060,6 +2277,18 @@ public sealed class ReaderServiceTests : IDisposable
         var ids = LinkChapters(seriesId, path, chapters);
         return (seriesId, ids.Where(r => r.Number is not null)
             .ToDictionary(r => r.Number!.Value, r => r.Id));
+    }
+
+    /// <summary>A whole volume with no chapters listed (<see cref="Chapter.IsVolumeEntry"/>).</summary>
+    private int LinkVolume(int seriesId, string cbzPath, int volume)
+    {
+        var id = LinkChapters(seriesId, cbzPath, [(null, volume)]).Single().Id;
+        using var db = _db.NewContext();
+        var entry = db.Chapters.Single(c => c.Id == id);
+        entry.IsOneShot = false;
+        entry.Wanted = false;
+        db.SaveChanges();
+        return id;
     }
 
     private List<(decimal? Number, int Id)> LinkChapters(

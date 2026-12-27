@@ -7,7 +7,7 @@ Page conversion shrinks chapter files by re-encoding their pages as WebP, AVIF o
 by default. Turn it on under **Settings, Library, Page conversion** and click **Set up conversion**.
 New downloads, upgrades and torrent imports go through a background queue after they land, so
 downloads finish without waiting on the encoder. A file waits in the queue while someone is reading
-it, and the Page conversion card shows how many are queued. A pausable pass works through files
+it, and Page conversion shows how many are queued. A pausable pass works through files
 already on disk.
 
 ## Which readers open which format
@@ -112,7 +112,7 @@ Left as they are:
 
 The pass converts files already on disk one at a time, shows how much it has saved, and can be
 paused. It also pauses itself rather than leave less than 1 GB free on the disk. Several pages of a
-file are encoded at once. The number is set on the same card and defaults to half your cores, between
+file are encoded at once. The number is set in the same place and defaults to half your cores, between
 2 and 4.
 
 ![Page conversion card during a library pass, with the new downloads waiting, files left to check, this pass's savings, a Pause button and a Pages converted at once setting](../../../../assets/ui/settings/page-conversion-running.webp)

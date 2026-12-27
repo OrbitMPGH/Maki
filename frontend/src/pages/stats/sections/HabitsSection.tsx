@@ -23,7 +23,7 @@ import { QuietSeries } from '../QuietSeries'
 import { quietOrder, useDropQuietSeries } from '../useDropQuietSeries'
 import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { ChartSkeleton } from '../ChartSkeleton'
-import { SeriesLink, SeriesThumb } from '../SeriesLink'
+import { SeriesLine } from '../../../components/ui/SeriesLine'
 import { StatsInsight } from '../StatsSection'
 import { MIN_SERIES_STARTED } from '../sampleSize'
 import type { StatsSectionProps } from './types'
@@ -55,16 +55,18 @@ function PacePanel({ icon, title, items }: { icon: Icon; title: string; items: B
       <ul className="stats-rows">
         {items.map((item) => (
           <li key={item.seriesId} className="stats-row">
-            <SeriesThumb url={item.coverUrl} alt={item.title} seriesId={item.seriesId} />
-            <div style={{ minWidth: 0 }}>
-              <div className="stats-row-title">
-                <SeriesLink id={item.seriesId} title={item.title} />
-              </div>
-            </div>
-            <span className="stats-row-value">
-              {formatReadingTime(item.measure)}
-              <small>{t`per chapter`}</small>
-            </span>
+            <SeriesLine
+              size="sm"
+              seriesId={item.seriesId}
+              title={item.title}
+              coverUrl={item.coverUrl}
+              end={
+                <span className="stats-row-value">
+                  {formatReadingTime(item.measure)}
+                  <small>{t`per chapter`}</small>
+                </span>
+              }
+            />
           </li>
         ))}
       </ul>

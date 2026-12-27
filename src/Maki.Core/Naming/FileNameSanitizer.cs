@@ -22,10 +22,103 @@ public static class FileNameSanitizer
     /// </summary>
     public const int MaxBytes = 200;
 
+    /// <summary>As <see cref="MaxBytes"/> where <see cref="LongestName"/> is 143.</summary>
+    internal const int ShortMaxBytes = 110;
+
     private const int TailBytes = 48;
 
+    private static volatile bool shortNames;
+
+    /// <summary>
+    /// The longest file name the library's folders take, in UTF-8 bytes (and so in UTF-16 units too). 255 on
+    /// most filesystems; an encrypted Synology share (eCryptfs) takes 143.
+    /// </summary>
+    public static int LongestName => shortNames ? 143 : 255;
+
+    /// <summary>Keeps every name made from now on short enough for a folder that failed <see cref="LongNamesFit"/>.</summary>
+    public static void UseShortNames() => shortNames = true;
+
+    /// <summary>Whether <paramref name="folder"/> takes a name of 200 bytes. Writes and removes an empty file.</summary>
+    public static bool LongNamesFit(string folder)
+    {
+        const string start = ".maki-name-probe-";
+        try
+        {
+            using var _ = new FileStream(System.IO.Path.Combine(folder, start + new string('x', 200 - start.Length)),
+                FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (PathTooLongException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Anything else says nothing about lengths.
+            return true;
+        }
+    }
+
+    /// <summary>The path to build <paramref name="target"/> under before it is moved into place, beside it and never too long. A name that had to be cut carries a hash of all of it, so two chapters alike up to the cut stay apart.</summary>
+    public static string PartialPath(string target, string suffix = ".partial")
+    {
+        var name = System.IO.Path.GetFileName(target);
+        if (Encoding.UTF8.GetByteCount(name) + suffix.Length > LongestName)
+        {
+            var mark = $".{HashOf(name)}";
+            var cut = Fit(name, LongestName - suffix.Length - mark.Length);
+            name = System.IO.Path.GetFileNameWithoutExtension(cut) + mark + System.IO.Path.GetExtension(cut);
+        }
+
+        return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(target) ?? "", name + suffix);
+    }
+
+    /// <summary><paramref name="name"/> with <paramref name="mark"/> (" (2)") ahead of its extension, the stem cut where the two would be too long.</summary>
+    public static string WithMark(string name, string mark)
+    {
+        var extension = System.IO.Path.GetExtension(name);
+        return System.IO.Path.GetFileNameWithoutExtension(Fit(name, LongestName - Encoding.UTF8.GetByteCount(mark))) + mark + extension;
+    }
+
+    private static string HashOf(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
+
+    /// <summary>Shortens the stem of <paramref name="name"/> by whole characters until it fits <paramref name="maxBytes"/> of UTF-8. The extension stays.</summary>
+    public static string Fit(string name, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(name) <= maxBytes)
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        if (Encoding.UTF8.GetByteCount(extension) > maxBytes / 2)
+        {
+            extension = string.Empty;
+        }
+
+        var budget = maxBytes - Encoding.UTF8.GetByteCount(extension);
+        var stem = new StringBuilder();
+        var elements = StringInfo.GetTextElementEnumerator(name[..^extension.Length]);
+        while (elements.MoveNext())
+        {
+            var element = elements.GetTextElement();
+            budget -= Encoding.UTF8.GetByteCount(element);
+            if (budget < 0)
+            {
+                break;
+            }
+
+            stem.Append(element);
+        }
+
+        return stem + extension;
+    }
+
     /// <summary>Makes a string safe to use as a folder or file name on Windows and Linux.</summary>
-    public static string Sanitize(string name)
+    public static string Sanitize(string name) => Sanitize(name, shortNames ? ShortMaxBytes : MaxBytes);
+
+    internal static string Sanitize(string name, int maxBytes)
     {
         var result = name;
         foreach (var c in InvalidChars)
@@ -41,7 +134,7 @@ public static class FileNameSanitizer
             return "_";
         }
 
-        return AvoidReserved(Shorten(result));
+        return AvoidReserved(Shorten(result, maxBytes));
     }
 
     private static string TrimEdges(string value)
@@ -70,18 +163,17 @@ public static class FileNameSanitizer
     /// the volume and chapter, and joins them with a hash of the whole name so two names that differ
     /// only in the dropped middle stay apart.
     /// </summary>
-    private static string Shorten(string value)
+    private static string Shorten(string value, int maxBytes)
     {
-        if (Encoding.UTF8.GetByteCount(value) <= MaxBytes)
+        if (Encoding.UTF8.GetByteCount(value) <= maxBytes)
         {
             return value;
         }
 
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
-        var joint = $" ~{hash} ";
+        var joint = $" ~{HashOf(value)} ";
         var elements = TextElements(value);
         var tail = TrimEdges(TakeBytes(elements.AsEnumerable().Reverse(), TailBytes, reverse: true));
-        var head = TrimEdges(TakeBytes(elements, MaxBytes - TailBytes - Encoding.UTF8.GetByteCount(joint), reverse: false));
+        var head = TrimEdges(TakeBytes(elements, maxBytes - TailBytes - Encoding.UTF8.GetByteCount(joint), reverse: false));
         return TrimEdges(head + joint + tail);
     }
 

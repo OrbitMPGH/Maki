@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Maki.Api.Jobs;
+using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -134,7 +135,7 @@ public sealed class ChapterPartJoinTests : IDisposable
         var folds = new ChapterFoldService(
             db, Previews(db), TestDeletion.For(db),
             new ChapterPartJoiner(db, new NamingService(_settings), TestQuality.Create(), new SourceRegistry([_one, _two]),
-                NullLogger<ChapterPartJoiner>.Instance),
+                new AppPaths(Path.Combine(_root, "config")), NullLogger<ChapterPartJoiner>.Instance),
             new SourceRegistry([_one, _two]), _settings, time ?? TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals);
         return (await folds.ApplyAsync(seriesId, CancellationToken.None, decided, added), added);
     }
@@ -218,6 +219,7 @@ public sealed class ChapterPartJoinTests : IDisposable
         collection.AddScoped(sp => TestDeletion.For(sp.GetRequiredService<MakiDbContext>()));
         collection.AddScoped<NamingService>();
         collection.AddScoped<ChapterFileQualityService>();
+        collection.AddSingleton(new AppPaths(Path.Combine(_root, "config")));
         collection.AddScoped<ChapterPartJoiner>();
         collection.AddScoped<ChapterFoldService>();
         await using var provider = collection.BuildServiceProvider();

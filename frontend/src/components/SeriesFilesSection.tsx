@@ -1,6 +1,6 @@
-import { useDeferredValue, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
@@ -13,12 +13,12 @@ import {
   IconWand,
   IconListCheck,
   IconTrash,
-  IconX,
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '../api/hooks'
 import { isOfflineUnavailable } from '../api/client'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
+import { offersPermanentDelete } from '../api/recycleBin'
+import { BinNote } from './BinNote'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { useSetFileTrusted } from '../api/upgrades'
 import type { SeriesFileDto } from '../api/types'
@@ -29,7 +29,9 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { isPdfFile } from '../lib/files'
+import { addShown, allShownPicked, dropGone, removeShown } from '../lib/selection'
 import { fileStatusVisual } from './ui/status'
+import { Menu } from './ui/Menu'
 import { MonoValue, sharedPrefixLength, splitForTruncation, textWidthCh } from './ui/MonoValue'
 import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
@@ -37,6 +39,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
+import { SelectionBar } from './ui/SelectionBar'
 import { EmptyState } from './ui/EmptyState'
 import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -112,7 +115,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const files = useDeferredValue(fetchedFiles ?? null, null)
   const rendering = isLoading || (fetchedFiles !== undefined && files === null)
   const deleteFiles = useDeleteSeriesFiles(seriesId)
-  const binDays = useRecycleBinDays(confirmOpen)
   const [binRefused, setBinRefused] = useState(false)
   const closeConfirm = () => {
     setConfirmOpen(false)
@@ -140,7 +142,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                 : done,
           })
           closeConfirm()
-          exitSelectMode()
+          // What couldn't be deleted is still on disk, and stays picked.
+          if (r.failed === 0 || !selectMode) exitSelectMode()
         },
         onError: (error) => {
           if (offersPermanentDelete(error)) setBinRefused(true)
@@ -148,6 +151,9 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       },
     )
   const setFileTrusted = useSetFileTrusted()
+  const picked = confirmOpen ? (files ?? []).filter((f) => selected.has(f.relativePath)) : []
+  const pickedBytes = picked.reduce((sum, f) => (f.onDisk ? sum + f.size : sum), 0)
+  const pickedSize = pickedBytes > 0 ? formatBytes(pickedBytes) : null
 
   const problems = files?.filter((f) => f.status !== 'linked').length ?? 0
   const unlinkedOnDisk = files?.filter((f) => f.onDisk && f.status !== 'linked').length ?? 0
@@ -167,6 +173,27 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
     setSelectMode(false)
     setSelected(new Set())
   }
+  const selectButton = useRef<HTMLButtonElement>(null)
+  const restoreSelectFocus = useRef(false)
+  const closeSelection = useCallback((restoreFocus: boolean) => {
+    restoreSelectFocus.current = restoreFocus
+    setSelectMode(false)
+    setSelected(new Set())
+  }, [])
+  useEffect(() => {
+    if (selectMode || !restoreSelectFocus.current) return
+    restoreSelectFocus.current = false
+    selectButton.current?.focus({ preventScroll: true })
+  }, [selectMode])
+
+  // Only what is on disk can be picked, so a file that left it is no pick any more.
+  const pathsOnDisk = (files ?? []).filter((f) => f.onDisk).map((f) => f.relativePath)
+  const allPicked = allShownPicked(selected, pathsOnDisk)
+  useEffect(() => {
+    if (!fetchedFiles) return
+    const onDisk = new Set(fetchedFiles.filter((f) => f.onDisk).map((f) => f.relativePath))
+    setSelected((s) => dropGone(s, onDisk))
+  }, [fetchedFiles])
 
   const toggleSelected = (path: string) =>
     setSelected((s) => {
@@ -192,7 +219,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
 
   // While the missing-files banner shows, its button is the one place Relink lives.
   const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
-  const showSelect = (files ? files.length > 0 : (filesSummary?.count ?? 0) > 0) && !selectMode
+  const showSelect = (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
   const relinkTip = t`Rebuild chapter links from the folder, volumes first`
 
   return (
@@ -228,6 +255,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               )}
               {showSelect && (
                 <ActionIcon
+                  ref={selectButton}
                   size="input-xs"
                   variant="default"
                   aria-label={t`Select`}
@@ -263,6 +291,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               )}
               {showSelect && (
                 <Button
+                  ref={selectButton}
                   size="xs"
                   variant="default"
                   leftSection={<IconListCheck size={16} />}
@@ -277,7 +306,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         }
       />
       {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}
-      {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
+      {files && problems > 0 && !(mostlyMissing && problems === missingCount) && (
         <Text size="sm" c="var(--ink-3)">
           <Plural value={problems} one="# needs attention" other="# need attention" />
         </Text>
@@ -305,7 +334,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           <EmptyState compact framed mood="asleep" title={t`No files in the series folder.`} />
         ) : (
         <>
-          {mostlyMissing && !selectMode && (
+          {mostlyMissing && (
             <Callout
               icon={IconFileUnknown}
               role="status"
@@ -343,7 +372,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               </Text>
             </Callout>
           )}
-          {unlinkedOnDisk > 0 && canLink && !selectMode && (
+          {unlinkedOnDisk > 0 && canLink && (
             <Callout icon={IconLink} style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
               <Text size="sm" c="var(--ink-2)">
                 <Plural
@@ -359,47 +388,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               </Text>
             </Callout>
           )}
-          {selectMode && (
-            <Paper bg="var(--surface-sunken)" px="sm" py="xs" mt="sm" style={{ borderRadius: 'var(--radius-control)' }}>
-              <Group gap="xs" justify="space-between">
-                <Group gap="xs">
-                  <Text size="sm" c="var(--ink-3)">
-                    <Plural value={selected.size} one="# selected" other="# selected" />
-                  </Text>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    onClick={() =>
-                      setSelected(new Set(files.filter((f) => f.onDisk).map((f) => f.relativePath)))
-                    }
-                  >
-                    <Trans>Select all on disk</Trans>
-                  </Button>
-                </Group>
-                <Group gap="xs">
-                  <Button
-                    size="xs"
-                    variant="light"
-                    color="var(--danger)"
-                    leftSection={<IconTrash size={16} />}
-                    disabled={selected.size === 0}
-                    onClick={() => setConfirmOpen(true)}
-                  >
-                    <Trans>Delete selected</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconX size={16} />}
-                    onClick={exitSelectMode}
-                  >
-                    <Trans>Done</Trans>
-                  </Button>
-                </Group>
-              </Group>
-            </Paper>
-          )}
-
           <Panel p={0} className="table-panel series-files-panel" mt="sm">
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
               {/* Fixed, so the file name takes what the other columns leave and loses its middle
@@ -567,6 +555,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             )}
                             <LazyRowMenu
                               ariaLabel={t`More actions for ${fileName}`}
+                              sheetTitle={fileName}
                               renderDropdown={() => (
                                 <Menu.Item
                                   color="var(--danger)"
@@ -592,6 +581,29 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             </Table.ScrollContainer>
           </Panel>
 
+          <SelectionBar
+            open={selectMode}
+            label={t`Selected files`}
+            count={selected.size}
+            all={{
+              label: plural(pathsOnDisk.length, { one: 'All # on disk', other: 'All # on disk' }),
+              pressed: allPicked,
+              onToggle: () => setSelected((s) => (allPicked ? removeShown(s, pathsOnDisk) : addShown(s, pathsOnDisk))),
+            }}
+            actions={[]}
+            danger={[
+              {
+                key: 'delete',
+                label: t`Delete`,
+                icon: IconTrash,
+                onRun: () => setConfirmOpen(true),
+                loading: deleteFiles.isPending,
+              },
+            ]}
+            busy={deleteFiles.isPending}
+            onClose={closeSelection}
+          />
+
           <ConfirmDialog
             opened={confirmOpen}
             onClose={closeConfirm}
@@ -600,27 +612,29 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             onConfirm={() => deleteSelected(false)}
             loading={deleteFiles.isPending}
             confirmDisabled={binRefused}
+            items={[
+              {
+                effect: 'goes',
+                label: pickedSize ? (
+                  <Plural value={selected.size} one={`# file, ${pickedSize}`} other={`# files, ${pickedSize}`} />
+                ) : (
+                  <Plural value={selected.size} one="# file" other="# files" />
+                ),
+                note: <BinNote refused={binRefused} one={selected.size === 1} />,
+              },
+              ...(picked.some((f) => f.mappedChapters.length > 1)
+                ? [{ effect: 'goes' as const, label: <Trans>Chapters in the same volume file lose it too</Trans> }]
+                : []),
+              {
+                effect: 'stays',
+                label: <Trans>The chapters and their reading history</Trans>,
+                note: <Trans>Maki won't download them again unless you ask.</Trans>,
+              },
+            ]}
           >
-            <Stack gap="md">
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={selected.size}
-                  one="This moves # file to the recycle bin."
-                  other="This moves # files to the recycle bin."
-                />{' '}
-                <Trans>Chapters that share a volume archive will also lose their file.</Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={binDays}
-                  one="Files can be restored from Settings for # day, then they are deleted for good."
-                  other="Files can be restored from Settings for # days, then they are deleted for good."
-                />
-              </Text>
-              {binRefused && (
-                <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
-              )}
-            </Stack>
+            {binRefused && (
+              <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
+            )}
           </ConfirmDialog>
         </>
       ))}

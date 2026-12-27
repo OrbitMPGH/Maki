@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { EmptyState } from './ui/EmptyState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { ActionIcon, Button, Group, Loader, Menu, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Group, Loader, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import {
   IconChevronRight,
@@ -38,6 +38,7 @@ import {
   type TagOption,
 } from '../api/hooks'
 import { DrillBack, DrillChoices, type DrillChoice } from './ui/DrillPanel'
+import { Menu } from './ui/Menu'
 import { DrillPanes } from './ui/DrillPanes'
 import { DrillSwitch } from './ui/DrillControls'
 import { useGenreOptions } from './CatalogueFilters'

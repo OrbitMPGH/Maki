@@ -1,10 +1,12 @@
+import { Menu } from '../../components/ui/Menu'
+import { Modal } from '../../components/ui/Modal'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { errorText } from '../../api/errorText'
 import { useEffect, useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
 import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Group, Menu, Modal, Skeleton, Stack, Tabs, Text } from '@mantine/core'
+import { Button, Group, Skeleton, Stack, Tabs, Text } from '@mantine/core'
 import {
   IconBan, IconBook, IconBooks, IconClockPause, IconCompass, IconEyeCheck, IconEyeOff, IconRestore,
   IconStarFilled, IconThumbDown, IconThumbUp, IconX, type Icon,
@@ -21,7 +23,7 @@ import {
 import { useAnimeSignals, useSyncAnimeSignals } from '../../api/animeSignals'
 import { AnimeSignalRow, AnimeSignalsStatusLine, useAnimeRoleFilters } from './AnimeSignalsSection'
 import type { RoleFilter } from './AnimeSignalsSection'
-import { SeriesThumb } from '../stats/SeriesLink'
+import { Thumb } from '../../components/ui/Thumb'
 import { formatRecentDate } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
 import { useLabel } from '../../i18n-context'
@@ -586,7 +588,7 @@ function SignalRow({ row, busy, onClear, onExclude, onHide }: {
 
   return (
     <div className="signals-row signals-row-title">
-      <SeriesThumb url={row.coverUrl} alt="" large />
+      <Thumb src={row.coverUrl} />
       <div className="signals-row-main">
         <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{title}</Text>
         {row.genres.length > 0 && (
@@ -601,7 +603,7 @@ function SignalRow({ row, busy, onClear, onExclude, onHide }: {
       </div>
       <div className="signals-col signals-col-menu">
         {actions.length > 0 && (
-          <Menu position="bottom-end" width={240} withinPortal>
+          <Menu position="bottom-end" width={240} withinPortal sheetTitle={title}>
             <Menu.Target>
               <OverflowButton loading={busy} aria-label={t`Actions for ${title}`} />
             </Menu.Target>

@@ -49,7 +49,7 @@ The setup guide opens after the account is created. It has six steps:
    people.
 
 Every change saves as you go. Each setting is also in **Settings** afterwards, and you can reopen the
-guide from the top of Settings.
+guide under **Settings → System → Setup guide**.
 
 ## 3. Add a library folder
 
@@ -65,8 +65,8 @@ mount and the permissions. See [Volumes, PUID and PGID](/Maki/installation/volum
 
 Removing a root folder does not touch the files on disk. It does remove every user's access to that folder.
 
-If a share is re-mounted or the library moves to new storage later, use the edit button on the root
-folder under **Settings → Library → Root folders** instead of adding a new one. It checks the new
+If a share is re-mounted or the library moves to new storage later, open the folder under
+**Settings → Library → Folders** and choose **Edit** instead of adding a new one. It checks the new
 path and counts the series folders it finds there before saving, and it never moves files.
 
 ## 4. Wait for the MangaBaka database

@@ -284,6 +284,27 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
+    public async Task NativePassAsync_StopsAtARefusedSignIn_AndSaysSoOnce()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        foreach (var id in new[] { 100, 200, 300 })
+        {
+            SeedReading(db, user, db.SeedSeries($"Series {id}", configure: s => s.MangaBakaId = id), 5);
+        }
+
+        var counts = await BuildService(db, new FakeUserSettingsStore(db)).NativePassAsync(
+            user, [new FakeScrobbleTracker { Throw = new TrackerSignInRefusedException("refused") }],
+            ownsKavita: false, CancellationToken.None);
+
+        using var read = db.NewContext();
+        var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+        Assert.Equal(ScrobbleService.SignInRefusedErrorKey, log.MessageKey);
+        Assert.Equal(1, counts.Errors);
+        Assert.Empty(read.SeriesScrobbleStates.AsNoTracking());
+    }
+
+    [Fact]
     public async Task NativePassAsync_DropsABackedOffTrackerForTheRestOfThePass()
     {
         using var db = new TestDb();
@@ -422,6 +443,28 @@ public class ScrobbleServiceTests
             .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
 
         Assert.Equal([2, 1], tracker.Batches.Select(b => b.Count));
+    }
+
+    [Fact]
+    public async Task NativePassAsync_SendsTwoSeriesOnOneEntryAsTheOneFurtherAlong()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        foreach (var (title, chapter) in new[] { ("A", 9), ("B", 2) })
+        {
+            SeedReading(db, user, db.SeedSeries(title, configure: s => s.MangaUpdatesId = "pb8uwds"), chapter);
+        }
+
+        var tracker = new FakeBatchTracker();
+        await BuildService(db, new FakeUserSettingsStore(db))
+            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(9, Assert.Single(Assert.Single(tracker.Batches)).Chapter);
+
+        // Remembered as 2, the entry's 9 would read as progress made elsewhere and mark B's chapters read.
+        using var read = db.NewContext();
+        Assert.Equal((9, 0), read.TrackerPushes.IgnoreQueryFilters().Select(p => new { p.Chapter, p.Before }).AsEnumerable()
+            .Select(p => ((int)p.Chapter, (int)p.Before)).Single());
     }
 
     [Fact]

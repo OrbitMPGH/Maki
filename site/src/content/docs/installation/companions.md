@@ -61,7 +61,7 @@ not need them.
 ## Kavita
 
 [Kavita](https://www.kavitareader.com) reads Maki's CBZ files as they are, with no link to Maki. To
-connect the two, fill in the Kavita card under **Settings → Integrations → Kavita**:
+connect the two, open the row under **Settings → Integrations → Kavita**:
 
 - **URL** is the address Maki uses to reach Kavita, here `http://kavita:5000`.
 - **API key** comes from Kavita under User Settings, 3rd Party Clients.

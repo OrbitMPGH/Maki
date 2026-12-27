@@ -152,6 +152,53 @@ public class InboxRendererTests
         Assert.Contains("ベルセルク", body, StringComparison.Ordinal);
     }
 
+    /// <summary>Every message about a series, with every value any of them takes.</summary>
+    [Theory]
+    [InlineData("inbox.chapters.available", "2 new chapters available")]
+    [InlineData("inbox.chapters.queued", "2 new chapters queued for download")]
+    [InlineData("inbox.chapters.held", "2 new chapters found at once and not downloaded automatically. Download them from the series page if they are real.")]
+    [InlineData("inbox.chapters.delisted", "2 downloaded chapters are no longer listed by any source. Check the files on the series page.")]
+    [InlineData("inbox.series.statusChanged", "Went from ongoing to on hiatus")]
+    [InlineData("inbox.noteReply", "Ana replied on 13")]
+    [InlineData("inbox.chapter.downloaded", "Chapter 13 is ready to read")]
+    [InlineData("inbox.import.awaiting", "Berserk v03 needs a Replace or Skip decision in Activity before it is imported")]
+    [InlineData("inbox.download.failed", "Chapter 13: timed out")]
+    [InlineData("inbox.chapters.downloaded", "2 chapters ready to read")]
+    [InlineData("inbox.upgrade.chapter", "Chapter 13 replaced with a better copy, one 800px to two 1600px")]
+    [InlineData("inbox.upgrade.restoreFailed", "Chapter 13 could not be replaced or put back. The original file is at trash/a.cbz")]
+    [InlineData("inbox.upgrade.restoreFailedGone", "Chapter 13 could not be replaced or put back, and the original is no longer in the trash")]
+    [InlineData("inbox.conversion.restoreFailed", "a.cbz could not be replaced with its converted copy or put back. The original file is at trash/a.cbz")]
+    [InlineData("inbox.conversion.restoreFailedGone", "a.cbz could not be replaced with its converted copy or put back, and the original is no longer in the trash")]
+    [InlineData("inbox.conversion.interrupted", "a.cbz was left as it was because Maki stopped twice while converting it")]
+    [InlineData("inbox.upgrade.batch", "2 chapters replaced with a better copy")]
+    [InlineData("inbox.upgrade.torrentProposal", "Volume release available: replaces 9 files, adds 1 chapter, 480 MB")]
+    [InlineData("inbox.upgrade.volume", "b.cbz replaced 9 files")]
+    [InlineData("inbox.downloads.finishedWithErrors", "3 downloaded, 1 failed of 4 queued. First error: timed out")]
+    [InlineData("inbox.sourceMatch.matched", "Matched one, two")]
+    [InlineData("inbox.sourceMatch.none", "No source had a match, link one by hand to download")]
+    [InlineData("inbox.sourceMatch.discovered", "Now also on one, two")]
+    public void News_is_the_body_without_the_series(string key, string expected)
+    {
+        var paramsJson = InboxRenderer.Serialize(Maki.Core.Inbox.InboxMessage.Args(new
+        {
+            count = 2, from = "ongoing", to = "hiatus", userName = "Ana", hasName = "yes", chapter = "13", hasChapter = "yes",
+            release = "Berserk v03", error = "timed out", fromSource = "one", toSource = "two", hasFromWidth = "yes",
+            fromWidth = 800, toWidth = 1600, trashPath = "trash/a.cbz", file = "a.cbz", fileName = "b.cbz", replaced = 9,
+            missing = 1, sizeBytes = 480L * 1024 * 1024, completed = 3, failed = 1, cancelled = 0, unfinished = 0, queued = 4,
+            hasError = "yes", sources = "one, two",
+        }));
+
+        Assert.Equal(expected, Renderer.RenderNews(SupportedLanguages.Default, key, paramsJson, "Berserk"));
+    }
+
+    [Fact]
+    public void A_message_without_a_series_has_no_news()
+    {
+        Assert.Null(Renderer.RenderNews(SupportedLanguages.Default, null, null, "Berserk"));
+        Assert.Null(Renderer.RenderNews(SupportedLanguages.Default, "inbox.levelUp", "{\"level\":4}", "Berserk"));
+        Assert.Null(Renderer.RenderNews(SupportedLanguages.Default, "inbox.chapter.downloaded", "{\"chapter\":\"13\"}", null));
+    }
+
     /// <summary>
     /// A health notification names the problem, not the check's id ("legacy:mapping:10 needs
     /// attention" was what admins used to get), and the check's own series survives the renderer

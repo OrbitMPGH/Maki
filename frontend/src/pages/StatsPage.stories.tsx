@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { statsPageBase } from '../../.storybook/mocks/insights'
+import { clearTabState } from '../lib/pageState'
 import StatsPage from './StatsPage'
 
 const meta = {
   component: StatsPage,
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen', router: { initialEntries: ['/stats'] }, msw: statsPageBase() },
+  beforeEach: () => clearTabState(),
 } satisfies Meta<typeof StatsPage>
 
 export default meta
@@ -55,6 +57,28 @@ export const YearDrillDown: Story = {
     await userEvent.click(await canvas.findByRole('radio', { name: 'Year' }))
     await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Year' })).toHaveValue('2026'))
     await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Month' })).toHaveValue('Whole year'))
+  },
+}
+
+/** A phone has the window, the year and whose numbers these are behind one button in the title's row. */
+export const Phone: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const range = await canvas.findByRole('button', { name: /^Time range/ })
+    await expect(range).toHaveTextContent('30d')
+    await expect(canvas.queryByRole('radio', { name: '30 days' })).toBeNull()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeEnabled())
+
+    await userEvent.click(range)
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Year' }))
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'March' }))
+    await waitFor(() => expect(range).toHaveTextContent('March 2026'))
+
+    await userEvent.click(range)
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Rin' }))
+    await waitFor(() => expect(range).toHaveTextContent('Rin'))
+    await expect(canvas.queryByRole('button', { name: 'Play Rewind' })).toBeNull()
   },
 }
 

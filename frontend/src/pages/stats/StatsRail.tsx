@@ -4,6 +4,7 @@ import { UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
+import { pageTopEdge } from '../../lib/pageEdges'
 import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
 import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { scrollBehavior } from '../../lib/scrollBehavior'
@@ -70,11 +71,13 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const elements = STATS_SECTIONS.map((s) => document.getElementById(sectionElementId(s.key))).filter(
       (el): el is HTMLElement => el !== null,
     )
+    // A band across the upper part of the screen, below the page's top edge and this rail.
+    const top = (elements[0] ? pageTopEdge(elements[0]) : 0) + 80
     const sectionForViewport = (): StatsSectionKey => {
       const bottom = pageViewportHeight() * 0.45
       const inBand = elements.find((el) => {
         const rect = el.getBoundingClientRect()
-        return rect.top < bottom && rect.bottom > 120
+        return rect.top < bottom && rect.bottom > top
       })
       if (inBand) return inBand.id.slice('stats-'.length) as StatsSectionKey
       let nearest = elements[0]
@@ -96,8 +99,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
         if (first) setActive(first.key)
         else setActive((cur) => cur ?? sectionForViewport())
       },
-      // A band across the upper part of the screen, below the app header and this rail.
-      { rootMargin: '-120px 0px -55% 0px' },
+      { rootMargin: `-${top}px 0px -55% 0px` },
     )
     elements.forEach((el) => observer.observe(el))
     // The same band, read directly once a Back restore has landed, since the observer may have
@@ -112,24 +114,17 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     }
   }, [])
 
-  // Marks whichever box is pinned (the whole rail, or the bar alone on a phone) while it is stuck,
-  // so it can draw the edge the content scrolls under. Same check as the Library toolbar.
+  // Marks the rail while it is pinned, so it can draw the edge the content scrolls under. Same check
+  // as the Library toolbar.
   useEffect(() => {
     const box = boxRef.current
-    const bar = box?.querySelector<HTMLElement>('.stats-rail-bar')
-    if (!box || !bar) return
+    if (!box) return
     let frame = 0
     const check = () => {
       frame = 0
-      for (const el of [box, bar]) {
-        const style = getComputedStyle(el)
-        const stuck =
-          style.position === 'sticky' &&
-          style.display !== 'contents' &&
-          el.getBoundingClientRect().top <= (parseFloat(style.top) || 0) + 0.5
-        if (stuck) el.dataset.stuck = ''
-        else delete el.dataset.stuck
-      }
+      const stuck = box.getBoundingClientRect().top <= (parseFloat(getComputedStyle(box).top) || 0) + 0.5
+      if (stuck) box.dataset.stuck = ''
+      else delete box.dataset.stuck
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
@@ -183,7 +178,6 @@ export function StatsRail({ end }: { end?: ReactNode }) {
 
   return (
     <div ref={boxRef} className="stats-rail">
-      {/* Its own box so a phone can pin the links alone and let the window picker scroll away. */}
       <div className="stats-rail-bar">
       <nav
         ref={railRef}

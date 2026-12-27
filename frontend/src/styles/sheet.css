@@ -1,0 +1,265 @@
+/* Windows, drawers and menus on a phone (components/ui/Modal.tsx, Drawer.tsx, Menu.tsx). `data-phone` says how
+   one stands there and is only set below 48em, so a wide window never meets these rules. `--keyboard` is
+   written on the content itself (useWindowShell.tsx). */
+.sheet-grip {
+  display: none;
+}
+:is([data-phone='sheet'], [data-phone='own'].mantine-Drawer-root) .sheet-grip {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink-4);
+  touch-action: none;
+}
+[data-phone]:is(.mantine-Modal-root, .mantine-Drawer-root) :is(.mantine-Modal-header, .mantine-Drawer-header),
+.menu-sheet-head {
+  touch-action: none;
+}
+
+.mantine-Modal-root[data-phone='sheet'] .mantine-Modal-inner,
+.mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-inner {
+  align-items: flex-end;
+  padding: 0;
+}
+.mantine-Modal-root[data-phone='sheet'] .mantine-Modal-content,
+.mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-content {
+  display: flex;
+  flex: 0 0 100% !important;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  height: var(--sheet-height, auto) !important;
+  max-height: calc((100dvh - var(--keyboard)) * 0.9) !important;
+  margin: 0 0 var(--keyboard);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+}
+/* Pulled up, it shows no gap under it. */
+[data-phone] [data-dragging] {
+  box-shadow: var(--shadow-object), 0 8px 0 0 var(--surface-raised) !important;
+}
+[data-phone='full'] .mantine-Modal-content {
+  position: relative;
+  height: calc(100dvh - var(--keyboard)) !important;
+  margin-bottom: var(--keyboard);
+}
+/* Clear of the notch, which the utility tier's `border: 0` would undo. */
+.mantine-Modal-root[data-phone='full'] .mantine-Modal-content[data-full-screen] {
+  border-top: var(--safe-top) solid transparent;
+}
+/* The palette: its field stays on top while the results scroll, with the X beside it. */
+.command-palette-window[data-phone] .mantine-Modal-header {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  inset-inline-end: 0;
+  width: auto;
+  min-height: 0;
+  padding: 10px;
+  border: 0;
+  background: none;
+}
+.command-palette-window[data-phone] .command-palette-field {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-raised);
+}
+.mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+[data-phone]:is(.mantine-Modal-root, .mantine-Drawer-root)
+  :is(.mantine-Modal-header, .mantine-Drawer-header) {
+  min-height: 52px;
+  padding-block: 10px;
+}
+:is([data-phone='sheet'], [data-phone='own'].mantine-Drawer-root) :is(.mantine-Modal-header, .mantine-Drawer-header) {
+  min-height: 46px;
+  padding-top: 4px;
+}
+/* The title stands on the sheet's own ground, as the grip above it does. */
+[data-phone].mantine-Drawer-root .mantine-Drawer-header {
+  background: inherit;
+}
+[data-phone='own'].mantine-Drawer-root .mantine-Drawer-content {
+  width: 100%;
+}
+/* In landscape the notch is at a side. */
+[data-phone]:not([data-phone='own'])
+  :is(.mantine-Modal-header, .mantine-Drawer-header, .mantine-Modal-body, .mantine-Drawer-body) {
+  border-inline: 0 solid transparent;
+  border-left-width: env(safe-area-inset-left, 0px);
+  border-right-width: env(safe-area-inset-right, 0px);
+}
+/* Clear of the home indicator. A pinned footer brings that room itself. */
+[data-phone]:not([data-phone='own']) .utility-modal-body:not(:has(.modal-footer)) {
+  padding-bottom: calc(var(--mb-padding, var(--mantine-spacing-md)) + env(safe-area-inset-bottom, 0px));
+}
+
+/* A sheet that leaves something free below it slides out from behind that. */
+.mantine-Modal-root[data-phone='sheet'][data-inset] :is(.mantine-Modal-inner, .mantine-Modal-overlay) {
+  bottom: var(--sheet-inset);
+}
+.mantine-Modal-root[data-phone='sheet'][data-inset] .mantine-Modal-inner {
+  overflow: clip;
+}
+.mantine-Modal-root[data-phone='sheet'][data-inset] .mantine-Modal-content {
+  max-height: calc((100dvh - var(--sheet-inset) - var(--keyboard)) * 0.9) !important;
+}
+.mantine-Modal-root[data-phone='sheet'][data-inset] .utility-modal-body:not(:has(.modal-footer)) {
+  padding-bottom: var(--mb-padding, var(--mantine-spacing-md));
+}
+.mantine-Modal-root[data-phone='sheet'][data-title-hidden] .mantine-Modal-header {
+  min-height: 0;
+  padding-block: 0;
+  border-bottom: 0;
+}
+.mantine-Modal-root[data-phone='sheet'][data-title-hidden] .utility-modal-body {
+  padding-top: 4px;
+}
+
+[data-phone]:is(.mantine-Modal-root, .mantine-Drawer-root) :is(.mantine-Modal-title, .mantine-Drawer-title) {
+  padding-inline-end: 12px;
+}
+
+/* The buttons: across the width, 48 px high, Cancel a third (more when its words need it) and the main
+   one the rest. A long word breaks onto a second line. */
+[data-phone]:not([data-phone='own']) .modal-footer {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+}
+[data-phone][data-inset] .modal-footer {
+  padding-bottom: var(--mantine-spacing-sm);
+}
+[data-phone]:not([data-phone='own']) .modal-footer-status {
+  flex: none;
+}
+[data-phone]:not([data-phone='own']) .modal-footer-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+}
+[data-phone]:not([data-phone='own']) .modal-footer-actions:has(> :nth-child(2):last-child) {
+  display: flex;
+  flex-wrap: nowrap;
+}
+[data-phone]:not([data-phone='own']) .modal-footer-actions:has(> :nth-child(2):last-child) > :first-child {
+  flex: none;
+  width: max-content;
+  min-width: calc((100% - var(--mantine-spacing-xs)) / 3);
+  max-width: 50%;
+}
+/* Three: the smaller two share the first line, the main one has its own, as an only one does. */
+[data-phone]:not([data-phone='own']) .modal-footer-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+[data-phone]:not([data-phone='own']) .modal-footer-actions .mantine-Button-root,
+[data-phone]:not([data-phone='own']) .modal-footer .confirm-alternative {
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 12px;
+}
+[data-phone]:not([data-phone='own']) :is(.modal-footer-actions, .confirm-alternative) .mantine-Button-label {
+  height: auto;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-phone]:not([data-phone='own']) .confirm-footer-both {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* A menu. Mantine writes its place inline, so this has to outrank it. */
+.menu-sheet[data-phone] {
+  position: fixed !important;
+  inset: auto 0 0 !important;
+  display: flex;
+  flex-direction: column;
+  width: auto !important;
+  max-width: none !important;
+  max-height: 80dvh !important;
+  padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+}
+.menu-sheet-dim {
+  touch-action: none;
+}
+.menu-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  padding-bottom: 6px;
+  background: var(--surface-raised);
+}
+.menu-sheet .menu-sheet-head .sheet-grip {
+  margin-bottom: 8px;
+}
+.menu-sheet-title {
+  padding: 0 20px;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.menu-sheet-title:empty {
+  display: none;
+}
+.menu-sheet[data-phone] .mantine-Menu-item {
+  flex: none;
+  min-height: 48px;
+  padding: 8px max(20px, env(safe-area-inset-right, 0px)) 8px max(20px, env(safe-area-inset-left, 0px));
+  border-radius: 0;
+}
+.menu-sheet[data-phone] .mantine-Menu-label {
+  padding-inline: 20px;
+}
+.menu-sheet[data-phone] .mantine-Menu-divider {
+  flex: none;
+  margin-inline: 0;
+}
+/* Its pages reach 6px past themselves on every side (DrillPanes). */
+.menu-sheet.series-actions[data-phone] {
+  padding-inline: 6px;
+}
+.menu-sheet.series-actions[data-phone] .mantine-Menu-item,
+.menu-sheet.series-actions[data-phone] .mantine-Menu-label {
+  padding-inline: 14px;
+}
+.menu-sheet.series-actions[data-phone] :is(.mantine-Menu-divider, .menu-sheet-head) {
+  margin-inline: -6px;
+}
+.menu-sheet .mantine-Menu-itemSection[data-position='left'] {
+  margin-inline-end: 14px;
+}
+.menu-sheet .mantine-Menu-itemSection[data-position='left'] > svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (forced-colors: active) {
+  .sheet-grip {
+    border: 1px solid CanvasText;
+  }
+  .mantine-Modal-root[data-phone='sheet'] .mantine-Modal-content,
+  .mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-content {
+    border-top: 1px solid CanvasText;
+  }
+}

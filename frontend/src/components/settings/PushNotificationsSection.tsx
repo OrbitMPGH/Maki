@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Group, Stack, Switch, Text } from '@mantine/core'
+import { Button, Switch } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { SecureContextNote } from './SecureContextNote'
+import { SettingRow } from './SettingRow'
+import { SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { ThisDevice } from './ThisDevice'
+import { IconDeviceMobileMessage } from '../../lib/icons'
 import {
   pushPublicKeyQuery,
   toSubscriptionBody,
@@ -28,30 +32,51 @@ export function PushNotificationsSection() {
   const { t } = useLingui()
   const supported = pwaSupported()
   const needsInstall = supported && iosNeedsInstall()
+  const ready = supported && !needsInstall && pushSupported()
 
   return (
     <SettingsSection
       id="push-notifications"
-      title={<Trans>Push notifications</Trans>}
+      title={<Trans>Push to this device</Trans>}
       description={
         <Trans>On this device, even when Maki is closed.</Trans>
       }
+      panelProps={{ p: 0 }}
     >
-      {!supported ? (
-        <SecureContextNote />
-      ) : needsInstall ? (
-        <Callout tone="info" role="alert">
-          <Trans>
-            iPhone and iPad only deliver push notifications to apps added to the home screen. Add
-            Maki to your home screen, open it from there, and come back to this card.
-          </Trans>
-        </Callout>
-      ) : !pushSupported() ? (
-        <Text size="sm" c="var(--ink-2)">
-          {t`This browser does not support push notifications.`}
-        </Text>
-      ) : (
+      {ready ? (
         <PushControls />
+      ) : (
+        <>
+          <SettingsRows>
+            <SettingRow
+              icon={IconDeviceMobileMessage}
+              label={t`Push to this device`}
+              disabled={
+                !supported
+                  ? t`Needs HTTPS`
+                  : needsInstall
+                    ? t`Needs Maki on your home screen`
+                    : t`This browser does not support push notifications.`
+              }
+              control={<Switch checked={false} readOnly />}
+            />
+          </SettingsRows>
+          {!supported && (
+            <SettingsRowsBlock>
+              <SecureContextNote />
+            </SettingsRowsBlock>
+          )}
+          {needsInstall && (
+            <SettingsRowsBlock>
+              <Callout tone="info" role="alert">
+                <Trans>
+                  iPhone and iPad only deliver push notifications to apps added to the home screen. Add
+                  Maki to your home screen, open it from there, and come back here.
+                </Trans>
+              </Callout>
+            </SettingsRowsBlock>
+          )}
+        </>
       )}
     </SettingsSection>
   )
@@ -134,36 +159,49 @@ function PushControls() {
     })
   }
 
-  const description = blocked
-    ? t`Blocked for Maki in your browser settings. Allow notifications there, then come back.`
-    : enabled
-      ? t`On for this device.`
-      : t`Off for this device. Turning it on asks your browser for permission.`
-
+  // The browser asks before this turns on, so there is no Undo; the hint says how it went.
   return (
-    <Stack gap="md">
-      <Switch
-        label={t`Notify this device`}
-        description={description}
-        checked={Boolean(enabled) && !blocked}
-        disabled={blocked || enabled === null || busy}
-        onChange={(e) => void (e.currentTarget.checked ? enable() : disable())}
-      />
+    <>
+      <SettingsRows>
+        <SettingRow
+          icon={IconDeviceMobileMessage}
+          label={t`Push to this device`}
+          hint={
+            <ThisDevice>
+              {enabled ? <Trans>Even when Maki is closed.</Trans> : <Trans>Turning it on asks your browser for permission.</Trans>}
+            </ThisDevice>
+          }
+          disabled={
+            blocked
+              ? t`Blocked for Maki in your browser settings. Allow notifications there, then come back.`
+              : enabled === null || busy
+          }
+          control={(props) => (
+            <div className="setting-row-pair">
+              {enabled && !blocked && (
+                <Button variant="default" size="xs" onClick={test} loading={sendTest.isPending}>
+                  <Trans>Send test</Trans>
+                </Button>
+              )}
+              <Switch
+                {...props}
+                checked={Boolean(enabled) && !blocked}
+                onChange={(e) => void (e.currentTarget.checked ? enable() : disable())}
+              />
+            </div>
+          )}
+        />
+      </SettingsRows>
       {blocked && (
-        <Callout tone="warn" role="alert">
-          <Trans>
-            Notifications are blocked for this site. Change the permission in your browser's site
-            settings to turn them on.
-          </Trans>
-        </Callout>
+        <SettingsRowsBlock>
+          <Callout tone="warn" role="alert">
+            <Trans>
+              Notifications are blocked for this site. Change the permission in your browser's site
+              settings to turn them on.
+            </Trans>
+          </Callout>
+        </SettingsRowsBlock>
       )}
-      {enabled && !blocked && (
-        <Group>
-          <Button variant="default" size="xs" onClick={test} loading={sendTest.isPending}>
-            <Trans>Send test</Trans>
-          </Button>
-        </Group>
-      )}
-    </Stack>
+    </>
   )
 }

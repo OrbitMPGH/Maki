@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
-import { Thumb } from './ui/Thumb'
-import { ActionIcon, Box, Button, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
@@ -13,10 +12,10 @@ import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
 import { CountIndicator } from './ui/CountIndicator'
 import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
-import { MetaList } from './ui/MetaList'
 import { ListError, SkeletonRows } from './ui/ListState'
 import { Tooltip } from './ui/Tooltip'
 import { ProgressBar } from './ui/ProgressBar'
+import { SeriesLine } from './ui/SeriesLine'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 8
@@ -162,7 +161,7 @@ function ActivityDropdown({ downloading, failed, onClose }: { downloading: numbe
           <VisuallyHidden>
             <Trans>Loading…</Trans>
           </VisuallyHidden>
-          <SkeletonRows rows={3} height={52} gap={6} />
+          <SkeletonRows rows={3} height={48} gap={16} />
         </Box>
       ) : queueQuery.isError && !queue ? (
         <Box px="sm" pb="sm">
@@ -199,7 +198,7 @@ function ActivityDropdown({ downloading, failed, onClose }: { downloading: numbe
                 key={item.id}
                 item={item}
                 held={queueHold(pause, item)}
-                onOpen={() => go(`/series/${item.seriesId}`)}
+                onOpen={onClose}
               />
             ))}
           </Stack>
@@ -232,7 +231,7 @@ function ActivityRow({
   const { t } = useLingui()
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
-  const working = WORKING.has(item.status)
+  const counted = WORKING.has(item.status) && item.pagesTotal > 0
   const waiting = item.status === 'Queued' || item.status === 'RateLimited'
   const status =
     waiting && held === 'paused'
@@ -243,36 +242,30 @@ function ActivityRow({
   const source = item.status === 'Resolving' ? null : sourceLabel(item.sourceName)
 
   return (
-    <UnstyledButton onClick={onOpen} px="sm" py={8} className="inbox-row">
-      <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Thumb src={item.seriesCoverUrl} size="sm" data-series-cover={item.seriesId} style={{ marginTop: 2 }} />
-        <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-          <Text className="series-title">
-            {item.seriesTitle}
-          </Text>
-          <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-            <MetaList inline items={[queueItemLabel(item), source]} />
-          </Text>
-          {working && item.pagesTotal > 0 ? (
-            <Group gap="xs" wrap="nowrap">
-              <ProgressBar
-                kind="working"
-                value={item.pagesDone}
-                max={item.pagesTotal}
-                moving={item.status === 'Downloading'}
-                style={{ flex: 1 }}
-              />
-              <Text fz="var(--type-micro)" lh={1.5} c="var(--ink-3)" className="tnum">
-                {queueProgressText(item)}
-              </Text>
-            </Group>
-          ) : (
-            <Text fz="var(--type-micro)" lh={1.5} c={needsImportReview(item.status) ? 'var(--warn)' : 'var(--ink-4)'}>
-              {status}
-            </Text>
-          )}
-        </Stack>
-      </Group>
-    </UnstyledButton>
+    <SeriesLine
+      className="inbox-row"
+      seriesId={item.seriesId}
+      onFollow={(elsewhere) => !elsewhere && onOpen()}
+      title={item.seriesTitle}
+      titleLines={1}
+      coverUrl={item.seriesCoverUrl}
+      meta={[queueItemLabel(item), source]}
+      keep={
+        !counted && (
+          <span style={{ color: needsImportReview(item.status) ? 'var(--warn)' : 'var(--ink-4)' }}>{status}</span>
+        )
+      }
+      bar={
+        counted && (
+          <ProgressBar
+            kind="working"
+            value={item.pagesDone}
+            max={item.pagesTotal}
+            moving={item.status === 'Downloading'}
+          />
+        )
+      }
+      end={counted && <span className="tnum">{queueProgressText(item)}</span>}
+    />
   )
 }

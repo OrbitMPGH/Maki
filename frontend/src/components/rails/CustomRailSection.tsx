@@ -5,12 +5,9 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   Button,
   Group,
-  Menu,
-  Modal,
   SimpleGrid,
   Skeleton,
 } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
 import {
   IconCopy,
   IconFilter,
@@ -21,6 +18,8 @@ import {
   IconTrash,
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { Note } from '../ui/Note'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -154,7 +153,7 @@ export function CustomRailSection({
                 <Trans>Show all</Trans>
               </Button>
             )}
-            <Menu position="bottom-end" withinPortal shadow="md">
+            <Menu position="bottom-end" withinPortal sheetTitle={rail.name} shadow="md">
               <Menu.Target>
                 <OverflowButton aria-label={t`Rail options`} />
               </Menu.Target>
@@ -293,7 +292,6 @@ function LibraryRailModal({
   const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
   const { density, setDensity } = useDensityPref('custom-rail-expand')
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const cols = POSTER_COLS_BY_DENSITY[density]
   const series = byId ? (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null) : []
   const count = series.length
@@ -301,7 +299,7 @@ function LibraryRailModal({
   const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
   const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
-    <Modal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={rail.name} />}>
+    <Modal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} title={<ModalHeading title={rail.name} />}>
       {phase === 'offline' ? (
         <EmptyState compact title={t`Not available offline`} />
       ) : phase === 'error' ? (

@@ -59,6 +59,9 @@ public record SeriesPageWidthRequest(int? Width);
 /// </summary>
 public record SetChaptersStateRequest(int[] ChapterIds, string State);
 
+/// <summary>The <c>before</c> of a bulk read-state change, sent back to undo it.</summary>
+public record RestoreChaptersStateRequest(ReadMark[] Marks);
+
 /// <summary>
 /// Pages of a chapter to upscale on the server, current page first, plus the first pages of the
 /// next chapter once the window runs past the last page. <c>WholeChapter</c> lifts the cap to
@@ -455,14 +458,15 @@ public class ReaderController(
                 .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
                 .FirstOrDefaultAsync(ct)
             : null;
-        // Chapters the reading order leaves out because they are switched off are still here, so the
-        // jump over them is not one over missing chapters.
+        // Chapters the reading order leaves out because they are switched off, or because this volume's file
+        // held them too, are still here, so the jump over them is not one over missing chapters.
         List<int> passedOver = [];
         if (current.Number is { } from && nextChapter?.Number is { } to && to - from > 1)
         {
             var off = await db.Chapters.AsNoTracking()
                 .Where(c => c.SeriesId == seriesId && c.Language == current.Language &&
-                            c.ChapterFileId != null && !c.Wanted && c.Number != null)
+                            c.ChapterFileId != null && (!c.Wanted || c.ChapterFileId == current.ChapterFileId) &&
+                            c.Number != null)
                 .Select(c => c.Number!.Value)
                 .ToListAsync(ct);
             // x.1 stands for x as its first part; an extra such as x.5 does not.
@@ -1065,23 +1069,41 @@ public class ReaderController(
             .Where(c => ids.Contains(c.Id))
             .Select(c => c.Id)
             .ToListAsync(ct);
-        if (visible.Count == 0)
+        var before = new List<ReadMark>();
+        var updated = visible.Count;
+        if (visible.Count > 0)
         {
-            return Ok(new { updated = 0 });
+            switch (state)
+            {
+                case "watched":
+                    updated = await reader.MarkWatchedAsync(visible, ct, before);
+                    break;
+                case "unread":
+                    await reader.ClearProgressAsync(visible, ct, before);
+                    break;
+                default:
+                    updated = await reader.MarkReadAsync(visible, ct, before);
+                    break;
+            }
         }
 
-        if (state == "watched")
+        return Ok(new { updated, before });
+    }
+
+    /// <summary>
+    /// Undoes a bulk read-state change with the <c>before</c> it answered with. A chapter outside the
+    /// caller's root folders drops out, and one read since keeps what it has now.
+    /// </summary>
+    [HttpPost("chapters/restore")]
+    public async Task<IActionResult> RestoreChaptersState(RestoreChaptersStateRequest req, CancellationToken ct)
+    {
+        var marks = (req.Marks ?? []).DistinctBy(m => m.ChapterId).ToArray();
+        if (marks.Length > MaxBulkChapters)
         {
-            return Ok(new { updated = await reader.MarkWatchedAsync(visible, ct) });
+            return this.Fail(localizer, "error.reader.tooManyChapters", new { max = MaxBulkChapters });
         }
 
-        if (state == "unread")
-        {
-            await reader.ClearProgressAsync(visible, ct);
-            return Ok(new { updated = visible.Count });
-        }
-
-        return Ok(new { updated = await reader.MarkReadAsync(visible, ct) });
+        return Ok(new { restored = await reader.RestoreMarksAsync(marks, ct) });
     }
 
     public record SetSeriesStateRequest(string State);
@@ -1205,13 +1227,27 @@ public class ReaderController(
     private async Task<bool> MayUseKavitaImportAsync(CancellationToken ct) =>
         currentUser.Has(MakiPermission.Admin) || await kavitaUser.ResolveAsync(ct) == currentUser.UserId;
 
+    /// <summary>
+    /// A bookmark past the end, left when an upgrade put a shorter copy in place, stands on the last page. The row
+    /// keeps its page, since undoing the upgrade brings the longer copy back.
+    /// </summary>
     [HttpGet("chapter/{id:int}/bookmarks")]
-    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct) =>
-        Ok(await db.ReaderBookmarks
+    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct)
+    {
+        var bookmarks = await db.ReaderBookmarks
             .Where(b => b.ChapterId == id)
             .OrderBy(b => b.PageIndex)
             .Select(b => new { b.Id, b.ChapterId, b.PageIndex, b.CreatedAt })
-            .ToListAsync(ct));
+            .ToListAsync(ct);
+        var last = await LastPageAsync(id, ct);
+        return Ok(bookmarks
+            .Select(b => b with { PageIndex = Math.Min(b.PageIndex, last) })
+            .DistinctBy(b => b.PageIndex));
+    }
+
+    /// <summary>The chapter's last page, which in a volume file is not the file's. No limit where the file cannot be read.</summary>
+    private async Task<int> LastPageAsync(int chapterId, CancellationToken ct) =>
+        await reader.PageSliceAsync(chapterId, ct) is { PageCount: > 0 } slice ? slice.PageCount - 1 : int.MaxValue;
 
     /// <summary>
     /// Adds or removes a bookmark on a page. Idempotent per (chapter, page), so a double-tap of
@@ -1226,11 +1262,13 @@ public class ReaderController(
             return NotFound();
         }
 
+        var last = await LastPageAsync(id, ct);
         var existing = await db.ReaderBookmarks
-            .FirstOrDefaultAsync(b => b.ChapterId == id && b.PageIndex == page, ct);
-        if (existing is not null)
+            .Where(b => b.ChapterId == id && (b.PageIndex == page || (page == last && b.PageIndex > last)))
+            .ToListAsync(ct);
+        if (existing.Count > 0)
         {
-            db.ReaderBookmarks.Remove(existing);
+            db.ReaderBookmarks.RemoveRange(existing);
             await db.SaveChangesAsync(ct);
             return Ok(new { chapterId = id, page, bookmarked = false });
         }

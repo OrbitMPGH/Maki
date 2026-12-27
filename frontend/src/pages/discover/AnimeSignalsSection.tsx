@@ -14,7 +14,7 @@ import { formatDateTime, formatDecimal, formatFixedDecimal, formatPercent } from
 import type { AnimeGenrePull } from '../../api/animeSignals'
 import { GENRE_LABELS } from '../../components/CatalogueFilters'
 import { useLabel } from '../../i18n-context'
-import { SeriesThumb } from '../stats/SeriesLink'
+import { Thumb } from '../../components/ui/Thumb'
 import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListError, listState } from '../../components/ui/ListState'
@@ -426,7 +426,7 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
 
   return (
     <div className="signals-row">
-      <SeriesThumb url={entry.mangaCoverUrl} alt={entry.mangaTitle ?? ''} large />
+      <Thumb src={entry.mangaCoverUrl} alt={entry.mangaTitle ?? ''} />
       <div className="signals-row-main">
         <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{entry.title}</Text>
         <Text size="sm" c="var(--ink-3)" truncate>

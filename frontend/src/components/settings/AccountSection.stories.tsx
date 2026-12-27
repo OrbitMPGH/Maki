@@ -132,6 +132,8 @@ export const TwoFactorWithoutPasswordLogin: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('This account has no password login for two-factor to protect.')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Set up' })).toBeNull()
+    // No current password to type, so the password row does not open.
+    await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull()
   },
 }
 

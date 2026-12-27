@@ -119,7 +119,7 @@ public class ReadingAwareQueueBump(
         var byId = chapters.ToDictionary(c => c.Id);
         var nextRows = ChapterOrder.Sort(
                 candidates.Where(q => byId.TryGetValue(q.ChapterId, out var c) && !c.HasFile && c.Number > place),
-                q => byId[q.ChapterId].Number, q => byId[q.ChapterId].Volume, q => q.Id)
+                q => byId[q.ChapterId].Number, q => byId[q.ChapterId].Volume, _ => false, q => q.Id)
             .Take(BumpCount)
             .ToList();
         if (nextRows.Count == 0)

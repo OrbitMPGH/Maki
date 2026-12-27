@@ -4,6 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { inboxPrefs, pushPrefs } from '../../../.storybook/mocks/settings/data'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { expectSavedAtOnce, recordServer } from '../../../.storybook/mocks/record'
+import type { InboxPrefs } from '../../api/inbox'
 import { NotificationPrefsSection } from './NotificationPrefsSection'
 
 function statefulPrefs() {
@@ -50,7 +52,7 @@ type User = { click: (element: Element) => Promise<void> }
 
 // The event table opens in a modal from the card; the checks after this query inside it.
 async function openEvents(canvas: Canvas, userEvent: User) {
-  await userEvent.click(await canvas.findByRole('button', { name: 'Choose events' }))
+  await userEvent.click(await canvas.findByRole('button', { name: /^Events/ }))
   return within(await within(document.body).findByRole('dialog', { name: 'Notification events' }))
 }
 
@@ -72,12 +74,26 @@ export const Admin: Story = {
   },
 }
 
-/** The card names what each channel delivers; the table itself is in the modal. */
+/** The row counts what each channel delivers; the table itself is in the modal. */
 export const Summary: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^\d+ of \d+ events$/)).toBeVisible()
-    await expect(await canvas.findByText(/New chapters available/)).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Events Bell \d+ of \d+, push \d+$/ })).toBeVisible()
     await expect(canvas.queryByRole('checkbox', { name: 'New chapters available in the bell' })).toBeNull()
+  },
+}
+
+const inbox = recordServer<InboxPrefs>('/inbox/prefs', { ...inboxPrefs, toasts: false, seriesDefault: 'Reading' })
+
+export const SavesAtOnce: Story = {
+  parameters: { msw: settingsMsw(...inbox.handlers) },
+  beforeEach: inbox.reset,
+  play: async ({ canvas, userEvent }) => {
+    const popup = await canvas.findByRole('switch', { name: 'Popup in Maki' })
+    await expectSavedAtOnce({ canvas, userEvent }, inbox, () => userEvent.click(popup), { toasts: true })
+    const every = canvas.getByRole('radio', { name: 'Every series' })
+    await userEvent.click(every)
+    await waitFor(() => expect(inbox.stored().seriesDefault).toBe('All'))
+    await expect(inbox.stored().toasts).toBe(false)
   },
 }
 
@@ -141,20 +157,23 @@ export const SeriesDefaultReading: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Show a popup when a notification arrives/ })).not.toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('switch', { name: 'Popup in Maki' })).not.toBeChecked())
   },
 }
 
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/inbox/prefs'), () => neverResolve())) },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: 'Notifications' })).toBeNull()
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Notifications' })).toBeVisible()
+    await expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull()
+    await expect(canvas.queryByRole('switch')).toBeNull()
   },
 }
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/inbox/prefs'), () => failWith(500))) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: 'Notifications' })).toBeNull()
+    await expect(await canvas.findByText("Couldn't load your notification settings")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

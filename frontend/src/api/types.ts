@@ -276,7 +276,10 @@ export interface TagDto {
  */
 export interface LibraryFilterSpec {
   query?: string | null
+  /** "all" or the one status picked. Read it with `statusesOf`, which knows both fields. */
   status: string
+  /** `SeriesDto.status` values to include. Absent on older presets, which only have `status`. */
+  statuses?: string[] | null
   /** `SeriesDto.type` values to include. Empty/null means "don't filter"; untyped series only show then. */
   types?: string[] | null
   tagIds?: number[] | null
@@ -386,6 +389,8 @@ export interface RootFolder {
   id: number
   path: string
   freeSpace: number | null
+  /** The size of the disk it is on. Null where the free space is unknown. */
+  totalSpace?: number | null
   accessible: boolean
   /** Downloads into this folder wait while free space is below this. Null is the default, 0 never holds. */
   minFreeBytes?: number | null
@@ -595,6 +600,8 @@ export interface QueueSummaryDto {
   waiting?: number
   /** Rows with status Queued. Absent from servers older than the field. */
   queued?: number
+  /** Of the active rows, the releases being imported, which clearing the queue lets finish. */
+  importingReleases?: number
 }
 
 /** Failed queue rows sharing a failure key and a source. `reasonKey` is null when the reason is another program's own text. */
@@ -604,6 +611,8 @@ export interface QueueFailureGroupDto {
   count: number
   /** How many are whole releases, which a remove can block. */
   releases?: number
+  /** Their ids added up, which with the count tells whether these are still the same rows. */
+  idSum?: number
 }
 
 /** `until` is when the pause lifts by itself (UTC), or null for "until somebody resumes". */
@@ -647,6 +656,8 @@ export interface QueueFailedAction {
   source?: string
   /** Remove only: also stop the volume search grabbing the removed releases again. */
   blockReleases?: boolean
+  /** Remove only: what was asked about. The server removes nothing when other rows match by now. */
+  expected?: { count: number; idSum: number }
 }
 
 /** An existing library file a downloaded file would leave backing nothing. */
@@ -863,6 +874,16 @@ export interface RestoreSeriesResponse {
   queued: number
   /** Localized reason the removed chapters could not be queued, or null. */
   queueError: string | null
+}
+
+/** POST series/removal-preview: what the remove dialog shows, added up over the series asked about. */
+export interface SeriesRemovalPreview {
+  chapters: number
+  /** Of those, how many the signed-in reader has finished. */
+  readChapters: number
+  /** Files on record; one volume file can back many chapters. */
+  files: number
+  bytes: number
 }
 
 /** GET series/{id}/archive-preview: what the archive and restore dialogs show. */

@@ -11,7 +11,8 @@ import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
 import { apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
-import { optimistic, optimisticMerge } from './optimistic'
+import { optimistic } from './optimistic'
+import { useSaveSettingsRecord } from './settingsRecord'
 import { whenIdle } from '../lib/routePreload'
 
 /** The body of the manifest's 404 for a chapter you may see but cannot open. */
@@ -629,22 +630,10 @@ export function useReaderSettings() {
   return useQuery(readerSettingsQuery)
 }
 
-export function useSaveReaderSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (
-      settings: Pick<ReaderSettings, 'defaults' | 'pushToKavita'> &
-        Partial<Pick<ReaderSettings, 'pullFromKavita'>>,
-    ) => apiPut<ReaderSettings>('/settings/reader', settings),
-    ...optimisticMerge(
-      queryClient,
-      ['settings', 'reader'],
-      (settings: Pick<ReaderSettings, 'defaults' | 'pushToKavita'> & Partial<Pick<ReaderSettings, 'pullFromKavita'>>) =>
-        settings,
-    ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'reader'] })
-    },
+export function useSaveReaderSettings({ silent = false }: { silent?: boolean } = {}) {
+  return useSaveSettingsRecord<ReaderSettings>(['settings', 'reader'], '/settings/reader', undefined, {
+    optimistic: true,
+    meta: { silent },
   })
 }
 
@@ -728,6 +717,13 @@ export function useToggleBookmark(chapterId: number) {
 
 export type ChapterReadState = 'read' | 'watched' | 'unread'
 
+/** One chapter a bulk change touched and what its progress held before. Only ever sent back as it came. */
+export interface ReadMark {
+  chapterId: number
+  markedAt: string
+  row: object | null
+}
+
 /**
  * Bulk read-state change over a set of chapters, for the chapter table's select mode and for
  * ticking a whole anime season off at once. Invalidates the same queries as
@@ -736,23 +732,31 @@ export type ChapterReadState = 'read' | 'watched' | 'unread'
 export function useSetChaptersState(seriesId: number) {
   return useApiMutation(
     ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
-      apiPost<{ updated: number }>('/reader/chapters/state', { chapterIds, state }),
-    {
-      invalidates: [
-        ['reader-progress', seriesId],
-        ['reader-continue', seriesId],
-        ['chapters', seriesId, 'summary'],
-        ['series', seriesId],
-        'series',
-        'home',
-        'progress',
-        // Ticking a season off (or back on) can change whether the anime-resume callout has
-        // anything left to offer.
-        ['anime-resume', 'series', seriesId],
-      ],
-    },
+      apiPost<{ updated: number; before: ReadMark[] }>('/reader/chapters/state', { chapterIds, state }),
+    { invalidates: readStateKeys(seriesId) },
   )
 }
+
+/** Undoes a bulk change with the `before` it answered with. A chapter read since keeps what it has now. */
+export function useRestoreChaptersState(seriesId: number) {
+  return useApiMutation(
+    (marks: ReadMark[]) => apiPost<{ restored: number }>('/reader/chapters/restore', { marks }),
+    { meta: { silent: true }, invalidates: readStateKeys(seriesId) },
+  )
+}
+
+const readStateKeys = (seriesId: number) => [
+  ['reader-progress', seriesId],
+  ['reader-continue', seriesId],
+  ['chapters', seriesId, 'summary'],
+  ['series', seriesId],
+  'series',
+  'home',
+  'progress',
+  // Ticking a season off (or back on) can change whether the anime-resume callout has
+  // anything left to offer.
+  ['anime-resume', 'series', seriesId],
+]
 
 interface ChapterReadFlight {
   token: symbol

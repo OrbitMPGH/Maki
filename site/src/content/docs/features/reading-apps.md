@@ -8,8 +8,8 @@ description: OPDS, KOReader sync and the Komga-compatible API.
 OPDS 1.2 with page streaming (OPDS-PSE), so Panels, Chunky, KOReader and Mihon read straight from
 Maki. Off by default. Each user's feed URL carries its own rotatable token. Each page a reader
 fetches saves your position, and a chapter is marked read when you reach its last page after
-opening it. Turn this off with **Track reading progress from OPDS** under Settings, Reading, OPDS
-catalogue.
+opening it. Turn this off with **Track reading progress from OPDS** under Settings, Reading,
+Reading apps (OPDS).
 
 ![OPDS catalogue card with Enable the OPDS catalogue, the feed URL token and a Regenerate button, Track reading progress from OPDS, the Komga-compatible API switch and its server address](../../../assets/ui/settings/opds-on.webp)
 
@@ -28,7 +28,7 @@ See [KOReader](/Maki/guides/reading/koreader/).
 ## Komga-compatible API
 
 Apps that only connect to a Komga server, like the Mihon Komga extension and Tachimanga, can use
-Maki instead. Off by default, switched on in the OPDS settings.
+Maki instead. Off by default, switched on under Settings, Reading, Reading apps (OPDS).
 
 - Point the app at `http://your-host:8990/komga`.
 - Use your OPDS token as the API key (or as the password, with any username).

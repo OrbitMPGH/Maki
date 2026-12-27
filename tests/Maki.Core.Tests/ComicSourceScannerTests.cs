@@ -1,3 +1,4 @@
+using Maki.Core.Parsing;
 using System.IO.Compression;
 using System.Text;
 using Maki.Core.Import;
@@ -25,6 +26,75 @@ public class ComicSourceScannerTests : IDisposable
         {
             Directory.Delete(_root, recursive: true);
         }
+    }
+
+    [Fact]
+    public void A_repack_keeps_the_comicinfo_and_leaves_no_partial_file()
+    {
+        var folder = WriteLooseFiles("Series 05", "001.jpg", "002.jpg");
+        File.WriteAllText(Path.Combine(folder, "ComicInfo.xml"), "<ComicInfo><Title>Five</Title></ComicInfo>");
+        var tar = WriteTar("Series 06.cbr", ("001.jpg", Page("one")), ("ComicInfo.xml", Page("<ComicInfo><Title>Six</Title></ComicInfo>")));
+
+        foreach (var (source, title) in new[] { (folder, "Five"), (tar, "Six") })
+        {
+            var output = At("out", title + ".cbz");
+            ComicSourceConverter.Materialize(Assert.Single(ComicSourceScanner.Scan(source)), output, useHardlinks: false);
+
+            using var zip = ZipFile.OpenRead(output);
+            using var reader = new StreamReader(zip.GetEntry("ComicInfo.xml")!.Open());
+            Assert.Contains(title, reader.ReadToEnd());
+            Assert.Single(Directory.GetFiles(At("out"), title + "*"));
+        }
+    }
+
+    [Fact]
+    public void Unpadded_pages_are_in_reading_order()
+    {
+        var zip = WriteZip("Something 1.cbz", "Something - 10.jpg", "Something - 2.jpg", "Something - 1.jpg");
+        Directory.CreateDirectory(At("Something 2"));
+        foreach (var n in new[] { 10, 2, 1 }) File.WriteAllText(At("Something 2", $"{n}.jpg"), "page");
+
+        Assert.Equal(["Something - 1.jpg", "Something - 2.jpg", "Something - 10.jpg"], Assert.Single(ComicSourceScanner.Scan(zip)).Pages);
+        Assert.Equal(["1.jpg", "2.jpg", "10.jpg"], Assert.Single(ComicSourceScanner.Scan(At("Something 2"))).Pages);
+    }
+
+    [Fact]
+    public void Hidden_folders_below_the_download_are_left_alone()
+    {
+        WriteZip("grab/Series 01.cbz", "1.jpg");
+        WriteZip("grab/.unwanted/Series 02.cbz", "1.jpg");
+        Directory.CreateDirectory(At("grab", ".Trash-1000", "Series 03"));
+        File.WriteAllText(At("grab", ".Trash-1000", "Series 03", "1.jpg"), "page");
+
+        Assert.Equal("Series 01.cbz", Assert.Single(ComicSourceScanner.Scan(At("grab"))).Name);
+    }
+
+    [Fact]
+    public void A_zip_with_a_password_is_refused_instead_of_placed()
+    {
+        var zip = WriteZip("Locked 1.cbz", "1.jpg", "2.jpg");
+        Lock(zip);
+
+        var source = Assert.Single(ComicSourceScanner.Scan(zip));
+        var target = At("library", "Locked 1.cbz");
+
+        var refused = Assert.Throws<InvalidDataException>(() => ComicSourceConverter.Materialize(source, target));
+        Assert.Contains("encrypted", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(target));
+    }
+
+    /// <summary>Sets the encryption flag on every entry, in the directory and in front of its bytes.</summary>
+    internal static void Lock(string zip)
+    {
+        var bytes = File.ReadAllBytes(zip);
+        for (var i = 0; i + 10 < bytes.Length; i++)
+        {
+            if (bytes[i] != 'P' || bytes[i + 1] != 'K') continue;
+            if (bytes[i + 2] == 3 && bytes[i + 3] == 4) bytes[i + 6] |= 1;
+            if (bytes[i + 2] == 1 && bytes[i + 3] == 2) bytes[i + 8] |= 1;
+        }
+
+        File.WriteAllBytes(zip, bytes);
     }
 
     private string At(params string[] parts) => Path.Combine([_root, .. parts]);
@@ -77,6 +147,31 @@ public class ComicSourceScannerTests : IDisposable
         }
 
         return dir;
+    }
+
+    [Fact]
+    public void Chapters_restarting_in_every_volume_folder_take_the_folder_in_their_name()
+    {
+        WriteZip("Akira/Vol 1/001.cbz", "001.jpg");
+        WriteZip("Akira/Vol 1/002.cbz", "001.jpg");
+        WriteZip("Akira/Vol 2/001.cbz", "001.jpg");
+        WriteZip("Akira/Vol 2/003.cbz", "001.jpg");
+
+        var names = ComicSourceScanner.Scan(_root).Select(s => s.Name).Order();
+
+        Assert.Equal(["002.cbz", "003.cbz", "Vol 1 Ch.001.cbz", "Vol 2 Ch.001.cbz"], names);
+        var parsed = ReleaseNameParser.ParseFileName("Vol 2 Ch.001.cbz");
+        Assert.Equal((2, 1m), (parsed.Volume, parsed.Number));
+    }
+
+    [Fact]
+    public void A_folder_whose_only_picture_is_its_cover_is_not_a_comic()
+    {
+        WriteLooseFiles("Akira", "cover.jpg");
+        WriteLooseFiles("Akira/Akira v01", "Akira v01.epub", "001.jpg");
+        WriteZip("Akira/Akira v02.cbz", "001.jpg");
+
+        Assert.Equal("Akira v02.cbz", Assert.Single(ComicSourceScanner.Scan(_root)).Name);
     }
 
     [Fact]

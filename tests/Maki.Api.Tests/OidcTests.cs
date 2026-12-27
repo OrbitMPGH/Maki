@@ -6,6 +6,8 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OAuth.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +23,63 @@ namespace Maki.Api.Tests;
 /// </summary>
 public class OidcTests
 {
+    // ---- claims from UserInfo ----
+
+    [Theory]
+    [InlineData("""{"email":"other@example.com","email_verified":true}""", false)]
+    [InlineData("""{"email":"ADA@example.com","email_verified":true}""", true)]
+    [InlineData("""{"email_verified":true}""", true)]
+    public async Task UserInfoVerifiesOnlyItsOwnAddress(string userInfo, bool verified)
+    {
+        using var fixture = new TestDb();
+        var actions = new ClaimActionCollection();
+        AuthServiceCollectionExtensions.MapUserInfoClaims(actions, await LoadAsync(fixture));
+        var identity = new ClaimsIdentity([new Claim("sub", "1"), new Claim("email", "ada@example.com")]);
+        using var info = System.Text.Json.JsonDocument.Parse(userInfo);
+
+        foreach (var action in actions)
+        {
+            action.Run(info.RootElement, identity, "issuer");
+        }
+
+        Assert.Equal(verified, OidcClaimMapper.EmailVerified(identity.Claims.ToList()));
+    }
+
+    [Fact]
+    public void AProviderThatNeverAnsweredIsNotAFailedSignIn()
+    {
+        Assert.Equal("providerUnreachable", SsoErrorCodes.ForFailure(new InvalidOperationException("", new HttpRequestException("refused"))));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(new HttpRequestException("no", null, System.Net.HttpStatusCode.Unauthorized)));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(null));
+    }
+
+    [Fact]
+    public async Task ClaimsTheProviderOnlyGivesThroughUserInfoCount()
+    {
+        using var fixture = new TestDb();
+        fixture.SetConfig(
+            (SettingKeys.AuthOidcAdminClaim, "groups=maki-admins"),
+            (SettingKeys.AuthOidcPermissionClaim, "roles"));
+        var options = await LoadAsync(fixture);
+        var actions = new ClaimActionCollection();
+        actions.MapJsonKey("email", "email");
+        AuthServiceCollectionExtensions.MapUserInfoClaims(actions, options);
+        var identity = new ClaimsIdentity([new Claim("sub", "1"), new Claim("preferred_username", "from-token")]);
+        using var info = System.Text.Json.JsonDocument.Parse(
+            """{"sub":"1","email":"a@example.com","email_verified":true,"preferred_username":"other","groups":["maki-admins","x"],"roles":"AddSeries"}""");
+
+        foreach (var action in actions)
+        {
+            action.Run(info.RootElement, identity, "issuer");
+        }
+
+        var claims = identity.Claims.ToList();
+        Assert.True(OidcClaimMapper.EmailVerified(claims));
+        Assert.Equal("from-token", OidcClaimMapper.UserName(options, claims, "1"));
+        Assert.Equal(MakiPermission.Admin, OidcClaimMapper.Map(options, claims, MakiPermission.None));
+        Assert.Contains(claims, c => c is { Type: "roles", Value: "AddSeries" });
+    }
+
     // ---- settings and their gates ----
 
     [Fact]

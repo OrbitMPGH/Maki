@@ -61,7 +61,7 @@
 - **OPDS server.** OPDS 1.2 with page streaming (OPDS-PSE), so Panels, Chunky, KOReader, and
   Mihon read straight from Maki. Off by default. Each user's feed URL carries its own rotatable
   token, and pages streamed this way count as read.
-- **KOReader progress sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
+- **KOReader sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
   report the page you reached, even when read offline, and KOReader picks up where you stopped in
   Maki. Signs in with the OPDS token. See [KOReader](koreader.md).
 - **Komga-compatible API.** Apps that only connect to a Komga server, like the Mihon Komga
@@ -237,10 +237,12 @@ screen. It is off until a reader turns it on. Library files are never modified.
   stats too, without hiding it.
 - **Activity queue.** Updates live over SignalR with per-page progress. You can retry or remove
   items and review downloads that need a decision, for example an import that would replace
-  existing chapter files.
+  existing chapter files. Failed downloads stand together by cause with the step that helps.
+- **Needs you.** Activity, Import, Scrobble, Health and Notifications start with what is stuck, why,
+  and the button that fixes it. Each person only sees what they can do something about.
 - **Library health.** Admins can index and verify archives, and find missing, unreadable,
   duplicate, or suspicious files. Repeated findings of one kind fold into one row with
-  **Acknowledge all**. Replacement and deletion operations are reviewed before they run, and
+  **Hide**, which keeps a problem out of the counts until it gets worse, for a week or for good. Replacement and deletion operations are reviewed before they run, and
   unlinked CBZs can be imported.
 
 ## Administration
@@ -260,7 +262,7 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **Interface.** Eleven UI languages. Eight accent colours (Blush by default) and nine
   backgrounds, among them Cover tint, which takes the colour of the cover on screen, OLED black
   and the light Paper. The sidebar can collapse into a slim header, and page transitions can be
-  turned off or sped up under Settings, Appearance, Motion. The sign-in page can show a blurred
+  turned off or sped up under Settings, Preferences, Motion. The sign-in page can show a blurred
   mosaic of Safe-rated covers.
 - **REST API.** Available at `/api/v1` with `X-Api-Key` auth. Swagger is served at `/swagger`
   when running in the Development environment.

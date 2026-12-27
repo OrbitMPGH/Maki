@@ -4,20 +4,22 @@ import { createPortal } from 'react-dom'
 import { ActionIcon, VisuallyHidden } from '@mantine/core'
 import { IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, DWELL, EASE_CSS, EASE_LOOP_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, DUR, DWELL, EASE_CSS, EASE_LOOP_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { useLingui } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { buildSlides } from './slides'
 import { AuthBandShapes } from '../../components/auth/AuthFrame'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { useModalHistory } from '../../lib/useModalHistory'
 
 const SLIDE_MS = DWELL.rewindSlide * 1000
 
 /**
  * Fullscreen story-style overlay (Spotify-Wrapped feel): segmented progress bar,
- * auto-advance, tap/arrow navigation, Esc or the close button to leave. Rendered
- * through a portal so it sits above the AppShell.
+ * auto-advance, tap/arrow navigation, Esc, Back or the close button to leave. Rendered
+ * through a portal so it sits above the AppShell. It fades out before `onClose` runs, and until then
+ * it keeps the pointer and the keyboard, so nothing under it can be pressed.
  */
 export function RewindIntro({
   stats,
@@ -44,6 +46,23 @@ export function RewindIntro({
   const closeRef = useRef<HTMLButtonElement>(null)
   const isFirst = index === 0
   const isLast = index === slides.length - 1
+  const [leaving, setLeaving] = useState(false)
+  const leave = useCallback(() => setLeaving(true), [])
+  useModalHistory(!leaving, leave)
+  const latestClose = useRef(onClose)
+  latestClose.current = onClose
+  useLayoutEffect(() => {
+    if (!leaving) return
+    const el = overlayRef.current
+    // From where it is: it can be closed before it has faded in.
+    el?.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], {
+      duration: pacedMs(DUR.slide),
+      easing: EASE_MOVE_CSS,
+      fill: 'forwards',
+    })
+    const id = window.setTimeout(() => latestClose.current(), pacedMs(DUR.slide))
+    return () => window.clearTimeout(id)
+  }, [leaving])
   // What a screen reader hears when the slide changes: its place in the deck, then its text.
   const [spoken, setSpoken] = useState('')
 
@@ -59,14 +78,14 @@ export function RewindIntro({
   }, [index])
   useEffect(() => {
     // Under reduced motion nothing moves on its own: the reader taps or presses through.
-    if (isLast || paused || reduced) return
+    if (isLast || paused || reduced || leaving) return
     const started = performance.now()
     const timer = setTimeout(next, Math.max(0, SLIDE_MS - elapsed.current))
     return () => {
       clearTimeout(timer)
       elapsed.current += performance.now() - started
     }
-  }, [index, isLast, next, paused, reduced])
+  }, [index, isLast, next, paused, reduced, leaving])
 
   // Focus moves into the overlay while it is open and goes back to the Play button afterwards.
   useEffect(() => {
@@ -77,8 +96,11 @@ export function RewindIntro({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
+      if (leaving) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      } else if (e.key === 'Escape') {
+        leave()
       } else if (e.key === 'Tab') {
         // Nothing behind the overlay is reachable: Tab cycles the overlay and its buttons.
         e.preventDefault()
@@ -97,9 +119,10 @@ export function RewindIntro({
         prev()
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, next, prev])
+    // While it leaves it takes the keys before anything on the page does.
+    window.addEventListener('keydown', onKey, leaving)
+    return () => window.removeEventListener('keydown', onKey, leaving)
+  }, [leave, leaving, next, prev])
 
   // Lock page scroll while the overlay is up. In the installed iOS app the shell's <main> is the
   // scroller (lib/pageScroll.ts), so it is locked too.
@@ -117,10 +140,11 @@ export function RewindIntro({
   }, [])
 
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (leaving) return
     const { left, width } = e.currentTarget.getBoundingClientRect()
     const inLeftThird = (e.clientX - left) / width < 1 / 3
     if (inLeftThird) prev()
-    else if (isLast) onClose()
+    else if (isLast) leave()
     else next()
   }
 
@@ -172,7 +196,7 @@ export function RewindIntro({
                 <div
                   key={index}
                   className="rewind-progress-fill rewind-progress-timed"
-                  style={{ animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused ? 'paused' : 'running' }}
+                  style={{ animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused || leaving ? 'paused' : 'running' }}
                 />
               ))}
           </div>
@@ -244,7 +268,7 @@ export function RewindIntro({
           aria-label={t`Close Rewind`}
           onClick={(e) => {
             e.stopPropagation()
-            onClose()
+            leave()
           }}
         >
           <IconX size={22} />

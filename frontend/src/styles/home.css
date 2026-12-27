@@ -96,7 +96,7 @@
 .continue-hero-poster-entering {
   position: relative;
   z-index: 1;
-  animation: hero-backdrop-in var(--dur-slow) var(--ease-move) both;
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
 }
 .continue-hero-placeholder {
   display: grid;
@@ -152,6 +152,11 @@
   letter-spacing: -0.02em;
   line-height: 0.96;
   overflow-wrap: anywhere;
+}
+@media (max-width: 47.9375em) {
+  .continue-hero-title {
+    font-size: var(--type-hero-phone);
+  }
 }
 .continue-hero-title a {
   color: inherit;
@@ -388,7 +393,7 @@
     display: contents;
   }
   .continue-hero-title {
-    font-size: 1.75rem;
+    font-size: var(--type-hero-phone);
   }
   .continue-hero[data-empty] .continue-hero-poster {
     grid-row: 1 / span 2;

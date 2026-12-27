@@ -1,14 +1,16 @@
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import '../styles/health.css'
-import { SearchInput } from '../components/ui/SearchInput'
-import { TagChip, TagChips } from '../components/ui/TagChip'
+import { FilterChip, ListToolbar } from '../components/ui/ListToolbar'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Pagination, Popover, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
   IconAlertTriangle,
   IconBooks,
+  IconCheck,
   IconCircleCheck,
   IconChevronDown,
   IconCloudOff,
@@ -19,6 +21,7 @@ import {
   IconDatabase,
   IconDownload,
   IconEye,
+  IconEyeOff,
   IconFileImport,
   IconFileOff,
   IconFileZip,
@@ -42,10 +45,10 @@ import {
   IconTrash,
   type Icon,
 } from '../lib/icons'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
 import { usePausePageConversion } from '../api/pageConversion'
 import { chapterRangeLabel } from '../api/requests'
@@ -54,6 +57,7 @@ import {
   emptyFilesVerdict,
   useHealthAction,
   useHealthData,
+  useHideChecks,
   type Analysis,
   type FileDetail,
   type FileRef,
@@ -74,9 +78,15 @@ import {
   type UnlinkedCase,
   type UnlinkedMatch,
   type UnlinkedSummary,
+  type HideFor,
 } from '../api/health'
+import { useNeedsYou, type NeedsYouEntry } from '../api/needsYou'
 import { MetaList } from '../components/ui/MetaList'
-import { PageHeader } from '../components/ui/PageHeader'
+import { OverflowButton } from '../components/ui/OverflowButton'
+import { PageBar, PageBarSearch } from '../components/ui/PageBar'
+import { HeaderActionButton, PageHeader, type HeaderAction } from '../components/ui/PageHeader'
+import { linkLabel } from '../components/needsYou/links'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
@@ -92,11 +102,11 @@ import { IconBrandMark } from '../components/IconBrandMark'
 import { StatusDot } from '../components/ui/StatusDot'
 import { SignalStatus } from './discover/SignalStatus'
 import { MonoValue } from '../components/ui/MonoValue'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, formatWeekdayDate } from '../format'
 import { useLabel } from '../i18n-context'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { msg, plural } from '@lingui/core/macro'
+import { msg, plural, t } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { relativeTime } from '../components/ui/time'
@@ -104,17 +114,18 @@ import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
+import { goToOnPage } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { forget, willLeave, willReturn } from '../lib/reflow'
+import { checkIdsOf, hideStateOf, isIssue, isOpenIssue, splitChecks } from '../lib/healthHide'
+import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type DeletePlan, type HealthPick } from '../lib/healthPicks'
+import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBar'
 import { ProgressBar } from '../components/ui/ProgressBar'
+
+const NO_NEEDS: NeedsYouEntry[] = []
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
-
-/** Statuses that mean somebody has to look at this. Everything else is passing or informational. */
-const ISSUE = ['error', 'warning', 'unavailable']
-
-/** Sort key for a check: unresolved first, then acknowledged, then passing. */
-const weight = (check: HealthCheck) =>
-  !ISSUE.includes(check.status) ? 2 : check.acknowledged ? 1 : 0
 
 /** HealthMonitor's category strings. Anything unknown falls back to the generic system icon. */
 const CATEGORY_LABEL: Record<string, MessageDescriptor> = {
@@ -227,6 +238,10 @@ const NO_FINDING: Record<string, MessageDescriptor> = {
 }
 
 const FINDING_STATES = ['open', 'acknowledged', 'ignored', 'resolved']
+
+/** The Files tab's state filter as the address holds it: `all`, or one state. Open when it names none. */
+const stateFromAddress = (value: string | null) =>
+  value === 'all' ? null : value && FINDING_STATES.includes(value) ? value : 'open'
 
 /** What one copy of a set of identical archives is for. */
 const COPY_ROLE: Record<'keep' | 'spare' | 'missing', MessageDescriptor> = {
@@ -389,6 +404,15 @@ function HealthNotes({ overview, files }: { overview: HealthOverview | undefined
   )
 }
 
+/** What the Files tab lists, beside the state that is in the address. */
+interface ListedFiles {
+  search: string
+  root: string | null
+  kind: string | null
+  fileCase: UnlinkedCase | null
+  page: number
+}
+
 export default function HealthPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -405,18 +429,42 @@ export default function HealthPage() {
   const [search, setSearch] = useState('')
   const [root, setRoot] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
-  const [state, setState] = useState<string | null>('open')
-  const [page, setPage] = useState(1)
-  // Value is the file's displayed version at the moment it was selected, so a bulk delete can
-  // tell the server what the reviewer actually saw rather than trusting whatever is current now.
-  // Path and role ride along so a selection spanning pages can still name and filter what it deletes.
-  const [selected, setSelected] = useState<Map<number, Picked>>(new Map())
-  // What the bulk delete dialog will remove. `spares` words it for identical copies, where nothing is lost.
-  const [deleteTargets, setDeleteTargets] = useState<{ files: FileRef[]; spares: boolean } | null>(null)
-  // What a bulk action could not do, kept on screen until dismissed.
-  const [report, setReport] = useState<{ summary: string; failures: DeleteReport['failures'] } | null>(null)
   // Under the Unlinked filter, one case of it.
   const [fileCase, setFileCase] = useState<UnlinkedCase | null>(null)
+  const state = stateFromAddress(params.get('state'))
+  const [page, setPage] = useState(1)
+  // Kept through every filter, search and page. A pick holds what its row said when it was made, since
+  // the row may be out of sight by the time something acts on it.
+  const [selected, setSelected] = useState<Map<number, HealthPick>>(new Map())
+  // The address can change the state filter without a click here (Back), which lists other files.
+  const [listedState, setListedState] = useState(state)
+  if (listedState !== state) {
+    setListedState(state)
+    setPage(1)
+  }
+  // The rest of the filters are not in the address, so Back takes them from what the entry showed last.
+  const { key: entryKey } = useLocation()
+  const [entryLists] = useState(() => new Map<string, ListedFiles>())
+  const [shownEntry, setShownEntry] = useState(entryKey)
+  if (shownEntry !== entryKey) {
+    setShownEntry(entryKey)
+    const left = entryLists.get(entryKey)
+    if (left) {
+      setSearch(left.search)
+      setRoot(left.root)
+      setKind(left.kind)
+      setFileCase(left.fileCase)
+      setPage(left.page)
+    }
+  }
+  useEffect(() => {
+    entryLists.set(entryKey, { search, root, kind, fileCase, page })
+  }, [entryLists, entryKey, search, root, kind, fileCase, page])
+  // What the bulk delete dialog will remove.
+  const [deleteTargets, setDeleteTargets] = useState<DeletePlan | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  // What a bulk action could not do, kept on screen until dismissed.
+  const [report, setReport] = useState<{ summary: string; failures: DeleteReport['failures'] } | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
   const [repairPage, setRepairPage] = useState(1)
 
@@ -439,6 +487,7 @@ export default function HealthPage() {
   // until the response for the active filter arrives.
   const filesStale = files.isPlaceholderData || search !== debouncedSearch
   const currentFiles = filesStale ? undefined : files.data
+  const filesTotal = files.data?.total
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
     tab === 'repairs',
@@ -451,7 +500,7 @@ export default function HealthPage() {
     false,
     true,
   )
-  useClampedPage(page, setPage, files.data?.total)
+  useClampedPage(page, setPage, currentFiles?.total)
   useClampedPage(repairPage, setRepairPage, operations.data?.total)
   useClampedPage(historyPage, setHistoryPage, history.data?.total)
 
@@ -462,23 +511,71 @@ export default function HealthPage() {
   const run = (path: string, body = {}) => quick.mutate({ path, body })
   const scanRoot = tab === 'files' && root ? Number(root) : null
   const scanRootPath = scanRoot ? overview.data?.roots.find((r) => r.id === scanRoot)?.path : undefined
-  // Every filter change re-queries a different set of rows, so a selection made against the old
-  // one would silently act on files the user can no longer see.
   const refilter = (apply: () => void) => {
     apply()
     setPage(1)
-    setSelected(new Map())
   }
-  const bulk = (path: string, body: object) =>
-    action.mutate({ path, body }, { onSuccess: () => setSelected(new Map()) })
+  const pickKind = (value: string | null) =>
+    refilter(() => {
+      setKind(value)
+      setFileCase(null)
+    })
+  const setAddress = (changes: Record<string, string>, replace = false) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [key, value] of Object.entries(changes)) next.set(key, value)
+        return next
+      },
+      { replace },
+    )
+  // What the group on top draws, so the checks under it are the ones it leaves out. It can hold back a new one.
+  const needsYou = useNeedsYou('health', tab === 'overview')
+  const [drawn, setDrawn] = useState<NeedsYouEntry[] | undefined>(needsYou.data)
+  const needs = drawn ?? NO_NEEDS
+  const hide = useHide(overview.data?.checks ?? [])
+  // A figure at the top leads to a place on this page, which may first have to open its tab.
+  const checksRef = useRef<HTMLDivElement>(null)
+  const filesRef = useRef<HTMLDivElement>(null)
+  const goingTo = useRef<string | null>(null)
+  const goToTab = (next: 'overview' | 'files') => {
+    const target = next === 'files' ? filesRef : checksRef
+    if (tab === next && target.current) goToOnPage(target.current)
+    else goingTo.current = next
+  }
+  useEffect(() => {
+    const target = tab === 'files' ? filesRef : checksRef
+    if (goingTo.current === tab && target.current) goToOnPage(target.current)
+    goingTo.current = null
+  }, [tab])
+  const showChecks = () => {
+    goToTab('overview')
+    if (tab !== 'overview') setAddress({ tab: 'overview' })
+  }
+  const showOpenFiles = () => {
+    goToTab('files')
+    refilter(() => {
+      setSearch('')
+      setRoot(null)
+      setKind(null)
+      setFileCase(null)
+    })
+    setAddress({ tab: 'files', state: 'open' }, tab === 'files')
+  }
+  const bulk = (path: string, body: { fileIds: number[]; [option: string]: unknown }) =>
+    action.mutate({ path, body }, { onSuccess: () => setSelected((now) => withoutPicks(now, body.fileIds)) })
+  const keepPicked = (keep: ReadonlySet<number>) =>
+    setSelected((now) => new Map([...now].filter(([id]) => keep.has(id))))
   // A bulk action that reports what it could not do: a toast when everything went, the list otherwise.
-  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string) =>
+  // `sent` is given when it acts on the selection: those go, except what was refused.
+  const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string, sent: number[] = []) =>
     action.mutate(
       { path, body },
       {
         onSuccess: (raw) => {
           const result = raw as unknown as BulkResult
-          setSelected(new Map())
+          const refused = new Set((result.failures ?? []).map((failure) => failure.id))
+          setSelected((now) => withoutPicks(now, sent.filter((id) => !refused.has(id))))
           const summary = summarize(result)
           if (result.failures?.length) setReport({ summary, failures: result.failures })
           else {
@@ -496,124 +593,303 @@ export default function HealthPage() {
     if (v.path === '/findings/review') return body.state ?? null
     return v.path
   }
-  const bulkPending = (key: string) => {
-    const mine = action.isPending && bulkKey(action.variables) === key
-    return { loading: mine, disabled: action.isPending && !mine }
-  }
+  const bulkPending = (key: string) => action.isPending && bulkKey(action.variables) === key
   const ids = [...selected.keys()]
   // A grouped row stands for every copy in it, so selecting it selects them all.
-  const rowEntries = (file: HealthFile): [number, Picked][] =>
-    grouped && file.copies
-      ? file.copies.map((c) => [
-          c.id,
-          { version: c.version, relativePath: c.relativePath, spare: c.spare, kinds: c.findings.map((f) => f.kind) },
-        ])
-      : [
-          [
-            file.id,
-            { version: file.version, relativePath: file.relativePath, spare: false, kinds: file.findings.map((f) => f.kind) },
-          ],
-        ]
-  const toggle = (entries: [number, Picked][], on: boolean) => {
+  const rowEntries = (file: HealthFile): [number, HealthPick][] =>
+    (grouped && file.copies ? file.copies : [file]).map((copy) => [
+      copy.id,
+      {
+        version: copy.version,
+        relativePath: copy.relativePath,
+        spare: 'spare' in copy && copy.spare,
+        fromDuplicates: grouped,
+        kinds: copy.findings.map((f) => f.kind),
+        reviewed: copy.findings.some((f) => f.state === 'acknowledged' || f.state === 'ignored'),
+      },
+    ])
+  const toggle = (entries: [number, HealthPick][], on: boolean) => {
     if (filesStale) return
-    const next = new Map(selected)
-    for (const [id, pick] of entries) {
-      if (on) next.set(id, pick)
-      else next.delete(id)
+    if (on) setSelected((now) => addPicks(now, entries))
+    else {
+      const off = new Set(entries.map(([id]) => id))
+      setSelected((now) => new Map([...now].filter(([id]) => !off.has(id))))
     }
-    setSelected(next)
   }
   const pageEntries = files.data?.items.flatMap(rowEntries) ?? []
   const pageIds = pageEntries.map(([id]) => id)
-  // Under the Duplicate filter a selection holds kept copies too; deleting only ever takes the spares.
-  const deletable: FileRef[] = [...selected]
-    .filter(([, pick]) => !grouped || pick.spare)
-    .map(([id, { version, relativePath }]) => ({ id, version, relativePath }))
+  const pageCount = pageIds.length
+  const pagePicked = pageCount > 0 && pageIds.every((id) => selected.has(id))
+  const pickedOnPage = pageIds.filter((id) => selected.has(id)).length
+  const deletePlan = planDelete(selected)
+  const deletableCount = deletePlan.files.length + deletePlan.spares.length
   const spares = grouped ? files.data?.spares : undefined
   const sparesTotal = spares?.total ?? 0
   const sparesShown = spares?.items.length ?? 0
-  const deletableCount = deletable.length
   const pickedWith = (kinds: string[]) =>
     [...selected].filter(([, pick]) => pick.kinds.some((k) => kinds.includes(k)))
-  // Replacements are capped at 100 by the server, like deletion.
-  const damaged = pickedWith(DAMAGE).slice(0, 100)
+  const damaged = pickedWith(DAMAGE)
+  // The server takes no more than 100 replacements in one call.
+  const damagedNow = damaged.slice(0, 100)
   const damagedCount = damaged.length
+  const damagedMax = damagedNow.length
   const resized = pickedWith(['sizeMismatch'])
   const resizedCount = resized.length
+  const unlinkedIds = pickedWith(['unlinked']).map(([id]) => id)
+  const unlinkedCount = unlinkedIds.length
+  const reviewedIds = [...selected].filter(([, pick]) => pick.reviewed).map(([id]) => id)
+  const reviewedCount = reviewedIds.length
+  // The most the server takes in one call of everything but deletions and replacements.
+  const tooMany = (count: number) => (count > 500 ? t`No more than 500 files at a time` : undefined)
   const moves = kind === 'missing' ? files.data?.moves : undefined
   const cases = kind === 'unlinked' ? files.data?.cases : undefined
   const queryError = overview.error ?? files.error ?? operations.error ?? history.error
   const error = queryError ?? action.error ?? quick.error ?? refresh.error
-  // Acknowledged checks are still issues, but they are issues someone has already decided about,
-  // so they do not belong in a number whose job is to say "something needs you".
-  const openChecks = overview.data?.checks.filter((c) => ISSUE.includes(c.status) && !c.acknowledged) ?? []
+  // Hidden checks are still issues, but they are issues someone has already decided about, so they
+  // do not belong in a number whose job is to say "something needs you".
+  const openChecks = overview.data?.checks.filter(isOpenIssue) ?? []
   const issues = openChecks.length
+  const warnings = openChecks.filter((c) => c.status === 'warning').length
+  const errors = issues - warnings
   // Red is kept for something broken; a page of warnings reads as a page of failures otherwise.
-  const issuesTone = openChecks.some((c) => c.status !== 'warning') ? 'danger' : issues > 0 ? 'warn' : undefined
+  const issuesTone = errors > 0 ? 'danger' : issues > 0 ? 'warn' : undefined
   const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
-  const { lastFullScan, files: fileCount = 0 } = overview.data ?? {}
+  const { lastFullScan, files: fileCount = 0, openFiles = 0 } = overview.data ?? {}
   const lastFullScanAt = lastFullScan?.status === 'completed' ? relativeTime(lastFullScan.finishedAt) : null
   const selectedCount = selected.size
   const tabSwitched = useTabSwitched(tab)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const phone = usePhoneWidth()
+  const scanAction: HeaderAction = {
+    id: 'scan',
+    label: t`Scan files`,
+    icon: IconScan,
+    primary: true,
+    variant: 'default',
+    phone: 'button',
+    menuWidth: 320,
+    menu: (
+      <>
+        {scanRootPath && (
+          <Menu.Label>
+            <Trans>Only {scanRootPath}, the root chosen on the Files tab</Trans>
+          </Menu.Label>
+        )}
+        <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot })}>
+          <Text size="sm" fw={600}>
+            <Trans>Index</Trans>
+          </Text>
+          <Text size="xs" c="var(--ink-4)">
+            <Trans>Finds missing, new or broken files. Takes seconds.</Trans>
+          </Text>
+        </Menu.Item>
+        <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot, verify: true })}>
+          <Text size="sm" fw={600}>
+            <Trans>Verify</Trans>
+          </Text>
+          <Text size="xs" c="var(--ink-4)">
+            <Trans>Reads every byte to catch rotted files. About half an hour per 100 GB.</Trans>
+          </Text>
+        </Menu.Item>
+      </>
+    ),
+  }
+  const checksPanel = (
+    <div ref={needs.length > 0 ? undefined : checksRef} className="health-figure-target">
+      <ChecksPanel
+        checks={overview.data?.checks ?? []}
+        needs={needs}
+        loading={overview.isPending || (!drawn && needsYou.failureCount === 0)}
+        run={run}
+        hide={hide}
+      />
+    </div>
+  )
+
+  const pagePickBox = useRef<HTMLInputElement>(null)
+  const clearPicks = useCallback((restoreFocus: boolean) => {
+    setSelected(new Map())
+    if (restoreFocus) pagePickBox.current?.focus({ preventScroll: true })
+  }, [])
+
+  const bulkActions: SelectionAction[] = [
+    {
+      key: 'rescan',
+      label: t`Rescan`,
+      icon: IconScan,
+      onRun: () => bulk('/scans', { fileIds: ids, force: true }),
+      loading: bulkPending('rescan'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'verify',
+      label: t`Verify`,
+      icon: IconStethoscope,
+      onRun: () => bulk('/scans', { fileIds: ids, force: true, verify: true }),
+      loading: bulkPending('verify'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'acknowledged',
+      label: t`Acknowledge`,
+      icon: IconCircleCheck,
+      onRun: () => bulk('/findings/review', { fileIds: ids, state: 'acknowledged' }),
+      loading: bulkPending('acknowledged'),
+      reason: tooMany(selectedCount),
+    },
+    {
+      key: 'ignored',
+      label: t`Ignore`,
+      icon: IconEyeOff,
+      onRun: () => bulk('/findings/review', { fileIds: ids, state: 'ignored' }),
+      loading: bulkPending('ignored'),
+      reason: tooMany(selectedCount),
+    },
+  ]
+  // Each only while a pick can use it, and sent for those picks alone, so its label counts them.
+  const bulkMore: SelectionAction[] = [
+    ...(reviewedCount > 0
+      ? [
+          {
+            key: 'open',
+            label: plural(reviewedCount, { one: 'Reopen # file', other: 'Reopen # files' }),
+            icon: IconEye,
+            onRun: () => bulk('/findings/review', { fileIds: reviewedIds, state: 'open' }),
+            loading: bulkPending('open'),
+            reason: tooMany(reviewedCount),
+          },
+        ]
+      : []),
+    ...(unlinkedCount > 0
+      ? [
+          {
+            key: 'import',
+            label: plural(unlinkedCount, { one: 'Import # unlinked file', other: 'Import # unlinked files' }),
+            icon: IconFileImport,
+            onRun: () => bulk('/imports', { fileIds: unlinkedIds }),
+            loading: bulkPending('/imports'),
+            reason: tooMany(unlinkedCount),
+          },
+        ]
+      : []),
+    ...(damagedCount > 0
+      ? [
+          {
+            key: 'replace',
+            label:
+              damagedCount > damagedMax
+                ? t`Get the first ${damagedMax} new copies`
+                : plural(damagedCount, { one: 'Get a new copy', other: 'Get # new copies' }),
+            icon: IconDownload,
+            onRun: () =>
+              bulkWithReport(
+                '/repairs/bulk',
+                { files: damagedNow.map(([fileId, { version }]) => ({ fileId, version })) },
+                (r) => {
+                  const requested = r.requested ?? 0
+                  const verifying = r.verifying ?? 0
+                  return verifying > 0
+                    ? t`Requested ${requested}. ${verifying} only indexed so far are being read in full first; request those again once that finishes.`
+                    : plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' })
+                },
+                damagedNow.map(([id]) => id),
+              ),
+            loading: bulkPending('/repairs/bulk'),
+          },
+        ]
+      : []),
+    ...(resizedCount > 0
+      ? [
+          {
+            key: 'records',
+            label: plural(resizedCount, { one: 'Update the record', other: 'Update # records' }),
+            icon: IconRefresh,
+            onRun: () =>
+              bulkWithReport(
+                '/records/refresh',
+                { fileIds: resized.map(([id]) => id) },
+                ({ updated = 0 }) => plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
+                resized.map(([id]) => id),
+              ),
+            loading: bulkPending('/records/refresh'),
+            reason: tooMany(resizedCount),
+          },
+        ]
+      : []),
+  ]
+
+  const deleteFiles = async (plan: DeletePlan) => {
+    setDeleting(true)
+    const { deleted, failures, remaining, error: stopped } = await runDeletes(deleteCalls(plan), async (call) => {
+      const result = await action.mutateAsync({
+        path: '/deletions/bulk',
+        body: {
+          files: call.files.map(({ id: fileId, version }) => ({ fileId, version })),
+          confirmed: true,
+          spares: call.spares,
+        },
+      })
+      return result as unknown as DeleteReport
+    })
+    setDeleting(false)
+    setDeleteTargets(null)
+    keepPicked(remaining)
+    const deletedCount = deleted
+    const failedCount = failures.length
+    const leftCount = remaining.size
+    const done = plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' })
+    if (failedCount > 0) setReport({ summary: t`${deletedCount} deleted, ${failedCount} refused:`, failures })
+    else setReport(null)
+    // The page's own note says why a call failed. This says how far it got.
+    if (stopped !== undefined && deleted > 0)
+      notifications.show({
+        color: 'var(--warn)',
+        message: `${done}, ${plural(leftCount, { one: '# is still there', other: '# are still there' })}`,
+      })
+    else if (stopped === undefined && failedCount === 0 && deleted > 0) notifications.show({ color: 'var(--ok)', message: done })
+  }
 
   return (
-    <SurfaceFrame pageStyle="operational" className="health-surface">
+    <SurfaceFrame pageStyle="operational" className="health-surface" data-page-bar="wide">
+      <PageBar
+        title={t`Health`}
+        tabs={[
+          { value: 'overview', label: t`Overview` },
+          { value: 'files', label: t`Files` },
+          { value: 'repairs', label: t`Repairs` },
+          { value: 'history', label: t`History` },
+        ]}
+        value={tab}
+        onChange={(value) => setAddress({ tab: value })}
+        watch={tabRow}
+        actions={
+          <>
+            <PageBarSearch />
+            <HeaderActionButton action={scanAction} size="xs" />
+          </>
+        }
+      />
       <PageHeader
         compact
         title={t`Health`}
-        actions={
-          <>
-            <Button
-              variant="default"
-              leftSection={<IconRefresh size={16} />}
-              loading={refresh.isPending}
-              onClick={() => refresh.mutate({ path: '/refresh', body: {} })}
-            >
-              <Trans>Check now</Trans>
-            </Button>
-            <Tooltip label={t`Health settings`}>
-              <ActionIcon
-                component={Link}
-                to="/settings?tab=system&s=health"
-                variant="default"
-                size="lg"
-                aria-label={t`Health settings`}
-              >
-                <IconSettings size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Menu position="bottom-end" withinPortal width={320}>
-              <Menu.Target>
-                <Button variant="default" leftSection={<IconScan size={16} />} rightSection={<IconChevronDown size={16} />}>
-                  <Trans>Scan files</Trans>
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                {scanRootPath && (
-                  <Menu.Label>
-                    <Trans>Only {scanRootPath}, the root chosen on the Files tab</Trans>
-                  </Menu.Label>
-                )}
-                <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot })}>
-                  <Text size="sm" fw={600}>
-                    <Trans>Index</Trans>
-                  </Text>
-                  <Text size="xs" c="var(--ink-4)">
-                    <Trans>Finds missing, new or broken files. Takes seconds.</Trans>
-                  </Text>
-                </Menu.Item>
-                <Menu.Item onClick={() => run('/scans', { rootFolderId: scanRoot, verify: true })}>
-                  <Text size="sm" fw={600}>
-                    <Trans>Verify</Trans>
-                  </Text>
-                  <Text size="xs" c="var(--ink-4)">
-                    <Trans>Reads every byte to catch rotted files. About half an hour per 100 GB.</Trans>
-                  </Text>
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </>
-        }
+        items={[
+          {
+            id: 'check',
+            label: t`Check now`,
+            icon: IconRefresh,
+            phone: 'icon',
+            loading: refresh.isPending,
+            onClick: () => refresh.mutate({ path: '/refresh', body: {} }),
+          },
+          {
+            id: 'settings',
+            label: t`Health settings`,
+            icon: IconSettings,
+            to: '/settings?tab=system&s=health',
+            wide: 'icon',
+          },
+          scanAction,
+        ]}
       />
 
       {error && (
@@ -632,19 +908,45 @@ export default function HealthPage() {
         </Note>
       )}
       <FigureStrip
+        className="health-figures"
         loading={overview.isPending}
         figures={[
           {
             label: t`Server issues`,
             value: issues,
             tone: issuesTone,
+            // The blank line keeps the strip's height while the checks load or none is open.
+            hint:
+              errors > 0 && warnings > 0 ? (
+                <Trans>
+                  <Plural value={errors} one="# error" other="# errors" />, <Plural value={warnings} one="# warning" other="# warnings" />
+                </Trans>
+              ) : errors > 0 ? (
+                <Plural value={errors} one="# error" other="# errors" />
+              ) : warnings > 0 ? (
+                <Plural value={warnings} one="# warning" other="# warnings" />
+              ) : (
+                '\u00a0'
+              ),
+            action: t`Go to checks`,
+            onPress: showChecks,
             mark: (
               <span className="brand-mark empty-state-mark">
                 <IconBrandMark mood={overview.isPending ? 'awake' : issues > 0 ? 'asking' : 'pleased'} size={40} />
               </span>
             ),
           },
-          { label: t`Open file problems`, value: overview.data?.openFindings ?? 0, tone: 'warn' },
+          {
+            label: t`Open file problems`,
+            value: overview.data?.openFindings ?? 0,
+            tone: 'warn',
+            hint:
+              openFiles > 0 ? (
+                <Plural value={openFiles} one="in # file" other="in # files" comment="Under the number of open file problems" />
+              ) : undefined,
+            action: t`Show files`,
+            onPress: showOpenFiles,
+          },
           { label: t`Files scanned`, value: overview.data?.files ?? 0 },
         ]}
       />
@@ -690,13 +992,13 @@ export default function HealthPage() {
         })}
       <Tabs
         value={tab}
-        onChange={(value) => setParams({ tab: value ?? 'overview' })}
+        onChange={(value) => setAddress({ tab: value ?? 'overview' })}
         variant="unstyled"
         className="tab-stage"
         data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
       >
-        <Tabs.List>
+        <Tabs.List ref={tabRow}>
           <Tabs.Tab value="overview">
             <Trans>Overview</Trans>
           </Tabs.Tab>
@@ -713,167 +1015,109 @@ export default function HealthPage() {
         <HealthNotes overview={overview.data} files={tab === 'files'} />
 
         <Tabs.Panel value="overview">
+          <div ref={needs.length > 0 ? checksRef : undefined} className="health-figure-target">
+            <NeedsYouGroup
+              area="health"
+              onEntries={setDrawn}
+              renderEnd={(entry) => {
+                const ids = checkIdsOf(entry)
+                return ids.length > 0 && <HideMenu onHide={(how) => hide(ids, how, `needs:${entry.id}`)} />
+              }}
+              renderBelow={(entry) =>
+                entry.kind === 'source-failing' && typeof entry.facts.source === 'string' ? (
+                  <AffectedSeries source={entry.facts.source} progress />
+                ) : null
+              }
+            />
+          </div>
           <Stack gap="xl">
-            <RunningPanel />
-            <ChecksPanel checks={overview.data?.checks ?? []} loading={overview.isPending} run={run} />
+            {/* A phone opens on what needs someone, with what is running under it. */}
+            {phone && checksPanel}
+            <RunningPanel compact={phone} />
+            {!phone && checksPanel}
             <ScheduledPanel />
             <CachePanel />
           </Stack>
         </Tabs.Panel>
 
         <Tabs.Panel value="files">
-          <Stack>
-            <Group className="health-filter-rail">
-              <SearchInput
-                placeholder={t`Search file paths`}
-                aria-label={t`Search file paths`}
-                value={search}
-                onClear={() => refilter(() => setSearch(''))}
-                onChange={(e) => refilter(() => setSearch(e.currentTarget.value))}
-              />
-              <FilterMenuButton
-                icon={IconListCheck}
-                label={t`State`}
-                anyLabel={t`All states`}
-                value={state}
-                onChange={(v) => refilter(() => setState(v))}
-                options={FINDING_STATES.map((value) => ({ value, label: renderLabel(STATUS_LABEL[value]) }))}
-              />
-              {(overview.data?.roots.length ?? 0) > 0 && (
-                <FilterMenuButton
-                  icon={IconFolder}
-                  label={t`Root folder`}
-                  anyLabel={t`All roots`}
-                  value={root}
-                  onChange={(v) => refilter(() => setRoot(v))}
-                  options={overview.data?.roots.map((r) => ({ value: String(r.id), label: r.path })) ?? []}
-                />
-              )}
-              <div className="health-finding-chips" role="group" aria-label={t`Filter by finding`}>
-                <TagChips>
-                  {[null, ...Object.keys(FINDING_LABEL).filter((value) => value !== 'ambiguousNames')].map((value) => (
-                    <TagChip
-                      key={value ?? 'all'}
-                      active={kind === value}
-                      onClick={() =>
-                        refilter(() => {
-                          setKind(value)
-                          setFileCase(null)
-                        })
-                      }
-                    >
-                      {value == null ? t`All findings` : renderLabel(FINDING_LABEL[value])}
-                    </TagChip>
-                  ))}
-                </TagChips>
-              </div>
-            </Group>
-
-            {selectedCount > 0 && (
-              <Panel p="xs" className="health-bulk-bar">
-                <Text size="sm" fw={600} className="tnum">
-                  <Trans>{selectedCount} selected</Trans>
-                </Text>
-                <Group gap="xs" wrap="wrap">
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('rescan')}
-                    onClick={() => bulk('/scans', { fileIds: ids, force: true })}
-                  >
-                    <Trans>Rescan</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('verify')}
-                    onClick={() => bulk('/scans', { fileIds: ids, force: true, verify: true })}
-                  >
-                    <Trans>Verify</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    {...bulkPending('/imports')}
-                    onClick={() => bulk('/imports', { fileIds: ids })}
-                  >
-                    <Trans>Import unlinked</Trans>
-                  </Button>
-                  {(['acknowledged', 'ignored', 'open'] as const).map((next) => (
-                    <Button
-                      key={next}
-                      size="xs"
-                      variant="default"
-                      {...bulkPending(next)}
-                      onClick={() => bulk('/findings/review', { fileIds: ids, state: next })}
-                    >
-                      {next === 'open' ? (
-                        <Trans>Reopen</Trans>
-                      ) : next === 'ignored' ? (
-                        <Trans>Ignore</Trans>
-                      ) : (
-                        <Trans>Acknowledge</Trans>
-                      )}
-                    </Button>
-                  ))}
-                  {damagedCount > 0 && (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      leftSection={<IconDownload size={16} />}
-                      {...bulkPending('/repairs/bulk')}
-                      onClick={() =>
-                        bulkWithReport(
-                          '/repairs/bulk',
-                          { files: damaged.map(([fileId, { version }]) => ({ fileId, version })) },
-                          (r) => {
-                            const requested = r.requested ?? 0
-                            const verifying = r.verifying ?? 0
-                            return verifying > 0
-                              ? t`Requested ${requested}. ${verifying} only indexed so far are being read in full first; request those again once that finishes.`
-                              : plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' })
-                          },
-                        )
-                      }
-                    >
-                      <Plural value={damagedCount} one="Get a new copy" other="Get # new copies" />
-                    </Button>
+          <Stack ref={filesRef} className="health-figure-target">
+            <ListToolbar
+              label={t`Search and filter files`}
+              search={{
+                value: search,
+                onChange: (value) => refilter(() => setSearch(value)),
+                onClear: () => refilter(() => setSearch('')),
+                placeholder: t`Search file paths`,
+                pending: search !== debouncedSearch || (debouncedSearch !== '' && files.isPlaceholderData),
+              }}
+              filterCount={(kind ? 1 : 0) + (root ? 1 : 0)}
+              filters={
+                <>
+                  <FilterMenuButton
+                    icon={IconListCheck}
+                    label={t`State`}
+                    anyLabel={t`All states`}
+                    value={state}
+                    onChange={(v) => setAddress({ state: v ?? 'all' }, true)}
+                    options={FINDING_STATES.map((value) => ({ value, label: renderLabel(STATUS_LABEL[value]) }))}
+                  />
+                  <FilterMenuButton
+                    icon={IconAlertTriangle}
+                    label={t`Finding`}
+                    anyLabel={t`All findings`}
+                    value={kind}
+                    onChange={pickKind}
+                    options={Object.keys(FINDING_LABEL)
+                      .filter((value) => value !== 'ambiguousNames')
+                      .map((value) => ({ value, label: renderLabel(FINDING_LABEL[value]) }))}
+                  />
+                  {(overview.data?.roots.length ?? 0) > 0 && (
+                    <FilterMenuButton
+                      icon={IconFolder}
+                      label={t`Root folder`}
+                      anyLabel={t`All roots`}
+                      value={root}
+                      onChange={(v) => refilter(() => setRoot(v))}
+                      options={overview.data?.roots.map((r) => ({ value: String(r.id), label: r.path })) ?? []}
+                    />
                   )}
-                  {resizedCount > 0 && (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      leftSection={<IconRefresh size={16} />}
-                      {...bulkPending('/records/refresh')}
-                      onClick={() =>
-                        bulkWithReport('/records/refresh', { fileIds: resized.map(([id]) => id) }, ({ updated = 0 }) =>
-                          plural(updated, { one: 'Updated # record', other: 'Updated # records' }),
-                        )
-                      }
-                    >
-                      <Plural value={resizedCount} one="Update the record" other="Update # records" />
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    color="var(--danger)"
-                    variant="light"
-                    leftSection={<IconTrash size={16} />}
-                    disabled={deletable.length === 0}
-                    onClick={() => setDeleteTargets({ files: deletable, spares: grouped })}
-                  >
-                    {grouped ? (
-                      <Plural value={deletableCount} one="Delete # spare copy" other="Delete # spare copies" />
-                    ) : (
-                      <Trans>Delete</Trans>
+                </>
+              }
+              count={
+                filesTotal != null &&
+                (grouped ? (
+                  <Plural value={filesTotal} one="# set of copies" other="# sets of copies" />
+                ) : (
+                  <Plural value={filesTotal} one="# file" other="# files" />
+                ))
+              }
+              shown={filesTotal}
+              chips={
+                (kind || root) && (
+                  <>
+                    {kind && <FilterChip label={renderLabel(FINDING_LABEL[kind] ?? kind)} onRemove={() => pickKind(null)} />}
+                    {kind === 'unlinked' && fileCase && (
+                      <FilterChip label={renderLabel(CASE_LABEL[fileCase])} onRemove={() => refilter(() => setFileCase(null))} />
                     )}
-                  </Button>
-                  <Button size="xs" variant="default" onClick={() => setSelected(new Map())}>
-                    <Trans>Clear</Trans>
-                  </Button>
-                </Group>
-              </Panel>
-            )}
+                    {root && (
+                      <FilterChip
+                        label={overview.data?.roots.find((r) => String(r.id) === root)?.path ?? root}
+                        onRemove={() => refilter(() => setRoot(null))}
+                      />
+                    )}
+                  </>
+                )
+              }
+              onClear={() =>
+                refilter(() => {
+                  setSearch('')
+                  setRoot(null)
+                  setKind(null)
+                  setFileCase(null)
+                })
+              }
+            />
 
             {selectedCount === 0 && sparesTotal > 0 && (
               <Panel p="xs" className="health-bulk-bar">
@@ -892,7 +1136,7 @@ export default function HealthPage() {
                   disabled={filesStale}
                   onClick={() => {
                     const current = currentFiles?.spares
-                    if (current) setDeleteTargets({ files: current.items, spares: true })
+                    if (current) setDeleteTargets({ files: [], spares: current.items, kept: 0 })
                   }}
                 >
                   {sparesShown < sparesTotal ? (
@@ -935,7 +1179,7 @@ export default function HealthPage() {
                 }}
                 onClear={(items) => {
                   if (filesStale) return
-                  setDeleteTargets({ files: items, spares: false })
+                  setDeleteTargets({ files: items, spares: [], kept: 0 })
                 }}
               />
             )}
@@ -1009,12 +1253,11 @@ export default function HealthPage() {
                       <Table.Tr>
                         <Table.Th w={40}>
                           <Checkbox
+                            ref={pagePickBox}
                             aria-label={t`Select every file on this page`}
                             disabled={filesStale}
-                            checked={pageIds.length > 0 && pageIds.every((i) => selected.has(i))}
-                            indeterminate={
-                              pageIds.some((i) => selected.has(i)) && !pageIds.every((i) => selected.has(i))
-                            }
+                            checked={pagePicked}
+                            indeterminate={pickedOnPage > 0 && !pagePicked}
                             onChange={(e) => toggle(pageEntries, e.currentTarget.checked)}
                           />
                         </Table.Th>
@@ -1138,6 +1381,38 @@ export default function HealthPage() {
             )}
             <ListPager page={page} onChange={setPage} total={files.data?.total} />
           </Stack>
+          <SelectionBar
+            open={tab === 'files' && selectedCount > 0}
+            label={t`Selected files`}
+            count={selectedCount}
+            countNote={
+              pickedOnPage < selectedCount
+                ? plural(pickedOnPage, { one: '# on this page', other: '# on this page' })
+                : undefined
+            }
+            all={{
+              label: plural(pageCount, { one: 'All # on this page', other: 'All # on this page' }),
+              pressed: pagePicked,
+              onToggle: () => toggle(pageEntries, !pagePicked),
+            }}
+            actions={bulkActions}
+            more={[bulkMore]}
+            danger={[
+              {
+                key: 'delete',
+                label:
+                  deletableCount === 0
+                    ? t`Delete`
+                    : plural(deletableCount, { one: 'Delete # archive', other: 'Delete # archives' }),
+                icon: IconTrash,
+                onRun: () => setDeleteTargets(deletePlan),
+                loading: deleting,
+                reason: deletableCount === 0 ? t`These are the copies that stay` : undefined,
+              },
+            ]}
+            busy={action.isPending || deleting}
+            onClose={clearPicks}
+          />
         </Tabs.Panel>
 
         <Tabs.Panel value="repairs">
@@ -1200,40 +1475,14 @@ export default function HealthPage() {
 
       <BulkDeleteModal
         // A fresh dialog per batch, so a confirmation ticked for one never carries over to the next.
-        key={deleteTargets ? deleteTargets.files.map((f) => f.id).join(',') : 'closed'}
+        key={deleteTargets ? [...deleteTargets.files, ...deleteTargets.spares].map((f) => f.id).join(',') : 'closed'}
         opened={deleteTargets != null}
         close={() => setDeleteTargets(null)}
-        files={deleteTargets?.files ?? []}
-        spares={deleteTargets?.spares ?? false}
-        pending={action.isPending && action.variables?.path === '/deletions/bulk'}
-        onConfirm={() =>
-          action.mutate(
-            {
-              path: '/deletions/bulk',
-              body: {
-                files: (deleteTargets?.files ?? []).map(({ id: fileId, version }) => ({ fileId, version })),
-                confirmed: true,
-                spares: deleteTargets?.spares ?? false,
-              },
-            },
-            {
-              onSuccess: (result) => {
-                const outcome = result as unknown as DeleteReport
-                const { deleted } = outcome
-                const deletedCount = deleted
-                const failedCount = outcome.failures.length
-                setSelected(new Map())
-                setDeleteTargets(null)
-                if (failedCount > 0) setReport({ summary: t`${deletedCount} deleted, ${failedCount} refused:`, failures: outcome.failures })
-                else if (deleted > 0)
-                  notifications.show({
-                    color: 'var(--ok)',
-                    message: plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' }),
-                  })
-              },
-            },
-          )
-        }
+        plan={deleteTargets ?? NOTHING_TO_DELETE}
+        pending={deleting}
+        onConfirm={() => {
+          if (deleteTargets) void deleteFiles(deleteTargets)
+        }}
       />
     </SurfaceFrame>
   )
@@ -1528,15 +1777,6 @@ function HistoryTimeline({ entries }: { entries: HistoryEntry[] }) {
   )
 }
 
-/** A selected file as it read when it was ticked; the version is what a bulk delete tells the server was reviewed. */
-interface Picked {
-  version: string
-  relativePath: string
-  spare: boolean
-  /** Open finding kinds, so the bulk bar offers only what applies to the selection. */
-  kinds: string[]
-}
-
 /** What the bulk endpoints answer; each fills the counts it has. */
 interface BulkResult {
   deleted?: number
@@ -1547,6 +1787,8 @@ interface BulkResult {
   linked?: number
   failures?: DeleteReport['failures']
 }
+
+const NOTHING_TO_DELETE: DeletePlan = { files: [], spares: [], kept: 0 }
 
 interface DeleteReport {
   deleted: number
@@ -1563,22 +1805,25 @@ interface DeleteReport {
 function BulkDeleteModal({
   opened,
   close,
-  files,
-  spares,
+  plan,
   pending,
   onConfirm,
 }: {
   opened: boolean
   close: () => void
-  files: FileRef[]
-  /** Every file is a spare copy of one that stays, so no chapter loses anything. */
-  spares: boolean
+  plan: DeletePlan
   pending: boolean
   onConfirm: () => void
 }) {
   const { i18n } = useLingui()
   const [confirmed, setConfirmed] = useState(false)
+  const files = [...plan.files, ...plan.spares]
   const count = files.length
+  const fileCount = plan.files.length
+  const spareCount = plan.spares.length
+  // Every one is a spare copy, so no chapter loses anything. With other files among them that can't be
+  // promised: one of those may be the copy a spare is identical to.
+  const spares = fileCount === 0
   const dismiss = () => {
     setConfirmed(false)
     close()
@@ -1598,6 +1843,12 @@ function BulkDeleteModal({
     ],
     [count, spares, i18n.locale],
   )
+  const keptLine = plan.kept > 0 && [
+    {
+      effect: 'stays' as const,
+      label: <Plural value={plan.kept} one="# kept copy stays" other="# kept copies stay" />,
+    },
+  ]
 
   return (
     <ConfirmDialog
@@ -1617,22 +1868,53 @@ function BulkDeleteModal({
       confirmDisabled={!spares && !confirmed}
       loading={pending}
       onConfirm={onConfirm}
+      items={
+        spares
+          ? [
+              {
+                effect: 'goes',
+                label: <Plural value={count} one="# spare copy, nothing is lost" other="# spare copies, nothing is lost" />,
+                note: (
+                  <Trans>
+                    <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
+                    frees the space and clears the duplicate findings. This can't be undone.
+                  </Trans>
+                ),
+              },
+              ...(keptLine || []),
+            ]
+          : [
+              {
+                effect: 'goes',
+                label: <Plural value={fileCount} one="# archive" other="# archives" />,
+                note: (
+                  <Plural
+                    value={fileCount}
+                    _1="Its chapters show as not downloaded. This can't be undone."
+                    other="Their chapters show as not downloaded. This can't be undone."
+                  />
+                ),
+              },
+              ...(spareCount > 0
+                ? [
+                    {
+                      effect: 'goes' as const,
+                      label: <Plural value={spareCount} one="# spare copy" other="# spare copies" />,
+                      note: <Trans>A spare copy whose only other copy goes with these files is refused and stays.</Trans>,
+                    },
+                  ]
+                : []),
+              ...(keptLine || []),
+              {
+                effect: 'stays',
+                label: <Trans>Chapter records, Wanted flags and reading history</Trans>,
+                note: <Trans>Anything still wanted can be downloaded again.</Trans>,
+              },
+            ]
+      }
     >
       <Stack gap="md">
-        <Text size="sm">
-          {spares ? (
-            <Trans>
-              <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
-              frees the space and clears the duplicate findings. This can't be undone.
-            </Trans>
-          ) : (
-            <Trans>
-              Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded
-              again. This can't be undone.
-            </Trans>
-          )}
-        </Text>
-        <div className="confirm-files">
+        <div className="confirm-files health-delete-files">
           {files.map((file) => (
             <div key={file.id} className="confirm-file">
               {file.relativePath}
@@ -1655,153 +1937,238 @@ function BulkDeleteModal({
   )
 }
 
+const HIDE_LABEL: Record<HideFor, MessageDescriptor> = {
+  worse: msg`Until it gets worse`,
+  week: msg`For a week`,
+  good: msg`For good`,
+}
+
+/** How long a hidden check stays hidden. */
+function hiddenLabel(how: HideFor, until?: string | null): string {
+  if (how === 'good') return t`Hidden for good`
+  if (how === 'week' && until) {
+    const day = formatWeekdayDate(until)
+    return t`Hidden until ${day}`
+  }
+  return t`Hidden until it gets worse`
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
 /**
- * Every check the monitor produced. What needs a decision comes first as its own panels, one per
- * check; everything else follows grouped by the area it came from.
+ * Hides checks, or shows them again with `null`, and offers Undo, which sends the state they had.
+ * `reflowId` is the row that leaves the Needs you group with them.
+ */
+function useHide(checks: HealthCheck[]) {
+  const change = useHideChecks()
+  const back = useHideChecks({ silent: true })
+  return (ids: string[], how: HideFor | null, reflowId?: string) => {
+    const before = hideStateOf(ids, checks)
+    const named = checks.filter((c) => ids.includes(c.id))
+    if (reflowId) willLeave(reflowId)
+    // `mutateAsync`, because the callbacks of `mutate` are dropped when a second one follows at once.
+    change.mutateAsync([{ ids, for: how }]).then(
+      () =>
+        notifications.undo({
+          name: named.length === 1 ? named[0].message : plural(ids.length, { one: '# check', other: '# checks' }),
+          icon: how ? IconEyeOff : IconEye,
+          did: how ? hiddenLabel(how, new Date(Date.now() + WEEK_MS).toISOString()) : t`Shown again`,
+          onUndo: async () => {
+            if (reflowId) willReturn(reflowId)
+            await back.mutateAsync(before)
+          },
+        }),
+      () => {
+        if (reflowId) forget(reflowId)
+      },
+    )
+  }
+}
+
+type Hide = ReturnType<typeof useHide>
+
+/** The crossed-out eye at the end of a row. The first choice is the ordinary one, so it has the tick. */
+function HideMenu({ onHide }: { onHide: (how: HideFor) => void }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  return (
+    <Menu position="bottom-end" withinPortal sheetTitle={t`Hide this problem`}>
+      <Menu.Target>
+        <ActionIcon variant="default" size={30} className="health-hide" aria-label={t`Hide this problem`} data-tip={t`Hide`}>
+          <IconEyeOff size={16} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {(Object.keys(HIDE_LABEL) as HideFor[]).map((how) => (
+          <Menu.Item
+            key={how}
+            leftSection={<IconCheck size={16} style={how === 'worse' ? undefined : { visibility: 'hidden' }} />}
+            onClick={() => onHide(how)}
+          >
+            {renderLabel(HIDE_LABEL[how])}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  )
+}
+
+/**
+ * The checks the Needs you group on top doesn't have: problems nobody can settle, then what is hidden,
+ * then the passing ones by the area they came from.
  *
  * Passing checks stay behind the "Show passing" switch and not because they are uninteresting:
  * there is one per root folder, per probed service and per scheduled job, so a healthy instance
- * shows a screenful of green rows and the ones that matter are lost in them. Acknowledged issues
- * stay in the grouped list, since the decision was "stop telling me", not "this is fine".
+ * shows a screenful of green rows and the ones that matter are lost in them. Hidden problems stay in
+ * the list, since the decision was "stop telling me", not "this is fine".
  */
 function ChecksPanel({
   checks,
+  needs,
   loading,
   run,
+  hide,
 }: {
   checks: HealthCheck[]
+  needs: NeedsYouEntry[]
   loading: boolean
   run: (path: string, body?: object) => void
+  hide: Hide
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const [showPassing, setShowPassing] = useState(false)
-  const issueItems = collapseByType(
-    checks
-      .filter((c) => ISSUE.includes(c.status))
-      .sort((a, b) => Number(tone(b.status) === 'danger') - Number(tone(a.status) === 'danger')),
-  )
-  const unsettledItem = (item: HealthCheck | HealthCheck[]) =>
-    Array.isArray(item) ? item.some((c) => !c.acknowledged) : !item.acknowledged
-  const attentionItems = issueItems.filter(unsettledItem)
-  const attention = attentionItems.flat().filter((c) => !c.acknowledged)
-  const attentionIds = new Set(attentionItems.flat().map((c) => c.id))
-  const rest = checks
-    .filter((c) => !attentionIds.has(c.id))
-    .filter((c) => showPassing || ISSUE.includes(c.status))
-  const categories = Array.from(new Set(rest.map((c) => c.category)))
-  // What the panel lists: the open issues and the rest it shows, not the passing checks it hides.
-  const shownChecks = attentionIds.size + rest.length
+  const panel = useRef<HTMLDivElement>(null)
+  // A row that is hidden or shown again moves to another part of the list and takes the focus along.
+  const moved = useRef<string | null>(null)
+  useEffect(() => {
+    const id = moved.current
+    if (!id || document.activeElement !== document.body) return
+    moved.current = null
+    panel.current
+      ?.querySelector<HTMLElement>(`[data-check="${CSS.escape(id)}"] .health-hide`)
+      ?.focus({ preventScroll: true })
+  }, [checks])
+  const change = (ids: string[], how: HideFor | null) => {
+    moved.current = ids[0]
+    hide(ids, how)
+  }
+  const { open, hidden, passing } = splitChecks(checks, needs)
+  const worstFirst = [...open].sort((a, b) => Number(tone(b.status) === 'danger') - Number(tone(a.status) === 'danger'))
+  const shownPassing = showPassing ? passing : []
+  const categories = Array.from(new Set(shownPassing.map((c) => c.category)))
+  // What the panel lists, not the passing checks it hides.
+  const shownChecks = open.length + hidden.length + shownPassing.length
+  const everyOpen = checks.filter(isOpenIssue).map((c) => c.id)
+
+  const rows = (list: HealthCheck[]) =>
+    collapseByType(list).map((item) =>
+      Array.isArray(item) ? (
+        <CheckGroup key={checkType(item[0].id)} checks={item} run={run} hide={change} />
+      ) : (
+        <CheckRow key={item.id} check={item} run={run} hide={change} />
+      ),
+    )
 
   return (
-    <Stack gap="xl">
-      <Stack gap="sm">
-        <SectionHeader
-          icon={IconStethoscope}
-          title={t`System checks`}
-          count={shownChecks > 0 ? shownChecks : undefined}
-          action={
-            <Group gap="md" wrap="nowrap">
-              {attention.length > 1 && (
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="var(--ink-3)"
-                  onClick={() =>
-                    run('/checks/acknowledge/bulk', { ids: attention.map((c) => c.id), acknowledged: true })
-                  }
-                >
-                  <Trans>Acknowledge all issues</Trans>
-                </Button>
-              )}
-              <Switch
-                size="xs"
-                label={t`Show passing`}
-                checked={showPassing}
-                onChange={(e) => setShowPassing(e.currentTarget.checked)}
-              />
-            </Group>
-          }
-        />
-        {attentionItems.length > 0 && (
-          <Stack gap="xs">
-            {attentionItems.map((item, index) =>
-              Array.isArray(item) ? (
-                <CheckGroup key={checkType(item[0].id)} checks={item} run={run} variant="card" primary={index === 0} />
-              ) : (
-                <CheckRow key={item.id} check={item} run={run} variant="card" primary={index === 0} />
-              ),
+    <Stack gap="sm" ref={panel}>
+      <SectionHeader
+        icon={IconStethoscope}
+        title={t`System checks`}
+        count={shownChecks > 0 ? shownChecks : undefined}
+        action={
+          <Group gap="md" justify="flex-end" className="health-checks-action">
+            <Switch
+              size="xs"
+              label={t`Show passing`}
+              checked={showPassing}
+              onChange={(e) => setShowPassing(e.currentTarget.checked)}
+            />
+            {everyOpen.length > 1 && (
+              <Menu position="bottom-end" withinPortal sheetTitle={t`System checks`}>
+                <Menu.Target>
+                  <OverflowButton aria-label={t`More actions for the checks`} />
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => hide(everyOpen, 'worse')}>
+                    <Trans>Hide all until they get worse</Trans>
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
             )}
+          </Group>
+        }
+      />
+      <Panel p="lg">
+        {loading ? (
+          <Stack gap="md" aria-hidden>
+            <Skeleton h={8} w={96} />
+            {[0, 1, 2].map((i) => (
+              <Group key={i} gap="lg" wrap="nowrap" align="flex-start">
+                <Skeleton h={10} w={64} />
+                <Stack gap={8} style={{ flex: 1 }}>
+                  <Skeleton h={10} w={`${78 - i * 14}%`} />
+                  <Skeleton h={8} w="36%" />
+                </Stack>
+              </Group>
+            ))}
           </Stack>
+        ) : checks.length === 0 ? (
+          <EmptyState compact mood="asleep" title={t`No checks yet`} />
+        ) : shownChecks === 0 && needs.length === 0 ? (
+          <EmptyState compact mood="pleased" title={t`Everything is passing`} />
+        ) : (
+          shownChecks === 0 && (
+            <Text size="sm" c="var(--ink-3)">
+              <Trans>Every other check is passing.</Trans>
+            </Text>
+          )
         )}
-        {(attention.length === 0 || rest.length > 0) && (
-          <Panel p="lg">
-            {loading && (
-              <Stack gap="md" aria-hidden>
-                <Skeleton h={8} w={96} />
-                {[0, 1, 2].map((i) => (
-                  <Group key={i} gap="lg" wrap="nowrap" align="flex-start">
-                    <Skeleton h={10} w={64} />
-                    <Stack gap={8} style={{ flex: 1 }}>
-                      <Skeleton h={10} w={`${78 - i * 14}%`} />
-                      <Skeleton h={8} w="36%" />
-                    </Stack>
-                  </Group>
-                ))}
-              </Stack>
+        {!loading && (
+          <>
+            {open.length > 0 && <div className="health-group">{rows(worstFirst)}</div>}
+            {hidden.length > 0 && (
+              <div className="health-group">
+                <CheckHeading icon={IconEyeOff} title={t`Hidden`} count={hidden.length} />
+                {rows(hidden)}
+              </div>
             )}
-            {!loading && checks.length === 0 && (
-              <EmptyState
-                compact
-                mood="asleep"
-                title={t`No checks yet`}
-              />
-            )}
-            {checks.length > 0 && rest.length === 0 && (
-              <EmptyState
-                compact
-                mood="pleased"
-                title={t`Everything is passing`}
-              />
-            )}
-
             {categories.map((category) => {
-              const CategoryIcon = CATEGORY_ICON[category] ?? IconServer
-              const rows = rest
-                .filter((c) => c.category === category)
-                // Unsettled issues first, then acknowledged ones, then passing: turning on Show
-                // passing must never bury what still needs a decision.
-                .sort((a, b) => weight(a) - weight(b))
+              const list = shownPassing.filter((c) => c.category === category)
               return (
                 <div className="health-group" key={category}>
-                  <Group gap={7} className="health-group-label" wrap="nowrap">
-                    <CategoryIcon size={16} />
-                    <span>{CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}</span>
-                    <Text span size="xs" c="var(--ink-4)" fw={400}>
-                      {rows.length}
-                    </Text>
-                  </Group>
-                  {collapseByType(rows).map((item) =>
-                    Array.isArray(item) ? (
-                      <CheckGroup key={checkType(item[0].id)} checks={item} run={run} variant="row" />
-                    ) : (
-                      <CheckRow key={item.id} check={item} run={run} variant="row" />
-                    ),
-                  )}
+                  <CheckHeading
+                    icon={CATEGORY_ICON[category] ?? IconServer}
+                    title={CATEGORY_LABEL[category] ? renderLabel(CATEGORY_LABEL[category]) : category}
+                    count={list.length}
+                  />
+                  {rows(list)}
                 </div>
               )
             })}
-          </Panel>
+          </>
         )}
-      </Stack>
+      </Panel>
     </Stack>
+  )
+}
+
+function CheckHeading({ icon: HeadingIcon, title, count }: { icon: Icon; title: string; count: number }) {
+  return (
+    <Group gap={7} className="health-group-label" wrap="nowrap">
+      <HeadingIcon size={16} />
+      <span>{title}</span>
+      <Text span size="xs" c="var(--ink-4)" fw={400}>
+        {count}
+      </Text>
+    </Group>
   )
 }
 
 /**
  * Checks that repeat once per series or per source. Past `COLLAPSE_AT` live issues of one type they
  * fold into a single row: eleven "monitored but has no enabled sources" rows read as eleven
- * problems and took eleven clicks to acknowledge. The prefix is the check type; the rest of the id
+ * problems and took eleven clicks to hide. The prefix is the check type; the rest of the id
  * is the series, mapping or source it is about.
  */
 const COLLAPSIBLE = ['legacy:series:', 'legacy:mapping:', 'legacy:source:', 'suwayomi:missing:'] as const
@@ -1816,19 +2183,17 @@ function collapseByType(rows: HealthCheck[]): (HealthCheck | HealthCheck[])[] {
   const issues = new Map<string, HealthCheck[]>()
   for (const row of rows) {
     const type = checkType(row.id)
-    if (type && ISSUE.includes(row.status)) issues.set(type, [...(issues.get(type) ?? []), row])
+    if (type && isIssue(row)) issues.set(type, [...(issues.get(type) ?? []), row])
   }
   const out: (HealthCheck | HealthCheck[])[] = []
   for (const row of rows) {
     const type = checkType(row.id)
-    const group = type && ISSUE.includes(row.status) ? issues.get(type) : undefined
+    const group = type && isIssue(row) ? issues.get(type) : undefined
     if (!group || group.length < COLLAPSE_AT) out.push(row)
     else if (group[0] === row) out.push(group)
   }
   return out
 }
-
-type CheckVariant = 'card' | 'row'
 
 const SIGNAL_ICON: Record<string, Icon> = { danger: IconAlertOctagon, warn: IconAlertTriangle }
 
@@ -1846,27 +2211,31 @@ function CheckSignal({ status }: { status: string }) {
   )
 }
 
-/** A card leads with its first action as the one primary button. */
-function actionVariant(variant: CheckVariant, primary: boolean, index: number) {
-  return variant === 'card' && primary && index === 0 ? 'filled' : 'default'
+/** The far end of a check's row: hide it, or show it again. */
+function HideOrShow({ ids, hidden, hide }: { ids: string[]; hidden: boolean; hide: Hide }) {
+  if (!hidden) return <HideMenu onHide={(how) => hide(ids, how)} />
+  return (
+    <Button size="xs" variant="default" className="health-hide" leftSection={<IconEye size={16} />} onClick={() => hide(ids, null)}>
+      <Trans>Show again</Trans>
+    </Button>
+  )
 }
 
 function CheckGroup({
   checks,
   run,
-  variant,
-  primary = false,
+  hide,
 }: {
   checks: HealthCheck[]
   run: (path: string, body?: object) => void
-  variant: CheckVariant
-  primary?: boolean
+  hide: Hide
 }) {
   const [open, setOpen] = useState(false)
   const count = checks.length
   const type = checkType(checks[0].id)
-  const unsettled = checks.filter((c) => !c.acknowledged)
-  const acknowledged = count - unsettled.length
+  // The list never mixes hidden checks with open ones.
+  const hidden = checks[0].acknowledged
+  const lengths = new Set(checks.map((c) => hiddenLabel(c.hiddenFor ?? 'worse', c.hiddenUntil)))
   const worst = checks.find((c) => tone(c.status) === 'danger') ?? checks[0]
   const latest = checks.reduce((a, b) => (a.checkedAt > b.checkedAt ? a : b)).checkedAt
   const headline =
@@ -1887,102 +2256,52 @@ function CheckGroup({
     ) : (
       <Plural value={count} one="# source is no longer installed in Suwayomi" other="# sources are no longer installed in Suwayomi" />
     )
-  const card = variant === 'card'
+  const sources = type === SOURCE_CHECK ? checks.map((c) => c.id.slice(SOURCE_CHECK.length)) : []
 
-  const message = (
-    <div style={{ minWidth: 0 }}>
-      <Text
-        size="sm"
-        c={unsettled.length === 0 ? 'var(--ink-3)' : card ? 'var(--ink-hi)' : 'var(--ink-2)'}
-        fw={card ? 600 : undefined}
-      >
-        {headline}
-      </Text>
-      <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
-        <MetaList
-          items={[
-            <TimeAgo key="latest" value={latest} />,
-            acknowledged > 0 && <Plural key="acknowledged" value={acknowledged} one="# acknowledged" other="# acknowledged" />,
-          ]}
-        />
-      </Text>
-      <Button
-        size="compact-xs"
-        variant="subtle"
-        mt={4}
-        px={0}
-        aria-expanded={open}
-        rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {open ? <Trans>Hide the list</Trans> : <Plural value={count} one="Show # check" other="Show all # checks" />}
-      </Button>
-    </div>
-  )
-  const sources =
-    type === SOURCE_CHECK
-      ? checks.filter((c) => ISSUE.includes(c.status)).map((c) => c.id.slice(SOURCE_CHECK.length))
-      : []
-  const actions = (
-    <div className="health-check-actions">
-      {sources.length > 0 && (
-        <Button
-          size="xs"
-          variant={actionVariant(variant, primary, 0)}
-          leftSection={<IconRefresh size={16} />}
-          onClick={() => run('/sources/refresh', { names: sources })}
-        >
-          <Trans>Refresh all</Trans>
-        </Button>
-      )}
-      <Button
-        size="xs"
-        variant={actionVariant(variant, primary, sources.length > 0 ? 1 : 0)}
-        onClick={() =>
-          run('/checks/acknowledge/bulk', {
-            ids: (unsettled.length > 0 ? unsettled : checks).map((c) => c.id),
-            acknowledged: unsettled.length > 0,
-          })
-        }
-      >
-        {unsettled.length === 1 ? (
-          <Trans>Acknowledge</Trans>
-        ) : unsettled.length > 1 ? (
-          <Plural value={unsettled.length} one="Acknowledge all #" other="Acknowledge all #" />
-        ) : (
-          <Trans>Reopen all</Trans>
-        )}
-      </Button>
-    </div>
-  )
-  const body = (
-    <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
-      <div className="health-check-group-body">
-        {checks.map((check) => (
-          <CheckRow key={check.id} check={check} run={run} variant="row" groupStatus={worst.status} />
-        ))}
-      </div>
-    </Collapse>
-  )
-
-  if (card) {
-    return (
-      <Panel p="sm" className="health-attention" data-acknowledged={unsettled.length === 0 || undefined}>
-        <CheckSignal status={worst.status} />
-        {message}
-        {actions}
-        {body}
-      </Panel>
-    )
-  }
   return (
     <div className="health-check-group">
-      <div className="health-check" data-acknowledged={unsettled.length === 0 || undefined}>
-        {message}
-        <Status value={worst.status} />
-        {actions}
+      <div className="health-check" data-check={checks[0].id} data-hidden={hidden || undefined}>
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" c={hidden ? 'var(--ink-3)' : 'var(--ink-hi)'} fw={hidden ? undefined : 600}>
+            {headline}
+          </Text>
+          <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
+            <MetaList items={[<TimeAgo key="latest" value={latest} />, hidden && lengths.size === 1 && [...lengths][0]]} />
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            mt={4}
+            px={0}
+            aria-expanded={open}
+            rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? <Trans>Hide the list</Trans> : <Plural value={count} one="Show # check" other="Show all # checks" />}
+          </Button>
+        </div>
+        {hidden ? <Status value={worst.status} /> : <CheckSignal status={worst.status} />}
+        <div className="health-check-actions">
+          {sources.length > 0 && (
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconRefresh size={16} />}
+              onClick={() => run('/sources/refresh', { names: sources })}
+            >
+              <Trans>Refresh all</Trans>
+            </Button>
+          )}
+          <HideOrShow ids={checks.map((c) => c.id)} hidden={hidden} hide={hide} />
+        </div>
       </div>
-      {body}
+      <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
+        <div className="health-check-group-body">
+          {checks.map((check) => (
+            <CheckRow key={check.id} check={check} run={run} hide={hide} groupStatus={worst.status} />
+          ))}
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -1993,63 +2312,111 @@ const SOURCE_CHECK = 'legacy:source:'
 function CheckRow({
   check,
   run,
-  variant,
-  primary = false,
+  hide,
   groupStatus,
 }: {
   check: HealthCheck
   run: (path: string, body?: object) => void
-  variant: CheckVariant
-  primary?: boolean
+  hide: Hide
   /** Set on a grouped type's own rows: the status the group already shows, which a row only repeats when it differs. */
   groupStatus?: string
 }) {
   const renderLabel = useLabel()
-  const [open, setOpen] = useState(false)
-  const source =
-    check.id.startsWith(SOURCE_CHECK) && ISSUE.includes(check.status) ? check.id.slice(SOURCE_CHECK.length) : null
-  const failures = useHealthData<SourceFailures>(`/sources/${source}`, source !== null, (data) =>
-    data?.refreshing ? 3000 : false,
-  )
-  const affected = failures.data?.series ?? []
-  const count = affected.length
-  const done = failures.data?.done ?? 0
-  const total = failures.data?.total ?? 0
-  const card = variant === 'card'
-  const issue = ISSUE.includes(check.status)
-  // The first action that applies is the card's primary one.
-  const order = [source !== null && 'refresh', !!check.url && 'open', issue && 'acknowledge'].filter(Boolean)
-  const style = (kind: string) => actionVariant(variant, primary, order.indexOf(kind))
+  const issue = isIssue(check)
+  const source = check.id.startsWith(SOURCE_CHECK) && issue ? check.id.slice(SOURCE_CHECK.length) : null
+  const failures = useSourceFailures(source)
+  const count = failures?.series.length ?? 0
+  const refreshing = failures?.refreshing ?? false
+  const hidden = check.acknowledged
+  const loud = issue && !hidden
   const category = CATEGORY_LABEL[check.category] ? renderLabel(CATEGORY_LABEL[check.category]) : check.category
 
-  const message = (
-    <div style={{ minWidth: 0 }}>
-      <Text
-        size="sm"
-        c={check.acknowledged ? 'var(--ink-3)' : card ? 'var(--ink-hi)' : 'var(--ink-2)'}
-        fw={card ? 600 : undefined}
-      >
-        {check.message}
-      </Text>
-      <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
-        <MetaList
-          items={[
-            card && category,
-            <TimeAgo key="checked" value={check.checkedAt} />,
-            check.acknowledged && <Trans key="acknowledged">Acknowledged, hidden from the header badge</Trans>,
-          ]}
-        />
-      </Text>
-      {source !== null && count > 0 && (
+  return (
+    <div
+      className="health-check"
+      data-check={check.id}
+      data-hidden={hidden || undefined}
+      data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}
+    >
+      <div style={{ minWidth: 0 }}>
+        <Text
+          size="sm"
+          c={hidden ? 'var(--ink-3)' : loud ? 'var(--ink-hi)' : 'var(--ink-2)'}
+          fw={loud && groupStatus === undefined ? 600 : undefined}
+        >
+          {check.message}
+        </Text>
+        <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
+          <MetaList
+            items={[
+              issue && groupStatus === undefined && category,
+              <TimeAgo key="checked" value={check.checkedAt} />,
+              hidden && hiddenLabel(check.hiddenFor ?? 'worse', check.hiddenUntil),
+            ]}
+          />
+        </Text>
+      </div>
+      {(groupStatus === undefined || check.status !== groupStatus) &&
+        (loud ? <CheckSignal status={check.status} /> : <Status value={check.status} />)}
+      <div className="health-check-actions">
+        {source !== null && (
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<IconRefresh size={16} />}
+            className="tnum"
+            loading={refreshing}
+            disabled={count === 0}
+            onClick={() => run(`/sources/${encodeURIComponent(source)}/refresh`)}
+          >
+            {refreshing ? <RefreshProgress failures={failures!} /> : <Trans>Refresh</Trans>}
+          </Button>
+        )}
+        {check.url && (
+          <Button component={Link} to={check.url} size="xs" variant="default">
+            {renderLabel(linkLabel(check.url))}
+          </Button>
+        )}
+        {(issue || hidden) && <HideOrShow ids={[check.id]} hidden={hidden} hide={hide} />}
+      </div>
+      {source !== null && <AffectedSeries source={source} />}
+    </div>
+  )
+}
+
+/** The series a source fails on. Asked again while it refreshes, and now and then for a refresh begun elsewhere. */
+function useSourceFailures(source: string | null): SourceFailures | undefined {
+  return useHealthData<SourceFailures>(`/sources/${encodeURIComponent(source ?? '')}`, source !== null, (data) =>
+    data?.refreshing ? 3000 : 10_000,
+  ).data
+}
+
+/** How far a refresh is. The hidden copy holds the widest count, so the polls do not widen it as it runs. */
+function RefreshProgress({ failures: { done, total, series } }: { failures: SourceFailures }) {
+  const widest = Math.max(total, series.length)
+  return (
+    <span className="pending-reserve">
+      <span>{total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}</span>
+      <span aria-hidden>{refreshingLabel(widest, widest)}</span>
+    </span>
+  )
+}
+
+/** Which series a source fails on. `progress` for a row whose own button doesn't say how far a refresh is. */
+function AffectedSeries({ source, progress }: { source: string; progress?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const failures = useSourceFailures(source)
+  const count = failures?.series.length ?? 0
+  if (!failures || count === 0) return null
+  return (
+    <div className="health-affected">
+      <Group gap="md">
         <Button
           size="compact-xs"
           variant="subtle"
-          mt={4}
           px={0}
           aria-expanded={open}
-          rightSection={
-            <IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />
-          }
+          rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
           onClick={() => setOpen((o) => !o)}
         >
           {open ? (
@@ -2058,85 +2425,26 @@ function CheckRow({
             <Plural value={count} one="Show # affected series" other="Show # affected series" />
           )}
         </Button>
-      )}
-    </div>
-  )
-  const actions = (
-    <div className="health-check-actions">
-      {source !== null && (
-        <Button
-          size="xs"
-          variant={style('refresh')}
-          leftSection={<IconRefresh size={16} />}
-          className="tnum"
-          loading={failures.data?.refreshing}
-          disabled={count === 0}
-          onClick={() => run(`/sources/${source}/refresh`)}
-        >
-          {failures.data?.refreshing ? (
-            // The hidden copy holds the widest count, so the polls do not widen the button as it runs.
-            <span className="pending-reserve">
-              <span>{total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}</span>
-              <span aria-hidden>{refreshingLabel(Math.max(total, count), Math.max(total, count))}</span>
-            </span>
-          ) : (
-            <Trans>Refresh</Trans>
-          )}
-        </Button>
-      )}
-      {check.url && (
-        <Button component={Link} to={check.url} size="xs" variant={style('open')}>
-          <Trans>Open</Trans>
-        </Button>
-      )}
-      {issue && (
-        <Button
-          size="xs"
-          variant={style('acknowledge')}
-          onClick={() => run('/checks/acknowledge', { id: check.id, acknowledged: !check.acknowledged })}
-        >
-          {check.acknowledged ? <Trans>Reopen</Trans> : <Trans>Acknowledge</Trans>}
-        </Button>
-      )}
-    </div>
-  )
-  const series = source !== null && count > 0 && (
-    <Collapse expanded={open} keepMounted={false} className="health-source-series-collapse">
-      <div className="health-source-series">
-        {affected.map((m) => (
-          <div key={m.id}>
-            <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
-              {m.title}
-            </Anchor>
-            <Text size="xs" c="var(--ink-4)" lineClamp={2}>
-              {m.error}
-            </Text>
-          </div>
-        ))}
-      </div>
-    </Collapse>
-  )
-
-  if (card) {
-    return (
-      <Panel p="sm" className="health-attention">
-        <CheckSignal status={check.status} />
-        {message}
-        {actions}
-        {series}
-      </Panel>
-    )
-  }
-  return (
-    <div
-      className="health-check"
-      data-acknowledged={check.acknowledged || undefined}
-      data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}
-    >
-      {message}
-      {(groupStatus === undefined || check.status !== groupStatus) && <Status value={check.status} />}
-      {actions}
-      {series}
+        {progress && failures.refreshing && (
+          <Text span size="xs" c="var(--info)" className="tnum">
+            <RefreshProgress failures={failures} />
+          </Text>
+        )}
+      </Group>
+      <Collapse expanded={open} keepMounted={false}>
+        <div className="health-source-series">
+          {failures.series.map((m) => (
+            <div key={m.id}>
+              <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
+                {m.title}
+              </Anchor>
+              <Text size="xs" c="var(--ink-4)" lineClamp={2}>
+                {m.error}
+              </Text>
+            </div>
+          ))}
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -2179,7 +2487,6 @@ function FileReview({
   // A lead panel already answers what to do; picking a source by hand or deleting through a review
   // is the exception, so it waits behind a toggle.
   const [moreOpen, setMoreOpen] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   // Every fix is refused while the folder is away, so the panel above says so and nothing is offered.
   const held = lead === 'missing' && !!data?.rootOffline
   const showActions = !held && (!lead || moreOpen)
@@ -2196,7 +2503,7 @@ function FileReview({
       onClose={close}
       title={<ModalHeading title={t`Review archive`} />}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
@@ -3476,16 +3783,15 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
           const fileName = op.relativePath?.split('/').pop() ?? null
           return (
             <li key={op.id} className="health-op-row">
-              <SeriesCell
-                seriesId={op.seriesId ?? null}
+              <SeriesLine
+                seriesId={op.seriesId}
                 title={op.seriesTitle ?? fileName ?? `#${op.fileId}`}
                 coverUrl={op.coverUrl ?? null}
-                detail={
+                meta={[
                   op.seriesTitle && fileName && op.relativePath ? (
-                    <MonoValue value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
-                  ) : undefined
-                }
-                small
+                    <MonoValue key="file" value={fileName} full={op.relativePath} focusable={false} fz="var(--type-meta)" c="var(--ink-3)" />
+                  ) : null,
+                ]}
               />
               <Text size="xs" c="var(--ink-3)" className="health-op-when">
                 <TimeAgo value={op.createdAt} />
@@ -3530,7 +3836,6 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
   const action = useHealthAction()
   const [confirm, setConfirm] = useState(false)
   const [reset, setReset] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const chaptersCount = data?.chapters.length ?? 0
   const finished = !!data && FINISHED_STATES.includes(data.operation.status)
   const chapterLabel =
@@ -3543,7 +3848,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
       onClose={close}
       title={<ModalHeading title={finished ? t`Operation details` : t`Review operation`} />}
       size={MODAL_SIZE.xwide}
-      fullScreen={phone}
+      phone="full"
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
@@ -4019,9 +4324,10 @@ function RunningControl({ item }: { item: RunningItem }) {
 
 /**
  * What Maki is busy with right now, so a busy processor or a large memory figure has a name.
- * Polls quickly while something runs so the counts move, and slower when idle.
+ * Polls quickly while something runs so the counts move, and slower when idle. `compact` puts an idle
+ * server on one line, for a phone.
  */
-function RunningPanel() {
+function RunningPanel({ compact }: { compact: boolean }) {
   const { t } = useLingui()
   const running = useHealthData<RunningWork>('/running', true, (data) => (data?.items.length ? 3000 : 10_000))
   const items = running.data?.items ?? []
@@ -4036,6 +4342,31 @@ function RunningPanel() {
     [t`Memory`, process && formatBytes(process.memoryBytes), null],
     [t`Tasks`, process && formatNumber(items.length), null],
   ]
+
+  if (compact && items.length === 0 && !running.error) {
+    return (
+      <Panel className="health-running-idle" px="md" py="sm">
+        <IconActivity size={18} aria-hidden />
+        <Text component="h2" size="sm" fw={600}>
+          <Trans>Running now</Trans>
+        </Text>
+        <Text component="div" size="xs" c="var(--ink-3)" className="tnum">
+          {process ? (
+            <MetaList
+              items={[
+                <Fragment key="cpu">
+                  {facts[0][1]} {facts[0][2]}
+                </Fragment>,
+                facts[1][1],
+              ]}
+            />
+          ) : (
+            <Skeleton h={14} w={128} />
+          )}
+        </Text>
+      </Panel>
+    )
+  }
 
   return (
     <Stack gap="sm">

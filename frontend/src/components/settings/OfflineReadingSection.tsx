@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import { ActionIcon, Anchor, Badge, Button, Group, Select, Stack, Text } from '@mantine/core'
-import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
+import { ActionIcon, Anchor, Badge, Button, Group, Stack, Text } from '@mantine/core'
+import { IconDeviceMobileDown, IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -16,6 +16,7 @@ import { iosNeedsInstall } from '../../lib/pwa/push'
 import { pwaSupported } from '../../lib/pwa/serviceWorker'
 import { estimate, isPersisted, requestPersistence, type StorageEstimate } from '../../lib/pwa/storage'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { offlineSummary } from '../../pages/settings/readingSummaries'
 import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
@@ -34,17 +35,27 @@ import { chapterLabel } from '../series/chapterTable'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
 import { SecureContextNote } from './SecureContextNote'
+import { SettingRow } from './SettingRow'
+import { SettingSelect } from './SettingControls'
+import { SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
 import { ProgressBar } from '../ui/ProgressBar'
 
 export function OfflineReadingSection() {
+  const { t } = useLingui()
+  const supported = pwaSupported()
+  const { records } = useOfflineChapters()
   return (
     <SettingsSection
       id="offline-reading"
-      title={<Trans>Offline reading</Trans>}
+      title={<Trans>Offline on this device</Trans>}
+      icon={IconDeviceMobileDown}
+      summary={supported ? offlineSummary([...records.values()]) : t`Needs HTTPS`}
+      panelProps={supported ? { p: 0 } : undefined}
     >
-      {pwaSupported() ? <OfflineControls /> : <SecureContextNote />}
+      {supported ? <OfflineControls /> : <SecureContextNote />}
     </SettingsSection>
   )
 }
@@ -71,6 +82,14 @@ function OfflineControls() {
   useEffect(() => {
     if (userId !== null) void getAutoKeep(userId).then(setKeep)
   }, [userId])
+
+  const upcoming = useInstantSave({
+    value: keep ?? 0,
+    save: async (count) => {
+      await setAutoKeep(count)
+      setKeep(count)
+    },
+  })
 
   const { data: series } = useApiQuery<SeriesDto[]>(SERIES_LIST_KEY, '/series', {
     enabled: records.size > 0,
@@ -125,111 +144,122 @@ function OfflineControls() {
   const quota = usage ? formatBytes(usage.quota) : null
 
   return (
-    <Stack gap="lg">
-      {iosNeedsInstall() && (
-        <Callout tone="info" role="alert">
-          <Trans>
-            Safari clears what a website saved after seven days without a visit. Add Maki to your home
-            screen and save chapters from there to keep them.
-          </Trans>
-        </Callout>
-      )}
-
-      <Stack gap={6}>
-        <SettingsGroupTitle>
-          <Trans>Storage on this device</Trans>
-        </SettingsGroupTitle>
-        {usage && usage.quota > 0 && (
-          <ProgressBar kind="share" value={usage.usage} max={usage.quota} />
-        )}
-        {used && quota && (
-          <Text size="xs" c="var(--ink-3)">
-            <Trans>
-              {used} of {quota} used
-            </Trans>
-          </Text>
-        )}
-        <Group gap="xs" wrap="wrap">
-          <Text size="xs" c="var(--ink-3)">
-            {persisted ? (
-              <Trans>The browser keeps saved chapters even when space runs low.</Trans>
-            ) : (
-              <Trans>The browser may clear saved chapters when the device runs low on space.</Trans>
-            )}
-          </Text>
-          {persisted === false && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => void requestPersistence().then(setPersisted)}
-            >
-              <Trans>Ask to keep them</Trans>
-            </Button>
-          )}
-        </Group>
-      </Stack>
-
-      <Select
-        label={t`Keep upcoming chapters`}
-        description={t`Removed once read. Chapters you save yourself stay.`}
-        data={keepOptions}
-        value={keep === null ? null : String(keep)}
-        disabled={keep === null}
-        allowDeselect={false}
-        onChange={(value) => {
-          const count = Number(value ?? 0)
-          setKeep(count)
-          void setAutoKeep(count)
-        }}
-        comboboxProps={{ withinPortal: true }}
-      />
-
-      <Stack gap="xs">
-        <SettingsGroupTitle>
-          <Trans>Saved chapters</Trans>
-        </SettingsGroupTitle>
-        {groups.length === 0 ? (
-          <EmptyState
-            compact
-            title={t`Nothing is saved on this device yet`}
-            description={t`Use Save for offline on a chapter or a series.`}
-          />
-        ) : (
-          groups.map(([seriesId, list]) => (
-            <SavedSeriesGroup
-              key={seriesId}
-              seriesId={seriesId}
-              title={titles.get(seriesId) ?? null}
-              records={list}
-              progress={progress}
-            />
-          ))
-        )}
-      </Stack>
-
-      {records.size === 0 && unsent === 0 ? (
-        userId !== null && <BrowsingCopies userId={userId} onCleared={() => void estimate().then(setUsage)} />
-      ) : (
-        <Stack gap="xs">
-          {records.size > 0 && (
-            <Text size="xs" c="var(--ink-3)">
+    <>
+      <SettingsRowsBlock>
+        <Stack gap="lg">
+          {iosNeedsInstall() && (
+            <Callout tone="info" role="alert">
               <Trans>
-                Signing out keeps saved chapters on this device. They come back when you sign in again.
+                Safari clears what a website saved after seven days without a visit. Add Maki to your home
+                screen and save chapters from there to keep them.
               </Trans>
-            </Text>
+            </Callout>
           )}
-          <Group>
-            <Button
-              variant="light"
-              color="var(--danger)"
-              leftSection={<IconDeviceMobileOff size={16} />}
-              onClick={() => void openRemoveAll()}
-            >
-              <Trans>Remove everything from this device</Trans>
-            </Button>
-          </Group>
+
+          <Stack gap={6}>
+            <SettingsGroupTitle>
+              <Trans>Storage on this device</Trans>
+            </SettingsGroupTitle>
+            {usage && usage.quota > 0 && (
+              <ProgressBar kind="share" value={usage.usage} max={usage.quota} />
+            )}
+            {used && quota && (
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>
+                  {used} of {quota} used
+                </Trans>
+              </Text>
+            )}
+            <Group gap="xs" wrap="wrap">
+              <Text size="xs" c="var(--ink-3)">
+                {persisted ? (
+                  <Trans>The browser keeps saved chapters even when space runs low.</Trans>
+                ) : (
+                  <Trans>The browser may clear saved chapters when the device runs low on space.</Trans>
+                )}
+              </Text>
+              {persisted === false && (
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  onClick={() => void requestPersistence().then(setPersisted)}
+                >
+                  <Trans>Ask to keep them</Trans>
+                </Button>
+              )}
+            </Group>
+          </Stack>
+
         </Stack>
-      )}
+      </SettingsRowsBlock>
+
+      <SettingsRows>
+        <SettingRow
+          label={t`Keep upcoming chapters`}
+          hint={t`Removed once read. Chapters you save yourself stay.`}
+          cue={upcoming.cue}
+          disabled={keep === null}
+          control={
+            <SettingSelect
+              className="setting-select-fit"
+              data={keepOptions}
+              value={String(upcoming.value)}
+              onChange={(next) => upcoming.change(Number(next))}
+            />
+          }
+        />
+      </SettingsRows>
+
+      <SettingsRowsBlock>
+        <Stack gap="lg">
+          <Stack gap="xs">
+            <SettingsGroupTitle>
+              <Trans>Saved chapters</Trans>
+            </SettingsGroupTitle>
+            {groups.length === 0 ? (
+              <EmptyState
+                compact
+                title={t`Nothing is saved on this device yet`}
+                description={t`Use Save for offline on a chapter or a series.`}
+              />
+            ) : (
+              groups.map(([seriesId, list]) => (
+                <SavedSeriesGroup
+                  key={seriesId}
+                  seriesId={seriesId}
+                  title={titles.get(seriesId) ?? null}
+                  records={list}
+                  progress={progress}
+                />
+              ))
+            )}
+          </Stack>
+
+          {records.size === 0 && unsent === 0 ? (
+            userId !== null && <BrowsingCopies userId={userId} onCleared={() => void estimate().then(setUsage)} />
+          ) : (
+            <Stack gap="xs">
+              {records.size > 0 && (
+                <Text size="xs" c="var(--ink-3)">
+                  <Trans>
+                    Signing out keeps saved chapters on this device. They come back when you sign in again.
+                  </Trans>
+                </Text>
+              )}
+              <Group>
+                <Button
+                  variant="light"
+                  color="var(--danger)"
+                  leftSection={<IconDeviceMobileOff size={16} />}
+                  onClick={() => void openRemoveAll()}
+                >
+                  <Trans>Remove everything from this device</Trans>
+                </Button>
+              </Group>
+            </Stack>
+          )}
+        </Stack>
+      </SettingsRowsBlock>
 
       <ConfirmDialog
         opened={confirmOpen}
@@ -238,26 +268,30 @@ function OfflineControls() {
         confirmLabel={<Trans>Remove everything</Trans>}
         loading={removing}
         onConfirm={() => void removeAll()}
-      >
-        <Stack gap="xs">
-          <Text size="sm">
-            <Trans>
-              Saved chapters, the copies of pages kept for browsing offline and this device's
-              settings for offline reading all go. Nothing changes on the server.
-            </Trans>
-          </Text>
-          {unsent > 0 && (
-            <Text size="sm" c="var(--danger)">
-              <Plural
-                value={unsent}
-                one="# reading position has not reached the server yet and will be lost."
-                other="# reading positions have not reached the server yet and will be lost."
-              />
-            </Text>
-          )}
-        </Stack>
-      </ConfirmDialog>
-    </Stack>
+        items={[
+          ...(unsent > 0
+            ? [
+                {
+                  effect: 'goes' as const,
+                  label: (
+                    <Plural
+                      value={unsent}
+                      one="# reading position not sent yet"
+                      other="# reading positions not sent yet"
+                    />
+                  ),
+                  note: unsent === 1 ? <Trans>It is lost for good.</Trans> : <Trans>They are lost for good.</Trans>,
+                },
+              ]
+            : []),
+          {
+            effect: 'goes',
+            label: <Trans>Saved chapters, pages and offline settings on this device</Trans>,
+          },
+          { effect: 'stays', label: <Trans>Everything on the server</Trans> },
+        ]}
+      />
+    </>
   )
 }
 

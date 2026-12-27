@@ -73,13 +73,20 @@
 .setup-stage-inner {
   max-width: 44rem;
   margin-inline: auto;
-  animation: setup-stage-in var(--dur-slow) var(--ease-move) both;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .setup-stage-inner[data-direction='forward'] {
-  animation: setup-stage-forward var(--dur-slide) var(--ease-move) both;
+  animation:
+    mv-step var(--dur-slide) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .setup-stage-inner[data-direction='back'] {
-  animation: setup-stage-back var(--dur-slide) var(--ease-move) both;
+  --side: -1;
+  animation:
+    mv-step var(--dur-slide) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .setup-title {
   margin: 0;
@@ -362,27 +369,6 @@
   color: var(--warn);
 }
 
-@keyframes setup-stage-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-@keyframes setup-stage-forward {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-}
-@keyframes setup-stage-back {
-  from {
-    opacity: 0;
-    transform: translateX(-18px);
-  }
-}
-:root[data-reduce-motion] .setup-stage-inner {
-  animation: none;
-}
 :root[data-reduce-motion] .setup-mobile-progress span {
   transition: none;
 }

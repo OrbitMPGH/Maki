@@ -2,11 +2,12 @@ import { i18n } from '@lingui/core'
 import { ssoLinkErrorLabel } from '../../api/ssoErrors'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Badge, Button, Code, Group, Modal, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { Badge, Button, Code, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconCheck, IconCopy, IconPlus } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ListState, SkeletonRows } from '../ui/ListState'
 import { plural, t as now } from '@lingui/core/macro'
 import {
@@ -34,6 +35,7 @@ import { useCopyText } from '../ui/useCopyText'
 import { MonoValue } from '../ui/MonoValue'
 
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
+import { useReportUnsaved } from './SaveButton'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
 import { MintPasswordField, RecentSignInNotice, useMintConfirmation } from './MintConfirmation'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -157,6 +159,10 @@ function SsoRow() {
     )
   }, [linkResult, setSearchParams])
 
+  // Not while it is being used: what follows is the way to the provider, which leaves the page.
+  const unsaved = linkPassword !== '' && !confirmLink.isPending && !confirmLink.isSuccess
+  useReportUnsaved(unsaved)
+
   if (!sso?.enabled) {
     return null
   }
@@ -208,6 +214,7 @@ function SsoRow() {
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -259,6 +266,8 @@ function PasswordRow() {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const change = useChangePassword()
+  const unsaved = current !== '' || next !== ''
+  useReportUnsaved(unsaved)
   const blocked = !current
     ? t`Enter your current password first`
     : next.length < 10
@@ -271,16 +280,20 @@ function PasswordRow() {
     setOpen(false)
   }
 
+  // An account made by single sign-on has no current password to type, so there is nothing to change here.
+  if (status && !status.hasPassword) {
+    return <SettingsRow title={<Trans>Password</Trans>} status={{ tone: 'neutral', label: t`Not set up` }} />
+  }
+
   return (
     <SettingsRow
       title={<Trans>Password</Trans>}
-      status={
-        status ? (status.hasPassword ? { tone: 'ok', label: t`Set` } : { tone: 'neutral', label: t`Not set up` }) : null
-      }
+      status={status ? { tone: 'ok', label: t`Set` } : null}
       summary={<Trans>Changing it signs out your other devices.</Trans>}
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
+      unsaved={unsaved}
     >
       <Stack
         component="form"
@@ -304,7 +317,7 @@ function PasswordRow() {
           )
         }}
       >
-        <Group grow align="flex-start">
+        <div className="settings-field-grid" data-pairs>
           <PasswordInput
             label={t`Current`}
             autoComplete="current-password"
@@ -318,7 +331,7 @@ function PasswordRow() {
             value={next}
             onChange={(e) => setNext(e.currentTarget.value)}
           />
-        </Group>
+        </div>
         <div className="settings-row-foot">
           <span />
           <Group gap="xs">
@@ -363,6 +376,10 @@ function TwoFactorRow() {
   const [regenCode, setRegenCode] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const codesCopy = useCopyText()
+  // A key or codes that are shown only once count too.
+  const unsaved =
+    enrolling !== null || recoveryCodes !== null || [code, enablePassword, disablePassword, regenPassword, regenCode].some((typed) => typed !== '')
+  useReportUnsaved(unsaved)
 
   useEffect(() => {
     if (!enrolling) {
@@ -417,6 +434,7 @@ function TwoFactorRow() {
         opened={open}
         onToggle={expandable ? () => setOpen((value) => !value) : undefined}
         lazy
+        unsaved={unsaved}
       >
         {status?.enabled ? (
           <Stack gap="md">
@@ -542,7 +560,7 @@ function TwoFactorRow() {
                   </Trans>
                 </Text>
                 <MonoValue value={enrolling.sharedKey} copy wrap />
-                <Group grow align="flex-start">
+                <div className="settings-field-grid" data-pairs>
                   <TextInput
                     label={t`Code from your app`}
                     inputMode="numeric"
@@ -555,7 +573,7 @@ function TwoFactorRow() {
                     value={enablePassword}
                     onChange={(e) => setEnablePassword(e.currentTarget.value)}
                   />
-                </Group>
+                </div>
               </Stack>
             </div>
             <div className="settings-row-foot">
@@ -645,6 +663,8 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
   const [keyPassword, setKeyPassword] = useState('')
   const [created, setCreated] = useState<CreatedApiKey | null>(null)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
+  // The new key itself too: it is never shown again.
+  useReportUnsaved(name !== '' || keyPassword !== '' || created !== null)
   const revokingName = revoking?.name ?? ''
 
   // The OPDS feed token is a key row too, but it is minted, shown and rotated on the OPDS card.
@@ -677,7 +697,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
               )
             }}
           >
-            <Group grow align="flex-start">
+            <div className="settings-field-grid" data-pairs>
               <TextInput
                 label={t`Name`}
                 placeholder={t`Phone reader`}
@@ -686,7 +706,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
                 data-autofocus
               />
               {mint.needsPassword && <MintPasswordField value={keyPassword} onChange={setKeyPassword} />}
-            </Group>
+            </div>
 
             {mint.signInStale && <RecentSignInNotice canSignInAgain={mint.canSignInAgain} anchor="api-keys" />}
 

@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  Modal,
   Popover,
   SegmentedControl,
   Skeleton,
@@ -47,6 +46,7 @@ import {
   type CreditNoticeOverride,
 } from '../../api/creditGroups'
 import { DrillBack } from '../ui/DrillPanel'
+import { Modal } from '../ui/Modal'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { MetaList } from '../ui/MetaList'
@@ -146,6 +146,7 @@ export function CreditGroupsModal({ opened, onClose }: { opened: boolean; onClos
       opened={opened}
       onClose={close}
       closeOnEscape={layers === 0 && applying == null}
+      phone="full"
       size={MODAL_SIZE.wide}
       title={
         <ModalHeading
@@ -620,7 +621,6 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
 
 function NoticeImage({ notice }: { notice: CreditNotice }) {
   const { t } = useLingui()
-  const phone = useMediaQuery(PHONE) ?? false
   const [failed, setFailed] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
   useLayer(enlarged)
@@ -645,7 +645,6 @@ function NoticeImage({ notice }: { notice: CreditNotice }) {
         onClose={() => setEnlarged(false)}
         centered
         size="auto"
-        fullScreen={phone}
         title={<ModalHeading title={t`Notice`} description={notice.excerpt ?? undefined} />}
       >
         <div className="credit-notice-large">

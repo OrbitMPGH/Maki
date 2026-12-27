@@ -127,10 +127,11 @@ export function usePageConversion() {
   })
 }
 
-function useStatusMutation<T>(fn: (input: T) => Promise<PageConversionStatus>) {
+function useStatusMutation<T>(fn: (input: T) => Promise<PageConversionStatus>, meta?: Record<string, unknown>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: fn,
+    meta,
     onSuccess: (status) => queryClient.setQueryData(key, status),
   })
 }
@@ -140,8 +141,9 @@ export function useStartPageConversion() {
 }
 
 export function useSavePageConversionParallel() {
-  return useStatusMutation((limit: number | null) =>
-    apiPut<PageConversionStatus>('/pageconversion/parallel', { limit }),
+  return useStatusMutation(
+    (limit: number | null) => apiPut<PageConversionStatus>('/pageconversion/parallel', { limit }),
+    { silent: true },
   )
 }
 

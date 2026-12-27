@@ -34,7 +34,7 @@ export const HideUntilNewSeason: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: 'More options for Clockwork Tea House' }))
     await userEvent.click(await body.findByRole('menuitem', { name: 'Hide until a new season' }))
-    await expect(await body.findByText(/Hid Clockwork Tea House\. It comes back when you finish a new season\./)).toBeVisible()
+    await expect(await body.findByText('Hidden until you finish a new season')).toBeVisible()
     await expect(await body.findByRole('button', { name: 'Undo' })).toBeVisible()
   },
 }
@@ -61,7 +61,7 @@ export const NotReadingFromExpandedModal: Story = {
     // An unadded manga can be taken off too; the grid drops it at once.
     await userEvent.click(await body.findByRole('button', { name: 'More options for The Salt Cartographer' }))
     await userEvent.click(await body.findByRole('menuitem', { name: 'Not reading this one' }))
-    await expect(await body.findByText(/It won't be suggested here again\./)).toBeVisible()
+    await expect(await body.findByText("Won't be suggested here again")).toBeVisible()
     await waitFor(() => expect(body.queryByRole('button', { name: /View and add The Salt Cartographer/ })).toBeNull())
     await expect(await body.findByText('8 titles')).toBeVisible()
   },

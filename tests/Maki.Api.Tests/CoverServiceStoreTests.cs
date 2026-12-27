@@ -46,6 +46,25 @@ public class CoverServiceStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Covers_stored_under_another_config_folder_are_pointed_at_this_one()
+    {
+        using var db = new TestDb().WithDistinctSeriesIds();
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "maki-new-config"));
+        var moved = db.SeedSeries("Moved", configure: s => s.CoverPath = @"C:\Old\MediaCover\1\cover.jpg");
+        var none = db.SeedSeries("None");
+
+        using (var context = db.NewContext())
+        {
+            Assert.Equal(1, await CoverService.RepointStoredCoversAsync(context, paths));
+            Assert.Equal(0, await CoverService.RepointStoredCoversAsync(context, paths));
+        }
+
+        using var read = db.NewContext();
+        Assert.Equal(Path.Combine(paths.MediaCoverDir, moved.ToString(), "cover.jpg"), read.Series.Single(s => s.Id == moved).CoverPath);
+        Assert.Null(read.Series.Single(s => s.Id == none).CoverPath);
+    }
+
+    [Fact]
     public async Task An_animated_upload_becomes_a_poster_from_its_first_frame()
     {
         await using var gif = AnimatedGif(6, new Rgba(0, 200, 0));

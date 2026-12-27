@@ -4,7 +4,7 @@ import { smallCoverUrl } from '../lib/coverSrcSet'
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ActionIcon, Button, Group, Menu, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal,
   IconAffiliate,
@@ -109,6 +109,7 @@ import { OTHER_SOURCE, sectionSource, useShortlistCount, type ShortlistSource } 
 import { CountIndicator } from '../components/ui/CountIndicator'
 import { WindowedItems } from '../components/library/LibraryGroupHeader'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Menu } from '../components/ui/Menu'
 import { PageHeader } from '../components/ui/PageHeader'
 import { RailSkeleton } from '../components/ui/RailSkeleton'
 import { DelayedLoader } from '../components/ui/DelayedLoader'

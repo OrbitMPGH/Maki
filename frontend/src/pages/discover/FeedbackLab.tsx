@@ -13,7 +13,7 @@ import { useFeedbackLab, useUndoFeedback } from '../../api/recommendationFeedbac
 import { DiscoverTasteStrip } from '../../components/discover/DiscoverTasteStrip'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { FigureStrip } from '../../components/ui/FigureStrip'
-import { SeriesThumb } from '../stats/SeriesLink'
+import { Thumb } from '../../components/ui/Thumb'
 import { formatDate, formatRecentDate, formatTime } from '../../format'
 import { useManageSignals } from './useManageSignals'
 import { TasteSignalsTop } from './taste/TasteSignalsTop'
@@ -288,7 +288,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                       </Text>
                     )}
                     <div className="signals-feed-row">
-                      <SeriesThumb url={item.coverUrl} alt="" large />
+                      <Thumb src={item.coverUrl} />
                       <div className="signals-feed-main">
                         <Text className="signals-feed-title" truncate>
                           {item.title ?? untitled(item.mangaBakaId)}

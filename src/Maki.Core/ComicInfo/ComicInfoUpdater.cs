@@ -52,7 +52,7 @@ public static class ComicInfoUpdater
         if (Reading.ComicFile.IsPdf(cbzPath)) return false;
 
         string newXml;
-        using (var source = ZipFile.OpenRead(cbzPath))
+        using (var source = LegacyText.OpenZip(cbzPath))
         {
             var existingEntry = FindComicInfoEntry(source);
             ComicInfo? info = null;
@@ -64,8 +64,7 @@ public static class ComicInfoUpdater
                     entryStream, MaxComicInfoBytes, "comicinfo", existingEntry.Length);
                 if (bytes != null)
                 {
-                    using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-                    existingXml = reader.ReadToEnd();
+                    existingXml = LegacyText.Decode(bytes);
                     info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
                 }
             }
@@ -189,10 +188,10 @@ public static class ComicInfoUpdater
     /// </summary>
     private static void RewriteArchive(string cbzPath, string comicInfoXml)
     {
-        var partialPath = cbzPath + ".partial";
+        var partialPath = FileNameSanitizer.PartialPath(cbzPath);
         try
         {
-            using (var source = ZipFile.OpenRead(cbzPath))
+            using (var source = LegacyText.OpenZip(cbzPath))
             using (var target = ZipFile.Open(partialPath, ZipArchiveMode.Create))
             {
                 var comicInfo = target.CreateEntry("ComicInfo.xml", CompressionLevel.Optimal);

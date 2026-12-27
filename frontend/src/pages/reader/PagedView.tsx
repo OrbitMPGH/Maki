@@ -187,6 +187,7 @@ function PagedPage({
   standby,
   onReady,
   revealOnReady,
+  covered,
   size,
 }: {
   src: string
@@ -203,6 +204,8 @@ function PagedPage({
   standby: boolean
   onReady: (src: string) => void
   revealOnReady: boolean
+  /** The last chapter's page is still over this one, which then swaps in whole like any page turn. */
+  covered: boolean
   /** The page's [width, height] from the manifest, which the loading outline takes. */
   size: readonly [number, number] | null
 }) {
@@ -211,7 +214,7 @@ function PagedPage({
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   // Remember if this page ever showed a loading skeleton (or opened the chapter), so it cross-fades
   // in cleanly rather than hard-popping, while preloaded standby turns stay instantaneous.
-  const [shouldReveal, setShouldReveal] = useState(() => revealOnReady)
+  const [shouldReveal, setShouldReveal] = useState(() => revealOnReady && !covered)
   // Chosen once: switching a mounted image to the held copy later would load it a second time.
   const [held] = useState(() => heldPageUrl(src))
   const url = attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
@@ -244,6 +247,8 @@ function PagedPage({
   // Wait one frame before showing or lingering the skeleton so a cached image resolved in `setRef`
   // during commit never flashes or lingers a placeholder.
   const [skeletonArmed, setSkeletonArmed] = useState(false)
+  const coveredRef = useRef(covered)
+  coveredRef.current = covered
   useEffect(() => {
     if (!loading) {
       setSkeletonArmed(false)
@@ -251,7 +256,7 @@ function PagedPage({
     }
     const frame = requestAnimationFrame(() => {
       setSkeletonArmed(true)
-      setShouldReveal(true)
+      if (!coveredRef.current) setShouldReveal(true)
     })
     return () => cancelAnimationFrame(frame)
   }, [loading])
@@ -369,6 +374,8 @@ export default function PagedView({
   preload,
   onStretched,
   sizes = null,
+  covered = false,
+  onDrawn,
 }: {
   urls: string[]
   spread: Spread
@@ -402,6 +409,10 @@ export default function PagedView({
   onStretched?: StretchedReport
   /** Each page's [width, height] from the manifest, null where unknown; absent on an older manifest. */
   sizes?: readonly (readonly [number, number] | null)[] | null
+  /** The last chapter's page is held over this view until `onDrawn`. */
+  covered?: boolean
+  /** Runs before the first frame that can show the spread whole, or its failure. */
+  onDrawn?: () => void
 }) {
   const { t } = useLingui()
   const root = useRef<HTMLDivElement>(null)
@@ -431,6 +442,11 @@ export default function PagedView({
     (src: string) => setReadySrcs((ready) => (ready.has(src) ? ready : new Set(ready).add(src))),
     [],
   )
+
+  const drawn = current && incoming.length > 0 && incoming.every((src) => readySrcs.has(src))
+  useLayoutEffect(() => {
+    if (drawn) onDrawn?.()
+  }, [drawn, onDrawn])
 
   // The scroller outlives the page, so a page read to its bottom would otherwise hand the next one
   // the same offset. A page wider than the viewport (zoomed, or 1:1) starts at the edge reading
@@ -707,6 +723,7 @@ export default function PagedView({
             standby={standby}
             onReady={onReady}
             revealOnReady={!standby && initialReveal}
+            covered={covered}
             size={sizes?.[page] ?? null}
           />
         )

@@ -4,20 +4,27 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { notifications } from '../../lib/toast'
 import { useSetRootFolderMinFree } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
+import { GB, keptFree } from './rootFolderSpace'
+import type { SettingControlProps } from './SettingRow'
 
-const GB = 1024 * 1024 * 1024
-const DEFAULT_MIN_FREE = 5 * GB
 const MAX_GB = 100_000
 
 /**
  * The free space a root folder keeps: downloads into it wait while its drive has less. Whole GB,
  * saved when the field loses focus; 0 means never wait.
  */
-export function RootFolderMinFreeInput({ folder }: { folder: RootFolder }) {
+export function RootFolderMinFreeInput({
+  folder,
+  control,
+}: {
+  folder: RootFolder
+  /** From a `SettingRow` that names the field: it then has no words of its own beside it. */
+  control?: SettingControlProps
+}) {
   const { t } = useLingui()
   const save = useSetRootFolderMinFree()
   const { path } = folder
-  const current = Math.round((folder.minFreeBytes ?? folder.defaultMinFreeBytes ?? DEFAULT_MIN_FREE) / GB)
+  const current = Math.round(keptFree(folder) / GB)
   const [draft, setDraft] = useState<number | string>(current)
   const [seen, setSeen] = useState(current)
   if (current !== seen) {
@@ -40,29 +47,33 @@ export function RootFolderMinFreeInput({ folder }: { folder: RootFolder }) {
     )
   }
 
+  const input = (
+    <NumberInput
+      size={control ? 'sm' : 'xs'}
+      w={control ? undefined : 110}
+      min={0}
+      max={MAX_GB}
+      allowDecimal={false}
+      allowNegative={false}
+      clampBehavior="blur"
+      suffix=" GB"
+      value={draft}
+      onChange={setDraft}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit()
+      }}
+      {...(control ?? { 'aria-label': t`Free space to keep on ${path}` })}
+      disabled={save.isPending || control?.disabled}
+    />
+  )
+  if (control) return input
   return (
     <Group gap={6} wrap="nowrap">
       <Text size="xs" c="var(--ink-3)" aria-hidden style={{ whiteSpace: 'nowrap' }}>
         <Trans>Keep free</Trans>
       </Text>
-      <NumberInput
-        size="xs"
-        w={110}
-        min={0}
-        max={MAX_GB}
-        allowDecimal={false}
-        allowNegative={false}
-        clampBehavior="blur"
-        suffix=" GB"
-        value={draft}
-        onChange={setDraft}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') commit()
-        }}
-        disabled={save.isPending}
-        aria-label={t`Free space to keep on ${path}`}
-      />
+      {input}
     </Group>
   )
 }

@@ -24,6 +24,13 @@ first. With nothing in flight, the button opens this page directly.
 
 ![Activity dropdown showing the in-progress count with a Kaguya-sama torrent, a Frieren chapter from MangaDex downloading and another chapter queued, with an Open Activity button](../../../../assets/ui/activity/dropdown.webp)
 
+When something is stuck, **Needs you** stands above the queue. Failed downloads are grouped there by
+cause, each with the step that helps: **Retry**, **Remove from queue**, the series to look at, or the
+setting that is missing. Failed downloads never start again on their own, except where a row
+says when Maki tries next. Import, Scrobble, Health and Notifications show the same group for their
+own problems, and the triangle in the top bar leads to the worst one. You only see what you can do
+something about.
+
 The queue updates live. Each row can be moved to the top, moved up or down, retried or
 removed. Removing a chapter that downloads from a source offers **Undo**
 for a few minutes, which puts it back in the same place. Removed releases cannot be put back. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything
@@ -48,15 +55,15 @@ Some rows wait instead of downloading:
   the next check and downloads on its own once the source releases it. It does not count as a
   failure, and **Retry failed** and **Remove failed** leave it alone.
 - **Waiting for disk space**: the root folder's drive is below the free space it keeps (5 GB by
-  default, under **Settings → Library → Root folders**). Other folders keep downloading.
+  default, under **Settings → Library → Folders**). Other folders keep downloading.
 
 Finished and cancelled downloads move to **History** below the queue. A batch of chapters from one
 series folds into one row, such as "Ch. 109–119, 11 chapters". Open the row to see each chapter as a
 chip that opens it in the reader; a dashed chip came from a different source. Filter the history by
-**Completed**, **Cancelled** or **Upgrades**, search it by series, or turn off **Group chapters** for
-one row per chapter.
+**Completed**, **Cancelled** or **Upgrades**, search it by series, or turn off **Grouped** for one
+row per chapter.
 
-![History with All, Completed, Cancelled and Upgrades filters and the Group chapters switch on, where one series is open to show its chapter chips, one of them dashed](../../../../assets/ui/activity/history-run.webp)
+![History with All, Completed, Cancelled and Upgrades filters and the Grouped button on, where one series is open to show its chapter chips, one of them dashed](../../../../assets/ui/activity/history-run.webp)
 
 A long queue shows only the first items. A line under the table gives the total, and the rest
 still download.
@@ -86,7 +93,7 @@ On a series page, filter the chapter list to **Wanted (N)** (or use the **Wanted
 select chapters to choose **Want** or **Don't want**. Unwanted chapters are skipped by every
 download that queues "all wanted" chapters, and by Smart.
 
-The **Clean up read chapters** card under **Settings → Downloads** can delete a file you have
+**Clean up read chapters** under **Settings → Downloads** can delete a file you have
 finished. Its chapter stays listed as removed and is not downloaded again unless you turn **Wanted**
 back on.
 

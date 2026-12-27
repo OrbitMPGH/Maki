@@ -96,7 +96,7 @@ export const SearchSetting: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'appearance')
-    await waitFor(() => expect(body.getAllByRole('option').some((o) => /Settings ›/.test(o.textContent ?? ''))).toBe(true))
+    await waitFor(() => expect(body.getAllByRole('option').some((o) => /Settings, /.test(o.textContent ?? ''))).toBe(true))
   },
 }
 

@@ -147,7 +147,7 @@ export function PreviewChapterButton({
     const shortLabel = failure ? (
       <Trans>Try again</Trans>
     ) : status === 'ready' ? (
-      <Trans>Read</Trans>
+      <Trans context="open to read">Read</Trans>
     ) : status === 'fetching' && pageCount > 0 ? (
       `${donePages}/${pageCount}`
     ) : working ? (

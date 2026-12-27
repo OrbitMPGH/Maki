@@ -1,6 +1,6 @@
 import { Anchor, Badge, Button, Card, type CollapseProps, type ComboboxProps, type CSSVariablesResolver, type DrawerProps, type MantineColorScheme, type MantineColorsTuple, type MantineThemeOverride, type MantineTransition, type ModalProps, Notification, Pagination, Paper, PasswordInput, type PopoverProps, Rating, type SegmentedControlProps, type SpoilerProps, Table, type VariantColorsResolver, createTheme, defaultVariantColorsResolver } from '@mantine/core'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { DUR, EASE_ARRIVE_CSS, EASE_CSS, EASE_MOVE_CSS, pacedMs } from './lib/motion'
+import { DUR, EASE_ARRIVE_CSS, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from './lib/motion'
 import { reduceMotion } from './lib/a11yPrefs'
 import { MODAL_SIZE } from './components/ui/modalSizes'
 
@@ -395,11 +395,23 @@ const overlayTransition = (seconds: number, transition?: MantineTransition) => (
 
 const popoverScaleFade: MantineTransition = {
   in: { opacity: 1, transform: 'scale(1)' },
-  out: { opacity: 0, transform: 'scale(0.97)' },
+  out: { opacity: 0, transform: `scale(${MOVE.open})` },
   transitionProperty: 'opacity, transform',
 }
 
 const popoverTransition = () => overlayTransition(DUR.base, reduceMotion() ? 'fade' : popoverScaleFade)
+
+const sheetSlide: MantineTransition = {
+  in: { opacity: 1, transform: 'translateY(0)' },
+  out: { opacity: 0, transform: 'translateY(100%)' },
+  transitionProperty: 'opacity, transform',
+}
+
+/** A window, a drawer or a menu on a phone: up from below on arrival's two curves, and down on the one for travel. */
+export const sheetTransition = (opened: boolean) => ({
+  ...overlayTransition(DUR.flight, reduceMotion() ? 'fade' : sheetSlide),
+  ...(!opened && { timingFunction: EASE_MOVE_CSS }),
+})
 
 const modalDefaults = () => ({
   attributes: dialogHeaderAttributes,

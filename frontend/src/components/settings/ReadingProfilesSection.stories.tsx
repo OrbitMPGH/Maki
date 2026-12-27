@@ -53,6 +53,23 @@ export const NewProfile: Story = {
   },
 }
 
+/** A second press closes an empty form, and leaves one with something typed in it alone. */
+export const NewProfileAgain: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const add = await canvas.findByRole('button', { name: 'New profile' })
+    await userEvent.click(add)
+    await canvas.findByRole('textbox', { name: 'Name' })
+    await userEvent.click(add)
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Name' })).toBeNull())
+    await userEvent.click(add)
+    const name = await canvas.findByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, 'Tablet')
+    await userEvent.click(add)
+    await waitFor(() => expect(name).toHaveFocus())
+    await expect(name).toHaveValue('Tablet')
+  },
+}
+
 export const EnhanceFields: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'New profile' }))

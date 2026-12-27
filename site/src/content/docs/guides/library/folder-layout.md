@@ -10,8 +10,8 @@ Naming is set in **Settings, Library, Naming**.
 ## Root folders
 
 A root folder is a directory on the server that Maki owns for its library. Every series lives in one
-root folder, and every stored file path is relative to it. Manage them in **Settings, Library, Root
-folders**. Access is granted per user under **Settings, Users**, so someone with no grants sees an
+root folder, and every stored file path is relative to it. Manage them in **Settings, Library,
+Folders**. Access is granted per user under **Settings, Users**, so someone with no grants sees an
 empty library.
 
 Maki keeps `.maki-trash/` (deleted and replaced files) and `.maki/tmp` (work in progress) inside each
@@ -23,14 +23,14 @@ going, and everything carries on once there is room again. Activity says which f
 
 ![Root folders card listing /manga with its free space, a minimum free space field and an edit button, above a Path box with Browse and Add buttons](../../../../assets/ui/settings/root-folders.webp)
 
-If a share is re-mounted or the library moves to new storage, use the root folder's edit button
-rather than adding a new one. It checks the new path and counts the series folders there before
+If a share is re-mounted or the library moves to new storage, open the root folder there and choose
+**Edit** rather than adding a new one. It checks the new path and counts the series folders there before
 saving. Files are not moved, and it waits while a download, import, bulk move, page conversion or
 health scan is running in that folder.
 
-### Root folder rules
+### Where new series go
 
-**Settings, Library, Root folder rules** sends a new series to the right root folder by its type, genre, content rating, who added it or how it came in, for example every
+**Where new series go**, in the same section, sends a new series to the right root folder by its type, genre, content rating, who added it or how it came in, for example every
 manhwa and manhua to a webtoon folder. Rules are tried in order and the first match wins. With no
 match a series goes to the first root folder. The add form and the request approval dialog open on
 the folder a rule picked, and you can still change it. Import lists without a chosen folder and
@@ -91,7 +91,7 @@ one token outside them so a name never comes out empty:
 
 ## Chapter titles
 
-**Chapter title format**, on the same card, sets the chapter titles Komga and OPDS apps show and the
+**Chapter title format**, in the same place, sets the chapter titles Komga and OPDS apps show and the
 `Title` written to ComicInfo.xml. It does not rename any file. Left blank it stays on
 **Automatic**: the chapter's own title when it has a real one, otherwise its number. Release group
 tags on their own, such as `(1r0n)`, never count as a title.
@@ -121,7 +121,7 @@ with a short hash in the middle, so two long titles stay distinct.
 ## Changing a format
 
 Saving a new format moves nothing. Existing files keep their names until you use **Rename every
-series to current format** on the same card. Maki refuses to rename a series while a download for it
+series to current format** in the same place. Maki refuses to rename a series while a download for it
 is running, or when two chapters would end up with the same name.
 
 ## Folders on import
@@ -134,7 +134,7 @@ happens:
   named by the format, so one series can span two folders under the same root.
 - **Keep the name for everything**: new downloads go in the original folder too.
 
-**Rename imported files to the chapter file format**, on the same card and on by default, renames
+**Rename imported files to the chapter file format**, in the same place and on by default, renames
 the files a torrent or manual import adds. Turn it off to keep the release's own file names.
 
 :::tip

@@ -13,6 +13,8 @@ import {
   VolumeReleasesSection,
 } from '../DownloadCards'
 
+export { Layout } from './DownloadsTabLayout'
+
 export default function DownloadsTabSection({ id }: { id: string }) {
   switch (id) {
     case 'downloads':

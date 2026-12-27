@@ -78,6 +78,18 @@ public class RootFolderControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_gives_the_size_of_the_disk_beside_what_is_free()
+    {
+        SeedFolder();
+
+        var result = await Controller().List(CancellationToken.None);
+
+        var dto = Assert.Single((IEnumerable<object>)((OkObjectResult)result).Value!);
+        long? Value(string name) => (long?)dto.GetType().GetProperty(name)!.GetValue(dto);
+        Assert.InRange(Value("FreeSpace")!.Value, 1, Value("TotalSpace")!.Value);
+    }
+
+    [Fact]
     public async Task List_is_empty_for_a_non_admin_with_no_grants()
     {
         SeedFolder();

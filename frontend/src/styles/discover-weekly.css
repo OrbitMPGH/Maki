@@ -360,22 +360,10 @@
 }
 
 /* A newly chosen pick's details rise into place. */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .weekly-info > * {
-    animation: weekly-rise var(--dur-medium) var(--ease-move) both;
-  }
-  :root:not([data-reduce-motion]) .weekly-info > :nth-child(2) {
-    animation-delay: 30ms;
-  }
-  :root:not([data-reduce-motion]) .weekly-info > :nth-child(n + 3) {
-    animation-delay: 60ms;
-  }
-}
-@keyframes weekly-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+.weekly-info > * {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 :root[data-reduce-motion] .weekly-spine,
 :root[data-reduce-motion] .weekly-stage {

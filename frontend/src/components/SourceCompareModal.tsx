@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActionIcon, Badge, Box, Button, Group, Image, Modal, ScrollArea, Select, Skeleton, Stack, Switch, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Box, Button, Group, Image, ScrollArea, Select, Skeleton, Stack, Switch, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconChevronDown,
   IconChevronLeft,
@@ -32,6 +32,7 @@ import type { QualityTierName } from '../api/upgrades'
 import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { MetaList } from './ui/MetaList'
+import { Modal } from './ui/Modal'
 import { Note } from './ui/Note'
 import { Callout } from './ui/Callout'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
@@ -443,6 +444,8 @@ export function SourceCompareModal({
       <Modal
         opened={opened}
         onClose={onClose}
+        phone="full"
+        dirty={ranked && !saved}
         size="min(1180px, calc(100vw - 3rem))"
         title={
           <ModalHeading
@@ -939,7 +942,7 @@ export function SourceCompareModal({
                 {zoomName}, row {zoomRowNumber} of {zoomTotalPages}
               </Trans>
             </VisuallyHidden>
-            <Box style={{ maxHeight: '80vh', overflow: 'auto' }}>
+            <Box data-no-drag style={{ maxHeight: '80vh', overflow: 'auto' }}>
               <img
                 src={zoomPage.url}
                 alt=""

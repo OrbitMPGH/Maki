@@ -1,6 +1,6 @@
 import '../styles/stats.css'
-import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { Button, Select, Skeleton } from '@mantine/core'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
@@ -14,7 +14,11 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { useLabel } from '../i18n-context'
 import { LazyOverlay } from '../components/LazyOverlay'
 import { retryableLazy } from '../lib/retryableLazy'
+import { onScrollRestored, pendingScrollRestore } from '../lib/navHistory'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { usePageState } from '../lib/pageState'
 import { RangeControl } from './stats/RangeControl'
+import { RangeMenu } from './stats/RangeMenu'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
 import {
@@ -49,7 +53,8 @@ const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProp
 
 /**
  * Defers mounting below-the-fold Stats sections until they near the viewport or idle slices
- * catch up, so opening Stats only pays for the visible Reading section on the first frame.
+ * catch up, so opening Stats only pays for the visible Reading section on the first frame. Going
+ * Back mounts them all at once: one growing in later above the restored offset would move it.
  */
 function DeferredStatsSection({
   index,
@@ -60,6 +65,12 @@ function DeferredStatsSection({
 }) {
   const [ready, setReady] = useState(index === 0)
   const hostRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (ready) return
+    if (pendingScrollRestore() === null) return onScrollRestored(() => setReady(true))
+    setReady(true)
+  }, [ready])
 
   useEffect(() => {
     if (ready) return
@@ -136,15 +147,15 @@ export default function StatsPage() {
   }, [users, showPicker])
   // undefined means "me", which is what every endpoint defaults to. Only an admin can set it, and
   // the server re-checks that. This picker is cosmetic like every other permission check here.
-  const [viewUserId, setViewUserId] = useState<number | undefined>(undefined)
+  const [viewUserId, setViewUserId] = usePageState<number | undefined>('stats:reader', undefined)
 
   const { data: years } = useActivityYears(viewUserId)
   const yearOptions = (years?.length ? years : [currentYear]).map(String)
   const earliestYear = years?.length ? Math.min(...years) : currentYear
 
-  const [preset, setPreset] = useState<RangePreset>('30d')
-  const [year, setYear] = useState(currentYear)
-  const [month, setMonth] = useState<number | null>(null)
+  const [preset, setPreset] = usePageState<RangePreset>('stats:period', '30d')
+  const [year, setYear] = usePageState('stats:year', currentYear)
+  const [month, setMonth] = usePageState<number | null>('stats:month', null)
 
   const range = useMemo(
     () => resolveRange(preset, year, month, earliestYear),
@@ -205,6 +216,23 @@ export default function StatsPage() {
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
+  const phone = usePhoneWidth()
+  const readerOptions = (showPicker ? users : [])
+    .filter((u) => !u.pendingSetup)
+    .map((u) => ({ value: String(u.id), label: u.displayName || u.userName }))
+  const reader = viewUserId === undefined ? String(me?.id ?? '') : String(viewUserId)
+  const pickReader = (v: string | null) => setViewUserId(v && Number(v) !== me?.id ? Number(v) : undefined)
+  const rangeProps = {
+    preset,
+    onPresetChange: setPreset,
+    year,
+    onYearChange: setYear,
+    month,
+    onMonthChange: setMonth,
+    yearOptions,
+    pending: rangeStale,
+  }
+
   return (
     <SurfaceFrame pageStyle="editorial">
       <LazyOverlay
@@ -227,67 +255,73 @@ export default function StatsPage() {
 
       <PageHeader
         title={<Trans>Stats</Trans>}
-        className="stats-page-header"
         actions={
-          <>
-            {isAdmin && pickerLastTime && usersQuery.isLoading && (
-              <Skeleton h={36} w={{ base: 120, xs: 180 }} radius="sm" aria-hidden />
-            )}
-            {showPicker && (
-              <Select
-                data={users
-                  .filter((u) => !u.pendingSetup)
-                  .map((u) => ({ value: String(u.id), label: u.displayName || u.userName }))}
-                value={viewUserId === undefined ? String(me?.id ?? '') : String(viewUserId)}
-                onChange={(v) => setViewUserId(v && Number(v) !== me?.id ? Number(v) : undefined)}
-                w={{ base: 'auto', xs: 180 }}
-                size="sm"
+          phone ? (
+            <RangeMenu
+              {...rangeProps}
+              readers={
+                showPicker
+                  ? {
+                      value: reader,
+                      options: readerOptions,
+                      onChange: pickReader,
+                      other:
+                        viewUserId === undefined ? undefined : readerOptions.find((r) => r.value === reader)?.label,
+                  }
+                  : undefined
+              }
+            />
+          ) : (
+            <>
+              {isAdmin && pickerLastTime && usersQuery.isLoading && (
+                <Skeleton h={36} w={180} radius="sm" aria-hidden />
+              )}
+              {showPicker && (
+                <Select
+                  data={readerOptions}
+                  value={reader}
+                  onChange={pickReader}
+                  w={180}
+                  size="sm"
                 leftSection={<IconUser size={16} />}
                 aria-label={t`Reader`}
               />
             )}
-            {/* Written in the second person, so it only plays for the signed-in reader's own year. */}
-            {viewUserId === undefined && (
-              <Button
-                leftSection={<IconPlayerPlay size={16} />}
-                onClick={async () => {
-                  setIntroOpen(true)
-                  if (rewindStats && !rewindError) return
-                  const result = await refetchRewind()
-                  if (!result.isError) return
-                  setIntroOpen(false)
-                  // With no data of its own (a placeholder from another year counts as none) the app's
-                  // query toast already reports the failure.
-                  if (result.data !== undefined && !result.isPlaceholderData) {
-                    notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
-                  }
-                }}
-                disabled={!canPlayRewind}
-                loading={introOpen && rewindLoading && !rewindStats}
-                title={t`Play the ${rewindYear} retrospective`}
-              >
-                <Trans>Play Rewind</Trans>
-              </Button>
-            )}
-          </>
+            </>
+          )
+        }
+        // Written in the second person, so it only plays for the signed-in reader's own year.
+        items={
+          viewUserId === undefined
+            ? [
+                {
+                  id: 'rewind',
+                  label: t`Play Rewind`,
+                  title: t`Play the ${rewindYear} retrospective`,
+                  icon: IconPlayerPlay,
+                  primary: true,
+                  phone: 'icon',
+                  disabled: !canPlayRewind,
+                  loading: introOpen && rewindLoading && !rewindStats,
+                  onClick: async () => {
+                    setIntroOpen(true)
+                    if (rewindStats && !rewindError) return
+                    const result = await refetchRewind()
+                    if (!result.isError) return
+                    setIntroOpen(false)
+                    // With no data of its own (a placeholder from another year counts as none) the app's
+                    // query toast already reports the failure.
+                    if (result.data !== undefined && !result.isPlaceholderData) {
+                      notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
+                    }
+                  },
+                },
+              ]
+            : undefined
         }
       />
 
-      <StatsRail
-        end={
-          <RangeControl
-            preset={preset}
-            onPresetChange={setPreset}
-            year={year}
-            onYearChange={setYear}
-            month={month}
-            onMonthChange={setMonth}
-            yearOptions={yearOptions}
-            size="xs"
-            pending={rangeStale}
-          />
-        }
-      />
+      <StatsRail end={phone ? undefined : <RangeControl {...rangeProps} size="xs" />} />
 
       <div className="stats-layout">
         {STATS_SECTIONS.map((s, idx) => {

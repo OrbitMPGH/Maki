@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Skeleton, SegmentedControl, SimpleGrid, Stack, Group } from '@mantine/core'
 import ReadingTimelineChart from '../ReadingTimelineChart'
 import {
@@ -14,6 +14,7 @@ import { Trans, Plural, Select, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useActivityStats, type ActivityTotals } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
+import { goToOnPage } from '../../../lib/pageScroll'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { SkeletonRows, listState } from '../../../components/ui/ListState'
 import { StatsFailed } from '../StatsFailed'
@@ -81,7 +82,8 @@ function ReadingSkeleton() {
           loading
           className="stats-figures"
           figures={[t`Chapters`, t`Time read`, t`Pages`, t`Days active`, t`Started`, t`Finished`].map(
-            (label) => ({ label, value: 0 }),
+            // Any share holds the room the loaded strip needs for its bar.
+            (label) => ({ label, value: 0, share: { value: 0, total: 0 } }),
           )}
         />
         <div className="stats-grid-main">
@@ -197,6 +199,12 @@ function ReadingInsight({
 export default function ReadingSection({ userId, range, previous, windowLabel }: StatsSectionProps) {
   const { t } = useLingui()
   const [metric, setMetric] = useState<'chapters' | 'time'>('chapters')
+  // Finished opens the feed further down on what it counts; each press counts, so a second one does it again.
+  const [feedAsked, setFeedAsked] = useState(0)
+  const feedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (feedAsked > 0 && feedRef.current) goToOnPage(feedRef.current)
+  }, [feedAsked])
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
@@ -265,6 +273,7 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
       label: t`Days active`,
       value: `${formatNumber(activity.totals.daysActive)}/${formatNumber(windowDays)}`,
       delta: compare('daysActive'),
+      share: { value: activity.totals.daysActive, total: windowDays },
     },
     {
       zero: activity.totals.seriesStarted === 0,
@@ -277,6 +286,8 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
       label: t`Finished`,
       value: formatNumber(activity.totals.seriesFinished),
       delta: compare('seriesFinished'),
+      action: t`Show list`,
+      onPress: () => setFeedAsked((n) => n + 1),
     },
   ]
 
@@ -415,9 +426,9 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
         </div>
 
         {hasFeed && (
-          <div>
+          <div ref={feedRef} className="stats-feed-section">
             <SectionHeader icon={IconHistory} title={t`Activity feed`} />
-            <ActivityFeed stats={activity} />
+            <ActivityFeed key={feedAsked} stats={activity} finishedOnly={feedAsked > 0} />
           </div>
         )}
       </Stack>

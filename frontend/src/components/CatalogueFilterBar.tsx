@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { afterPaint } from '../lib/afterPaint'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
 import {
   IconActivity,
@@ -38,6 +38,7 @@ import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
 import { LazyOverlay } from './LazyOverlay'
 import { MinRatingSlider } from './MinRatingSlider'
 import { DrillBack, DrillRow, useDrillPages } from './ui/DrillPanel'
+import { Menu } from './ui/Menu'
 import { DrillPanes } from './ui/DrillPanes'
 import { OverflowButton } from './ui/OverflowButton'
 import { contentRatingVisual, seriesStatusVisual, statusColor } from './ui/status'
@@ -81,6 +82,7 @@ export function CatalogueFilterBar({
   onReset,
   saved,
   count,
+  end,
   onSaveAsDefault,
   savingDefault = false,
   menu = true,
@@ -94,6 +96,8 @@ export function CatalogueFilterBar({
   saved?: ReactNode
   /** The live match count. */
   count?: ReactNode
+  /** The list's sort and view, at the end of the row after the count. On a phone they take a line of their own. */
+  end?: ReactNode
   /** Saving an untouched bar clears the stored default, so the item reads "Clear default" then. */
   onSaveAsDefault?: () => void
   savingDefault?: boolean
@@ -176,6 +180,7 @@ export function CatalogueFilterBar({
     <div
       className="filter-bar"
       data-no-count={count == null || undefined}
+      data-end={end != null || undefined}
       style={pending ? { visibility: 'hidden' } : undefined}
     >
       <div
@@ -198,6 +203,7 @@ export function CatalogueFilterBar({
       </div>
       <div className="filter-bar-end">
         {count}
+        {end}
         {saved}
         {isCustomized && (
           <Button variant="subtle" size="xs" onClick={onReset}>

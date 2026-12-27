@@ -15,15 +15,13 @@ import { IconArrowsMaximize, IconBook, IconChevronLeft, IconChevronRight, IconPh
 import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { EASE_MOVE_CSS } from '../../lib/motion'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { pageScroller } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { LastPagesWhere } from './LastPagesStrip'
 import { LastPagesStripScroll, lastPagesResumeHref } from './LastPagesWindow'
 
-const OPEN_MS = 300
-const CLOSE_MS = 230
 /** Breathing room under the Here line in the taller enlarged strip view. */
 const ENLARGED_TAIL = 96
 
@@ -175,7 +173,7 @@ function animatePagedTiles(
     inner.style.transform = `translate3d(${-savedScroll}px, 0, 0)`
   }
 
-  const duration = direction === 'open' ? OPEN_MS : CLOSE_MS
+  const duration = pacedMs(direction === 'open' ? DUR.flight : DUR.slide)
   const fill: FillMode = direction === 'close' ? 'forwards' : 'none'
   const fullFrame: Keyframe = {
     transform: 'translate3d(0, 0, 0) scale(1)',
@@ -273,11 +271,12 @@ function LastPagesEnlargedDialog({
 
     const scrim = scrimRef.current
     const bar = barRef.current
+    const closeMs = pacedMs(DUR.slide)
 
     if (scrim) {
       animsRef.current.push(
         scrim.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: CLOSE_MS,
+          duration: closeMs,
           easing: EASE_MOVE_CSS,
           fill: 'forwards',
         }),
@@ -285,13 +284,7 @@ function LastPagesEnlargedDialog({
     }
     if (bar) {
       animsRef.current.push(
-        bar.animate(
-          [
-            { opacity: 1, translate: '0 0' },
-            { opacity: 0, translate: '0 -6px' },
-          ],
-          { duration: 140, easing: EASE_MOVE_CSS, fill: 'forwards' },
-        ),
+        bar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.fast), easing: EASE_MOVE_CSS, fill: 'forwards' }),
       )
     }
 
@@ -308,7 +301,7 @@ function LastPagesEnlargedDialog({
             { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 10px)' },
             { transform: target.transform, clipPath: target.clipPath },
           ],
-          { duration: CLOSE_MS, easing: EASE_MOVE_CSS, fill: 'forwards' },
+          { duration: closeMs, easing: EASE_MOVE_CSS, fill: 'forwards' },
         )
         animsRef.current.push(primaryAnim)
       }
@@ -318,9 +311,9 @@ function LastPagesEnlargedDialog({
       primaryAnim = stage.animate(
         [
           { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-          { transform: 'translate3d(0, 12px, 0) scale(0.94)', opacity: 0 },
+          { transform: `scale(${MOVE.open})`, opacity: 0 },
         ],
-        { duration: CLOSE_MS, easing: EASE_MOVE_CSS, fill: 'forwards' },
+        { duration: closeMs, easing: EASE_MOVE_CSS, fill: 'forwards' },
       )
       animsRef.current.push(primaryAnim)
     }
@@ -334,7 +327,7 @@ function LastPagesEnlargedDialog({
     }
     primaryAnim.onfinish = finish
     // Fallback only if the browser drops the animation finish callback.
-    closeTimer.current = window.setTimeout(finish, CLOSE_MS + 350)
+    closeTimer.current = window.setTimeout(finish, closeMs + 350)
   }, [cancelAnims, data.strip, onClose, originRef])
 
   useEffect(
@@ -364,19 +357,22 @@ function LastPagesEnlargedDialog({
 
     const scrim = scrimRef.current
     const bar = barRef.current
+    const openMs = pacedMs(DUR.flight)
 
     const running: Animation[] = []
     if (scrim) {
-      running.push(scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: EASE_MOVE_CSS }))
+      running.push(scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: openMs, easing: EASE_MOVE_CSS }))
     }
     if (bar) {
       running.push(
         bar.animate(
           [
-            { opacity: 0, translate: '0 -8px' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { translate: `0 ${-MOVE.rise}px`, offset: 0, easing: EASE_CSS },
             { opacity: 1, translate: '0 0' },
           ],
-          { duration: 220, delay: 40, easing: EASE_MOVE_CSS, fill: 'backwards' },
+          // Once the pages have nearly landed.
+          { duration: pacedMs(DUR.medium), delay: openMs * 0.6, fill: 'backwards' },
         ),
       )
     }
@@ -401,7 +397,7 @@ function LastPagesEnlargedDialog({
             { transform: start.transform, clipPath: start.clipPath },
             { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 10px)' },
           ],
-          { duration: OPEN_MS, easing: EASE_MOVE_CSS },
+          { duration: openMs, easing: EASE_MOVE_CSS },
         )
         running.push(primary)
       }
@@ -411,10 +407,10 @@ function LastPagesEnlargedDialog({
       running.push(
         stage.animate(
           [
-            { transform: 'translate3d(0, 12px, 0) scale(0.94)', opacity: 0 },
+            { transform: `scale(${MOVE.open})`, opacity: 0 },
             { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
           ],
-          { duration: OPEN_MS, easing: EASE_MOVE_CSS },
+          { duration: openMs, easing: EASE_MOVE_CSS },
         ),
       )
     }

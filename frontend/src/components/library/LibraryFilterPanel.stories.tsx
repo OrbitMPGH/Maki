@@ -83,7 +83,7 @@ const OPTIONS: LibraryFilterOptions = {
 }
 
 const EMPTY: LibraryFilterValues = {
-  status: 'all',
+  status: [],
   types: [],
   contentRatings: [],
   readingStatuses: [],
@@ -165,7 +165,7 @@ const drawerOf = async (canvasElement: HTMLElement) =>
   within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Filters' }))
 
 export const Root: Story = {
-  args: { initial: { status: 'Ongoing', readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
+  args: { initial: { status: ['Ongoing'], readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
   play: async ({ canvasElement, userEvent }) => {
     const drawer = await drawerOf(canvasElement)
     await waitFor(async () => expect(await drawer.findByRole('group', { name: 'Status' })).toBeVisible())

@@ -123,12 +123,122 @@ public static class ReaderPageCache
     {
         var dir = Path.Combine(paths.ReaderCacheDir, slice.ChapterFileId.ToString());
         var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.full.jpg");
-        if (File.Exists(cached))
+        if (Hit(cached))
         {
             return cached;
         }
 
-        return await SingleFlightAsync(cached, token => RenderFullPageAsync(dir, cached, slice, entry, token), ct);
+        var made = await SingleFlightAsync(cached, token => RenderFullPageAsync(dir, cached, slice, entry, token), ct);
+        if (made is not null && Interlocked.Increment(ref _renders) % RendersPerTrim == 0)
+        {
+            _ = Task.Run(() => Trim(paths.ReaderCacheDir), CancellationToken.None);
+        }
+
+        return made;
+    }
+
+    /// <summary>What page renders and thumbnails may take together before the ones served longest ago go.</summary>
+    internal const long MaxBytes = 4L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// How many full renders pass between two trims, besides the housekeeping one: an app downloading PDF
+    /// volumes page by page can write tens of gigabytes in a day.
+    /// </summary>
+    private const int RendersPerTrim = 200;
+
+    /// <summary>A file used this recently may still be being sent, so <see cref="Trim"/> leaves it.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromMinutes(10);
+
+    private static int _renders;
+    private static int _trimming;
+
+    /// <summary>Whether a render is on disk. It is marked as used, which is what <see cref="Trim"/> goes by.</summary>
+    internal static bool Hit(string cached)
+    {
+        var file = new FileInfo(cached);
+        if (!file.Exists)
+        {
+            return false;
+        }
+
+        if (DateTime.UtcNow - file.LastWriteTimeUtc > InUse / 2)
+        {
+            try
+            {
+                file.LastWriteTimeUtc = DateTime.UtcNow;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes the renders and thumbnails served longest ago until the cache is a tenth under
+    /// <paramref name="maxBytes"/>. Best effort, and one at a time.
+    /// </summary>
+    internal static void Trim(string root, long maxBytes = MaxBytes)
+    {
+        if (Interlocked.Exchange(ref _trimming, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+
+            var files = new List<(string Path, long Size, DateTime Used)>();
+            var total = 0L;
+            var everything = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.None };
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.jpg", everything))
+            {
+                try
+                {
+                    files.Add((file.FullName, file.Length, file.LastWriteTimeUtc));
+                    total += file.Length;
+                }
+                catch (IOException)
+                {
+                    // Gone since it was listed. The rest still counts.
+                }
+            }
+
+            if (total <= maxBytes)
+            {
+                return;
+            }
+
+            var idle = DateTime.UtcNow - InUse;
+            foreach (var (path, size, _) in files.Where(f => f.Used < idle).OrderBy(f => f.Used))
+            {
+                if (total <= maxBytes - maxBytes / 10)
+                {
+                    break;
+                }
+
+                try
+                {
+                    File.Delete(path);
+                    total -= size;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _trimming, 0);
+        }
     }
 
     private static async Task<string?> RenderFullPageAsync(

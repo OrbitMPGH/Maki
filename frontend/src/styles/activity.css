@@ -80,12 +80,8 @@
 }
 
 /* A replaced file under its volume row, lined up with the row's text rather than its cover. */
-.panel-table td.series-cell-indent {
+.panel-table td.series-line-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
-}
-/* A queue row's time left, under the series title: the thumb's width plus the cell's gap. */
-.queue-eta {
-  padding-inline-start: 48px;
 }
 .queue-upgrade-phone {
   display: none;
@@ -214,19 +210,9 @@
   outline-offset: 2px;
 }
 .upcoming-name {
-  display: flex;
+  --line-inset: 0;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
   padding: 8px 12px;
-  color: inherit;
-  text-decoration: none;
-}
-.upcoming-name:hover .upcoming-title {
-  color: var(--brand-fg);
-}
-.upcoming-title {
-  flex: 1;
 }
 .upcoming-confidence {
   flex: none;
@@ -287,27 +273,48 @@
   }
 }
 
+/* Where the Failed figure and a link to the queue lead, clear of the pinned bar. */
+.activity-target {
+  scroll-margin-top: calc(var(--page-top-edge) + 1rem);
+}
+
 @media (max-width: 47.9375em) {
-  .activity-queue-table thead th:nth-child(n),
   .activity-history-table thead th:nth-child(n) {
     width: auto;
   }
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-queue-table),
   .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-history-table) {
     min-width: 0;
   }
-  .activity-queue-table [data-priority='low'],
   .activity-history-table [data-priority='low'] {
     display: none;
+  }
+  /* The queue stacks (`.table-stack`): the series and its menu, then the state, the bar and the time. */
+  .activity-queue-table {
+    --stack-end: 44px;
+  }
+  .activity-queue-table.table-stack tbody tr > td:is([data-priority='low'], :empty) {
+    display: none;
+  }
+  .activity-queue-table.table-stack tbody tr > td:has(> .series-line) {
+    padding-block: 0;
+  }
+  .activity-queue-table .queue-status {
+    flex: 0 1 auto;
+  }
+  .activity-queue-table.table-stack tbody tr > .queue-status:has(> button) {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .activity-queue-table.table-stack tbody tr > .queue-progress {
+    order: 3;
+    flex: 1 1 8rem;
   }
   .queue-upgrade-phone {
     display: block;
     margin-top: 2px;
   }
-  .queue-eta {
-    padding-inline-start: 36px;
-  }
-  .activity-queue-table tbody td,
   .activity-history-table tbody td {
     padding-inline: 0.4rem;
   }

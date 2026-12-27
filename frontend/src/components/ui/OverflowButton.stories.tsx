@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
-import { Menu } from '@mantine/core'
 import { OverflowButton } from './OverflowButton'
+import { Menu } from './Menu'
 
 const meta = {
   component: OverflowButton,

@@ -5,7 +5,7 @@ namespace Maki.Api.Tests;
 
 /// <summary>
 /// <see cref="LibraryFilterEvaluator"/> against the Library page's filter chain
-/// (<c>frontend/src/pages/LibraryPage.tsx</c>, the <c>visible</c> memo). Each case states what the
+/// (<c>filterLibrary</c> in <c>frontend/src/lib/libraryFilter.ts</c>). Each case states what the
 /// page does with the same spec and rows; a change to the page's semantics needs the same change here.
 /// </summary>
 public sealed class LibraryFilterEvaluatorTests
@@ -52,6 +52,29 @@ public sealed class LibraryFilterEvaluatorTests
         Assert.Equal([1], Ids(rows, new LibraryFilterSpec(TagIds: [1, 2], TagMatch: "all")));
         Assert.Equal([2, 3], Ids(rows, new LibraryFilterSpec(ExcludeTagIds: [2])));
         Assert.Equal([3], Ids(rows, new LibraryFilterSpec(TagIds: [1], UntaggedOnly: true)));
+    }
+
+    [Fact]
+    public void Status_takes_several_and_an_older_filter_has_one()
+    {
+        var rows = new[]
+        {
+            Row(1, "Ongoing"),
+            Row(2, "Hiatus", r => r with { Status = "Hiatus" }),
+            Row(3, "Completed", r => r with { Status = "Completed" }),
+        };
+
+        Assert.Equal([1, 2], Ids(rows, new LibraryFilterSpec(Statuses: ["Hiatus", "Ongoing"])));
+        Assert.Equal([2], Ids(rows, new LibraryFilterSpec(Statuses: ["Hiatus"])));
+        Assert.Equal([1, 2, 3], Ids(rows, new LibraryFilterSpec(Statuses: [])));
+        // Saved before there was a list.
+        Assert.Equal([3], Ids(rows, new LibraryFilterSpec(Status: "Completed")));
+        Assert.Equal([3], Ids(rows, new LibraryFilterSpec(Status: "Completed", Statuses: [])));
+        // The list decides when both are there.
+        Assert.Equal([1, 2], Ids(rows, new LibraryFilterSpec(Status: "Completed", Statuses: ["Ongoing", "Hiatus"])));
+        // An unknown name matches nothing and leaves the others alone.
+        Assert.Empty(Ids(rows, new LibraryFilterSpec(Statuses: ["Paused"])));
+        Assert.Equal([2], Ids(rows, new LibraryFilterSpec(Statuses: ["Paused", "Hiatus"])));
     }
 
     [Fact]

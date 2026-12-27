@@ -40,6 +40,16 @@ export const Default: Story = {
   },
 }
 
+export const IconOnly: Story = {
+  args: { iconOnly: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Pause downloads' }))
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Pause downloads' }),
+    ).toBeVisible()
+  },
+}
+
 /** While everything is paused the button is the way back, not a second pause. */
 export const EverythingPaused: Story = {
   parameters: {

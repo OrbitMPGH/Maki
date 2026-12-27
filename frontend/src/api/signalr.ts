@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
-import { invalidateKeys } from './apiHelpers'
+import { appHistory } from '../lib/pageTransition'
+import { apiPost, invalidateKeys } from './apiHelpers'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
@@ -214,6 +215,7 @@ export function useLiveEvents() {
     let summaryTimer: ReturnType<typeof setTimeout> | null = null
     let historyTimer: ReturnType<typeof setTimeout> | null = null
     let queueTimer: ReturnType<typeof setTimeout> | null = null
+    let needsYouTimer: ReturnType<typeof setTimeout> | null = null
     const scheduleQueueRefetch = () => {
       if (queueTimer !== null) return
       queueTimer = setTimeout(() => {
@@ -327,6 +329,7 @@ export function useLiveEvents() {
         ['source-order'],
         ['sourcematch-progress'],
         ['requests'],
+        ['needs-you'],
         ['home'],
         ['system', 'update'],
         ['settings', 'metadata'],
@@ -398,12 +401,19 @@ export function useLiveEvents() {
             void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
           }, 1000)
         }
+        // Progress never makes or settles something that needs a person; every other change may.
+        if (item.status !== 'Downloading' && needsYouTimer === null) {
+          needsYouTimer = setTimeout(() => {
+            needsYouTimer = null
+            void queryClient.invalidateQueries({ queryKey: ['needs-you'] })
+          }, 2000)
+        }
       })
 
       // Refetched rather than taken from the push: the paused series' titles are filtered to what this
       // viewer may see, and the push is one payload for every manager.
       listen(conn, 'queuePauseChanged', () => {
-        invalidateKeys(queryClient, ['queue-pause', 'queue-eta'])
+        invalidateKeys(queryClient, ['queue-pause', 'queue-eta', 'needs-you'])
       })
 
       // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
@@ -535,7 +545,7 @@ export function useLiveEvents() {
       // open Requests page, so a request filed while an admin is looking at it lands without a
       // reload.
       listen(conn, 'seriesRequested', () => {
-        void queryClient.invalidateQueries({ queryKey: ['requests'] })
+        invalidateKeys(queryClient, ['requests', 'needs-you'])
       })
 
       // Addressed to one user's group, not a broadcast: this is somebody's own mail.
@@ -567,11 +577,37 @@ export function useLiveEvents() {
           if (item.id < (latestStackToast.get(item.stack) ?? 0)) return
           latestStackToast.set(item.stack, item.id)
         }
+        const id = item.stack ? `inbox-${item.stack}` : `inbox-${item.id}`
+        const color = item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined
+        const { seriesTitle, news, readChapterId } = item
+        if (seriesTitle && news) {
+          notifications.news({
+            id,
+            color,
+            cover: item.coverUrl,
+            title: createElement(InboxToastTitle, { title: seriesTitle, count: item.repeatCount }),
+            news,
+            read:
+              readChapterId == null
+                ? undefined
+                : {
+                    label: seriesTitle,
+                    onClick: () => {
+                      // A repeat may have replaced the row since; then there is nothing left to mark.
+                      void apiPost(`/inbox/${item.id}/read`)
+                        .catch(() => {})
+                        .finally(() => invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']]))
+                      appHistory.push(`/read/${readChapterId}`)
+                    },
+                  },
+          })
+          return
+        }
         notifications.show({
-          id: item.stack ? `inbox-${item.stack}` : `inbox-${item.id}`,
+          id,
           title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
-          color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,
+          color,
         })
       })
     })
@@ -582,6 +618,7 @@ export function useLiveEvents() {
       if (summaryTimer !== null) clearTimeout(summaryTimer)
       if (historyTimer !== null) clearTimeout(historyTimer)
       if (queueTimer !== null) clearTimeout(queueTimer)
+      if (needsYouTimer !== null) clearTimeout(needsYouTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)

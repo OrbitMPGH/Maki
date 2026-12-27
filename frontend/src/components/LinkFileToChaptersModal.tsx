@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Modal,
   NumberInput,
   ScrollArea,
   Stack,
@@ -16,6 +15,7 @@ import {
 import { SearchInput } from './ui/SearchInput'
 import { IconCheck, IconFileZip, IconPlus } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { Panel } from './ui/Panel'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
@@ -278,6 +278,8 @@ export function LinkFileToChaptersModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      // Ticks are work too; a chapter being added has text fields of its own.
+      dirty={removed.length > 0 || selected.size > initial.size || undefined}
       title={
         <ModalHeading
           title={t`Link chapters to this file`}

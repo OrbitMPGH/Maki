@@ -87,7 +87,7 @@ public class QueueController(
         pageSize = Math.Clamp(pageSize, 1, 100);
         page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
-        var query = HistoryQuery(status, search);
+        var query = await HistoryQueryAsync(status, search, ct);
 
         var total = await query.CountAsync(ct);
         // Id breaks ties so rows sharing a timestamp cannot repeat or vanish between pages.
@@ -115,7 +115,7 @@ public class QueueController(
         page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
         // Every settled row, slim: housekeeping keeps 30 days of them, so this stays small.
-        var slim = await HistoryQuery(status, search)
+        var slim = await (await HistoryQueryAsync(status, search, ct))
             .OrderByDescending(q => q.CompletedAt ?? q.QueuedAt)
             .ThenByDescending(q => q.Id)
             .Select(q => new QueueHistoryRuns.Row(
@@ -144,7 +144,7 @@ public class QueueController(
         return Ok(new QueueHistoryGroupsDto(entries, runs.Count, slim.Count, page, pageSize));
     }
 
-    private IQueryable<DownloadQueueItem> HistoryQuery(string? status, string? search)
+    private async Task<IQueryable<DownloadQueueItem>> HistoryQueryAsync(string? status, string? search, CancellationToken ct)
     {
         var query = status?.ToLowerInvariant() switch
         {
@@ -157,8 +157,21 @@ public class QueueController(
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = "%" + LikeEscape(search.Trim()) + "%";
-            query = query.Where(q => q.Series != null && EF.Functions.Like(q.Series.Title, pattern, "\\"));
+            var needle = search.Trim();
+            if (needle.All(char.IsAscii))
+            {
+                var pattern = "%" + LikeEscape(needle) + "%";
+                query = query.Where(q => q.Series != null && EF.Functions.Like(q.Series.Title, pattern, "\\"));
+            }
+            else
+            {
+                // SQLite's LIKE only ignores case for plain Latin letters.
+                var titles = await query.Where(q => q.Series != null)
+                    .Select(q => new { q.SeriesId, q.Series!.Title }).Distinct().ToListAsync(ct);
+                var ids = titles.Where(s => s.Title.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    .Select(s => s.SeriesId).ToList();
+                query = query.Where(q => ids.Contains(q.SeriesId));
+            }
         }
 
         return query;
@@ -205,13 +218,18 @@ public class QueueController(
             .GroupBy(q => q.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, ct);
+        var importingReleases = counts.ContainsKey(QueueStatus.Importing)
+            ? await db.DownloadQueue.CountAsync(
+                q => q.Status == QueueStatus.Importing && q.Protocol != AcquisitionProtocol.Scraper, ct)
+            : 0;
 
         return Ok(new QueueSummaryDto(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
             Failed: counts.GetValueOrDefault(QueueStatus.Failed),
             Waiting: counts.GetValueOrDefault(QueueStatus.Waiting),
-            Queued: counts.GetValueOrDefault(QueueStatus.Queued)));
+            Queued: counts.GetValueOrDefault(QueueStatus.Queued),
+            ImportingReleases: importingReleases));
     }
 
     /// <summary>
@@ -783,7 +801,7 @@ public class QueueController(
     /// resolving). Always as a new row: a cancelled download's worker can still hold the old id, with its
     /// cancelled token, until it winds down, and a worker claiming the same id again would inherit both.
     /// The cancelled row goes once nothing holds it; one still held stays in history as Cancelled.
-    /// 404 once the row is past restoring (a restart, ten minutes, an Undo already taken) or outside the
+    /// 404 once the row is past restoring (a restart, a day, an Undo already taken) or outside the
     /// caller's library.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
@@ -872,7 +890,8 @@ public class QueueController(
                     : q.Protocol == AcquisitionProtocol.Torrent ? DownloadQueueService.TorrentSourceName : DownloadQueueService.UnknownSourceName
             })
             .Select(g => new QueueFailureGroupDto(
-                g.Key.ErrorKey, g.Key.Source, g.Count(), g.Count(q => q.Protocol != AcquisitionProtocol.Scraper)))
+                g.Key.ErrorKey, g.Key.Source, g.Count(), g.Count(q => q.Protocol != AcquisitionProtocol.Scraper),
+                g.Sum(q => (long)q.Id)))
             .ToListAsync(ct);
         return Ok(groups.OrderByDescending(g => g.Count).ThenBy(g => g.SourceName, StringComparer.Ordinal).ToList());
     }
@@ -889,7 +908,10 @@ public class QueueController(
         return Ok(new QueueBulkResultDto(retried));
     }
 
-    /// <summary>Removes every Failed item, or the ones matching a failure key and/or a source.</summary>
+    /// <summary>
+    /// Removes every Failed item, or the ones matching a failure key and/or a source. With what the caller counted
+    /// it removes those rows or none.
+    /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPost("remove-failed")]
     public async Task<IActionResult> RemoveFailed(
@@ -898,6 +920,10 @@ public class QueueController(
         var rows = await DownloadQueueService.FailedWhere(db.DownloadQueue.AsNoTracking(), request?.Reason, request?.Source)
             .Select(q => new { q.Id, q.SeriesId, q.Protocol, q.ReleaseInfoJson })
             .ToListAsync(ct);
+        if (request?.Expected is { } expected && (expected.Count, expected.IdSum) != (rows.Count, rows.Sum(r => (long)r.Id)))
+        {
+            return this.Conflict(localizer, "error.queue.failedChanged");
+        }
 
         var removed = new List<(int Id, int SeriesId, string? ReleaseInfoJson, AcquisitionProtocol Protocol)>();
         foreach (var chunk in rows.Chunk(500))

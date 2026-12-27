@@ -1,6 +1,5 @@
 import { forwardRef, memo } from 'react'
-import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Menu } from '@mantine/core'
+import { ActionIcon, Button } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -11,8 +10,9 @@ import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 
 interface RowProps {
   selectMode: boolean
@@ -56,6 +56,7 @@ const ArchivedRow = memo(function ArchivedRow({
     <div
       className="archived-row"
       data-series-id={series.id}
+      data-reflow={`archived:${series.id}`}
       data-selected={selected || undefined}
       data-select-mode={selectMode || undefined}
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}
@@ -75,27 +76,18 @@ const ArchivedRow = memo(function ArchivedRow({
           }}
         />
       )}
-      <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />
-      <div className="archived-row-main">
-        <div className="archived-row-title series-title" data-lines="1">
-          {selectMode ? (
-            displayTitle
-          ) : (
-            <Link to={`/series/${series.id}`} className="stats-series-link">
-              {displayTitle}
-            </Link>
-          )}
-        </div>
-        <div className="archived-row-meta">
-          {showRead && t`Read ${read} of ${total}`}
-          {skipped > 0 && (
-            <>
-              {showRead && ' · '}
-              <Plural value={skipped} one="# skipped" other="# skipped" />
-            </>
-          )}
-        </div>
-      </div>
+      {/* One line of title: a long library windows these rows and counts on one height. */}
+      <SeriesLine
+        seriesId={series.id}
+        title={displayTitle}
+        titleLines={1}
+        coverUrl={series.coverUrl}
+        link={!selectMode}
+        meta={[
+          showRead && t`Read ${read} of ${total}`,
+          skipped > 0 && <Plural key="skipped" value={skipped} one="# skipped" other="# skipped" />,
+        ]}
+      />
       <div className="archived-row-rating">
         <RatingPanelOpener
           panel={{
@@ -164,7 +156,7 @@ const ArchivedRow = memo(function ArchivedRow({
         )}
         {/* The two permanent actions wait in a menu, as on the archived card, so the row shows no red. */}
         {((canRemoveFiles && kept) || canDelete) && (
-          <Menu withinPortal position="bottom-end" shadow="md">
+          <Menu withinPortal sheetTitle={displayTitle} position="bottom-end" shadow="md">
             <Menu.Target>
               <OverflowButton aria-label={t`Actions for ${displayTitle}`} />
             </Menu.Target>

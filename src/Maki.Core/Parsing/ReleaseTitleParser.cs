@@ -69,7 +69,7 @@ public static partial class ReleaseTitleParser
         title = ReleaseNameParser.Normalize(title);
         var scene = ReleaseNameParser.IsSceneStyle(title);
         var tags = ReleaseNameParser.ExtractTags(title);
-        var remainder = ReleaseNameParser.TagGroups().Replace(title, " ").Replace('_', ' ');
+        var remainder = ReleaseNameParser.StripTags(title, " ").Replace('_', ' ');
 
         var candidates = new List<string>();
         var volumes = new List<NumberRange>();
@@ -131,9 +131,29 @@ public static partial class ReleaseTitleParser
             withoutTrailing = null;
         }
 
+        // "[Oshi no Ko] 001": what stands behind the bracket is a number, so the bracket is the title.
+        if (candidates is [var only] && ReleaseNameParser.NumbersOnly().Match(only) is { Success: true } bare &&
+            ReleaseNameParser.LeadingBracket(title) is { } named)
+        {
+            candidates = [Clean(named.Replace('_', ' '))];
+            tags = tags.Where(t => t != named).ToList();
+            if (ReleaseNameParser.TryDecimal(bare.Groups[1].Value) is { } number)
+            {
+                (trailingNumber, withoutTrailing) = (number, candidates[0]);
+            }
+        }
+
         if (candidates.Count == 0)
         {
-            candidates.Add(Clean(title.Replace('_', ' ')));
+            if (ReleaseNameParser.LeadingBracket(title) is { } bracketed)
+            {
+                candidates.Add(Clean(bracketed.Replace('_', ' ')));
+                tags = tags.Where(t => t != bracketed).ToList();
+            }
+            else
+            {
+                candidates.Add(Clean(title.Replace('_', ' ')));
+            }
         }
 
         var span = new ReleaseSpan(
@@ -192,6 +212,10 @@ public static partial class ReleaseTitleParser
                 ReleaseNameParser.ChapterRange(m) is var (start, end)
                     ? new Token(m.Index, m.Index + m.Length, TokenKind.Chapter, new NumberRange(start, end ?? start))
                     : null))
+            .Concat(profile.DecimalVolumes(half).Select(m =>
+                ReleaseNameParser.TryDecimal(m.Groups[1].Value) is { } number
+                    ? new Token(m.Index, m.Index + m.Length, TokenKind.Volume, new NumberRange(number, number))
+                    : null))
             .OfType<Token>()
             .OrderBy(t => t.Start);
 
@@ -248,6 +272,16 @@ public static partial class ReleaseTitleParser
         return new string(chars);
     }
 
-    private static string Clean(string text) =>
-        Whitespace().Replace(text, " ").Trim(EdgePunctuation);
+    private static string Clean(string text)
+    {
+        var spaced = Whitespace().Replace(text, " ");
+        var clean = spaced.Trim(EdgePunctuation);
+        // The "+" of "Citrus+" is the title's; one with a space before it joined two spans.
+        return clean.Length > 0 && SignedEnd().Match(spaced) is { Success: true } && spaced.Contains(clean + "+", StringComparison.Ordinal)
+            ? clean + "+"
+            : clean;
+    }
+
+    [GeneratedRegex(@"\w\+[\s\-_.,]*$")]
+    private static partial Regex SignedEnd();
 }

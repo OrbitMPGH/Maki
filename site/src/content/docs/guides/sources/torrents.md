@@ -66,7 +66,7 @@ The **Finished torrents** switches control what happens after an import:
 
 ![The Search releases window for Kaguya-sama Love is War with alt title chips and volume releases tagged Proposal, Auto-grab, Under minimum seeders and Title uncertain, each with a Grab button](../../../../assets/ui/series/release-search.webp)
 
-The Volume releases card has more controls:
+**Volume releases** has more controls:
 
 - **Search releases for chapters no source has**, on by default, searches your indexers for wanted
   chapters of monitored series that no source lists, such as a licensed title a site took down or a
@@ -75,17 +75,20 @@ The Volume releases card has more controls:
 - **Minimum seeders** (1 by default). Releases with fewer seeders are never grabbed or approved on
   their own, and no-seeder releases are skipped. The release search marks them, and you can still
   grab them by hand.
-- **Approve automatically** opens **Approve volume releases automatically**. Off by default, it grabs
-  a proposed digital release under the **Automatic approval size ceiling (MB)** on the same page
-  (12 GB by default) when the only reasons it waited were a missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is
-  unsure about, including a release whose language is in doubt, still waits for you. An approved
-  release only replaces files it is at least as good as, and those go to the trash.
+- **Approve volume releases automatically**, off by default, grabs a proposed digital release under
+  the **Automatic approval size limit** (12 GB by default) when the only reasons it waited were a
+  missing volume range, chapters you don't have, or the auto-grab size. Anything Maki is unsure
+  about, including a release whose language is in doubt, still waits for you. An approved release
+  only replaces files it is at least as good as, and those go to the trash.
 
-![The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve automatically](../../../../assets/ui/settings/volume-releases.webp)
+While something is missing, the top of the page lists it: an indexer, a download client, or the daily scan,
+which **Search for volume releases** waits for. Each has a button that sets it up or turns it on.
+
+![The Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, Minimum seeders, Auto-grab size limit and Approve volume releases automatically](../../../../assets/ui/settings/volume-releases.webp)
 
 ### Volume releases first
 
-**Look for volume releases first**, under **Settings → Downloads → Sources**, is off by default.
+**Look for volume releases first**, under **Settings → Downloads → Whole volumes**, is off by default.
 When you add a series with nothing on disk, Maki asks your indexers for a volume release as soon as
 its sources are matched, before downloading anything chapter by chapter. It follows the series'
 quality profile: a profile that doesn't upgrade to volumes downloads from sources as before.
@@ -146,7 +149,7 @@ The queue reports these problems:
 - **The torrent made no progress within the stall limit**, or **No seeds or peers connected to the
   torrent within the stall limit**.
 
-The stall limit is **Give up after (hours)** under **Stalled torrents** on the Download client card,
+The stall limit is **Give up after (hours)** under **Stalled torrents** in the Download client's row,
 one hour unless changed, and 0 turns it off. A torrent with no progress, or no seeds or peers, for
 that long fails with one of the reasons above, is taken out of the client if Maki added it, and is
 declined so the automatic search never grabs it again. The search then looks for the next best
@@ -154,5 +157,5 @@ release. A magnet that never finds anyone to fetch its metadata from counts too.
 than the limit does not start the clock over. Releases with no seeders are skipped in the first place, and a release
 that overlaps a torrent still downloading for the series is not grabbed.
 
-**Declined releases**, on the same card, lists every release the search skips. **Allow again** lets
+**Declined releases**, in the same row, lists every release the search skips. **Allow again** lets
 the next search take one.

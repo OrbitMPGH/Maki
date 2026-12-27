@@ -16,9 +16,20 @@ public class MihonBackupReaderTests
     private static ProtoWriter Chapter(float number, bool read) =>
         new ProtoWriter().String(1, "/c").String(2, "Ch").Bool(4, read).Float(9, number);
 
-    private static ProtoWriter Tracker(int syncId, long mediaId, float lastRead = 0, long? mediaIdInt = null)
+    private static ProtoWriter Tracker(
+        int syncId, long mediaId, float lastRead = 0, long? mediaIdInt = null, long libraryId = 0, string? url = null)
     {
         var t = new ProtoWriter().Varint(1, syncId);
+        if (libraryId != 0)
+        {
+            t.Varint(2, libraryId);
+        }
+
+        if (url is not null)
+        {
+            t.String(4, url);
+        }
+
         if (mediaIdInt is { } legacy)
         {
             t.Varint(3, legacy);
@@ -67,6 +78,19 @@ public class MihonBackupReaderTests
 
     private static MihonBackupFailure Fails(byte[] data, long? cap = null) =>
         Assert.Throws<MihonBackupException>(() => Read(data, cap)).Reason;
+
+    [Theory]
+    [InlineData("https://kitsu.app/manga/8", 8)]
+    [InlineData("https://kitsu.app/manga/berserk", null)]
+    [InlineData(null, null)]
+    public void The_library_entry_id_an_older_mihon_kept_for_kitsu_is_not_taken_for_the_manga(string? url, int? expected)
+    {
+        var result = Read(Backup(Manga("A", m => m.Message(18, Tracker(3, 14990645, lastRead: 12, url: url)))));
+
+        var manga = Assert.Single(result.Manga);
+        Assert.Equal(expected, manga.KitsuId);
+        Assert.Equal(12, manga.TrackerLastRead);
+    }
 
     [Fact]
     public void Reads_a_raw_protobuf_backup()
@@ -250,6 +274,18 @@ public class MihonBackupReaderTests
     }
 
     [Fact]
+    public void The_built_in_default_category_is_not_one()
+    {
+        var backup = new ProtoWriter()
+            .Message(1, Manga("A", m => m.Varint(17, 0).Varint(17, 5)))
+            .Message(2, new ProtoWriter().String(1, "Default").Varint(2, 0))
+            .Message(2, new ProtoWriter().String(1, "Reading").Varint(2, 5))
+            .ToArray();
+
+        Assert.Equal(["Reading"], Assert.Single(Read(backup).Manga).Categories);
+    }
+
+    [Fact]
     public void Packed_categories_and_duplicates_are_handled()
     {
         var backup = new ProtoWriter()
@@ -303,7 +339,7 @@ public class MihonBackupReaderTests
         var result = Read(Backup(Manga("A", m => m
             .Message(18, Tracker(1, 10))
             .Message(18, Tracker(2, 20))
-            .Message(18, Tracker(3, 30))
+            .Message(18, Tracker(3, 30, libraryId: 5))
             .Message(18, Tracker(11, 40))
             .Message(18, Tracker(7, 99, lastRead: 500)))));
 

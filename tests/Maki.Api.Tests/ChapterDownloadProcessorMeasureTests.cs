@@ -41,6 +41,22 @@ public class ChapterDownloadProcessorMeasureTests : IDisposable
             [.. pages.Select((bytes, i) => new PageRequest($"https://{c.SourceName}.test/{i}.{extension}", Data: bytes))]);
 
     [Fact]
+    public async Task A_page_served_under_the_wrong_extension_is_packed_under_its_own()
+    {
+        ServePages([.. Enumerable.Range(0, 3).Select(_ => TestQuality.Png(300, 450))], "jpg");
+        var (chapterId, _) = _world.Chapter(1, withFile: false);
+
+        Assert.Equal(DownloadOutcome.Settled, await _world.ProcessAsync(Queue(chapterId)));
+
+        using var db = _world.Db.NewContext();
+        using var zip = System.IO.Compression.ZipFile.OpenRead(
+            Path.Combine(_world.Library, db.ChapterFiles.AsNoTracking().Single().RelativePath));
+        var pages = zip.Entries.Select(e => e.Name).Where(n => n != "ComicInfo.xml").ToList();
+        Assert.Equal(3, pages.Count);
+        Assert.All(pages, n => Assert.EndsWith(".png", n));
+    }
+
+    [Fact]
     public async Task A_download_is_stamped_as_its_placed_archive_measures()
     {
         ServePages([.. Enumerable.Range(1, 15).Select(i => TestQuality.UpscaledJpeg(1600, 2200, i))]);

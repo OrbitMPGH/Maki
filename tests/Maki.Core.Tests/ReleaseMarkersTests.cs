@@ -5,6 +5,15 @@ namespace Maki.Core.Tests;
 
 public class ReleaseMarkersTests
 {
+    [Theory]
+    [InlineData("fr", "Naruto Tome 4.5.cbz")]
+    [InlineData("de", "Naruto Band 4.5 (Digital).cbz")]
+    public void A_half_volume_in_another_language_is_neither_volume_4_nor_a_chapter(string language, string name)
+    {
+        var parsed = ReleaseNameParser.ParseFileName(name, new NameParsingProfile([language]));
+        Assert.False(parsed.IsRecognized);
+    }
+
     private static NameParsingProfile On(string language) => new([language]);
 
     [Theory]

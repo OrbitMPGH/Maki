@@ -18,7 +18,13 @@ public static class DiskSpace
     /// Bytes available to the current user at <paramref name="path"/>, or null if the location
     /// can't report it (offline share, permission denied, unsupported filesystem).
     /// </summary>
-    public static long? AvailableFor(string? path)
+    public static long? AvailableFor(string? path) => For(path)?.Free;
+
+    /// <summary>
+    /// Free and total bytes at <paramref name="path"/> in one reading, null where
+    /// <see cref="AvailableFor"/> is.
+    /// </summary>
+    public static (long Free, long Total)? For(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -33,16 +39,16 @@ public static class DiskSpace
             {
                 // Takes any directory, so it answers for UNC shares and for volumes mounted into a
                 // folder, both of which the drive letter would get wrong.
-                if (WindowsAvailableFor(full) is { } free) return free;
+                if (WindowsSpaceFor(full) is { } space) return space;
                 if (IsUnc(full)) return null;
                 var root = Path.GetPathRoot(full);
-                return root is null ? null : new DriveInfo(root).AvailableFreeSpace;
+                return root is null ? null : Read(root);
             }
 
             // GetPathRoot is "/" for every path here, which in Docker is the container's overlay
             // filesystem rather than the bind-mounted library volume.
             var mount = LongestMount(full, DriveInfo.GetDrives().Select(d => d.Name), StringComparison.Ordinal);
-            return mount is null ? null : new DriveInfo(mount).AvailableFreeSpace;
+            return mount is null ? null : Read(mount);
         }
         catch (Exception)
         {
@@ -83,12 +89,19 @@ public static class DiskSpace
         }
     }
 
+    private static (long Free, long Total) Read(string mount)
+    {
+        var drive = new DriveInfo(mount);
+        return (drive.AvailableFreeSpace, drive.TotalSize);
+    }
+
     [SupportedOSPlatform("windows")]
-    private static long? WindowsAvailableFor(string fullPath)
+    private static (long Free, long Total)? WindowsSpaceFor(string fullPath)
     {
         // The API wants a directory that exists; an offline share fails here rather than lying.
-        return GetDiskFreeSpaceEx(fullPath, out var freeForUser, out _, out _) && freeForUser <= long.MaxValue
-            ? (long)freeForUser
+        return GetDiskFreeSpaceEx(fullPath, out var freeForUser, out var total, out _) &&
+               freeForUser <= long.MaxValue && total <= long.MaxValue
+            ? ((long)freeForUser, (long)total)
             : null;
     }
 

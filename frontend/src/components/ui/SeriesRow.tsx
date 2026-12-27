@@ -70,6 +70,7 @@ export const SeriesRow = memo(function SeriesRow({
       to={`/series/${series.id}`}
       className={`series-row ${density}`}
       data-series-id={series.id}
+      data-reflow={`series:${series.id}`}
       data-selected={selected || undefined}
       data-offline={offline}
       onClick={(e) => {

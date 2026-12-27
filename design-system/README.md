@@ -64,7 +64,7 @@ Two families. **Bricolage Grotesque** (`display`) is for names and figures: page
 - One rule for a section with nothing to list: `EmptyState compact` with a mood. When it stands in for a table or list that has no card of its own (Activity, Scrobble, Import, Health, Requests, Notifications), add `framed` so the dashed outline holds the table's place. Inside a card that stays (Stats panels, a settings section), leave the frame off; the card is the frame.
 - `CoverCard` puts the publication status disc at the top right and the title, count and progress bar in the scrimmed footer. The Series cards preference picks a reading ring or places reading progress beside downloads in the bar.
 - Discover and Library share the filter button and chip treatments. `CatalogueFilterBar` groups set filters at the front and folds extra unset filters into Add filter.
-- Settings titles sit above the panel in the display face. `SettingsDrill` opens an editor inside the panel. `SettingsSummaryRow` shows the current configuration and a button to open its modal.
+- Settings titles sit above the panel in the display face. One setting is one `SettingRow`: its name at the start, its control at the end, a hint below. A choice saves at once and says Saved, with Undo, beside its control; typed values wait for the card's Save, and the heading names what isn't saved. A row that opens a page or a window shows its value and an arrow; `SettingsRowsDrill` slides that page in inside the panel.
 - Standard pages cap at `content-wide` (100rem), pages of settings at `content-narrow` (72rem), both centred; reading text at `content-prose` (42rem). Editorial sections breathe by `section-space`.
 - Three page styles: standard, editorial (more air), operational (denser: tables at 40px rows, panels at `spacing-md`).
 - The hero band (cover art bleeding behind the page title) is reserved for the series page, the Discover modal and Rewind. Panels over it are opaque `surface-2` with a `border` hairline, never glass. Never hang a panel or a band beside a `PageHeader`.
@@ -92,9 +92,13 @@ Small settings panels that open in place share one grammar: the reader settings,
 ## Motion
 
 {{MOTION}}
+- Every animation is one of twelve movements, and the same event takes the same one on every screen. Shared as `mv-*` keyframes and classes in `theme.css`: **Fade** (content over its skeleton, old text or old picture), **Rise** (something new joins the page), **Open** (a surface floats over the page), **Step** (next or back inside one frame), and **Mark** (Pop for a small icon switched on, Tint for a row pointed out). Transitions: **Expand** (opens in place, `grid-template-rows`), **Fill** (an amount changes, never from zero on load), **Press** (scale 0.97). Measured in script: **Grow** (the small thing becomes the big one), **Glide** (one marker moves between targets), **Reflow** (a list changes order or members), **Follow** (a finger holds it).
+- What comes in goes out the same way, one step shorter; a Rise leaves by fading alone. Old and new overlap, so no frame is empty. Only a first arrival is staggered: six items, 20ms apart.
+- Content that replaces its skeleton goes through `ui/SkeletonSwap`: it fades in over the skeleton, and what is left of the height change glides.
+- A list the user removes things from is wrapped in `ui/Reflow`: the item fades where it was, then its neighbours close the gap. Undo opens the gap again and points at what came back, a row with a soft fill, a card with a ring.
 - Cover cards lift 4px on hover and the art scales to 1.05. A `StatusDot` pulses for work in flight.
 - "Faster animations" (Settings > Appearance) sets `data-motion="fast"` on the root, which redefines every `--dur-*` at 0.55 of its length; script motion scales by the same factor.
-- Everything that moves stops under `prefers-reduced-motion`.
+- Under `prefers-reduced-motion` Rise, Open and Step keep their fade and lose their distance, a Tint stays for its time, and everything else that moves cuts.
 
 ## Focus and states
 

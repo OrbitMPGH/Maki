@@ -2,6 +2,7 @@ using Maki.Api.Auth;
 using Maki.Api.Controllers;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
+using Maki.Core.Security;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Metadata;
@@ -59,9 +60,11 @@ public class MetadataRefreshRaceTests : IDisposable
     // The dump merging a series' MangaBaka id into another moved its identity key, splitting its stats in two,
     // and could give two library series one id (bug hunt L20-01).
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_merged_mangabaka_id_rekeys_the_series_stats_unless_another_series_holds_it(bool taken)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task A_merged_mangabaka_id_rekeys_the_series_stats_unless_another_series_holds_it(bool taken, bool bulk)
     {
         var id = _db.SeedSeries("Merged", configure: s => s.MangaBakaId = 42);
         if (taken)
@@ -83,9 +86,25 @@ public class MetadataRefreshRaceTests : IDisposable
         {
             ProviderId = "42", Title = "Merged", Status = SeriesStatus.Completed, MangaBakaId = 200,
         };
-        var job = new MetadataRefreshJob(Scopes(new EditingProvider(merged, null)), NullLogger<MetadataRefreshJob>.Instance);
-
-        Assert.True(await job.RefreshSeriesAsync(id, CancellationToken.None));
+        if (bulk)
+        {
+            using var services = SeriesBulkTestKit.Services(_db, s =>
+            {
+                s.AddScoped(_ => new SeriesMetadataRefreshService([new EditingProvider(merged, null)], null!));
+                s.AddSingleton(new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(),
+                    _db.ScopeFactory(), NullLogger<KavitaScanService>.Instance));
+            });
+            var operations = new SeriesBulkOperations();
+            var operation = operations.Enqueue(SeriesBulkAction.RefreshMetadata, [id],
+                SeriesBulkTestKit.Caller(_db.SeedUser("alice", MakiPermission.EditMetadata), true));
+            await SeriesBulkTestKit.Worker(services, operations).RunAsync(operation, default);
+            Assert.Empty(operation.Snapshot().Failures);
+        }
+        else
+        {
+            var job = new MetadataRefreshJob(Scopes(new EditingProvider(merged, null)), NullLogger<MetadataRefreshJob>.Instance);
+            Assert.True(await job.RefreshSeriesAsync(id, CancellationToken.None));
+        }
 
         await using var read = _db.NewContext();
         var expected = taken ? 42 : 200;

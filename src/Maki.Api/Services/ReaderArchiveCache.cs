@@ -8,8 +8,8 @@ namespace Maki.Api.Services;
 /// <summary>
 /// Caches the page list and embedded chapter boundaries of each library archive, so paging
 /// through a chapter does not reopen and re-enumerate the zip on every image request.
-/// Keyed by ChapterFile id and invalidated when the file's size changes — the same rule the
-/// scrobble sync's boundary cache used before this replaced it.
+/// Keyed by ChapterFile id, and read again when the file's size or write time changes, so a file
+/// replaced outside Maki shows its new pages without a rescan.
 /// <para>
 /// Bounded, because this is a singleton and the entries are not small: a volume CBZ contributes
 /// several hundred page-name strings, and an unbounded dictionary would keep every archive ever
@@ -56,7 +56,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         IReadOnlyList<(decimal Chapter, int PageIndex)> Boundaries,
         IReadOnlyList<PageEntry>? Entries = null);
 
-    private sealed record Entry(long Size, string Path, ArchiveInfo Info, long StoredAt)
+    private sealed record Entry((long Size, long Stamp) Version, string Path, ArchiveInfo Info, long StoredAt)
     {
         /// <summary>Monotonic tick of the last read, for the eviction sweep.</summary>
         public long LastUsed { get; set; }
@@ -70,7 +70,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     private readonly ConcurrentDictionary<int, Entry> _cache = new();
     private readonly ConcurrentDictionary<int, CachedPageSlice> _pageSlices = new();
     private readonly object _pageSliceLock = new();
-    private readonly ConcurrentDictionary<(int Id, long Size), Task<ArchiveInfo>> _loading = new();
+    private readonly ConcurrentDictionary<(int Id, (long Size, long Stamp) Version), Task<ArchiveInfo>> _loading = new();
     private readonly ReaderArchiveHandles _handles = new(time);
     private readonly ConcurrentDictionary<string, long> _lastRead = new(StringComparer.Ordinal);
     private long _clock;
@@ -148,14 +148,16 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         }
     }
 
-    public async Task<ArchiveInfo> GetAsync(int chapterFileId, long size, string absolutePath, CancellationToken ct = default)
+    /// <param name="stamp">The file's write time on disk, in ticks.</param>
+    public async Task<ArchiveInfo> GetAsync(int chapterFileId, long size, long stamp, string absolutePath, CancellationToken ct = default)
     {
-        if (TryGetCached(chapterFileId, size, out var hit))
+        var version = (size, stamp);
+        if (TryGetCached(chapterFileId, version, out var hit))
         {
             return hit;
         }
 
-        var key = (chapterFileId, size);
+        var key = (chapterFileId, version);
         var load = new TaskCompletionSource<ArchiveInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = _loading.GetOrAdd(key, load.Task);
         if (pending != load.Task)
@@ -165,7 +167,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
 
         try
         {
-            if (!TryGetCached(chapterFileId, size, out var info))
+            if (!TryGetCached(chapterFileId, version, out var info))
             {
                 // A load that an Invalidate overtook may have read the old file, so it answers
                 // the callers already waiting on it but is not kept.
@@ -173,7 +175,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
                 info = await LoadAsync(absolutePath);
                 if (Interlocked.Read(ref _invalidations) == generation)
                 {
-                    _cache[chapterFileId] = new Entry(size, absolutePath, info, Clock.GetTimestamp())
+                    _cache[chapterFileId] = new Entry(version, absolutePath, info, Clock.GetTimestamp())
                     {
                         LastUsed = Interlocked.Increment(ref _clock)
                     };
@@ -192,7 +194,7 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         }
         finally
         {
-            _loading.TryRemove(new KeyValuePair<(int, long), Task<ArchiveInfo>>(key, load.Task));
+            _loading.TryRemove(new KeyValuePair<(int, (long, long)), Task<ArchiveInfo>>(key, load.Task));
         }
     }
 
@@ -272,9 +274,9 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     }
 
     /// <summary>
-    /// Drops a file's cached page list and parsed directory. Needed because the size guard above
-    /// cannot catch a replacement that happens to land on the same byte count (a re-download of
-    /// the same chapter usually does), and stale page names mean the reader serves the wrong images.
+    /// Drops a file's cached page list and parsed directory. Needed because the guard above cannot
+    /// catch a replacement with the same byte count within one tick of a coarse file system's write
+    /// time, and stale page names mean the reader serves the wrong images.
     /// </summary>
     public void Invalidate(int chapterFileId)
     {
@@ -308,9 +310,9 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         }
     }
 
-    private bool TryGetCached(int chapterFileId, long size, out ArchiveInfo info)
+    private bool TryGetCached(int chapterFileId, (long Size, long Stamp) version, out ArchiveInfo info)
     {
-        if (_cache.TryGetValue(chapterFileId, out var cached) && cached.Size == size &&
+        if (_cache.TryGetValue(chapterFileId, out var cached) && cached.Version == version &&
             (cached.Info.Pages.Count > 0 || Clock.GetElapsedTime(cached.StoredAt) < EmptyEntryLifetime))
         {
             cached.LastUsed = Interlocked.Increment(ref _clock);

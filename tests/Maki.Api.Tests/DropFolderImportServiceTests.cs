@@ -157,6 +157,26 @@ public class DropFolderImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_title_that_only_nearly_names_a_series_is_not_imported_into_it()
+    {
+        SeedSeries("Citrus", "Rent-A-Girlfriend", "Doubt", "Doubt!!");
+        WriteZip(Path.Combine(_drop, "Citrus+ 001.cbz"));
+        WriteZip(Path.Combine(_drop, "Rent-A-(Really Shy!)-Girlfriend 001.cbz"));
+        WriteZip(Path.Combine(_drop, "Doubt!! 001.cbz"));
+
+        await PollAsync();
+        await PollAsync();
+
+        Assert.Equal(
+            [("Citrus+ 001.cbz", DropFolderPendingReason.Unmatched),
+             ("Rent-A-(Really Shy!)-Girlfriend 001.cbz", DropFolderPendingReason.Unmatched)],
+            _state.Pending.Select(p => (p.Name, p.Reason)));
+        await using var db = _db.NewContext();
+        var linked = await db.Chapters.Include(c => c.Series).SingleAsync(c => c.ChapterFileId != null);
+        Assert.Equal("Doubt!!", linked.Series!.Title);
+    }
+
+    [Fact]
     public async Task A_copied_entry_is_imported_once_and_left_alone_afterwards()
     {
         _settings.Set(SettingKeys.ImportDropFolderPlacement, "copy");
@@ -177,8 +197,8 @@ public class DropFolderImportServiceTests : IDisposable
     [Fact]
     public void Names_drop_the_span_and_tags()
     {
-        Assert.Contains("vagabond", DropFolderImportService.NamesOf("Vagabond v01-03 (Digital) (Group)", isFile: false));
-        Assert.Contains("monster", DropFolderImportService.NamesOf("Monster 012.cbz", isFile: true));
+        Assert.Contains("Vagabond", DropFolderImportService.NamesOf("Vagabond v01-03 (Digital) (Group)", isFile: false));
+        Assert.Contains("Monster", DropFolderImportService.NamesOf("Monster 012.cbz", isFile: true));
     }
 
     [Fact]

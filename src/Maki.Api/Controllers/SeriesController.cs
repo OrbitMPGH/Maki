@@ -1196,9 +1196,10 @@ public class SeriesController(
             archives?.Invalidate(fileId);
         }
         archives?.InvalidateSeriesPageSlices(id);
+        var failed = 0;
         if (diskPlan is not null)
         {
-            await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
+            failed = await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
         }
 
         // Still on somebody's tracker list, so an import list would add it straight back otherwise.
@@ -1223,7 +1224,38 @@ public class SeriesController(
             }),
             SeriesTitle: title,
             SeriesTagIds: tagIds));
-        return NoContent();
+        return failed == 0 ? NoContent() : Ok(new SeriesRemovedDto(failed));
+    }
+
+    /// <summary>The series is gone, but some of its files could not be deleted. A removal that left none answers 204.</summary>
+    public sealed record SeriesRemovedDto(int FailedFiles);
+
+    public record RemovalPreviewRequest(List<int>? SeriesIds);
+
+    /// <param name="ReadChapters">Of those chapters, how many the caller has finished.</param>
+    /// <param name="Files">Chapter files on record. One volume file can back many chapters.</param>
+    public sealed record RemovalPreviewDto(int Chapters, int ReadChapters, int Files, long Bytes);
+
+    /// <summary>
+    /// How much removing these series takes, added up, for the dialog that asks first. Read-only, from the
+    /// database alone; series the caller cannot see are left out. A POST because a selection can be long.
+    /// </summary>
+    [Authorize(Policy = Policies.DeleteSeries)]
+    [HttpPost("removal-preview")]
+    public async Task<IActionResult> RemovalPreview([FromBody] RemovalPreviewRequest request, CancellationToken ct)
+    {
+        var requested = request.SeriesIds ?? [];
+        var ids = await db.Series.Where(s => requested.Contains(s.Id)).Select(s => s.Id).ToListAsync(ct);
+        var files = db.ChapterFiles.Where(f => ids.Contains(f.SeriesId));
+        return Ok(new RemovalPreviewDto(
+            Chapters: await db.Chapters.CountAsync(c => ids.Contains(c.SeriesId), ct),
+            ReadChapters: await db.ChapterProgress.OwnedByScopeUser(db)
+                .Where(p => ids.Contains(p.SeriesId) && p.Completed)
+                .Select(p => p.ChapterId)
+                .Distinct()
+                .CountAsync(ct),
+            Files: await files.CountAsync(ct),
+            Bytes: await files.SumAsync(f => f.Size, ct)));
     }
 
     public record ArchiveSeriesRequest(bool RemoveFiles = false, bool Permanent = false);
@@ -1474,7 +1506,8 @@ public class SeriesController(
     /// file, a link or a file that arrived mid-delete keeps its folder.
     /// </summary>
     /// <param name="doomed">Files the caller chose to delete for good instead of binning.</param>
-    private async Task DeleteSeriesFromDiskAsync(
+    /// <returns>How many files are still there.</returns>
+    private async Task<int> DeleteSeriesFromDiskAsync(
         SeriesDiskPlan plan, List<RecycleBinEntry> binned, List<string> doomed, ChapterFileDeletion deletion, int seriesId)
     {
         var bin = deletion.Bin;
@@ -1500,10 +1533,7 @@ public class SeriesController(
         }
 
         await bin.ForgetAsync(stuck);
-        foreach (var file in doomed)
-        {
-            deletion.DeleteFromDisk(file);
-        }
+        var failed = stuck.Count + doomed.Count(file => !deletion.DeleteFromDisk(file));
 
         if (plan is { RemoveFolderWhole: true, Folder: { } folder } && Directory.Exists(folder))
         {
@@ -1519,6 +1549,8 @@ public class SeriesController(
         {
             Attempt(trash, () => Directory.Delete(trash, recursive: true));
         }
+
+        return failed;
     }
 
     /// <summary>
@@ -2453,22 +2485,25 @@ public class SeriesController(
     [HttpPut("{id:int}/tags")]
     public async Task<IActionResult> SetTags(int id, [FromBody] SetSeriesTagsRequest request, CancellationToken ct)
     {
-        var series = await db.Series.Include(s => s.UserTags).FirstOrDefaultAsync(s => s.Id == id, ct);
-        if (series is null)
+        return await TagService.SaveLinksAsync<IActionResult>(db, async () =>
         {
-            return NotFound();
-        }
+            var series = await db.Series.Include(s => s.UserTags).FirstOrDefaultAsync(s => s.Id == id, ct);
+            if (series is null)
+            {
+                return NotFound();
+            }
 
-        var wanted = request.TagIds.Distinct().ToList();
-        var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToListAsync(ct);
-        if (tags.Count != wanted.Count)
-        {
-            return this.Fail(localizer, "error.series.unknownTagIds");
-        }
+            var wanted = request.TagIds.Distinct().ToList();
+            var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToListAsync(ct);
+            if (tags.Count != wanted.Count)
+            {
+                return this.Fail(localizer, "error.series.unknownTagIds");
+            }
 
-        series.UserTags.Clear();
-        series.UserTags.AddRange(tags);
-        await db.SaveChangesAsync(ct);
-        return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
+            series.UserTags.Clear();
+            series.UserTags.AddRange(tags);
+            await db.SaveChangesAsync(ct);
+            return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
+        });
     }
 }

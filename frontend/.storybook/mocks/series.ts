@@ -1,5 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ArchivePreview, SeriesDto } from '../../src/api/types'
+import type { SourceMappingRemovalPreview } from '../../src/api/hooks'
+import type { ArchivePreview, SeriesDto, SeriesRemovalPreview } from '../../src/api/types'
 import type { ChapterShape } from './series/fixtures'
 import {
   chaptersFor,
@@ -26,7 +27,7 @@ import {
   undoRestored,
   upgradeProfiles,
 } from './series/fixtures'
-import { api, daysAgo, failWith, hoursAgo } from './api'
+import { api, daysAgo, failWith, hoursAgo, NOW } from './api'
 import type { SeriesReadingStats } from '../../src/api/seriesReadingStats'
 import { catalogue, seriesLookupHandler } from './shared'
 import { notesHandlers } from './notes'
@@ -72,9 +73,29 @@ export const archivePreview = (preview: Partial<ArchivePreview> = {}): HttpHandl
     HttpResponse.json({ freeableBytes: 2_400_000_000, otherActiveReaders: 0, redownloadableChapters: 0, ...preview } satisfies ArchivePreview),
   )
 
+/** What removing series takes, added up. */
+export const removalPreview = (preview: Partial<SeriesRemovalPreview> = {}): HttpHandler =>
+  http.post(api('/series/removal-preview'), () =>
+    HttpResponse.json({ chapters: 162, readChapters: 40, files: 159, bytes: 4_200_000_000, ...preview } satisfies SeriesRemovalPreview),
+  )
+
+/** What removing one source from a series takes. */
+export const sourceRemoval = (preview: Partial<SourceMappingRemovalPreview> = {}): HttpHandler =>
+  http.get(api('/sourcemapping/:id/removal'), () =>
+    HttpResponse.json({
+      removedChapters: 12,
+      removedWithProgress: 4,
+      retainedChapters: 142,
+      detachedFiles: 8,
+      ...preview,
+    } satisfies SourceMappingRemovalPreview),
+  )
+
 /** What every write on the series page answers, so a play function can click through without a 501. */
 const seriesMutations: HttpHandler[] = [
   archivePreview(),
+  removalPreview(),
+  sourceRemoval(),
   http.post(api('/series/:id/refresh'), () => HttpResponse.json({ newChapters: 3 })),
   http.post(api('/series/:id/refreshmetadata'), ({ params }) => HttpResponse.json(seriesFor(idOf(params)))),
   http.post(api('/series/:id/rescan'), () => HttpResponse.json({ newFiles: 2, relinked: 1, removed: 0, unrecognized: 1 })),
@@ -152,8 +173,12 @@ const seriesMutations: HttpHandler[] = [
     const ids = (await request.json().catch(() => [])) as number[]
     return HttpResponse.json({ deleted: ids.length, kept: 0, failed: 0, chaptersRemoved: 0 })
   }),
-  http.post(api('/reader/chapters/state'), async ({ request }) =>
-    HttpResponse.json({ updated: ((await bodyOf(request)).chapterIds as number[] | undefined)?.length ?? 0 }),
+  http.post(api('/reader/chapters/state'), async ({ request }) => {
+    const ids = ((await bodyOf(request)).chapterIds as number[] | undefined) ?? []
+    return HttpResponse.json({ updated: ids.length, before: ids.map((chapterId) => ({ chapterId, markedAt: NOW, row: null })) })
+  }),
+  http.post(api('/reader/chapters/restore'), async ({ request }) =>
+    HttpResponse.json({ restored: ((await bodyOf(request)).marks as unknown[] | undefined)?.length ?? 0 }),
   ),
   http.post(api('/reader/chapter/:id/read'), () => noContent()),
   http.post(api('/reader/chapter/:id/unread'), () => noContent()),

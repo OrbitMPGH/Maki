@@ -29,4 +29,22 @@ public class DiskSpaceTests
     {
         Assert.True(DiskSpace.AvailableFor(Path.GetTempPath()) > 0);
     }
+
+    [Fact]
+    public void A_real_folder_reports_the_size_of_its_disk_with_the_free_space()
+    {
+        var space = DiskSpace.For(Path.GetTempPath());
+
+        Assert.NotNull(space);
+        Assert.InRange(space.Value.Free, 1, space.Value.Total);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void No_path_has_no_space_to_report(string? path)
+    {
+        Assert.Null(DiskSpace.For(path));
+        Assert.Null(DiskSpace.AvailableFor(path));
+    }
 }

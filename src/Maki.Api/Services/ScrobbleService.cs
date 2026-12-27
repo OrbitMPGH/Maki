@@ -186,7 +186,7 @@ public class ScrobbleService(
     public async Task<IReadOnlyList<(string Service, string Label)>> SoFarAskAsync(
         MakiDbContext db, int userId, CancellationToken ct = default)
     {
-        var services = (await db.ScrobbleTokens.Where(t => t.UserId == userId).Select(t => t.Service).ToListAsync(ct))
+        var services = (await db.ScrobbleTokens.Where(t => t.UserId == userId && t.AccessToken != "").Select(t => t.Service).ToListAsync(ct))
             .ToHashSet(StringComparer.Ordinal);
         var lazy = new Dictionary<string, string>
         {
@@ -282,7 +282,7 @@ public class ScrobbleService(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        var fromTokens = await db.ScrobbleTokens.Select(t => t.UserId).Distinct().ToListAsync(ct);
+        var fromTokens = await db.ScrobbleTokens.Where(t => t.AccessToken != "").Select(t => t.UserId).Distinct().ToListAsync(ct);
         var lazyKeys = new[]
         {
             SettingKeys.ScrobbleMangaBakaToken, SettingKeys.ScrobbleKitsuEmail,
@@ -500,6 +500,12 @@ public class ScrobbleService(
                 logger.LogWarning("{Service} is backing off, progress not imported", tracker.Name);
                 await AddKeyedLogAsync(
                     userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+            }
+            catch (TrackerSignInRefusedException e)
+            {
+                logger.LogWarning("{Service} progress not imported for user {UserId}: {Error}", tracker.Name, userId, e.Message);
+                await AddKeyedLogAsync(
+                    userId, "error", tracker.Name, "", SignInRefusedErrorKey, new { service = tracker.Label }, ct);
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -825,9 +831,9 @@ public class ScrobbleService(
                         return;
                     }
 
-                    if (e is TrackerBackOffException)
+                    if (e is TrackerBackOffException or TrackerSignInRefusedException)
                     {
-                        if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                        if (await BlockForPassAsync(userId, tracker, blocked, batcher, e, ct))
                         {
                             errors++;
                         }
@@ -1060,9 +1066,9 @@ public class ScrobbleService(
             var target = new PushTarget(null, row.SeriesId, row.Title, states, remoteId);
             async Task FailedAsync(Exception e)
             {
-                if (e is TrackerBackOffException)
+                if (e is TrackerBackOffException or TrackerSignInRefusedException)
                 {
-                    if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                    if (await BlockForPassAsync(userId, tracker, blocked, batcher, e, ct))
                     {
                         report(false, false, true);
                     }
@@ -1249,13 +1255,13 @@ public class ScrobbleService(
         {
             await batcher.QueueAsync(batchTracker,
                 new ScrobbleWrite(remoteId, plan.Chapter, plan.Volume, plan.PushStatus, keepStatus),
-                async error =>
+                async (sent, error) =>
                 {
                     if (error is null)
                     {
                         try
                         {
-                            await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, ct);
+                            await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, sent.Chapter, ct);
                         }
                         catch (Exception e)
                         {
@@ -1269,16 +1275,16 @@ public class ScrobbleService(
         }
 
         await tracker.UpdateAsync(userId, remoteId, plan.Chapter, plan.Volume, plan.PushStatus, ct, keepStatus);
-        await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, ct);
+        await CompletePushAsync(userId, tracker, remoteId, target, entry, plan, plan.Chapter, ct);
         return true;
     }
 
     private async Task CompletePushAsync(
         int userId, IScrobbleTracker tracker, string remoteId, PushTarget target, RemoteEntry entry,
-        ScrobblePlan plan, CancellationToken ct)
+        ScrobblePlan plan, int sentChapter, CancellationToken ct)
     {
         var title = target.Title;
-        await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan, ct);
+        await RecordPushAsync(userId, tracker.Name, remoteId, entry, sentChapter, ct);
         await SaveStateAsync(userId, target, tracker.Name, plan.Chapter, plan.Volume,
             StatusName(plan.RecordStatus), null, ct, pushed: true);
 
@@ -1304,10 +1310,11 @@ public class ScrobbleService(
     /// Remembers a number Maki raised a tracker entry to, and the last one there that was not Maki's, for the
     /// progress import. A write that kept the tracker's own number is not one.
     /// </summary>
+    /// <param name="sentChapter">What the tracker got, which is another series' number when two share the entry.</param>
     private async Task RecordPushAsync(
-        int userId, string service, string remoteId, RemoteEntry entry, ScrobblePlan plan, CancellationToken ct)
+        int userId, string service, string remoteId, RemoteEntry entry, int sentChapter, CancellationToken ct)
     {
-        if (plan.Chapter <= entry.ProgressChapter)
+        if (sentChapter <= entry.ProgressChapter)
         {
             return;
         }
@@ -1317,7 +1324,7 @@ public class ScrobbleService(
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "TrackerPushes" ("UserId", "Service", "RemoteId", "Chapter", "Before")
-            VALUES ({userId}, {service}, {remoteId}, {plan.Chapter}, {entry.ProgressChapter})
+            VALUES ({userId}, {service}, {remoteId}, {sentChapter}, {entry.ProgressChapter})
             ON CONFLICT ("UserId", "Service", "RemoteId") DO UPDATE SET
                 "Before" = CASE WHEN "Chapter" = excluded."Before" THEN "Before" ELSE excluded."Before" END,
                 "Chapter" = excluded."Chapter"
@@ -1332,10 +1339,10 @@ public class ScrobbleService(
     /// </summary>
     private sealed class WriteBatcher(int userId, TimeSpan maxWait, ILogger logger, CancellationToken ct)
     {
-        private readonly Dictionary<IBatchScrobbleTracker, List<(ScrobbleWrite Write, Func<Exception?, Task> Complete)>> _queues = [];
+        private readonly Dictionary<IBatchScrobbleTracker, List<(ScrobbleWrite Write, Func<ScrobbleWrite, Exception?, Task> Complete)>> _queues = [];
         private readonly Dictionary<IBatchScrobbleTracker, long> _oldest = [];
 
-        public async Task QueueAsync(IBatchScrobbleTracker tracker, ScrobbleWrite write, Func<Exception?, Task> complete)
+        public async Task QueueAsync(IBatchScrobbleTracker tracker, ScrobbleWrite write, Func<ScrobbleWrite, Exception?, Task> complete)
         {
             if (!_queues.TryGetValue(tracker, out var queue))
             {
@@ -1391,10 +1398,19 @@ public class ScrobbleService(
                 return;
             }
 
+            // Two series on one entry both read it before either was written, so the one further along decides.
+            // Sent apart, the lower one could land last.
+            var writes = batch.GroupBy(b => b.Write.RemoteId)
+                .Select(g => g.Select(b => b.Write).OrderByDescending(w => w.Status == ScrobbleStatus.Completed).ThenByDescending(w => w.Chapter).First()
+                    with { Chapter = g.Max(b => b.Write.Chapter), Volume = g.Max(b => b.Write.Volume) })
+                .ToList();
+
             IReadOnlyList<Exception?> results;
             try
             {
-                results = await tracker.UpdateManyAsync(userId, batch.Select(b => b.Write).ToList(), ct);
+                var sent = await tracker.UpdateManyAsync(userId, writes, ct);
+                var byId = writes.Select((w, i) => (w.RemoteId, Result: sent[i])).ToDictionary(x => x.RemoteId, x => x.Result);
+                results = batch.Select(b => byId[b.Write.RemoteId]).ToList();
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -1405,7 +1421,7 @@ public class ScrobbleService(
             {
                 try
                 {
-                    await batch[i].Complete(results[i]);
+                    await batch[i].Complete(writes.First(w => w.RemoteId == batch[i].Write.RemoteId), results[i]);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -1628,7 +1644,7 @@ public class ScrobbleService(
 
                 var plan = ScrobblePlanner.Decide(entry, 0, 0, held: next);
                 await tracker.UpdateAsync(userId, remoteId, plan.Chapter, plan.Volume, next, ct);
-                await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan, ct);
+                await RecordPushAsync(userId, tracker.Name, remoteId, entry, plan.Chapter, ct);
                 await RecordStatusAsync(userId, series.Id, tracker.Name, StatusName(next), ct);
                 synced.Add(tracker.Label);
                 await AddKeyedLogAsync(userId, "info", tracker.Name, series.Title,
@@ -2118,17 +2134,17 @@ public class ScrobbleService(
 
             if (s.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object)
             {
-                if (SourceId(source, "anilist") is { } anilistId)
+                if (NumericId(source, "anilist") is { } anilistId)
                 {
                     ids.TryAdd("anilist", anilistId);
                 }
 
-                if (SourceId(source, "my_anime_list") is { } malId)
+                if (NumericId(source, "my_anime_list") is { } malId)
                 {
                     ids.TryAdd("mal", malId);
                 }
 
-                if (SourceId(source, "kitsu") is { } kitsuId)
+                if (NumericId(source, "kitsu") is { } kitsuId)
                 {
                     ids.TryAdd("kitsu", kitsuId);
                 }
@@ -2149,6 +2165,11 @@ public class ScrobbleService(
                 ids["mal"] = malId;
             }
         }
+
+        static string? NumericId(JsonElement source, string service) =>
+            int.TryParse(SourceId(source, service), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+                ? id.ToString(CultureInfo.InvariantCulture)
+                : null;
 
         static string? SourceId(JsonElement source, string service)
         {
@@ -2191,7 +2212,7 @@ public class ScrobbleService(
             .ToHashSet(StringComparer.Ordinal);
     }
 
-    private const string SearchFailedPrefix = "search failed: ";
+    internal const string SearchFailedPrefix = "search failed: ";
 
     internal async Task<string?> MatchByTitleAsync(
         int userId, int kavitaSeriesId, string title, string? altTitle, IScrobbleTracker tracker,
@@ -2347,11 +2368,14 @@ public class ScrobbleService(
     /// </summary>
     public const string BackedOffErrorKey = "scrobble.error.backedOff";
 
+    /// <summary>The log line for a tracker that turned the reader's sign-in down. No series' state holds it.</summary>
+    public const string SignInRefusedErrorKey = "scrobble.error.signInRefused";
+
     /// <summary>
     /// Prefixes the remote id in a reader-driven sync row's error column when the tracker has no entry
     /// under it any more. The reader pass skips the pair until the series' id for that tracker changes.
     /// </summary>
-    private const string RemoteGonePrefix = "remote-gone:";
+    internal const string RemoteGonePrefix = "remote-gone:";
 
     public const string RemoteGoneErrorKey = "scrobble.error.remoteGone";
 
@@ -2399,12 +2423,12 @@ public class ScrobbleService(
     }
 
     /// <summary>
-    /// Takes a tracker that is backing off out of the rest of the sync: one log row, its queued writes
+    /// Takes a tracker that is backing off, or refused the sign-in, out of the rest of the sync: one log row, its queued writes
     /// dropped, and no series' state touched, so each series is simply pushed again on a later tick.
     /// Returns false when the tracker was already out.
     /// </summary>
     private async Task<bool> BlockForPassAsync(
-        int userId, IScrobbleTracker tracker, HashSet<string> blocked, WriteBatcher batcher, CancellationToken ct)
+        int userId, IScrobbleTracker tracker, HashSet<string> blocked, WriteBatcher batcher, Exception why, CancellationToken ct)
     {
         if (!blocked.Add(tracker.Name))
         {
@@ -2416,8 +2440,9 @@ public class ScrobbleService(
             batcher.Drop(batchTracker);
         }
 
-        logger.LogWarning("{Service} is backing off, skipped for the rest of this sync", tracker.Name);
-        await AddKeyedLogAsync(userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+        logger.LogWarning("{Service} skipped for the rest of this sync: {Error}", tracker.Name, why.Message);
+        await AddKeyedLogAsync(userId, "error", tracker.Name, "",
+            why is TrackerSignInRefusedException ? SignInRefusedErrorKey : BackedOffErrorKey, new { service = tracker.Label }, ct);
         return true;
     }
 

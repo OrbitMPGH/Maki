@@ -80,14 +80,14 @@ export const ThumbsDownLeavesTheShortlist: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await ready(canvas, 'Thumbs down'))
-    await expect(await body(canvasElement).findByText(/It also left your shortlist\./)).toBeVisible()
+    await expect(await body(canvasElement).findByText('Thumbs down, so titles close to it rank lower · Left your shortlist')).toBeVisible()
   },
 }
 
 export const ThumbsUpSaysNothingAboutTheShortlist: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await ready(canvas, 'Thumbs up'))
-    await expect(await body(canvasElement).findByText(/Thumbs up\. This title now steers/)).toBeVisible()
+    await expect(await body(canvasElement).findByText('Thumbs up, so it steers your recommendations')).toBeVisible()
     await expect(body(canvasElement).queryByText(/left your shortlist/)).toBeNull()
   },
 }
@@ -104,6 +104,17 @@ export const HideFranchiseLeavesTheShortlist: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'More recommendation feedback actions' }))
     await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Hide this and its franchise' }))
     await expect(await body(canvasElement).findByText(/The ones on your shortlist left it\./)).toBeVisible()
+  },
+}
+
+/** Seen says nothing about the title, so the toast asks beside its Undo. */
+export const SeenOffersAnOpinion: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'More recommendation feedback actions' }))
+    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: 'Seen anime' }))
+    await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()
+    await userEvent.click(await body(canvasElement).findByRole('button', { name: 'Liked it' }))
+    await expect(await body(canvasElement).findByText('Thumbs up, so it steers your recommendations')).toBeVisible()
   },
 }
 

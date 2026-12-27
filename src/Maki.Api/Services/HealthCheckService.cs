@@ -4,6 +4,7 @@ using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
 using Microsoft.EntityFrameworkCore;
+using Maki.Core.Paths;
 
 namespace Maki.Api.Services;
 
@@ -78,7 +79,7 @@ public class HealthCheckService(
 
         foreach (var folder in await db.RootFolders.ToListAsync(ct))
         {
-            if (!Directory.Exists(folder.Path))
+            if (!await RootAvailability.IsOnlineAsync(folder.Path, holdsFiles: false, ct))
             {
                 issues.Add(new HealthIssue("rootFolder", "error", "health.issue.rootInaccessible",
                     new { path = folder.Path }, Key: $"root:{folder.Id}"));

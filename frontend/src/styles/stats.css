@@ -10,10 +10,8 @@
   justify-content: center;
 }
 
-.stats-row.stats-row-ranked {
-  grid-template-columns: 18px auto minmax(0, 1fr) auto;
-}
 .stats-row-rank {
+  width: 18px;
   color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: var(--fw-bold);
@@ -46,35 +44,18 @@
   }
 }
 
-/* A phone gets two figures per row, and the rank rows drop the thumbnail and put the value under
-   the title: at 360px a cover, a title and a right-aligned number leave the title two words wide. */
+/* A phone gets two figures per row, and the rank rows drop the thumbnail: at 360px a cover, a title
+   and a right-aligned number leave the title two words wide. */
 @media (max-width: 47.9375em) {
   .figure-strip.stats-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stats-row.stats-row-ranked {
-    grid-template-columns: 18px minmax(0, 1fr) auto;
-  }
-  .stats-row-ranked .stats-thumb {
+  .stats-row-ranked .thumb {
     display: none;
   }
-  /* Mid-way: the count goes under the meter, so the title gets the row's full width. */
-  .stats-row.stats-row-midway {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 4px;
-  }
-  .stats-row-midway > .stats-thumb {
-    grid-row: span 2;
-  }
-  .stats-row-midway > .stats-row-value {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 8px;
-    text-align: start;
-  }
-  .stats-row-midway > .stats-row-value small {
-    display: inline;
+  /* Without its cover a row is one line of text, so it keeps the height of a finger. */
+  .stats-row-ranked > .series-line {
+    min-height: 32px;
   }
 }
 
@@ -88,7 +69,10 @@
 }
 .stats-section {
   min-width: 0;
-  scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
+}
+.stats-section,
+.stats-feed-section {
+  scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
 }
 .stats-section > :not(.section-header),
 .stats-windowed-panel {
@@ -122,19 +106,35 @@
 .stats-section > :not(.section-header) .section-header-title {
   font-size: var(--type-section);
 }
-/* A phone gives the reader picker the row's spare width, so it and Rewind reach the gutter. */
-@media (max-width: 36em) {
-  .stats-page-header .page-header-actions {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
+/* A phone opens on Reading right under the links that name it, so its heading is only said aloud. */
+@media (max-width: 47.9375em) {
+  #stats-reading > .section-header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .stats-page-header .page-header-actions > .mantine-Select-root {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .stats-page-header .page-header-actions > .mantine-Button-root {
-    flex-shrink: 0;
-  }
+}
+/* The window picker in a phone's header (RangeMenu). A long name gives way to the period. */
+.stats-range-button {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.stats-range-button[data-pending] {
+  opacity: 0.78;
+}
+.stats-range-button .mantine-Button-label {
+  gap: 6px;
+}
+.stats-range-reader {
+  overflow: hidden;
+  max-width: 6rem;
+  text-overflow: ellipsis;
+}
+.stats-range-menu {
+  max-height: min(70dvh, 26rem);
+  overflow-y: auto;
 }
 
 /* Scrolls sideways on a phone rather than pushing the page wider; `min-width: 0` overrides a flex item's content-sized default minimum. */
@@ -151,29 +151,10 @@
 .stats-range::-webkit-scrollbar {
   display: none;
 }
-/* RangeControl gives each preset a full and a short label. Six full ones need about 470px, so a phone
-   shows the short ones ("30d", "Month") and the row fits instead of scrolling a word in half. */
-.stats-range-short {
-  display: none;
-}
-@media (max-width: 36em) {
-  .stats-range-full {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .stats-range-short {
-    display: inline;
-  }
-}
 /* The ground bleeds to the shell's padding so content never shows beside it while pinned, but the
    hairline is drawn on the content column, where every other page's tab rule sits. Solid
    background rather than a blur: content scrolls under it on every frame. */
-.stats-rail,
-.stats-rail-bar {
+.stats-rail {
   --stats-rail-ground:
     linear-gradient(var(--hairline), var(--hairline)) center bottom / calc(100% - 2 * var(--mantine-spacing-lg)) 1px
       no-repeat border-box,
@@ -181,7 +162,7 @@
 }
 .stats-rail {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
@@ -200,12 +181,10 @@
 /* Pinned, the bar casts a short shadow under its rule (StatsRail sets data-stuck, like the Library
    toolbar), and the ground fades out below it, so a heading scrolling under it meets an edge
    instead of looking sliced. The shadow alone barely shows on a dark ground. */
-.stats-rail[data-stuck],
-.stats-rail-bar[data-stuck] {
+.stats-rail[data-stuck] {
   box-shadow: var(--shadow-stuck);
 }
-.stats-rail[data-stuck]::after,
-.stats-rail-bar[data-stuck]::after {
+.stats-rail[data-stuck]::after {
   content: '';
   position: absolute;
   inset-inline: 0;
@@ -229,34 +208,11 @@
     gap: 24px;
   }
 }
-/* A phone pins only the links. The rail stops being a box, so the bar is pinned against the page
-   and the window picker under it scrolls away with the content. */
-@media (max-width: 36em) {
-  .stats-rail {
-    display: contents;
-  }
-  .stats-rail-bar {
-    position: sticky;
-    top: var(--app-shell-header-offset, 58px);
-    z-index: var(--z-sticky);
-    margin-inline: calc(-1 * var(--mantine-spacing-lg));
-    padding-inline: var(--mantine-spacing-lg);
-    background: var(--stats-rail-ground);
-    border-bottom: 1px solid transparent;
-  }
-  .stats-rail .stats-rail-end {
-    margin-bottom: var(--mantine-spacing-lg);
-    padding-block: 10px 0;
-  }
-  .stats-layout .stats-section {
-    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
-  }
-}
 .stats-rail-links::-webkit-scrollbar {
   display: none;
 }
-/* The window picker rides the strip so the period can change while scrolled down. On a phone it
-   drops to its own line under the links. */
+/* The window picker rides the strip so the period can change while scrolled down. On a tablet it
+   drops to its own line under the links; a phone has it in the page's header instead. */
 .stats-rail-end {
   display: flex;
   flex: 0 0 auto;
@@ -278,8 +234,15 @@
     max-width: 100%;
     padding-block: 4px 8px;
   }
-  .stats-section {
-    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 6.5rem);
+  .stats-section,
+  .stats-feed-section {
+    scroll-margin-top: calc(var(--page-top-edge) + 6.5rem);
+  }
+}
+@media (max-width: 47.9375em) {
+  .stats-section,
+  .stats-feed-section {
+    scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
   }
 }
 .stats-rail-link {
@@ -511,7 +474,7 @@
   min-width: 0;
 }
 
-/* Cover, title with a sub line or meter, value on the right. Covers use .thumb. */
+/* A series line, or a picture, a title with a sub line or meter and a value on the right. */
 .stats-rows {
   display: flex;
   flex-direction: column;
@@ -527,11 +490,13 @@
   padding: 8px 0;
   border-top: 1px solid var(--hairline);
 }
+.stats-row:has(> .series-line) {
+  display: block;
+  padding-block: 5px;
+}
 /* Mid-way rows share one value width, so their meters end in one column. */
-@media (min-width: 48em) {
-  .stats-row-midway > .stats-row-value {
-    min-width: 11.5rem;
-  }
+.stats-row-midway .series-line-end {
+  min-width: 4rem;
 }
 .stats-row:first-child {
   padding-top: 0;
@@ -644,6 +609,25 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* The whole day on a phone's width. A row is a box here, and answers a press as one (HourMatrix). */
+@media (max-width: 36em) {
+  .stats-matrix {
+    grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+    gap: 3px 1px;
+    min-width: 0;
+    padding-inline-end: 0;
+  }
+  .stats-matrix-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+  }
+  .stats-matrix-cell {
+    height: 1.5rem;
+    aspect-ratio: auto;
+  }
+}
 
 /* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */
 .stats-heatmap-scroll {
@@ -755,7 +739,7 @@
   gap: 2px;
 }
 .stats-feed-row {
-  min-width: 0;
+  padding-block: 3px;
 }
 @media (min-width: 56rem) {
   .stats-feed {
@@ -957,16 +941,13 @@
 /* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
 .stats-stack {
   display: grid;
-  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
   gap: 8px 12px;
   align-items: center;
   font-size: var(--type-meta);
 }
 .stats-stack-label {
-  overflow: hidden;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
 }
 .stats-stack-bar {
   display: flex;
@@ -1056,12 +1037,7 @@
   user-select: none;
   color: var(--on-art-ink);
   background: var(--rewind-ground);
-  animation: rewind-overlay-in var(--dur-slow) var(--ease-move) both;
-}
-@keyframes rewind-overlay-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
 }
 
 .rewind-progress {

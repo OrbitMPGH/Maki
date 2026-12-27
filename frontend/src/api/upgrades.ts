@@ -6,7 +6,7 @@ import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery
 import { api, ApiError } from './client'
 import { useSaveSettingsRecord } from './settingsRecord'
 import type { ChapterFileQualityDto } from './types'
-import type { SourceOrderMode } from './hooks'
+import type { RecordSaveOptions, SourceOrderMode } from './hooks'
 
 /** Mirrors `QualityTier` on the server, lowest first. */
 export type QualityTierName = 'unknown' | 'aggregator' | 'scanlator' | 'official' | 'volume'
@@ -807,13 +807,18 @@ export function useUpgradeSettings(enabled = true) {
   return useApiQuery<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', { enabled })
 }
 
-export function useSaveUpgradeSettings() {
+export function useSaveUpgradeSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useSaveSettingsRecord<UpgradeSettings>(['settings', 'upgrades'], '/settings/upgrades', () => {
-    // The default profile applies to every series that has no profile of its own, so changing it
-    // can flip cutoffMet/score for most of the library, not just one series.
-    invalidateKeys(queryClient, ['upgrades', 'chapters', 'series-files', 'source-order'])
-  })
+  return useSaveSettingsRecord<UpgradeSettings>(
+    ['settings', 'upgrades'],
+    '/settings/upgrades',
+    () => {
+      // The default profile applies to every series that has no profile of its own, so changing it
+      // can flip cutoffMet/score for most of the library, not just one series.
+      invalidateKeys(queryClient, ['upgrades', 'chapters', 'series-files', 'source-order'])
+    },
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 /**

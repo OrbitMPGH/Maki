@@ -52,6 +52,9 @@ public sealed record ComicSource(
     string? Entry = null,
     string? Slice = null)
 {
+    /// <summary>A zip whose pages need a password.</summary>
+    public bool Locked { get; init; }
+
     /// <summary>
     /// Whether the file itself can be placed in the library, rather than rebuilt. A slice is one
     /// volume of a multi-volume pack, so it is always rebuilt from the pack's pages.

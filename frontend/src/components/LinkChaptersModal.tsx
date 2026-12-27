@@ -2,18 +2,17 @@ import { useMemo, useState } from 'react'
 import {
   Badge,
   Button,
-  Modal,
   Radio,
   ScrollArea,
   Skeleton,
   Stack,
   Text,
-  
   UnstyledButton,
 } from '@mantine/core'
 import { SearchInput } from './ui/SearchInput'
 import { IconLinkOff } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
 import { notifications } from '../lib/toast'

@@ -274,6 +274,9 @@ public class SeriesRequestsController(
         return Ok((await ToDtosAsync([edited], ct))[0]);
     }
 
+    /// <summary>How long an approval holds its request before another may take over one that never finished.</summary>
+    internal static readonly TimeSpan ApprovalClaimLifetime = TimeSpan.FromMinutes(30);
+
     [Authorize(Policy = Policies.Admin)]
     [HttpPost("{id:int}/approve")]
     public async Task<IActionResult> Approve(int id, [FromBody] ApproveSeriesRequestBody body, CancellationToken ct)
@@ -285,7 +288,7 @@ public class SeriesRequestsController(
         }
 
         var claimedAt = DateTime.UtcNow;
-        var staleBefore = claimedAt.AddMinutes(-30);
+        var staleBefore = claimedAt - ApprovalClaimLifetime;
         var claimed = await db.SeriesRequests.IgnoreQueryFilters()
             .Where(r => r.Id == id && (r.Status == SeriesRequestStatus.Pending ||
                 r.Status == SeriesRequestStatus.Processing && r.ApprovalClaimedAtUtc < staleBefore))

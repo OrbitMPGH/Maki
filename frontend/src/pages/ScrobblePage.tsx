@@ -10,8 +10,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { MetaList } from '../components/ui/MetaList'
 import { PageHeader } from '../components/ui/PageHeader'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
-import { SeriesCell } from '../components/SeriesCell'
+import { SeriesLine } from '../components/ui/SeriesLine'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
@@ -35,7 +36,6 @@ import {
 } from '../api/hooks'
 import { formatDateTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { Thumb } from '../components/ui/Thumb'
 import { MetadataSiteIcon } from '../components/MetadataSiteIcon'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
@@ -365,6 +365,8 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   const isKavita = connection.service === 'kavita'
   const ownDetails = connection.savedDetails != null && !connection.oAuth
   const noDetails = connection.savedDetails === false
+  // The server keeps the row of a sign-in the site let go of, so it isn't one that never was.
+  const signedOut = connection.oAuth && connection.savedDetails === true
 
   const renderLabel = useLabel()
   // A tracker each reader signs in to counts as configured before they have, but red is for one that
@@ -378,7 +380,11 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   ) : backOff ? (
     backOff
   ) : connection.configured && connection.oAuth ? (
-    <Trans>Not connected yet.</Trans>
+    signedOut ? (
+      <Trans>Your sign-in there ran out or was refused. Connect again to go on.</Trans>
+    ) : (
+      <Trans>Not connected yet.</Trans>
+    )
   ) : connection.configured ? (
     isKavita ? (
       <Trans>Can't reach Kavita with the saved address and API key.</Trans>
@@ -430,8 +436,13 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
           {state}
         </Text>
         {connection.oAuth && connection.configured && (
-          <Group mt="auto" pt="sm">
-            {connection.connected ? (
+          <Group mt="auto" pt="sm" gap="xs">
+            {!connection.connected && (
+              <Button size="compact-sm" loading={authStart.isPending} onClick={connect}>
+                <Trans>Connect</Trans>
+              </Button>
+            )}
+            {(connection.connected || signedOut) && (
               <Button
                 size="compact-sm"
                 variant="subtle"
@@ -443,10 +454,6 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
                 }
               >
                 <Trans>Disconnect</Trans>
-              </Button>
-            ) : (
-              <Button size="compact-sm" loading={authStart.isPending} onClick={connect}>
-                <Trans>Connect</Trans>
               </Button>
             )}
           </Group>
@@ -546,71 +553,60 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
     )
   }
 
-  const href = item.seriesId != null ? `/series/${item.seriesId}` : null
   return (
     <Panel p="md">
-      <div className="cover-panel scrobble-review">
-        {/* No library series matched this title, so there is no cover to show and no empty box either. */}
-        {href && (
-          <Link to={href} className="series-cell-link" tabIndex={-1} aria-hidden>
-            <Thumb src={item.coverUrl} size="lg" />
-          </Link>
+      <SeriesLine
+        size="lg"
+        seriesId={item.seriesId}
+        title={
+          <>
+            <StatusDot tone="warn" aria-hidden style={{ marginInlineEnd: 8 }} />
+            {item.title}
+          </>
+        }
+        // No library series matched this title, so there is no cover to show and no empty box either.
+        coverUrl={item.seriesId != null ? item.coverUrl : undefined}
+        beside={<TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>}
+        meta={[item.reason]}
+        metaLines="all"
+      >
+        {item.candidates.length > 0 && (
+          <Stack gap={4} mt="xs">
+            {item.candidates.map((c) => (
+              <Group key={c.id} gap="xs">
+                <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
+                  <Trans>Use</Trans>
+                </Button>
+                <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
+                  {c.title}
+                </Text>
+              </Group>
+            ))}
+          </Stack>
         )}
-        <div className="cover-panel-body">
-          <Group gap="xs">
-            <StatusDot tone="warn" aria-hidden />
-            {href ? (
-              <Text component={Link} to={href} className="series-title">
-                {item.title}
-              </Text>
-            ) : (
-              <Text className="series-title">{item.title}</Text>
-            )}
-            <TagChip size="sm">{serviceLabel(data?.connections, item.service)}</TagChip>
-          </Group>
-          <Text size="sm" c="var(--ink-3)">
-            {item.reason}
-          </Text>
-          {item.candidates.length > 0 && (
-            <Stack gap={4} mt="xs">
-              {item.candidates.map((c) => (
-                <Group key={c.id} gap="xs">
-                  <Button size="compact-xs" variant="light" onClick={() => assign(c.id)}>
-                    <Trans>Use</Trans>
-                  </Button>
-                  <Text size="sm" component="a" href={c.url} target="_blank" rel="noopener" c="var(--brand-fg)">
-                    {c.title}
-                  </Text>
-                </Group>
-              ))}
-            </Stack>
-          )}
-          <Group mt="sm" gap="xs">
-            <TextInput
-              aria-label={t`Paste series URL or id…`}
-              size="xs"
-              style={{ flex: '1 1 12rem' }}
-              placeholder={t`Paste series URL or id…`}
-              value={input}
-              onChange={(e) => setInput(e.currentTarget.value)}
-              onKeyDown={(e) => e.key === 'Enter' && assign(input)}
-            />
-            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
-              <Trans>Assign</Trans>
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="default"
-              loading={ignore.isPending}
-              onClick={() =>
-                ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })
-              }
-            >
-              <Trans>Ignore</Trans>
-            </Button>
-          </Group>
-        </div>
-      </div>
+        <Group mt="sm" gap="xs">
+          <TextInput
+            aria-label={t`Paste series URL or id…`}
+            size="xs"
+            style={{ flex: '1 1 12rem' }}
+            placeholder={t`Paste series URL or id…`}
+            value={input}
+            onChange={(e) => setInput(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === 'Enter' && assign(input)}
+          />
+          <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
+            <Trans>Assign</Trans>
+          </Button>
+          <Button
+            size="compact-sm"
+            variant="default"
+            loading={ignore.isPending}
+            onClick={() => ignore.mutate({ kavitaSeriesId: item.kavitaSeriesId, service: item.service })}
+          >
+            <Trans>Ignore</Trans>
+          </Button>
+        </Group>
+      </SeriesLine>
     </Panel>
   )
 }
@@ -657,31 +653,28 @@ export default function ScrobblePage() {
           never lowered.
         </Trans>
       }
-      actions={
-        <>
-          {/* Up here rather than after the tracker chips, where it trailed whichever row they
-              wrapped to. */}
-          {isAdmin && (
-            <Button component={Link} to={TRACKER_SETTINGS} variant="default" leftSection={<IconSettings size={16} />}>
-              <Trans>Set up trackers</Trans>
-            </Button>
-          )}
-          {canSync && (
-            <Button
-              leftSection={<IconRefresh size={16} />}
-              loading={syncNow.isPending || data?.running}
-              disabled={!data}
-              onClick={() =>
-                syncNow.mutate(undefined, {
-                  onSuccess: (r) => notifications.show({ message: r.message }),
-                })
-              }
-            >
-              <Trans>Sync now</Trans>
-            </Button>
-          )}
-        </>
-      }
+      items={[
+        ...(isAdmin
+          ? [{ id: 'trackers', label: t`Set up trackers`, icon: IconSettings, to: TRACKER_SETTINGS }]
+          : []),
+        ...(canSync
+          ? [
+              {
+                id: 'sync',
+                label: t`Sync now`,
+                icon: IconRefresh,
+                primary: true,
+                phone: 'button' as const,
+                loading: syncNow.isPending || data?.running,
+                disabled: !data,
+                onClick: () =>
+                  syncNow.mutate(undefined, {
+                    onSuccess: (r) => notifications.show({ message: r.message }),
+                  }),
+              },
+            ]
+          : []),
+      ]}
     />
   )
 
@@ -729,6 +722,8 @@ export default function ScrobblePage() {
           {errorText(error)}
         </Callout>
       )}
+
+      <NeedsYouGroup area="scrobble" />
 
       <div className="scrobble-connections" role="group" aria-label={t`Connections`}>
         {data
@@ -794,11 +789,10 @@ export default function ScrobblePage() {
                     {groupBySeries(data.recent, data.connections).map((group) => (
                       <Table.Tr key={group.key}>
                         <Table.Td>
-                          <SeriesCell
+                          <SeriesLine
                             seriesId={group.seriesId}
                             title={group.title || '#'}
                             coverUrl={group.coverUrl}
-                            small
                           />
                         </Table.Td>
                         <Table.Td>

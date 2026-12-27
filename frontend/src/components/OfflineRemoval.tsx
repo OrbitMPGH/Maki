@@ -1,5 +1,6 @@
 import { Plural, useLingui } from '@lingui/react/macro'
 import { formatBytes } from '../format'
+import { IconDeviceMobile } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { holdChaptersOffline } from '../pwa/offlineChapters'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -18,8 +19,10 @@ export function useRemoveOfflineChapter() {
     })
     if (!removal) return
     toastId = notifications.undo({
-      message: t`Removed ${label} of ${seriesTitle} from this device.`,
-      onUndo: () => void removal.undo().catch(() => {}),
+      name: seriesTitle,
+      icon: IconDeviceMobile,
+      did: t`${label} removed from this device`,
+      onUndo: () => removal.undo(),
       onKeep: () => void removal.commit().catch(() => {}),
     })
   }

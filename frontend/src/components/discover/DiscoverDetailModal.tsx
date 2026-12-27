@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ActionIcon, Box, Button, CloseButton, Divider, Group, Modal, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Box, Button, CloseButton, Divider, Group, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
 import {
   IconArrowDown,
   IconClock,
@@ -34,6 +34,7 @@ import {
   seriesStatusVisual,
   statusToken,
 } from '../ui/status'
+import { Modal } from '../ui/Modal'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
@@ -62,7 +63,7 @@ import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs, stepX } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
 import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
@@ -353,8 +354,8 @@ export function DiscoverDetailModal({
     scrollTarget?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
     setBarShown(false)
     if (reduceMotion() || !dir) return
-    const offset = dir === 'forward' ? 'translateX(14px)' : dir === 'back' ? 'translateX(-14px)' : 'translateY(8px)'
-    const duration = pacedMs(DUR.slide)
+    const offset = dir === 'swap' ? `translateY(${MOVE.rise}px)` : `translateX(${stepX(dir === 'back')}px)`
+    const duration = pacedMs(dir === 'swap' ? DUR.medium : DUR.slide)
     const animations: Animation[] = []
     for (const el of [heroRowRef.current, bodyRef.current]) {
       if (!el?.animate) continue
@@ -388,12 +389,12 @@ export function DiscoverDetailModal({
       return
     }
     rerolling.current = true
-    void tumble(500)
+    void tumble()
     rerollTimer.current = window.setTimeout(() => {
       rerolling.current = false
       navDirRef.current = 'swap'
       onReroll()
-    }, 500)
+    }, pacedMs(CINEMATIC.dice))
   }
 
   const title = detail?.title ?? item?.title ?? ''
@@ -478,6 +479,7 @@ export function DiscoverDetailModal({
     // No padding and no Mantine close button: the hero band bleeds to the modal's own edges, and a
     // header row above it would push the art down and put a hairline across the top of the card.
     <Modal
+      phone="own"
       opened={isOpen}
       onClose={onClose}
       onExitTransitionEnd={() => {
@@ -592,7 +594,7 @@ export function DiscoverDetailModal({
                   />
                 )}
                 {inLibrarySeriesId == null && (
-                  <ShortlistButton compact providerId={item.providerId} title={title} source={savedFrom} />
+                  <ShortlistButton compact providerId={item.providerId} title={title} cover={item.thumbUrl ?? cover} source={savedFrom} />
                 )}
                 {/* The add panel portals its own primary action in here, so the bar's button is the
                     same add with the same settings, not a second copy of the form's state. */}
@@ -788,10 +790,16 @@ export function DiscoverDetailModal({
                             compact
                             providerId={item.providerId}
                             title={title}
+                            cover={item.thumbUrl ?? cover}
                             source={savedFrom}
                           />
                         )}
-                        <RecommendationFeedbackMenu providerId={item.providerId} compact />
+                        <RecommendationFeedbackMenu
+                          providerId={item.providerId}
+                          title={title}
+                          cover={item.thumbUrl ?? cover}
+                          compact
+                        />
                         {!whereNextEmpty && (
                           <Button
                             className="where-next-jump"

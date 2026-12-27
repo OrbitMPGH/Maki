@@ -9,12 +9,12 @@ OPDS feeds, such as Panels, Chunky, KOReader and Mihon's OPDS source, use the fe
 
 ## Turn it on
 
-In **Settings → Reading → OPDS catalogue**, turn on **Enable the OPDS catalogue**. The first time
+In **Settings → Reading → Reading apps (OPDS)**, turn on **Enable the OPDS catalogue**. The first time
 you do, confirm your password (an account that signs in only through single sign-on needs a sign-in
 from the last ten minutes instead), then turn on **Komga-compatible API**. Both must stay on for the API
 to answer.
 
-The card shows the two values an app needs:
+The page shows the two values an app needs:
 
 - **Server address**, for example `http://your-host:8990/komga`.
 - **API key**, which is your OPDS token, the last part of the feed URL after `/opds/`. It is shown

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { apiPost, apiPut, useApiQuery } from './apiHelpers'
+import { apiPost, useApiQuery } from './apiHelpers'
+import { useSaveSettingsRecord } from './settingsRecord'
 
 export type DropFolderPlacement = 'move' | 'copy'
 
@@ -36,15 +37,15 @@ export function useDropFolderSettings() {
   return useApiQuery<DropFolderSettings>(['dropfolder', 'settings'], '/dropfolder/settings')
 }
 
+/** Takes only what changed. The card's heading says why a save failed. */
 export function useSaveDropFolderSettings() {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: DropFolderSettings) => apiPut<DropFolderSettings>('/dropfolder/settings', body),
-    onSuccess: (data) => {
-      queryClient.setQueryData(['dropfolder', 'settings'], data)
-      void queryClient.invalidateQueries({ queryKey: ['dropfolder', 'status'] })
-    },
-  })
+  return useSaveSettingsRecord<DropFolderSettings>(
+    ['dropfolder', 'settings'],
+    '/dropfolder/settings',
+    () => void queryClient.invalidateQueries({ queryKey: ['dropfolder', 'status'] }),
+    { meta: { silent: true } },
+  )
 }
 
 /** Admin only; pass `enabled` false for anyone else, whom the endpoint answers with a 403. */

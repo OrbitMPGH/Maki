@@ -83,11 +83,18 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"^\s*#?([0-9]+(?:\.[0-9]+|,[0-9]{1,2}(?![0-9]))?)\s*(?:[-:–].*)?$")]
     private static partial Regex BareNumberPattern();
 
+    [GeneratedRegex(@"^\s*#?([0-9]+)([a-e]|bis)\s*(?:[-:–].*)?$")]
+    private static partial Regex LetteredNumberPattern();
+
     [GeneratedRegex(@"^([0-9]+),([0-9]{1,2})$")]
     private static partial Regex CommaDecimal();
 
     [GeneratedRegex(@"\bvol(?:ume)?\b\.?\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VolumePattern();
+
+    // "S2 - Chapter 5", "[Season 3] Ep. 1": numbering starts over with every season.
+    [GeneratedRegex(@"^\s*[\[(]?(?:season\s*|s\.?\s*)([0-9]{1,2})[\])]?[\s:.,–-]*(?=(?:ch(?:apter)?|ep(?:isode)?)[.\s]*[0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonPattern();
 
     [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OneShotPattern();
@@ -95,6 +102,12 @@ public static partial class ChapterNumberParser
     // "/chapter-225", "one-piece-chapter-1187", "chapter-12-5/" (12.5), MangaKatana's "/c1050.5"
     [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:-([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();
+
+    /// <summary>The season <see cref="Parse"/> took for the volume of this label, null when the label names a volume or no season.</summary>
+    internal static int? Season(string? label) =>
+        label is not null && !VolumePattern().IsMatch(label) && SeasonPattern().Match(label) is { Success: true } season
+            ? int.Parse(season.Groups[1].Value, CultureInfo.InvariantCulture)
+            : null;
 
     public static ParsedChapter Parse(string? chapterRaw, string? volumeRaw = null)
     {
@@ -109,7 +122,8 @@ public static partial class ChapterNumberParser
         // fullwidth number reads as a titled one-shot.
         var circled = CircledPartPattern().Match(chapterRaw);
         int? circledPart = circled.Success ? CircledValue(circled.Value[0]) : null;
-        var text = (circled.Success ? chapterRaw.Remove(circled.Index, circled.Length) : chapterRaw)
+        var text = ReleaseNameParser
+            .DecimalFractions(circled.Success ? chapterRaw.Remove(circled.Index, circled.Length) : chapterRaw)
             .Normalize(NormalizationForm.FormKC).Trim();
 
         if (OneShotPattern().IsMatch(text))
@@ -130,6 +144,11 @@ public static partial class ChapterNumberParser
                 int.TryParse(tankobon.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tankobonVolume))
             {
                 volume = tankobonVolume;
+            }
+            else if (SeasonPattern().Match(text) is { Success: true } season)
+            {
+                // Without it the seasons' chapters 1 read as one chapter and all but one were dropped.
+                volume = int.Parse(season.Groups[1].Value, CultureInfo.InvariantCulture);
             }
         }
 
@@ -173,6 +192,12 @@ public static partial class ChapterNumberParser
             }
         }
 
+        // "12a" on its own, the first half of a chapter posted in two.
+        if (LetteredNumberPattern().Match(text) is { Success: true } split && TryParseNumber(split.Groups[1].Value) is { } whole)
+        {
+            return new ParsedChapter(whole + ReleaseNameParser.LetteredPart(split.Groups[2].Value)!.Value, volume, false);
+        }
+
         // Unparseable: treat as a one-shot/special so it is not lost. A volume-only row keeps its volume.
         return new ParsedChapter(null, volume, IsOneShot: volume is null);
     }
@@ -184,6 +209,11 @@ public static partial class ChapterNumberParser
     private static ParsedChapter WithParts(decimal number, int? volume, string text, Match marker, int? circledPart)
     {
         var rest = text[(marker.Index + marker.Length)..];
+        if (number == decimal.Truncate(number) && ReleaseNameParser.LetteredPart(rest) is { } lettered)
+        {
+            return new ParsedChapter(number + lettered, volume, false);
+        }
+
         var numbered = circledPart ?? NumberedPart(rest);
         var word = PartWordPattern().Match(text);
         return word.Success

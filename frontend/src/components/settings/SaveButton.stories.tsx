@@ -62,3 +62,25 @@ export const CleanHidesDiscard: Story = {
     await expect(canvas.queryByRole('button', { name: 'Discard' })).toBeNull()
   },
 }
+
+export const NamesTheField: Story = {
+  args: { dirty: true, unsaved: ['Size per file'], onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Size per file is not saved')).toBeVisible()
+  },
+}
+
+export const CountsTheFields: Story = {
+  args: { dirty: true, unsaved: ['Address', 'User name', 'Password'], onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('3 changes are not saved')).toBeVisible()
+  },
+}
+
+export const SaveFailed: Story = {
+  args: { dirty: true, unsaved: ['Address'], error: new Error('The address is not valid.'), onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Not saved. The address is not valid.')
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled()
+  },
+}

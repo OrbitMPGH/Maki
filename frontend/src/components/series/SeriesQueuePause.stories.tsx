@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { Menu } from '@mantine/core'
 import { api } from '../../../.storybook/mocks/api'
 import { noPause, pausedSeriesAndDisk } from '../../../.storybook/mocks/operations/queue'
 import { SeriesPausedButton, SeriesPauseMenuItem } from './SeriesQueuePause'
+import { Menu } from '../ui/Menu'
 
 const meta = {
   component: SeriesPausedButton,

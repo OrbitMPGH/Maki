@@ -3,7 +3,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Modal,
   ScrollArea,
   SegmentedControl,
   Skeleton,
@@ -25,6 +24,7 @@ import { errorText } from '../api/errorText'
 import { PendingLabel } from './ui/PendingLabel'
 import { AllNone, useRangeText } from './ChapterMapParts'
 import { MetaList } from './ui/MetaList'
+import { Modal } from './ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 

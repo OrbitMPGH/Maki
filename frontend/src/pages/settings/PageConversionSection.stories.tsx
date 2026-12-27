@@ -61,6 +61,8 @@ export const PagesConvertedAtOnce: Story = {
     await userEvent.click(body.getByRole('option', { name: '8' }))
     await waitFor(() => expect(onParallelSave).toHaveBeenCalledWith({ limit: 8 }))
     await waitFor(() => expect(select).toHaveValue('8'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(onParallelSave).toHaveBeenLastCalledWith({ limit: null }))
   },
 }
 

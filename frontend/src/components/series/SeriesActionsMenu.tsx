@@ -1,4 +1,4 @@
-import { Group, Menu, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Group, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   IconAperture,
@@ -31,6 +31,7 @@ import {
   IconUsers,
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import { useIncognitoOptions } from '../ui/incognito'
 import { useSeriesNotificationHelp, type SeriesNotificationMode } from '../ui/seriesNotifications'
 import { msg, plural } from '@lingui/core/macro'
@@ -166,6 +167,7 @@ export function SeriesActionsMenu({
                                       prepareAhead,
                                       onSetPrepareAhead,
                                       onScanlationGroups,
+                                      title,
                                   }: {
     monitorMode: string
     incognito: string
@@ -231,6 +233,8 @@ export function SeriesActionsMenu({
     onSetPrepareAhead?: (chapters: number | null) => void
     /** Set when a source of this series lists several groups' uploads and the user may manage sources. */
     onScanlationGroups?: () => void
+    /** The series, as the title of the sheet on a phone. */
+    title?: string
 }) {
     const [opened, setOpened] = useState(false)
     const [page, setPage] = useState<Page>('root')
@@ -774,6 +778,7 @@ export function SeriesActionsMenu({
     return (
         // Capped at the screen edge with an inner scroll, for phones held sideways.
         <Menu
+            sheetTitle={title}
             position="bottom-end"
             width={304}
             withinPortal

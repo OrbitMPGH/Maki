@@ -65,7 +65,7 @@ public class ReaderThumbnailTests
             }
 
             var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
-            var info = await archives.GetAsync(1, new FileInfo(path).Length, path);
+            var info = await archives.GetAsync(1, new FileInfo(path).Length, 0, path);
             var reader = new ReaderService(null!, archives, null!, null!, null!, NullLogger<ReaderService>.Instance);
             var slice = new ReaderService.PageSlice(1, 1, path, new FileInfo(path).Length, info.Pages, 0, info.Pages.Count, 1);
             var thumbnails = new ReaderThumbnailCache(new AppPaths(Path.Combine(root, "config")), reader,

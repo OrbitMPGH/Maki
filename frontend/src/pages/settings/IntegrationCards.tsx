@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Trans, useLingui } from '@lingui/react/macro'
-import { t as now } from '@lingui/core/macro'
-import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconTrash } from '../../lib/icons'
-import { notifications } from '../../lib/toast'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { ActionIcon, MultiSelect, Select, Switch, Text, TextInput } from '@mantine/core'
+import { plural } from '@lingui/core/macro'
+import { IconBooks, IconListDetails, IconSend, IconTrash } from '../../lib/icons'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { useKavitaUser, useSetKavitaUser, useUsers } from '../../api/auth'
 import {
   useConnectionSettings,
   useSaveScrobbleSettings,
+  useImportLists,
   useImportListSettings,
   useSaveImportListSettings,
-  type ImportListSettings,
   useKavitaLibraries,
   useScrobbleSettings,
   useScrobbleStatus,
@@ -20,45 +19,102 @@ import {
   type ScrobbleSecret,
   type ScrobbleSettings,
 } from '../../api/hooks'
+import { useNeedsYou } from '../../api/needsYou'
+import { formatTime } from '../../format'
+import { useDrillPages } from '../../components/ui/DrillPanel'
+import { MetadataSiteIcon } from '../../components/MetadataSiteIcon'
+import { TimeAgo } from '../../components/ui/TimeAgo'
+import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
+import { SettingsSummary } from './SettingsGroup'
 import { MetaList } from '../../components/ui/MetaList'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { relativeTime } from '../../components/ui/time'
 import {
   SettingsRow,
   SettingsRows,
-  SettingsRowsBlock,
   type RowStatus,
 } from '../../components/settings/SettingsRow'
+import { SettingRow } from '../../components/settings/SettingRow'
+import { useInstantSave } from '../../components/settings/useInstantSave'
+import { useWaitingFields } from '../../components/settings/useWaitingFields'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { ImportListsSection } from '../../components/ImportListsSection'
 import { TrackerSyncControls } from '../../components/TrackerSyncControls'
-import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
-import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { Tooltip } from '../../components/ui/Tooltip'
 
-/** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-// The secret-set flags and library names describe the server, not the form: a refetch that changes one must not
-// mark the form dirty.
-const withoutLibraries = (s: ScrobbleSettings) =>
-  JSON.stringify({ ...s, libraryIds: null, libraryNames: null, aniListClientSecretSet: null, malClientSecretSet: null })
+/**
+ * Fields of the record this form does not save: the Kavita card saves the library filter, plan to
+ * read saves at once, and the rest describes the server, not the form.
+ */
+const NOT_IN_FORM = new Set<keyof ScrobbleSettings>([
+  'libraryIds',
+  'libraryNames',
+  'planToRead',
+  'aniListClientSecretSet',
+  'malClientSecretSet',
+  'isAdmin',
+])
+
+/** What the form changes in the record, by key. */
+function scrobbleChanges(form: ScrobbleSettings, data: ScrobbleSettings): Partial<ScrobbleSettings> {
+  const keys = (Object.keys(form) as (keyof ScrobbleSettings)[]).filter(
+    (key) => !NOT_IN_FORM.has(key) && JSON.stringify(form[key] ?? null) !== JSON.stringify(data[key] ?? null),
+  )
+  return Object.fromEntries(keys.map((key) => [key, form[key]]))
+}
+
+/** The tracker a field of the record belongs to, by the start of its key. */
+const TRACKER_FIELDS = {
+  aniList: 'AniList',
+  mal: 'MyAnimeList',
+  mangaBaka: 'MangaBaka',
+  kitsu: 'Kitsu',
+  mangaUpdates: 'MangaUpdates',
+}
+
+/** The site whose mark a tracker's row carries. */
+const TRACKER_SITES: Record<string, { site: string; monogram: string }> = {
+  anilist: { site: 'anilist', monogram: 'AL' },
+  mal: { site: 'myanimelist', monogram: 'MAL' },
+  mangabaka: { site: 'mangabaka', monogram: 'MB' },
+  kitsu: { site: 'kitsu', monogram: 'KI' },
+  mangaupdates: { site: 'mangaupdates', monogram: 'MU' },
+}
+
+type TrackerPage = 'main' | 'send'
+const TRACKER_PARENTS: Record<TrackerPage, TrackerPage> = { main: 'main', send: 'main' }
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
 
 export function ScrobbleSection() {
   const { t } = useLingui()
-  const { trackerStatus, trackerSummary } = useTrackerText()
+  const { trackerStatus, trackerSummary, trackerNote } = useTrackerText()
   const { data } = useScrobbleSettings()
+  const { data: waiting } = useNeedsYou('scrobble')
+  const signedOut = new Set((waiting ?? []).filter((e) => e.kind === 'tracker-signed-out').map((e) => e.facts.tracker))
+  const pages = useDrillPages<TrackerPage>('main', TRACKER_PARENTS)
   const { data: status } = useScrobbleStatus(SETTINGS_STATUS_POLL_MS)
-  const save = useSaveScrobbleSettings()
+  const save = useSaveScrobbleSettings({ silent: true })
+  const { mutateAsync } = useSaveScrobbleSettings({ atOnce: true })
+  const planToRead = useInstantSave({
+    value: data?.planToRead ?? false,
+    save: (checked) => mutateAsync({ planToRead: checked }),
+  })
   const [form, setForm] = useState<ScrobbleSettings | null>(null)
   const [open, setOpen] = useState<string | null>(null)
 
+  // Untouched fields follow the server, so plan to read saving beside them, or another tab, leaves
+  // nothing here that reads as an edit.
+  const seeded = useRef<ScrobbleSettings>(undefined)
   useEffect(() => {
-    if (data && form === null) setForm(data)
-  }, [data, form])
+    if (!data) return
+    const base = seeded.current
+    seeded.current = data
+    setForm((current) => (current ? { ...data, ...(base && scrobbleChanges(current, base)) } : data))
+  }, [data])
 
   // The app registrations and interval belong to the instance. The server returns them as null to
   // anyone else and drops them on save, so a non-admin never sees the inputs.
@@ -81,24 +137,36 @@ export function ScrobbleSection() {
       </ActionIcon>
     </Tooltip>
   )
-  // The app secrets' flags come from the server (see withoutLibraries), less one removed in this form.
+  // The app secrets' flags come from the server, less one removed in this form.
   const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') =>
     !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
-  const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
+  const changes = form && data ? scrobbleChanges(form, data) : {}
+  const changed = [...Object.keys(changes).filter((key) => key !== 'clearSecrets'), ...(changes.clearSecrets ?? [])]
+  const unsaved = [
+    ...Object.entries(TRACKER_FIELDS)
+      .filter(([start]) => changed.some((key) => key.startsWith(start)))
+      .map(([, name]) => name),
+    ...(changed.includes('intervalMinutes') ? [t`Sync interval (minutes)`] : []),
+  ]
 
   const origin = window.location.origin
 
   const row = (service: string, label: string, needsApp: boolean, fields: ReactNode) => {
     const connection = conn(service)
+    // Often an email address, so it shows in the open row and not in the list.
+    const name = connection?.connected && connection.username
     return (
       <SettingsRow
         key={service}
+        icon={<MetadataSiteIcon {...TRACKER_SITES[service]} size={18} />}
         title={label}
-        status={trackerStatus(connection, needsApp && isAdmin)}
+        note={trackerNote(connection, status?.lastSyncAt)}
+        status={trackerStatus(connection, needsApp && isAdmin, signedOut.has(service))}
         summary={trackerSummary(connection, needsApp, isAdmin)}
         opened={open === service}
         onToggle={() => setOpen((current) => (current === service ? null : service))}
       >
+        {name && <SettingsHelp>{t`Signed in as ${name}`}</SettingsHelp>}
         {fields}
         <TrackerSyncControls service={service} label={label} connection={connection} />
       </SettingsRow>
@@ -109,197 +177,220 @@ export function ScrobbleSection() {
     <SettingsSection
       id="scrobbling"
       title={<Trans>Trackers</Trans>}
-      dirty={dirty}
+      dirty={unsaved.length > 0}
+      unsaved={unsaved}
       saving={save.isPending}
-      onDiscard={() => setForm(data ?? null)}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      onDiscard={() => {
+        save.reset()
+        setForm(data ?? null)
+      }}
       onSave={() => {
-        if (!form) return
-        const { libraryIds: _, ...rest } = form
-        save.mutate(rest, {
-          onSuccess: (saved) => {
-            setForm(saved)
-            savedToast()
-          },
-        })
+        const sent = form
+        if (!sent) return
+        // What was typed on while it saved still waits.
+        save.mutate(changes, { onSuccess: (stored) => setForm((now) => ({ ...stored, ...(now && scrobbleChanges(now, sent)) })) })
       }}
       panelProps={{ p: 0 }}
     >
-      <SettingsRows>
-        {row(
-          'anilist',
-          'AniList',
-          true,
-          isAdmin && (
-            <>
-              <Text size="xs" c="var(--ink-3)">
-                <Trans>
-                  Create an API client at anilist.co/settings/developer with redirect URL{' '}
-                  <MonoValue value={`${origin}/api/v1/scrobble/oauth/anilist`} copy wrap />
-                </Trans>
-              </Text>
+      <SettingsRowsDrill page={pages.page} depth={pages.depth}>
+        {pages.page === 'main' && (
+          <SettingsRows>
+            {row(
+              'anilist',
+              'AniList',
+              true,
+              isAdmin && (
+                <>
+                  <Text size="xs" c="var(--ink-3)">
+                    <Trans>
+                      Create an API client at anilist.co/settings/developer with redirect URL{' '}
+                      <MonoValue value={`${origin}/api/v1/scrobble/oauth/anilist`} copy wrap />
+                    </Trans>
+                  </Text>
+                  <div className="settings-field-grid" data-pairs>
+                    <TextInput
+                      label={t`Client ID`}
+                      autoComplete="off"
+                      value={form?.aniListClientId ?? ''}
+                      onChange={(e) => set({ aniListClientId: e.currentTarget.value })}
+                    />
+                    <TextInput
+                      label={t`Client secret`}
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={appSecretSaved('aniListClientSecret') ? t`Saved` : undefined}
+                      rightSection={
+                        appSecretSaved('aniListClientSecret')
+                          ? removeSaved(t`Remove the saved client secret`, () => clearSecret('aniListClientSecret', 'aniListClientSecretSet'))
+                          : undefined
+                      }
+                      rightSectionPointerEvents="all"
+                      value={form?.aniListClientSecret ?? ''}
+                      onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
+                    />
+                  </div>
+                </>
+              ),
+            )}
+            {row(
+              'mal',
+              'MyAnimeList',
+              true,
+              isAdmin && (
+                <>
+                  <SettingsHelp>
+                    <Trans>
+                      Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL{' '}
+                      <MonoValue value={`${origin}/api/v1/scrobble/oauth/mal`} copy wrap />
+                    </Trans>
+                  </SettingsHelp>
+                  <div className="settings-field-grid" data-pairs>
+                    <TextInput
+                      label={t`Client ID`}
+                      autoComplete="off"
+                      value={form?.malClientId ?? ''}
+                      onChange={(e) => set({ malClientId: e.currentTarget.value })}
+                    />
+                    <TextInput
+                      label={t`Client secret`}
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={appSecretSaved('malClientSecret') ? t`Saved` : undefined}
+                      rightSection={
+                        appSecretSaved('malClientSecret')
+                          ? removeSaved(t`Remove the saved client secret`, () => clearSecret('malClientSecret', 'malClientSecretSet'))
+                          : undefined
+                      }
+                      rightSectionPointerEvents="all"
+                      value={form?.malClientSecret ?? ''}
+                      onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
+                    />
+                  </div>
+                </>
+              ),
+            )}
+            {row(
+              'mangabaka',
+              'MangaBaka',
+              false,
+              <TextInput
+                label={t`Personal Access Token`}
+                description={t`From your MangaBaka settings. No OAuth needed.`}
+                type="password"
+                autoComplete="new-password"
+                placeholder={form?.mangaBakaTokenSet ? t`Saved` : 'mb-...'}
+                rightSection={
+                  form?.mangaBakaTokenSet
+                    ? removeSaved(t`Remove the saved token`, () => clearSecret('mangaBakaToken', 'mangaBakaTokenSet'))
+                    : undefined
+                }
+                rightSectionPointerEvents="all"
+                value={form?.mangaBakaToken ?? ''}
+                onChange={(e) => set({ mangaBakaToken: e.currentTarget.value || null })}
+              />,
+            )}
+            {row(
+              'kitsu',
+              'Kitsu',
+              false,
               <div className="settings-field-grid" data-pairs>
                 <TextInput
-                  label={t`Client ID`}
+                  label={t`Email`}
                   autoComplete="off"
-                  value={form?.aniListClientId ?? ''}
-                  onChange={(e) => set({ aniListClientId: e.currentTarget.value })}
+                  value={form?.kitsuEmail ?? ''}
+                  onChange={(e) => set({ kitsuEmail: e.currentTarget.value })}
                 />
                 <TextInput
-                  label={t`Client secret`}
+                  label={t`Password`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={appSecretSaved('aniListClientSecret') ? t`Saved` : undefined}
+                  placeholder={form?.kitsuPasswordSet ? t`Saved` : undefined}
                   rightSection={
-                    appSecretSaved('aniListClientSecret')
-                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('aniListClientSecret', 'aniListClientSecretSet'))
+                    form?.kitsuPasswordSet
+                      ? removeSaved(t`Remove the saved password`, () => clearSecret('kitsuPassword', 'kitsuPasswordSet'))
                       : undefined
                   }
                   rightSectionPointerEvents="all"
-                  value={form?.aniListClientSecret ?? ''}
-                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
+                  value={form?.kitsuPassword ?? ''}
+                  onChange={(e) => set({ kitsuPassword: e.currentTarget.value || null })}
                 />
-              </div>
-            </>
-          ),
-        )}
-        {row(
-          'mal',
-          'MyAnimeList',
-          true,
-          isAdmin && (
-            <>
-              <SettingsHelp>
-                <Trans>
-                  Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL{' '}
-                  <MonoValue value={`${origin}/api/v1/scrobble/oauth/mal`} copy wrap />
-                </Trans>
-              </SettingsHelp>
+              </div>,
+            )}
+            {row(
+              'mangaupdates',
+              'MangaUpdates',
+              false,
               <div className="settings-field-grid" data-pairs>
                 <TextInput
-                  label={t`Client ID`}
+                  label={t`Username`}
                   autoComplete="off"
-                  value={form?.malClientId ?? ''}
-                  onChange={(e) => set({ malClientId: e.currentTarget.value })}
+                  value={form?.mangaUpdatesUsername ?? ''}
+                  onChange={(e) => set({ mangaUpdatesUsername: e.currentTarget.value })}
                 />
                 <TextInput
-                  label={t`Client secret`}
+                  label={t`Password`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={appSecretSaved('malClientSecret') ? t`Saved` : undefined}
+                  placeholder={form?.mangaUpdatesPasswordSet ? t`Saved` : undefined}
                   rightSection={
-                    appSecretSaved('malClientSecret')
-                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('malClientSecret', 'malClientSecretSet'))
+                    form?.mangaUpdatesPasswordSet
+                      ? removeSaved(t`Remove the saved password`, () => clearSecret('mangaUpdatesPassword', 'mangaUpdatesPasswordSet'))
                       : undefined
                   }
                   rightSectionPointerEvents="all"
-                  value={form?.malClientSecret ?? ''}
-                  onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
+                  value={form?.mangaUpdatesPassword ?? ''}
+                  onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value || null })}
                 />
-              </div>
-            </>
-          ),
-        )}
-        {row(
-          'mangabaka',
-          'MangaBaka',
-          false,
-          <TextInput
-            label={t`Personal Access Token`}
-            description={t`From your MangaBaka settings. No OAuth needed.`}
-            type="password"
-            autoComplete="new-password"
-            placeholder={form?.mangaBakaTokenSet ? t`Saved` : 'mb-...'}
-            rightSection={
-              form?.mangaBakaTokenSet
-                ? removeSaved(t`Remove the saved token`, () => clearSecret('mangaBakaToken', 'mangaBakaTokenSet'))
-                : undefined
-            }
-            rightSectionPointerEvents="all"
-            value={form?.mangaBakaToken ?? ''}
-            onChange={(e) => set({ mangaBakaToken: e.currentTarget.value || null })}
-          />,
-        )}
-        {row(
-          'kitsu',
-          'Kitsu',
-          false,
-          <div className="settings-field-grid" data-pairs>
-            <TextInput
-              label={t`Email`}
-              autoComplete="off"
-              value={form?.kitsuEmail ?? ''}
-              onChange={(e) => set({ kitsuEmail: e.currentTarget.value })}
-            />
-            <TextInput
-              label={t`Password`}
-              type="password"
-              autoComplete="new-password"
-              placeholder={form?.kitsuPasswordSet ? t`Saved` : undefined}
-              rightSection={
-                form?.kitsuPasswordSet
-                  ? removeSaved(t`Remove the saved password`, () => clearSecret('kitsuPassword', 'kitsuPasswordSet'))
-                  : undefined
+              </div>,
+            )}
+            <SettingRow
+              ref={pages.rowRef('send')}
+              icon={IconSend}
+              label={t`Send updates`}
+              disabled={!data}
+              value={
+                data &&
+                (isAdmin
+                  ? plural(data.intervalMinutes, { 1: 'Every minute', other: 'Every # minutes' })
+                  : data.planToRead
+                    ? t`Unread series go in as plan-to-read`
+                    : t`Only series you have read`)
               }
-              rightSectionPointerEvents="all"
-              value={form?.kitsuPassword ?? ''}
-              onChange={(e) => set({ kitsuPassword: e.currentTarget.value || null })}
+              onOpen={() => pages.open('send')}
             />
-          </div>,
+          </SettingsRows>
         )}
-        {row(
-          'mangaupdates',
-          'MangaUpdates',
-          false,
-          <div className="settings-field-grid" data-pairs>
-            <TextInput
-              label={t`Username`}
-              autoComplete="off"
-              value={form?.mangaUpdatesUsername ?? ''}
-              onChange={(e) => set({ mangaUpdatesUsername: e.currentTarget.value })}
-            />
-            <TextInput
-              label={t`Password`}
-              type="password"
-              autoComplete="new-password"
-              placeholder={form?.mangaUpdatesPasswordSet ? t`Saved` : undefined}
-              rightSection={
-                form?.mangaUpdatesPasswordSet
-                  ? removeSaved(t`Remove the saved password`, () => clearSecret('mangaUpdatesPassword', 'mangaUpdatesPasswordSet'))
-                  : undefined
-              }
-              rightSectionPointerEvents="all"
-              value={form?.mangaUpdatesPassword ?? ''}
-              onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value || null })}
-            />
-          </div>,
+        {pages.page === 'send' && (
+          <SettingsRowsDrillPage title={<Trans>Send updates</Trans>} backRef={pages.backRef} onBack={pages.back}>
+            <SettingsRows>
+              {isAdmin && (
+                <SettingRow
+                  label={t`Sync interval (minutes)`}
+                  control={
+                    <SettingsNumberInput
+                      min={5}
+                      max={1440}
+                      value={form?.intervalMinutes ?? 30}
+                      onChange={(value) => set({ intervalMinutes: value })}
+                    />
+                  }
+                />
+              )}
+              <SettingRow
+                label={t`Add unread series as plan-to-read`}
+                hint={t`Entries already on your lists are never changed.`}
+                cue={planToRead.cue}
+                disabled={!data}
+                control={
+                  <Switch checked={planToRead.value} onChange={(e) => planToRead.change(e.currentTarget.checked)} />
+                }
+              />
+            </SettingsRows>
+          </SettingsRowsDrillPage>
         )}
-      </SettingsRows>
-
-      <SettingsRowsBlock>
-        <Stack gap="sm">
-          <SettingsGroupTitle>
-            <Trans>All trackers</Trans>
-          </SettingsGroupTitle>
-          {isAdmin && (
-            <SettingsNumberInput
-              label={t`Sync interval (minutes)`}
-              min={5}
-              max={1440}
-              value={form?.intervalMinutes ?? 30}
-              onChange={(value) => set({ intervalMinutes: value })}
-            />
-          )}
-          <Switch
-            label={t`Add unread series as plan-to-read`}
-            description={t`Entries already on your lists are never changed.`}
-            checked={form?.planToRead ?? false}
-            onChange={(e) => {
-              const checked = e.currentTarget.checked
-              set({ planToRead: checked })
-            }}
-          />
-        </Stack>
-      </SettingsRowsBlock>
+      </SettingsRowsDrill>
     </SettingsSection>
   )
 }
@@ -317,7 +408,11 @@ function useTrackerText() {
    * One word for where a tracker stands. `needsApp` is set for an admin looking at a tracker that
    * signs in through an API client registered on the instance (AniList, MyAnimeList).
    */
-  const trackerStatus = (connection: ScrobbleConnection | undefined, needsApp: boolean): RowStatus | null => {
+  const trackerStatus = (
+    connection: ScrobbleConnection | undefined,
+    needsApp: boolean,
+    signedOut: boolean,
+  ): RowStatus | null => {
     if (!connection) return null
     const saved = ownDetails(connection)
     if (backingOff(connection)) return { tone: 'warn', label: t`Paused` }
@@ -327,6 +422,8 @@ function useTrackerText() {
     }
     if (saved === false) return { tone: 'neutral', label: t`Not set up` }
     if (saved === true) return { tone: 'danger', label: t`Can't sign in` }
+    // It worked before: the same sign-in the Needs you list asks for.
+    if (signedOut) return { tone: 'danger', label: t`Sign in again` }
     return { tone: 'neutral', label: t`Not connected` }
   }
 
@@ -344,17 +441,11 @@ function useTrackerText() {
         connection.animeList && connection.animeSignals && t`Anime steers recommendations`,
         connection.mangaList && t`Manga list steers recommendations`,
       ]
-      const name = connection.username
-      return (
-        <MetaList
-          inline
-          items={[name && t`Signed in as ${name}`, ...(syncing.some(Boolean) ? syncing : [t`Nothing syncs`])]}
-        />
-      )
+      return <MetaList inline items={syncing.some(Boolean) ? syncing : [t`Nothing syncs`]} />
     }
     if (!connection.configured) {
       if (!isAdmin) return t`An admin has to set this tracker up first.`
-      return needsApp ? t`Nothing syncs until the API client is set up.` : t`Add the sign-in details below.`
+      return needsApp ? t`Nothing syncs until the API client is set up.` : t`No sign-in details saved.`
     }
     const saved = ownDetails(connection)
     if (saved === false) return t`No sign-in details saved.`
@@ -362,7 +453,26 @@ function useTrackerText() {
     return t`Connect your account on the Scrobble page.`
   }
 
-  return { trackerStatus, trackerSummary }
+  /**
+   * When the last sync ran, or when it starts again. The time is of the pass over every tracker, and the server
+   * writes it after a failed one too, so it says nothing about how that went.
+   */
+  const trackerNote = (connection: ScrobbleConnection | undefined, lastSyncAt: string | null | undefined): ReactNode => {
+    if (!connection) return null
+    if (backingOff(connection)) {
+      const time = formatTime(connection.backOffUntil!)
+      return t`Waits until ${time}`
+    }
+    if (!connection.connected || !lastSyncAt) return null
+    if (!connection.syncReading && !connection.importProgress && !connection.syncRatings) return null
+    return (
+      <Trans>
+        Last sync <TimeAgo value={lastSyncAt} />
+      </Trans>
+    )
+  }
+
+  return { trackerStatus, trackerSummary, trackerNote }
 }
 
 const splitLibraryIds = (ids: string | null | undefined) =>
@@ -436,6 +546,10 @@ export function KavitaCard() {
 
   const extra: SaveGroup = {
     dirty: ownerDirty || librariesDirty,
+    unsaved: [
+      ownerDirty && t`Attribute Kavita's reading to`,
+      librariesDirty && t`Scrobble reading from these libraries`,
+    ].filter((name) => name !== false),
     saving: saveOwner.isPending || saveScrobble.isPending,
     commit: async () => {
       if (ownerDirty) await saveOwner.mutateAsync(owner === null ? null : Number(owner))
@@ -457,6 +571,8 @@ export function KavitaCard() {
       name="kavita"
       extra={extra}
       title="Kavita"
+      icon={IconBooks}
+      hint={t`Scans new chapters in, and what you read there counts in Maki.`}
       description={t`The API key is under User Settings, 3rd Party Clients in Kavita.`}
       fields={[
         { key: 'url', label: t`URL`, placeholder: 'http://localhost:5000' },
@@ -478,94 +594,98 @@ export function KavitaCard() {
 
 export function ImportListSettingsSection() {
   const { can } = useAuth()
-  return can('Admin') ? <ImportListSettingsAdmin /> : <ImportListSettingsCard />
+  return can('Admin') ? <ImportListSettingsAdmin /> : <ImportListSettingsMember />
 }
 
-function ImportListSettingsAdmin() {
-  const form = useImportListInstanceForm()
-  return <ImportListSettingsCard form={form} />
-}
-
-function ImportListSettingsCard({ form }: { form?: ReturnType<typeof useImportListInstanceForm> }) {
+function ImportListSettingsMember() {
+  const query = useImportLists()
   return (
     <SettingsSection
       id="import-lists"
       title={<Trans>Import lists</Trans>}
-      dirty={form?.dirty}
-      saving={form?.saving}
-      onDiscard={form?.reset}
-      onSave={form?.save}
+      icon={IconListDetails}
+      summary={
+        <SettingsSummary query={query}>
+          {() => {
+            const on = query.data!.trackers.filter((tr) => tr.connected && tr.prefs.enabled).length
+            if (query.data!.enabled === false || on === 0) return <Trans>Off</Trans>
+            return <Plural value={on} one="From # tracker" other="From # trackers" />
+          }}
+        </SettingsSummary>
+      }
       panelProps={{ p: 0 }}
     >
-      {form && (
-        <SettingsRowsBlock>
-          <ImportListInstanceControls form={form} />
-        </SettingsRowsBlock>
-      )}
       <ImportListsSection />
     </SettingsSection>
   )
 }
 
-function useImportListInstanceForm() {
-  const { data } = useImportListSettings()
-  const save = useSaveImportListSettings()
-  const [form, setForm] = useState<ImportListSettings | null>(null)
-  // Tracks whether the user has touched the form since the last seed/save, so a background
-  // refetch can rebase onto newer server values without clobbering an in-progress edit.
-  const editedRef = useRef(false)
-
-  useEffect(() => {
-    if (data && !editedRef.current) setForm(data)
-  }, [data])
-
-  const set = (patch: Partial<ImportListSettings>) => {
-    editedRef.current = true
-    setForm((f) => (f ? { ...f, ...patch } : f))
-  }
-  const dirty = form !== null && data !== undefined && JSON.stringify(form) !== JSON.stringify(data)
-
-  return {
-    data,
-    form,
-    set,
-    dirty,
-    saving: save.isPending,
-    reset: () => {
-      editedRef.current = false
-      if (data) setForm(data)
-    },
-    save: () =>
-      form &&
-      save.mutate(form, {
-        onSuccess: () => {
-          editedRef.current = false
-          notifications.show({ message: now`Saved`, color: 'var(--ok)' })
-        },
-      }),
-  }
-}
-
-function ImportListInstanceControls({ form: { data, form, set } }: { form: ReturnType<typeof useImportListInstanceForm> }) {
+function ImportListSettingsAdmin() {
   const { t } = useLingui()
+  const query = useImportListSettings()
+  const { data } = query
+  const save = useSaveImportListSettings({ silent: true })
+  const { mutateAsync } = useSaveImportListSettings({ atOnce: true })
+  const enabled = useInstantSave({
+    value: data?.enabled ?? true,
+    save: (checked) => mutateAsync({ enabled: checked }),
+  })
+  const interval = t`Sync interval (minutes)`
+  const fields = useWaitingFields<{ intervalMinutes: number }>(data, { intervalMinutes: 15 }, { intervalMinutes: interval })
 
   return (
-    <Stack gap="xs">
-      <Switch
-        label={t`Enable import lists for everyone`}
-        checked={form?.enabled ?? true}
-        disabled={data === undefined}
-        onChange={(e) => set({ enabled: e.currentTarget.checked })}
-      />
-      <SettingsNumberInput
-        label={t`Sync interval (minutes)`}
-        min={15}
-        max={1440}
-        value={form?.intervalMinutes ?? 15}
-        disabled={data === undefined}
-        onChange={(value) => set({ intervalMinutes: value })}
-      />
-    </Stack>
+    <SettingsSection
+      id="import-lists"
+      title={<Trans>Import lists</Trans>}
+      icon={IconListDetails}
+      summary={
+        <SettingsSummary query={query}>
+          {() => {
+            const { enabled: on, intervalMinutes } = query.data!
+            if (!on) return t`Off`
+            return intervalMinutes % 60 === 0
+              ? plural(intervalMinutes / 60, { 1: 'On, every hour', other: 'On, every # hours' })
+              : plural(intervalMinutes, { 1: 'On, every minute', other: 'On, every # minutes' })
+          }}
+        </SettingsSummary>
+      }
+      dirty={fields.unsaved.length > 0}
+      unsaved={fields.unsaved}
+      saving={save.isPending}
+      saveError={save.error}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+      onDiscard={() => {
+        save.reset()
+        fields.discard()
+      }}
+      onSave={() => {
+        const sent = fields.changes
+        save.mutate(sent, { onSuccess: () => fields.saved(sent) })
+      }}
+      panelProps={{ p: 0 }}
+    >
+      <SettingsRows>
+        <SettingRow
+          label={t`Enable import lists for everyone`}
+          cue={enabled.cue}
+          disabled={!data}
+          control={<Switch checked={enabled.value} onChange={(e) => enabled.change(e.currentTarget.checked)} />}
+        />
+        <SettingRow
+          label={interval}
+          disabled={!data}
+          control={
+            <SettingsNumberInput
+              min={15}
+              max={1440}
+              value={fields.values.intervalMinutes}
+              onChange={(intervalMinutes) => fields.set({ intervalMinutes })}
+            />
+          }
+        />
+      </SettingsRows>
+      <ImportListsSection />
+    </SettingsSection>
   )
 }
 

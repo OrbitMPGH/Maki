@@ -41,7 +41,7 @@ Kavita series with a very different name does not link to a series in Maki.
 
 ## Read status
 
-Under **Settings → Reading → Kavita read sync**:
+Under **Settings → Reading → Kavita read status**:
 
 - **Send read marks to Kavita** sends reads from Maki to Kavita. It only applies to series
   that match a Kavita series.
@@ -61,5 +61,5 @@ Integrations → Kavita → Attribute Kavita's reading to**. If empty, the lowes
 used. Only that account imports from Kavita or pushes reads back. If the read sync switches say
 **Kavita's reading belongs to another Maki account**, the chosen account is not yours.
 
-**Scrobble reading from these libraries** on the same card limits which Kavita libraries are read.
+**Scrobble reading from these libraries** in the same row limits which Kavita libraries are read.
 Leave it empty to read all of them.

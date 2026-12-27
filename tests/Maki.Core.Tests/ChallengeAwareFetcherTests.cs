@@ -25,6 +25,8 @@ public class ChallengeAwareFetcherTests
 
         public int FlareStatus { get; set; } = 200;
 
+        public string FlareHtml { get; set; } = "<html>solved</html>";
+
         public string FlareCookies { get; set; } =
             """[{"name":"cf_clearance","value":"abc"},{"name":"toonily-mature","value":"1"}]""";
 
@@ -53,7 +55,7 @@ public class ChallengeAwareFetcherTests
                         await gate(inFlight).WaitAsync(ct);
                     }
 
-                    var solution = $$"""{"status":"ok","solution":{"status":{{FlareStatus}},"response":"<html>solved</html>","userAgent":"FlareUA","cookies":"""
+                    var solution = $$"""{"status":"ok","solution":{"status":{{FlareStatus}},"response":{{JsonSerializer.Serialize(FlareHtml)}},"userAgent":"FlareUA","cookies":"""
                         + FlareCookies + "}}";
                     return new HttpResponseMessage(HttpStatusCode.OK)
                     {
@@ -97,6 +99,58 @@ public class ChallengeAwareFetcherTests
         var fetcher = new ChallengeAwareFetcher(
             factory, new FlareSolverrClient(factory), new Settings(flareUrl), NullLogger<ChallengeAwareFetcher>.Instance);
         return (fetcher, handler);
+    }
+
+    private static HttpResponseMessage Challenge(HttpRequestMessage _) => new(HttpStatusCode.Forbidden) { Content = new StringContent("") };
+
+    [Theory]
+    [InlineData(200, true)]
+    [InlineData(403, false)]
+    public async Task A_refused_browser_session_is_not_kept(int status, bool kept)
+    {
+        var (fetcher, handler) = Build();
+        handler.FlareStatus = status;
+
+        await fetcher.GetBrowserSessionAsync(Target, ProxyRoute.Direct);
+
+        Assert.Equal(kept, fetcher.SessionHeadersFor("example.test", "r", ProxyRoute.Direct).ContainsKey("Cookie"));
+    }
+
+    [Fact]
+    public async Task A_solve_that_still_shows_the_challenge_is_a_failure_and_its_cookies_are_not_kept()
+    {
+        var (fetcher, handler) = Build();
+        handler.OnTarget = Challenge;
+        handler.FlareHtml = "<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>";
+
+        await Assert.ThrowsAsync<ChallengeNotSolvedException>(() => fetcher.GetHtmlAsync(Target));
+        await Assert.ThrowsAsync<ChallengeNotSolvedException>(() => fetcher.GetBrowserSessionAsync(Target, ProxyRoute.Direct));
+
+        Assert.False(fetcher.SessionHeadersFor("example.test", "r", ProxyRoute.Direct).ContainsKey("Cookie"));
+    }
+
+    [Theory]
+    [InlineData(403, false)]
+    [InlineData(404, true)]
+    public async Task A_refused_solve_leaves_no_session(int status, bool kept)
+    {
+        var (fetcher, handler) = Build();
+        handler.OnTarget = Challenge;
+        handler.FlareStatus = status;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => fetcher.GetHtmlAsync(Target));
+
+        Assert.Equal(kept, fetcher.SessionHeadersFor("example.test", "r", ProxyRoute.Direct).ContainsKey("Cookie"));
+    }
+
+    [Fact]
+    public async Task A_series_called_just_a_moment_is_content()
+    {
+        var (fetcher, handler) = Build();
+        handler.OnTarget = Challenge;
+        handler.FlareHtml = "<html><head><title>Just a Moment, Please chapter 3</title></head><body>pages</body></html>";
+
+        Assert.Contains("pages", await fetcher.GetHtmlAsync(Target));
     }
 
     [Fact]

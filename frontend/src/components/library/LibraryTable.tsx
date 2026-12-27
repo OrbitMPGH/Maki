@@ -372,6 +372,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
       aria-rowindex={rowIndex}
       className="library-table-row"
       data-series-id={series.id}
+      data-reflow={`series:${series.id}`}
       data-selected={selected || undefined}
       data-offline={offline}
       onClick={(e) => {

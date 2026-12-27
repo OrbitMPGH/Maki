@@ -163,12 +163,113 @@ public class KitsuTrackerTests
     // An HttpClient timeout is a TaskCanceledException; it escaped as a cancellation, ended the whole sync
     // pass for every later user and answered the status page with a 500 (bug hunt L02-03).
     [Fact]
+    public async Task Two_calls_at_once_spend_the_refresh_token_once()
+    {
+        const int user = 77;
+        var tokens = new TokenStore
+        {
+            Token = new ScrobbleToken
+            {
+                UserId = user, Service = "kitsu", AccessToken = "old", RefreshToken = "once", ExpiresAt = DateTime.UtcNow.AddMinutes(-1),
+            },
+        };
+        var handler = new RecordingHandler()
+            .On("/token", () =>
+            {
+                Thread.Sleep(100);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"access_token":"fresh","refresh_token":"next","expires_in":2592000}"""),
+                };
+            });
+        var kitsu = Build(handler, tokens);
+
+        var both = await Task.WhenAll(
+            Task.Run(() => kitsu.AuthenticatedAsync(user)), Task.Run(() => kitsu.AuthenticatedAsync(user)));
+
+        Assert.Equal([true, true], both);
+        Assert.Single(handler.Urls, u => u.Contains("/token"));
+    }
+
+    [Fact]
     public async Task ALoginThatTimesOutReadsAsNotConnected()
     {
         var handler = new RecordingHandler().On("/token", () => throw new TaskCanceledException("timed out"));
         var kitsu = Build(handler, new TokenStore());
 
         Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        Assert.False(kitsu.SignInRefused(MakiUserId));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task OnlyALoginTheSiteTurnsDownCountsAsRefused(HttpStatusCode status, bool refused)
+    {
+        var kitsu = Build(new RecordingHandler().On("/token", "{}", status), new TokenStore());
+
+        Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+        Assert.Equal(refused, kitsu.SignInRefused(MakiUserId));
+
+        kitsu.Forget(MakiUserId);
+        Assert.False(kitsu.SignInRefused(MakiUserId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARefusedRefreshSignsInAgain_AndARefusedSignInIsRemembered(bool loginRefused)
+    {
+        var tokens = new TokenStore
+        {
+            Token = new ScrobbleToken
+            {
+                UserId = MakiUserId, Service = "kitsu", AccessToken = "revoked", RefreshToken = "old",
+                ExpiresAt = DateTime.UtcNow.AddDays(20), Username = "reader",
+            },
+        };
+        RecordingHandler handler = null!;
+        handler = new RecordingHandler()
+            .On("/token", () => new HttpResponseMessage(
+                loginRefused || handler.Bodies[^1].Contains("grant_type=refresh_token") ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"access_token":"fresh","refresh_token":"next"}"""),
+            })
+            .On("filter[self]=true", ProfileJson)
+            .On("/library-entries", () => new HttpResponseMessage(
+                handler.Requests[^1].Headers.Authorization!.Parameter == "fresh" ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(EntryJson()),
+            });
+        var kitsu = Build(handler, tokens);
+
+        if (loginRefused)
+        {
+            await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+            Assert.True(kitsu.SignInRefused(MakiUserId));
+            Assert.Equal("", tokens.Token!.AccessToken);
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+
+            // Neither a status poll nor another request sends the refused sign-in again.
+            var sent = handler.Requests.Count;
+            await Assert.ThrowsAsync<TrackerSignInRefusedException>(() => kitsu.GetEntryAsync(MakiUserId, "8"));
+            Assert.Equal(sent, handler.Requests.Count);
+
+            kitsu.Forget(MakiUserId);
+            tokens.Token = new ScrobbleToken
+            {
+                UserId = MakiUserId, Service = "kitsu", AccessToken = "x", RefreshToken = "old", ExpiresAt = DateTime.UtcNow.AddDays(-1),
+            };
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+            sent = handler.Requests.Count;
+            Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+            Assert.Equal((sent, null), (handler.Requests.Count, tokens.Token!.RefreshToken));
+        }
+        else
+        {
+            Assert.Equal(3, (await kitsu.GetEntryAsync(MakiUserId, "8")).ProgressChapter);
+            Assert.False(kitsu.SignInRefused(MakiUserId));
+        }
     }
 
     [Fact]

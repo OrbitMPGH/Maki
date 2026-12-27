@@ -81,6 +81,10 @@ internal class MdRelationshipAttributes
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
+    /// <summary>The uploader's name, present when the relationship is "user".</summary>
+    [JsonPropertyName("username")]
+    public string? Username { get; set; }
+
     /// <summary>The group is the official publisher's account (Manga UP!, Comikey).</summary>
     [JsonPropertyName("official")]
     public bool Official { get; set; }

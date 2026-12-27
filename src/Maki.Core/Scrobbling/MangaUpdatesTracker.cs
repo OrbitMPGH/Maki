@@ -72,6 +72,7 @@ public class MangaUpdatesTracker(
     private DateTime Now => Time.GetUtcNow().UtcDateTime;
 
     private readonly ConcurrentDictionary<int, (DateTime CheckedAt, bool Ok)> _authCache = new();
+    private readonly ConcurrentDictionary<int, bool> _signInRefused = new();
     private readonly ConcurrentDictionary<int, SemaphoreSlim> _loginGates = new();
     private readonly ConcurrentDictionary<int, DateTime> _loggedInAt = new();
     private readonly ConcurrentDictionary<int, SemaphoreSlim> _writeGates = new();
@@ -108,9 +109,10 @@ public class MangaUpdatesTracker(
     private sealed record SeriesInfo(string Title, bool? Completed, int? LatestChapter);
 
     /// <summary>A non-success answer, kept apart so callers can tell a validation 400 from the rest.</summary>
-    private sealed class StatusException(int status, string message) : TrackerException(message)
+    private sealed class StatusException(int status, bool fromApi, string message) : TrackerException(message)
     {
         public int Status { get; } = status;
+        public bool FromApi { get; } = fromApi;
     }
 
     private enum Relogin
@@ -176,6 +178,7 @@ public class MangaUpdatesTracker(
     public void Forget(int userId)
     {
         _authCache.TryRemove(userId, out _);
+        _signInRefused.TryRemove(userId, out _);
         _loggedInAt.TryRemove(userId, out _);
         _ratings.TryRemove(userId, out _);
         _ratingFailedAt.TryRemove(userId, out _);
@@ -184,6 +187,8 @@ public class MangaUpdatesTracker(
             _listIds.TryRemove(key, out _);
         }
     }
+
+    public bool SignInRefused(int userId) => _signInRefused.ContainsKey(userId);
 
     private bool RecentlyFailed(int userId) =>
         _authCache.TryGetValue(userId, out var cached) && !cached.Ok && Now - cached.CheckedAt < AuthFailureTtl;
@@ -217,8 +222,18 @@ public class MangaUpdatesTracker(
                 ["username"] = await AccountUsernameAsync(userId, ct),
                 ["password"] = await PasswordAsync(userId, ct),
             };
-            var response = await RequestAsync(userId, HttpMethod.Put, "/account/login", body,
-                auth: false, ct: ct);
+            JsonElement response;
+            try
+            {
+                response = await RequestAsync(userId, HttpMethod.Put, "/account/login", body, auth: false, ct: ct);
+            }
+            // A 403 without the site's own answer comes from something in between and says nothing about the password.
+            catch (StatusException e) when (e.Status is 400 or 401 || e is { Status: 403, FromApi: true })
+            {
+                _signInRefused[userId] = true;
+                throw;
+            }
+
             var sessionToken = response.ValueKind == JsonValueKind.Object &&
                                response.TryGetProperty("context", out var context) &&
                                context.ValueKind == JsonValueKind.Object
@@ -239,6 +254,7 @@ public class MangaUpdatesTracker(
             }, ct);
             _loggedInAt[userId] = Now;
             _authCache.TryRemove(userId, out _);
+            _signInRefused.TryRemove(userId, out _);
             await FetchProfileAsync(userId, sessionToken, ct);
         }
         finally
@@ -422,7 +438,7 @@ public class MangaUpdatesTracker(
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new StatusException(status,
+                    throw new StatusException(status, responseBody.TrimStart().StartsWith('{'),
                         $"MangaUpdates API {method} {path} failed ({status}): {Truncate(responseBody)}");
                 }
 

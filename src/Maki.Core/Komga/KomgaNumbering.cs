@@ -56,11 +56,13 @@ public static class KomgaNumbering
 
     /// <summary>
     /// The <c>numberSort</c> groups a tracker update to <paramref name="upTo"/> newly marks read: at
-    /// or below it, with no book read yet. Never unmarks anything, matching Komga.
+    /// or below it, with no book read yet. Never unmarks anything, matching Komga. Mihon keeps numbers as
+    /// 32-bit floats, so its 5.2 arrives as 5.19999980926514 and both sides are compared as floats. Its 0
+    /// means nothing read, not chapter 0.
     /// </summary>
     public static List<double> NewlyRead(IReadOnlyList<(double NumberSort, bool Read)> books, double upTo) =>
         books.GroupBy(b => b.NumberSort)
-            .Where(g => g.Key <= upTo && !g.Any(b => b.Read))
+            .Where(g => upTo > 0 && (float)g.Key <= (float)upTo && !g.Any(b => b.Read))
             .Select(g => g.Key)
             .Order()
             .ToList();

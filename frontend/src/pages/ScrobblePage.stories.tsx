@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
-import { http } from 'msw'
+import { expect, fn, waitFor, within } from 'storybook/test'
+import { http, HttpResponse } from 'msw'
 import { api, failWith, minutesAgo, neverResolve } from '../../.storybook/mocks/api'
 import {
   scrobbleStatus,
@@ -73,6 +73,34 @@ export const MixedConnections: Story = {
     await expect(await body.findByText("Can't sign in with the saved details.")).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /^AniList\W+Connected$/ }))
     await expect(await body.findByRole('button', { name: 'Disconnect' })).toBeVisible()
+  },
+}
+
+const disconnected = fn()
+
+/** A sign-in the site let go of can be renewed or given up. */
+export const SignedOutTracker: Story = {
+  beforeEach: () => {
+    disconnected.mockClear()
+  },
+  parameters: {
+    msw: [
+      http.post(api('/scrobble/auth/mal/disconnect'), () => {
+        disconnected()
+        return HttpResponse.json({ message: 'Disconnected.' })
+      }),
+      ...scrobbleHandlers({
+        ...scrobbleStatusMixed,
+        connections: scrobbleStatusMixed.connections.map((c) => (c.service === 'mal' ? { ...c, savedDetails: true } : c)),
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^MyAnimeList\W+Not connected$/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('button', { name: 'Connect' })).toBeVisible()
+    await userEvent.click(body.getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() => expect(disconnected).toHaveBeenCalledOnce())
   },
 }
 

@@ -7,7 +7,7 @@ import { MetaList } from './ui/MetaList'
 
 /**
  * A naming format field with Sonarr's "?" token picker beside it. The value is controlled by the
- * caller, which is what saves it — this only edits the string and inserts tokens at the caret.
+ * caller, whose Save stores it: this only edits the string and inserts tokens at the caret.
  */
 export function NamingFormatInput({
   label,
@@ -21,7 +21,6 @@ export function NamingFormatInput({
   error,
   mode = 'file',
   onChange,
-  onCommit,
 }: {
   label: string
   /** Optional inline element rendered beside the label, such as a New pill. */
@@ -38,8 +37,6 @@ export function NamingFormatInput({
   error?: string
   mode?: 'file' | 'display'
   onChange: (value: string) => void
-  /** Called when the field loses focus, so a save happens once rather than per keystroke. */
-  onCommit: () => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -66,7 +63,6 @@ export function NamingFormatInput({
         spellCheck={false}
         styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
         onChange={(e) => onChange(e.currentTarget.value)}
-        onBlur={onCommit}
         // Mantine leaves a rightSection non-interactive unless told otherwise, which makes the
         // button look clickable and do nothing.
         rightSectionPointerEvents="all"
@@ -103,12 +99,7 @@ export function NamingFormatInput({
       <NamingTokenModal
         opened={pickerOpen}
         mode={mode}
-        // Closing the picker is what commits tokens inserted through it: the field was already
-        // blurred when the button was clicked, so nothing else would fire onCommit afterwards.
-        onClose={() => {
-          setPickerOpen(false)
-          onCommit()
-        }}
+        onClose={() => setPickerOpen(false)}
         format={value}
         onChange={onChange}
       />

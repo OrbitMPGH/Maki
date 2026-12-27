@@ -1,7 +1,9 @@
 using System.IO.Compression;
+using Maki.Api.Configuration;
 using Maki.Core.ComicInfo;
 using Maki.Core.Download;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Reading;
@@ -24,6 +26,7 @@ public sealed class ChapterPartJoiner(
     NamingService naming,
     ChapterFileQualityService quality,
     SourceRegistry sources,
+    AppPaths paths,
     ILogger<ChapterPartJoiner> logger)
 {
     /// <summary>
@@ -150,12 +153,12 @@ public sealed class ChapterPartJoiner(
             return false;
         }
 
-        var dir = Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder, Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(paths.PageHashDir, Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(dir);
             var pages = new List<string>();
-            using (var archive = ZipFile.OpenRead(path))
+            using (var archive = LegacyText.OpenZip(path))
             {
                 foreach (var name in CbzReader.PageNames(archive))
                 {

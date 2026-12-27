@@ -25,13 +25,13 @@ public class AuthOidcLinkChallengeTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     /// <summary>Stands in for the real OIDC handler and fails the way a provider rejection does.</summary>
-    private sealed class ThrowingAuthenticationService : IAuthenticationService
+    private sealed class ThrowingAuthenticationService(Exception? failure = null) : IAuthenticationService
     {
         public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme) =>
             throw new NotImplementedException();
 
         public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) =>
-            throw new OpenIdConnectProtocolException("provider rejected the request");
+            throw failure ?? new OpenIdConnectProtocolException("provider rejected the request");
 
         public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) =>
             throw new NotImplementedException();
@@ -81,6 +81,20 @@ public class AuthOidcLinkChallengeTests : IDisposable
         OidcLinkIntent.Issue(scratch, userId);
         var setCookie = scratch.Response.Headers.SetCookie.ToString();
         return setCookie[..setCookie.IndexOf(';')];
+    }
+
+    [Fact]
+    public async Task A_provider_that_is_down_sends_the_visitor_back_with_a_reason()
+    {
+        var userId = _db.SeedUser("ada");
+        // What ConfigurationManager throws when the discovery document cannot be read.
+        var down = new ThrowingAuthenticationService(new InvalidOperationException("IDX20803: Unable to obtain configuration"));
+        var controller = await ControllerAsync(userId, down);
+
+        Assert.Equal("/login?ssoError=providerUnreachable",
+            Assert.IsType<RedirectResult>(await controller.OidcChallenge(null)).Url);
+        Assert.Equal("/settings?oidcLinkError=providerUnreachable",
+            Assert.IsType<RedirectResult>(await controller.OidcLink()).Url);
     }
 
     [Fact]

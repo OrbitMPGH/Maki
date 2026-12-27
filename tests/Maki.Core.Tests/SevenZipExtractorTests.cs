@@ -308,6 +308,24 @@ public class SevenZipExtractorTests : IDisposable
     // ---- End-to-end integration tests with real 7-Zip binary ----
 
     [SevenZipFact]
+    public void A_small_archive_only_7zip_can_read_is_listed_and_repacked_by_it()
+    {
+        // SharpCompress lists Deflate64 in a 7z and cannot unpack it.
+        var archive = Build7z("small.cb7", solid: true, password: null, method: "Deflate64",
+            ("c1/p001.jpg", "page-one"u8.ToArray()), ("c1/p002.jpg", "page-two"u8.ToArray()));
+        SevenZipExtractor.MinArchiveBytes = SevenZipExtractor.DefaultMinArchiveBytes;
+
+        var source = Assert.Single(ComicSourceScanner.Scan(archive));
+        var output = At("out", "small.cbz");
+        ComicSourceConverter.Materialize(source, output, useHardlinks: false);
+
+        Assert.Equal(["c1/p001.jpg", "c1/p002.jpg"], CbzReader.PageNames(output));
+        using var zip = ZipFile.OpenRead(output);
+        using var reader = new StreamReader(zip.GetEntry("c1/p002.jpg")!.Open());
+        Assert.Equal("page-two", reader.ReadToEnd());
+    }
+
+    [SevenZipFact]
     public void Solid_7z_repacks_identically_to_sharpcompress_and_filters_non_images()
     {
         var archive = Build7z("solid.cb7", solid: true,
@@ -661,7 +679,11 @@ public class SevenZipExtractorTests : IDisposable
     private string Build7z(string relativePath, bool solid, params (string Name, byte[] Bytes)[] entries) =>
         Build7z(relativePath, solid, password: null, entries);
 
-    private string Build7z(string relativePath, bool solid, string? password, params (string Name, byte[] Bytes)[] entries)
+    private string Build7z(string relativePath, bool solid, string? password, params (string Name, byte[] Bytes)[] entries) =>
+        Build7z(relativePath, solid, password, method: null, entries);
+
+    private string Build7z(
+        string relativePath, bool solid, string? password, string? method, params (string Name, byte[] Bytes)[] entries)
     {
         var tool = SevenZipExtractor.Current ?? throw new InvalidOperationException("7-Zip tool not available");
         var stage = At("stage-" + Guid.NewGuid().ToString("N")[..8]);
@@ -690,6 +712,11 @@ public class SevenZipExtractorTests : IDisposable
             psi.ArgumentList.Add(solid ? "-ms=on" : "-ms=off");
             psi.ArgumentList.Add("-y");
             psi.ArgumentList.Add("-bd");
+            if (method is not null)
+            {
+                psi.ArgumentList.Add("-m0=" + method);
+            }
+
             if (password is not null)
             {
                 psi.ArgumentList.Add("-p" + password);

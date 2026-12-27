@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { Plural } from '@lingui/react/macro'
 import type { BacklogSeriesDto } from '../../../api/stats'
-import { SeriesLink } from '../SeriesLink'
+import { SeriesLine } from '../../../components/ui/SeriesLine'
 
 /**
  * One stacked read/unread bar per series, widest bar set by whichever series holds the most
@@ -18,7 +18,7 @@ export function BacklogBars({ items }: { items: BacklogSeriesDto[] }) {
         return (
           <Fragment key={s.seriesId}>
             <div className="stats-stack-label" title={s.title}>
-              <SeriesLink id={s.seriesId} title={s.title} />
+              <SeriesLine size="sm" seriesId={s.seriesId} title={s.title} />
             </div>
             <div className="stats-stack-bar">
               <span className="stats-stack-seg is-read" style={{ width: `${(s.read / widest) * 100}%` }} />

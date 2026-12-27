@@ -4,6 +4,16 @@ namespace Maki.Core.Tests;
 
 public class NaturalFileNameComparerTests
 {
+    [Fact]
+    public void AFolderIsReadBeforeOnesWhoseNameGoesOn()
+    {
+        string[] names = ["chapter 03.5/000.jpg", "chapter 03 extra/000.jpg", "chapter 03/001.jpg", "chapter 04/000.jpg", "chapter 03/000.jpg"];
+
+        Assert.Equal(
+            ["chapter 03/000.jpg", "chapter 03/001.jpg", "chapter 03 extra/000.jpg", "chapter 03.5/000.jpg", "chapter 04/000.jpg"],
+            names.OrderBy(n => n, NaturalFileNameComparer.Instance));
+    }
+
     private static List<string> Sort(params string[] names) =>
         names.OrderBy(n => n, NaturalFileNameComparer.Instance).ToList();
 

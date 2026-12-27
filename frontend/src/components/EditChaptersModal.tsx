@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Checkbox, Group, Modal, NumberInput, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useEditChapter, useRenumberChapters } from '../api/hooks'
@@ -9,6 +9,7 @@ import { chapterRangeLabel } from '../format'
 import { type ChapterTarget, enteredChapterLabel, numberOrNull, oneShotFor, sameChapter } from '../lib/chapterEdit'
 import { notifications } from '../lib/toast'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 /** Up to three decimals, the precision chapter numbers are stored and shown with. */
@@ -173,6 +174,7 @@ export function EditChaptersModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      dirty={changed.length > 0}
       size={MODAL_SIZE.narrow}
       title={
         <ModalHeading

@@ -7,11 +7,12 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type UseMutationResult,
 } from '@tanstack/react-query'
-import { msg, t } from '@lingui/core/macro'
+import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
-import { ApiError, api, getInitialize, xsrfHeader } from './client'
+import { ApiError, api, apiUpload, getInitialize } from './client'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { useAuth } from '../auth/AuthProvider'
@@ -26,12 +27,12 @@ import type { SeriesQueueChapterDto } from './queuePatch'
 import { obtainedCount } from '../lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
-import { activeSeries } from '../lib/series'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
 import { askSoFarSync } from '../lib/soFarSyncAsk'
 import type {
   AddSeriesRequest,
   ArchivePreview,
+  SeriesRemovalPreview,
   ArchiveSeriesRequest,
   ArchiveSeriesResponse,
   BulkArchiveSeriesRequest,
@@ -99,46 +100,6 @@ export function useSeries(enabled = true) {
  */
 export function missingCount(s: SeriesDto): number {
   return (s.wantedChapterCount || s.knownChapterCount || 0) - obtainedCount(s)
-}
-
-export interface LibraryStats {
-  total: number
-  monitored: number
-  downloaded: number
-  missing: number
-  inQueue: number
-  /** Null when nothing has ever reported read progress, so the tile can be hidden. */
-  read: number | null
-}
-
-/**
- * Library-wide tallies, derived client-side from the series list every page already holds.
- * Shared by the Library page and the Home dashboard so the two can't quote different numbers:
- * a server-side copy would be a second implementation free to drift.
- */
-export function useLibraryStats(enabled = true): LibraryStats {
-  const { data: series } = useSeries(enabled)
-  return useMemo(() => {
-    const list = activeSeries(series ?? [])
-    let downloaded = 0
-    let missing = 0
-    let monitored = 0
-    let inQueue = 0
-    let read = 0
-    let tracked = false
-    for (const s of list) {
-      downloaded += s.chapterFileCount
-      missing += Math.max(0, missingCount(s))
-      if (s.monitored) monitored++
-      inQueue += s.queuedCount + s.downloadingCount
-      // null means "never tracked" and must not read as zero, see SeriesDto.readChapterCount.
-      if (s.readChapterCount != null) {
-        tracked = true
-        read += s.readChapterCount
-      }
-    }
-    return { total: list.length, monitored, downloaded, missing, inQueue, read: tracked ? read : null }
-  }, [series])
 }
 
 export { useHasLibrary, useLibraryCoverLookup, useSeriesIdLookup } from './seriesLookup'
@@ -1258,8 +1219,10 @@ export const homeReadingKey = (limit: number) => ['home', 'reading', limit]
  * `refetchOnMount: 'always'` because reader position writes are fire-and-forget and invalidate
  * nothing; without it, coming back from `/read/:id` shows the resume page the list was built with
  * rather than where you actually stopped.
+ *
+ * `aside` is for a reader that is not the page itself: no message when it fails, and no page waits for it.
  */
-export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
+export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true, aside = false) {
   return useQuery({
     queryKey: homeReadingKey(limit),
     queryFn: () => api<HomeReadingResponse>(`/home/reading?limit=${limit}`),
@@ -1267,7 +1230,7 @@ export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
     staleTime: 30_000,
     // Refetch on return from the reader without duplicating a bundle fetch that just landed.
     refetchOnMount: (query) => Date.now() - query.state.dataUpdatedAt > 2000,
-    meta: { transitionCritical: true },
+    meta: aside ? { silent: true } : { transitionCritical: true },
   })
 }
 
@@ -1448,43 +1411,57 @@ export function useUiSettings() {
   return useApiQuery<UiSettings>(UI_SETTINGS_KEY, '/settings/ui', { staleTime: 5 * 60 * 1000 })
 }
 
-/**
- * Optimistic so consecutive patches compose: two saves fired before the first response lands must
- * not have the second one revert the first. `settings` is merged over whatever is in the cache at
- * mutate time (not a render-captured snapshot), and rolled back on error.
- */
-export function useSaveUiSettings() {
-  const queryClient = useQueryClient()
-  const key = ['settings', 'ui']
-  return useMutation({
-    mutationFn: (settings: UiSettings) => apiPut<UiSettings>('/settings/ui', settings),
-    onMutate: async (settings) => {
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<UiSettings>(key)
-      queryClient.setQueryData<UiSettings>(key, (old) => (old ? { ...old, ...settings } : settings))
-      return { previous }
-    },
-    onError: (_err, _settings, context) => {
-      if (context) queryClient.setQueryData(key, context.previous)
-    },
-    onSuccess: (saved, _settings, context) => {
-      queryClient.setQueryData(key, saved)
-      // Titles are resolved server-side, so a language change only shows up on the next fetch.
-      // Only then: reloading the whole library on every layout save is a lot of work for nothing.
-      if (saved.titleLanguage !== context?.previous?.titleLanguage) {
-        void queryClient.invalidateQueries({ queryKey: ['series'] })
-      }
-    },
+/** A change to the UI settings. The nested records take only the fields that changed. */
+export type UiSettingsPatch = Partial<Omit<UiSettings, 'homeLayout' | 'seriesSections'>> & {
+  homeLayout?: Partial<HomeLayout>
+  seriesSections?: Partial<SeriesSections>
+}
+
+const UI_SETTINGS_PATH = '/settings/ui'
+
+const mergeUiSettings = (current: UiSettings, patch: UiSettingsPatch): UiSettings => ({
+  ...current,
+  ...patch,
+  homeLayout: { ...current.homeLayout, ...patch.homeLayout },
+  seriesSections: { ...current.seriesSections, ...patch.seriesSections },
+})
+
+/** For a record some of whose fields save at once while others wait for the card's Save. */
+export interface RecordSaveOptions {
+  /** The change shows before the server has answered. Leave it off for a form, whose fields would read as saved too early. */
+  atOnce?: boolean
+  /** The caller says itself why it was not saved, so there is no toast. */
+  silent?: boolean
+}
+
+/** Callers pass only what they change. `silent` is for a row that says itself why it was not saved. */
+export function useSaveUiSettings({ silent = false }: { silent?: boolean } = {}) {
+  const save = useSaveSettingsRecord<UiSettings>(UI_SETTINGS_KEY, UI_SETTINGS_PATH, undefined, {
+    optimistic: true,
+    merge: mergeUiSettings,
+    meta: { silent },
   })
+  return save as UseMutationResult<UiSettings, Error, UiSettingsPatch, unknown>
+}
+
+/** Titles are resolved server-side, so a new title language only shows up on the next fetch of the library. */
+export function useSaveTitleLanguage() {
+  const queryClient = useQueryClient()
+  const { mutateAsync } = useSaveUiSettings({ silent: true })
+  return async (titleLanguage: string) => {
+    await mutateAsync({ titleLanguage })
+    void queryClient.invalidateQueries({ queryKey: ['series'] })
+  }
 }
 
 /** Saves one page's section layout, and nothing else, in a single request. */
 export function useSavePageLayout() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ page, sections }: { page: 'home' | 'discover'; sections: PageSection[] }) => {
-      const ui = queryClient.getQueryData<UiSettings>(['settings', 'ui'])
-      if (!ui) throw new Error(t`Settings not loaded`)
+    // In line with the settings cards, which save the same record.
+    scope: { id: UI_SETTINGS_PATH },
+    mutationFn: async ({ page, sections }: { page: 'home' | 'discover'; sections: PageSection[] }) => {
+      const ui = await api<UiSettings>(UI_SETTINGS_PATH)
       // `cardProgress: null` keeps the stored choice, so a tab with an older copy cannot undo it.
       const next: UiSettings =
         page === 'home'
@@ -1495,9 +1472,19 @@ export function useSavePageLayout() {
               cardProgress: null,
             }
           : { ...ui, discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] }, cardProgress: null }
-      return apiPut<UiSettings>('/settings/ui', next)
+      return apiPut<UiSettings>(UI_SETTINGS_PATH, next)
     },
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'ui'], saved),
+    // Only the layouts: a card's save waiting behind this one already shows its value in the cache.
+    onSuccess: (saved) =>
+      queryClient.setQueryData<UiSettings>(UI_SETTINGS_KEY, (old) =>
+        old
+          ? {
+              ...old,
+              homeLayout: { ...old.homeLayout, sections: saved.homeLayout.sections },
+              discoverLayout: saved.discoverLayout,
+            }
+          : saved,
+      ),
   })
 }
 
@@ -2012,11 +1999,16 @@ export function useAddSeries() {
   })
 }
 
+/** Removes a series. Resolves to how many of its files could not be deleted. */
+export const deleteSeriesRequest = async (id: number, deleteFiles: boolean, permanent = false): Promise<number> =>
+  (await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`))
+    ?.failedFiles ?? 0
+
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
-      apiDelete<void>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`),
+      deleteSeriesRequest(id, deleteFiles, permanent),
     onSuccess: (_, { id }) => {
       // The series page navigates to the Library right after this, before the refetch lands. A stale
       // card there would still be on screen and the poster would fly back into it.
@@ -2036,11 +2028,27 @@ function invalidateArchiveQueries(queryClient: ReturnType<typeof useQueryClient>
   for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
 }
 
+/**
+ * What removing these series takes, added up over all of them, for the dialog that asks first. A failure
+ * stays quiet, since the dialog reads without the numbers. Null asks nothing.
+ */
+export function useSeriesRemovalPreview(seriesIds: number[] | null) {
+  return useQuery({
+    queryKey: ['series-removal-preview', seriesIds],
+    queryFn: () => apiPost<SeriesRemovalPreview>('/series/removal-preview', { seriesIds }),
+    enabled: seriesIds !== null,
+    staleTime: 0,
+    gcTime: 0,
+    meta: { silent: true },
+  })
+}
+
 /** The archive and restore dialogs' figures. Fetched only while a dialog is open: the size stats every file. */
 export function useArchivePreview(id: number | null, enabled = true) {
   return useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, {
     enabled: enabled && id !== null,
     staleTime: 0,
+    meta: { silent: true },
   })
 }
 
@@ -2062,9 +2070,11 @@ export function useBulkArchiveSeries() {
   })
 }
 
-export function useRestoreSeries() {
+/** `silent` for a caller that shows the failure itself. */
+export function useRestoreSeries({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) =>
       apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
@@ -2732,7 +2742,7 @@ export function useGroupedQueueHistory(
 export function useRetryQueueItem() {
   return useApiMutation(
     (id: number) => apiPost<void>(`/queue/${id}/retry`),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2766,6 +2776,7 @@ export function useSettleImport() {
         'queue',
         'queue-summary',
         'queue-history',
+        'needs-you',
         'series',
         'chapters',
         'series-files',
@@ -2866,7 +2877,7 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2882,7 +2893,7 @@ export function useRestoreQueueItem() {
     // The Undo shows its own failure.
     meta: { silent: true },
     onSettled: () => {
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2898,14 +2909,14 @@ export function useFailedQueueGroups(enabled = true) {
 export function useRetryFailedQueue() {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
 export function useRemoveFailedQueue() {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2984,7 +2995,7 @@ export function useQueueEta(enabled = true) {
 export function useClearQueue() {
   return useApiMutation(
     () => apiDelete<{ cleared: number }>('/queue'),
-    { invalidates: ['queue', 'queue-summary', 'queue-history'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-history', 'needs-you'] },
   )
 }
 
@@ -3103,16 +3114,14 @@ export function useReadFileCleanupSettings() {
   return useApiQuery<ReadFileCleanupSettings>(['settings', 'readcleanup'], '/settings/readcleanup')
 }
 
-export function useSaveReadFileCleanupSettings() {
+export function useSaveReadFileCleanupSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ReadFileCleanupSettings) =>
-      apiPut<ReadFileCleanupSettings>('/settings/readcleanup', body),
-    ...optimisticMerge(queryClient, ['settings', 'readcleanup'], (body: ReadFileCleanupSettings) => body),
-    onSuccess: () => {
-      invalidateKeys(queryClient, [['settings', 'readcleanup'], 'series', 'chapters'])
-    },
-  })
+  return useSaveSettingsRecord<ReadFileCleanupSettings>(
+    ['settings', 'readcleanup'],
+    '/settings/readcleanup',
+    () => invalidateKeys(queryClient, ['series', 'chapters']),
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 export function useSetUpgradeProfile() {
@@ -3324,9 +3333,11 @@ function useRatingMutation<V extends { seriesId: number }>(
   mutationFn: (vars: V) => Promise<SetRatingResult>,
   after?: (data: SetRatingResult, vars: V) => void,
   toPatch?: (vars: V) => Partial<SeriesDto>,
+  silent = false,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn,
     ...(toPatch ? optimisticSeries<V, SeriesDto>(queryClient, toPatch) : {}),
     onSuccess: (data, vars) => {
@@ -3400,12 +3411,9 @@ export function useRatingPromptsSettings() {
 }
 
 export function useSaveRatingPromptsSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: RatingPromptsSettings) =>
-      apiPut<RatingPromptsSettings>('/settings/rating-prompts', settings),
-    ...optimisticMerge(queryClient, ['settings', 'rating-prompts'], (settings: RatingPromptsSettings) => settings, { seededBySave: true }),
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'rating-prompts'], saved),
+  return useSaveSettingsRecord<RatingPromptsSettings>(['settings', 'rating-prompts'], '/settings/rating-prompts', undefined, {
+    optimistic: true,
+    meta: { silent: true },
   })
 }
 
@@ -3420,18 +3428,15 @@ export function useReadingStatusSettings() {
   return useApiQuery<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status')
 }
 
-export function useSaveReadingStatusSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: ReadingStatusSettings) =>
-      apiPut<ReadingStatusSettings>('/settings/reading-status', settings),
-    ...optimisticMerge(queryClient, ['settings', 'reading-status'], (settings: ReadingStatusSettings) => settings, { seededBySave: true }),
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'reading-status'], saved),
+export function useSaveReadingStatusSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
+  return useSaveSettingsRecord<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status', undefined, {
+    optimistic: atOnce,
+    meta: { silent },
   })
 }
 
 /** A "so far" score: never pushed to a tracker, and ignored by the server while a final rating exists. */
-export function useSetProvisionalRating() {
+export function useSetProvisionalRating({ silent = false }: { silent?: boolean } = {}) {
   return useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
       apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
@@ -3439,6 +3444,7 @@ export function useSetProvisionalRating() {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
     ({ rating }) => ({ provisionalRating: rating }),
+    silent,
   )
 }
 
@@ -3466,6 +3472,9 @@ export function useFinalizeRating() {
 export function useRateSeries() {
   const final = useSetRating()
   const provisional = useSetProvisionalRating()
+  // Undo says itself what went wrong, on its own message.
+  const finalBack = useSetRating({ silent: true })
+  const provisionalBack = useSetProvisionalRating({ silent: true })
   // What each endpoint last saved per series, so Undo after two quick picks goes back one step
   // rather than to the score the page loaded with.
   const saved = useRef(new Map<string, number | null>())
@@ -3477,28 +3486,31 @@ export function useRateSeries() {
       /**
        * `undo` puts back the score this replaced, through the same endpoint. It is null when that
        * score cannot come back: a final rating clears the "so far" one, and a finished series
-       * refuses a new "so far" score.
+       * refuses a new "so far" score. It rejects when the server did not take it.
        */
-      onSuccess?: (soFar: boolean, undo: (() => void) | null) => void,
+      onSuccess?: (soFar: boolean, undo: (() => Promise<void>) | null) => void,
     ) => {
       const soFar = rating === null ? isProvisional(series) : ratesProvisionally(series)
       const mutation = soFar ? provisional : final
+      const back = soFar ? provisionalBack : finalBack
       const key = `${series.id}:${soFar ? 'so-far' : 'final'}`
       const before = saved.current.has(key)
         ? (saved.current.get(key) ?? null)
         : ((soFar ? series.provisionalRating : series.rating) ?? null)
       const replacesSoFar = !soFar && rating !== null && before === null && series.provisionalRating != null
-      const send = (value: number | null, after?: () => void) =>
-        mutation.mutate(
-          { seriesId: series.id, rating: value },
-          {
-            onSuccess: () => {
-              saved.current.set(key, value)
-              after?.()
-            },
+      const undo = async () => {
+        await back.mutateAsync({ seriesId: series.id, rating: before })
+        saved.current.set(key, before)
+      }
+      mutation.mutate(
+        { seriesId: series.id, rating },
+        {
+          onSuccess: () => {
+            saved.current.set(key, rating)
+            onSuccess?.(soFar, replacesSoFar ? null : undo)
           },
-        )
-      send(rating, () => onSuccess?.(soFar, replacesSoFar ? null : () => send(before)))
+        },
+      )
     },
   }
 }
@@ -3604,7 +3616,7 @@ export function useReorderSavedFilters() {
 export function useRestoreSavedFilter() {
   return useApiMutation(
     (filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter),
-    { invalidates: ['library-filters', 'custom-rail-items'] },
+    { invalidates: ['library-filters', 'custom-rail-items'], meta: { silent: true } },
   )
 }
 
@@ -3669,22 +3681,22 @@ export function useOpdsSettings() {
   return useApiQuery<OpdsSettings>(['settings', 'opds'], '/settings/opds')
 }
 
-export function useSaveOpdsSettings() {
+/** `password` is only needed when the save mints the token (first enable); the server decides. */
+type OpdsPatch = Partial<Pick<OpdsSettings, 'enabled' | 'trackProgress' | 'komga'>> & { password?: string }
+
+/** Callers pass only what they change; the rest is read fresh when the save runs. */
+export function useSaveOpdsSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
-  const merge = optimisticMerge(
-    queryClient,
-    ['settings', 'opds'],
-    ({ enabled, trackProgress, komga }: { enabled: boolean; trackProgress: boolean; komga?: boolean }) => ({
-      enabled,
-      trackProgress,
-      ...(komga !== undefined && { komga }),
-    }),
-    { seededBySave: true },
-  )
+  const merge = optimisticMerge(queryClient, ['settings', 'opds'], ({ password: _, ...patch }: OpdsPatch) => patch, {
+    seededBySave: true,
+  })
   return useMutation({
-    // `password` is only needed when the save mints the token (first enable); the server decides.
-    mutationFn: (settings: { enabled: boolean; trackProgress: boolean; komga?: boolean; password?: string }) =>
-      apiPut<OpdsSettings>('/settings/opds', settings),
+    scope: { id: '/settings/opds' },
+    meta: { silent },
+    mutationFn: async (patch: OpdsPatch) => {
+      const { enabled, trackProgress, komga } = await api<OpdsSettings>('/settings/opds')
+      return apiPut<OpdsSettings>('/settings/opds', { enabled, trackProgress, komga, ...patch })
+    },
     ...merge,
     onError: (error, vars, snapshot) => {
       merge.onError(error, vars, snapshot)
@@ -3692,8 +3704,14 @@ export function useSaveOpdsSettings() {
     },
     onSuccess: (data) => {
       // The PUT mints the token on first enable, so seed the cache from the response rather
-      // than refetching, otherwise the URL box stays empty until the round-trip lands.
-      queryClient.setQueryData(['settings', 'opds'], data)
+      // than refetching, otherwise the URL box stays empty until the round-trip lands. The switches
+      // stay as they are while a later one is still on its way.
+      const othersPending = queryClient.isMutating({ predicate: (m) => m.options.scope?.id === '/settings/opds' }) > 1
+      queryClient.setQueryData<OpdsSettings>(['settings', 'opds'], (old) =>
+        old && othersPending
+          ? { ...data, enabled: old.enabled, trackProgress: old.trackProgress, komga: old.komga }
+          : data,
+      )
     },
   })
 }
@@ -3719,6 +3737,7 @@ export function useSaveUpdateSettings() {
   return useMutation({
     mutationFn: (checkForUpdates: boolean) =>
       apiPut<UpdateSettingsDto>('/settings/updates', { checkForUpdates }),
+    meta: { silent: true },
     ...optimisticMerge(queryClient, ['settings', 'updates'], (checkForUpdates: boolean) => ({ checkForUpdates })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'updates'] })
@@ -3734,6 +3753,7 @@ export function useSetNetworkAccess() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (allowNetwork: boolean) => apiPut<HostInfoDto>('/system/host/network', { allowNetwork }),
+    meta: { silent: true },
     onSuccess: (data) => queryClient.setQueryData(['system', 'host'], data),
   })
 }
@@ -3806,6 +3826,10 @@ export interface SourceInfo {
   defaultRank?: number
   /** How this source's copies measure in general; null when nothing has measured it. */
   quality?: SourceQualitySummary | null
+  /** Series with this source linked and switched on, without archived ones. Admins only. */
+  seriesCount?: number | null
+  /** Its series have not listed for a day, whether or not the problem is hidden on Health. Admins only. */
+  notAnswering?: boolean | null
 }
 
 export interface CustomSourceState {
@@ -3866,8 +3890,9 @@ export type SourceRating = 'general' | 'mature' | 'adult'
 
 export const SOURCES_KEY = ['sources']
 
-export function useSources(enabled = true) {
-  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity, enabled })
+/** `fresh` asks again when what is cached is older than a moment, for the counts and failures Settings shows. */
+export function useSources(enabled = true, fresh = false) {
+  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: fresh ? STATUS_STALE_MS : Infinity, enabled })
 }
 
 /**
@@ -4079,11 +4104,32 @@ export interface SourceMappingRemovalResult {
   failedFileDeletionPaths: string[]
 }
 
+export interface SourceMappingRemovalPreview {
+  removedChapters: number
+  /** Of those, how many the signed-in reader has progress or a bookmark on. */
+  removedWithProgress: number
+  retainedChapters: number
+  detachedFiles: number
+}
+
+/**
+ * What `useRemoveMapping` would do, for the dialog that asks first. Counted anew each time it opens. A
+ * failure stays quiet, since the dialog reads without the numbers; a 409 is the removal's own "refresh
+ * first". The key sits under the series' mappings, so refreshing the snapshots counts again.
+ */
+export function useSourceMappingRemoval(mapping: { id: number; seriesId: number } | null) {
+  return useApiQuery<SourceMappingRemovalPreview>(
+    [...sourceMappingsKey(mapping?.seriesId ?? 0), 'removal', mapping?.id],
+    `/sourcemapping/${mapping?.id}/removal`,
+    { enabled: mapping !== null, staleTime: 0, gcTime: 0, meta: { silent: true } },
+  )
+}
+
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
   return useApiMutation(
-    ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
-      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
+    ({ id, deleteFiles, permanent = false }: { id: number; seriesId: number; deleteFiles: boolean; permanent?: boolean }) =>
+      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles, permanent }),
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
@@ -4096,6 +4142,7 @@ export function useRemoveMapping() {
         'queue',
         'queue-summary',
         'queue-history',
+        'recycle-bin',
       ],
     },
   )
@@ -4440,16 +4487,16 @@ export function useMonitoringSettings() {
   return useApiQuery<MonitoringSettings>(['settings', 'monitoring'], '/settings/monitoring')
 }
 
-export function useSaveMonitoringSettings() {
+/** `silent` for a caller that shows a failed save itself. */
+export function useSaveMonitoringSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: { id: '/settings/monitoring' },
+    meta: { silent },
     // Partial on purpose: the server leaves a field it isn't sent as it is.
     mutationFn: (patch: Partial<MonitoringSettings>) =>
       apiPut<MonitoringSettings>('/settings/monitoring', patch),
     ...optimisticMerge(queryClient, ['settings', 'monitoring'], (patch: Partial<MonitoringSettings>) => patch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'monitoring'] })
-    },
   })
 }
 
@@ -4483,9 +4530,10 @@ export function useDiscoverSettings() {
   return useApiQuery<DiscoverSettings>(['settings', 'discover'], '/settings/discover')
 }
 
-export function useSaveDiscoverSettings() {
+export function useSaveDiscoverSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (maxContentRating: ContentRating) =>
       apiPut<DiscoverSettings>('/settings/discover', { maxContentRating }),
     ...optimisticMerge(queryClient, ['settings', 'discover'], (maxContentRating: ContentRating) => ({
@@ -4536,28 +4584,24 @@ export function useLibrarySettings() {
   return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
 }
 
+/** The server replaces the incognito rules as a whole, so one rating's change is put into the rest. */
+const mergeLibrarySettings = (current: LibrarySettings, patch: Partial<LibrarySettings>): LibrarySettings => ({
+  ...current,
+  ...patch,
+  incognitoByRating: patch.incognitoByRating
+    ? { ...current.incognitoByRating, ...patch.incognitoByRating }
+    : current.incognitoByRating,
+})
+
 /**
- * Optimistic for the same reason as useSaveUiSettings: several optional fields are left out of a
- * write to keep their stored value, so the cache is merged rather than replaced, and consecutive
- * patches see each other's changes without waiting for a round trip.
+ * Takes only what changed. `silent` for a caller that shows a failed save itself; a card's Save
+ * turns `optimistic` off, so its fields read as unsaved until the server has answered.
  */
-export function useSaveLibrarySettings() {
-  const queryClient = useQueryClient()
-  const key = ['settings', 'library']
-  return useMutation({
-    mutationFn: (settings: LibrarySettings) => apiPut<LibrarySettings>('/settings/library', settings),
-    onMutate: async (settings) => {
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<LibrarySettings>(key)
-      queryClient.setQueryData<LibrarySettings>(key, (old) => (old ? { ...old, ...settings } : settings))
-      return { previous }
-    },
-    onError: (_err, _settings, context) => {
-      if (context) queryClient.setQueryData(key, context.previous)
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key })
-    },
+export function useSaveLibrarySettings({ silent = false, optimistic = true }: { silent?: boolean; optimistic?: boolean } = {}) {
+  return useSaveSettingsRecord<LibrarySettings>(['settings', 'library'], '/settings/library', undefined, {
+    optimistic,
+    merge: mergeLibrarySettings,
+    meta: { silent },
   })
 }
 
@@ -4601,6 +4645,7 @@ export function useSaveWatermarkSettings() {
   return useMutation({
     mutationFn: (settings: { enabled: boolean }) =>
       apiPut<{ enabled: boolean }>('/settings/watermarks', settings),
+    meta: { silent: true },
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<WatermarkSettings>(key)
@@ -4631,6 +4676,7 @@ export function useSaveCreditScanSettings() {
   return useMutation({
     mutationFn: (settings: CreditScanSettings) =>
       apiPut<CreditScanSettings>('/settings/creditscan', settings),
+    meta: { silent: true },
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<CreditScanSettings>(key)
@@ -4670,6 +4716,7 @@ export function useSaveNameParsingSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (languages: string[]) => apiPut<NameParsingSettings>('/settings/nameparsing', { languages }),
+    meta: { silent: true },
     ...optimisticMerge(queryClient, ['settings', 'nameparsing'], (languages: string[]) => ({ languages }), { seededBySave: true }),
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'nameparsing'], saved),
   })
@@ -4849,8 +4896,7 @@ export function useDownloadSettings() {
   return useApiQuery<DownloadSettings>(['settings', 'download'], '/settings/download')
 }
 
-/** `silentCodes`: error codes the calling form shows under their field, so they don't toast as well. */
-export function useSaveDownloadSettings(silentCodes?: string[]) {
+export function useSaveDownloadSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
   return useSaveSettingsRecord<DownloadSettings>(
     ['settings', 'download'],
@@ -4858,7 +4904,7 @@ export function useSaveDownloadSettings(silentCodes?: string[]) {
     () => {
       void queryClient.invalidateQueries({ queryKey: ['source-order'] })
     },
-    { meta: silentCodes && { silentCodes } },
+    { optimistic: atOnce, meta: { silent } },
   )
 }
 
@@ -4913,10 +4959,13 @@ export function useSourceLanguages(enabled = true) {
   })
 }
 
-export function useSaveSourceLanguages() {
-  return useApiMutation(
-    (value: SourceLanguageSettings) => apiPut<SourceLanguageSettings>('/settings/sources/languages', value),
-    { invalidates: [['settings', 'sources', 'languages'], 'sources'] },
+export function useSaveSourceLanguages({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
+  const queryClient = useQueryClient()
+  return useSaveSettingsRecord<SourceLanguageSettings>(
+    ['settings', 'sources', 'languages'],
+    '/settings/sources/languages',
+    () => void queryClient.invalidateQueries({ queryKey: ['sources'] }),
+    { optimistic: atOnce, meta: { silent } },
   )
 }
 
@@ -5107,6 +5156,8 @@ export interface SystemStatus {
   isDevBuild?: boolean
   /** The version run before the latest upgrade; null on a fresh install. */
   upgradedFrom?: string | null
+  /** When the server process started. Missing on an older server. */
+  startTime?: string
 }
 
 export const SYSTEM_STATUS_KEY = ['system-status']
@@ -5166,7 +5217,7 @@ export function useScrobbleAuthStart() {
 export function useScrobbleDisconnect() {
   return useApiMutation(
     (service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`),
-    { invalidates: ['scrobble'] },
+    { invalidates: ['scrobble', 'needs-you'] },
   )
 }
 
@@ -5292,11 +5343,16 @@ export function useScrobbleSettings() {
   return useApiQuery<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble')
 }
 
-export function useSaveScrobbleSettings() {
+export function useSaveScrobbleSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useSaveSettingsRecord<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble', () => {
-    void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-  })
+  return useSaveSettingsRecord<ScrobbleSettings>(
+    ['settings', 'scrobble'],
+    '/settings/scrobble',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
+    },
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 // ---- Import lists ------------------------------------------------------------
@@ -5310,15 +5366,14 @@ export function useImportListSettings() {
   return useApiQuery<ImportListSettings>(['settings', 'importlists'], '/settings/importlists')
 }
 
-export function useSaveImportListSettings() {
+export function useSaveImportListSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: ImportListSettings) => apiPut<ImportListSettings>('/settings/importlists', value),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['settings', 'importlists'], saved)
-      void queryClient.invalidateQueries({ queryKey: ['importlists'] })
-    },
-  })
+  return useSaveSettingsRecord<ImportListSettings>(
+    ['settings', 'importlists'],
+    '/settings/importlists',
+    () => void queryClient.invalidateQueries({ queryKey: ['importlists'] }),
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 export function useImportLists() {
@@ -5326,21 +5381,20 @@ export function useImportLists() {
 }
 
 /**
- * Each save sends the whole record, so two quick edits built from the same fetched prefs would
- * undo each other. The patch goes into the cache straight away, saves run one at a time, and each
- * one sends the cached record, which by then holds every edit made so far.
+ * `useSaveSettingsRecord` for one tracker's prefs, which are read inside a bigger answer: the change
+ * shows straight away, saves run one at a time, and each puts its change over a fresh read.
  */
-export function useSaveImportListPrefs() {
+export function useSaveImportListPrefs({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   const key = ['importlists']
   const mutationKey = ['importlists', 'prefs']
   return useMutation({
     mutationKey,
+    meta: { silent },
     scope: { id: 'importlists-prefs' },
-    mutationFn: ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
-      const current = queryClient
-        .getQueryData<ImportListsStatusDto>(key)
-        ?.trackers.find((t) => t.service === service)?.prefs
+    mutationFn: async ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
+      const { trackers } = await api<ImportListsStatusDto>('/importlists')
+      const current = trackers.find((t) => t.service === service)?.prefs
       return apiPut<void>('/importlists/prefs', { service, ...current, ...patch })
     },
     onMutate: async ({ service, patch }) => {
@@ -5425,46 +5479,23 @@ export function useRestoreBackup() {
   })
 }
 
-// Download and upload bypass the shared api() helper: it forces Content-Type: application/json
-// and JSON-parses the body, both wrong for a zip blob / multipart form. The session cookie still
-// authenticates them, and the upload still needs the antiforgery header.
+/** A plain link, like `downloadLogs`: the browser streams the zip to disk and the session cookie authenticates it. */
 export async function downloadBackup(name: string): Promise<void> {
   const init = await getInitialize()
-  const res = await fetch(`${init.apiRoot}/system/backups/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
-  })
-  if (!res.ok) throw new Error(`Download failed: ${res.status}`)
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.href = url
+  a.href = `${init.apiRoot}/system/backups/${encodeURIComponent(name)}`
   a.download = name
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
 }
 
 export function useUploadRestore() {
   return useMutation({
-    mutationFn: async (file: File) => {
-      const init = await getInitialize()
+    mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)
-      const res = await fetch(`${init.apiRoot}/system/backups/restore-upload`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        // Not authHeaders(): that sets a JSON Content-Type, which would stop the browser writing the
-        // multipart boundary. Only the antiforgery token is wanted here.
-        headers: xsrfHeader(),
-        body: form,
-      })
-      if (!res.ok) {
-        const body = await res.text()
-        const status = res.status
-        throw new Error(body || t`Upload failed: ${status}`)
-      }
-      return (await res.json()) as { message: string }
+      return apiUpload<{ message: string }>('/system/backups/restore-upload', form)
     },
     meta: { silent: true },
   })
@@ -5479,13 +5510,11 @@ export function useBackupSettings() {
   return useApiQuery<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup')
 }
 
-export function useSaveBackupSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: BackupRetentionSettings) =>
-      apiPut<BackupRetentionSettings>('/settings/backup', value),
-    ...optimisticMerge(queryClient, ['settings', 'backup'], (value: BackupRetentionSettings) => value),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings', 'backup'] }),
+/** `optimistic` for the row that saves at once, not for the card's Save. */
+export function useSaveBackupSettings({ optimistic = false }: { optimistic?: boolean } = {}) {
+  return useSaveSettingsRecord<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup', undefined, {
+    optimistic,
+    meta: { silent: true },
   })
 }
 
@@ -5668,8 +5697,7 @@ export function useActivityStats(from: string, to: string, userId?: number, enab
 }
 
 // ---- Library composition ---------------------------------------------------
-// Distinct from `useLibraryStats` above, which tallies the series list the client already holds.
-// This is the server-side view: sizes, sources, growth, things no page has in memory.
+// The server-side view: sizes, sources, growth, things no page has in memory.
 
 export interface LibraryCompositionTotals {
   seriesCount: number
@@ -5877,12 +5905,12 @@ export function useProgressSettings() {
   })
 }
 
-export function useSaveProgressSettings() {
+export function useSaveProgressSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useSaveSettingsRecord<ProgressSettings>(['progress', 'settings'], '/progress/settings', () => {
     // Every surface depends on the switches and on which calendar days are bucketed into.
     void queryClient.invalidateQueries({ queryKey: ['progress'] })
-  }, { optimistic: true })
+  }, { optimistic: true, meta: { silent } })
 }
 
 export function useSaveReadingGoal() {

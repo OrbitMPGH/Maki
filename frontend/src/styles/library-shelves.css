@@ -1,0 +1,134 @@
+/* The Library's shelves (components/library/LibraryShelves.tsx): the look of a page's tab rail, on
+   one hairline that also runs under Archived at the end. */
+.library-shelves {
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  margin-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--hairline);
+}
+.library-shelves-scroll {
+  flex: 1;
+  min-width: 0;
+}
+.library-shelves-row {
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  flex: 0 0 auto;
+}
+.library-shelf {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 2px;
+}
+.library-shelf .series-tab {
+  padding-top: 5px;
+  padding-bottom: 11px;
+  /* A long press opens the menu of a saved filter, not the browser's. */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* The strip clips an outline that stands outside. */
+.library-shelf .series-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.library-shelf .series-tab[aria-disabled] {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+.library-shelf-name {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library-shelf-count {
+  color: var(--ink-4);
+  font-weight: var(--fw-regular);
+}
+/* What is set differs from what is stored. */
+.library-shelf-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.library-shelf-more,
+.library-shelf-add {
+  align-self: center;
+  margin-bottom: 8px;
+}
+.library-shelf-add {
+  flex: none;
+  margin-inline-start: -8px;
+}
+.library-shelf-add[aria-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.library-shelves-divider {
+  flex: none;
+  width: 1px;
+  margin-block: 5px 11px;
+  background: var(--border);
+}
+.library-shelves-loading {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  /* As tall as the row that takes its place. */
+  height: calc(var(--type-body) * 1.55 + 18px);
+}
+
+/* Where a much shorter list starts again (lib/slideTo.ts): under the pinned toolbar. */
+.library-list {
+  scroll-margin-top: calc(var(--page-top-edge) + 4.5rem);
+}
+
+@media (pointer: coarse) {
+  .library-shelf .series-tab {
+    min-height: 44px;
+  }
+  .library-shelf-more.mantine-ActionIcon-root,
+  .library-shelf-add.mantine-ActionIcon-root {
+    min-width: 44px;
+    min-height: 44px;
+    margin-bottom: 0;
+    padding-bottom: 8px;
+  }
+}
+@media (max-width: 47.9375em) {
+  .library-shelves,
+  .library-shelves-row {
+    gap: 20px;
+  }
+  /* Runs to the page's edges, so the row reads as going on past them. */
+  .library-shelves {
+    margin-inline: calc(-1 * var(--mantine-spacing-lg));
+  }
+  .library-shelves-row,
+  .library-shelves-loading {
+    padding-inline: var(--mantine-spacing-lg);
+  }
+  .library-shelf .series-tab,
+  .library-shelves-loading {
+    min-height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .library-shelf .series-tab[data-active] {
+    text-decoration: underline 3px;
+    text-underline-offset: 5px;
+  }
+  .library-shelf .series-tab[aria-disabled],
+  .library-shelf-add[aria-disabled] {
+    color: GrayText;
+  }
+  .library-shelf-dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

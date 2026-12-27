@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Loader, Radio, ScrollArea, Stack, Text } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { EmptyState } from './ui/EmptyState'
 import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -280,6 +281,7 @@ export function RelinkFilesModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      dirty={excluded.size > 0 || pinned.size > 0}
       title={<ModalHeading title={t`Relink files`} />}
       size={MODAL_SIZE.wide}
     >

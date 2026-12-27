@@ -98,6 +98,54 @@ public sealed class HealthOfflineRootTests : IDisposable
         return files;
     }
 
+    [Fact]
+    public async Task The_empty_mount_point_of_a_share_that_dropped_off_is_offline_not_a_library_of_missing_files()
+    {
+        Directory.CreateDirectory(Gone);
+        using (var db = world.Db.NewContext())
+        {
+            var root = await Root(db, Gone);
+            var series = new Series { Title = "Lanterns", SortTitle = "lanterns", RootFolderId = root.Id, FolderName = "Lanterns" };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            db.ChapterFiles.Add(new ChapterFile { SeriesId = series.Id, RelativePath = "Lanterns/v01.cbz", DateAdded = DateTime.UtcNow });
+            var scan = new HealthScan { RootFolderId = root.Id };
+            db.HealthScans.Add(scan);
+            await db.SaveChangesAsync();
+
+            await new HealthScanService(db).RunAsync(scan, default);
+
+            Assert.Equal([new SkippedRoot(root.Id, Gone, HealthScanProblems.Offline)], HealthScanProblems.Parse(scan.Error)!.Roots);
+            Assert.Empty(db.HealthFindings.Where(f => f.Kind == "missing"));
+        }
+
+        await RefreshAsync();
+
+        using var read = world.Db.NewContext();
+        var check = read.HealthChecks.AsNoTracking().ToList().Single(c => c.ParamsJson?.Contains("gone") == true && c.Category == "storage");
+        Assert.Equal("error", check.Status);
+        Assert.Contains("\"offline\":true", check.ParamsJson);
+    }
+
+    [Fact]
+    public async Task Open_problems_come_with_as_many_files_as_the_list_has_for_them()
+    {
+        using (var seed = world.Db.NewContext())
+        {
+            var files = await Missing(seed, await Root(seed, temp), "Lanterns", 4);
+            seed.HealthFindings.Add(new HealthFinding { FileId = files[0].Id, Version = files[0].Version, Kind = "duplicate", State = "open" });
+            // Neither is in the list: the problem of a version since replaced, and one in a file that is gone.
+            files[1].Version = "newer";
+            files[2].Removed = true;
+            await seed.SaveChangesAsync();
+        }
+        using var db = world.Db.NewContext();
+        var overview = await Overview();
+        Assert.Equal(5, overview.GetProperty("openFindings").GetInt32());
+        Assert.Equal(2, overview.GetProperty("openFiles").GetInt32());
+        Assert.Equal(2, Body(await Controller(db).Files(state: "open")).GetProperty("total").GetInt32());
+    }
+
     private const string OfflineCheck = """{"path":"x","offline":true}""";
     private const string ReadOnlyCheck = """{"path":"x","offline":false}""";
 
@@ -179,7 +227,7 @@ public sealed class HealthOfflineRootTests : IDisposable
         int[] held;
         using (var db = world.Db.NewContext()) held = (await Missing(db, await Root(db, Gone, OfflineCheck), "Held", 2)).Select(f => f.Id).ToArray();
 
-        Directory.CreateDirectory(Gone);
+        Directory.CreateDirectory(Path.Combine(Gone, "Other"));
         await RefreshAsync();
 
         using var after = world.Db.NewContext();

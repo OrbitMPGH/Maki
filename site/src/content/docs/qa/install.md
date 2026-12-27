@@ -14,7 +14,7 @@ The local MangaBaka database (`mangabaka.db`, which Discover and metadata lookup
 
 ### Can I use my existing Kavita library?
 
-Yes. Maki writes plain CBZ files with ComicInfo.xml, so Kavita reads the same files, and your Maki tags go into ComicInfo's SeriesGroup so Kavita can build collections from them. Add the folder to Maki under **Settings → Library → Root folders**. Optional read sync is under **Settings → Reading → Kavita read sync**.
+Yes. Maki writes plain CBZ files with ComicInfo.xml, so Kavita reads the same files, and your Maki tags go into ComicInfo's SeriesGroup so Kavita can build collections from them. Add the folder to Maki under **Settings → Library → Folders**. Optional read sync is under **Settings → Reading → Kavita read status**.
 
 ### How do I upgrade?
 

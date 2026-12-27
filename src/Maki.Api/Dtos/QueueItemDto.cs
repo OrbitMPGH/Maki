@@ -151,7 +151,9 @@ public record QueueHistoryGroupsDto(
 /// <param name="Active">Items still working: everything not settled, failed, waiting out early access or parked for an import decision.</param>
 /// <param name="Waiting">Items waiting out early access: claimable again once their time comes, so the queue is not idle.</param>
 /// <param name="Queued">Of <paramref name="Active"/>, the rows still waiting their turn (status Queued).</param>
-public record QueueSummaryDto(int Active, int AwaitingImport, int Failed, int Waiting, int Queued = 0);
+/// <param name="ImportingReleases">Of the active rows, the releases being imported, which clearing the queue lets finish.</param>
+public record QueueSummaryDto(
+    int Active, int AwaitingImport, int Failed, int Waiting, int Queued = 0, int ImportingReleases = 0);
 
 /// <summary>One active queue row of a series, enough to mark its chapter queued, downloading or failed.</summary>
 public record QueueChapterStateDto(int Id, int ChapterId, string Status);
@@ -185,11 +187,17 @@ public record QueueClearDto(int Cleared);
 /// <summary>One bucket of Failed rows: how many share a failure key and a source.</summary>
 /// <param name="ReasonKey">Null for a row whose reason is another program's own text.</param>
 /// <param name="Releases">How many of them are whole releases, which a remove can block.</param>
-public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count, int Releases = 0);
+/// <param name="IdSum">Their ids added up, which with the count tells whether these are still the same rows.</param>
+public record QueueFailureGroupDto(string? ReasonKey, string SourceName, int Count, int Releases = 0, long IdSum = 0);
 
 /// <summary>Which Failed rows a bulk retry or remove acts on; both filters null means all of them.</summary>
 /// <param name="BlockReleases">Remove only: also stop the volume search grabbing the removed releases again.</param>
-public record QueueFailedActionDto(string? Reason = null, string? Source = null, bool BlockReleases = true);
+/// <param name="Expected">Remove only: what was asked about. Nothing goes when other rows match by now.</param>
+public record QueueFailedActionDto(
+    string? Reason = null, string? Source = null, bool BlockReleases = true, QueueFailedRowsDto? Expected = null);
+
+/// <summary>Failed rows by their number and the sum of their ids, added up over the groups they came in.</summary>
+public record QueueFailedRowsDto(int Count, long IdSum);
 
 public record QueueBulkResultDto(int Affected);
 
@@ -213,7 +221,7 @@ public record QueueDiskHoldDto(int RootFolderId, string Path, long FreeBytes, lo
 /// <param name="All">Set while every scraper download is paused.</param>
 /// <param name="Sources">Sources paused on their own, whether or not everything is.</param>
 /// <param name="Series">Series paused on their own, leaving out any the caller cannot see.</param>
-/// <param name="DiskHolds">Root folders below their free-space threshold.</param>
+/// <param name="DiskHolds">Root folders below their free-space threshold, leaving out any the caller has no access to.</param>
 public record QueuePauseDto(
     QueuePauseEntryDto? All,
     IReadOnlyList<QueueSourcePauseDto> Sources,
@@ -239,8 +247,8 @@ public record QueuePauseDto(
             .ToList());
 
     /// <summary>
-    /// The full pause, with the paused series' titles read through <paramref name="db"/>, so a caller
-    /// limited to some root folders sees only their own series.
+    /// The full pause, with the paused series' titles and the held folders read through <paramref name="db"/>,
+    /// so a caller limited to some root folders sees only their own.
     /// </summary>
     public static async Task<QueuePauseDto> CreateAsync(
         Services.DownloadPauseState state, IReadOnlyList<Services.DiskHold>? diskHolds,
@@ -250,6 +258,12 @@ public record QueuePauseDto(
         var titles = ids.Count == 0
             ? new Dictionary<int, string>()
             : await db.Series.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Title, ct);
+        if (diskHolds is { Count: > 0 } && !db.Scope.Unrestricted && !db.Scope.AllRootFolders)
+        {
+            var folders = await db.UserRootFolders.Where(f => f.UserId == db.Scope.UserId).Select(f => f.RootFolderId).ToListAsync(ct);
+            diskHolds = diskHolds.Where(h => folders.Contains(h.RootFolderId)).ToList();
+        }
+
         return From(state, titles, diskHolds);
     }
 }

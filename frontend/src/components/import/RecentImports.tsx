@@ -76,22 +76,21 @@ function UndoConfirm({
       confirmLabel={<Trans>Undo import</Trans>}
       loading={undo.isPending}
       onConfirm={run}
-    >
-      <Stack gap="xs">
-        <Text size="sm">
-          <Trans>
-            The series and files it added go, with the CBZs Maki built from other formats, and each folder
-            gets its old name back. Files you had before the import stay where they were.
-          </Trans>
-        </Text>
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>
-            A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote
-            inside your own CBZs stay.
-          </Trans>
-        </Text>
-      </Stack>
-    </ConfirmDialog>
+      items={[
+        {
+          effect: 'goes',
+          label: <Trans>The series and files it added</Trans>,
+          note: <Trans>Also the CBZs Maki built from other formats.</Trans>,
+        },
+        { effect: 'stays', label: <Trans>Files you had before the import</Trans> },
+        { effect: 'stays', label: <Trans>Series downloaded into or read since</Trans> },
+        {
+          effect: 'note',
+          label: <Trans>Folders get their old names back</Trans>,
+          note: <Trans>ComicInfo.xml changes inside your own CBZs stay.</Trans>,
+        },
+      ]}
+    />
   )
 }
 

@@ -27,7 +27,13 @@ public class KavitaProgressPusher(
     KavitaClient kavita,
     ILogger<KavitaProgressPusher> logger)
 {
-    /// <summary>Fire-and-forget: the reader's HTTP response must not wait on Kavita.</summary>
+    private readonly Lock _gate = new();
+    private Task _last = Task.CompletedTask;
+
+    /// <summary>
+    /// Fire-and-forget: the reader's HTTP response must not wait on Kavita. One push at a time, in the order they
+    /// were queued: Kavita can lose progress when two writes for one user overlap (Kareadita/Kavita#4996).
+    /// </summary>
     /// <param name="userId">
     /// Who read the chapter. The push only happens when this is the user Kavita is bound to: the echo
     /// that comes back on the next tick lands in <em>their</em> forward-only row and yields a delta of
@@ -41,21 +47,27 @@ public class KavitaProgressPusher(
             return; // one-shots have no number to match against Kavita's chapter list
         }
 
-        _ = Task.Run(async () =>
+        lock (_gate)
         {
-            try
+            var before = _last;
+            _last = Task.Run(async () =>
             {
-                await PushAsync(userId, seriesId, chapterNumber.Value, CancellationToken.None);
-            }
-            catch (Exception e)
-            {
-                logger.LogWarning("Kavita progress push-back failed for series {SeriesId}: {Error}",
-                    seriesId, e.Message);
-            }
-        });
+                await before;
+                try
+                {
+                    await PushAsync(userId, seriesId, chapterNumber.Value, CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    logger.LogWarning("Kavita progress push-back failed for series {SeriesId}: {Error}",
+                        seriesId, e.Message);
+                }
+            });
+        }
     }
 
-    private async Task PushAsync(int userId, int seriesId, decimal chapterNumber, CancellationToken ct)
+    /// <summary>Overridden by tests to see what runs, and when.</summary>
+    internal virtual async Task PushAsync(int userId, int seriesId, decimal chapterNumber, CancellationToken ct)
     {
         if (await kavitaUser.ResolveAsync(ct) != userId)
         {
