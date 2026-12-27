@@ -41,13 +41,23 @@ if (!skip('dotnet') && testProjects.length === 0) {
 }
 const apiTestProject = testProjects.find((p) => p.endsWith('/Maki.Api.Tests.csproj'))
 const otherTestProjects = testProjects.filter((p) => p !== apiTestProject)
-const otherTestCap = cpus < 8 ? ['--', `xUnit.MaxParallelThreads=${Math.max(2, Math.floor(cpus / 2))}`] : []
+const otherTestLimit = Math.min(4, Math.max(1, Math.floor(cpus / 2)))
+// Never override a project's xunit.runner.json cap upward; only clamp it down on smaller CPUs.
+const capForProject = (project) => {
+  try {
+    const runner = JSON.parse(readFileSync(path.join(root, path.dirname(project), 'xunit.runner.json'), 'utf8'))
+    if (typeof runner.maxParallelThreads === 'number' && runner.maxParallelThreads <= otherTestLimit) return []
+  } catch {
+    // No xunit.runner.json; apply the CPU-derived limit below.
+  }
+  return ['--', `xUnit.MaxParallelThreads=${otherTestLimit}`]
+}
 
 // `after` names the steps that must pass first, `waitsFor` those that only have to be done. Extracting
 // rewrites every client.po, so whatever reads the catalogues waits for it, even when it found them stale.
 // .NET reads only server.po, which it leaves alone. All steps run at below-normal OS priority so the
-// machine stays responsive; `yields` gives .NET tests an extra step down on POSIX when stories run beside
-// them, since stories wait a limited time for things to appear.
+// machine stays responsive; `yields` drops .NET tests one notch further when stories run beside them,
+// since stories wait a limited time for things to appear.
 const steps = [
   { id: 'extract', name: 'Catalogues up to date', cwd: root, cmd: ['node', 'scripts/i18n/check-extracted.mjs'] },
   !skip('dotnet') && {
@@ -108,7 +118,7 @@ const steps = [
     name: 'Release core and host tests',
     cwd: root,
     // Run the remaining test projects one by one so their five test hosts do not contend with each other.
-    cmds: otherTestProjects.map((project) => ['dotnet', 'test', project, '-c', 'Release', '--no-build', ...otherTestCap]),
+    cmds: otherTestProjects.map((project) => ['dotnet', 'test', project, '-c', 'Release', '--no-build', ...capForProject(project)]),
     after: ['dotnet-build'],
     yields: !serial && !skip('storybook'),
   },
@@ -149,13 +159,13 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   })
 }
 
-// Run every check at below-normal priority so the desktop stays responsive; on POSIX, steps marked
-// `yields` drop another notch so Storybook never misses timeouts beside .NET tests. Windows children
-// inherit the spawning process's priority class.
+// Run every check at below-normal priority so the desktop stays responsive; steps marked `yields`
+// drop another notch (`nice -n 15` on POSIX, `PRIORITY_LOW` on Windows) so Storybook never misses
+// timeouts beside .NET tests. Windows children inherit the spawning process's priority class.
 function start({ cmd, yields }, options) {
   if (process.platform !== 'win32') return spawn('nice', ['-n', yields ? '15' : '10', ...cmd], options)
   const own = os.getPriority()
-  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL)
+  os.setPriority(yields ? os.constants.priority.PRIORITY_LOW : os.constants.priority.PRIORITY_BELOW_NORMAL)
   try {
     return spawn(cmd[0], cmd.slice(1), options)
   } finally {

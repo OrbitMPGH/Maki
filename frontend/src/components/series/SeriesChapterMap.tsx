@@ -267,6 +267,7 @@ export function SeriesChapterMap({
   }, [picked])
   useLayoutEffect(() => {
     if (box.current && open && !reduceMotion()) natural.current = clampHeight(box.current.scrollHeight)
+    else natural.current = 0
   })
 
   const [focusKey, setFocusKey] = useState(0)

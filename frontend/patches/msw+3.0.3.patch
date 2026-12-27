@@ -80,18 +80,10 @@ index dbd6ed4..70ffea0 100644
  			request,
  			requestId,
 diff --git a/node_modules/msw/lib/_chunks/http-handler.js b/node_modules/msw/lib/_chunks/http-handler.js
-index ef77c7c..1bcf24b 100644
+index ef77c7c..f7ee7db 100644
 --- a/node_modules/msw/lib/_chunks/http-handler.js
 +++ b/node_modules/msw/lib/_chunks/http-handler.js
-@@ -66,6 +66,7 @@ function getDocumentCookies() {
- }
- function getAllRequestCookies(request) {
- 	const requestCookieHeader = request.headers.get("cookie");
-+	if (!requestCookieHeader && typeof navigator !== "undefined" && navigator.webdriver) return {};
- 	const cookiesFromHeaders = requestCookieHeader ? parseCookies(requestCookieHeader) : {};
- 	if (cookieStore === null || !includesCredentials(request)) return cookiesFromHeaders;
- 	const cookiesFromDocument = getDocumentCookies();
-@@ -106,6 +107,40 @@ var HttpHandler = class extends RequestHandler {
+@@ -106,6 +106,40 @@ var HttpHandler = class extends RequestHandler {
  			options
  		});
  		this.checkRedundantQueryParameters();
@@ -132,6 +124,59 @@ index ef77c7c..1bcf24b 100644
  	}
  	checkRedundantQueryParameters() {
  		const { method, path } = this.info;
+@@ -128,7 +162,8 @@ var HttpHandler = class extends RequestHandler {
+ 			cookies: {}
+ 		};
+ 		const url = new URL(args.request.url);
+-		const cookies = getAllRequestCookies(args.request);
++		let parsedCookies;
++		const getCookies = () => parsedCookies ??= getAllRequestCookies(args.request);
+ 		/**
+ 		* Handle custom predicate functions.
+ 		* @note Invoke this during parsing so the user can parse the path parameters
+@@ -137,14 +172,18 @@ var HttpHandler = class extends RequestHandler {
+ 		if (typeof this.info.path === "function") {
+ 			const customPredicateResult = await this.info.path({
+ 				request: args.request,
+-				cookies
++				get cookies() {
++					return getCookies();
++				}
+ 			});
+ 			return {
+ 				match: typeof customPredicateResult === "boolean" ? {
+ 					matches: customPredicateResult,
+ 					params: {}
+ 				} : customPredicateResult,
+-				cookies
++				get cookies() {
++					return getCookies();
++				}
+ 			};
+ 		}
+ 		return {
+@@ -152,7 +191,9 @@ var HttpHandler = class extends RequestHandler {
+ 				matches: false,
+ 				params: {}
+ 			},
+-			cookies
++			get cookies() {
++				return getCookies();
++			}
+ 		};
+ 	}
+ 	async predicate(args) {
+@@ -166,7 +207,9 @@ var HttpHandler = class extends RequestHandler {
+ 	extendResolverArgs(args) {
+ 		return {
+ 			params: args.parsedResult.match?.params || {},
+-			cookies: args.parsedResult.cookies
++			get cookies() {
++				return args.parsedResult.cookies;
++			}
+ 		};
+ 	}
+ 	async log(args) {
 diff --git a/node_modules/msw/lib/_chunks/http-response.js b/node_modules/msw/lib/_chunks/http-response.js
 index 63726b4..11ce0e6 100644
 --- a/node_modules/msw/lib/_chunks/http-response.js
@@ -190,7 +235,7 @@ index 4c0adf7..ff86c5b 100644
  	async #handleResponse({ requestId, request, response, responseType }) {
  		const httpFrame = this.#frames.get(request);
 diff --git a/node_modules/msw/lib/_chunks/request-handler.js b/node_modules/msw/lib/_chunks/request-handler.js
-index 0189bff..9d0f781 100644
+index 0189bff..bad8d8c 100644
 --- a/node_modules/msw/lib/_chunks/request-handler.js
 +++ b/node_modules/msw/lib/_chunks/request-handler.js
 @@ -86,7 +86,7 @@ var RequestHandler = class RequestHandler extends Handler {
@@ -202,3 +247,27 @@ index 0189bff..9d0f781 100644
  		this.info = {
  			...args.info,
  			callFrame
+@@ -205,14 +205,15 @@ var RequestHandler = class RequestHandler extends Handler {
+ 			}
+ 			return finalizeFunction;
+ 		};
+-		const mockedResponse = await executeResolver({
+-			...resolverExtras,
+-			get finalize() {
+-				return getFinalize();
+-			},
+-			requestId: args.requestId,
+-			request: args.request
+-		}).catch((errorOrResponse) => {
++		const resolverInfo = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolverExtras));
++		Object.defineProperty(resolverInfo, "finalize", {
++			enumerable: true,
++			configurable: true,
++			get: getFinalize
++		});
++		resolverInfo.requestId = args.requestId;
++		resolverInfo.request = args.request;
++		const mockedResponse = await executeResolver(resolverInfo).catch((errorOrResponse) => {
+ 			if (errorOrResponse instanceof Response) return errorOrResponse;
+ 			throw errorOrResponse;
+ 		}).finally(() => {
