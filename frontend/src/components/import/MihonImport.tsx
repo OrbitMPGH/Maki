@@ -108,13 +108,14 @@ export function MihonImport() {
       for (; i < data.manga.length; i += IMPORT_BATCH_SIZE) {
         const batch = data.manga.slice(i, i + IMPORT_BATCH_SIZE)
         const res = await resolveMihon(
-          batch.map(({ index, title, author, aniListId, malId, kitsuId, mangaBakaId }) => ({
+          batch.map(({ index, title, author, aniListId, malId, kitsuId, mangaBakaId, mangaUpdatesId }) => ({
             index,
             title,
             author,
             aniListId,
             malId,
             kitsuId,
+            mangaUpdatesId,
             mangaBakaId,
           })),
         )

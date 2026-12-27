@@ -20511,6 +20511,10 @@ msgstr "MangaBaka puanı, 10 üzerinden {value}."
 msgid "mangabaka, local database, dump, snapshot, refresh metadata"
 msgstr "mangabaka, yerel veritabanı, döküm, anlık görüntü, meta veriyi yenile"
 
+#: src/components/import/mihonRows.ts
+msgid "MangaUpdates"
+msgstr ""
+
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/pages/settings/CustomSourceWizard.tsx

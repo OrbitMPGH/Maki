@@ -28,6 +28,10 @@ The page shows the two values an app needs:
 Enter the server address and the API key. If the app asks for a username and password instead, use
 any username and the API key as the password.
 
+- The address ends in `/komga`, right after the host and port. Maki does not run under a path of its
+  own, such as `https://example.com/maki/`.
+- Koharia can also store a second address for your home network. Leave it empty, or it refuses to save
+  the server.
 - Regenerating the OPDS token signs these apps out, so they need the new key.
 - Turning off either switch stops them from connecting.
 - API keys with full access do not open this API. Use the OPDS token.
@@ -47,6 +51,9 @@ so it counts in Stats and reaches your trackers and Kavita. For the full picture
 - A DELETE on a book or a series marks its chapters unread. A PATCH with `completed: false` never does.
 
 Loading a page does not count as progress here, unlike OPDS.
+
+A chapter from a volume file downloads as the whole volume, while progress counts the chapter's own
+pages. Read such chapters online if the app syncs its page.
 
 The app's on-deck shelf leaves out series you put On hold or Dropped, until you read them again.
 

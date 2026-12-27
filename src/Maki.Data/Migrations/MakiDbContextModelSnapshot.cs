@@ -2631,6 +2631,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("Incognito")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("KavitaSentJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("KitsuId")
                         .HasColumnType("INTEGER");
 

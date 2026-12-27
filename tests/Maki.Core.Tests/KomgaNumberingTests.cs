@@ -33,6 +33,14 @@ public class KomgaNumberingTests
     }
 
     [Fact]
+    public void An_unnumbered_volume_between_two_chapters_shares_a_number_with_neither()
+    {
+        Assert.Equal([80, 80.5, 81], KomgaNumbering.NumberSorts([80m, null, 81m]));
+        Assert.Equal([80, 80.5, 80.75, 81], KomgaNumbering.NumberSorts([80m, null, null, 81m]));
+        Assert.Equal([80, 81, 85], KomgaNumbering.NumberSorts([80m, null, 85m]));
+    }
+
+    [Fact]
     public void A_chapter_placed_after_a_higher_number_never_steps_back()
     {
         // ChapterOrder puts a volume's chapter 0 at the start of its volume, after the previous volume's chapters.

@@ -14,6 +14,7 @@ export interface MihonParsedManga {
   malId: number | null
   kitsuId: number | null
   mangaBakaId: string | null
+  mangaUpdatesId: string | null
   readNumbers: number[]
   /** Only set when the manga has no chapter rows. */
   trackerLastRead: number | null
@@ -36,10 +37,11 @@ export interface MihonResolveItem {
   malId: number | null
   kitsuId: number | null
   mangaBakaId: string | null
+  mangaUpdatesId: string | null
 }
 
 export type MihonMatchStatus = 'matched' | 'needsReview' | 'notFound'
-export type MihonMatchedBy = 'mangabaka' | 'anilist' | 'mal' | 'kitsu' | 'title'
+export type MihonMatchedBy = 'mangabaka' | 'anilist' | 'mal' | 'kitsu' | 'mangaupdates' | 'title'
 
 export interface MihonResolveResult {
   index: number

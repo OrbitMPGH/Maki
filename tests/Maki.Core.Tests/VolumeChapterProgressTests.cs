@@ -25,7 +25,7 @@ public class VolumeChapterProgressTests
         var progress = KavitaProgress.Compute([Volume(1, 6, 4)], VolumeOne);
 
         Assert.Equal(1, progress.MaxChapter);
-        Assert.Equal([(1m, 1m)], progress.Chapters);
+        Assert.Equal([(1m, 1m)], progress.Chapters.Select(r => (r.From, r.To)));
         Assert.Empty(progress.Volumes);
     }
 
@@ -35,7 +35,7 @@ public class VolumeChapterProgressTests
         var progress = KavitaProgress.Compute([Volume(1, 6, 5)], VolumeOne);
 
         Assert.Equal(2, progress.MaxChapter);
-        Assert.Equal([(1m, 2m)], progress.Chapters);
+        Assert.Equal([(1m, 2m)], progress.Chapters.Select(r => (r.From, r.To)));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class VolumeChapterProgressTests
         var progress = KavitaProgress.Compute([Volume(1, 6, 6)], VolumeOne);
 
         Assert.Equal(3, progress.MaxChapter);
-        Assert.Equal([(1m, 3m)], progress.Chapters);
+        Assert.Equal([(1m, 3m)], progress.Chapters.Select(r => (r.From, r.To)));
         Assert.Equal([(1, 1)], progress.Volumes);
     }
 

@@ -167,6 +167,13 @@ public class OpdsAccessService(MakiDbContext db, TimeProvider clock, IMemoryCach
             : null;
     }
 
+    /// <summary>Whether any user has the Komga API open, for the apps that look for a server before they sign in.</summary>
+    public Task<bool> AnyKomgaAsync(CancellationToken ct) =>
+        db.UserSettings.IgnoreQueryFilters().AnyAsync(k =>
+            k.Key == SettingKeys.KomgaEnabled && k.Value == "true" &&
+            db.UserSettings.IgnoreQueryFilters().Any(o =>
+                o.UserId == k.UserId && o.Key == SettingKeys.OpdsEnabled && o.Value == "true"), ct);
+
     private readonly record struct Switches(bool TrackProgress, bool Komga);
 
     /// <summary>

@@ -8,6 +8,7 @@ export const MATCHED_BY_LABELS: Record<MihonMatchedBy, MessageDescriptor> = {
   anilist: msg`AniList`,
   mal: msg`MyAnimeList`,
   kitsu: msg`Kitsu`,
+  mangaupdates: msg`MangaUpdates`,
   title: msg`Title`,
 }
 

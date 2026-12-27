@@ -20,7 +20,8 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
         [property: JsonPropertyName("name")] string? Name,
         [property: JsonPropertyName("folderPath")] string? FolderPath,
         [property: JsonPropertyName("lowestFolderPath")] string? LowestFolderPath,
-        [property: JsonPropertyName("coverImageLocked")] bool CoverImageLocked);
+        [property: JsonPropertyName("coverImageLocked")] bool CoverImageLocked,
+        [property: JsonPropertyName("libraryId")] int LibraryId = 0);
 
     private record AuthResponse([property: JsonPropertyName("token")] string? Token);
 
@@ -42,6 +43,13 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
     }
 
     /// <summary>
+    /// Whether the key is an admin's. Kavita refuses scans, covers and metadata from any other. True when the
+    /// token does not say.
+    /// </summary>
+    public async Task<bool> IsAdminAsync(string baseUrl, string apiKey, CancellationToken ct = default) =>
+        KavitaLiveEvents.ReadToken(await GetTokenAsync(baseUrl, apiKey, force: false, ct)) is not { IsAdmin: false };
+
+    /// <summary>
     /// Asks Kavita to scan one folder. The path must be how *Kavita* sees the
     /// library (map it with <see cref="Paths.PathRemapper"/> when Maki and Kavita
     /// mount the library differently); Kavita matches it against its library
@@ -55,13 +63,30 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
         response.EnsureSuccessStatusCode();
     }
 
+    /// <summary>Scans one series Kavita already has, reading each of its files again.</summary>
+    public async Task ScanSeriesAsync(string baseUrl, string apiKey, int libraryId, int kavitaSeriesId, CancellationToken ct = default)
+    {
+        using var response = await SendAuthedAsync(baseUrl, apiKey,
+            client => client.PostAsJsonAsync("api/Series/scan", new { libraryId, seriesId = kavitaSeriesId }, ct), ct);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task ScanLibraryAsync(string baseUrl, string apiKey, int libraryId, CancellationToken ct = default)
+    {
+        using var response = await SendAuthedAsync(baseUrl, apiKey,
+            client => client.PostAsync($"api/Library/scan?libraryId={libraryId}", null, ct), ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     /// <summary>
     /// Finds the Kavita series for a series folder: filters by exact name (any of
     /// the given candidates — pass both the display title and the sanitized folder
     /// name, since Kavita parses its name from file names where e.g. colons are
-    /// stripped), then verifies against the folder path Kavita recorded (falls
-    /// back to the single name match when Kavita didn't expose a folder path).
-    /// Null when Kavita hasn't scanned the series in yet.
+    /// stripped), then verifies against the folder path Kavita recorded. A single
+    /// name match also counts when Kavita gave no folder, or one with the same last
+    /// part, which is what a missing path mapping looks like. Any other folder is
+    /// another series of that name, such as the novel. Null when Kavita hasn't
+    /// scanned the series in yet.
     /// </summary>
     public async Task<KavitaSeries?> FindSeriesAsync(
         string baseUrl, string apiKey, IEnumerable<string> seriesNames, string kavitaFolderPath,
@@ -85,12 +110,21 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
 
         return matches.FirstOrDefault(s =>
                    PathsEqual(s.FolderPath, kavitaFolderPath) || PathsEqual(s.LowestFolderPath, kavitaFolderPath))
-               ?? (matches.Count == 1 ? matches[0] : null);
+               ?? (matches is [var only] && MayBe(only) ? only : null);
+
+        bool MayBe(KavitaSeries s) =>
+            (string.IsNullOrEmpty(s.FolderPath) && string.IsNullOrEmpty(s.LowestFolderPath)) ||
+            LastPart(s.FolderPath) == LastPart(kavitaFolderPath) || LastPart(s.LowestFolderPath) == LastPart(kavitaFolderPath);
     }
 
     public record KavitaLibrary(
         [property: JsonPropertyName("id")] int Id,
-        [property: JsonPropertyName("name")] string? Name);
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("folders")] IReadOnlyList<string>? Folders = null)
+    {
+        public bool Holds(string kavitaFolderPath) => Folders?.Any(f => f.Length > 0 &&
+            (Normalize(kavitaFolderPath) + "/").StartsWith(Normalize(f) + "/", StringComparison.OrdinalIgnoreCase)) == true;
+    }
 
     /// <summary>The libraries the API key's user can see, for picking which ones to scrobble.</summary>
     public async Task<List<KavitaLibrary>> GetLibrariesAsync(
@@ -208,6 +242,16 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
         response.EnsureSuccessStatusCode();
     }
 
+    /// <summary>Marks whole chapters of one series read in one write.</summary>
+    public async Task MarkChaptersReadAsync(
+        string baseUrl, string apiKey, int kavitaSeriesId, IReadOnlyList<int> chapterIds, CancellationToken ct = default)
+    {
+        using var response = await SendAuthedAsync(baseUrl, apiKey,
+            client => client.PostAsJsonAsync("api/Reader/mark-multiple-read",
+                new { seriesId = kavitaSeriesId, volumeIds = Array.Empty<int>(), chapterIds }, ct), ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     /// <summary>The series' web links (comma-separated in Kavita's metadata; Maki pushes these).</summary>
     public async Task<List<string>> GetWebLinksAsync(
         string baseUrl, string apiKey, int kavitaSeriesId, CancellationToken ct = default)
@@ -249,6 +293,9 @@ public class KavitaClient(IHttpClientFactory httpClientFactory)
     private static bool PathsEqual(string? a, string? b) =>
         a is not null && b is not null &&
         string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+
+    private static string? LastPart(string? path) =>
+        path is null ? null : Normalize(path)[(Normalize(path).LastIndexOf('/') + 1)..].ToUpperInvariant();
 
     private static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/');
 

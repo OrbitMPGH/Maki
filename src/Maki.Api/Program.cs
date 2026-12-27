@@ -2245,6 +2245,8 @@ try
         }
     })).AllowAnonymous();
 
+    Maki.Api.Komga.KomgaRoutes.MapKomgaPages(app);
+
     // The SPA shell itself must stay anonymous, or the login page can never load — MapFallbackToFile
     // registers a real endpoint, so the authorization fallback policy would otherwise 401 every deep
     // link (/library, /login) on a fresh browser. index.html carries no data; the app fetches

@@ -17,8 +17,8 @@ In KOReader's file browser, open **OPDS catalog**, add a catalogue and paste the
 outside your network, swap the host for the address you use there.
 
 A downloaded chapter is the CBZ as Maki stores it. KOReader cannot open JPEG XL or AVIF pages, so
-if page conversion is on, use WebP for the files you read here. JPEG XL pages streamed over OPDS
-are sent as WebP.
+if page conversion is on, use WebP for the files you read here. Pages streamed over
+OPDS are converted: JPEG XL to WebP, AVIF to JPEG.
 
 ## Sync progress
 
@@ -62,7 +62,7 @@ of the file's bytes, so the copy on the device must be byte-for-byte a file from
 
 **Filename** mode is an MD5 of the file name. Maki matches the name a file has in your library and
 the name the OPDS download was served under. But KOReader names OPDS downloads after the catalogue
-entry unless **Use server filenames** is on, and those names are often the same across series ("Ch.
-12"). A name that fits more than one file matches nothing, so use Binary.
+entry unless **Use server filenames** is on, and Maki does not know that name. A name that fits more
+than one file matches nothing, so use Binary.
 
 Regenerating the OPDS token signs KOReader out as well; log in again with the new token.

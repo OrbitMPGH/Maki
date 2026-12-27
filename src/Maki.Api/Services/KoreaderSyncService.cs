@@ -94,10 +94,15 @@ public class KoreaderSyncService(MakiDbContext db, ReaderService reader, IMemory
             return null;
         }
 
-        var page = PageFor(slice.StartPage, slice.PageCount, doc.PageCount, latest.PageIndex, latest.Completed);
+        // A finished chapter that is being read again is where the reader is now, not at its end. One finished
+        // elsewhere, in Kavita or on a tracker, keeps its old page too, but nothing was written after it.
+        var rereading = latest.Completed && latest.PageIndex < latest.PageCount - 1 && latest.UpdatedAt > latest.CompletedAt;
+        var page = PageFor(slice.StartPage, slice.PageCount, doc.PageCount, latest.PageIndex, latest.Completed && !rereading);
         return new KoreaderProgress(
             (page + 1).ToString(CultureInfo.InvariantCulture),
-            Math.Round((page + 1) / (double)doc.PageCount, 4),
+            // Unrounded: KOReader cuts its own figure to four decimals, and a rounded one is off by 0.0001 for
+            // half of all pages, so it asked to sync to the page it was on.
+            (page + 1) / (double)doc.PageCount,
             MakiDevice,
             MakiDeviceId,
             new DateTimeOffset(DateTime.SpecifyKind(latest.UpdatedAt, DateTimeKind.Utc)).ToUnixTimeSeconds());

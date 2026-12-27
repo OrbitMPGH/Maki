@@ -113,6 +113,9 @@ public class KoreaderSyncController(
         return Ok(new KoreaderPushResponse(request.Document, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
     }
 
+    /// <summary>KOReader v2025.04 reads an answer only when its type is this and nothing more, no charset.</summary>
+    private static JsonResult Json(object value) => new(value) { ContentType = "application/json" };
+
     [HttpGet("syncs/progress/{document}")]
     public async Task<IActionResult> Pull(string document, CancellationToken ct)
     {
@@ -125,10 +128,10 @@ public class KoreaderSyncController(
         {
             await KoreaderDocumentIndexJob.TriggerSoonAsync(schedulerFactory, logger,
                 () => indexer.AnyUnindexedAsync(ct));
-            return Ok(new { });
+            return Json(new { });
         }
 
-        return Ok(new KoreaderProgressResponse(
+        return Json(new KoreaderProgressResponse(
             document, found.Progress, found.Percentage, found.Device, found.DeviceId, found.Timestamp));
     }
 }

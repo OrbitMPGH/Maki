@@ -1847,7 +1847,7 @@ public sealed class ReaderServiceTests : IDisposable
         await reader.SaveProgressAsync(slice!, 0, true, ReaderService.TimeReport.None, CancellationToken.None);
         await reader.MarkReadAsync([chapters[2m]], CancellationToken.None);
 
-        Assert.Equal([(seriesId, (decimal?)1m), (seriesId, (decimal?)2m)], pusher.Pushes);
+        Assert.Equal([(seriesId, chapters[1m]), (seriesId, chapters[2m])], pusher.Pushes);
     }
 
     [Fact]

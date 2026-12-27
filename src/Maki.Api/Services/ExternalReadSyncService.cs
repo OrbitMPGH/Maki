@@ -30,7 +30,8 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
     /// <see cref="KavitaProgress.Compute"/> result the tracker push uses. A chapter counts when its
     /// number falls in a read range, or when it lives in a volume archive whose volume Kavita reports
     /// as fully read: Kavita sees such an archive as a volume with no chapter number at all, so
-    /// matching by number alone never marked anything in a library of volumes. Returns how many rows
+    /// matching by number alone never marked anything in a library of volumes. A series that is a single
+    /// one-shot counts when the single item Kavita has is read. Returns how many rows
     /// changed, so an idempotent re-run reports 0.
     /// <para>
     /// Two rows are left alone: one that is already complete (never un-complete, and never restamp
@@ -56,12 +57,16 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
         var chapters = await db.Chapters
-            .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
-            .Select(c => new { c.Id, c.Number, c.ChapterFile!.RelativePath })
+            .Where(c => c.SeriesId == seriesId)
+            .Select(c => new { c.Id, c.Number, c.Volume, c.Language, c.IsOneShot, RelativePath = c.ChapterFile != null ? c.ChapterFile.RelativePath : null })
             .ToListAsync(ct);
+        var repeated = KavitaProgress.RepeatedNumbers(chapters.Select(c => (c.Number, c.Volume, c.Language)));
 
         var targets = chapters
-            .Where(c => (c.Number is { } n && read.CoversChapter(n)) || InReadVolume(read, c.RelativePath))
+            .Where(c => c.RelativePath is not null)
+            .Where(c => (c.Number is { } n && (repeated.Contains(n) ? read.CoversChapter(n, c.Volume) : read.CoversChapter(n))) ||
+                        InReadVolume(read, c.RelativePath!) ||
+                        (c.IsOneShot && chapters.Count == 1 && read.OnlyItemRead))
             .Select(c => c.Id)
             .ToList();
         if (targets.Count == 0)

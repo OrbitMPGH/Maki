@@ -51,7 +51,7 @@ public sealed class KavitaReadImportTests : IDisposable
             Chapter(2, 20, 19),
             Chapter(3, 20, 0)));
 
-        Assert.Equal([(1m, 1m)], progress.Chapters);
+        Assert.Equal([(1m, 1m)], progress.Chapters.Select(r => (r.From, r.To)));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class KavitaReadImportTests : IDisposable
             Chapter(6, 10, 10, special: true),
             Chapter(100_000, 10, 10)));
 
-        Assert.Equal([(5m, 5m)], progress.Chapters);
+        Assert.Equal([(5m, 5m)], progress.Chapters.Select(r => (r.From, r.To)));
     }
 
     [Fact]
@@ -206,6 +206,47 @@ public sealed class KavitaReadImportTests : IDisposable
         Assert.Empty(read.Volumes);
         // The tracker push reads the same result, so Maki and MAL agree on chapter 1.
         Assert.Equal(1, read.MaxChapter);
+    }
+
+    [Fact]
+    public async Task A_number_that_starts_over_is_marked_in_the_volume_it_was_read_in()
+    {
+        var seriesId = Seed((1m, true), (1m, true), (2m, true));
+        int[] ids;
+        using (var db = _db.NewContext())
+        {
+            var chapters = db.Chapters.OrderBy(c => c.Id).ToList();
+            (chapters[0].Volume, chapters[1].Volume) = (1, 2);
+            db.SaveChanges();
+            ids = [.. chapters.Select(c => c.Id)];
+        }
+
+        var read = KavitaProgress.Compute(
+        [
+            new KavitaProgress.KavitaVolumeDto(1, 1, 40, 0, [Chapter(1, 20, 0)]),
+            new KavitaProgress.KavitaVolumeDto(2, 2, 40, 0, [Chapter(1, 20, 20), Chapter(2, 20, 20)]),
+        ]);
+        await Service().MarkAsync(TestUser, seriesId, read, CancellationToken.None);
+
+        using var after = _db.NewContext();
+        // Chapter 2 is there once, so the volume Kavita has it under does not matter.
+        Assert.Equal([ids[1], ids[2]], after.ChapterProgress.Select(p => p.ChapterId).OrderBy(i => i).ToArray());
+    }
+
+    [Fact]
+    public async Task A_one_shot_read_in_kavita_is_marked_when_it_is_all_there_is()
+    {
+        var seriesId = Seed((1m, true));
+        using (var db = _db.NewContext())
+        {
+            (db.Chapters.Single().Number, db.Chapters.Single().IsOneShot) = (null, true);
+            db.SaveChanges();
+        }
+
+        var read = KavitaProgress.Compute([new KavitaProgress.KavitaVolumeDto(100000, 100000, 40, 0, [Chapter(-100000, 40, 40, special: true)])]);
+
+        Assert.False(read.IsEmpty);
+        Assert.Equal(1, await Service().MarkAsync(TestUser, seriesId, read, CancellationToken.None));
     }
 
     [Fact]

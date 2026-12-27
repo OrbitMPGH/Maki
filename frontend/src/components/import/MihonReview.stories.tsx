@@ -14,6 +14,7 @@ const manga = (index: number, title: string): MihonParsedManga => ({
   malId: null,
   kitsuId: null,
   mangaBakaId: null,
+  mangaUpdatesId: null,
   readNumbers: [1, 2, 3],
   trackerLastRead: null,
   chapterCount: 12,

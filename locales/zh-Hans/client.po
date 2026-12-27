@@ -20511,6 +20511,10 @@ msgstr "MangaBaka 评分，{value}（满分 10）。"
 msgid "mangabaka, local database, dump, snapshot, refresh metadata"
 msgstr "MangaBaka，本地数据库，转储，快照，刷新元数据"
 
+#: src/components/import/mihonRows.ts
+msgid "MangaUpdates"
+msgstr ""
+
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
