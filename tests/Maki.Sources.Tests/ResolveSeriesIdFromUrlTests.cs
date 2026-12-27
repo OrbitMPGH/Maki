@@ -134,6 +134,9 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://www.mangagoku.com/manga/tower-of-god", "tower-of-god")]
+    [InlineData("https://mangagoku.com/manga/tower-of-god/chapter-652", "tower-of-god")]
+    [InlineData("https://www.mangakakalove.com/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://www.mangakakalot.gg/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://mangakakalot.gg/manga/tower-of-god/", "tower-of-god")]
     // A reader link names the series first, so one copied mid-chapter still resolves.
