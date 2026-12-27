@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Security.Cryptography;
+using Maki.Api.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Io;
 using Maki.Core.Paths;
@@ -9,8 +10,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-public class HealthScanService(MakiDbContext db)
+public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
 {
+    private readonly HealthReadGuard? _guard = appPaths is null ? null : new(Path.Combine(appPaths.CacheDir, "health-reading.json"));
+
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<int, CancellationTokenSource> Running = new();
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan BusyCacheFor = TimeSpan.FromSeconds(5);
@@ -126,7 +129,7 @@ public class HealthScanService(MakiDbContext db)
                 var enumerated = new HashSet<string>(StringComparer.Ordinal);
                 var unlisted = new List<string>();
                 if (scan.SeriesId == null && selected.Length == 0)
-                    foreach (var path in HealthPaths.Archives(root.Path,
+                    foreach (var path in HealthPaths.ArchivesOutside(appPaths?.ConfigDir, root.Path,
                                  (folder, ex) =>
                                  {
                                      scan.Error = HealthScanProblems.WithFolder(scan.Error, root, folder, ex);
@@ -478,7 +481,13 @@ public class HealthScanService(MakiDbContext db)
         }
         // Hand the hash on: checking the cache already read the whole archive, and the analyzer
         // would otherwise read and hash every file in the library a second time.
-        analysis ??= await ArchiveHealthAnalyzer.AnalyzeAsync(path, ct, workers, hash, verify);
+        if (analysis is null && before.Exists && _guard?.Start(file.Id, size, modified) == false)
+            analysis = new ArchiveAnalysis("partial", hash, [], [new("unreadable", "warning", "health.finding.stopsMaki")]);
+        if (analysis is null)
+        {
+            try { analysis = await ArchiveHealthAnalyzer.AnalyzeAsync(path, ct, workers, hash, verify); }
+            finally { if (before.Exists) _guard?.End(file.Id, size, modified); }
+        }
         var after = new FileInfo(path);
         if (size != (after.Exists ? after.Length : -1) || modified != (after.Exists ? after.LastWriteTimeUtc : DateTime.MinValue))
         {

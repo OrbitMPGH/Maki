@@ -1268,7 +1268,7 @@ public class ChapterDownloadProcessor(
             {
                 File.Copy(finalPath, trashPath);
                 // A copy is its own file, so it can take its trash time now; a hardlink waits for the rename.
-                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+                FileTimes.TryStamp(trashPath, DateTime.UtcNow);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

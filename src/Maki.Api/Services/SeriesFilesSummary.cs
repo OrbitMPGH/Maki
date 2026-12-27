@@ -103,6 +103,18 @@ public static class SeriesFilesSummary
 
     public record FileRecord(int Id, string RelativePath);
 
+    /// <summary>
+    /// Every comic below a series folder, not looking in the folders a NAS keeps for itself and passing over one Maki
+    /// may not read, as Synology's thumbnail folder often is.
+    /// </summary>
+    public static IEnumerable<string> ComicsUnder(string seriesDir) =>
+        Directory.EnumerateFiles(seriesDir, "*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.None,
+            })
+            .Where(f => ComicFile.IsComic(f) &&
+                        !Path.GetRelativePath(seriesDir, f).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(LibraryPaths.IsSystemFolder));
+
     /// <summary>Comparison keys of every comic file under the series' folders, the way the full listing keys them.</summary>
     private static HashSet<string> List(string rootPath, IReadOnlyList<string> folders)
     {
@@ -115,7 +127,7 @@ public static class SeriesFilesSummary
                 continue;
             }
 
-            foreach (var f in Directory.EnumerateFiles(seriesDir, "*", SearchOption.AllDirectories).Where(ComicFile.IsComic))
+            foreach (var f in ComicsUnder(seriesDir))
             {
                 keys.Add(LibraryPaths.ComparisonKey(Path.Combine(folder, Path.GetRelativePath(seriesDir, f))));
             }

@@ -498,8 +498,8 @@ public class SeriesController(
                 continue;
             }
 
-            foreach (var f in Directory.GetFiles(seriesDir, "*", SearchOption.AllDirectories)
-                         .Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal))
+            foreach (var f in SeriesFilesSummary.ComicsUnder(seriesDir)
+                         .OrderBy(f => f, StringComparer.Ordinal))
             {
                 var relPath = Path.Combine(folder, Path.GetRelativePath(seriesDir, f));
                 diskByRelPath.TryAdd(LibraryPaths.ComparisonKey(relPath), (relPath, f));

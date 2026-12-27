@@ -223,7 +223,7 @@ public class PageConversionService(
                     File.Copy(path, source, overwrite: true);
                     // The copy keeps the library file's write time, which the housekeeping tmp sweep would
                     // read as a day-old leftover and delete mid-conversion.
-                    File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
+                    FileTimes.TryStamp(source, DateTime.UtcNow);
                 }
 
                 result = await Converter(source, tmp, settings, probe.Pages, ct);

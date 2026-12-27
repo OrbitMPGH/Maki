@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using System.Globalization;
 using System.Text.Json;
 using Maki.Api.Hubs;
@@ -162,7 +163,8 @@ public class LibraryImportService(
     SeriesArchiveService archive,
     ILogger<LibraryImportService> logger,
     LibraryImportResolver? resolver = null,
-    AutoTagRuleService? autoTags = null)
+    AutoTagRuleService? autoTags = null,
+    AppPaths? paths = null)
 {
 
     /// <summary>
@@ -852,6 +854,8 @@ public class LibraryImportService(
     private async Task<List<string>> OtherRootPathsAsync(RootFolder root, CancellationToken ct)
     {
         var self = RootFolderPathService.Normalize(root.Path);
+        // Maki's own config folder, when a library folder has it inside, is not a series either.
+        IEnumerable<string> config = HealthPaths.ConfigInside(paths?.ConfigDir, root.Path) is { } inside ? [inside] : [];
         return (await db.RootFolders.IgnoreQueryFilters().AsNoTracking()
                 .Where(r => r.Id != root.Id)
                 .Select(r => r.Path)
@@ -859,6 +863,7 @@ public class LibraryImportService(
             .Select(RootFolderPathService.Normalize)
             .OfType<string>()
             .Where(other => self is not null && RootFolderPathService.Under(other, self))
+            .Concat(config)
             .ToList();
     }
 

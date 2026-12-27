@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using System.IO.Compression;
 using System.Text.Json;
 using Maki.Api.Controllers;
@@ -216,5 +217,34 @@ public sealed class HealthDeleteBulkAndCancelTests : IDisposable
         await Operations(db).SweepFinishedStagingAsync(default);
 
         Assert.Equal([rollback], Directory.GetFiles(stagingDir));
+    }
+
+    [Fact]
+    public async Task A_file_that_ended_the_process_twice_is_passed_over_until_it_changes()
+    {
+        using var db = fixture.NewContext();
+        var file = await Seed(db);
+        var config = Path.Combine(root, "config");
+        Directory.CreateDirectory(Path.Combine(config, "cache"));
+        var paths = new AppPaths(config);
+        var guard = new HealthReadGuard(Path.Combine(paths.CacheDir, "health-reading.json"));
+        var info = new FileInfo(Path.Combine(root, "one.cbz"));
+        Assert.True(guard.Start(file.Id, info.Length, info.LastWriteTimeUtc));
+        Assert.True(guard.Start(file.Id, info.Length, info.LastWriteTimeUtc));
+
+        // Known by its hash, the file would not be read at all.
+        db.HealthAnalyses.RemoveRange(db.HealthAnalyses);
+        await db.SaveChangesAsync();
+        await new HealthScanService(db, paths).AnalyzeAsync(file, root, true, default, 0, true);
+        Assert.Contains("health.finding.stopsMaki", file.AnalysisJson);
+
+        File.SetLastWriteTimeUtc(info.FullName, info.LastWriteTimeUtc.AddMinutes(1));
+        await new HealthScanService(db, paths).AnalyzeAsync(file, root, true, default, 0, true);
+        Assert.DoesNotContain("health.finding.stopsMaki", file.AnalysisJson);
+
+        // A read that ended leaves no count behind, so reading the same file often is never held against it.
+        info.Refresh();
+        for (var i = 0; i < 3; i++) await new HealthScanService(db, paths).AnalyzeAsync(file, root, true, default, 0, true);
+        Assert.DoesNotContain("health.finding.stopsMaki", file.AnalysisJson);
     }
 }
