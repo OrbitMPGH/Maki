@@ -43,9 +43,29 @@ public class MangaLivreSourceTests
     [Fact]
     public async Task Search_without_a_match_is_empty()
     {
-        var source = SourceFor(new() { ["admin-ajax.php"] = "<script>var madara_query = {};</script>" });
+        var source = SourceFor(new() { ["admin-ajax.php"] = "\n\n\t\n" });
 
         Assert.Empty(await source.SearchAsync("nothing"));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("<html><body><h1>Just a moment...</h1></body></html>")]
+    public async Task Search_answered_with_something_else_is_an_error(string body)
+    {
+        var source = SourceFor(new() { ["admin-ajax.php"] = body });
+
+        await Assert.ThrowsAnyAsync<Exception>(() => source.SearchAsync("frieren"));
+    }
+
+    [Fact]
+    public async Task ListChapters_takes_a_suffix_the_label_does_not_name_for_a_second_upload()
+    {
+        static string Box(string slug) =>
+            $"<div class=\"chapter-box\"><a href=\"https://mangalivre.to/manga/s/{slug}/\">Capitulo 12</a></div>";
+        var source = SourceFor(new() { ["manga/s/"] = Box("capitulo-12") + Box("capitulo-12-v2") });
+
+        Assert.Equal("capitulo-12", Assert.Single(await source.ListChaptersAsync("s")).SourceChapterId);
     }
 
     [Fact]

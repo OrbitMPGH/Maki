@@ -97,6 +97,17 @@ public class MangakakalotSourceTests
         Assert.Equal(2, fetcher.Requested.Count);
     }
 
+    [Fact]
+    public async Task ListChapters_throws_when_the_site_has_more_but_repeats_itself()
+    {
+        var source = new MangakakalotSource(new FakeHtmlFetcher(new()
+        {
+            ["/chapters?"] = Page("""{"chapter_name":"Chapter 3","chapter_slug":"chapter-3","chapter_num":3}""", hasMore: true)
+        }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("s"));
+    }
+
     [Theory]
     [InlineData("""{"success":false,"message":"Comic not found"}""")]
     [InlineData("""{"success":false,"data":{"chapters":[]}}""")]

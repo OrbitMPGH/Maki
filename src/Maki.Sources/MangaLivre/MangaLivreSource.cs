@@ -81,7 +81,8 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
             ct);
         response.EnsureSuccessStatusCode();
 
-        var doc = await HtmlRead.ParseAsync(await response.Content.ReadAsStringAsync(ct), ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        var doc = await HtmlRead.ParseAsync(body, ct);
         var results = new List<SourceSeriesResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in doc.QuerySelectorAll(".c-tabs-item__content"))
@@ -101,6 +102,13 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
             results.Add(new SourceSeriesResult(
                 seriesId, name, uri.AbsoluteUri, card.AttrOf(".tab-thumb img", "src")?.Trim()));
+        }
+
+        // No match is a blank body. A challenge or error page has text of its own, as has WordPress' bare "0".
+        if (results.Count == 0 && doc.QuerySelector(".c-tabs-item__content") is null &&
+            !string.IsNullOrWhiteSpace(doc.Body?.TextContent))
+        {
+            throw BodyText.Unexpected("admin-ajax.php", body);
         }
 
         return results;
@@ -183,8 +191,10 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
             var dateText = box.TextOf(".chapter-date");
             var releaseDate = ParsePortugueseDate(dateText);
 
-            // "Capítulo 218 - EXTRA": what follows the number is the chapter's title.
+            // "Capítulo 218 - EXTRA": what follows the number is the chapter's title. A label that adds nothing
+            // ("capitulo-12-v2", "Capitulo 12") is a second upload.
             var chapterTitle = number is null ? label : suffixed ? ChapterLabelPrefixRegex().Replace(label, "") : "";
+            suffixed = suffixed && chapterTitle.Length > 0;
 
             chapters.Add((new SourceChapter(
                 Name,

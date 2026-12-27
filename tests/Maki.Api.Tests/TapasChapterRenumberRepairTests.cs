@@ -29,9 +29,9 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
     };
 
     /// <summary>A series as it was synced before: numbered by place, each chapter downloaded from Tapas.</summary>
-    private int SeedOld(string[]? titles = null, string fileSource = "tapas", params string[] otherSources)
+    private int SeedOld(string[]? titles = null, string fileSource = "tapas", string? otherSources = null, bool linkOthers = true)
     {
-        var seriesId = _db.SeedSeries("Test", mappings: [Mapping("tapas"), .. otherSources.Select(Mapping)]);
+        var seriesId = _db.SeedSeries("Test", mappings: otherSources is null ? [Mapping("tapas")] : [Mapping("tapas"), Mapping(otherSources)]);
         using var db = _db.NewContext();
         var mappingId = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "tapas").Id;
         foreach (var (title, i) in (titles ?? Titles).Select((t, i) => (t, i)))
@@ -45,8 +45,27 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         }
 
         db.SaveChanges();
+        if (otherSources is not null && linkOthers)
+        {
+            db.ChapterSourceLinks.Add(new ChapterSourceLink
+            {
+                ChapterId = db.Chapters.First().Id, SourceChapterId = "x",
+                SourceMappingId = db.SourceMappings.Single(m => m.SourceName == otherSources).Id
+            });
+            db.SaveChanges();
+        }
+
         return seriesId;
     }
+
+    /// <summary>Gives the rows these numbers, oldest first, with the unnumbered ones as one-shots.</summary>
+    private void SetNumbers(IReadOnlyList<decimal?> numbers) => Change(db =>
+    {
+        foreach (var (row, number) in db.Chapters.OrderBy(c => c.Id).ToList().Zip(numbers))
+        {
+            (row.Number, row.IsOneShot) = (number, number is null);
+        }
+    });
 
     /// <summary>Number and title of each chapter that has a file, in the order the episodes came out.</summary>
     private List<(decimal? Number, string? Title, string File)> Rows(int seriesId)
@@ -148,6 +167,63 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
 
         Assert.Equal((0, 0, 1), await Service().RepairAsync());
         Assert.Equal(Enumerable.Range(1, 6).Select(i => (decimal?)i), Rows(series).Select(r => r.Number));
+    }
+
+    [Fact]
+    public async Task A_second_source_that_lists_nothing_does_not_hold_the_repair_back()
+    {
+        var series = SeedOld(otherSources: "mangadex", linkOthers: false);
+
+        await Service().RepairAsync();
+
+        Assert.Equal(Fixed, Rows(series).Select(r => r.Number));
+    }
+
+    [Theory]
+    [InlineData(1, "1", "2. The Storm", "3. Home")]
+    [InlineData(2, "Episode 1", "Episode 2", "1. Bonus")]
+    public async Task A_series_numbered_by_its_titles_is_untouched(int numbered, params string[] titles)
+    {
+        var series = SeedOld(titles);
+        List<decimal?> before = [.. titles.Select((_, i) => i < numbered ? i + 1 : (decimal?)null)];
+        SetNumbers(before);
+
+        Assert.Equal((0, 0, 0), await Service().RepairAsync());
+        Assert.Equal(before, Rows(series).Select(r => r.Number));
+    }
+
+    [Fact]
+    public async Task A_numbered_prologue_stops_being_a_one_shot()
+    {
+        var series = SeedOld(["1. Prologue", "2. A", "3. B"]);
+        SetNumbers([null, 1, 2]);
+
+        await Service().RepairAsync();
+
+        Assert.Equal([1m, 2m, 3m], Rows(series).Select(r => r.Number));
+        using var db = _db.NewContext();
+        Assert.Equal(0, db.Chapters.Count(c => c.IsOneShot));
+    }
+
+    [Fact]
+    public async Task Extras_of_one_title_stay_apart()
+    {
+        var series = SeedOld(["1. A", "Notice", "2. B", "Notice", "3. C"]);
+
+        await Service().RepairAsync();
+
+        Assert.Equal(["1. A", "Notice", "2. B", "Notice (2)", "3. C"], Rows(series).Select(r => r.Title));
+    }
+
+    [Fact]
+    public async Task A_chapter_tapas_took_down_does_not_hold_a_later_episodes_number()
+    {
+        var series = SeedOld(["1. A", "Notice", "2. B", "3. Gone"]);
+        Change(db => db.ChapterSourceLinks.Remove(db.ChapterSourceLinks.Single(l => l.Title == "3. Gone")));
+
+        await Service().RepairAsync();
+
+        Assert.Equal((null, "3. Gone", "4.cbz"), Rows(series)[^1]);
     }
 
     [Theory]

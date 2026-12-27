@@ -233,23 +233,57 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     /// <summary>
     /// The numbers of a series titled "1. The End of the Tunnel", oldest episode first, or null when its
     /// first episode that is not an extra is titled any other way. A later title may also open with
-    /// "Episode 12". Anything else ("Side Story Ep. 3", "Season 2 Teaser") is an extra, since the dotted run
-    /// counts on past it, and so is an episode that repeats a number.
+    /// "Episode 12", and any of them with a season marker. Anything else ("Side Story Ep. 3", "Season 2 Teaser") is
+    /// an extra, since the dotted run counts on past it, and so is an episode that repeats a number. A run that
+    /// starts over is a new season and counts on from the last one, as the site's own sequence does.
     /// </summary>
     public static List<decimal?>? DottedNumbers(IReadOnlyList<string> titles)
     {
-        var lead = titles.FirstOrDefault(title => !IsExtra(title));
-        if (lead is null || DottedNumber(lead) is null || ChapterNumberParser.Parse(lead).NumberWithPart is not null)
+        var lead = titles.TakeWhile(IsExtra).Count();
+        if (lead == titles.Count || DottedNumber(titles[lead]) is not { } first ||
+            ChapterNumberParser.Parse(titles[lead]).NumberWithPart is not null)
         {
             return null;
         }
 
+        var numbers = new List<decimal?>(titles.Count);
         var seen = new HashSet<decimal>();
-        return [.. titles
-            .Select(title => DottedNumber(title) ??
-                             (EpisodeLabel().IsMatch(title) ? ChapterNumberParser.Parse(title).NumberWithPart : null))
-            .Select(number => number is { } value && seen.Add(value) ? number : null)];
+        decimal before = 0, highest = 0, inSeason = 0;
+        for (var i = 0; i < titles.Count; i++)
+        {
+            var marker = SeasonMarker().Match(titles[i]);
+            var title = titles[i][marker.Length..];
+            var own = DottedNumber(title) ??
+                      (EpisodeLabel().IsMatch(title) ? ChapterNumberParser.Parse(title).NumberWithPart : null);
+            // "1. Prologue" ahead of "1. The Tunnel" must not take its number.
+            if (own is not { } value || (i < lead && value >= first))
+            {
+                numbers.Add(null);
+                continue;
+            }
+
+            if (value <= 1 && inSeason >= (marker.Success ? 2 : RestartAfter))
+            {
+                (before, inSeason) = (decimal.Floor(highest), 0);
+            }
+
+            inSeason = Math.Max(inSeason, value);
+            highest = Math.Max(highest, before + value);
+            numbers.Add(seen.Add(before + value) ? before + value : null);
+        }
+
+        return numbers;
     }
+
+    /// <summary>
+    /// How far a run has to be before another "1." without a season marker starts a new season. Below it, the title
+    /// is taken for a repeat.
+    /// </summary>
+    private const int RestartAfter = 10;
+
+    /// <summary>"S2 ", "[Season 2] " or "S2: " in front of an episode's own title.</summary>
+    [GeneratedRegex(@"^\s*[\[(]?\s*(?:season\s*|s)[0-9]{1,2}\s*[\])]?[\s:,\p{Pd}]+", RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonMarker();
 
     private static decimal? DottedNumber(string title) =>
         DottedTitle().Match(title) is { Success: true } match
@@ -263,7 +297,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     private static partial Regex EpisodeLabel();
 
     /// <summary>A prologue, notice or teaser ahead of the first episode, which carries no number.</summary>
-    private static bool IsExtra(string? title) =>
+    public static bool IsExtra(string? title) =>
         title is not null && ExtraTitle().IsMatch(title) && ChapterNumberParser.Parse(title).NumberWithPart is null;
 
     [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b",

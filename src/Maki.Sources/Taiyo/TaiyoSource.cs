@@ -142,9 +142,15 @@ public class TaiyoSource(IHttpClientFactory httpClientFactory) : ISource
                 .Select(row => ParseChapter(sourceSeriesId, row))
                 .OfType<SourceChapter>());
 
-            if (rows.GetArrayLength() == 0 || page * ChapterPageSize >= total)
+            if (page * ChapterPageSize >= total)
             {
                 return SourceChapterList.Normalize(chapters);
+            }
+
+            if (rows.GetArrayLength() == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Taiyo medias/{sourceSeriesId}/chapters was empty on page {page} of {total} chapters");
             }
         }
     }

@@ -212,14 +212,14 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         {
             foreach (var version in versions.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Object))
             {
-                if (version.StringOrNull("link") is { } link && version.Int64OrNull("create") is { } create)
+                if (version.NonBlankOrNull("link") is { } link && version.Int64OrNull("create") is { } create)
                 {
                     return (link, create, GroupOf(version));
                 }
             }
         }
 
-        return row.StringOrNull("link") is { } rowLink && row.Int64OrNull("create") is { } rowCreate
+        return row.NonBlankOrNull("link") is { } rowLink && row.Int64OrNull("create") is { } rowCreate
             ? (rowLink, rowCreate, null)
             : null;
     }

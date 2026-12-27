@@ -95,6 +95,17 @@ public class TaiyoSourceTests
     }
 
     [Fact]
+    public async Task ListChapters_with_an_empty_page_before_the_end_throws()
+    {
+        var source = SourceFor(new()
+        {
+            ["page=2&"] = """{"success":true,"data":[],"meta":{"total":201}}""", ["page=1&"] = Rows(1, 201)
+        }, out _);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync(OnePiece));
+    }
+
+    [Fact]
     public async Task ListChapters_that_still_has_pages_at_the_cap_throws()
     {
         var source = SourceFor(new() { ["/chapters?"] = Rows(1, 1_000_000) }, out var factory);

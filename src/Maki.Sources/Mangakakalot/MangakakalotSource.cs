@@ -114,7 +114,7 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
 
         // limit=-1 answers every chapter at once and carries no has_more. The walk only goes on if the
         // site starts capping that and says so.
-        for (var page = 0; page < MaxChapterPages; page++)
+        for (var page = 0; ; page++)
         {
             var url = $"{BaseUrl}/api/manga/{seriesId}/chapters?limit=-1" + (offset > 0 ? $"&offset={offset}" : string.Empty);
             var body = await _fetcher.GetHtmlAsync(url, ct);
@@ -138,9 +138,16 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
                 }
             }
 
-            if (newOnPage == 0 || !data.TryGetProperty("pagination", out var pagination) || !pagination.IsTrue("has_more"))
+            if (!data.TryGetProperty("pagination", out var pagination) || !pagination.IsTrue("has_more"))
             {
                 break;
+            }
+
+            // Stopping early would drop every later chapter's link.
+            if (newOnPage == 0 || page + 1 >= MaxChapterPages)
+            {
+                throw new InvalidOperationException(
+                    $"MangaKakalot chapters of {seriesId} still had more after {chapters.Count}");
             }
         }
 

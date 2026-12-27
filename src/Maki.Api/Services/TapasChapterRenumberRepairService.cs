@@ -1,5 +1,6 @@
 using Maki.Core.Entities;
 using Maki.Data;
+using Maki.Sources.Common;
 using Maki.Sources.Tapas;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,7 @@ namespace Maki.Api.Services;
 /// <para>
 /// The numbers come from the links' stored titles through <see cref="TapasSource.DottedNumbers"/>, the same
 /// reading the source now lists. An extra becomes a one-shot under its title. Files, reads and wanted flags
-/// stay with their rows. A series is left alone when another source is mapped to it, when a file on it did
+/// stay with their rows. A series is left alone when another source lists its chapters too, when a file on it did
 /// not come from Tapas, when the user edited or folded chapters of it, and when a new number is already
 /// taken by a chapter Tapas does not list.
 /// </para>
@@ -79,14 +80,21 @@ public class TapasChapterRenumberRepairService(
             // Oldest episode first: the extras ahead of the first numbered episode never had a number.
             var labels = links.ToDictionary(l => l.ChapterId, l => l.NumberRaw?.Trim() ?? string.Empty);
             var listed = chapters.Where(c => labels.ContainsKey(c.Id)).OrderBy(c => c.Number ?? decimal.MinValue).ToList();
+            // Numbering by place left nothing else without a number, so this series took its numbers from its titles.
+            if (listed.Any(c => c.Number is null && !TapasSource.IsExtra(labels[c.Id])))
+            {
+                continue;
+            }
+
             if (TapasSource.DottedNumbers([.. listed.Select(c => labels[c.Id])]) is not { } numbers ||
                 !listed.Zip(numbers).Any(row => row.First.Number != row.Second))
             {
                 continue;
             }
 
-            var reason = group.Count() > 1
-                ? "another source is mapped to it"
+            var others = group.Where(m => m.Id != mapping.Id).Select(m => m.Id).ToList();
+            var reason = await db.ChapterSourceLinks.IgnoreQueryFilters().AnyAsync(l => others.Contains(l.SourceMappingId), ct)
+                ? "another source lists its chapters too"
                 : await ReasonToSkipAsync(mapping.SeriesId, chapters, listed, numbers, ct);
             if (reason is not null)
             {
@@ -97,20 +105,34 @@ public class TapasChapterRenumberRepairService(
                 continue;
             }
 
-            foreach (var (chapter, number) in listed.Zip(numbers))
+            // As the source lists them, "Notice" and "Notice (2)": two one-shots of one title count as the same chapter.
+            var titles = EpisodeTitles.DistinctUnnumbered(
+                [.. listed.Zip(numbers).Select(row => (row.Second, (int?)null, labels[row.First.Id]))]);
+            foreach (var (chapter, number, title) in listed.Zip(numbers, titles))
             {
-                if (chapter.Number == number)
+                if (chapter.Number == number && (number is not null || chapter.Title == title))
                 {
                     continue;
                 }
 
                 chapter.Number = number;
+                chapter.IsOneShot = number is null;
                 if (number is null)
                 {
-                    chapter.IsOneShot = true;
-                    chapter.Title = labels[chapter.Id];
+                    chapter.Title = title;
                 }
 
+                renumbered++;
+            }
+
+            // A chapter Tapas took down keeps its place in the old list as its number. Above the new ones, a later
+            // episode would be taken for it.
+            foreach (var gone in chapters.Where(c => !labels.ContainsKey(c.Id) && c.Number > numbers.Max() &&
+                                                     c.ChapterFile?.SourceName == TapasSourceName))
+            {
+                gone.Number = null;
+                gone.IsOneShot = true;
+                gone.Title = string.IsNullOrWhiteSpace(gone.NumberRaw) ? gone.Title : gone.NumberRaw.Trim();
                 renumbered++;
             }
 

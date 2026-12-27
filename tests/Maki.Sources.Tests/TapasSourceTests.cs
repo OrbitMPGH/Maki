@@ -247,6 +247,24 @@ public class TapasSourceTests
         Assert.Equal("Season 2 Teaser", chapters.Single(c => c.SourceChapterId == "5").Title);
     }
 
+    [Fact]
+    public void A_dotted_run_that_starts_over_counts_on_as_a_new_season()
+    {
+        var first = Enumerable.Range(1, 12).Select(i => $"{i}. X").ToList();
+
+        Assert.Equal([12m, null, 13m, 14m], TapasSource.DottedNumbers([.. first, "Season 2 Teaser", "1. Y", "2. Y"])!.Skip(11));
+        Assert.Equal([1m, 2m, 3m, 4m], TapasSource.DottedNumbers(["1. X", "2. X", "[S2] 1. Y", "S2 Episode 2"])!);
+        // Too early for a season, so a repeat.
+        Assert.Equal([1m, 2m, null, 3m], TapasSource.DottedNumbers(["1. X", "2. X", "1. X", "3. X"])!);
+    }
+
+    [Fact]
+    public void A_dotted_prologue_does_not_take_the_first_episodes_number()
+    {
+        Assert.Equal([null, 1m, 2m], TapasSource.DottedNumbers(["1. Prologue", "1. A", "2. B"])!);
+        Assert.Equal([1m, 2m, 3m], TapasSource.DottedNumbers(["1. Prologue", "2. A", "3. B"])!);
+    }
+
     [Theory]
     [InlineData("1... and Nothing", "2... and Something")]
     [InlineData("2024.12.25 Something", "The Storm")]
