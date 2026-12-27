@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
+using Maki.Api.Http;
 using Maki.Api.Hubs;
 using Maki.Api.Jobs;
 using Maki.Api.Localization;
@@ -55,8 +56,12 @@ public class LibraryImportController(
     /// </summary>
     public const int MaxConcurrentImports = 8;
 
+    /// <summary>Opens the archives of every folder nobody has imported yet, so a large root on a NAS takes minutes.</summary>
     [HttpGet("scan")]
-    public async Task<IActionResult> Scan([FromQuery] int rootFolderId, CancellationToken ct)
+    public Task<IActionResult> Scan([FromQuery] int rootFolderId, CancellationToken ct) =>
+        SlowJson.RunAsync(ScanRootAsync(rootFolderId, ct), ct);
+
+    private async Task<IActionResult> ScanRootAsync(int rootFolderId, CancellationToken ct)
     {
         try
         {

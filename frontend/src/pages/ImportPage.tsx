@@ -18,7 +18,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api/apiHelpers'
-import { api } from '../api/client'
+import { apiSlow } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
 import {
@@ -324,7 +324,7 @@ function FolderImport() {
   const latestScanRef = useRef(0)
   const scan = useMutation({
     mutationFn: (folderId: number) =>
-      api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
+      apiSlow<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
     // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
     meta: candidates ? undefined : { silent: true },
     onMutate: () => ++latestScanRef.current,
