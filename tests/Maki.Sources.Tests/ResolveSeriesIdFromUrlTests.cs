@@ -483,6 +483,8 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://rawkuma.net/series/one-piece", "one-piece")]
+    [InlineData("https://rawkuma.net/series/one-piece/chapter/1193", null)]
     [InlineData("https://rawkuma.net/manga/one-piece/", "one-piece")]
     [InlineData("https://rawkuma.net/manga/one-piece", "one-piece")]
     // A chapter URL names the series first, but two segments means it isn't a series page.
