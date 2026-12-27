@@ -1,4 +1,5 @@
 using Maki.Api.Jobs;
+using Maki.Api.Services;
 
 namespace Maki.Api.Tests;
 
@@ -26,6 +27,26 @@ public sealed class ReaderCachePruneTests : IDisposable
         HousekeepingJob.PruneReaderCacheDir(_dir, "500");
 
         Assert.Equal(["500-200-0.full.jpg", "500-200-0.jpg"], Left());
+    }
+
+    [Fact]
+    public void Trims_what_was_served_longest_ago_once_over_the_limit()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var path = Path.Combine(_dir, $"500-200-{i}.full.jpg");
+            File.WriteAllBytes(path, new byte[100]);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-20 + i));
+        }
+
+        // Asked for again today.
+        Assert.True(ReaderPageCache.Hit(Path.Combine(_dir, "500-200-0.full.jpg")));
+
+        ReaderPageCache.Trim(_dir, 1000);
+        Assert.Equal(10, Left().Length);
+
+        ReaderPageCache.Trim(_dir, 500);
+        Assert.Equal(["500-200-0.full.jpg", "500-200-7.full.jpg", "500-200-8.full.jpg", "500-200-9.full.jpg"], Left());
     }
 
     [Fact]

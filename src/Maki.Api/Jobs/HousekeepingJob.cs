@@ -284,6 +284,8 @@ public class HousekeepingJob(
                     logger.LogDebug(ex, "Could not clean reader cache dir {Dir}", dir);
                 }
             }
+
+            ReaderPageCache.Trim(paths.ReaderCacheDir);
         }
 
         // Credit edge strips: a file whose edge key no stored answer names, a week after it was written,
