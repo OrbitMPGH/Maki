@@ -30,7 +30,7 @@ public class CbzLinkVolumeTests : IDisposable
         }
     }
 
-    private CbzLinkService Service(Maki.Data.MakiDbContext db, ILogger<CbzLinkService>? logger = null)
+    private CbzLinkService Service(Maki.Data.MakiDbContext db, ILogger<CbzLinkService>? logger = null, CancellationToken stopping = default)
     {
         var registry = new SourceRegistry([]);
         return new CbzLinkService(
@@ -46,8 +46,12 @@ public class CbzLinkVolumeTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            logger ?? NullLogger<CbzLinkService>.Instance);
+            logger ?? NullLogger<CbzLinkService>.Instance,
+            rewriting: _rewriting,
+            lifetime: new StoppingLifetime(stopping));
     }
+
+    private readonly RewritingSeries _rewriting = new();
 
     private sealed class OnMessage(string start, Action act) : ILogger<CbzLinkService>
     {
@@ -76,7 +80,7 @@ public class CbzLinkVolumeTests : IDisposable
         {
             using var other = _db.NewContext();
             linkedThen.Add(other.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
-            searchedThen.Add(!CbzLinkService.Rewriting.ContainsKey(series.Id));
+            searchedThen.Add(!_rewriting.Ids.Contains(series.Id));
         });
 
         using (var db = _db.NewContext())
@@ -87,7 +91,7 @@ public class CbzLinkVolumeTests : IDisposable
 
         Assert.Equal([2, 2], linkedThen);
         Assert.Equal([false, false], searchedThen);
-        Assert.False(CbzLinkService.Rewriting.ContainsKey(series.Id));
+        Assert.Empty(_rewriting.Ids);
         using var after = _db.NewContext();
         Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
     }
@@ -143,14 +147,31 @@ public class CbzLinkVolumeTests : IDisposable
         using var stop = new CancellationTokenSource();
         using (var db = _db.NewContext())
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(db, new OnMessage("Standardized ComicInfo.xml", stop.Cancel)).LinkFilesAsync(
-                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent", ct: stop.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(db, new OnMessage("Standardized ComicInfo.xml", stop.Cancel), stop.Token).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent"));
         }
 
         using var after = _db.NewContext();
         Assert.Equal(2, after.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
         Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
-        Assert.False(CbzLinkService.Rewriting.ContainsKey(series.Id));
+        Assert.Empty(_rewriting.Ids);
+    }
+
+    [Fact]
+    public async Task A_dropped_request_does_not_stop_the_rewrites()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        using var request = new CancellationTokenSource();
+        var rewritten = 0;
+        var logger = new OnMessage("Standardized ComicInfo.xml", () => { rewritten++; request.Cancel(); });
+        using (var db = _db.NewContext())
+        {
+            await Service(db, logger).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent", ct: request.Token);
+        }
+
+        Assert.Equal(2, rewritten);
     }
 
     private async Task LinkAsync(Series series, string path, string sourceName = "torrent")

@@ -398,6 +398,35 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task A_series_an_import_still_rewrites_is_not_searched()
+    {
+        var seriesId = _db.SeedSeries();
+        using var db = _db.NewContext();
+        var file = new ChapterFile { SeriesId = seriesId, RelativePath = "S/c1.cbz", SourceName = "test", DateAdded = DateTime.UtcNow, Size = FileSize };
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
+        db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", ChapterFileId = file.Id });
+        db.SaveChanges();
+        var settings = new FakeAppSettings();
+        var rewriting = new RewritingSeries();
+        var worker = new WatermarkScanWorker(_db.ScopeFactory(), settings,
+            new WatermarkPages(_db.ScopeFactory(), settings, NullLogger<WatermarkPages>.Instance),
+            new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), NullLogger<WatermarkScanWorker>.Instance, rewriting: rewriting);
+
+        using (rewriting.Hold(seriesId))
+        {
+            Assert.Null(await worker.NextSeriesAsync(default));
+        }
+
+        Assert.Equal(seriesId, await worker.NextSeriesAsync(default));
+
+        // Maki closed during a library import's rewrites: linked, but still owed the rest after the restart.
+        db.Series.Single(s => s.Id == seriesId).PendingImportLink = PendingImportLink.LinkAndComicInfo;
+        db.SaveChanges();
+        Assert.Null(await worker.NextSeriesAsync(default));
+    }
+
+    [Fact]
     public async Task Progress_counts_searched_files_out_of_those_the_scan_covers()
     {
         var seriesId = _db.SeedSeries();

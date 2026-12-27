@@ -38,7 +38,8 @@ public sealed class CreditScanWorker(
     ILogger<CreditScanWorker> logger, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null,
     PageTextReader? ocr = null,
     Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null,
-    Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService
+    Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null,
+    RewritingSeries? rewritingSeries = null) : BackgroundService
 {
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
     internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
@@ -278,7 +279,7 @@ public sealed class CreditScanWorker(
         var converting = db.Chapters.IgnoreQueryFilters()
             .Where(o => o.ChapterFile != null && o.ChapterFile.ConversionQueuedAtUtc != null)
             .Select(o => o.SeriesId);
-        List<int> rewriting = [.. CbzLinkService.Rewriting.Keys];
+        var rewriting = rewritingSeries?.Ids ?? [];
         var due = Dirty(db, now, store.OcrAvailable)
             .Where(c => c.Series!.PendingImportLink == PendingImportLink.None)
             .Where(c => !rewriting.Contains(c.SeriesId))

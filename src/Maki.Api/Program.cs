@@ -1065,6 +1065,7 @@ try
     builder.Services.AddScoped<DropFolderImportService>();
     builder.Services.AddSingleton<DropFolderState>();
     builder.Services.AddScoped<LibraryImportUndoService>();
+    builder.Services.AddSingleton<RewritingSeries>();
     builder.Services.AddScoped<CbzLinkService>();
     builder.Services.AddScoped<ChapterFromFilesService>();
     builder.Services.AddScoped<FileRelinkPlanner>();

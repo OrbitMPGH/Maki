@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using Maki.Core.ComicInfo;
+﻿using Maki.Core.ComicInfo;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
@@ -26,14 +25,8 @@ public class CbzLinkService(
     MakiDbContext db, SourceRegistry sources, KavitaScanService kavitaScans,
     StatsEventService stats, ReaderArchiveCache archives, SourceAvailability sourceAvailability,
     ChapterFileQualityService quality, IAppSettings settings, ILogger<CbzLinkService> logger,
-    ChapterFromFilesService? fromFiles = null)
+    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null)
 {
-    /// <summary>
-    /// Series whose archives an import is rewriting now. Searching such a file would have to be done again,
-    /// and on Windows an open archive can't be replaced.
-    /// </summary>
-    internal static readonly ConcurrentDictionary<int, bool> Rewriting = new();
-
     /// <param name="files">Absolute paths of CBZ files, already inside the series folder.</param>
     /// <param name="seriesDir">Absolute path of the series folder (for relative paths).</param>
     /// <param name="progress">Invoked before each file with (1-based index, total file count).</param>
@@ -64,13 +57,18 @@ public class CbzLinkService(
     /// <param name="leaveRemoved">
     /// Pass over chapters whose file was removed on purpose, for files nobody chose with those chapters in mind.
     /// </param>
+    /// <param name="afterLinks">
+    /// Runs once the links are saved and before any archive is rewritten, for what a stop during the rewrites
+    /// must not lose.
+    /// </param>
     public async Task<(int Linked, int Unrecognized)> LinkFilesAsync(
         Series series, string seriesDir, IEnumerable<string> files, string sourceName,
         Func<int, int, Task>? progress = null, bool updateComicInfo = true, string? releaseName = null,
         bool replaceExisting = true, CancellationToken ct = default, IReadOnlySet<int>? displaceableFileIds = null,
         string? language = null, bool queueConversion = false, bool buildChapters = false,
-        bool leaveRemoved = false)
+        bool leaveRemoved = false, Func<Task>? afterLinks = null)
     {
+        using var held = updateComicInfo ? rewriting?.Hold(series.Id) : null;
         using var markerMemo = RememberMarkers();
         var chapters = (await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct))
             .Where(c => language is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), language))
@@ -198,41 +196,31 @@ public class CbzLinkService(
             await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, created, ct: ct);
         }
 
-        if (updateComicInfo)
+        await db.SaveChangesAsync(ct);
+        if (afterLinks != null)
         {
-            Rewriting[series.Id] = true;
+            await afterLinks();
         }
 
-        try
+        // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
+        // which read as missing until somebody rescanned the series. A dropped request doesn't stop it: the
+        // files have rows by now, so no later pass would write the rest.
+        var stopping = lifetime?.ApplicationStopping ?? CancellationToken.None;
+        foreach (var (path, parsed, chapter, record) in updateComicInfo ? rewrites : [])
         {
-            await db.SaveChangesAsync(ct);
-
-            // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
-            // which read as missing until somebody rescanned the series.
-            foreach (var (path, parsed, chapter, record) in updateComicInfo ? rewrites : [])
+            stopping.ThrowIfCancellationRequested();
+            if (progress != null)
             {
-                ct.ThrowIfCancellationRequested();
-                if (progress != null)
-                {
-                    await progress(++index, ordered.Count);
-                }
-
-                // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
-                // seeding torrent, an import's zip) into a second full copy.
-                if (!HardLinks.IsShared(path) &&
-                    StandardizeComicInfo(path, series, parsed, chapter, record, userTags, chapterTitleFormat: chapterTitleFormat))
-                {
-                    // Its new size, or Health reads the file as changed when Maki is closed before the last one.
-                    await db.SaveChangesAsync(CancellationToken.None);
-                }
+                await progress(++index, ordered.Count);
             }
-        }
-        finally
-        {
-            if (Rewriting.TryRemove(series.Id, out _))
+
+            // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
+            // seeding torrent, an import's zip) into a second full copy.
+            if (!HardLinks.IsShared(path) &&
+                StandardizeComicInfo(path, series, parsed, chapter, record, userTags, chapterTitleFormat: chapterTitleFormat))
             {
-                CreditScanWorker.Signal();
-                Watermarks.WatermarkScanWorker.Signal();
+                // Its new size, or Health reads the file as changed when Maki is closed before the last one.
+                await db.SaveChangesAsync(CancellationToken.None);
             }
         }
 

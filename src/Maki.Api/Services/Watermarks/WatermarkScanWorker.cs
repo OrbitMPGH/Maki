@@ -26,7 +26,7 @@ public sealed class WatermarkScanWorker(
     ILogger<WatermarkScanWorker> logger, Upscaling.UpscaleCache? upscaleCache = null,
     Upscaling.UpscaleQueue? upscaleQueue = null, Jobs.ArtifactBuildGate? buildGate = null,
     Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null, PageConversionWorker? conversion = null,
-    CreditScanWorker? creditScan = null) : BackgroundService
+    CreditScanWorker? creditScan = null, RewritingSeries? rewriting = null) : BackgroundService
 {
     /// <summary>Bump when learning or detection changes what they find; every series is searched again.</summary>
     public const int Version = 2;
@@ -289,13 +289,14 @@ public sealed class WatermarkScanWorker(
                 }
             }
 
-            held = [.. _backoff.Keys, .. CbzLinkService.Rewriting.Keys];
+            held = [.. _backoff.Keys, .. rewriting?.Ids ?? []];
         }
 
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         return await Dirty(db)
             .Where(f => !held.Contains(f.SeriesId))
+            .Where(f => db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.PendingImportLink == PendingImportLink.None))
             .Where(f => f.ConversionQueuedAtUtc == null)
             .Where(f => !db.DownloadQueue.Any(q => q.SeriesId == f.SeriesId && q.ActiveChapterId != null && q.Status != QueueStatus.Waiting))
             .OrderByDescending(f => f.DateAdded)

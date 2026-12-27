@@ -499,6 +499,10 @@ public class SourceMatchWorkerHostedService(
             await db.SaveChangesAsync(ct);
         }
 
+        // Both searches skip a series that is still owed its link.
+        CreditScanWorker.Signal();
+        Watermarks.WatermarkScanWorker.Signal();
+
         var events = scope.ServiceProvider.GetRequiredService<EventBroadcaster>();
         await events.SeriesFilesLinked(seriesId, rootFolderId, linked, total);
 
