@@ -17,8 +17,8 @@ In KOReader's file browser, open **OPDS catalog**, add a catalogue and paste the
 outside your network, swap the host for the address you use there.
 
 A downloaded chapter is the CBZ as Maki stores it. KOReader cannot open JPEG XL or AVIF pages, so
-if page conversion is on, use WebP for the files you read here. JPEG XL pages streamed over OPDS
-are sent as WebP.
+if page conversion is on, use WebP for the files you read here. Pages streamed over
+OPDS are converted: JPEG XL to WebP, AVIF to JPEG.
 
 ## Sync progress
 

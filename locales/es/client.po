@@ -20522,6 +20522,10 @@ msgstr "Puntuación de MangaBaka, {value} sobre 10."
 msgid "mangabaka, local database, dump, snapshot, refresh metadata"
 msgstr "mangabaka, base de datos local, volcado, instantánea, actualizar metadatos"
 
+#: src/components/import/mihonRows.ts
+msgid "MangaUpdates"
+msgstr ""
+
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/pages/settings/CustomSourceWizard.tsx

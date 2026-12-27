@@ -16,8 +16,8 @@ file it makes, or a `.proto.gz`, up to 100 MB.
 1. Open **Import** and choose the **Mihon backup** tab.
 2. Choose the file and click **Read backup**.
 
-Maki matches each manga to MangaBaka in this order: MangaBaka id, AniList, MyAnimeList, Kitsu, and
-then the title. A title match is accepted only when exactly one result scores highest. Two works
+Maki matches each manga to MangaBaka in this order: MangaBaka id, AniList, MyAnimeList, Kitsu,
+MangaUpdates, and then the title. A title match is accepted only when exactly one result scores highest. Two works
 with the same title are left for you to choose.
 
 The page shows **Matching your library to MangaBaka** while this runs, so keep it open. If it stops,
@@ -54,6 +54,9 @@ The **Import finished** summary lists anything skipped or failed, with the reaso
 
 - Read ticks show in the chapter list. Series read counts only include downloaded chapters.
 - Read marks from an import are not reading Maki saw happen, so they do not add to Rewind or earn XP.
+- Entries you merged in Komikku bring the read chapters of all the sources they were merged from.
+- If chapter numbers restart in every volume, those chapters are not marked, because the backup does
+  not say which volume was read.
 - If a series has no chapters yet, its read marks wait and apply after the first sync that finds
   chapters.
 - The import only marks chapters read, never unread, so anything you already read in Maki stays read.
