@@ -146,9 +146,39 @@ public class KitsuTracker(
             return false;
         }
 
+        if (Usable(await tokens.GetAsync(userId, Name, ct)))
+        {
+            return true;
+        }
+
+        var gate = SignInLock(userId);
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await SignInAsync(userId, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// One sign-in per user at a time: Kitsu replaces the refresh token with each use, so of two at once the
+    /// second is refused. The caller that waited finds the new token stored.
+    /// </summary>
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> SignInLocks = new();
+
+    private static SemaphoreSlim SignInLock(int userId) => SignInLocks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+
+    private static bool Usable(ScrobbleToken? token) =>
+        token is not null && token.AccessToken.Length > 0 &&
+        (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow.AddMinutes(5));
+
+    private async Task<bool> SignInAsync(int userId, CancellationToken ct)
+    {
         var token = await tokens.GetAsync(userId, Name, ct);
-        if (token is not null && token.AccessToken.Length > 0 &&
-            (token.ExpiresAt is null || token.ExpiresAt > DateTime.UtcNow.AddMinutes(5)))
+        if (Usable(token))
         {
             return true;
         }
@@ -215,9 +245,29 @@ public class KitsuTracker(
     /// A new access token after a 401: from the refresh token, or by signing in again when there is none or Kitsu
     /// turns it down. A refused sign-in empties the stored token, so it is not sent again until it runs out.
     /// </summary>
-    private async Task RenewAsync(int userId, CancellationToken ct)
+    /// <param name="seenAccessToken">The token Kitsu turned down. A different one stored since is somebody else's renewal.</param>
+    private async Task RenewAsync(int userId, string? seenAccessToken, CancellationToken ct)
+    {
+        var gate = SignInLock(userId);
+        await gate.WaitAsync(ct);
+        try
+        {
+            await RenewLockedAsync(userId, seenAccessToken, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task RenewLockedAsync(int userId, string? seenAccessToken, CancellationToken ct)
     {
         var token = await tokens.GetAsync(userId, Name, ct);
+        if (token is { AccessToken.Length: > 0 } && token.AccessToken != seenAccessToken)
+        {
+            return;
+        }
+
         if (token?.RefreshToken is { } refresh)
         {
             try
@@ -396,7 +446,7 @@ public class KitsuTracker(
             {
                 if ((int)response.StatusCode == 401 && auth && renew && attempt == 0)
                 {
-                    await RenewAsync(userId, ct);
+                    await RenewAsync(userId, bearer, ct);
                     continue;
                 }
 

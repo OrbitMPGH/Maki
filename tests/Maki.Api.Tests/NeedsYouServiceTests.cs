@@ -732,6 +732,16 @@ public sealed class NeedsYouServiceTests : IDisposable
         Assert.Equal($"/series/{gone}", entries["tracker-entry-gone:anilist"].Actions[0].Args["path"]);
         Assert.Equal("Unknown one", Assert.Single(entries["tracker-no-match:kitsu"].Examples).Title);
 
+        // Set to incognito since: nothing is sent for them any more, so nothing would ever clear these.
+        Change(db =>
+        {
+            db.Series.Single(s => s.Id == berserk).Incognito = IncognitoMode.ScrobbleOnly;
+            db.Series.Single(s => s.Id == gone).Incognito = IncognitoMode.Full;
+        });
+        entries = (await ListAsync()).ToDictionary(e => e.Id);
+        Assert.Equal(1, entries["tracker-writes-failing:anilist"].Count);
+        Assert.DoesNotContain("tracker-entry-gone:anilist", entries.Keys);
+
         _trackers[0].BackOffUntil = Now.AddHours(1);
         Assert.DoesNotContain("tracker-writes-failing:anilist", await IdsAsync());
     }

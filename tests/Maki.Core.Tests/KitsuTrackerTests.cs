@@ -163,6 +163,35 @@ public class KitsuTrackerTests
     // An HttpClient timeout is a TaskCanceledException; it escaped as a cancellation, ended the whole sync
     // pass for every later user and answered the status page with a 500 (bug hunt L02-03).
     [Fact]
+    public async Task Two_calls_at_once_spend_the_refresh_token_once()
+    {
+        const int user = 77;
+        var tokens = new TokenStore
+        {
+            Token = new ScrobbleToken
+            {
+                UserId = user, Service = "kitsu", AccessToken = "old", RefreshToken = "once", ExpiresAt = DateTime.UtcNow.AddMinutes(-1),
+            },
+        };
+        var handler = new RecordingHandler()
+            .On("/token", () =>
+            {
+                Thread.Sleep(100);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"access_token":"fresh","refresh_token":"next","expires_in":2592000}"""),
+                };
+            });
+        var kitsu = Build(handler, tokens);
+
+        var both = await Task.WhenAll(
+            Task.Run(() => kitsu.AuthenticatedAsync(user)), Task.Run(() => kitsu.AuthenticatedAsync(user)));
+
+        Assert.Equal([true, true], both);
+        Assert.Single(handler.Urls, u => u.Contains("/token"));
+    }
+
+    [Fact]
     public async Task ALoginThatTimesOutReadsAsNotConnected()
     {
         var handler = new RecordingHandler().On("/token", () => throw new TaskCanceledException("timed out"));

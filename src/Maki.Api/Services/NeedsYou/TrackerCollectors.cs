@@ -1,4 +1,5 @@
 using Maki.Core.Configuration;
+using Maki.Core.Entities;
 using Maki.Core.Scrobbling;
 using Maki.Core.Security;
 using Microsoft.EntityFrameworkCore;
@@ -64,7 +65,7 @@ internal sealed class TrackerWritesFailingCollector : INeedsYouCollector
         var own = await context.Db.SeriesScrobbleStates.AsNoTracking()
             .Where(s => s.UserId == userId && s.Error != null && s.Error != ScrobbleService.BackedOffErrorKey &&
                         !s.Error.StartsWith(ScrobbleService.RemoteGonePrefix) && services.Contains(s.Service) &&
-                        context.Series.Any(x => x.Id == s.SeriesId))
+                        context.Series.Any(x => x.Id == s.SeriesId && x.Incognito == IncognitoMode.Off))
             .Select(s => new { s.Service, SeriesId = (int?)s.SeriesId, Title = "", s.Error, s.SyncedAt }).ToListAsync(ct);
         var kavita = await context.Db.ScrobbleSyncStates.AsNoTracking()
             .Where(s => s.UserId == userId && s.Error != null && s.Error != ScrobbleService.BackedOffErrorKey &&
@@ -101,7 +102,8 @@ internal sealed class TrackerEntryGoneCollector : INeedsYouCollector
         var userId = context.User.UserId;
         var rows = await context.Db.SeriesScrobbleStates.AsNoTracking()
             .Where(s => s.UserId == userId && s.Error != null && s.Error.StartsWith(ScrobbleService.RemoteGonePrefix) &&
-                        services.Contains(s.Service) && context.Series.Any(x => x.Id == s.SeriesId))
+                        services.Contains(s.Service) &&
+                        context.Series.Any(x => x.Id == s.SeriesId && x.Incognito == IncognitoMode.Off))
             .OrderBy(s => s.SyncedAt)
             .Select(s => new { s.Service, s.SeriesId, s.SyncedAt }).ToListAsync(ct);
         return rows.GroupBy(r => r.Service)
