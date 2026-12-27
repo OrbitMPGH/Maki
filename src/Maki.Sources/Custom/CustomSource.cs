@@ -346,20 +346,28 @@ public sealed partial class CustomSource : ISource
             ["Referer"] = _base.AbsoluteUri
         };
 
-        if (_sessionHeaders is not null && CustomHost.Same(image.Host, _base.Host))
-        {
-            foreach (var (key, value) in _sessionHeaders(image.Host, _base.AbsoluteUri, route))
-            {
-                headers[key] = value;
-            }
-        }
-
         // A definition's own headers are for its site; an image CDN elsewhere doesn't get them.
         if (CustomHost.Same(image.Host, _base.Host))
         {
             foreach (var (key, value) in Definition.Headers)
             {
                 headers[key] = value;
+            }
+
+            // Last, as the page fetches do: a clearance only counts beside the User-Agent it was solved with.
+            // It is the site's, so www. and the bare host share it.
+            var session = _sessionHeaders?.Invoke(image.Host, _base.AbsoluteUri, route);
+            if (session?.ContainsKey("Cookie") != true)
+            {
+                session = _sessionHeaders?.Invoke(_base.Host, _base.AbsoluteUri, route);
+            }
+
+            foreach (var name in new[] { "Cookie", "User-Agent" })
+            {
+                if (session?.GetValueOrDefault(name) is { } value)
+                {
+                    headers[name] = value;
+                }
             }
         }
 
@@ -386,6 +394,11 @@ public sealed partial class CustomSource : ISource
         foreach (var (key, value) in headers)
         {
             request.Headers.TryAddWithoutValidation(key, value);
+        }
+
+        if (request.Headers.Contains("Cookie"))
+        {
+            ProxyRoute.SendOnlyOwnCookies(request);
         }
 
         using var response = await _http.CreateClient(PagesHttpClientName).SendAsync(request, ct);

@@ -117,10 +117,14 @@ public class ChallengeAwareFetcher(
             logger.LogInformation("Solving challenge for {Host} via FlareSolverr{Via}", host, ViaText(route));
             var solution = await flareSolverr.SolveAsync(flareUrl, url, request.FormBody, request.Cookies, route, ct);
             await AfterFlareSolverrAsync(new Uri(url), Uri.TryCreate(solution.Url, UriKind.Absolute, out var landed) ? landed : null, ct);
-            StoreSession(key, solution);
-
             // FlareSolverr says "ok" for whatever the origin served, so a ban or 404 page would
             // otherwise reach the parser as content.
+            RefuseUnsolved(host, solution);
+            if (solution.Status is not (403 or 503))
+            {
+                StoreSession(key, solution);
+            }
+
             if (solution.Status >= 400)
             {
                 throw new HttpRequestException(
@@ -172,6 +176,7 @@ public class ChallengeAwareFetcher(
             await BeforeFlareSolverrAsync(new Uri(url), ct);
             logger.LogInformation("Solving challenge for {Host} via FlareSolverr (browser session){Via}", host, ViaText(route));
             var solution = await flareSolverr.GetAsync(flareUrl, url, route, ct);
+            RefuseUnsolved(host, solution);
             StoreSession(key, solution);
             return new BrowserSession(solution.Cookies, solution.UserAgent);
         }
@@ -185,6 +190,19 @@ public class ChallengeAwareFetcher(
     public void InvalidateSession(string host, ProxyRoute route) => _sessions.TryRemove(SessionKey.Of(host, route), out _);
 
     private static string ViaText(ProxyRoute route) => route.IsDirect ? "" : $" through proxy {route.Fingerprint}";
+
+    /// <summary>A solve that comes back with the challenge still on the page earned nothing worth keeping.</summary>
+    private static void RefuseUnsolved(string host, FlareSolverrClient.FlareSolution solution)
+    {
+        // Narrower than LooksLikeChallenge: a short page of a series called "Just a Moment" is content.
+        if (LooksLikeChallenge(solution.Html) &&
+            (solution.Html.Contains("cf-chl", StringComparison.OrdinalIgnoreCase) ||
+             solution.Html.Contains("cf_chl_", StringComparison.OrdinalIgnoreCase) ||
+             solution.Html.Contains("<title>Just a moment", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ChallengeNotSolvedException(host, $"FlareSolverr could not get past the anti-bot check of {host}");
+        }
+    }
 
     /// <summary>
     /// Keeps the new clearance and drops the host's sessions for any other route: once a source has
@@ -264,6 +282,7 @@ public class ChallengeAwareFetcher(
 
         if (session != null)
         {
+            ProxyRoute.SendOnlyOwnCookies(request);
             request.Headers.Remove("User-Agent");
             request.Headers.TryAddWithoutValidation("User-Agent", session.UserAgent);
         }
