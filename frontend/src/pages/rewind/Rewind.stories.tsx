@@ -1,0 +1,128 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, waitFor, within } from 'storybook/test'
+import { fullYear, smallYear } from '../../../.storybook/mocks/rewind'
+import { Rewind } from './Rewind'
+
+const SLOW = { timeout: 8000 }
+
+const meta = {
+  component: Rewind,
+  tags: ['ai-generated'],
+  parameters: { layout: 'fullscreen' },
+  args: {
+    data: fullYear(),
+    back: 'stats',
+    origin: { rect: () => new DOMRect(40, 40, 160, 40), radius: 6 },
+    onReady: fn(),
+    onLeave: fn(),
+    onClosed: fn(),
+  },
+} satisfies Meta<typeof Rewind>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+/** The player, once it is open and takes keys. */
+async function opened(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body)
+  const dialog = await body.findByRole('dialog', { name: '2026 Rewind' }, SLOW)
+  await waitFor(() => expect(dialog).toHaveAttribute('data-open'), SLOW)
+  return { body, dialog }
+}
+
+export const Default: Story = {
+  play: async ({ canvasElement, args }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await expect(args.onReady).toHaveBeenCalledOnce()
+    await waitFor(() => expect(body.getByRole('heading', { name: 'Welcome to your year' })).toBeVisible(), SLOW)
+    await expect(dialog.contains(dialog.ownerDocument.activeElement)).toBe(true)
+  },
+}
+
+/** Goes on with the arrow key until `last`, and says which pages it came past. Each is reached once. */
+async function walk(dialog: HTMLElement, last: string, press: (keys: string) => Promise<void>) {
+  const seen = [dialog.dataset.page]
+  while (dialog.dataset.page !== last && seen.length < 25) {
+    await press('{ArrowRight}')
+    await waitFor(() => expect(dialog.dataset.page).not.toBe(seen[seen.length - 1]), SLOW)
+    seen.push(dialog.dataset.page)
+  }
+  await expect(new Set(seen).size).toBe(seen.length)
+  return seen
+}
+
+export const FirstHalf: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const { dialog } = await opened(canvasElement)
+    const seen = await walk(dialog, 'days', (keys) => userEvent.keyboard(keys))
+    await expect(seen.slice(0, 2)).toEqual(['hello', 'open'])
+    await expect(seen[seen.length - 1]).toBe('days')
+  },
+}
+
+/** The last page leads back to where it was opened from. */
+export const SecondHalf: Story = {
+  args: { startAt: 'days' },
+  play: async ({ canvasElement, userEvent, args }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('days'), SLOW)
+    const seen = await walk(dialog, 'bye', (keys) => userEvent.keyboard(keys))
+    await expect(seen.slice(-2)).toEqual(['keep', 'bye'])
+    const [back] = await body.findAllByRole('button', { name: 'Back to Stats' }, SLOW)
+    await waitFor(() => expect(back).toBeVisible(), SLOW)
+    await userEvent.click(back)
+    await waitFor(() => expect(args.onClosed).toHaveBeenCalledOnce(), SLOW)
+    await expect(args.onLeave).toHaveBeenCalledWith('bye', true)
+  },
+}
+
+/** A click on a poster goes on to the race, and the guess is told apart there. */
+export const Guess: Story = {
+  args: { startAt: 'guess' },
+  play: async ({ canvasElement, userEvent }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('guess'), SLOW)
+    const posters = within(await body.findByRole('group', { name: 'Which one did you read most?' }, SLOW))
+    const [first, ...others] = posters.getAllByRole('button')
+    await expect(others).toHaveLength(3)
+    const title = first.textContent!
+    await userEvent.click(first)
+    await expect(first).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(dialog.dataset.page).toBe('race'), SLOW)
+    const tag = await body.findByText('Your guess', { selector: 'em' }, SLOW)
+    await expect(tag.parentElement).toHaveTextContent(title)
+  },
+}
+
+/** Closed halfway, it says which page to go on with. */
+export const EscapeCloses: Story = {
+  args: { startAt: 'days' },
+  play: async ({ canvasElement, userEvent, args }) => {
+    const { dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('days'), SLOW)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(args.onClosed).toHaveBeenCalledOnce(), SLOW)
+    await expect(args.onLeave).toHaveBeenCalledWith('days', false)
+  },
+}
+
+export const BackCloses: Story = {
+  play: async ({ canvasElement, args }) => {
+    await opened(canvasElement)
+    const win = canvasElement.ownerDocument.defaultView!
+    await waitFor(() => expect(win.history.state?.modal).toBeTruthy())
+    win.history.back()
+    await waitFor(() => expect(args.onClosed).toHaveBeenCalledOnce(), SLOW)
+    await expect(args.onLeave).toHaveBeenCalledWith(null, false)
+  },
+}
+
+/** A year with six chapters has fewer pages, and still a card to keep. */
+export const SmallYear: Story = {
+  args: { data: smallYear(), startAt: 'keep' },
+  play: async ({ canvasElement }) => {
+    const { body, dialog } = await opened(canvasElement)
+    await waitFor(() => expect(dialog.dataset.page).toBe('keep'), SLOW)
+    await waitFor(() => expect(body.getByRole('button', { name: 'Save picture' })).toBeVisible(), SLOW)
+  },
+}

@@ -112,7 +112,7 @@ function useAuthArt() {
 }
 
 /** The band's own art: tilted cover shapes in the accent colour. Rewind's opening wall uses it too. */
-export function AuthBandShapes() {
+function AuthBandShapes() {
   return (
     <div className="auth-band-shapes">
       {SHAPES.map((shade, i) => (

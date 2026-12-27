@@ -550,7 +550,7 @@ export const SHOTS = [
   { name: 'stats/range', path: '/stats', capture: { css: '.stats-range-group' } },
   { name: 'stats/reading', path: '/stats', capture: { css: '#stats-reading' } },
   { name: 'stats/progress', path: '/stats', capture: { css: '#stats-progress' } },
-  { name: 'stats/rewind', path: '/stats', steps: [{ click: 'Play Rewind' }, { waitFor: '.rewind-overlay' }, { wait: 2500 }] },
+  { name: 'stats/rewind', path: '/stats', steps: [{ click: 'Play Rewind' }, { waitFor: '.rewind-stage[data-open]' }, { wait: 1500 }] },
 
   { name: 'library/table', path: '/library?view=table&groupBy=status' },
   { name: 'library/filters', path: '/library', steps: [{ click: 'Filters' }, { waitFor: '.library-filter-root' }], capture: { css: '.library-filter-root' } },

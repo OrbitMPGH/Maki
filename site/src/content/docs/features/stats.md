@@ -25,4 +25,4 @@ marked No scrobble still count.
   on, achievements earned up to then are added quietly. Only new ones send a notification.
 - Someone who switched streaks off has no streak on the leaderboard, and the Streak column is hidden
   for you when your own streaks are off.
-- The Dropped list in Stats and Rewind shows the series you set to Dropped.
+- The Dropped list in Stats shows the series you set to Dropped.

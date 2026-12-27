@@ -352,7 +352,6 @@ const KEYFRAME_EXCEPTIONS = [
   ['hero-tint-in', "eases a registered number the band's colours are mixed with"],
   ['sdn-land', 'one scene played once, when a source finds a series'],
   ['sdn-sweep', 'one scene played once, when a source finds a series'],
-  ['rewind-progress-fill', "Rewind's own clock: how long a slide stays"],
 ]
 /**
  * Times that may stay raw: [file, selector (.css) or 'script' (.ts, .tsx), reason].
@@ -362,7 +361,6 @@ const TIME_EXCEPTIONS = [
   ['theme.css', '.layout-frame.is-dropping', 'the layout editor sets --drop from how far the card falls'],
   ['components/layout/LayoutEditSurface.tsx', 'script', 'the layout editor times a move by its distance'],
   ['components/series/RatingPill.tsx', 'script', 'the hover delay made visible, as long as the delay is'],
-  ['pages/rewind/RewindIntro.tsx', 'script', 'the art drifts for as long as its slide stays'],
 ]
 const usedKeyframes = new Set()
 const usedTimes = new Set()

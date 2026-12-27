@@ -43,7 +43,7 @@ Kavita-first but not Kavita-only: Maki owns acquisition (built-in multi-language
 - Scrobbling to AniList, MyAnimeList, Kitsu, MangaBaka, MangaUpdates, whether reading happened in Maki, Kavita, or over OPDS.
 - OPDS 1.2 server with page streaming, off by default, per-user rotatable feed token.
 - Discover: local ONNX embeddings over the MangaBaka dump for feel-based recommendations, filterable by year/rating/type/status/genre/chapter count/content rating/popularity; Browse rails and a Your Taste view.
-- Stats: append-only reading/download history, plus a per-user progression layer (level, achievements, streaks, self-set goals) derived from the same log and hideable with one switch. Rewind is the animated year recap it launches. Per-series incognito keeps a title out of stats.
+- Stats: append-only reading/download history, plus a per-user progression layer (level, achievements, streaks, self-set goals) derived from the same log and hideable with one switch. Rewind is the animated year recap it launches; around New Year, Home offers it too. Per-series incognito keeps a title out of stats.
 - Multi-user: per-user history, preferences, tracker accounts, reading profiles, content-rating ceiling and Home layout over one shared library; library access granted per root folder; permission flags per account. Two-factor auth, per-user API keys, OpenID Connect single sign-on, lockout, trusted proxies, HTTPS enforcement.
 - Library health: index and verify archives, find missing, unreadable, duplicate, or suspicious files; destructive operations are reviewed before they run.
 - Notifications to Discord, Telegram, Slack, Notifiarr, ntfy, Gotify, Pushover, Apprise, or a webhook, scopable by user tag.

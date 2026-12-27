@@ -204,7 +204,8 @@ export const UnsavedInRows: Story = {
     await DrillInRows.play!(context)
     const { canvas, userEvent } = context
     await userEvent.click(canvas.getByRole('button', { name: 'Back Speed and retries' }))
-    await expect(await rowOf(canvas, /^Speed and retries/)).toHaveFocus()
+    const row = await rowOf(canvas, /^Speed and retries/)
+    await waitFor(() => expect(row).toHaveFocus())
     await expect(await canvas.findByRole('button', { name: 'Save' })).toBeVisible()
   },
 }

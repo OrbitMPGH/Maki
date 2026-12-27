@@ -4,8 +4,8 @@ import { Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
-import { errorText } from '../api/errorText'
 import { notifications } from '../lib/toast'
+import { useRewind, useSaveRewindCard } from '../api/rewind'
 import { useStatsInsights } from '../api/stats'
 import { useUsers } from '../api/auth'
 import { useAuth } from '../auth/AuthProvider'
@@ -21,8 +21,8 @@ import { RangeControl } from './stats/RangeControl'
 import { RangeMenu } from './stats/RangeMenu'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
+import { LazyRewind } from './rewind/LazyRewind'
 import {
-  calendarRange,
   previousRange,
   rangeLabel,
   resolveRange,
@@ -37,10 +37,6 @@ const TasteSection = retryableLazy(() => import('./stats/sections/TasteSection')
 const HabitsSection = retryableLazy(() => import('./stats/sections/HabitsSection'))
 const LibrarySection = retryableLazy(() => import('./stats/sections/LibrarySection'))
 const ProgressSection = retryableLazy(() => import('./stats/sections/ProgressSection'))
-
-const LazyRewindIntro = retryableLazy(() =>
-  import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })),
-)
 
 const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProps>> = {
   reading: ReadingSection,
@@ -171,36 +167,22 @@ export default function StatsPage() {
 
   // Rewind plays a calendar year, never the page's range: "the last 90 days" is not a retrospective.
   // It follows the year drill-down when that is what is on screen, and the current year otherwise.
-  const [introOpen, setIntroOpen] = useState(false)
+  const [rewindWanted, setRewindWanted] = useState(false)
+  const [rewindReady, setRewindReady] = useState(false)
+  const playRef = useRef<HTMLButtonElement>(null)
   const rewindYear = preset === 'year' ? year : currentYear
-  const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
   const {
-    data: rewindData,
-    isPlaceholderData: rewindPlaceholder,
-    isFetching: rewindLoading,
-    isError: rewindError,
+    data: rewind,
+    isLoadingError: rewindFailed,
     refetch: refetchRewind,
-  } = useActivityStats(
-    rewindRange.from,
-    rewindRange.to,
-    viewUserId,
-    introOpen || (preset === 'year' && month === null),
-  )
-  // The query keeps the previous year's or reader's numbers as placeholder: never this Rewind's.
-  const rewindStats = rewindPlaceholder ? undefined : rewindData
-
-  const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
-
-  const canPlayRewind =
-    years !== undefined
-      ? years.includes(rewindYear)
-      : rewindStats !== undefined &&
-        (rewindStats.totals.chaptersRead > 0 ||
-          rewindStats.totals.volumesRead > 0 ||
-          rewindStats.totals.readingSeconds > 0 ||
-          rewindStats.totals.chaptersDownloaded > 0 ||
-          rewindStats.totals.seriesAdded > 0 ||
-          rewindStats.totals.seriesRemoved > 0)
+  } = useRewind(rewindYear, viewUserId === undefined && (rewindWanted || (preset === 'year' && month === null)))
+  const nothingRead = rewind !== undefined && rewind.reads.length === 0
+  const closeRewind = () => {
+    setRewindWanted(false)
+    setRewindReady(false)
+  }
+  if (rewindWanted && (rewindFailed || nothingRead)) closeRewind()
+  const saveRewind = useSaveRewindCard()
 
   // Subscribe to the active window's queries (deduplicated with Reading/Rhythm/Taste sections) so
   // switching ranges dims stale data smoothly instead of looking frozen until the new payload lands.
@@ -236,18 +218,27 @@ export default function StatsPage() {
   return (
     <SurfaceFrame pageStyle="editorial">
       <LazyOverlay
-        open={Boolean(rewindVisible && rewindStats)}
+        open={rewindWanted && rewind !== undefined}
         onFailed={() => {
-          LazyRewindIntro.reset()
-          setIntroOpen(false)
+          LazyRewind.reset()
+          closeRewind()
         }}
       >
         {() =>
-          rewindVisible && rewindStats ? (
-            <LazyRewindIntro
-              stats={rewindStats}
-              label={String(rewindYear)}
-              onClose={() => setIntroOpen(false)}
+          rewindWanted && rewind ? (
+            <LazyRewind
+              data={rewind}
+              back="stats"
+              origin={{
+                rect: () => playRef.current?.getBoundingClientRect() ?? null,
+                radius: playRef.current ? parseFloat(getComputedStyle(playRef.current).borderTopLeftRadius) : 0,
+                opener: () => playRef.current,
+              }}
+              onReady={() => setRewindReady(true)}
+              onLeave={(page, watched) =>
+                saveRewind.mutate({ year: rewindYear, page: page ?? undefined, watched: watched || undefined })
+              }
+              onClosed={closeRewind}
             />
           ) : null
         }
@@ -301,19 +292,16 @@ export default function StatsPage() {
                   icon: IconPlayerPlay,
                   primary: true,
                   phone: 'icon',
-                  disabled: !canPlayRewind,
-                  loading: introOpen && rewindLoading && !rewindStats,
+                  ref: playRef,
+                  disabled: !(years ? years.includes(rewindYear) : rewind),
+                  reason: nothingRead ? t`You read nothing in ${rewindYear}` : undefined,
+                  loading: rewindWanted && !rewindReady,
                   onClick: async () => {
-                    setIntroOpen(true)
-                    if (rewindStats && !rewindError) return
-                    const result = await refetchRewind()
-                    if (!result.isError) return
-                    setIntroOpen(false)
-                    // With no data of its own (a placeholder from another year counts as none) the app's
-                    // query toast already reports the failure.
-                    if (result.data !== undefined && !result.isPlaceholderData) {
-                      notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
-                    }
+                    LazyRewind.preload()
+                    setRewindWanted(true)
+                    if (rewind) return
+                    const { data } = await refetchRewind()
+                    if (data?.reads.length === 0) notifications.show({ message: t`You read nothing in ${rewindYear}` })
                   },
                 },
               ]

@@ -5576,8 +5576,7 @@ export function useRebuildImageCache() {
 }
 
 // ---- Reading activity ------------------------------------------------------
-// One window of a reader's activity. Feeds the Stats page's Overview tab, and the Rewind
-// slideshow off the same payload, "Rewind" is a consumer of this, not a shape of its own.
+// One window of a reader's activity, for the Stats page. Rewind has its own payload (`rewind.ts`).
 
 /** userId targets another account; admin-only server-side, and ignored for anyone else. */
 const forUser = (userId?: number) => (userId ? `?userId=${userId}` : '')

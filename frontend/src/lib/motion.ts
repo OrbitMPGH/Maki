@@ -42,13 +42,10 @@ export const NO_TRANSITION = { duration: 0 } as const
 export const PAGE = { rise: DUR.medium, coverFlight: DUR.flight } as const
 
 /**
- * Rewind and the Discover hero stage a slide or a backdrop rather than answer a click, so they run
+ * Rewind and the Discover hero stage a page or a backdrop rather than answer a click, so they run
  * longer than the UI scale, and so does a roll of the dice. They still take the house curve.
  */
-export const CINEMATIC = { enter: 0.4, fade: 0.55, backdrop: 0.9, countUp: 1.6, dice: 0.5 } as const
-
-/** How long a Rewind slide and a Discover hero pick stay up, in seconds. Reading time, so never paced. */
-export const DWELL = { rewindSlide: 6, heroPick: 8 } as const
+export const CINEMATIC = { enter: 0.4, backdrop: 0.9, dice: 0.5 } as const
 
 /** A duration in seconds at the current pace: shorter under "Faster animations". */
 export const paced = (seconds: number) => seconds * motionPace()
