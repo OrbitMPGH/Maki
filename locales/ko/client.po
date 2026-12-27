@@ -37296,11 +37296,6 @@ msgstr "업그레이드 켜짐"
 msgid "Upgrading stops once a file reaches this tier."
 msgstr "파일이 이 등급에 도달하면 업그레이드가 멈춥니다."
 
-#: src/api/hooks.ts
-#, fuzzy
-msgid "Upload failed: {status}"
-msgstr "업로드 실패: {status}"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Upload image"

@@ -9,10 +9,10 @@ import {
   type QueryClient,
   type UseMutationResult,
 } from '@tanstack/react-query'
-import { msg, t } from '@lingui/core/macro'
+import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
-import { ApiError, api, getInitialize, xsrfHeader } from './client'
+import { ApiError, api, apiUpload, getInitialize } from './client'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { useAuth } from '../auth/AuthProvider'
@@ -5480,46 +5480,23 @@ export function useRestoreBackup() {
   })
 }
 
-// Download and upload bypass the shared api() helper: it forces Content-Type: application/json
-// and JSON-parses the body, both wrong for a zip blob / multipart form. The session cookie still
-// authenticates them, and the upload still needs the antiforgery header.
+/** A plain link, like `downloadLogs`: the browser streams the zip to disk and the session cookie authenticates it. */
 export async function downloadBackup(name: string): Promise<void> {
   const init = await getInitialize()
-  const res = await fetch(`${init.apiRoot}/system/backups/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
-  })
-  if (!res.ok) throw new Error(`Download failed: ${res.status}`)
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.href = url
+  a.href = `${init.apiRoot}/system/backups/${encodeURIComponent(name)}`
   a.download = name
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
 }
 
 export function useUploadRestore() {
   return useMutation({
-    mutationFn: async (file: File) => {
-      const init = await getInitialize()
+    mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)
-      const res = await fetch(`${init.apiRoot}/system/backups/restore-upload`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        // Not authHeaders(): that sets a JSON Content-Type, which would stop the browser writing the
-        // multipart boundary. Only the antiforgery token is wanted here.
-        headers: xsrfHeader(),
-        body: form,
-      })
-      if (!res.ok) {
-        const body = await res.text()
-        const status = res.status
-        throw new Error(body || t`Upload failed: ${status}`)
-      }
-      return (await res.json()) as { message: string }
+      return apiUpload<{ message: string }>('/system/backups/restore-upload', form)
     },
     meta: { silent: true },
   })

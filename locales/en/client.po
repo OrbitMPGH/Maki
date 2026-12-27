@@ -31073,10 +31073,6 @@ msgstr "Upgrades on"
 msgid "Upgrading stops once a file reaches this tier."
 msgstr "Upgrading stops once a file reaches this tier."
 
-#: src/api/hooks.ts
-msgid "Upload failed: {status}"
-msgstr "Upload failed: {status}"
-
 #: src/components/series/EditMetadataModal.tsx
 msgid "Upload image"
 msgstr "Upload image"

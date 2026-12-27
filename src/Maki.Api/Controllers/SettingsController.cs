@@ -3561,7 +3561,9 @@ public class SettingsController(
         await settings.SetAsync(SettingKeys.AuthOidcAuthority, authority, ct);
         await settings.SetAsync(SettingKeys.AuthOidcClientId, (request.ClientId ?? string.Empty).Trim(), ct);
         await settings.SetAsync(SettingKeys.AuthOidcClientSecret, Pasted(request.ClientSecret), ct);
-        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes, ct);
+        // A blank row is deleted and reads back as the default scopes, so a cleared field is kept as the one
+        // scope every sign-in asks for anyway.
+        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes?.Trim() is "" ? "openid" : request.Scopes, ct);
         await settings.SetAsync(SettingKeys.AuthOidcDisplayName, request.DisplayName, ct);
         await settings.SetAsync(SettingKeys.AuthOidcOnly, request.OidcOnly ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.AuthOidcAutoProvision, request.AutoProvision ? "true" : "false", ct);

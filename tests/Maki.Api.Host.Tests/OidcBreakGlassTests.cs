@@ -11,8 +11,11 @@ namespace Maki.Api.Host.Tests;
 [Collection(ConfigDirCollection.Name)]
 public class OidcBreakGlassTests
 {
-    [Fact]
-    public async Task TheBreakGlassVariableRestoresPasswordLoginForEveryone()
+    [Theory]
+    [InlineData("1")]
+    [InlineData("TRUE")]
+    [InlineData(" true ")]
+    public async Task TheBreakGlassVariableRestoresPasswordLoginForEveryone(string value)
     {
         using var fixture = new TestDb();
         fixture.SetConfig(
@@ -24,7 +27,7 @@ public class OidcBreakGlassTests
         var options = await OidcTests.LoadAsync(fixture);
         Assert.True(options.OidcOnly);
 
-        Environment.SetEnvironmentVariable(OidcRuntimeOptions.BreakGlassVariable, "1");
+        Environment.SetEnvironmentVariable(OidcRuntimeOptions.BreakGlassVariable, value);
         try
         {
             // Read per call rather than captured at load, so setting the variable and restarting is

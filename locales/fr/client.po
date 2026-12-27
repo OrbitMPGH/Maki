@@ -37296,11 +37296,6 @@ msgstr "Mises à niveau activées"
 msgid "Upgrading stops once a file reaches this tier."
 msgstr "Les mises à niveau s'arrêtent dès qu'un fichier atteint ce palier."
 
-#: src/api/hooks.ts
-#, fuzzy
-msgid "Upload failed: {status}"
-msgstr "Échec de l'envoi : {status}"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Upload image"

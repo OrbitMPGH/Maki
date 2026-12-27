@@ -32,6 +32,56 @@ public class TagsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tag_can_be_renamed_to_other_capitals_but_not_onto_another_tag()
+    {
+        var tag = await CreateTag("action");
+        await CreateTag("Drama");
+
+        var renamed = await Controller().Update(tag.Id, new UpdateTagRequest("Action", null), CancellationToken.None);
+        Assert.Equal("Action", Body<TagDto>(renamed).Label);
+
+        Assert.IsType<BadRequestObjectResult>(
+            await Controller().Update(tag.Id, new UpdateTagRequest("drama", null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_link_another_save_added_first_is_kept_instead_of_failing()
+    {
+        var tag = await CreateTag("Action");
+        int seriesId;
+        using (var db = _db.NewContext())
+        {
+            var series = new Series { Title = "Frieren", SortTitle = "frieren", RootFolder = new RootFolder { Path = "/library" } };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            seriesId = series.Id;
+        }
+
+        using var saving = _db.NewContext();
+        var attempts = 0;
+        var linked = await TagService.SaveLinksAsync(saving, async () =>
+        {
+            attempts++;
+            var series = await saving.Series.Include(s => s.UserTags).SingleAsync(s => s.Id == seriesId);
+            series.UserTags.Clear();
+            series.UserTags.Add(await saving.Tags.SingleAsync(t => t.Id == tag.Id));
+            if (attempts == 1)
+            {
+                using var other = _db.NewContext();
+                other.SeriesTags.Add(new SeriesTag { SeriesId = seriesId, TagId = tag.Id });
+                await other.SaveChangesAsync();
+            }
+
+            await saving.SaveChangesAsync();
+            return series.UserTags.Count;
+        });
+
+        Assert.Equal((2, 1), (attempts, linked));
+        using var check = _db.NewContext();
+        Assert.Equal(1, await check.SeriesTags.CountAsync());
+    }
+
+    [Fact]
     public async Task Create_rejects_a_blank_label()
     {
         var result = await Controller().Create(new CreateTagRequest("  "), CancellationToken.None);

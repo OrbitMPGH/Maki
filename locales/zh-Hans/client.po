@@ -37296,11 +37296,6 @@ msgstr "已开启升级"
 msgid "Upgrading stops once a file reaches this tier."
 msgstr "文件达到此层级后，将停止升级。"
 
-#: src/api/hooks.ts
-#, fuzzy
-msgid "Upload failed: {status}"
-msgstr "上传失败：{status}"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Upload image"

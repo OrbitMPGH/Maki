@@ -2485,22 +2485,25 @@ public class SeriesController(
     [HttpPut("{id:int}/tags")]
     public async Task<IActionResult> SetTags(int id, [FromBody] SetSeriesTagsRequest request, CancellationToken ct)
     {
-        var series = await db.Series.Include(s => s.UserTags).FirstOrDefaultAsync(s => s.Id == id, ct);
-        if (series is null)
+        return await TagService.SaveLinksAsync<IActionResult>(db, async () =>
         {
-            return NotFound();
-        }
+            var series = await db.Series.Include(s => s.UserTags).FirstOrDefaultAsync(s => s.Id == id, ct);
+            if (series is null)
+            {
+                return NotFound();
+            }
 
-        var wanted = request.TagIds.Distinct().ToList();
-        var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToListAsync(ct);
-        if (tags.Count != wanted.Count)
-        {
-            return this.Fail(localizer, "error.series.unknownTagIds");
-        }
+            var wanted = request.TagIds.Distinct().ToList();
+            var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToListAsync(ct);
+            if (tags.Count != wanted.Count)
+            {
+                return this.Fail(localizer, "error.series.unknownTagIds");
+            }
 
-        series.UserTags.Clear();
-        series.UserTags.AddRange(tags);
-        await db.SaveChangesAsync(ct);
-        return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
+            series.UserTags.Clear();
+            series.UserTags.AddRange(tags);
+            await db.SaveChangesAsync(ct);
+            return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
+        });
     }
 }

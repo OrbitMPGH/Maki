@@ -42,13 +42,22 @@ public class AppPaths
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return configured;
+            return ExpandHome(configured.Trim());
         }
 
         return Directory.Exists("/config")
             ? "/config"
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maki");
     }
+
+    /// <summary>
+    /// A leading "~/" is the home folder. A shell expands it, but a compose file or a service unit hands it over as
+    /// typed, which made a folder named "~".
+    /// </summary>
+    internal static string ExpandHome(string path) =>
+        path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)
+            ? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[1..])
+            : path;
 
     public string ConfigDir { get; }
     public string ConfigFile => Path.Combine(ConfigDir, "config.json");

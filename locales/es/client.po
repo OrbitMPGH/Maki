@@ -37296,11 +37296,6 @@ msgstr "Mejoras activadas"
 msgid "Upgrading stops once a file reaches this tier."
 msgstr "La mejora se detiene cuando un archivo llega a este nivel."
 
-#: src/api/hooks.ts
-#, fuzzy
-msgid "Upload failed: {status}"
-msgstr "Error al subir: {status}"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Upload image"
