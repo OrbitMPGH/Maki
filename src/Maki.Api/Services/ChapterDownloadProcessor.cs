@@ -541,7 +541,7 @@ public class ChapterDownloadProcessor(
             {
                 // The swap above replaced whatever was at this path, so a re-download (switching a
                 // series to a better source, or retrying a bad rip) must update that file's row rather
-                // than insert a second one for the same path — the old row would keep pointing at bytes
+                // than insert a second one for the same path: the old row would keep pointing at bytes
                 // that now belong to the new one, and nothing would ever clean it up.
                 var isNewFile = chapterFile is null;
 
@@ -608,7 +608,7 @@ public class ChapterDownloadProcessor(
 
                 // Only a chapter the library didn't already have counts. A re-download replaces bytes
                 // at a path that was already there, so recording it again inflates the instance's
-                // download totals and can unlock Library-track achievements nobody earned — switching
+                // download totals and can unlock Library-track achievements nobody earned: switching
                 // a 200-chapter series to a better source would post 200 phantom downloads.
                 if (isNewFile)
                 {
