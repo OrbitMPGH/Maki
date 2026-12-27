@@ -5,6 +5,20 @@ namespace Maki.Core.Tests;
 public class KomgaNumberingTests
 {
     [Fact]
+    public void A_number_mihon_kept_as_a_32_bit_float_still_reaches_its_own_chapter()
+    {
+        var books = new List<(double, bool)> { (5, true), (5.1, false), (5.2, false), (5.3, false) };
+
+        Assert.Equal([5.1, 5.2], KomgaNumbering.NewlyRead(books, 5.2f));
+    }
+
+    [Fact]
+    public void Progress_zero_reads_nothing()
+    {
+        Assert.Empty(KomgaNumbering.NewlyRead([(0, false), (1, false)], 0));
+    }
+
+    [Fact]
     public void Numbered_chapters_keep_their_own_number()
     {
         Assert.Equal([1, 2, 2.5, 3], KomgaNumbering.NumberSorts([1m, 2m, 2.5m, 3m]));

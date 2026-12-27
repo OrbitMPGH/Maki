@@ -71,6 +71,7 @@ public class KomgaCatalogService(
         string FolderName,
         DateTime Added,
         DateTime? LastFileAdded,
+        DateTime? LastFileModified,
         int BooksCount,
         int? Year);
 
@@ -87,6 +88,7 @@ public class KomgaCatalogService(
         string RelativePath,
         long Size,
         DateTime DateAdded,
+        DateTime Modified,
         int? MeasuredPages,
         bool SharesFile,
         DateTime? EditedAt,
@@ -277,6 +279,9 @@ public class KomgaCatalogService(
                 overview ? s.Overview : null, s.Genres, s.Tags, s.Publisher, s.AuthorStory, s.AuthorArt, s.TotalChapters,
                 s.FolderName, s.Added,
                 s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded),
+                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)(c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null
+                        ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                        : c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded)),
                 s.Chapters.Count(c => c.ChapterFileId != null),
                 s.Year))
             .ToListAsync(ct);
@@ -357,7 +362,7 @@ public class KomgaCatalogService(
         var (read, inProgress) = counts.GetValueOrDefault(s.Id);
         read = Math.Min(read, s.BooksCount);
         inProgress = Math.Min(inProgress, s.BooksCount - read);
-        var modified = s.LastFileAdded ?? s.Added;
+        var modified = s.LastFileModified ?? s.Added;
         var authors = AuthorsOf(s);
 
         var metadata = new KomgaSeriesMetadata(
@@ -819,6 +824,9 @@ public class KomgaCatalogService(
         chapters.Select(c => new ChapterRow(
             c.Id, c.SeriesId, c.Number, c.NumberRaw, c.Volume, c.Title, c.IsOneShot, c.Language, c.ReleaseDate,
             c.ChapterFile!.RelativePath, c.ChapterFile.Size, c.ChapterFile.DateAdded,
+            c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
+                ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
             db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));
@@ -940,8 +948,8 @@ public class KomgaCatalogService(
             c.RelativePath,
             p.Index,
             c.DateAdded,
-            c.DateAdded,
-            c.DateAdded,
+            c.Modified,
+            c.Modified,
             c.Size,
             HumanSize(c.Size),
             new KomgaMedia("READY", OpdsXml.MimeType(c.RelativePath), pages, string.Empty, "DIVINA", false, false),
@@ -956,7 +964,7 @@ public class KomgaCatalogService(
                 string.Empty, false,
                 [], false,
                 c.DateAdded,
-                c.DateAdded),
+                c.Modified),
             read,
             false,
             string.Empty,

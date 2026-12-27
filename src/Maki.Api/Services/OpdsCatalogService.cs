@@ -289,7 +289,10 @@ public class OpdsCatalogService(
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
+                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
             .ToListAsync(ct);
 
         // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
@@ -340,7 +343,10 @@ public class OpdsCatalogService(
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
+                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
             .ToListAsync(ct);
 
         var ordered = rows
@@ -389,7 +395,10 @@ public class OpdsCatalogService(
                 .Select(c => new ChapterRow(
                     c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                     c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                    c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                    c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null
+                        ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                        : c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded))
                 .ToListAsync(ct))
             .ToDictionary(c => c.Id);
 
@@ -534,7 +543,7 @@ public class OpdsCatalogService(
             entries.Add(new OpdsEntry(
                 $"urn:maki:chapter:{row.Id}",
                 name,
-                row.Updated,
+                row.Modified,
                 Links: links,
                 Stream: new OpdsPseStream(
                     // {pageNumber} is substituted by the client and must survive verbatim.
@@ -599,5 +608,5 @@ public class OpdsCatalogService(
     private record ChapterRow(
         int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot,
         string Language, DateTime Updated, DateTime? ReleaseDate, DateTime? EditedAt,
-        string? Group, string? ReleaseName, string? RelativePath);
+        string? Group, string? ReleaseName, string? RelativePath, DateTime Modified);
 }

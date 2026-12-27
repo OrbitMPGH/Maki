@@ -53,6 +53,33 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upgraded_or_converted_file_tells_reading_apps_the_book_changed()
+    {
+        var seeded = SeedSeries("Berserk", 1, 2, 3);
+        var added = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        using (var db = _db.NewContext())
+        {
+            var files = db.ChapterFiles.OrderBy(f => f.Id).ToList();
+            files.ForEach(f => f.DateAdded = added);
+            files[0].ReplacedAtUtc = added.AddDays(5);
+            (files[1].OriginalImageFormat, files[1].ConversionCheckedAtUtc) = ("jpeg", added.AddDays(9));
+            // Looked at by page conversion and left alone.
+            files[2].ConversionCheckedAtUtc = added.AddDays(20);
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        async Task<KomgaBook> Book(int id) => Assert.IsType<KomgaBook>(Ok(await Controller(userId).Book(id.ToString(), default)));
+
+        var upgraded = await Book(seeded.Chapters[0]);
+        Assert.Equal((added, added.AddDays(5), added.AddDays(5)), (upgraded.Created, upgraded.LastModified, upgraded.FileLastModified));
+        Assert.Equal(added.AddDays(9), (await Book(seeded.Chapters[1])).LastModified);
+        Assert.Equal(added, (await Book(seeded.Chapters[2])).LastModified);
+        var series = Assert.IsType<KomgaSeries>(Ok(await Controller(userId).OneSeries(seeded.SeriesId.ToString(), default)));
+        Assert.Equal(added.AddDays(9), series.LastModified);
+    }
+
+    [Fact]
     public async Task The_opds_token_opens_the_api_as_an_api_key_header()
     {
         var (_, token) = SeedReader();
