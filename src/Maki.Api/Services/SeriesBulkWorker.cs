@@ -227,6 +227,7 @@ public sealed class SeriesBulkWorker(
             return Text(services, "error.series.metadataRefreshFailed");
         }
 
+        var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
         await refresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
             reloadSeries: () => SeriesMetadataLocks.ReloadAsync(db, series, ct));
         if (db.Entry(series).State == EntityState.Detached)
@@ -234,7 +235,13 @@ public sealed class SeriesBulkWorker(
             return Text(services, "error.seriesRename.notFound");
         }
 
-        await db.SaveChangesAsync(ct);
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await SeriesIdentityService.SettleRefreshAsync(db, series, mangaBakaId, key, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
         await refresh.PublishChangesAsync(ct);
         if (series.RootFolder is { } rootFolder)
         {
