@@ -558,11 +558,11 @@ try
     }
 
     // Shinigami: the website (numbered subdomain) is Cloudflare-challenged, but its JSON API
-    // (api.shngm.io) answers plain HTTP with no challenge, so this client's base address is the
+    // (api.shinigami.io) answers plain HTTP with no challenge, so this client's base address is the
     // API host, not BaseUrl. Both are separately env-overridable since the site's leading number
     // rotates independently of the API host.
     var shinigamiApiUrl = Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_APIURL")?.TrimEnd('/')
-        ?? "https://api.shngm.io";
+        ?? "https://api.shinigami.io";
     builder.Services.AddSourceClient(ShinigamiSource.HttpClientName, "shinigami", shinigamiApiUrl + "/",
         RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2),
         configure: client =>
