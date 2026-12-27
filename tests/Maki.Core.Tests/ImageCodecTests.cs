@@ -16,6 +16,48 @@ public class ImageCodecTests : IDisposable
         return image;
     }
 
+    /// <summary>A PNG whose header says how large it is; nothing after it matters, since it must not be decoded.</summary>
+    private static byte[] Declaring(int width, int height)
+    {
+        var png = Gradient(8, 8).EncodePng();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), height);
+        var crc = uint.MaxValue;
+        foreach (var b in png.AsSpan(12, 17))
+        {
+            crc ^= b;
+            for (var bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+        }
+
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), ~crc);
+        return png;
+    }
+
+    [Fact]
+    public void A_page_declaring_hundreds_of_megapixels_is_refused_and_a_long_strip_is_not()
+    {
+        var bomb = Declaring(10_000, 18_000);
+        var refused = Assert.Throws<NetVips.VipsException>(() => ImageCodec.JpegThumbnail(new MemoryStream(bomb), 200, 80, enlarge: true));
+        Assert.Contains("too large", refused.Message);
+        Assert.Contains("too large", Assert.Throws<NetVips.VipsException>(() => ImageCodec.JpegThumbnail(bomb, 200, 80, enlarge: true)).Message);
+        Assert.Contains("too large", Assert.Throws<NetVips.VipsException>(() => ImageCodec.Transcode(new MemoryStream(bomb), TranscodeFormat.Jpeg)).Message);
+
+        var strip = new Raster(1000, 45_000, bands: 3).EncodeJpeg(80);
+        Assert.NotEmpty(ImageCodec.JpegThumbnail(new MemoryStream(strip), 200, 80, enlarge: true));
+    }
+
+    [Fact]
+    public void A_cover_cut_off_on_the_way_is_refused_and_a_cut_off_page_keeps_its_thumbnail()
+    {
+        var whole = Gradient(800, 1200).EncodeJpeg(90);
+        var cut = whole[..(whole.Length / 2)];
+
+        ImageCodec.PosterSet Posters(byte[] source) => ImageCodec.RenderPosters(new MemoryStream(source), 600, 90, 82, 300, 85, 80);
+        Assert.NotEmpty(Posters(whole).Jpeg);
+        Assert.Throws<NetVips.VipsException>(() => Posters(cut));
+        Assert.NotEmpty(ImageCodec.JpegThumbnail(new MemoryStream(cut), 200, 80, enlarge: true));
+    }
+
     [Fact]
     public void Detects_every_format_maki_serves_from_its_signature()
     {

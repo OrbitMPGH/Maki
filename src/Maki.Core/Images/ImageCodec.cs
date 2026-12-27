@@ -628,6 +628,40 @@ public static class ImageCodec
 
     public readonly record struct PosterSet(byte[] Jpeg, byte[]? Webp, byte[]? SmallJpeg, byte[]? SmallWebp);
 
+    /// <summary>
+    /// Throws for an image that ends before its last row, which would otherwise be kept grey from there on.
+    /// A pass of its own because libvips 8.18 ignores <c>fail_on</c> when it makes a thumbnail from memory.
+    /// </summary>
+    private static void RefuseCutOff(Stream source)
+    {
+        if (!source.CanSeek)
+        {
+            return;
+        }
+
+        var start = source.Position;
+        try
+        {
+            RefuseHuge(TryStreamShape(source));
+            source.Position = start;
+            Span<byte> header = stackalloc byte[12];
+            var read = source.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+            source.Position = start;
+            if (JpegXl.HasSignature(header[..read]))
+            {
+                return;
+            }
+
+            using var vipsSource = CreateStreamSource(source, out _);
+            using var image = VipsImage.NewFromSource(vipsSource, access: Enums.Access.Sequential, failOn: Enums.FailOn.Truncated);
+            image.Avg();
+        }
+        finally
+        {
+            source.Position = start;
+        }
+    }
+
     public static PosterSet RenderPosters(
         Stream source,
         int width, int jpegQuality, int webpQuality,
@@ -635,6 +669,7 @@ public static class ImageCodec
         Action<Exception>? onDerivedError = null)
     {
         VipsImage posterImage;
+        RefuseCutOff(source);
         using (var thumb = ThumbnailLoaded(source, width, 10_000_000, Enums.Size.Down, "srgb"))
         {
             try
@@ -2057,11 +2092,27 @@ public static class ImageCodec
             ? DecodeJpegXl(bytes)
             : VipsImage.NewFromBuffer(bytes, access: access, failOn: failOn);
 
+    /// <summary>
+    /// The most pixels a page may declare and still be decoded for a thumbnail or another format. Above
+    /// <see cref="Reading.ArchiveHealthAnalyzer.MaxPixels"/>, which is where the enhancers stop, because the
+    /// longest real webtoon strips pass that; a small file declaring hundreds of megapixels is what this stops.
+    /// </summary>
+    internal const long MaxDecodedPixels = 100_000_000;
+
+    private static void RefuseHuge((int Width, int Height, int Bands)? shape)
+    {
+        if (shape is var (width, height, _) && (long)width * height > MaxDecodedPixels)
+        {
+            throw new VipsException($"A {width} x {height} image is too large to decode");
+        }
+    }
+
     /// <summary><see cref="VipsImage.ThumbnailBuffer"/>, or the decoded JPEG XL page shrunk the same way.</summary>
     internal static VipsImage Thumbnail(byte[] bytes, int width, int height, Enums.Size size, string? outputProfile = null)
     {
         if (!JpegXl.HasSignature(bytes))
         {
+            RefuseHuge(TryShape(bytes));
             return VipsImage.ThumbnailBuffer(bytes, width, height: height, size: size, outputProfile: outputProfile);
         }
 
@@ -2093,6 +2144,9 @@ public static class ImageCodec
                 ownedCopy = null;
                 return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
             }
+
+            RefuseHuge(TryStreamShape(input));
+            input.Position = startPos;
 
             if (input is FileStream fs && startPos == 0
                 && !string.IsNullOrEmpty(fs.Name)
