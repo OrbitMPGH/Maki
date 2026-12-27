@@ -28,7 +28,7 @@ Admin switch `library.watermarks.remove` (Settings > Library > Watermarks). `Wat
 
 ## Cost
 
-Measured 2026-12-26 on an 8 GB M1 over the whole benchmark, one lane, with the product's garbage collector settings. x64 and a NAS were not measured.
+Measured 2026-12-26 on an 8 GB M1 over the whole benchmark, one lane, with the product's garbage collector settings. A NAS was not measured.
 
 | | processor time | time | median peak of a chapter |
 |---|---|---|---|
@@ -36,10 +36,12 @@ Measured 2026-12-26 on an 8 GB M1 over the whole benchmark, one lane, with the p
 | learning and comparing | 617 to 299 s | 286 to 150 s | 368 to 250 MB |
 | removing | 763 to 333 s | 265 to 140 s | 520 to 209 MB |
 
+On x64 (Ryzen 9 9950X3D, 2026-12-27, one pass) finding went from 346 to 188 s and 384 to 335 s of processor time, learning from 270 to 148 s and 503 to 275 s. The median peak went from 146 to 168 MB for finding and 244 to 198 MB for learning; one chapter, d640f4a9, rose from 200 to 312 MB in finding, cause unknown.
+
 macOS keeps freed blocks and counts them; with `MallocLargeCache=0`, nearer to Linux, the peaks are lower. Finding measured that way peaks 25 to 80 MB lower than before on long chapters and 30 to 75 MB higher on small ones, where a second page is on its way. Peaks of one chapter differ by 30 MB from run to run, so repeat them. 1,024 found and 1,020 gone before and after, 6 and 7 false finds. Fill test within 0.1 dB, except art hidden wholly under an unknown mark: 16.23 to 16.06 dB on the normal set, 27.00 to 27.05 on the hard one. Of the 32 marks whose results differed most, seen without knowing which was which, 5 were better after, 4 before and 23 equal.
 
 - What paid off: the filler sees the hole instead of a fixed square; while a mark is learned the restorer sees the mark with 40 px round it instead of the whole cut-out; the learner takes one copy at a time; `WatermarkStamp.Scores` and `WatermarkInk.Left` go over the offsets a vector at a time and leave out what lies past the page.
-- Finding takes half the time because three things changed, none of which changes a find (all 44 chapters give the same finds and the same learned marks). The search of a whole page goes through Fourier transforms (`WatermarkWaves`): every place at once, with scores within 7e-7 of adding them up one by one. `Pays` picks the cheaper way for each search, and `StepCost` in it was measured on ARM only. The next page is read and decoded while a network or a search works on this one (`PagesAheadAsync`), unless the two are larger than `MaxAheadPixels` together, so a tall strip still has the memory to itself. The detector runs on two threads.
+- Finding takes half the time because three things changed, none of which changes a find or a learned mark on any of the 44 chapters. (The work on learning and removing before them moved scores in three chapters by 0.016 at most and one box by 1 px, the same on ARM and x64.) The search of a whole page goes through Fourier transforms (`WatermarkWaves`): every place at once, with scores within 7e-7 of adding them up one by one. `Pays` picks the cheaper way for each search, and `StepCost` in it was measured on ARM only. The next page is read and decoded while a network or a search works on this one (`PagesAheadAsync`), unless the two are larger than `MaxAheadPixels` together, so a tall strip still has the memory to itself. The detector runs on two threads.
 - What is left of finding is the detector (about 50 ms a tile of 768 x 1024 on one core) and decoding. Only a smaller detector would change that.
 - Memory of a search comes from one pool a `WatermarkNet` keeps (`_room`), and the detector's input and the grey page are used again for every page. `ArrayPool.Shared` keeps a set for each thread a page happened to run on (234 to 433 MB), and buffers of several MB left to the collector made the peak of one strip chapter anything from 173 to 399 MB. Edges at full size take twelve times the memory of the page, so they are worked out only round the places the smaller sizes point to (`Near`), and in bands for the half size (`HalfOf`).
 - A copy at the limit of recognition (`Fits`) goes either way when the learned mark changes by a level. Below it the mark is taken out blind, which can look far worse, so single pages prove nothing: compare all marks (`fit` in `wmbench3`, `rank.py`).
