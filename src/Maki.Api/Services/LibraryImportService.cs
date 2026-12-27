@@ -342,7 +342,8 @@ public class LibraryImportService(
     /// comic or image of its own, at least one subfolder, and no subfolder that is a chapter or volume
     /// of a series (a folder of loose pages, or most of them named like <c>Vol. 01</c>). A series kept
     /// in edition folders is not one either: every subfolder named like <c>VIZBIG Edition</c> or
-    /// <c>[Group]</c>, or any subfolder whose comics carry the folder's own name.
+    /// <c>[Group]</c> or for a part (<c>Specials</c>), any subfolder called <c>Volumes</c> or
+    /// <c>Chapters</c>, or any whose comics carry the folder's own name.
     /// </summary>
     internal static bool IsGroupingFolder(string dir)
     {
@@ -370,7 +371,8 @@ public class LibraryImportService(
             }
 
             var own = Path.GetFileName(dir);
-            return !children.All(d => IsEditionFolder(Path.GetFileName(d))) &&
+            return !children.All(d => IsEditionFolder(Path.GetFileName(d)) || IsPartFolder(Path.GetFileName(d), PartWords)) &&
+                   !children.Any(d => IsPartFolder(Path.GetFileName(d), ContentsWords)) &&
                    !children.Any(d => ComicsNameSeries(d, own));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -384,6 +386,27 @@ public class LibraryImportService(
         "edition", "editions", "digital", "omnibus", "deluxe", "colored", "coloured", "fullcolor",
         "raw", "raws", "scans", "scanlation", "vizbig", "kanzenban", "webrip",
     };
+
+    private static readonly HashSet<string> ContentsWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "volume", "volumes", "vol", "vols", "chapter", "chapters", "tankobon", "tankoubon",
+    };
+
+    private static readonly HashSet<string> PartWords = new(ContentsWords, StringComparer.OrdinalIgnoreCase)
+    {
+        "special", "specials", "extra", "extras", "bonus", "omake", "oneshot", "oneshots", "side", "story",
+        "stories", "season", "seasons", "part", "parts", "main", "prologue", "epilogue", "artbook", "artbooks",
+    };
+
+    /// <summary>
+    /// A subfolder like <c>Volumes</c>, <c>Chapters 101-200</c> or <c>Side Stories</c>: nothing in its name but
+    /// <paramref name="words"/> and numbers.
+    /// </summary>
+    private static bool IsPartFolder(string leaf, HashSet<string> words)
+    {
+        var parts = leaf.Split([' ', '-', '_', '.', '(', ')', '[', ']', '+', '&', ','], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Any(words.Contains) && parts.All(p => words.Contains(p) || p.All(char.IsAsciiDigit));
+    }
 
     /// <summary>A subfolder like <c>VIZBIG Edition</c>, <c>Digital</c> or <c>[Group]</c> that holds one release of its parent series.</summary>
     private static bool IsEditionFolder(string leaf) =>
