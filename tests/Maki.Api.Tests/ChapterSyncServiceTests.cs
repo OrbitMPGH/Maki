@@ -674,6 +674,51 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task One_shots_that_share_a_label_each_get_the_number_of_their_own_upload()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Row(string id, decimal? number, string? title) =>
+            fake.Chapter(number) with { SourceChapterId = id, NumberRaw = "(1r0n)", Title = title };
+        var listed = new List<SourceChapter>
+        {
+            Row("chapter-111.1", null, "(1r0n)"), Row("chapter-49.1", null, "(1r0n) (2)"), Row("chapter-32.1", null, "(1r0n) (3)"),
+        };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => listed };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        var before = LinksOf(seriesId).ToDictionary(l => l.SourceChapterId, l => l.ChapterId);
+        Assert.Equal(3, before.Count);
+        using (var db = _db.NewContext())
+        {
+            // Another source already listed one of them under its number, without a file.
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 32.1m, Language = "en" });
+            db.SaveChanges();
+        }
+
+        var files = before.ToDictionary(b => b.Key, b => SeedFile(seriesId, $"Series/{b.Key}.cbz"));
+        using (var db = _db.NewContext())
+        {
+            foreach (var (id, chapterId) in before)
+            {
+                db.Chapters.Single(c => c.Id == chapterId).ChapterFileId = files[id];
+            }
+
+            db.SaveChanges();
+        }
+
+        listed = [Row("chapter-32.1", 32.1m, "(1r0n)"), Row("chapter-49.1", 49.1m, "(1r0n)"), Row("chapter-111.1", 111.1m, "(1r0n)")];
+        var newIds = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Empty(newIds);
+        var chapters = ChaptersOf(seriesId);
+        Assert.Equal(3, chapters.Count);
+        Assert.All(chapters, c => Assert.False(c.IsOneShot));
+        Assert.All(chapters, c => Assert.Null(c.Title));
+        Assert.All(chapters, c => Assert.Equal(files[$"chapter-{c.Number!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}"], c.ChapterFileId));
+    }
+
+    [Fact]
     public async Task Untitled_one_shot_from_before_labelling_is_adopted_not_duplicated()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));

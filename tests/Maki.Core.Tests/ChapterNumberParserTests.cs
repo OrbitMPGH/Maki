@@ -219,6 +219,7 @@ public class ChapterNumberParserTests
     [InlineData("https://www.topmanhua.fan/manhua/anjo/chapter-225", "225")]
     [InlineData("https://toonily.com/serie/secret-class/chapter-242/", "242")]
     [InlineData("https://toonily.com/serie/secret-class/chapter-12-5/", "12.5")]
+    [InlineData("https://www.topmanhua.fan/manhua/dandadan/chapter-111.1", "111.1")]
     [InlineData("7991/one-piece-chapter-1187", "1187")]
     [InlineData("chapter-652", "652")]
     [InlineData("https://mangakatana.com/manga/slug.123/c1050.5", "1050.5")]

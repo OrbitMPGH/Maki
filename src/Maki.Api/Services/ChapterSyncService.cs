@@ -320,7 +320,7 @@ public partial class ChapterSyncService(
                                 ?? (sc.Number is null ? null : index.FirstMatch(sc, existing, skip: held))
                                 ?? MovedVolume(sc, mapping, snapshotLinks)
                                 ?? UntitledOneShot(index.Unnumbered, sc, mapping);
-                    if (claim is null && PromotableOneShot(index.Unnumbered, sc) is { } unnumbered &&
+                    if (claim is null && PromotableOneShot(index.Unnumbered, sc, mapping, listedIds) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
                     {
                         // Stored as a one-shot titled by its label back when the parser could not
@@ -1045,18 +1045,35 @@ public partial class ChapterSyncService(
 
     /// <summary>
     /// A one-shot stored under this listing's label as its title, now that the label parses to a
-    /// number. Promoting it keeps its file and reads rather than adding a second row beside it.
+    /// number. Promoting it keeps its file and reads rather than adding a second row beside it. Several
+    /// listings can share a label ("(1r0n)", then "(1r0n) (2)"), so the row this upload made comes first
+    /// and one that another listed chapter of this mapping made is never taken.
     /// </summary>
     /// <param name="unnumbered">The series' chapters with no number, in sync order.</param>
-    internal static Chapter? PromotableOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc) =>
-        sc.Number is null || string.IsNullOrWhiteSpace(sc.NumberRaw)
-            ? null
-            : unnumbered.FirstOrDefault(c =>
-                c.Number is null &&
-                c.IsOneShot &&
-                c.EditedAt is null &&
-                SourceLanguages.Same(c.Language, sc.Language) &&
-                string.Equals(c.Title?.Trim(), sc.NumberRaw.Trim(), StringComparison.OrdinalIgnoreCase));
+    private static Chapter? PromotableOneShot(
+        IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping, IReadOnlySet<string> listedIds)
+    {
+        if (sc.Number is null || string.IsNullOrWhiteSpace(sc.NumberRaw))
+        {
+            return null;
+        }
+
+        var label = sc.NumberRaw.Trim();
+        string? LinkedId(Chapter c) => c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
+        bool Titled(Chapter c, string? title) =>
+            c.Number is null &&
+            c.IsOneShot &&
+            c.EditedAt is null &&
+            SourceLanguages.Same(c.Language, sc.Language) &&
+            string.Equals(title, label, StringComparison.OrdinalIgnoreCase);
+
+        return unnumbered.FirstOrDefault(c =>
+                   sc.SourceChapterId.Length > 0 && LinkedId(c) == sc.SourceChapterId &&
+                   (Titled(c, c.Title?.Trim()) || Titled(c, RepeatSuffix().Replace(c.Title?.Trim() ?? "", ""))))
+               ?? unnumbered.FirstOrDefault(c =>
+                   Titled(c, c.Title?.Trim()) &&
+                   (LinkedId(c) is not { Length: > 0 } id || id == sc.SourceChapterId || !listedIds.Contains(id)));
+    }
 
     /// <summary>
     /// A one-shot stored before untitled chapters took their label as a title. Adopting it keeps its
