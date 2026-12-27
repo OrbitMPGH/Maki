@@ -22,9 +22,28 @@ public sealed record KomgaCondition(
     KomgaOperator<string>? Genre = null,
     KomgaOperator<string>? Tag = null,
     KomgaOperator<string>? Publisher = null,
-    KomgaOperator<KomgaAuthorMatch>? Author = null);
+    KomgaOperator<KomgaAuthorMatch>? Author = null,
+    KomgaOperator<double?>? NumberSort = null);
 
 public sealed record KomgaOperator<T>(string? Operator = null, T? Value = default);
+
+/// <summary>One test of a book's <c>numberSort</c>, compared as the 32-bit floats apps keep it in.</summary>
+public sealed record KomgaNumberTest(string Operator, double Value)
+{
+    /// <returns>Null for an operator Maki does not know.</returns>
+    public static KomgaNumberTest? From(KomgaOperator<double?>? op) =>
+        op is { Operator: "is" or "isNot" or "lessThan" or "greaterThan", Value: { } value }
+            ? new KomgaNumberTest(op.Operator, value)
+            : null;
+
+    public bool Accepts(double numberSort) => Operator switch
+    {
+        "is" => (float)numberSort == (float)Value,
+        "isNot" => (float)numberSort != (float)Value,
+        "lessThan" => (float)numberSort < (float)Value,
+        _ => (float)numberSort > (float)Value,
+    };
+}
 
 public sealed record KomgaAuthorMatch(string? Name = null, string? Role = null);
 
@@ -33,7 +52,7 @@ public sealed record KomgaAuthorMatch(string? Name = null, string? Role = null);
 /// narrows, and an <c>anyOf</c> over one field is that field's list of accepted values, which is
 /// the shape the Mihon extension sends. Terms over the same field are kept apart, so two tags under
 /// <c>allOf</c> need both. Terms with no flat form (an <c>anyOf</c> across fields, an operator other
-/// than <c>is</c>) are left out, so the result is wider rather than wrongly empty.
+/// than <c>is</c> on anything but a number) are left out, so the result is wider rather than wrongly empty.
 /// </summary>
 public static partial class KomgaSearchQuery
 {
@@ -62,7 +81,8 @@ public static partial class KomgaSearchQuery
         var terms = Collect(search?.Condition);
         var readStatus = terms.OneOf(ReadStatusKey);
         var series = terms.Ids(SeriesKey);
-        return new KomgaBookQuery(Text(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, sort, series);
+        return new KomgaBookQuery(Text(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, sort, series,
+            terms.Numbers);
     }
 
     /// <summary>Komga's full text search is Lucene, so clients escape its syntax; Maki matches the plain text.</summary>
@@ -90,7 +110,12 @@ public static partial class KomgaSearchQuery
         if (condition.AnyOf is { Count: > 0 } alternatives)
         {
             var leaves = alternatives.Select(Leaf).ToList();
-            if (leaves.All(l => l is not null) && leaves.Select(l => l!.Value.Key).Distinct().Count() == 1)
+            var numbers = alternatives.Select(NumberLeaf).ToList();
+            if (numbers.All(n => n is not null))
+            {
+                terms.Numbers.Add(numbers.OfType<KomgaNumberTest>().ToList());
+            }
+            else if (leaves.All(l => l is not null) && leaves.Select(l => l!.Value.Key).Distinct().Count() == 1)
             {
                 terms.Require(leaves[0]!.Value.Key, leaves.Select(l => l!.Value.Value));
             }
@@ -103,11 +128,19 @@ public static partial class KomgaSearchQuery
             terms.MatchesNothing = true;
         }
 
+        if (NumberLeaf(condition) is { } number)
+        {
+            terms.Numbers.Add([number]);
+        }
+
         if (Leaf(condition) is { } leaf)
         {
             terms.Require(leaf.Key, [leaf.Value]);
         }
     }
+
+    private static KomgaNumberTest? NumberLeaf(KomgaCondition c) =>
+        c.AllOf is { Count: > 0 } || c.AnyOf is { Count: > 0 } ? null : KomgaNumberTest.From(c.NumberSort);
 
     private static (string Key, string Value)? Leaf(KomgaCondition c)
     {
@@ -147,6 +180,8 @@ public static partial class KomgaSearchQuery
         private readonly Dictionary<string, List<List<string>>> _groups = [];
 
         public bool MatchesNothing { get; set; }
+
+        public List<IReadOnlyCollection<KomgaNumberTest>> Numbers { get; } = [];
 
         public void Require(string key, IEnumerable<string> anyOf)
         {

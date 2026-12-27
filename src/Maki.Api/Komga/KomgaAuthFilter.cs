@@ -11,11 +11,19 @@ namespace Maki.Api.Komga;
 /// action. Answers 401, not OPDS's 404: Komga clients only send Basic credentials after a 401, and
 /// show a login error on one.
 /// </summary>
-public sealed class KomgaAuthFilter(KomgaAuthenticator authenticator, MakiDbContext db) : IAsyncActionFilter
+public sealed class KomgaAuthFilter(KomgaAuthenticator authenticator, OpdsAccessService accounts, MakiDbContext db)
+    : IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var http = context.HttpContext;
+        if (http.GetEndpoint()?.Metadata.GetMetadata<KomgaNoCredentialAttribute>() is not null &&
+            await accounts.AnyKomgaAsync(http.RequestAborted))
+        {
+            await next();
+            return;
+        }
+
         if (await authenticator.AuthenticateAsync(http, http.RequestAborted) is not { } access)
         {
             context.Result = new UnauthorizedResult();

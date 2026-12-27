@@ -5,6 +5,7 @@ using Maki.Core.Images;
 using Maki.Core.Komga;
 using Maki.Core.Naming;
 using Maki.Core.Opds;
+using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -26,13 +27,17 @@ public record KomgaSeriesQuery(
     IReadOnlyList<IReadOnlyCollection<string>>? Authors = null,
     string? Sort = null);
 
-/// <summary>Book list filters, as Komga's <c>GET books</c> takes them.</summary>
+/// <summary>
+/// Book list filters, as Komga's <c>GET books</c> takes them. <paramref name="Numbers"/> come in groups
+/// like a series' genres, and count only when one series is named: <c>numberSort</c> is a place in a series.
+/// </summary>
 public record KomgaBookQuery(
     string? Search = null,
     IReadOnlyCollection<int>? LibraryIds = null,
     IReadOnlyCollection<string>? ReadStatus = null,
     string? Sort = null,
-    IReadOnlyCollection<int>? SeriesIds = null);
+    IReadOnlyCollection<int>? SeriesIds = null,
+    IReadOnlyList<IReadOnlyCollection<KomgaNumberTest>>? Numbers = null);
 
 /// <summary>
 /// Maps Maki's library onto Komga's model: a root folder is a library, a series with at least one
@@ -120,8 +125,9 @@ public class KomgaCatalogService(
         // The folder's own name, never the path: a reading app has no business with the server's layout.
         var name = Path.GetFileName(path.TrimEnd('/', '\\'));
         return new KomgaLibrary(Id(id), string.IsNullOrEmpty(name) ? path : name, string.Empty,
-            false, false, false, false, false, false, false, false, false, false, false, false, false,
-            "FIRST", false);
+            false, false, false, false, false, false, false, false, false, false, false,
+            "DISABLED", false, false, false, false, [],
+            false, false, false, "FIRST", false, false, false, false, null, false);
     }
 
     public async Task<KomgaPage<KomgaSeries>> SeriesAsync(KomgaSeriesQuery query, int page, int? size, CancellationToken ct)
@@ -510,6 +516,12 @@ public class KomgaCatalogService(
     public Task<bool> ServesChapterAsync(int chapterId, CancellationToken ct) =>
         db.Chapters.Active().AnyAsync(c => c.Id == chapterId && c.ChapterFileId != null, ct);
 
+    /// <summary>Whether the folder the chapter's file belongs in cannot be read now, so the file may still be there.</summary>
+    public async Task<bool> LibraryOfflineAsync(int chapterId, CancellationToken ct) =>
+        await db.Chapters.Active().Where(c => c.Id == chapterId && c.ChapterFileId != null)
+            .Select(c => c.Series!.RootFolder!.Path).FirstOrDefaultAsync(ct) is { Length: > 0 } root &&
+        !await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct);
+
     public async Task<KomgaBook?> BookAsync(int chapterId, CancellationToken ct) =>
         (await BooksByIdAsync([chapterId], ct)).FirstOrDefault();
 
@@ -593,9 +605,34 @@ public class KomgaCatalogService(
         }
 
         var (field, descending) = ParseSort(query.Sort);
+        var byNumber = field is "name" or "title" or "series" or "numberSort" or "number";
+        if (query.SeriesIds is { Count: 1 } && (byNumber || query.Numbers is { Count: > 0 }))
+        {
+            // SQL knows only a chapter's own number, which places neither volumes nor specials.
+            var matching = (await source.Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+            var inOrder = (await PlaceAsync(query.SeriesIds, ct)).Values.SelectMany(p => p)
+                .Where(p => matching.Contains(p.Row.Id) &&
+                            (query.Numbers ?? []).All(any => any.Any(test => test.Accepts(p.NumberSort))))
+                .Select(p => p.Row.Id)
+                .ToList();
+            if (byNumber)
+            {
+                if (descending)
+                {
+                    inOrder.Reverse();
+                }
+
+                var cut = KomgaPage<int>.Of(inOrder, page, size);
+                return KomgaPage<KomgaBook>.Slice(await BooksByIdAsync(cut.Content, ct), cut.TotalElements, cut.Number,
+                    cut.Size, cut.Pageable.Unpaged);
+            }
+
+            source = source.Where(c => inOrder.Contains(c.Id));
+        }
+
         var ordered = field switch
         {
-            "name" or "title" or "series" or "numberSort" or "number" => descending
+            _ when byNumber => descending
                 ? source.OrderByDescending(c => c.Series!.SortTitle).ThenByDescending(c => c.Number)
                 : source.OrderBy(c => c.Series!.SortTitle).ThenBy(c => c.Number),
             "createdDate" or "created" when !descending => source.OrderBy(c => c.ChapterFile!.DateAdded),
@@ -682,8 +719,8 @@ public class KomgaCatalogService(
             .Select(i =>
             {
                 var entry = slice.Pages[slice.StartPage + i];
-                return new KomgaPageInfo(i + 1, Path.GetFileName(entry),
-                    JpegXlPages.Representation(entry, false).ContentType, null, null, null);
+                return new KomgaPageInfo(i + 1, entry,
+                    JpegXlPages.Representation(entry, false).ContentType, null, null, null, string.Empty);
             })
             .ToList();
     }
@@ -994,7 +1031,7 @@ public class KomgaCatalogService(
             c.Modified,
             c.Size,
             HumanSize(c.Size),
-            new KomgaMedia("READY", OpdsXml.MimeType(c.RelativePath), pages, string.Empty, "DIVINA", false, false),
+            new KomgaMedia("READY", MediaType(c.RelativePath), pages, string.Empty, "DIVINA", false, false),
             new KomgaBookMetadata(
                 title, false,
                 string.Empty, false,
@@ -1012,6 +1049,10 @@ public class KomgaCatalogService(
             string.Empty,
             c.IsOneShot);
     }
+
+    /// <summary>Komga's own word for a CBZ, not the one <c>/file</c> is served as: Komelia and Lagrange know no other.</summary>
+    private static string MediaType(string path) =>
+        OpdsXml.MimeType(path) is var type && type == OpdsXml.ComicBookType ? "application/zip" : type;
 
     private static string HumanSize(long bytes)
     {

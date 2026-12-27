@@ -512,6 +512,101 @@ public sealed class KomgaControllerTests : IDisposable
         Assert.Equal("What happens", Assert.Single(page.Content).Metadata.Summary);
     }
 
+    private async Task<List<double>> Numbers(KomgaController controller, int seriesId, string sort, string conditions, int? size = null) =>
+        Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(Body(
+            $$$"""{"condition":{"allOf":[{"seriesId":{"operator":"is","value":"{{{seriesId}}}"}}{{{conditions}}}]}}"""), [sort], size: size)))
+        .Content.Select(b => b.Metadata.NumberSort).ToList();
+
+    [Fact]
+    public async Task The_last_book_up_to_a_number_is_not_the_newest_one()
+    {
+        var seeded = SeedSeries("Synced", 1m, 2m, 3m, 4m, 5m, 6m);
+        SeedSeries("Other", 1m, 2m);
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+
+        // What Paperback's Komga extension asks before it marks everything up to the answer read.
+        Assert.Equal([2], await Numbers(controller, seeded.SeriesId, "metadata.numberSort,desc",
+            """,{"anyOf":[{"numberSort":{"operator":"is","value":2.0}},{"numberSort":{"operator":"lessThan","value":2.0}}]}""", 1));
+        Assert.Equal([5, 6], await Numbers(controller, seeded.SeriesId, "metadata.numberSort,asc",
+            """,{"numberSort":{"operator":"greaterThan","value":4}}"""));
+        Assert.Equal([3], (await Numbers(controller, seeded.SeriesId, "createdDate,desc",
+            """,{"numberSort":{"operator":"greaterThan","value":2}},{"numberSort":{"operator":"lessThan","value":4}}""")).Order());
+        Assert.Empty(await Numbers(controller, seeded.SeriesId, "metadata.numberSort,asc",
+            """,{"numberSort":{"operator":"is","value":2.5}}"""));
+    }
+
+    [Fact]
+    public async Task One_series_books_come_in_reading_order_from_the_list_api_as_well()
+    {
+        var seeded = SeedSeries("Specials", 1m, 2m, 3m);
+        using (var db = _db.NewContext())
+        {
+            var last = db.Chapters.Single(c => c.Id == seeded.Chapters[2]);
+            last.Number = null;
+            last.IsOneShot = true;
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+        var inOrder = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.SeriesBooks(
+            seeded.SeriesId.ToString(), null, null))).Content.Select(b => b.Metadata.NumberSort).ToList();
+
+        Assert.Equal([1, 2, 3], inOrder);
+        Assert.Equal(inOrder, await Numbers(controller, seeded.SeriesId, "metadata.numberSort,asc", ""));
+        Assert.Equal(inOrder.AsEnumerable().Reverse(), await Numbers(controller, seeded.SeriesId, "metadata.numberSort,desc", ""));
+    }
+
+    [Fact]
+    public async Task Progress_is_not_refused_for_good_while_the_library_is_offline()
+    {
+        var seeded = SeedSeries("Offline", 1m, 2m);
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+        var chapter = seeded.Chapters[0].ToString();
+        var folder = Path.Combine(_root, "Offline");
+        var away = folder + "-away";
+
+        Directory.Move(folder, away);
+        Assert.Equal(503, Assert.IsType<StatusCodeResult>(
+            await controller.SetBookProgress(chapter, new KomgaReadProgressUpdate(2, false), default)).StatusCode);
+        Assert.Equal(503, Assert.IsType<StatusCodeResult>(await controller.Book(chapter, default)).StatusCode);
+
+        // The mount point of a share that dropped off is still a folder, only an empty one.
+        Directory.CreateDirectory(folder);
+        Assert.Equal(503, Assert.IsType<StatusCodeResult>(
+            await controller.SetBookProgress(chapter, new KomgaReadProgressUpdate(2, false), default)).StatusCode);
+        Directory.Delete(folder);
+        Directory.Move(away, folder);
+
+        // A file that is gone from a folder that is there stays a 404, or apps would retry for ever.
+        File.Delete(Path.Combine(folder, "1-en.cbz"));
+        Assert.IsType<NotFoundResult>(
+            await controller.SetBookProgress(chapter, new KomgaReadProgressUpdate(2, false), default));
+        Assert.IsType<NotFoundResult>(await controller.Book("999999", default));
+    }
+
+    [Fact]
+    public async Task A_downloaded_archive_is_described_as_apps_check_it()
+    {
+        var jpeg = new Maki.Core.Images.Raster(8, 8, bands: 3).EncodeJpeg(80);
+        var seeded = SeedImageSeries("Foldered", ("Chapter 1/001.jpg", jpeg), ("Chapter 1/002.jpg", jpeg));
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+        var book = seeded.ChapterId.ToString();
+
+        var pages = Assert.IsType<List<KomgaPageInfo>>(Ok(await controller.Pages(book, default)));
+        Assert.Equal(["Chapter 1/001.jpg", "Chapter 1/002.jpg"], pages.Select(p => p.FileName));
+        Assert.All(pages, p => Assert.NotNull(p.Size));
+        Assert.Equal("application/zip", Assert.IsType<KomgaBook>(Ok(await controller.Book(book, default))).Media.MediaType);
+
+        Assert.Empty(Assert.IsType<object[]>(Ok(await controller.BookThumbnails(book, default))));
+        Assert.Empty(Assert.IsType<object[]>(Ok(await controller.SeriesThumbnails(seeded.SeriesId.ToString(), default))));
+        Assert.IsType<NotFoundResult>(await controller.BookThumbnails("999999", default));
+        Assert.IsType<NotFoundResult>(await controller.SeriesThumbnails("999999", default));
+    }
+
     [Fact]
     public async Task Pages_are_one_based_and_fetching_one_records_nothing()
     {

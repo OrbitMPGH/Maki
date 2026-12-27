@@ -119,7 +119,8 @@ public sealed class OpdsCatalogTests : IDisposable
         var entry = Assert.Single(feed!.Entries);
 
         Assert.Equal(OpdsFeedKind.Acquisition, feed.Kind);
-        Assert.Equal("Ch.5", entry.Title);
+        // KOReader names the file it saves after the entry, so the series has to be in it here too.
+        Assert.Equal("Streamed - Ch.5", entry.Title);
         Assert.Equal(3, entry.Stream!.Count);
         // Zero-based and left verbatim for the client to substitute.
         Assert.EndsWith("/page/{pageNumber}", entry.Stream.HrefTemplate);
@@ -234,9 +235,9 @@ public sealed class OpdsCatalogTests : IDisposable
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
         var counts = feed!.Entries.ToDictionary(e => e.Title, e => e.Stream!.Count);
 
-        Assert.Equal(2, counts["Ch.1"]);
-        Assert.Equal(1, counts["Ch.2"]);
-        Assert.Equal(3, counts["Ch.3"]);
+        Assert.Equal(2, counts["Volume - Ch.1"]);
+        Assert.Equal(1, counts["Volume - Ch.2"]);
+        Assert.Equal(3, counts["Volume - Ch.3"]);
         Assert.Equal(3, chapters.Count);
     }
 
@@ -258,7 +259,7 @@ public sealed class OpdsCatalogTests : IDisposable
 
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
 
-        Assert.Equal(["Ch.1", "Ch.2", "One-shot"], feed!.Entries.Select(e => e.Title));
+        Assert.Equal(["Order - Ch.1", "Order - Ch.2", "Order - One-shot"], feed!.Entries.Select(e => e.Title));
     }
 
     [Fact]
@@ -318,15 +319,15 @@ public sealed class OpdsCatalogTests : IDisposable
     public async Task TheSameChapterInTwoLanguagesIsLabelledWithEach()
     {
         // Chapter identity is (Number, Language), and ChapterLabel renders only the number — two
-        // entries both called "Ch.1" would be indistinguishable in a reader.
+        // entries both called "Bilingual - Ch.1" would be indistinguishable in a reader.
         var seriesId = SeedMultiLanguage("Bilingual", "bi.cbz", ["001.jpg"], [(1m, "en"), (1m, "es"), (2m, "en")]);
 
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
 
-        Assert.Contains("Ch.1 [en]", feed!.Entries.Select(e => e.Title));
-        Assert.Contains("Ch.1 [es]", feed.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.1 [en]", feed!.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.1 [es]", feed.Entries.Select(e => e.Title));
         // Chapter 2 exists in one language only, so it stays clean.
-        Assert.Contains("Ch.2", feed.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.2", feed.Entries.Select(e => e.Title));
     }
 
     [Fact]

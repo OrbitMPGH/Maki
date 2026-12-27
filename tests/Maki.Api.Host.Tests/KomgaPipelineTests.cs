@@ -5,6 +5,7 @@ using System.Text;
 using Maki.Api.Auth;
 using Maki.Api.Komga;
 using Maki.Core.Configuration;
+using Maki.Core.Reading;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
@@ -82,6 +83,100 @@ public sealed class KomgaPipelineTests : IDisposable
         var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("anyone:" + seeded.Token));
         Assert.Equal(HttpStatusCode.OK,
             (await client.SendAsync(Get(series, h => h.Authorization = new AuthenticationHeaderValue("Basic", basic)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_app_can_look_for_the_server_before_it_signs_in()
+    {
+        var factory = _shared.Factory;
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        Assert.Equal("""{"isClaimed":true}""", await client.GetStringAsync("/komga/api/v1/claim"));
+        Assert.Equal("{}", await client.GetStringAsync("/komga/api/v1/client-settings/global/list"));
+
+        const string mine = "/komga/api/v1/client-settings/user/list";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(mine)).StatusCode);
+        var settings = await client.SendAsync(Get(mine, h => h.Add(KomgaAuthenticator.ApiKeyHeader, _seeded.Token)));
+        Assert.Equal("{}", await settings.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MakiDbContext>().UserSettings.IgnoreQueryFilters()
+                .Where(s => s.Key == SettingKeys.KomgaEnabled).ExecuteUpdateAsync(s => s.SetProperty(x => x.Value, "false"));
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/komga/api/v1/claim")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("series", HttpStatusCode.Unauthorized, "Unauthorized", false)]
+    [InlineData("books/999999", HttpStatusCode.NotFound, "Not Found", true)]
+    [InlineData("nothing/here", HttpStatusCode.NotFound, "Not Found", true)]
+    public async Task Errors_look_like_komgas(string path, HttpStatusCode status, string error, bool signedIn)
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        var response = await client.SendAsync(Get("/komga/api/v1/" + path, h =>
+        {
+            if (signedIn)
+            {
+                h.Add(KomgaAuthenticator.ApiKeyHeader, _seeded.Token);
+            }
+        }));
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal(error, body.GetProperty("error").GetString());
+        Assert.Equal((int)status, body.GetProperty("status").GetInt32());
+        Assert.Equal("/komga/api/v1/" + path, body.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task Every_time_is_written_in_whole_seconds()
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        client.DefaultRequestHeaders.Add(KomgaAuthenticator.ApiKeyHeader, _seeded.Token);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsJsonAsync(
+            $"/komga/api/v1/books/{_seeded.ChapterId}/read-progress", new { page = 1, completed = true })).StatusCode);
+
+        var json = await client.GetStringAsync($"/komga/api/v1/series/{_seeded.SeriesId}") +
+                   await client.GetStringAsync($"/komga/api/v1/books/{_seeded.ChapterId}");
+
+        var times = System.Text.RegularExpressions.Regex.Matches(json, @"""\d{4}-\d\d-\d\dT[^""]*""");
+        Assert.True(times.Count >= 14, json);
+        Assert.All(times, t => Assert.Matches(@"^""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""$", t.Value));
+    }
+
+    [Fact]
+    public async Task An_opds_download_names_itself_to_a_head_request()
+    {
+        using var client = _shared.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using (var scope = _shared.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MakiDbContext>().Series.IgnoreQueryFilters()
+                .Where(s => s.Id == _seeded.SeriesId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Title, "漫画 \"A\""));
+        }
+
+        var file = $"/api/v1/opds/{_seeded.Token}/chapter/{_seeded.ChapterId}/file";
+        var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, file));
+
+        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+        Assert.True(head.Content.Headers.ContentLength > 0);
+        Assert.Empty(await head.Content.ReadAsByteArrayAsync());
+        // KOReader reads the first of the two, up to the next quote.
+        Assert.StartsWith($"attachment; filename=\"__ _A_ - Ch.1 [{_seeded.ChapterId}].cbz\"; filename*=",
+            head.Content.Headers.GetValues("Content-Disposition").Single());
+        Assert.Equal("漫画 _A_ - Ch.1.cbz", head.Content.Headers.ContentDisposition!.FileNameStar);
+
+        using (var scope = _shared.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            Assert.False(await db.KoreaderDocuments.IgnoreQueryFilters().AnyAsync());
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(file)).StatusCode);
+            var served = KoreaderDigest.FileName($"__ _A_ - Ch.1 [{_seeded.ChapterId}].cbz");
+            Assert.True(await db.KoreaderDocuments.IgnoreQueryFilters().AnyAsync(d => d.Digest == served));
+        }
     }
 
     [Fact]

@@ -36,6 +36,7 @@ namespace Maki.Api.Controllers;
 // Maki's session cookie is never the credential here, so its antiforgery check guards nothing. Mihon
 // shares its cookie jar with its WebView, and a Maki sign-in there made every Komga POST a 400.
 [IgnoreAntiforgeryToken]
+[KomgaErrorBody]
 public class KomgaController(
     KomgaCatalogService catalog,
     ReaderService reader,
@@ -47,6 +48,19 @@ public class KomgaController(
     private const int MaxPageSize = 1000;
 
     private OpdsAccess Access => (OpdsAccess)HttpContext.Items[typeof(OpdsAccess)]!;
+
+    /// <summary>KMReader for iOS shows its sign-in form only once this or the next one answers.</summary>
+    [HttpGet("v1/claim")]
+    [KomgaNoCredential]
+    public IActionResult Claim() => Ok(new KomgaClaim(true));
+
+    [HttpGet("v1/client-settings/global/list")]
+    [KomgaNoCredential]
+    public IActionResult GlobalClientSettings() => Ok(new Dictionary<string, object>());
+
+    /// <summary>Settings an app keeps on the server. Maki stores none, and Koharia adds no server without the list.</summary>
+    [HttpGet("v1/client-settings/user/list")]
+    public IActionResult UserClientSettings() => Ok(new Dictionary<string, object>());
 
     [HttpGet("v1/users/me")]
     [HttpGet("v2/users/me")]
@@ -299,8 +313,8 @@ public class KomgaController(
 
     [HttpGet("v1/books/{id}")]
     public async Task<IActionResult> Book(string id, CancellationToken ct) =>
-        int.TryParse(id, out var chapterId) && await catalog.BookAsync(chapterId, ct) is { } book
-            ? Ok(book)
+        int.TryParse(id, out var chapterId)
+            ? await catalog.BookAsync(chapterId, ct) is { } book ? Ok(book) : await MissingAsync(chapterId, ct)
             : NotFound();
 
     [HttpGet("v1/books/{id}/next")]
@@ -409,10 +423,14 @@ public class KomgaController(
             return BadRequest();
         }
 
-        if (!int.TryParse(id, out var chapterId) || !await catalog.ServesChapterAsync(chapterId, ct) ||
-            await reader.SliceAsync(chapterId, ct) is not { } slice)
+        if (!int.TryParse(id, out var chapterId) || !await catalog.ServesChapterAsync(chapterId, ct))
         {
             return NotFound();
+        }
+
+        if (await reader.SliceAsync(chapterId, ct) is not { } slice)
+        {
+            return await MissingAsync(chapterId, ct);
         }
 
         if (request.Completed == true)
@@ -479,11 +497,35 @@ public class KomgaController(
     public IActionResult EmptyList() => Ok(KomgaPage<object>.Of([], 0, DefaultPageSize));
 
     /// <summary>
+    /// Covers to choose between, of which Maki offers none. Komelia deletes what it downloaded when either list fails.
+    /// </summary>
+    [HttpGet("v1/series/{id}/thumbnails")]
+    public async Task<IActionResult> SeriesThumbnails(string id, CancellationToken ct) =>
+        int.TryParse(id, out var seriesId) && await catalog.SeriesChapterIdsAsync(seriesId, ct) is not null
+            ? Ok(Array.Empty<object>())
+            : NotFound();
+
+    [HttpGet("v1/books/{id}/thumbnails")]
+    public async Task<IActionResult> BookThumbnails(string id, CancellationToken ct) =>
+        int.TryParse(id, out var chapterId) && await catalog.ServesChapterAsync(chapterId, ct)
+            ? Ok(Array.Empty<object>())
+            : NotFound();
+
+    /// <summary>
     /// Anything else under <c>/komga</c> is a Komga endpoint Maki does not serve. Answered here so a
     /// client gets a 404 rather than the SPA's index page from the fallback route.
     /// </summary>
     [HttpGet("{**rest}", Order = int.MaxValue)]
     public IActionResult Unsupported() => NotFound();
+
+    /// <summary>
+    /// 503 for a book whose library folder is offline, 404 for one that is gone. Both KMReaders throw
+    /// away the progress they held back when it is refused with a 404.
+    /// </summary>
+    private async Task<IActionResult> MissingAsync(int chapterId, CancellationToken ct) =>
+        await catalog.LibraryOfflineAsync(chapterId, ct)
+            ? StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : NotFound();
 
     /// <summary>
     /// The cached thumbnail of a page. A page with no thumbnail (one libvips may not open, a BMP) goes out

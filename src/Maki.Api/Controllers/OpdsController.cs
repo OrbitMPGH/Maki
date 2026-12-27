@@ -220,8 +220,13 @@ public class OpdsController(
     /// over a superset is both cheaper and recoverable — the reader shows extra pages rather than
     /// silently missing some, which is the same trade <c>ReaderService.SliceBounds</c> makes.
     /// </para>
+    /// <para>
+    /// HEAD answers with the headers alone: KOReader asks for the name that way when "Use server
+    /// filenames" is on, and calls every file "file" without it.
+    /// </para>
     /// </summary>
     [HttpGet("chapter/{chapterId:int}/file")]
+    [HttpHead("chapter/{chapterId:int}/file")]
     public async Task<IActionResult> Download(string token, int chapterId, CancellationToken ct)
     {
         if (await AuthorizeAsync(token, ct) is null)
@@ -238,19 +243,25 @@ public class OpdsController(
         var name = SanitizeFileName(
             $"{slice.Series.Title} - {ChapterLabel.For(slice.Chapter)}{Path.GetExtension(slice.ArchivePath)}");
 
-        // So KOReader's progress sync can name this file by the bytes it is about to receive.
-        try
+        var disposition = Disposition(name, chapterId);
+
+        if (!HttpMethods.IsHead(Request.Method))
         {
-            await koreaderDocuments.RecordServedAsync(slice.ChapterFileId, slice.ArchivePath, name, ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            logger.LogWarning(e, "Recording KOReader document ids for chapter {ChapterId} failed", chapterId);
+            // So KOReader's progress sync can name this file by the bytes it is about to receive.
+            try
+            {
+                await koreaderDocuments.RecordServedAsync(slice.ChapterFileId, slice.ArchivePath,
+                    [name, HeaderUtilities.RemoveQuotes(disposition.FileName).ToString()], ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "Recording KOReader document ids for chapter {ChapterId} failed", chapterId);
+            }
         }
 
+        Response.Headers.ContentDisposition = disposition.ToString();
         return PhysicalFile(
-            slice.ArchivePath, OpdsXml.MimeType(slice.ArchivePath), name,
-            enableRangeProcessing: true);
+            slice.ArchivePath, OpdsXml.MimeType(slice.ArchivePath), enableRangeProcessing: true);
     }
 
     /// <summary>
@@ -381,6 +392,28 @@ public class OpdsController(
 
     private OpdsContext Context(string token) => new(Request.PathBase.Value ?? string.Empty, token);
 
+    /// <summary>
+    /// A quote or backslash goes on every system: it would be escaped in the header, and KOReader ends
+    /// the name there.
+    /// </summary>
     private static string SanitizeFileName(string name) =>
-        string.Concat(name.Select(c => InvalidFileNameChars.Contains(c) ? '_' : c));
+        string.Concat(name.Select(c => c is '"' or '\\' || InvalidFileNameChars.Contains(c) ? '_' : c));
+
+    /// <summary>
+    /// KOReader reads only the plain <c>filename=</c>, which cannot carry a letter outside ASCII. A
+    /// Japanese title would be nothing but underscores there and match the next one, so a name that
+    /// lost letters gets the chapter's id.
+    /// </summary>
+    internal static ContentDispositionHeaderValue Disposition(string name, int chapterId)
+    {
+        var disposition = new ContentDispositionHeaderValue("attachment");
+        disposition.SetHttpFileName(name);
+        var plain = HeaderUtilities.RemoveQuotes(disposition.FileName).ToString();
+        if (plain != name)
+        {
+            disposition.FileName = $"{Path.GetFileNameWithoutExtension(plain)} [{chapterId}]{Path.GetExtension(plain)}";
+        }
+
+        return disposition;
+    }
 }

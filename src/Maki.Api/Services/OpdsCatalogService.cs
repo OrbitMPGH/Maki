@@ -305,7 +305,7 @@ public class OpdsCatalogService(
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
         var entries = await ChapterEntriesAsync(
-            ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, includeSeriesTitle: false, ct);
+            ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, ct);
 
         var links = PagingLinks(
             ctx, $"{ctx.Base}/series/{seriesId}", OpdsXml.AcquisitionType, page, ChapterPageSize, ordered.Count);
@@ -442,7 +442,7 @@ public class OpdsCatalogService(
             .ToDictionaryAsync(s => s.Id, ct);
         rows = [.. rows.Where(r => seriesById.ContainsKey(r.SeriesId))];
 
-        var entries = await ChapterEntriesAsync(ctx, rows, seriesById, includeSeriesTitle: true, ct);
+        var entries = await ChapterEntriesAsync(ctx, rows, seriesById, ct);
 
         return new OpdsFeed(
             $"urn:maki:opds:{slug}",
@@ -469,7 +469,6 @@ public class OpdsCatalogService(
         OpdsContext ctx,
         IReadOnlyList<ChapterRow> rows,
         IReadOnlyDictionary<int, Series> seriesById,
-        bool includeSeriesTitle,
         CancellationToken ct)
     {
         if (rows.Count == 0)
@@ -520,7 +519,9 @@ public class OpdsCatalogService(
                 label = $"{label} [{row.Language}]";
             }
 
-            var name = includeSeriesTitle && series is not null && formatted is not { IncludesSeriesTitle: true }
+            // In a series' own feed too: KOReader names the file it saves after this and nothing else, so
+            // the first chapters of two series would overwrite each other.
+            var name = series is not null && formatted is not { IncludesSeriesTitle: true }
                 ? $"{series.Title} - {label}"
                 : label;
 

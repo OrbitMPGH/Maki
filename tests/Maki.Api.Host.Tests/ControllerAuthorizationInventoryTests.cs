@@ -249,7 +249,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
 
     /// <summary>
     /// Sign-in, OIDC and OAuth callbacks, the OPDS feed (its path token authenticates it), the Komga
-    /// API (KomgaAuthFilter authenticates every action with the same token), KOReader sync (the
+    /// API (KomgaAuthFilter authenticates every action with the same token, bar two constants), KOReader sync (the
     /// same token, as the username) and the sign-in page's cover mosaic (off unless an admin turns it
     /// on, Safe-rated covers only, blurred on the server).
     /// </summary>
@@ -264,12 +264,15 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.AuthorsPaged",
         "KomgaController.Book",
         "KomgaController.BookThumbnail",
+        "KomgaController.BookThumbnails",
         "KomgaController.Books",
         "KomgaController.BooksList",
+        "KomgaController.Claim",
         "KomgaController.ClearBookProgress",
         "KomgaController.Download",
         "KomgaController.EmptyList",
         "KomgaController.Genres",
+        "KomgaController.GlobalClientSettings",
         "KomgaController.LatestBooks",
         "KomgaController.Libraries",
         "KomgaController.Library",
@@ -289,6 +292,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.SeriesBooks",
         "KomgaController.SeriesList",
         "KomgaController.SeriesThumbnail",
+        "KomgaController.SeriesThumbnails",
         "KomgaController.SetBookProgress",
         "KomgaController.SetCookie",
         "KomgaController.SetTachiyomiProgress",
@@ -298,6 +302,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Tags",
         "KomgaController.Unsupported",
         "KomgaController.UpdatedSeries",
+        "KomgaController.UserClientSettings",
         "KoreaderSyncController.Auth",
         "KoreaderSyncController.Healthcheck",
         "KoreaderSyncController.Pull",

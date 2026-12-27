@@ -506,11 +506,10 @@ public sealed class KoreaderSyncTests : IDisposable
         {
             fileId = db.Chapters.Single(c => c.Id == chapters[1m]).ChapterFileId!.Value;
             await new KoreaderDocumentIndexer(db, NullLogger<KoreaderDocumentIndexer>.Instance)
-                .RecordServedAsync(fileId, path, "Sérved - Ch. 1.cbz", default);
+                .RecordServedAsync(fileId, path, ["Sérved - Ch. 1.cbz", "S_rved - Ch. 1 [7].cbz"], default);
         }
 
-        // ASP.NET's plain filename= parameter replaces what is not ASCII, and KOReader reads that one.
-        await Pushed(_token, Body(KoreaderDigest.FileName("S_rved - Ch. 1.cbz"), "1", 0.5));
+        await Pushed(_token, Body(KoreaderDigest.FileName("S_rved - Ch. 1 [7].cbz"), "1", 0.5));
 
         Assert.Equal(0, Progress(chapters[1m])!.PageIndex);
     }

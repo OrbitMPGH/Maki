@@ -59,16 +59,28 @@ public record KomgaLibrary(
     bool ImportComicInfoSeries,
     bool ImportComicInfoCollection,
     bool ImportComicInfoReadList,
+    bool ImportComicInfoSeriesAppendVolume,
     bool ImportEpubBook,
     bool ImportEpubSeries,
     bool ImportMylarSeries,
     bool ImportLocalArtwork,
     bool ImportBarcodeIsbn,
     bool ScanForceModifiedTime,
+    string ScanInterval,
+    bool ScanOnStartup,
+    bool ScanCbx,
+    bool ScanPdf,
+    bool ScanEpub,
+    IReadOnlyList<string> ScanDirectoryExclusions,
     bool RepairExtensions,
     bool ConvertToCbz,
     bool EmptyTrashAfterScan,
     string SeriesCover,
+    bool HashFiles,
+    bool HashPages,
+    bool HashKoreader,
+    bool AnalyzeDimensions,
+    string? OneshotsDirectory,
     bool Unavailable);
 
 public record KomgaAuthor(string Name, string Role);
@@ -106,8 +118,8 @@ public record KomgaSeriesMetadata(
     bool LinksLock,
     IReadOnlyList<KomgaAlternateTitle> AlternateTitles,
     bool AlternateTitlesLock,
-    DateTime Created,
-    DateTime LastModified);
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified);
 
 public record KomgaBooksMetadata(
     IReadOnlyList<KomgaAuthor> Authors,
@@ -115,17 +127,17 @@ public record KomgaBooksMetadata(
     string? ReleaseDate,
     string Summary,
     string SummaryNumber,
-    DateTime Created,
-    DateTime LastModified);
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified);
 
 public record KomgaSeries(
     string Id,
     string LibraryId,
     string Name,
     string Url,
-    DateTime Created,
-    DateTime LastModified,
-    DateTime FileLastModified,
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified,
+    [property: KomgaDate] DateTime FileLastModified,
     int BooksCount,
     int BooksReadCount,
     int BooksUnreadCount,
@@ -163,15 +175,15 @@ public record KomgaBookMetadata(
     bool IsbnLock,
     IReadOnlyList<KomgaWebLink> Links,
     bool LinksLock,
-    DateTime Created,
-    DateTime LastModified);
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified);
 
 public record KomgaReadProgress(
     int Page,
     bool Completed,
-    DateTime ReadDate,
-    DateTime Created,
-    DateTime LastModified,
+    [property: KomgaDate] DateTime ReadDate,
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified,
     string DeviceId,
     string DeviceName);
 
@@ -183,9 +195,9 @@ public record KomgaBook(
     string Name,
     string Url,
     int Number,
-    DateTime Created,
-    DateTime LastModified,
-    DateTime FileLastModified,
+    [property: KomgaDate] DateTime Created,
+    [property: KomgaDate] DateTime LastModified,
+    [property: KomgaDate] DateTime FileLastModified,
     long SizeBytes,
     string Size,
     KomgaMedia Media,
@@ -195,7 +207,14 @@ public record KomgaBook(
     string FileHash,
     bool Oneshot);
 
-public record KomgaPageInfo(int Number, string FileName, string MediaType, int? Width, int? Height, long? SizeBytes);
+/// <param name="FileName">The page's whole path in the archive: apps look a downloaded page up by it.</param>
+public record KomgaPageInfo(
+    int Number, string FileName, string MediaType, int? Width, int? Height, long? SizeBytes, string Size);
+
+public record KomgaClaim(bool IsClaimed);
+
+public record KomgaError(
+    [property: KomgaDate] DateTime Timestamp, int Status, string Error, string Message, string Path);
 
 public record KomgaUser(
     string Id,

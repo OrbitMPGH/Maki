@@ -62,7 +62,7 @@ of the file's bytes, so the copy on the device must be byte-for-byte a file from
 
 **Filename** mode is an MD5 of the file name. Maki matches the name a file has in your library and
 the name the OPDS download was served under. But KOReader names OPDS downloads after the catalogue
-entry unless **Use server filenames** is on, and those names are often the same across series ("Ch.
-12"). A name that fits more than one file matches nothing, so use Binary.
+entry unless **Use server filenames** is on, and Maki does not know that name. A name that fits more
+than one file matches nothing, so use Binary.
 
 Regenerating the OPDS token signs KOReader out as well; log in again with the new token.
