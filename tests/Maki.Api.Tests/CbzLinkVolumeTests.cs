@@ -4,6 +4,7 @@ using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -29,7 +30,7 @@ public class CbzLinkVolumeTests : IDisposable
         }
     }
 
-    private CbzLinkService Service(Maki.Data.MakiDbContext db)
+    private CbzLinkService Service(Maki.Data.MakiDbContext db, ILogger<CbzLinkService>? logger = null)
     {
         var registry = new SourceRegistry([]);
         return new CbzLinkService(
@@ -45,7 +46,46 @@ public class CbzLinkVolumeTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            NullLogger<CbzLinkService>.Instance);
+            logger ?? NullLogger<CbzLinkService>.Instance);
+    }
+
+    private sealed class OnMessage(string start, Action act) : ILogger<CbzLinkService>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).StartsWith(start, StringComparison.Ordinal))
+            {
+                act();
+            }
+        }
+    }
+
+    /// <summary>Maki can be closed while it writes ComicInfo.xml into the files, which takes minutes on a slow disk.</summary>
+    [Fact]
+    public async Task Files_are_linked_before_the_first_of_them_is_rewritten()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        var linkedThen = new List<int>();
+        var logger = new OnMessage("Standardized ComicInfo.xml", () =>
+        {
+            using var other = _db.NewContext();
+            linkedThen.Add(other.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
+        });
+
+        using (var db = _db.NewContext())
+        {
+            await Service(db, logger).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent");
+        }
+
+        Assert.Equal([2, 2], linkedThen);
+        using var after = _db.NewContext();
+        Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
     }
 
     /// <summary>Chapters 1-6 with no volume and no files, the shape a scrape source produces.</summary>

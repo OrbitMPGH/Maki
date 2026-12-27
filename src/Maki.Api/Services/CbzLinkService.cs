@@ -84,6 +84,7 @@ public class CbzLinkService(
         var unlinkedVolumeFiles = new List<(ParsedReleaseFile Parsed, ChapterFile Record, string Path)>();
         var volumeFiles = new List<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)>();
         var processed = new List<ChapterFromFilesService.FileOnDisk>();
+        var rewrites = new List<(string Path, ParsedReleaseFile Parsed, Chapter? Chapter, ChapterFile Record)>();
         var userTags = updateComicInfo ? await TagService.LabelsForSeriesAsync(db, series.Id, ct) : [];
         var chapterTitleFormat = updateComicInfo
             ? NamingService.ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct))
@@ -91,7 +92,8 @@ public class CbzLinkService(
 
         foreach (var file in ordered)
         {
-            if (progress != null)
+            // A rewrite takes far longer than a link, so where there are rewrites they are what is counted.
+            if (progress != null && !updateComicInfo)
             {
                 await progress(++index, ordered.Count);
             }
@@ -152,13 +154,7 @@ public class CbzLinkService(
                 }
             }
 
-            // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
-            // seeding torrent, an import's zip) into a second full copy.
-            if (updateComicInfo && !HardLinks.IsShared(file))
-            {
-                StandardizeComicInfo(file, series, parsed, matched.Count == 1 ? matched[0] : null, chapterFile,
-                    userTags, chapterTitleFormat: chapterTitleFormat);
-            }
+            rewrites.Add((file, parsed, matched.Count == 1 ? matched[0] : null, chapterFile));
         }
 
         // Volume CBZs that matched nothing usually mean the chapter rows carry no
@@ -196,6 +192,36 @@ public class CbzLinkService(
         }
 
         await db.SaveChangesAsync(ct);
+
+        // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
+        // which read as missing until somebody rescanned the series.
+        if (updateComicInfo)
+        {
+            try
+            {
+                foreach (var (path, parsed, chapter, record) in rewrites)
+                {
+                    if (progress != null)
+                    {
+                        await progress(++index, ordered.Count);
+                    }
+
+                    // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
+                    // seeding torrent, an import's zip) into a second full copy.
+                    if (!HardLinks.IsShared(path))
+                    {
+                        StandardizeComicInfo(path, series, parsed, chapter, record, userTags,
+                            chapterTitleFormat: chapterTitleFormat);
+                    }
+                }
+            }
+            finally
+            {
+                // The archives rewritten so far have another size now.
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+        }
+
         if (ordered.Count > 0)
         {
             kavitaScans.QueueScan(seriesDir, series.Id);
