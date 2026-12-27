@@ -40,6 +40,39 @@ public sealed class HealthSeriesScanTests : IDisposable
     }
 
     [Fact]
+    public async Task A_linked_series_folder_is_named_and_the_rest_of_the_root_is_still_scanned()
+    {
+        using var db = fixture.NewContext();
+        var folder = new RootFolder { Path = Path.Combine(root, "library") };
+        db.RootFolders.Add(folder);
+        await db.SaveChangesAsync();
+        var (linked, linkedFile) = await SeedSeries(db, folder, "Alpha");
+        var (_, plainFile) = await SeedSeries(db, folder, "Beta");
+        var link = Path.Combine(folder.Path, "Alpha");
+        Directory.Move(link, Path.Combine(root, "elsewhere"));
+        if (!HealthDuplicateTests.MakeDirectoryLink(link, Path.Combine(root, "elsewhere"))) return;
+        try
+        {
+            var scan = new HealthScan();
+            db.HealthScans.Add(scan);
+            await db.SaveChangesAsync();
+            await new HealthScanService(db).RunAsync(scan, default);
+
+            using var check = fixture.NewContext();
+            var done = check.HealthScans.Single(s => s.Id == scan.Id);
+            Assert.Equal([new SkippedRoot(folder.Id, link, HealthScanProblems.Link)], HealthScanProblems.Parse(done.Error)!.Roots);
+            Assert.Equal("complete", check.HealthFiles.Single(f => f.ChapterFileId == plainFile.Id).Status);
+            // Stamped, or the worker queues the same scan again on every pass.
+            Assert.NotNull(check.HealthFiles.Single(f => f.ChapterFileId == linkedFile.Id).AnalyzedAt);
+            Assert.False(HealthWorker.UnanalysedSince(check, DateTime.MinValue).Any(f => f.SeriesId == linked.Id));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Fact]
     public async Task An_offline_unrelated_root_leaves_a_series_scan_complete()
     {
         using var db = fixture.NewContext();

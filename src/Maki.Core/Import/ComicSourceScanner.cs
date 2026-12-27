@@ -58,7 +58,9 @@ public static class ComicSourceScanner
     /// as if the folder had that name, for a preview of a folder that is renamed before it is built.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<ComicSource> Scan(string contentPath, string? rootName = null)
+    /// <param name="unreadable">Told of each subfolder that cannot be listed, instead of the scan throwing.</param>
+    public static IReadOnlyList<ComicSource> Scan(
+        string contentPath, string? rootName = null, Action<string, Exception>? unreadable = null)
     {
         List<ComicSource> found = [];
         if (File.Exists(contentPath))
@@ -67,14 +69,14 @@ public static class ComicSourceScanner
         }
         else if (Directory.Exists(contentPath))
         {
-            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(contentPath)
+            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(contentPath, IsUserFolder, unreadable)
                          .Where(IsArchiveOrPdf)
                          .OrderBy(f => f, StringComparer.Ordinal))
             {
                 found.AddRange(FromArchive(file));
             }
 
-            found.AddRange(LooseImageFolders(contentPath, rootName));
+            found.AddRange(LooseImageFolders(contentPath, rootName, unreadable is null ? null : (_, _) => { }));
         }
 
         return found
@@ -165,14 +167,29 @@ public static class ComicSourceScanner
             .ToList();
     }
 
-    private static IEnumerable<ComicSource> LooseImageFolders(string root, string? rootName) =>
-        LibraryPaths.EnumerateDirectoriesNoLinks(root)
+    private static bool IsUserFolder(string directory) => !LibraryPaths.IsSystemFolder(directory);
+
+    private static string[] FilesIn(string directory, bool skipUnreadable)
+    {
+        try
+        {
+            return Directory.GetFiles(directory);
+        }
+        catch (Exception ex) when (skipUnreadable && ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static IEnumerable<ComicSource> LooseImageFolders(
+        string root, string? rootName, Action<string, Exception>? unreadable) =>
+        LibraryPaths.EnumerateDirectoriesNoLinks(root, IsUserFolder, unreadable)
             .Append(root)
             .OrderBy(d => d, StringComparer.Ordinal)
             .Select(directory => new
             {
                 Directory = directory,
-                Files = Directory.GetFiles(directory).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+                Files = FilesIn(directory, unreadable is not null && directory != root).Where(f => !LibraryPaths.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             })
             // A folder holding an archive or a PDF is that comic's, not a loose set: the images
             // beside it are as likely to be a cover or a sample as they are to be a chapter nobody

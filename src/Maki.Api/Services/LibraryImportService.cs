@@ -317,7 +317,7 @@ public class LibraryImportService(
             {
                 var leaf = Path.GetFileName(child);
                 var name = prefix is null ? leaf : $"{prefix}/{leaf}";
-                if (leaf.StartsWith('.') || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
+                if (leaf.StartsWith('.') || LibraryPaths.IsSystemFolder(leaf) || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
                     (prefix is null && claimed.Contains(leaf)) ||
                     otherRoots?.Any(other =>
                         RootFolderPathService.Under(other, child) || RootFolderPathService.Under(child, other)) == true)
@@ -355,7 +355,7 @@ public class LibraryImportService(
             }
 
             var children = Directory.GetDirectories(dir)
-                .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsLink(d))
+                .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsSystemFolder(d) && !LibraryPaths.IsLink(d))
                 .ToList();
             if (children.Count == 0 ||
                 children.Any(d => Directory.EnumerateFiles(d).Any(CbzReader.IsImage)))
@@ -635,7 +635,8 @@ public class LibraryImportService(
         IReadOnlyList<ComicSource> comics;
         try
         {
-            comics = ComicSourceScanner.Scan(dir);
+            comics = ComicSourceScanner.Scan(dir, unreadable: (folder, ex) =>
+                logger.LogWarning(ex, "The import scan could not read {Folder}", folder));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -769,7 +770,8 @@ public class LibraryImportService(
     {
         try
         {
-            return Directory.Exists(dir) || File.Exists(dir) ? ComicSourceScanner.Scan(dir) : [];
+            return Directory.Exists(dir) || File.Exists(dir) ? ComicSourceScanner.Scan(dir, unreadable: (folder, ex) =>
+                logger.LogWarning(ex, "The local import could not read {Folder}", folder)) : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1959,7 +1961,8 @@ public class LibraryImportService(
     /// <param name="rootName">See <see cref="ComicSourceScanner.Scan"/>; the import itself never passes it.</param>
     internal static ComicPlan PlanComics(string dir, string? rootName = null)
     {
-        var sources = ComicSourceScanner.Scan(dir, rootName);
+        var unreadable = new List<string>();
+        var sources = ComicSourceScanner.Scan(dir, rootName, (folder, _) => unreadable.Add(folder));
 
         // An archive the scan read nothing out of drops from its list without a trace. One whose
         // name a found comic shares is a second copy of it (an X.cbr beside X.cbz), not a failure.
@@ -1968,9 +1971,8 @@ public class LibraryImportService(
             .Select(WithoutExtension)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var used = sources.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unreadable = new List<string>();
         var duplicates = new List<string>();
-        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir)
+        foreach (var file in LibraryPaths.EnumerateFilesNoLinks(dir, child => !LibraryPaths.IsSystemFolder(child), (_, _) => { })
                      .Where(f => ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f))
                      .OrderBy(f => f, StringComparer.Ordinal))
         {

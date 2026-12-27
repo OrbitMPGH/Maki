@@ -330,7 +330,9 @@ public class CbzLinkService(
 
         // An empty root is usually an unmounted share's mount point, so a folder missing from it
         // says nothing. Under a root that lists anything, a missing folder was deleted or renamed.
-        var rootListable = Directory.EnumerateFileSystemEntries(rootPath).Any();
+        var rootListable = LibraryPaths.RootListable(rootPath);
+        // Folders that could not be listed: what they hold is unknown, so none of it counts as deleted.
+        var unlisted = new List<string>();
         var onDisk = new List<(string SeriesDir, string AbsolutePath, string RelativePath)>();
         var readableFolders = new HashSet<string>(LibraryPaths.FolderComparer);
         foreach (var folder in folders)
@@ -352,10 +354,23 @@ public class CbzLinkService(
                 continue;
             }
 
-            onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(seriesDir)
-                .Where(ComicFile.IsComic)
-                .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f)))));
-            readableFolders.Add(folder);
+            try
+            {
+                onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(
+                        seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, ex) =>
+                        {
+                            logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, child);
+                            unlisted.Add(child + Path.DirectorySeparatorChar);
+                        })
+                    .Where(ComicFile.IsComic)
+                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f))))
+                    .ToList());
+                readableFolders.Add(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, seriesDir);
+            }
         }
 
         // A 7z or RAR under a ".cbz" name links fine and then reads as having no pages. A known file measured
@@ -401,7 +416,8 @@ public class CbzLinkService(
             // The listing above never returns a linked file, but one that is there was not deleted. A
             // linked folder on the way still counts as gone, as it always has.
             return LibraryPaths.ResolveForDelete(rootPath, f.RelativePath) is not { } path ||
-                   !(File.Exists(path) || LibraryPaths.IsLink(path));
+                   !(File.Exists(path) || LibraryPaths.IsLink(path) ||
+                     unlisted.Any(dir => path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)));
         }
 
         var removed = 0;

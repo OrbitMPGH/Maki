@@ -13,7 +13,9 @@ public static class HealthPaths
         return path;
     }
 
-    public static IEnumerable<string> Archives(string root) =>
-        LibraryPaths.EnumerateFilesNoLinks(root, child => !Path.GetFileName(child).StartsWith('.'))
+    /// <param name="unreadable">Told of each folder that could not be listed, and the walk goes on. Without it the first one throws.</param>
+    public static IEnumerable<string> Archives(string root, Action<string, Exception>? unreadable = null) =>
+        LibraryPaths.EnumerateFilesNoLinks(
+                root, child => !Path.GetFileName(child).StartsWith('.') && !LibraryPaths.IsSystemFolder(child), unreadable)
             .Where(ComicFile.IsComic);
 }

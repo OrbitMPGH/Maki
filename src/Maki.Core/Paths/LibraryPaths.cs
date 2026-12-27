@@ -109,7 +109,11 @@ public static class LibraryPaths
     /// reparse point. The root itself is only checked with <paramref name="includeRoot"/>, since a
     /// library mounted through a link is ordinary. Entries that do not exist are skipped.
     /// </summary>
-    public static bool TraversesLink(string rootPath, string fullPath, bool includeRoot = false)
+    public static bool TraversesLink(string rootPath, string fullPath, bool includeRoot = false) =>
+        FindLink(rootPath, fullPath, includeRoot) is not null;
+
+    /// <summary>The link <see cref="TraversesLink"/> found, the one nearest to <paramref name="fullPath"/>, or null.</summary>
+    public static string? FindLink(string rootPath, string fullPath, bool includeRoot = false)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
         var comparison = PathComparison;
@@ -118,7 +122,7 @@ public static class LibraryPaths
             var atRoot = string.Equals(Path.TrimEndingDirectorySeparator(current), root, comparison);
             if ((!atRoot || includeRoot) && IsLink(current))
             {
-                return true;
+                return current;
             }
 
             if (atRoot)
@@ -127,20 +131,38 @@ public static class LibraryPaths
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>
     /// Every file under <paramref name="directory"/>, recursively, never entering a linked folder
     /// and never returning a linked file. <paramref name="directory"/> itself is not checked.
     /// </summary>
-    public static IEnumerable<string> EnumerateFilesNoLinks(string directory, Func<string, bool>? enterDirectory = null)
+    /// <param name="unreadable">Told of each folder below <paramref name="directory"/> that cannot be listed,
+    /// and the walk goes on without it. Without it the first such folder throws, which is what a caller
+    /// that deletes, or takes an absent file for a deleted one, wants.</param>
+    public static IEnumerable<string> EnumerateFilesNoLinks(
+        string directory, Func<string, bool>? enterDirectory = null, Action<string, Exception>? unreadable = null)
     {
         var pending = new Stack<string>();
         pending.Push(directory);
         while (pending.TryPop(out var current))
         {
-            foreach (var file in Directory.EnumerateFiles(current))
+            string[] files;
+            string[] children;
+            try
+            {
+                files = Directory.GetFiles(current);
+                children = Directory.GetDirectories(current);
+            }
+            catch (Exception ex) when (unreadable is not null && current != directory &&
+                                       ex is IOException or UnauthorizedAccessException)
+            {
+                unreadable!(current, ex);
+                continue;
+            }
+
+            foreach (var file in files)
             {
                 if (!IsLink(file))
                 {
@@ -148,7 +170,7 @@ public static class LibraryPaths
                 }
             }
 
-            foreach (var child in Directory.EnumerateDirectories(current))
+            foreach (var child in children)
             {
                 if (!IsLink(child) && (enterDirectory?.Invoke(child) ?? true))
                 {
@@ -158,16 +180,47 @@ public static class LibraryPaths
         }
     }
 
+    private static readonly HashSet<string> SystemFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "@eaDir", "#recycle", "#snapshot", "@Recycle", "@Recently-Snapshot", "@__thumb", ".@__thumb", "@tmp",
+        "@sharebin", "$RECYCLE.BIN", "RECYCLER", "System Volume Information", "lost+found", ".AppleDouble",
+    };
+
+    /// <summary>
+    /// A folder a NAS or an operating system keeps for itself: thumbnails, a recycle bin, snapshots.
+    /// What looks like a comic or a page in one is never the user's own.
+    /// </summary>
+    public static bool IsSystemFolder(string path)
+    {
+        var name = Path.GetFileName(path);
+        return SystemFolders.Contains(name) || name.StartsWith("SYNO@", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Every folder under <paramref name="directory"/>, recursively, never a linked one or anything below it.</summary>
-    public static IEnumerable<string> EnumerateDirectoriesNoLinks(string directory)
+    /// <param name="enterDirectory">False leaves a folder out, with everything below it.</param>
+    /// <param name="unreadable">As for <see cref="EnumerateFilesNoLinks"/>.</param>
+    public static IEnumerable<string> EnumerateDirectoriesNoLinks(
+        string directory, Func<string, bool>? enterDirectory = null, Action<string, Exception>? unreadable = null)
     {
         var pending = new Stack<string>();
         pending.Push(directory);
         while (pending.TryPop(out var current))
         {
-            foreach (var child in Directory.EnumerateDirectories(current))
+            string[] children;
+            try
             {
-                if (!IsLink(child))
+                children = Directory.GetDirectories(current);
+            }
+            catch (Exception ex) when (unreadable is not null && current != directory &&
+                                       ex is IOException or UnauthorizedAccessException)
+            {
+                unreadable!(current, ex);
+                continue;
+            }
+
+            foreach (var child in children)
+            {
+                if (!IsLink(child) && (enterDirectory?.Invoke(child) ?? true))
                 {
                     yield return child;
                     pending.Push(child);
