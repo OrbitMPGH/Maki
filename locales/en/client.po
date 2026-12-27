@@ -1946,6 +1946,10 @@ msgstr "{count, plural, one {Notifications, # unread} other {Notifications, # un
 msgid "{count, plural, one {Saving # chapter for offline} other {Saving # chapters for offline}}"
 msgstr "{count, plural, one {Saving # chapter for offline} other {Saving # chapters for offline}}"
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Series removed, but # file could not be deleted (locked or permission denied)} other {Series removed, but # files could not be deleted (locked or permission denied)}}"
+msgstr "{count, plural, one {Series removed, but # file could not be deleted (locked or permission denied)} other {Series removed, but # files could not be deleted (locked or permission denied)}}"
+
 #: src/pages/HealthPage.tsx
 msgid "{count, plural, one {Show # affected series} other {Show # affected series}}"
 msgstr "{count, plural, one {Show # affected series} other {Show # affected series}}"

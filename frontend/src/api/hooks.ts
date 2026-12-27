@@ -1999,11 +1999,16 @@ export function useAddSeries() {
   })
 }
 
+/** Removes a series. Resolves to how many of its files could not be deleted. */
+export const deleteSeriesRequest = async (id: number, deleteFiles: boolean, permanent = false): Promise<number> =>
+  (await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`))
+    ?.failedFiles ?? 0
+
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
-      apiDelete<void>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`),
+      deleteSeriesRequest(id, deleteFiles, permanent),
     onSuccess: (_, { id }) => {
       // The series page navigates to the Library right after this, before the refetch lands. A stale
       // card there would still be on screen and the poster would fly back into it.

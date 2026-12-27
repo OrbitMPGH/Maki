@@ -272,6 +272,7 @@ import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScro
 import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
 import { useRowFold } from '../components/series/useRowFold'
 import { offersPermanentDelete } from '../api/recycleBin'
+import { filesLeftBehind } from '../lib/filesLeftBehind'
 import { BinNote } from '../components/BinNote'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -528,6 +529,7 @@ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
 const notify = {
   ok: (message: string) => notifications.show({ message, color: 'var(--ok)' }),
   info: (message: string) => notifications.show({ message, color: 'var(--info)' }),
+  warn: (message: string) => notifications.show({ message, color: 'var(--warn)' }),
   err: (message: string) => notifications.show({ message, color: 'var(--danger)' }),
 }
 
@@ -2747,8 +2749,9 @@ function SeriesDetailBody() {
     deleteSeries.mutate(
       { id: series.id, deleteFiles: deleteSeriesFiles, permanent },
       {
-        onSuccess: () => {
-          notify.ok(staticT`Series removed`)
+        onSuccess: (failedFiles) => {
+          if (failedFiles > 0) notify.warn(filesLeftBehind(failedFiles))
+          else notify.ok(staticT`Series removed`)
           navigate('/library')
         },
         onError: onBinRefused('series'),

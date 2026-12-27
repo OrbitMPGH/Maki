@@ -1196,9 +1196,10 @@ public class SeriesController(
             archives?.Invalidate(fileId);
         }
         archives?.InvalidateSeriesPageSlices(id);
+        var failed = 0;
         if (diskPlan is not null)
         {
-            await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
+            failed = await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
         }
 
         // Still on somebody's tracker list, so an import list would add it straight back otherwise.
@@ -1223,8 +1224,11 @@ public class SeriesController(
             }),
             SeriesTitle: title,
             SeriesTagIds: tagIds));
-        return NoContent();
+        return failed == 0 ? NoContent() : Ok(new SeriesRemovedDto(failed));
     }
+
+    /// <summary>The series is gone, but some of its files could not be deleted. A removal that left none answers 204.</summary>
+    public sealed record SeriesRemovedDto(int FailedFiles);
 
     public record RemovalPreviewRequest(List<int>? SeriesIds);
 
@@ -1502,7 +1506,8 @@ public class SeriesController(
     /// file, a link or a file that arrived mid-delete keeps its folder.
     /// </summary>
     /// <param name="doomed">Files the caller chose to delete for good instead of binning.</param>
-    private async Task DeleteSeriesFromDiskAsync(
+    /// <returns>How many files are still there.</returns>
+    private async Task<int> DeleteSeriesFromDiskAsync(
         SeriesDiskPlan plan, List<RecycleBinEntry> binned, List<string> doomed, ChapterFileDeletion deletion, int seriesId)
     {
         var bin = deletion.Bin;
@@ -1528,10 +1533,7 @@ public class SeriesController(
         }
 
         await bin.ForgetAsync(stuck);
-        foreach (var file in doomed)
-        {
-            deletion.DeleteFromDisk(file);
-        }
+        var failed = stuck.Count + doomed.Count(file => !deletion.DeleteFromDisk(file));
 
         if (plan is { RemoveFolderWhole: true, Folder: { } folder } && Directory.Exists(folder))
         {
@@ -1547,6 +1549,8 @@ public class SeriesController(
         {
             Attempt(trash, () => Directory.Delete(trash, recursive: true));
         }
+
+        return failed;
     }
 
     /// <summary>

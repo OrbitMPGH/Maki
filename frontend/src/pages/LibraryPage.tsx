@@ -105,7 +105,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, UNSAFE_NavigationContext, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { apiDelete, apiPost, invalidateKeys } from '../api/apiHelpers'
+import { apiPost, invalidateKeys } from '../api/apiHelpers'
 import { runSeriesBulk, type SeriesBulkRequest } from '../api/seriesBulk'
 import {
   allowedContentRatings,
@@ -120,6 +120,7 @@ import {
   useDeleteSavedFilter,
   useReorderSavedFilters,
   useSetDefaultSavedFilter,
+  deleteSeriesRequest,
   useDeleteSeries,
   useRemoveArchivedFiles,
   useRestoreSeries,
@@ -136,6 +137,7 @@ import {
 import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
+import { filesLeftBehind } from '../lib/filesLeftBehind'
 import { affectedKeys } from '../api/recommendationFeedback'
 import { useUpgradeProfiles } from '../api/upgrades'
 import { useReadTracking } from '../api/reader'
@@ -1859,9 +1861,13 @@ function LibraryBody({
     deleteSeries.mutate(
       { id: target.id, deleteFiles: deleteOneFiles, permanent },
       {
-        onSuccess: () => {
+        onSuccess: (failedFiles) => {
           setDeleteOne(null)
-          notifications.show({ color: 'var(--ok)', message: now`Series removed` })
+          notifications.show(
+            failedFiles > 0
+              ? { color: 'var(--warn)', message: filesLeftBehind(failedFiles) }
+              : { color: 'var(--ok)', message: now`Series removed` },
+          )
         },
         onError: (err) => {
           forget(`archived:${target.id}`)
@@ -3358,10 +3364,14 @@ function LibraryBody({
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
               setDeleteModalOpen(false)
+              let failedFiles = 0
               void runBulk(removeKey, async (id) => {
-                await apiDelete(`/series/${id}?deleteFiles=${deleteFiles}`)
+                failedFiles += await deleteSeriesRequest(id, deleteFiles)
                 willLeave(`${archivedScope ? 'archived' : 'series'}:${id}`)
-              }).then(keepRefused)
+              }).then((left) => {
+                keepRefused(left)
+                if (failedFiles > 0) notifications.show({ color: 'var(--warn)', message: filesLeftBehind(failedFiles) })
+              })
             }}
           />
         </Suspense>

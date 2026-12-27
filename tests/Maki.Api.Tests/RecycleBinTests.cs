@@ -4,6 +4,7 @@ using Maki.Api.Jobs;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Sources;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -829,7 +830,7 @@ public class RecycleBinTests : IDisposable
     [InlineData("abcdefghij.cbz", 10, "abcdef.cbz")]
     [InlineData("éééé.cbz", 9, "éé.cbz")]
     public void Fit_shortens_the_stem_by_utf8_bytes_and_keeps_the_extension(string name, int max, string expected) =>
-        Assert.Equal(expected, RecycleBin.Fit(name, max));
+        Assert.Equal(expected, FileNameSanitizer.Fit(name, max));
 
     [Fact]
     public async Task A_bin_on_another_volume_refuses_the_delete_and_touches_nothing()
@@ -940,7 +941,8 @@ public class RecycleBinTests : IDisposable
 
         using (var db = _db.NewContext())
         {
-            Assert.IsType<NoContentResult>(await SeriesApi(db).Delete(s.SeriesId, deleteFiles: true, Deletion(db, FailingMoves()), default));
+            var result = await SeriesApi(db).Delete(s.SeriesId, deleteFiles: true, Deletion(db, FailingMoves()), default);
+            Assert.Equal(1, Assert.IsType<SeriesController.SeriesRemovedDto>(Assert.IsType<OkObjectResult>(result).Value).FailedFiles);
         }
 
         Assert.True(File.Exists(s.Absolute));

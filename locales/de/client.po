@@ -2239,6 +2239,10 @@ msgstr "{count, plural, one {Benachrichtigungen, # ungelesen} other {Benachricht
 msgid "{count, plural, one {Saving # chapter for offline} other {Saving # chapters for offline}}"
 msgstr "{count, plural, one {# Kapitel wird offline gespeichert} other {# Kapitel werden offline gespeichert}}"
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Series removed, but # file could not be deleted (locked or permission denied)} other {Series removed, but # files could not be deleted (locked or permission denied)}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{count, plural, one {Show # affected series} other {Show # affected series}}"
