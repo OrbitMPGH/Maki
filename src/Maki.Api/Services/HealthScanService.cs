@@ -84,7 +84,7 @@ public class HealthScanService(MakiDbContext db)
                     .Select(f => new TrackedFile(f.Id, f.SeriesId, f.RelativePath))
                     .ToListAsync(ct);
                 // The empty mount point of a share that dropped off would read as every file missing.
-                if (tracked.Count > 0 ? !LibraryPaths.RootListable(root.Path) : !Directory.Exists(root.Path))
+                if (!await RootAvailability.IsOnlineAsync(root.Path, tracked.Count > 0, ct))
                     throw new IOException("Root folder unavailable");
                 // A series scan only ever reports that series' tracked files, so it needs only the
                 // inventory rows for them; a row still unlinked from the last full sweep is matched

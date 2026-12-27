@@ -149,7 +149,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 try
                 {
                     // An empty folder that should hold files is the mount point of a share that dropped off.
-                    online = rootsWithFiles.Contains(id) ? LibraryPaths.RootListable(directory) : Directory.Exists(directory);
+                    online = await RootAvailability.IsOnlineAsync(directory, rootsWithFiles.Contains(id), ct);
                     if (!online) throw new IOException();
                     if (writeProbe.WriteDue(directory, probedAt))
                     {
@@ -174,6 +174,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) ? RootFolderSettings : "/settings");
                 }
                 finally { if (probe != null) { try { File.Delete(probe); } catch { } } }
+                // Asking a share that does not answer for its free space would hang this run as well.
+                if (RootAvailability.IsStalled(directory)) continue;
                 try
                 {
                     var full = Path.GetFullPath(directory);
@@ -196,6 +198,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 }
                 catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable", url: RootFolderSettings); }
             }
+            if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
+                Add("config-share", "storage", "warning", "health.check.configOnShare", new { path = paths.ConfigDir, share });
             var disabled = await availability.DisabledAsync(ct);
             var needsFlare = sources.All.Any(s => !disabled.Contains(s.Name) && s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr));
             await Probe("FlareSolverr", SettingKeys.FlareSolverrUrl, null, needsFlare,
@@ -266,6 +270,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     var size = writeProbe.CachedStaging(root.Id, fingerprint, openOperations > 0, measuredAt);
                     if (size is null)
                     {
+                        if (RootAvailability.IsStalled(root.Path)) throw new IOException();
                         var stage = HealthPaths.Resolve(root.Path, ".maki/health");
                         long measured = 0;
                         if (Directory.Exists(stage))

@@ -133,12 +133,19 @@ try
 
     // Apply a restore staged by a previous run before anything reads config.json or opens the DB.
     RestoreBootstrap.ApplyPendingRestore(paths, MakiLogging.CreateLogger("Restore"));
+    ConfigFolderChecks.CloseToOthers(paths, MakiLogging.CreateLogger("Startup"));
+    ConfigFolderChecks.SetAsideBrokenKeys(paths, MakiLogging.CreateLogger("Startup"));
 
     configFile = new ConfigFileProvider(paths);
     loggingOptions = LoggingOptions.From(configFile.Config);
     logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
+    if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
+    {
+        startupLog.LogWarning("The config folder {Folder} is on a network share ({Share}). SQLite is not reliable there " +
+                              "and the database can be damaged; keep the config folder on a local disk", paths.ConfigDir, share);
+    }
 
     SqliteStartup.Prepare(paths, startupLog);
 }

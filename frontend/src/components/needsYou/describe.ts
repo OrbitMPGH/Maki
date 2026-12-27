@@ -389,6 +389,13 @@ function check(entry: NeedsYouEntry): Words {
       return { icon: IconFolder, title: t`Maki can't read its repair folder`, reason: started, short: msg`Repair folder unreadable` }
     case 'health.check.diskUnavailable':
       return { icon: IconServer, title: t`Maki can't tell how full a disk is`, reason: started, short: msg`Disk not readable` }
+    case 'health.check.configOnShare':
+      return {
+        icon: IconServer,
+        title: t`The config folder is on a network share`,
+        reason: t`SQLite is not reliable on NFS or SMB, and the database can be damaged. Move the folder to a local disk.`,
+        short: msg`Config on a network share`,
+      }
     case 'health.check.browserFailed':
       return {
         icon: IconWorld,
