@@ -874,6 +874,12 @@
 .rw-spark[data-many] p b {
   display: none;
 }
+/* Twelve names do not fit beside each other on the narrowest phones. */
+@media (max-width: 22em) {
+  .rw-spark[data-many] p span:nth-child(even) {
+    display: none;
+  }
+}
 .rw-now {
   position: absolute;
   top: 0;
