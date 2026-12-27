@@ -310,8 +310,8 @@ public class SevenZipExtractorTests : IDisposable
     [SevenZipFact]
     public void A_small_archive_only_7zip_can_read_is_listed_and_repacked_by_it()
     {
-        // SharpCompress has no ARM64 filter.
-        var archive = Build7z("small.cb7", solid: true, password: null, method: "ARM64",
+        // SharpCompress lists Deflate64 in a 7z and cannot unpack it.
+        var archive = Build7z("small.cb7", solid: true, password: null, method: "Deflate64",
             ("c1/p001.jpg", "page-one"u8.ToArray()), ("c1/p002.jpg", "page-two"u8.ToArray()));
         SevenZipExtractor.MinArchiveBytes = SevenZipExtractor.DefaultMinArchiveBytes;
 
@@ -715,7 +715,6 @@ public class SevenZipExtractorTests : IDisposable
             if (method is not null)
             {
                 psi.ArgumentList.Add("-m0=" + method);
-                psi.ArgumentList.Add("-m1=LZMA2");
             }
 
             if (password is not null)
