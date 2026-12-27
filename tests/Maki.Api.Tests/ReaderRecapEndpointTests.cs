@@ -195,10 +195,9 @@ public sealed class ReaderRecapEndpointTests : IDisposable
     {
         var chapter = AddChapter(1, Art(6, 500), 100);
         await ToggleBookmarkAsync(chapter, 4);
-        using (var db = _db.NewContext())
+        using (var zip = ZipFile.Open(Path.Combine(_root, "S", "c1.cbz"), ZipArchiveMode.Update))
         {
-            db.ChapterFiles.Where(f => db.Chapters.Any(c => c.Id == chapter && c.ChapterFileId == f.Id))
-                .ExecuteUpdate(u => u.SetProperty(f => f.PageCount, 3));
+            zip.Entries.Skip(3).ToList().ForEach(e => e.Delete());
         }
 
         Assert.Equal(2, Assert.Single((await BookmarksAsync(chapter)).EnumerateArray()).GetProperty("pageIndex").GetInt32());

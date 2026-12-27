@@ -1245,14 +1245,9 @@ public class ReaderController(
             .DistinctBy(b => b.PageIndex));
     }
 
-    /// <summary>The last page of the chapter's file, or no limit where nobody has counted it.</summary>
-    private async Task<int> LastPageAsync(int chapterId, CancellationToken ct)
-    {
-        var pages = await db.Chapters.Where(c => c.Id == chapterId)
-            .Select(c => c.ChapterFile!.SplitPageCount ?? c.ChapterFile.PageCount)
-            .FirstOrDefaultAsync(ct);
-        return pages is > 0 ? pages.Value - 1 : int.MaxValue;
-    }
+    /// <summary>The chapter's last page, which in a volume file is not the file's. No limit where the file cannot be read.</summary>
+    private async Task<int> LastPageAsync(int chapterId, CancellationToken ct) =>
+        await reader.PageSliceAsync(chapterId, ct) is { PageCount: > 0 } slice ? slice.PageCount - 1 : int.MaxValue;
 
     /// <summary>
     /// Adds or removes a bookmark on a page. Idempotent per (chapter, page), so a double-tap of

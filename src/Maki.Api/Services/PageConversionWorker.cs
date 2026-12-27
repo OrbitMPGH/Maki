@@ -213,6 +213,12 @@ public class PageConversionWorker(
         Signal();
     }
 
+    /// <summary>
+    /// The settings or rules are stored: the queue reads them before its next file. <see cref="PauseForSettingsAsync"/>
+    /// comes before that and stops the pass, so a queue that reloaded in between still has the old ones.
+    /// </summary>
+    public void PlanSaved() => BumpGeneration();
+
     /// <summary>Wakes the worker for new work, such as a file just queued.</summary>
     public static void Signal()
     {
@@ -551,7 +557,22 @@ public class PageConversionWorker(
         var lastId = 0;
         var cache = new PageConversionPassCache();
         PageConversionPlan? plan = null;
-        var generation = Volatile.Read(ref _generation);
+        var (generation, generationChanged) = GenerationSnapshot();
+
+        // New settings count from the next file on; turned off, the rest stays as it is.
+        async Task<bool> PlanAsync(MakiDbContext db)
+        {
+            if (Volatile.Read(ref _generation) != generation)
+            {
+                (generation, generationChanged) = GenerationSnapshot();
+                cache = new PageConversionPassCache();
+                plan = null;
+            }
+
+            plan ??= await PageConversionOptions.LoadPlanAsync(db, ct);
+            return plan is not null;
+        }
+
         while (true)
         {
             using var scope = scopes.CreateScope();
@@ -572,24 +593,11 @@ public class PageConversionWorker(
                 return settled;
             }
 
-            plan ??= await PageConversionOptions.LoadPlanAsync(db, ct);
-            if (plan is null)
-            {
-                return settled;
-            }
-
             foreach (var file in batch)
             {
-                // New settings count from the next file on; turned off, the rest stays as it is.
-                if (Volatile.Read(ref _generation) is var latest && latest != generation)
+                if (!await PlanAsync(db))
                 {
-                    generation = latest;
-                    cache = new PageConversionPassCache();
-                    plan = await PageConversionOptions.LoadPlanAsync(db, ct);
-                    if (plan is null)
-                    {
-                        return settled;
-                    }
+                    return settled;
                 }
 
                 lastId = file.Id;
@@ -609,14 +617,21 @@ public class PageConversionWorker(
                     return settled;
                 }
 
+                while (!await WaitForQuietAsync(ct, generationChanged) || Volatile.Read(ref _generation) != generation)
+                {
+                    if (!await PlanAsync(db))
+                    {
+                        return settled;
+                    }
+                }
+
                 FileConversion result;
                 try
                 {
-                    await WaitForQuietAsync(ct);
                     using var fileScope = scopes.CreateScope();
                     using var converting = Converting(file.Id, file.RelativePath);
                     result = await fileScope.ServiceProvider.GetRequiredService<PageConversionService>()
-                        .ConvertAsync(file.Id, plan, cache, ct, queued: true);
+                        .ConvertAsync(file.Id, plan!, cache, ct, queued: true);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {

@@ -104,7 +104,7 @@ public class ChapterFromFilesService(
         // Volume 2's chapter 1 is a chapter of its own only when the numbering starts over in each volume.
         var files = unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var restarts = VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
-            .Concat(files.Select(f => (f.Parsed.Number, f.Parsed.Volume))));
+            .Concat(files.Select(f => (f.Parsed.Number ?? f.Parsed.Chapters?.First, f.Parsed.Volume))));
         var numberLanguages = new Dictionary<decimal, List<(string Language, int? Volume)>>();
         var volumeEntryLanguages = new Dictionary<int, List<string>>();
         void Note(Chapter c)

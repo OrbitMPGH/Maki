@@ -146,10 +146,13 @@ public static class ReaderPageCache
     /// </summary>
     private const int RendersPerTrim = 200;
 
+    /// <summary>A file used this recently may still be being sent, so <see cref="Trim"/> leaves it.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromMinutes(10);
+
     private static int _renders;
     private static int _trimming;
 
-    /// <summary>Whether a render is on disk. One not served for a day is marked as used, which is what <see cref="Trim"/> goes by.</summary>
+    /// <summary>Whether a render is on disk. It is marked as used, which is what <see cref="Trim"/> goes by.</summary>
     internal static bool Hit(string cached)
     {
         var file = new FileInfo(cached);
@@ -158,7 +161,7 @@ public static class ReaderPageCache
             return false;
         }
 
-        if (DateTime.UtcNow - file.LastWriteTimeUtc > TimeSpan.FromDays(1))
+        if (DateTime.UtcNow - file.LastWriteTimeUtc > InUse / 2)
         {
             try
             {
@@ -192,10 +195,18 @@ public static class ReaderPageCache
 
             var files = new List<(string Path, long Size, DateTime Used)>();
             var total = 0L;
-            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
+            var everything = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.None };
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.jpg", everything))
             {
-                files.Add((file.FullName, file.Length, file.LastWriteTimeUtc));
-                total += file.Length;
+                try
+                {
+                    files.Add((file.FullName, file.Length, file.LastWriteTimeUtc));
+                    total += file.Length;
+                }
+                catch (IOException)
+                {
+                    // Gone since it was listed. The rest still counts.
+                }
             }
 
             if (total <= maxBytes)
@@ -203,7 +214,8 @@ public static class ReaderPageCache
                 return;
             }
 
-            foreach (var (path, size, _) in files.OrderBy(f => f.Used))
+            var idle = DateTime.UtcNow - InUse;
+            foreach (var (path, size, _) in files.Where(f => f.Used < idle).OrderBy(f => f.Used))
             {
                 if (total <= maxBytes - maxBytes / 10)
                 {

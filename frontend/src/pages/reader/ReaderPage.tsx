@@ -1456,7 +1456,7 @@ export default function ReaderPage() {
     if (!action) {
       // The page is the only thing here that scrolls, and the arrows scroll what has the focus: without
       // this they do nothing until the first click on it.
-      if ((combo === 'ArrowDown' || combo === 'ArrowUp') && !target?.matches(':focus-visible')) {
+      if ((combo === 'ArrowDown' || combo === 'ArrowUp') && !target?.matches(':focus-visible') && !target?.closest('.reader-settings')) {
         surface?.focus({ preventScroll: true })
       }
       if (isScrollKey && isAdaptiveDebugEnabled()) {

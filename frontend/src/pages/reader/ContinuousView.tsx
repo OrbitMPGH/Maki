@@ -785,16 +785,18 @@ export default memo(function ContinuousView({
   // What the last scroll left at the top of the screen. A new fit, width or gap, a turned phone and full
   // screen all resize the pages above it, and the browser keeps the pixel offset, not the place.
   const held = useRef<{ urls: string[]; anchor: StripAnchor; top: number } | null>(null)
+  const heldSize = useRef('')
   const keepPlace = useCallback(() => {
     const scroller = container.current?.parentElement
     if (!scroller) return
+    heldSize.current = `${scroller.clientWidth}x${scroller.clientHeight}`
     if (settling.current.size > 0) {
       scrollToSeek(false)
       return
     }
     if (held.current?.urls !== urls) return
     const top = stripAnchorTop(scroller, pages.current, held.current.anchor)
-    if (top === null || Math.abs(top - held.current.top) <= 1) return
+    if (top === null || Math.abs(top - scroller.scrollTop) <= 1) return
     held.current.top = top
     scroller.scrollTo({ top, behavior: 'instant' })
   }, [urls, scrollToSeek])
@@ -803,6 +805,9 @@ export default memo(function ContinuousView({
     if (!scroller || urls.length === 0) return
     const hold = () => {
       const { scrollTop } = scroller
+      // A shorter strip pulls the offset back to its new end. That is not the reader scrolling: the resize
+      // that did it is about to put the held place back.
+      if (held.current?.urls === urls && heldSize.current !== `${scroller.clientWidth}x${scroller.clientHeight}`) return
       const anchor = anchorStripAt(scroller, pages.current, Math.min(pageRef.current, urls.length - 1), urls.length, scrollTop)
       held.current = anchor ? { urls, anchor, top: scrollTop } : null
     }

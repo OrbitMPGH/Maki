@@ -112,13 +112,13 @@ public class ReaderService(
 
         var file = row.File;
         var absolute = LibraryPaths.Resolve(row.RootPath, file.RelativePath);
-        if (absolute is null || StampOf(absolute) is not { } stamp)
+        if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
         {
             logger.LogWarning("Chapter {ChapterId} file is missing: {Path}", chapterId, file.RelativePath);
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, stamp, absolute, ct);
+        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -126,11 +126,11 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
-        var pageSlice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
         archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
 
         return new ChapterSlice(
-            row.Chapter, row.Series, file.Id, absolute, file.Size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
+            row.Chapter, row.Series, file.Id, absolute, size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
             info.Entries, file.Tier);
     }
 
@@ -203,24 +203,25 @@ public class ReaderService(
         }
 
         var absolute = LibraryPaths.Resolve(row.RootPath, file.RelativePath);
-        if (absolute is null || StampOf(absolute) is not { } stamp)
+        if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
         {
             logger.LogWarning("Chapter {ChapterId} file is missing: {Path}", chapterId, file.RelativePath);
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, stamp, absolute, ct);
+        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        var slice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
         archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
         return slice;
     }
 
+    /// <summary>The size comes from the disk, not the row, which is behind until a rescan when the file was replaced outside Maki.</summary>
     private static (long Stamp, long Size)? StampAndSizeOf(string absolutePath)
     {
         var info = new FileInfo(absolutePath);
@@ -271,12 +272,12 @@ public class ReaderService(
             }
 
             var absolute = LibraryPaths.Resolve(row.RootPath, row.File.RelativePath);
-            if (absolute is null || StampOf(absolute) is not { } stamp)
+            if (absolute is null || StampAndSizeOf(absolute) is not var (stamp, size))
             {
                 continue;
             }
 
-            var info = await archives.GetAsync(row.File.Id, row.File.Size, stamp, absolute, ct);
+            var info = await archives.GetAsync(row.File.Id, size, stamp, absolute, ct);
             if (info.Pages.Count == 0)
             {
                 continue;
@@ -284,7 +285,7 @@ public class ReaderService(
 
             var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
             slices[row.Chapter.Id] = new ChapterSlice(
-                row.Chapter, row.Series, row.File.Id, absolute, row.File.Size, info.Pages, start, count, stamp,
+                row.Chapter, row.Series, row.File.Id, absolute, size, info.Pages, start, count, stamp,
                 EdgeKeyOf(info, start, count), info.Entries);
         }
 
@@ -376,7 +377,7 @@ public class ReaderService(
             }
             else
             {
-                misses.Add((row.Id, row.Number, row.FileId, row.Size, row.SharesFile, absolute, stamp));
+                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp));
             }
         }
 
@@ -860,6 +861,7 @@ public class ReaderService(
                 row.PageIndex = slice.PageCount - 1;
                 row.PageCount = slice.PageCount;
                 row.Completed = true;
+                row.CompletedAt = at;
                 row.BulkMarked = true;
                 row.Watched = false;
                 row.External = false;

@@ -500,6 +500,11 @@ public static class PageConversion
     /// <summary>An APNG declares its animation in an acTL chunk ahead of the first IDAT.</summary>
     internal static bool IsAnimatedPng(ReadOnlySpan<byte> bytes)
     {
+        if (!bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]))
+        {
+            return false;
+        }
+
         var offset = 8;
         while (offset + 8 <= bytes.Length)
         {

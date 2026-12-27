@@ -120,7 +120,9 @@ public class CbzLinkRescanTests : IDisposable
 
         using var db = _db.NewContext();
         var row = db.ChapterFiles.Single(f => f.Id == id);
-        Assert.Equal((new FileInfo(path).Length, null, null), (row.Size, row.MeasuredAtUtc, row.OriginalImageFormat));
+        Assert.Equal((new FileInfo(path).Length, null, null, null), (row.Size, row.MeasuredAtUtc, row.PageCount, row.OriginalImageFormat));
+        // Reading apps go by this to fetch the new copy.
+        Assert.True(row.ReplacedAtUtc > row.DateAdded);
     }
 
     private int Register(int seriesId, string name, Action<ChapterFile>? configure = null)

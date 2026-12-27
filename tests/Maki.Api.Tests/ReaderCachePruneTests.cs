@@ -45,6 +45,23 @@ public sealed class ReaderCachePruneTests : IDisposable
         ReaderPageCache.Trim(_dir, 1000);
         Assert.Equal(10, Left().Length);
 
+        // A render being written, and one sent a moment ago, are never the ones to go.
+        File.WriteAllBytes(Path.Combine(_dir, "500-200-10.full.jpg.tmp"), new byte[900]);
+        ReaderPageCache.Trim(_dir, 1);
+        Assert.Equal(["500-200-0.full.jpg", "500-200-10.full.jpg.tmp"], Left());
+    }
+
+    [Fact]
+    public void Trims_down_to_a_tenth_under_the_limit()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var path = Path.Combine(_dir, $"500-200-{i}.full.jpg");
+            File.WriteAllBytes(path, new byte[100]);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-20 + i));
+        }
+
+        Assert.True(ReaderPageCache.Hit(Path.Combine(_dir, "500-200-0.full.jpg")));
         ReaderPageCache.Trim(_dir, 500);
         Assert.Equal(["500-200-0.full.jpg", "500-200-7.full.jpg", "500-200-8.full.jpg", "500-200-9.full.jpg"], Left());
     }

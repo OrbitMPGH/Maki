@@ -404,7 +404,16 @@ public class CbzLinkService(
             if (knownByKey.GetValueOrDefault(LibraryPaths.ComparisonKey(file.RelativePath)) is { } known &&
                 SizeOf(file.AbsolutePath) is { } size && size != known.Size)
             {
+                var now = DateTime.UtcNow;
+                if (known.ReplacedAtUtc == known.DateAdded)
+                {
+                    // The two being equal is what says a re-download is no new content.
+                    known.DateAdded = now;
+                }
+
+                known.ReplacedAtUtc = now;
                 known.Size = size;
+                known.PageCount = null;
                 known.MeasuredAtUtc = null;
                 known.ResetConversion();
                 known.ForgetUpscaleCheck();
@@ -432,7 +441,7 @@ public class CbzLinkService(
             // linked folder on the way still counts as gone, as it always has.
             return LibraryPaths.ResolveForDelete(rootPath, f.RelativePath) is not { } path ||
                    !(File.Exists(path) || LibraryPaths.IsLink(path) ||
-                     unlisted.Any(dir => path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)));
+                     unlisted.Any(dir => path.StartsWith(dir, LibraryPaths.PathComparison)));
         }
 
         var removed = 0;
@@ -831,7 +840,7 @@ public class CbzLinkService(
     private static NumberedChapters ByNumber(List<Chapter> chapters, IEnumerable<ParsedReleaseFile> files) =>
         new(chapters.Where(c => c.Number is not null).ToLookup(c => c.Number!.Value),
             VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
-                .Concat(files.Select(f => (f.Number, f.Volume)))));
+                .Concat(files.Select(f => (f.Number ?? f.Chapters?.First, f.Volume)))));
 
     private sealed record NumberedChapters(ILookup<decimal, Chapter> Chapters, bool Restarts)
     {
