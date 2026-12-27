@@ -27,9 +27,13 @@ public static class RestoreBootstrap
 
     /// <summary>
     /// In the pending folder while the staged database is moved in, checked and followed by its config.json. A start
-    /// that finds it with the staged database gone was cut off in between, and goes on from there.
+    /// that finds it with the staged database gone was cut off in between, and goes on from there. A rollback deletes it
+    /// before the old database gets its name back, or that one would be taken for the restored one.
     /// </summary>
     private const string MovingInMarker = "moving-in";
+
+    /// <summary>What the marker holds when there was no database to put aside.</summary>
+    private const string NothingAside = "nothing aside";
 
     public static void ApplyPendingRestore(AppPaths paths, ILogger logger)
     {
@@ -52,12 +56,19 @@ public static class RestoreBootstrap
 
         var marker = Path.Combine(paths.RestorePendingDir, MovingInMarker);
         var movedIn = !File.Exists(stagedDb) && File.Exists(marker) && File.Exists(paths.DatabasePath);
+        if (movedIn && !File.Exists(paths.DatabasePath + PreRestoreSuffix) && File.ReadAllText(marker) != NothingAside)
+        {
+            logger.LogWarning("The database from before a restore was put back by hand; dropped what was left of the restore");
+            TryDeleteDirectory(paths.RestorePendingDir, logger);
+            return;
+        }
+
         if (!File.Exists(stagedDb) && !movedIn)
         {
             if (renamed.Count > 0)
             {
                 logger.LogWarning("A restore was cut off before it finished; putting the database from before it back");
-                RollBack(paths, renamed, movedIn: false, logger);
+                RollBack(paths, renamed, movedIn: false, marker, logger);
                 RequireDatabaseBack(paths, renamed);
                 TryDeleteDirectory(paths.RestorePendingDir, logger);
             }
@@ -79,7 +90,7 @@ public static class RestoreBootstrap
             if (!movedIn)
             {
                 PutAside(paths, renamed, stamp, logger);
-                File.WriteAllText(marker, "");
+                File.WriteAllText(marker, renamed.Contains(paths.DatabasePath) ? "" : NothingAside);
                 File.Move(stagedDb, paths.DatabasePath, overwrite: true);
                 movedIn = true;
             }
@@ -89,7 +100,7 @@ public static class RestoreBootstrap
         catch (Exception ex)
         {
             logger.LogError("Staged restore could not be applied, keeping the current database: {Error}", ex.Message);
-            RollBack(paths, renamed, movedIn, logger);
+            RollBack(paths, renamed, movedIn, marker, logger);
             RequireDatabaseBack(paths, renamed);
             TryDeleteDirectory(paths.RestorePendingDir, logger);
             return;
@@ -259,7 +270,7 @@ public static class RestoreBootstrap
     /// The database itself is the last to go and the last to come back: a start that finds it in place takes the
     /// sidecars beside it for its own, and one that does not finds the copies still aside.
     /// </summary>
-    private static void RollBack(AppPaths paths, List<string> renamed, bool movedIn, ILogger logger)
+    private static void RollBack(AppPaths paths, List<string> renamed, bool movedIn, string marker, ILogger logger)
     {
         if (movedIn)
         {
@@ -276,6 +287,19 @@ public static class RestoreBootstrap
                     return;
                 }
             }
+        }
+
+        try
+        {
+            if (File.Exists(marker))
+            {
+                File.Delete(marker);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("Could not delete {Path}: {Error}", marker, ex.Message);
+            return;
         }
 
         foreach (var live in renamed.OrderByDescending(live => live.Length))

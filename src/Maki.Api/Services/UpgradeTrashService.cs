@@ -211,8 +211,9 @@ public static class UpgradeTrash
         return new SwapHandle(key);
     }
 
-    /// <summary>Whether two paths name one file, in whichever Unicode form a filesystem handed them back.</summary>
-    public static bool SameFile(string a, string b) => string.Equals(SwapKey(a), SwapKey(b),
+    /// <summary>Whether <paramref name="path"/> is <paramref name="relative"/> under some root, in either Unicode form.</summary>
+    public static bool EndsWithPath(string path, string relative) => SwapKey(path).EndsWith(
+        Path.DirectorySeparatorChar + relative.Normalize(System.Text.NormalizationForm.FormC).Replace('/', Path.DirectorySeparatorChar),
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>

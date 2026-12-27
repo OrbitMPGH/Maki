@@ -510,7 +510,7 @@ public class ChapterDownloadProcessor(
                 : null;
             using var note = kept is null
                 ? null
-                : SwapJournal.Begin(paths, rootFolder.Path, series.Id, relativePath, kept, tmpCbz, chapterFile?.Id,
+                : SwapJournal.Begin(paths, rootFolder.Id, rootFolder.Path, series.Id, relativePath, kept, tmpCbz, chapterFile?.Id,
                     chapterFile?.ReplacedAtUtc, dropOriginal: true, logger);
             var keptPath = kept is null ? null : LibraryPaths.Resolve(rootFolder.Path, kept);
             if (kept is null || keptPath is null)
@@ -1156,7 +1156,7 @@ public class ChapterDownloadProcessor(
         SwapJournal.Swap? begun;
         try
         {
-            begun = SwapJournal.Begin(paths, rootFolder.Path, series.Id, current.RelativePath, trashRelative, tmpCbz,
+            begun = SwapJournal.Begin(paths, rootFolder.Id, rootFolder.Path, series.Id, current.RelativePath, trashRelative, tmpCbz,
                 current.Id, current.ReplacedAtUtc, dropOriginal: false, logger);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

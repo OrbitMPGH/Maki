@@ -284,6 +284,109 @@ public class SwapJournalTests : IDisposable
     }
 
     [Fact]
+    public async Task A_note_follows_its_root_folder_to_a_new_path()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        var trashed = Assert.Single(Trashed());
+        var moved = _world.Library + "-moved";
+        Directory.Move(_world.Library, moved);
+        using (var db = _world.Db.NewContext())
+        {
+            db.RootFolders.Single().Path = moved;
+            db.SaveChanges();
+        }
+
+        Assert.True(SwapJournal.Names(_world.Paths, Path.Combine(moved, Path.GetRelativePath(_world.Library, trashed))));
+        await PurgeAsync();
+
+        Assert.Equal(_original, File.ReadAllBytes(Path.Combine(moved, Path.GetRelativePath(_world.Library, _path))));
+        Directory.Move(moved, _world.Library);
+        AssertOriginalBack();
+    }
+
+    [Fact]
+    public async Task An_original_that_cannot_be_dated_keeps_its_note()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        File.WriteAllBytes(_path, [1, 2, 3]);
+        var trashed = Assert.Single(Trashed());
+
+        using (var db = _world.Db.NewContext())
+        {
+            var waiting = await SwapJournal.RecoverAsync(db, _world.Paths, NullLogger.Instance, (_, _) => false, CancellationToken.None);
+            Assert.Equal(Path.GetFullPath(trashed), Assert.Single(waiting));
+        }
+
+        Assert.Single(NotesLeft());
+        Assert.Equal(_original, File.ReadAllBytes(trashed));
+
+        await PurgeAsync();
+
+        Assert.Empty(NotesLeft());
+        Assert.Single(Trashed());
+    }
+
+    [Fact]
+    public async Task Two_cut_off_swaps_of_one_file_go_back_to_the_first_original()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        var first = File.ReadAllBytes(_path);
+        var note = Assert.Single(NotesLeft());
+        _world.OfficialPages = UpgradeWorld.InlinePages(3, 170);
+        _world.MoveOver = (from, to) =>
+        {
+            UpgradeTrash.ReplaceFile(from, to);
+            throw new Killed();
+        };
+        await _world.ProcessAsync(QueuePlain());
+        _world.MoveOver = UpgradeTrash.ReplaceFile;
+        Assert.Equal(2, NotesLeft().Length);
+        Assert.Equal(note, NotesLeft().Order(StringComparer.Ordinal).First());
+        Assert.NotEqual(first, File.ReadAllBytes(_path));
+
+        // While the later swap still runs, the earlier one's note waits for it.
+        var later = Trashed().Single(t => File.ReadAllBytes(t).SequenceEqual(first));
+        using (UpgradeTrash.KeepWhileSwapping(later))
+        {
+            await PurgeAsync();
+        }
+
+        Assert.Equal(2, NotesLeft().Length);
+
+        await PurgeAsync();
+
+        AssertOriginalBack();
+    }
+
+    [Fact]
+    public async Task A_file_no_row_named_is_found_again_after_a_scan_and_a_rename()
+    {
+        using (var db = _world.Db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == _chapterId).ChapterFileId = null;
+            db.ChapterFiles.Remove(db.ChapterFiles.Single());
+            db.SaveChanges();
+        }
+
+        await KillAsync(QueuePlain(), afterRename: true);
+        var packaged = File.ReadAllBytes(_path);
+        var renamed = Path.Combine(Path.GetDirectoryName(_path)!, "Renamed.cbz");
+        File.Move(_path, renamed);
+        using (var db = _world.Db.NewContext())
+        {
+            db.ChapterFiles.Add(new ChapterFile { SeriesId = _world.SeriesId, RelativePath = "Series/Renamed.cbz", Size = packaged.Length });
+            db.SaveChanges();
+        }
+
+        await PurgeAsync();
+
+        Assert.False(File.Exists(_path));
+        Assert.Equal(packaged, File.ReadAllBytes(renamed));
+        Assert.Empty(Trashed());
+        Assert.Empty(NotesLeft());
+    }
+
+    [Fact]
     public async Task A_file_deleted_since_the_cut_off_does_not_come_back()
     {
         await KillAsync(QueuePlain(), afterRename: true);

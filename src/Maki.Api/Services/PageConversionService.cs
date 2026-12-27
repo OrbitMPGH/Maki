@@ -114,7 +114,8 @@ public class PageConversionService(
             .Select(f => new
             {
                 File = f,
-                Root = db.Series.IgnoreQueryFilters().Where(s => s.Id == f.SeriesId).Select(s => s.RootFolder!.Path).FirstOrDefault()
+                Root = db.Series.IgnoreQueryFilters().Where(s => s.Id == f.SeriesId).Select(s => s.RootFolder!.Path).FirstOrDefault(),
+                RootId = db.Series.IgnoreQueryFilters().Where(s => s.Id == f.SeriesId).Select(s => s.RootFolderId).FirstOrDefault()
             })
             .FirstOrDefaultAsync(ct);
         if (row?.Root is null || row.File.ConversionCheckedAtUtc is not null)
@@ -286,7 +287,7 @@ public class PageConversionService(
             {
                 begun = trashRelative is null
                     ? null
-                    : SwapJournal.Begin(paths, row.Root, current.SeriesId, current.RelativePath, trashRelative, tmp,
+                    : SwapJournal.Begin(paths, row.RootId, row.Root, current.SeriesId, current.RelativePath, trashRelative, tmp,
                         current.Id, current.ReplacedAtUtc, dropOriginal: false, logger);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

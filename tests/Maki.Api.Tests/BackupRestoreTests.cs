@@ -283,6 +283,60 @@ public class BackupRestoreTests : IDisposable
         File.Delete(_paths.DatabasePath + "-wal");
     }
 
+    /// <summary>
+    /// The old database has its name back, but the pending folder is still there: a rollback that was cut off, or
+    /// somebody who took the suffix off by hand.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Apply_leaves_a_database_that_was_already_put_back_alone(bool opens)
+    {
+        ReleaseLiveDb();
+        var original = opens ? ValidDatabase(_configDir, LastKnownMigration) : new byte[1024];
+        File.WriteAllBytes(_paths.DatabasePath, original);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(_paths.ConfigFile) && File.ReadAllText(_paths.ConfigFile).Contains("Debug"));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_drops_its_marker_before_the_database_gets_its_name_back()
+    {
+        CutOffAfterMoveIn(new byte[1024]);
+        // A folder in the way of the -wal stops the rollback right after the marker.
+        File.Delete(_paths.DatabasePath);
+        Directory.CreateDirectory(Path.Combine(_paths.DatabasePath + "-wal", "x"));
+
+        Assert.Throws<IOException>(() => RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance));
+
+        Assert.False(File.Exists(Path.Combine(_paths.RestorePendingDir, "moving-in")));
+        Directory.Delete(_paths.DatabasePath + "-wal", recursive: true);
+    }
+
+    [Fact]
+    public void Apply_finishes_a_restore_cut_off_on_an_instance_that_had_no_database()
+    {
+        ReleaseLiveDb();
+        var restored = ValidDatabase(_configDir, LastKnownMigration);
+        File.WriteAllBytes(_paths.DatabasePath, restored);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "nothing aside");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(restored, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Contains("Debug", File.ReadAllText(_paths.ConfigFile));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
     [Fact]
     public void Apply_stops_with_the_database_aside_when_its_wal_cannot_be_put_back()
     {
