@@ -71,10 +71,12 @@ public class CbzLinkVolumeTests : IDisposable
         var series = SeedSeries(chapterCount: 2);
         string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
         var linkedThen = new List<int>();
+        var searchedThen = new List<bool>();
         var logger = new OnMessage("Standardized ComicInfo.xml", () =>
         {
             using var other = _db.NewContext();
             linkedThen.Add(other.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
+            searchedThen.Add(!CbzLinkService.Rewriting.ContainsKey(series.Id));
         });
 
         using (var db = _db.NewContext())
@@ -84,6 +86,8 @@ public class CbzLinkVolumeTests : IDisposable
         }
 
         Assert.Equal([2, 2], linkedThen);
+        Assert.Equal([false, false], searchedThen);
+        Assert.False(CbzLinkService.Rewriting.ContainsKey(series.Id));
         using var after = _db.NewContext();
         Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
     }
@@ -129,6 +133,24 @@ public class CbzLinkVolumeTests : IDisposable
         }
 
         return path;
+    }
+
+    [Fact]
+    public async Task Stopping_a_rewrite_keeps_the_links_and_the_sizes_of_what_was_rewritten()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        using var stop = new CancellationTokenSource();
+        using (var db = _db.NewContext())
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(db, new OnMessage("Standardized ComicInfo.xml", stop.Cancel)).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent", ct: stop.Token));
+        }
+
+        using var after = _db.NewContext();
+        Assert.Equal(2, after.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
+        Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
+        Assert.False(CbzLinkService.Rewriting.ContainsKey(series.Id));
     }
 
     private async Task LinkAsync(Series series, string path, string sourceName = "torrent")

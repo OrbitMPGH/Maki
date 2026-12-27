@@ -278,8 +278,10 @@ public sealed class CreditScanWorker(
         var converting = db.Chapters.IgnoreQueryFilters()
             .Where(o => o.ChapterFile != null && o.ChapterFile.ConversionQueuedAtUtc != null)
             .Select(o => o.SeriesId);
+        List<int> rewriting = [.. CbzLinkService.Rewriting.Keys];
         var due = Dirty(db, now, store.OcrAvailable)
             .Where(c => c.Series!.PendingImportLink == PendingImportLink.None)
+            .Where(c => !rewriting.Contains(c.SeriesId))
             .Where(c => !converting.Contains(c.SeriesId))
             .Where(c => !db.DownloadQueue.Any(q => q.SeriesId == c.SeriesId && q.ActiveChapterId != null
                 && q.Status != QueueStatus.Waiting))

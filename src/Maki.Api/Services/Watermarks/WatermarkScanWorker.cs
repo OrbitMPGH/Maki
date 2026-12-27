@@ -289,7 +289,7 @@ public sealed class WatermarkScanWorker(
                 }
             }
 
-            held = [.. _backoff.Keys];
+            held = [.. _backoff.Keys, .. CbzLinkService.Rewriting.Keys];
         }
 
         using var scope = scopes.CreateScope();

@@ -1,4 +1,5 @@
-﻿using Maki.Core.ComicInfo;
+﻿using System.Collections.Concurrent;
+using Maki.Core.ComicInfo;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
@@ -27,6 +28,12 @@ public class CbzLinkService(
     ChapterFileQualityService quality, IAppSettings settings, ILogger<CbzLinkService> logger,
     ChapterFromFilesService? fromFiles = null)
 {
+    /// <summary>
+    /// Series whose archives an import is rewriting now. Searching such a file would have to be done again,
+    /// and on Windows an open archive can't be replaced.
+    /// </summary>
+    internal static readonly ConcurrentDictionary<int, bool> Rewriting = new();
+
     /// <param name="files">Absolute paths of CBZ files, already inside the series folder.</param>
     /// <param name="seriesDir">Absolute path of the series folder (for relative paths).</param>
     /// <param name="progress">Invoked before each file with (1-based index, total file count).</param>
@@ -191,34 +198,41 @@ public class CbzLinkService(
             await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, created, ct: ct);
         }
 
-        await db.SaveChangesAsync(ct);
-
-        // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
-        // which read as missing until somebody rescanned the series.
         if (updateComicInfo)
         {
-            try
-            {
-                foreach (var (path, parsed, chapter, record) in rewrites)
-                {
-                    if (progress != null)
-                    {
-                        await progress(++index, ordered.Count);
-                    }
+            Rewriting[series.Id] = true;
+        }
 
-                    // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
-                    // seeding torrent, an import's zip) into a second full copy.
-                    if (!HardLinks.IsShared(path))
-                    {
-                        StandardizeComicInfo(path, series, parsed, chapter, record, userTags,
-                            chapterTitleFormat: chapterTitleFormat);
-                    }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+
+            // Last, as it takes minutes on a slow disk: Maki closed during it left files no chapter pointed at,
+            // which read as missing until somebody rescanned the series.
+            foreach (var (path, parsed, chapter, record) in updateComicInfo ? rewrites : [])
+            {
+                ct.ThrowIfCancellationRequested();
+                if (progress != null)
+                {
+                    await progress(++index, ordered.Count);
+                }
+
+                // The rewrite swaps a new archive over the name, which would turn a hardlinked file (a
+                // seeding torrent, an import's zip) into a second full copy.
+                if (!HardLinks.IsShared(path) &&
+                    StandardizeComicInfo(path, series, parsed, chapter, record, userTags, chapterTitleFormat: chapterTitleFormat))
+                {
+                    // Its new size, or Health reads the file as changed when Maki is closed before the last one.
+                    await db.SaveChangesAsync(CancellationToken.None);
                 }
             }
-            finally
+        }
+        finally
+        {
+            if (Rewriting.TryRemove(series.Id, out _))
             {
-                // The archives rewritten so far have another size now.
-                await db.SaveChangesAsync(CancellationToken.None);
+                CreditScanWorker.Signal();
+                Watermarks.WatermarkScanWorker.Signal();
             }
         }
 
