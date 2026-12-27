@@ -131,7 +131,7 @@ internal sealed class WatermarkEdges : IDisposable
     public WatermarkEdges Unsigned()
     {
         var edges = new WatermarkEdges(Left, Top, Width, Height);
-        for (var i = 0; i < X.Length; i++)
+        for (var i = 0; i < Width * Height; i++)
         {
             var strength = MathF.Sqrt(Energy[i]) + 1e-6f;
             edges.Set(i, (X[i] * X[i] - Y[i] * Y[i]) / strength, 2 * X[i] * Y[i] / strength);

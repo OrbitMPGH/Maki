@@ -31,6 +31,9 @@ internal static class WatermarkSizes
     /// <summary>The empty rim round the mark whose edges are compared, so its outline counts.</summary>
     private const int Rim = 2;
 
+    /// <summary>A larger part is searched the slow way, or its frequencies would take hundreds of MB.</summary>
+    private const int MostPrepared = 1 << 20;
+
     /// <summary>The least agreement of the edges.</summary>
     private const float Agrees = 0.5f;
 
@@ -46,7 +49,11 @@ internal static class WatermarkSizes
 
         var (grey, mean) = Half(page, left, top, width, height);
         using var there = WatermarkEdges.Of(grey, 0, 0, width, height);
-        there.Prepare(ArrayPool<float>.Shared);
+        if (width * height <= MostPrepared)
+        {
+            there.Prepare(ArrayPool<float>.Shared);
+        }
+
         var best = (Score: 0f, Scale: 1f, X: 0f, Y: 0f);
         for (var scale = Smallest; scale <= Largest; scale *= Step)
         {

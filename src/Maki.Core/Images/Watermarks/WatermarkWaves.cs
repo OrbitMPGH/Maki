@@ -259,7 +259,7 @@ internal sealed class WatermarkWaves : IDisposable
     {
         // As much room as the stamp hangs over the page's side: one side's share serves the other as well.
         var over = Math.Max(_page.Left - x0, x0 + columns - 1 + stamp.Width - _page.Left - _page.Width);
-        var width = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(_page.Width + Math.Max(0, over), columns));
+        var width = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(_page.Width + Math.Max(0, over), Math.Max(columns, stamp.Width)));
         var reach = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, stamp.Height));
         Shape? best = null;
         var most = Math.Min(Largest, (int)BitOperations.RoundUpToPowerOf2((uint)(_page.Height + reach)));

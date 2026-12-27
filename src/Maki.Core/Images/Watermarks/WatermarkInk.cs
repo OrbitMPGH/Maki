@@ -152,10 +152,21 @@ public sealed class WatermarkInk
             return Place(rgb, width, height, left, top, reach);
         }
 
+        // Some rows of places at a time, or a box as large as a page would take hundreds of MB.
+        const int band = 256;
         var columns = right - left + 1;
-        var rest = Left(rgb, width, height, left, top, columns, bottom - top + 1, Math.Max(1, _edges.Count / SearchEdges));
-        var (row, column) = Math.DivRem(Array.IndexOf(rest, rest.Min()), columns);
-        return Place(rgb, width, height, left + column, top + row, reach);
+        var (least, x, y) = (float.PositiveInfinity, left, top);
+        for (var from = top; from <= bottom; from += band)
+        {
+            var rest = Left(rgb, width, height, left, from, columns, Math.Min(band, bottom - from + 1), Math.Max(1, _edges.Count / SearchEdges));
+            if (rest.Min() is var best && best < least)
+            {
+                var (row, column) = Math.DivRem(Array.IndexOf(rest, best), columns);
+                (least, x, y) = (best, left + column, from + row);
+            }
+        }
+
+        return Place(rgb, width, height, x, y, reach);
     }
 
     /// <summary>

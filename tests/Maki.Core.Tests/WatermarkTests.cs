@@ -197,12 +197,32 @@ public class WatermarkCopiesTests
     {
         var copies = WatermarkCopies.Learn(seen, seen);
         Assert.True(copies.Any);
+        var room = new CountedPool();
         for (var i = 0; i < pages.Count; i++)
         {
-            copies.Look(i, pages[i], W, H, W, H, System.Buffers.ArrayPool<float>.Shared);
+            copies.Look(i, pages[i], W, H, W, H, room);
         }
 
+        copies.Release();
+        copies.Release();
+        Assert.True(room.Lent > 0);
+        Assert.Equal(room.Lent, room.Back);
         return copies.Found();
+    }
+
+    /// <summary>Counts what is borrowed and what comes back.</summary>
+    private sealed class CountedPool : ArrayPool<float>
+    {
+        public int Lent { get; private set; }
+        public int Back { get; private set; }
+
+        public override float[] Rent(int minimumLength)
+        {
+            Lent++;
+            return new float[minimumLength];
+        }
+
+        public override void Return(float[] array, bool clearArray = false) => Back++;
     }
 
     [Fact]
@@ -461,6 +481,16 @@ public class WatermarkInkTests
         page = Stamp(Art(4, 140), ink, -30, H - 20);
         at = ink.Place(page.Pixels, W, H, -27, H - 23, 6);
         Assert.Equal((-30, H - 20), (at.X, at.Y));
+    }
+
+    [Theory]
+    [InlineData(118)]
+    [InlineData(251)]
+    public void A_mark_is_found_anywhere_in_an_area_taller_than_one_band_of_the_search(int y)
+    {
+        var ink = Ink();
+        var at = ink.Find(Stamp(Art(3, 140), ink, 203, y).Pixels, W, H, 150, -20, 260, H - 20, 6);
+        Assert.Equal((203, y), (at.X, at.Y));
     }
 
     [Fact]

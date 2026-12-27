@@ -121,9 +121,11 @@ public sealed class WatermarkCopies
             .OrderByDescending(s => sure.Contains((s.Page, s.Find.Box)))
             .ThenByDescending(s => s.Find.Box.Score)
             .ToList();
+        // A pool of its own, gone with this method: the shared one keeps what comes back to it, for each core.
+        var room = ArrayPool<float>.Create(1 << 23, 4);
         var small = left.ToDictionary(s => s.Find.Patch!, s =>
         {
-            using var edges = Edges(s);
+            using var edges = Edges(s, room);
             return Smaller(edges);
         });
         var (sureTries, unsureTries) = (0, 0);
@@ -137,7 +139,7 @@ public sealed class WatermarkCopies
             }
 
             left.RemoveAt(0);
-            if (Group(start, [start, .. left], small) is not { } group)
+            if (Group(start, [start, .. left], small, room) is not { } group)
             {
                 continue;
             }
@@ -192,14 +194,14 @@ public sealed class WatermarkCopies
 
     /// <summary>The finds that show the same mark as <paramref name="start"/>, and the stamp of it.</summary>
     private static (WatermarkStamp Stamp, List<(WatermarkSeen Find, Place At)> Copies)? Group(
-        WatermarkSeen start, List<WatermarkSeen> finds, Dictionary<WatermarkPatch, WatermarkEdges[]> small)
+        WatermarkSeen start, List<WatermarkSeen> finds, Dictionary<WatermarkPatch, WatermarkEdges[]> small, ArrayPool<float> room)
     {
         var first = InWorkingPixels(start, start.Find.Whole);
         var (padX, padY) = (Math.Max(12, (first.Right - first.Left) / 5), Math.Max(12, (first.Bottom - first.Top) / 4));
         var (width, height) = (first.Right - first.Left + 2 * padX, first.Bottom - first.Top + 2 * padY);
         var core = new Bounds(padX, padY, width - padX, height - padY);
         WatermarkStamp stamp;
-        using (var edges = Edges(start))
+        using (var edges = Edges(start, room))
         {
             stamp = Cut(edges, first.Left - padX, first.Top - padY, width, height);
         }
@@ -223,7 +225,7 @@ public sealed class WatermarkCopies
                     continue;
                 }
 
-                using var edges = Edges(find);
+                using var edges = Edges(find, room);
                 var best = Search([edges], [stamp], 2 * near.X - 2, 2 * near.X + 2, 2 * near.Y - 2, 2 * near.Y + 2, 1);
                 if (best.Count > 0 && best[0].Score > floor)
                 {
@@ -250,11 +252,11 @@ public sealed class WatermarkCopies
         return new Bounds(Working(box.X, scale), Working(box.Y, scale), Working(box.Right, scale), Working(box.Bottom, scale));
     }
 
-    /// <summary>The edges round a find, in borrowed memory.</summary>
-    private static WatermarkEdges Edges(WatermarkSeen seen)
+    /// <summary>The edges round a find. Borrowed memory is up to twice as large, so only for one at a time.</summary>
+    private static WatermarkEdges Edges(WatermarkSeen seen, ArrayPool<float>? room = null)
     {
         var patch = seen.Find.Patch!;
-        return WatermarkEdges.Of(patch.Grey, patch.Left, patch.Top, patch.Width, patch.Height, ArrayPool<float>.Shared);
+        return WatermarkEdges.Of(patch.Grey, patch.Left, patch.Top, patch.Width, patch.Height, room);
     }
 
     /// <summary>The edges at half and quarter size.</summary>
@@ -716,14 +718,24 @@ public sealed class WatermarkCopies
     private static double Shared(WatermarkBox a, WatermarkBox b) =>
         (double)Math.Max(0, Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X)) * Math.Max(0, Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y));
 
-    /// <summary>Every place in the file that agrees with a stamp better than chance can. The search is over with this.</summary>
+    /// <summary>
+    /// Gives back what the search keeps from page to page. Another page works it out again. Not while <see cref="Look"/>
+    /// runs, but from two places at once is fine.
+    /// </summary>
+    public void Release()
+    {
+        lock (_marks)
+        {
+            foreach (var stamp in _marks.SelectMany(m => m.MirrorSizes.Append(m.Sizes)).SelectMany(s => s))
+            {
+                stamp.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Every place in the file that agrees with a stamp better than chance can.</summary>
     public List<WatermarkHit> Found()
     {
-        foreach (var stamp in _marks.SelectMany(m => m.MirrorSizes.Append(m.Sizes)).SelectMany(s => s))
-        {
-            stamp.Dispose();
-        }
-
         var found = new List<WatermarkHit>();
         for (var number = 0; number < _marks.Count; number++)
         {

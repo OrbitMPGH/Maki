@@ -460,15 +460,22 @@ public sealed class WatermarkScanWorker(
         if (copies.Any)
         {
             seen.Clear();
-            await PagesAheadAsync(
-                slice,
-                async (page, bytes, width, height) =>
-                {
-                    await net.LookAgainAsync(copies, page, bytes, width, height, ct);
-                    return true;
-                },
-                _ => { },
-                ct);
+            try
+            {
+                await PagesAheadAsync(
+                    slice,
+                    async (page, bytes, width, height) =>
+                    {
+                        await net.LookAgainAsync(copies, page, bytes, width, height, ct);
+                        return true;
+                    },
+                    _ => { },
+                    ct);
+            }
+            finally
+            {
+                copies.Release();
+            }
         }
 
         return WatermarkCopies.Merge(kept, copies.Found());

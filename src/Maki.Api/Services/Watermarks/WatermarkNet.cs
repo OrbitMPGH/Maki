@@ -173,6 +173,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private byte[] _input = [];
     private byte[] _grey = [];
     private long? _looked;
+    private WatermarkCopies? _copies;
 
     private readonly Model _judge = new(Path.Combine(folder, JudgeFile), Math.Min(4, Environment.ProcessorCount), logger);
     private readonly Model _learner = new(Path.Combine(folder, LearnerFile), Math.Min(4, Environment.ProcessorCount), logger);
@@ -224,6 +225,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             var (w, h) = (scaled.Width, scaled.Height);
             WatermarkPatch.Shades(scaled, 0, 0, w, h, Sized(ref _grey, w * h));
             scaled.Dispose();
+            _copies = copies;
             copies.Look(index, _grey, w, h, width, height, _room);
         }
         finally
@@ -1173,7 +1175,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         {
             if (_looked is { } at && Environment.TickCount64 - at >= idleFor.TotalMilliseconds)
             {
-                (_room, _grey, _looked, released) = (NewRoom(), [], null, true);
+                // A paused search holds on to the old room by what it keeps.
+                _copies?.Release();
+                (_room, _grey, _looked, _copies, released) = (NewRoom(), [], null, null, true);
             }
 
             _looking.Release();
