@@ -4,13 +4,24 @@ set -e
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
+# Started as another user already (docker run --user, a read-only root setup, Kubernetes runAsUser):
+# there is no ownership to fix and no user to switch to, so PUID and PGID do nothing.
+as_root=1
+[ "$(id -u)" = "0" ] || as_root=0
+
 # linuxserver-style user mapping: run with the host user's uid/gid so files in
 # /config and the library get the right owner. gosu takes numeric ids directly,
 # so no passwd/group entries are needed (the base image may already use these ids).
 mkdir -p /config
+if [ "$as_root" -eq 0 ] && ! [ -w /config ]; then
+  echo "Error: /config is not writable by user $(id -u):$(id -g). Give that user the folder on the host, or drop the --user option and set PUID and PGID instead." >&2
+  exit 1
+fi
 # Only touch what is not already ours: /config holds the page caches and the multi-GB dump, and a
 # recursive chown over that on every start can take minutes on spinning disks.
-find /config \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
+if [ "$as_root" -eq 1 ]; then
+  find /config \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
+fi
 
 export HOME=/config
 
@@ -85,6 +96,10 @@ case "${allocator,,}" in
     configure_glibc_fallback
     ;;
 esac
+
+if [ "$as_root" -eq 0 ]; then
+  exec env "${alloc_env[@]}" dotnet /app/Maki.Api.dll "$@"
+fi
 
 # The upscaler's GPU engine opens /dev/dri/renderD*. Those nodes belong to a host group whose number
 # differs per machine, so the app joins whichever groups own them. A node owned by group 0 is left as

@@ -29,6 +29,12 @@ passwords. See [Backup and restore](/Maki/guides/running/backup-restore/).
 Keep `/config` on a folder only Maki uses. On every start the container changes the owner of anything
 in it that is not already `PUID:PGID`, so a shared folder can end up with a new owner.
 
+Keep `/config` on a local disk. Maki's databases are SQLite, which is not reliable on an NFS or SMB share and
+can be damaged there. Health warns when it finds the folder on one.
+
+On Linux, Maki takes the rights of other users off `maki.db`, `backups` and `dataprotection-keys` at every
+start. The owner and the group keep theirs, so a backup tool needs to run as either.
+
 ## /library
 
 `/library` is where Maki downloads chapters and where your existing series live. You add it as a
@@ -54,6 +60,9 @@ The container starts as root only long enough to prepare `/config`, then runs Ma
 
 Use numeric IDs, since the entrypoint passes them straight to `gosu` and does not look up names. They
 default to `1000`.
+
+With `docker run --user`, `user:` in Compose or `runAsUser` in Kubernetes the container is never root. Steps 1
+and 2 then do not happen, `PUID` and `PGID` do nothing, and that user has to be able to write to `/config` already.
 
 Set them to the owner of your library folder. On a Linux host, find it with:
 
