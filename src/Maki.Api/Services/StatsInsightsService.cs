@@ -66,7 +66,10 @@ public class StatsInsightsService(
             matrix[Weekday(local.DayOfWeek) * 24 + local.Hour] += e.Value;
         }
 
-        var sittings = await SittingsAsync(userId, utcStart, utcEnd, to.DayNumber - from.DayNumber + 1, ct);
+        // A year or month still running is divided by its days so far, not by the ones to come.
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
+        var lastDay = to > today && today >= from ? today : to;
+        var sittings = await SittingsAsync(userId, utcStart, utcEnd, lastDay.DayNumber - from.DayNumber + 1, ct);
 
         var reads = events
             .Where(e => e.Type is StatsEventType.ChaptersRead or StatsEventType.VolumesRead)
