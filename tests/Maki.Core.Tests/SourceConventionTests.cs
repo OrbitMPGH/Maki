@@ -31,7 +31,8 @@ public partial class SourceConventionTests
                         !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .ToArray();
         var results = new (string Path, string Text, string Stripped)[files.Length];
-        Parallel.For(0, files.Length, i =>
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
+        Parallel.For(0, files.Length, parallel, i =>
         {
             var p = files[i];
             var text = File.ReadAllText(p);

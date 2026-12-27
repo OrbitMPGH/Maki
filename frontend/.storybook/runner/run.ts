@@ -71,6 +71,8 @@ if (files.length === 0) {
   process.exit(1)
 }
 
+const cpus = os.availableParallelism()
+const buildThreads = String(Math.min(4, Math.max(2, Math.floor(cpus / 2))))
 const startedAt = performance.now()
 const launching = chromium.launch({
   args: [
@@ -79,9 +81,13 @@ const launching = chromium.launch({
     '--disable-renderer-backgrounding',
     '--disable-gpu-compositing',
     '--disable-gpu-rasterization',
-    // The upscaler's shaders run without the GPU, which training runs share. SwiftShader keeps 16 threads spinning for
-    // them; Windows' own software renderer does the same work in half the CPU time.
-    ...(process.platform === 'win32' ? ['--use-angle=d3d11-warp'] : []),
+    '--num-raster-threads=1',
+    '--mute-audio',
+    '--disable-extensions',
+    '--disable-background-networking',
+    // The upscaler's shaders run without the GPU on Windows, which training runs share. SwiftShader keeps 16 threads
+    // spinning for them; Windows' own software renderer (WARP) and macOS Metal avoid that CPU burn.
+    ...(process.platform === 'win32' ? ['--use-angle=d3d11-warp'] : process.platform === 'darwin' ? ['--use-angle=metal'] : []),
   ],
 })
 if (!opts['no-build']) {
@@ -90,7 +96,7 @@ if (!opts['no-build']) {
       cwd: root,
       stdio: 'inherit',
       windowsHide: true,
-      env: { ...process.env, NODE_ENV: 'production', RAYON_NUM_THREADS: '4', TOKIO_WORKER_THREADS: '4', ROLLDOWN_WORKER_THREADS: '4', ROLLDOWN_MAX_BLOCKING_THREADS: '4' },
+      env: { ...process.env, NODE_ENV: 'production', RAYON_NUM_THREADS: buildThreads, TOKIO_WORKER_THREADS: buildThreads, ROLLDOWN_WORKER_THREADS: buildThreads, ROLLDOWN_MAX_BLOCKING_THREADS: buildThreads },
     }).on('exit', (c) => resolve(c ?? 1)),
   )
   if (code !== 0) {
@@ -129,8 +135,7 @@ const server = http.createServer((req, res) => {
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}/`
 
-const cpus = os.availableParallelism()
-const workers = Math.min(files.length, Number(opts.workers) || Math.min(10, Math.max(4, Math.floor(cpus / 3))))
+const workers = Math.min(files.length, Number(opts.workers) || Math.min(6, Math.max(4, Math.floor(cpus / 4))))
 const queue = [...files]
 const failures: { file: string; name: string; error: string }[] = []
 let passed = 0
