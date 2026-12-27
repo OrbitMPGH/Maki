@@ -6,7 +6,7 @@
 // what a machine with fewer than 12 threads gets. Tests that need libjxl or 7-Zip skip here when those
 // are missing; CI provides both and fails such tests instead.
 import { spawn } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,19 +17,44 @@ const args = process.argv.slice(2)
 const skip = (name) => args.includes(`--skip-${name}`)
 const baseIndex = args.indexOf('--base')
 const baseArgs = baseIndex >= 0 ? ['--base', args[baseIndex + 1]] : []
-const serial = args.includes('--serial') || os.availableParallelism() < 12
+const cpus = os.availableParallelism()
+const serial = args.includes('--serial') || cpus < 12
+// Keep total CPU usage around half the machine so interactive desktop work stays smooth while
+// avoiding the multi-process oversubscription that slows builds and tests down.
+const buildNodes = Math.min(8, Math.max(2, Math.floor(cpus / 2)))
+const apiTestThreads = serial
+  ? Math.max(2, Math.floor(cpus / 2))
+  : Math.min(10, Math.max(4, Math.floor(cpus * (skip('storybook') ? 0.5 : 0.35))))
+const testGcHeaps = Math.min(4, Math.max(2, Math.floor(apiTestThreads / 2))).toString(16)
+const unitWorkers = Math.min(4, Math.max(2, Math.floor(cpus / 4)))
+const uvThreads = String(Math.min(8, Math.max(4, Math.floor(cpus / 2))))
+
+// Discover every test project from Maki.sln so Maki.Api.Tests gets its own CPU-scaled thread cap
+// without overriding the smaller assemblies' xunit.runner.json caps upward, and the smaller assemblies
+// run one at a time instead of launching six test hosts simultaneously.
+const testProjects = [...readFileSync(path.join(root, 'Maki.sln'), 'utf8').matchAll(/"(tests[\\/][^"]+\.csproj)"/g)].map(
+  (m) => m[1].replaceAll('\\', '/'),
+)
+if (!skip('dotnet') && testProjects.length === 0) {
+  console.error('No test projects found in Maki.sln')
+  process.exit(1)
+}
+const apiTestProject = testProjects.find((p) => p.endsWith('/Maki.Api.Tests.csproj'))
+const otherTestProjects = testProjects.filter((p) => p !== apiTestProject)
+const otherTestCap = cpus < 8 ? ['--', `xUnit.MaxParallelThreads=${Math.max(2, Math.floor(cpus / 2))}`] : []
 
 // `after` names the steps that must pass first, `waitsFor` those that only have to be done. Extracting
 // rewrites every client.po, so whatever reads the catalogues waits for it, even when it found them stale.
-// .NET reads only server.po, which it leaves alone. `yields` steps run at a lower priority: the stories
-// wait a limited time for things to appear, and miss it when the .NET tests hold every core.
+// .NET reads only server.po, which it leaves alone. All steps run at below-normal OS priority so the
+// machine stays responsive; `yields` gives .NET tests an extra step down on POSIX when stories run beside
+// them, since stories wait a limited time for things to appear.
 const steps = [
   { id: 'extract', name: 'Catalogues up to date', cwd: root, cmd: ['node', 'scripts/i18n/check-extracted.mjs'] },
   !skip('dotnet') && {
     id: 'dotnet-build',
     name: 'Release build, warnings as errors',
     cwd: root,
-    cmd: ['dotnet', 'build', '-c', 'Release', '-warnaserror', '-warnnotaserror:NU1901,NU1902,NU1903,NU1904'],
+    cmd: ['dotnet', 'build', '-c', 'Release', `-m:${buildNodes}`, '-warnaserror', '-warnnotaserror:NU1901,NU1902,NU1903,NU1904'],
   },
   { id: 'lint', name: 'Lint', cwd: frontend, cmd: ['npm', 'run', 'lint'] },
   { id: 'secure-context', name: 'Secure-context APIs', cwd: frontend, cmd: ['npm', 'run', 'check:secure-context'] },
@@ -63,19 +88,29 @@ const steps = [
     id: 'unit',
     name: 'Frontend unit tests',
     cwd: frontend,
-    // Storybook has up to ten browser pages open beside these. Sixteen more beside its former 24 once left the run hanging.
-    cmd: ['npm', 'run', 'test-unit', '--', '--maxWorkers', '4'],
+    // Storybook has up to six browser pages open beside these. Sixteen more beside its former 24 once left the run hanging.
+    cmd: ['npm', 'run', 'test-unit', '--', '--maxWorkers', String(unitWorkers)],
     waitsFor: ['extract'],
   },
   { id: 'boot-budget', name: 'Boot bundle budget', cwd: frontend, cmd: ['npm', 'run', 'check:boot-budget'], after: ['build'] },
   { id: 'eager', name: 'English-only eager bundle', cwd: frontend, cmd: ['npm', 'run', 'i18n:bundle'], after: ['build'] },
-  !skip('dotnet') && {
-    id: 'dotnet-test',
-    name: 'Release tests',
+  !skip('dotnet') && apiTestProject && {
+    id: 'dotnet-test-api',
+    name: 'Release API tests',
     cwd: root,
-    cmd: ['dotnet', 'test', '-c', 'Release', '--no-build'],
+    cmd: ['dotnet', 'test', apiTestProject, '-c', 'Release', '--no-build', '--', `xUnit.MaxParallelThreads=${apiTestThreads}`],
+    env: { DOTNET_GCHeapCount: testGcHeaps },
     after: ['dotnet-build'],
-    yields: !skip('storybook'),
+    yields: !serial && !skip('storybook'),
+  },
+  !skip('dotnet') && otherTestProjects.length > 0 && {
+    id: 'dotnet-test-other',
+    name: 'Release core and host tests',
+    cwd: root,
+    // Run the remaining test projects one by one so their five test hosts do not contend with each other.
+    cmds: otherTestProjects.map((project) => ['dotnet', 'test', project, '-c', 'Release', '--no-build', ...otherTestCap]),
+    after: ['dotnet-build'],
+    yields: !serial && !skip('storybook'),
   },
 ].filter(Boolean)
 
@@ -114,10 +149,11 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   })
 }
 
-// Windows children inherit a below-normal priority from the process that starts them.
+// Run every check at below-normal priority so the desktop stays responsive; on POSIX, steps marked
+// `yields` drop another notch so Storybook never misses timeouts beside .NET tests. Windows children
+// inherit the spawning process's priority class.
 function start({ cmd, yields }, options) {
-  if (!yields || serial) return spawn(cmd[0], cmd.slice(1), options)
-  if (process.platform !== 'win32') return spawn('nice', ['-n', '10', ...cmd], options)
+  if (process.platform !== 'win32') return spawn('nice', ['-n', yields ? '15' : '10', ...cmd], options)
   const own = os.getPriority()
   os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL)
   try {
@@ -127,43 +163,61 @@ function start({ cmd, yields }, options) {
   }
 }
 
-function run(step) {
-  const { id, name, cwd, cmd, env } = step
-  return new Promise((resolve) => {
-    const from = performance.now()
-    const output = []
-    const child = start(step, {
-      cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      shell: process.platform === 'win32',
-      detached: process.platform !== 'win32',
-      // Vite compresses the built files on libuv's threads, four unless told otherwise.
-      env: { ...process.env, UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE ?? '16', ...env },
+async function run(step) {
+  const { id, name, cwd, cmd, cmds, env, yields } = step
+  const commands = cmds ?? [cmd]
+  const from = performance.now()
+  const output = []
+  let active = null
+  let timedOut = false
+  let ok = true
+  const limit = setTimeout(() => {
+    timedOut = true
+    output.push(Buffer.from(`\nStopped: still running after ${STEP_LIMIT_MS / 60_000} minutes.\n`))
+    if (active) kill(active)
+  }, STEP_LIMIT_MS)
+
+  for (const current of commands) {
+    if (stopping || timedOut) {
+      ok = false
+      break
+    }
+    const code = await new Promise((resolve) => {
+      const child = start({ cmd: current, yields }, {
+        cwd,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: process.platform === 'win32',
+        detached: process.platform !== 'win32',
+        // Vite compresses the built files on libuv's threads, four unless told otherwise.
+        env: { ...process.env, UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE ?? uvThreads, ...env },
+      })
+      active = child
+      running.add(child)
+      child.stdout.on('data', (chunk) => output.push(chunk))
+      child.stderr.on('data', (chunk) => output.push(chunk))
+      child.on('error', (error) => output.push(Buffer.from(`${error}\n`)))
+      child.on('close', (exitCode) => {
+        running.delete(child)
+        active = null
+        resolve(exitCode)
+      })
     })
-    running.add(child)
-    const limit = setTimeout(() => {
-      output.push(Buffer.from(`\nStopped: still running after ${STEP_LIMIT_MS / 60_000} minutes.\n`))
-      kill(child)
-    }, STEP_LIMIT_MS)
-    child.stdout.on('data', (chunk) => output.push(chunk))
-    child.stderr.on('data', (chunk) => output.push(chunk))
-    child.on('error', (error) => output.push(Buffer.from(`${error}\n`)))
-    child.on('close', (code) => {
-      running.delete(child)
-      clearTimeout(limit)
-      const text = Buffer.concat(output)
-      writeFileSync(path.join(logs, `${id}.log`), text)
-      if (code !== 0) {
-        console.error(`\n=== FAILED: ${name}, ${seconds(from)}: ${cmd.join(' ')}`)
-        process.stderr.write(text)
-        console.error(`=== end of ${name}\n`)
-      } else {
-        console.log(`ok      ${name}, ${seconds(from)}`)
-        for (const line of text.toString().match(/^( ↻ |The catalogues are up to date but not committed).*$/gm) ?? []) console.log(`        ${line}`)
-      }
-      resolve(code === 0)
-    })
-  })
+    if (code !== 0) ok = false
+  }
+
+  clearTimeout(limit)
+  const text = Buffer.concat(output)
+  writeFileSync(path.join(logs, `${id}.log`), text)
+  if (!ok) {
+    const shown = commands.length === 1 ? commands[0].join(' ') : `${commands.length} commands`
+    console.error(`\n=== FAILED: ${name}, ${seconds(from)}: ${shown}`)
+    process.stderr.write(text)
+    console.error(`=== end of ${name}\n`)
+  } else {
+    console.log(`ok      ${name}, ${seconds(from)}`)
+    for (const line of text.toString().match(/^( ↻ |The catalogues are up to date but not committed).*$/gm) ?? []) console.log(`        ${line}`)
+  }
+  return ok
 }
 
 console.log(`${steps.length} checks${serial ? ', one at a time' : ''}. Full output: ${logs}\n`)

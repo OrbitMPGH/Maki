@@ -1,13 +1,76 @@
 diff --git a/node_modules/msw/lib/_chunks/execute-handlers.js b/node_modules/msw/lib/_chunks/execute-handlers.js
-index dbd6ed4..ed09140 100644
+index dbd6ed4..70ffea0 100644
 --- a/node_modules/msw/lib/_chunks/execute-handlers.js
 +++ b/node_modules/msw/lib/_chunks/execute-handlers.js
-@@ -7,7 +7,13 @@
+@@ -4,10 +4,76 @@
+ * Returns the execution result object containing any matching request
+ * handler and any mocked response it returned.
+ */
++const handlerIndexCache = new WeakMap();
++function getHandlerIndex(handlers) {
++	let index = handlerIndexCache.get(handlers);
++	if (index !== undefined) return index;
++	const exact = new Map();
++	const wild = [];
++	for (let i = 0; i < handlers.length; i++) {
++		const h = handlers[i];
++		if (h._exactPath !== undefined && h._methodUpper !== null && h._methodUpper !== undefined) {
++			const key = `${h._methodUpper}\0${h._exactPath}`;
++			let list = exact.get(key);
++			if (list === undefined) exact.set(key, list = []);
++			list.push(i);
++		} else {
++			wild.push(i);
++		}
++	}
++	index = { exact, wild };
++	handlerIndexCache.set(handlers, index);
++	return index;
++}
  const executeHandlers = async ({ request, requestId, handlers, resolutionContext }) => {
  	let matchingHandler = null;
  	let result = null;
-+	let parsedUrl;
 +	const baseUrl = resolutionContext?.baseUrl;
++	if (!baseUrl && typeof location !== "undefined" && Array.isArray(handlers) && handlers.length > 8) {
++		const parsedUrl = new URL(request.url);
++		const p = parsedUrl.pathname;
++		if (parsedUrl.origin === location.origin && !p.includes("%")) {
++			const methodUpper = request.method.toUpperCase();
++			const { exact, wild } = getHandlerIndex(handlers);
++			let exactHits = exact.get(`${methodUpper}\0${p}`);
++			if (p.length > 1 && p.endsWith("/")) {
++				const trimmed = exact.get(`${methodUpper}\0${p.slice(0, -1)}`);
++				if (trimmed) exactHits = exactHits ? [...exactHits, ...trimmed].sort((a, b) => a - b) : trimmed;
++			}
++			let wi = 0;
++			let ei = 0;
++			const wLen = wild.length;
++			const eLen = exactHits ? exactHits.length : 0;
++			while (wi < wLen || ei < eLen) {
++				const takeExact = ei < eLen && (wi >= wLen || exactHits[ei] < wild[wi]);
++				const handler = handlers[takeExact ? exactHits[ei++] : wild[wi++]];
++				if (takeExact) {
++					if (handler.isUsed && handler.options?.once) continue;
++				} else if (typeof handler.canMatch === "function" && !handler.canMatch(request.method, parsedUrl, baseUrl)) {
++					continue;
++				}
++				result = await handler.run({
++					request,
++					requestId,
++					resolutionContext
++				});
++				if (result !== null) matchingHandler = handler;
++				if (result?.response) break;
++			}
++			if (matchingHandler) return {
++				handler: matchingHandler,
++				parsedResult: result?.parsedResult,
++				response: result?.response
++			};
++			return null;
++		}
++	}
++	let parsedUrl;
  	for (const handler of handlers) {
 +		if (typeof handler.canMatch === "function") {
 +			if (parsedUrl === undefined) parsedUrl = new URL(request.url);
@@ -17,10 +80,18 @@ index dbd6ed4..ed09140 100644
  			request,
  			requestId,
 diff --git a/node_modules/msw/lib/_chunks/http-handler.js b/node_modules/msw/lib/_chunks/http-handler.js
-index ef77c7c..4a07606 100644
+index ef77c7c..1bcf24b 100644
 --- a/node_modules/msw/lib/_chunks/http-handler.js
 +++ b/node_modules/msw/lib/_chunks/http-handler.js
-@@ -106,6 +106,40 @@ var HttpHandler = class extends RequestHandler {
+@@ -66,6 +66,7 @@ function getDocumentCookies() {
+ }
+ function getAllRequestCookies(request) {
+ 	const requestCookieHeader = request.headers.get("cookie");
++	if (!requestCookieHeader && typeof navigator !== "undefined" && navigator.webdriver) return {};
+ 	const cookiesFromHeaders = requestCookieHeader ? parseCookies(requestCookieHeader) : {};
+ 	if (cookieStore === null || !includesCredentials(request)) return cookiesFromHeaders;
+ 	const cookiesFromDocument = getDocumentCookies();
+@@ -106,6 +107,40 @@ var HttpHandler = class extends RequestHandler {
  			options
  		});
  		this.checkRedundantQueryParameters();
@@ -61,6 +132,32 @@ index ef77c7c..4a07606 100644
  	}
  	checkRedundantQueryParameters() {
  		const { method, path } = this.info;
+diff --git a/node_modules/msw/lib/_chunks/http-response.js b/node_modules/msw/lib/_chunks/http-response.js
+index 63726b4..11ce0e6 100644
+--- a/node_modules/msw/lib/_chunks/http-response.js
++++ b/node_modules/msw/lib/_chunks/http-response.js
+@@ -1,6 +1,12 @@
+ import { f as normalizeResponseInit, u as decorateResponse } from "./cookie-store.js";
+ import { n as kDefaultContentType, t as bodyType } from "./symbols.js";
+ import { FetchResponse } from "@mswjs/interceptors";
++let utf8Encoder;
++function utf8ByteLength(text) {
++	if (!text) return 0;
++	if (!/[^\x00-\x7f]/.test(text)) return text.length;
++	return (utf8Encoder ||= new TextEncoder()).encode(text).byteLength;
++}
+ //#region src/http/http-response.ts
+ /**
+ * A drop-in replacement for the standard `Response` class
+@@ -56,7 +62,7 @@ var HttpResponse = class HttpResponse extends FetchResponse {
+ 		* Stringifying undefined will return undefined.
+ 		*/
+ 		const responseText = JSON.stringify(body);
+-		if (!responseInit.headers.has("Content-Length")) responseInit.headers.set("Content-Length", responseText ? new Blob([responseText]).size.toString() : "0");
++		if (!responseInit.headers.has("Content-Length")) responseInit.headers.set("Content-Length", String(utf8ByteLength(responseText)));
+ 		const response = new HttpResponse(responseText, responseInit);
+ 		if (!hasExplicitContentType) Object.defineProperty(response, kDefaultContentType, {
+ 			value: true,
 diff --git a/node_modules/msw/lib/_chunks/interceptor-source.js b/node_modules/msw/lib/_chunks/interceptor-source.js
 index 4c0adf7..ff86c5b 100644
 --- a/node_modules/msw/lib/_chunks/interceptor-source.js

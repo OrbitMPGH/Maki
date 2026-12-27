@@ -245,10 +245,10 @@ export function SeriesChapterMap({
   const clampHeight = (h: number) => (scrolls ? Math.min(h, 352) : h)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
+    if (!el || reduceMotion() || !open) return
     const from = natural.current
     const to = clampHeight(el.scrollHeight)
-    if (!from || from === to || reduceMotion() || !open) return
+    if (!from || from === to) return
     el.style.height = `${from}px`
     el.dataset.anim = ''
     void el.offsetHeight
@@ -266,7 +266,7 @@ export function SeriesChapterMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked])
   useLayoutEffect(() => {
-    if (box.current) natural.current = clampHeight(box.current.scrollHeight)
+    if (box.current && open && !reduceMotion()) natural.current = clampHeight(box.current.scrollHeight)
   })
 
   const [focusKey, setFocusKey] = useState(0)

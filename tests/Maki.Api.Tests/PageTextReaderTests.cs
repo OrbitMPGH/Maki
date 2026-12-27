@@ -315,12 +315,10 @@ public sealed class PageTextReaderTests(SharedPageTextReaderFixture shared) : Pa
             return await fresh.ReadAsync(image, share, default);
         }
 
-        var refs = await Task.WhenAll(
-            Task.Run(() => ReadFreshAsync(credit, 0.2)),
-            Task.Run(() => ReadFreshAsync(credit, 1)),
-            Task.Run(() => ReadFreshAsync(colophon, 1)),
-            Task.Run(() => ReadFreshAsync(tall, 1)));
-        var (refSmallTop, refCredit, refColophon, refTall) = (refs[0], refs[1], refs[2], refs[3]);
+        var refSmallTop = await ReadFreshAsync(credit, 0.2);
+        var refCredit = await ReadFreshAsync(credit, 1);
+        var refColophon = await ReadFreshAsync(colophon, 1);
+        var refTall = await ReadFreshAsync(tall, 1);
 
         // Now alternate tiny -> giant multi-tile -> tiny -> full on one dedicated reader instance.
         using var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
@@ -513,16 +511,10 @@ public sealed class PageTextReaderDecodeTests(SharedPageTextReaderFixture shared
         using var wide = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir) { MinRecognitionWidth = 320 };
         using var narrow = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir) { MinRecognitionWidth = 96 };
 
-        var wideTask = Task.Run(async () => (
-            await wide.ReadAsync(credit, 1, default),
-            await wide.ReadAsync(colophon, 1, default)));
-        var narrowTask = Task.Run(async () => (
-            await narrow.ReadAsync(credit, 1, default),
-            await narrow.ReadAsync(colophon, 1, default)));
-        await Task.WhenAll(wideTask, narrowTask);
-
-        var (wideCredit, wideColophon) = await wideTask;
-        var (narrowCredit, narrowColophon) = await narrowTask;
+        var wideCredit = await wide.ReadAsync(credit, 1, default);
+        var wideColophon = await wide.ReadAsync(colophon, 1, default);
+        var narrowCredit = await narrow.ReadAsync(credit, 1, default);
+        var narrowColophon = await narrow.ReadAsync(colophon, 1, default);
         Assert.Equal(wideCredit, narrowCredit);
         Assert.Equal(wideColophon, narrowColophon);
     }
@@ -601,11 +593,12 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
         {
             var credit = Fixture("ocr-credit-page.png");
             var colophon = Fixture("ocr-colophon.png");
-            var expectedCredit = await _reader.ReadAsync(credit, 1, default);
+            var expectedCredit = await _reader.ReadAsync(credit, 0.2, default);
             var expectedColophon = await _reader.ReadAsync(colophon, 1, default);
+            Assert.NotNull(expectedCredit);
 
             using var cached = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
-            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
 
             // A cache write gives up after two seconds of a scanner holding the new file; the next load writes it.
             async Task ReloadUntilCachedAsync()
@@ -613,7 +606,7 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
                 for (var attempt = 0; attempt < 5 && Directory.GetFiles(cacheDir, "*.onnx").Length < 2; attempt++)
                 {
                     Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
-                    Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+                    Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
                 }
             }
 
@@ -624,7 +617,7 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
 
             // Reload from cached optimized models without rewriting them.
             Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
-            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
             Assert.Equal(expectedColophon, await cached.ReadAsync(colophon, 1, default));
             Assert.Equal(initialWrites, cachedFiles.Select(File.GetLastWriteTimeUtc).ToArray());
 
@@ -642,7 +635,7 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
                     await Task.Delay(100);
                 }
             }
-            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
             await ReloadUntilCachedAsync();
             Assert.True(new FileInfo(cachedFiles[0]).Length > 100_000);
         }
