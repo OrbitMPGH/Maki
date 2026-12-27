@@ -35,6 +35,12 @@ public class WatermarkNetTests
         for (var i = 0; i < pages.Count; i++)
         {
             await net.LookAgainAsync(copies, i, pages[i], W, H, default);
+            if (i == 1)
+            {
+                // What a search keeps between pages can go at any time.
+                Assert.True(net.ReleaseIfIdle(TimeSpan.Zero));
+                Assert.False(net.ReleaseIfIdle(TimeSpan.Zero));
+            }
         }
 
         var marks = WatermarkCopies.Merge(kept, copies.Found()).OrderBy(m => m.Page).ToList();
@@ -82,6 +88,37 @@ public class WatermarkNetTests
                 }
             }
         }
+    }
+
+    /// <summary>What the filler sees has the hole's shape, is moved to stay on the page, and is shrunk past its largest side.</summary>
+    [Theory]
+    [InlineData(720, 700, 0, 640, 240, 60)]
+    [InlineData(720, 700, 300, 320, 60, 60)]
+    [InlineData(720, 700, 20, 300, 640, 60)]
+    [InlineData(300, 90, 60, 14, 180, 60)]
+    public void A_solid_badge_is_painted_wherever_it_lies(int width, int height, int x, int y, int w, int h)
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var clean = new byte[width * height * 3];
+        for (var i = 0; i < clean.Length; i++)
+        {
+            clean[i] = (byte)(190 + 20 * (i / 3 % width) / width);
+        }
+
+        var page = clean.ToArray();
+        for (var row = y; row < y + h; row++)
+        {
+            for (var column = x; column < x + w; column++)
+            {
+                var light = row > y + 18 && row < y + h - 18 && column > x + 12 && column < x + w - 12 && new Random(column / 7).Next(2) == 0;
+                page.AsSpan((row * width + column) * 3, 3).Fill(light ? (byte)255 : (byte)30);
+            }
+        }
+
+        var box = new WatermarkBox(x, y, w, h);
+        var before = Off(page, clean, box, width);
+        Assert.True(net.Restore(page, width, height, [new WatermarkSpot(box)]));
+        Assert.InRange(Off(page, clean, box, width), 0, before * 0.1);
     }
 
     [Fact]
@@ -154,12 +191,12 @@ public class WatermarkNetTests
     }
 
     /// <summary>The mean difference of two pages inside a box, in levels.</summary>
-    private static double Off(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, WatermarkBox box)
+    private static double Off(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, WatermarkBox box, int width = W)
     {
         long sum = 0;
         for (var y = box.Y; y < box.Bottom; y++)
         {
-            for (var i = (y * W + box.X) * 3; i < (y * W + box.Right) * 3; i++)
+            for (var i = (y * width + box.X) * 3; i < (y * width + box.Right) * 3; i++)
             {
                 sum += Math.Abs(a[i] - b[i]);
             }

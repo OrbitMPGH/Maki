@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Core.Images;
 using Maki.Core.Images.Watermarks;
 
@@ -196,12 +197,32 @@ public class WatermarkCopiesTests
     {
         var copies = WatermarkCopies.Learn(seen, seen);
         Assert.True(copies.Any);
+        var room = new CountedPool();
         for (var i = 0; i < pages.Count; i++)
         {
-            copies.Look(i, pages[i], W, H, W, H);
+            copies.Look(i, pages[i], W, H, W, H, room);
         }
 
+        copies.Release();
+        copies.Release();
+        Assert.True(room.Lent > 0);
+        Assert.Equal(room.Lent, room.Back);
         return copies.Found();
+    }
+
+    /// <summary>Counts what is borrowed and what comes back.</summary>
+    private sealed class CountedPool : ArrayPool<float>
+    {
+        public int Lent { get; private set; }
+        public int Back { get; private set; }
+
+        public override float[] Rent(int minimumLength)
+        {
+            Lent++;
+            return new float[minimumLength];
+        }
+
+        public override void Return(float[] array, bool clearArray = false) => Back++;
     }
 
     [Fact]
@@ -273,6 +294,100 @@ public class WatermarkCopiesTests
         var page = Page(3, (60, 100), (400, 300), (210, 640));
         seen = [Seen(0, page, 60, 100), Seen(0, page, 400, 300), Seen(0, page, 210, 640)];
         Assert.False(WatermarkCopies.Learn(seen, seen).Any);
+    }
+
+    /// <summary>The search takes many places at a time and in three ways, one for wide ranges and one for whole pages; each must score as if it were alone.</summary>
+    [Theory]
+    [InlineData(40, 57, 30, 40)]
+    [InlineData(20, 130, 30, 40)]
+    [InlineData(-30, -12, -20, 5)]
+    [InlineData(-30, 190, -20, 120)]
+    [InlineData(-30, 190, -20, 119, true)]
+    [InlineData(0, 163, 0, 99, true)]
+    public void Every_place_in_a_search_scores_as_it_would_alone(int x0, int x1, int y0, int y1, bool prepared = false)
+    {
+        const int width = 37, height = 21, pageWidth = 200, pageHeight = 120;
+        var random = new Random(5);
+        var grey = new byte[pageWidth * pageHeight];
+        random.NextBytes(grey);
+        using var page = WatermarkEdges.Of(grey, 0, 0, pageWidth, pageHeight);
+        var (x, y) = (new float[width * height], new float[width * height]);
+        for (var i = 0; i < x.Length; i++)
+        {
+            var on = i / 5 % 3 != 0;
+            (x[i], y[i]) = on ? (random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) : (0, 0);
+        }
+
+        double Alone(int left, int top)
+        {
+            var (product, strength, inside, all) = (0d, 0d, 0d, 0d);
+            for (var i = 0; i < x.Length; i++)
+            {
+                var weight = x[i] * x[i] + y[i] * y[i];
+                all += weight;
+                var (column, row) = (left + i % width, top + i / width);
+                if (weight > 0 && column >= 0 && row >= 0 && column < pageWidth && row < pageHeight)
+                {
+                    var at = row * pageWidth + column;
+                    product += x[i] * page.X[at] + y[i] * page.Y[at];
+                    strength += page.Energy[at];
+                    inside += weight;
+                }
+            }
+
+            var share = inside / all;
+            return share <= 0.2 ? 0 : product / Math.Sqrt(strength * inside) * Math.Min(1, Math.Sqrt(share / 0.6));
+        }
+
+        const float floor = 0.01f;
+        using var stamp = new WatermarkStamp(width, height, x, y);
+        if (prepared)
+        {
+            page.Prepare(ArrayPool<float>.Shared);
+            Assert.True(page.Waves!.Pays(stamp, x.Count(v => v != 0), x0, x1 - x0 + 1, y1 - y0 + 1));
+        }
+
+        var found = stamp.Best(page, x0, x1, y0, y1, (x1 - x0 + 1) * (y1 - y0 + 1), floor, 0, 0).ToDictionary(m => (m.X, m.Y), m => m.Score);
+        Assert.NotEmpty(found);
+        for (var top = y0; top <= y1; top++)
+        {
+            for (var left = x0; left <= x1; left++)
+            {
+                var score = Alone(left, top);
+                if (Math.Abs(score - floor) > 1e-4)
+                {
+                    Assert.Equal(score > floor ? score : 0, found.GetValueOrDefault((left, top)), 1e-4);
+                }
+            }
+        }
+    }
+
+    /// <summary>A search works out the edges of a page in bands and round single places; they must not differ from those of the whole page.</summary>
+    [Fact]
+    public void Edges_worked_out_in_parts_are_those_of_the_whole_page()
+    {
+        const int width = 90, height = 210;
+        var grey = new byte[width * height];
+        new Random(7).NextBytes(grey);
+        using var all = WatermarkEdges.Of(grey, 0, 0, width, height);
+        using var half = all.Half();
+        using var banded = WatermarkEdges.HalfOf(grey, 0, width, height, ArrayPool<float>.Shared);
+        Assert.Equal((half.Width, half.Height), (banded.Width, banded.Height));
+        Assert.Equal(half.X, banded.X[..half.X.Length]);
+        Assert.Equal(half.Y, banded.Y[..half.Y.Length]);
+
+        foreach (var (x0, y0, x1, y1) in new[] { (20, 50, 60, 90), (-10, -10, 5, 8), (80, 200, 120, 260), (40, 100, 43, 103) })
+        {
+            using var near = WatermarkEdges.Near(grey, 0, width, height, x0, y0, x1, y1, ArrayPool<float>.Shared);
+            for (var y = Math.Max(0, y0); y < Math.Min(height, y1); y++)
+            {
+                for (var x = Math.Max(0, x0); x < Math.Min(width, x1); x++)
+                {
+                    var (at, part) = (y * width + x, (y - near.Top) * near.Width + x - near.Left);
+                    Assert.Equal((all.X[at], all.Y[at], all.Energy[at]), (near.X[part], near.Y[part], near.Energy[part]));
+                }
+            }
+        }
     }
 
     [Fact]
@@ -366,6 +481,16 @@ public class WatermarkInkTests
         page = Stamp(Art(4, 140), ink, -30, H - 20);
         at = ink.Place(page.Pixels, W, H, -27, H - 23, 6);
         Assert.Equal((-30, H - 20), (at.X, at.Y));
+    }
+
+    [Theory]
+    [InlineData(118)]
+    [InlineData(251)]
+    public void A_mark_is_found_anywhere_in_an_area_taller_than_one_band_of_the_search(int y)
+    {
+        var ink = Ink();
+        var at = ink.Find(Stamp(Art(3, 140), ink, 203, y).Pixels, W, H, 150, -20, 260, H - 20, 6);
+        Assert.Equal((203, y), (at.X, at.Y));
     }
 
     [Fact]

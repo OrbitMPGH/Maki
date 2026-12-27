@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Maki.Core.Images.Watermarks;
 
 /// <summary>
@@ -29,6 +31,9 @@ internal static class WatermarkSizes
     /// <summary>The empty rim round the mark whose edges are compared, so its outline counts.</summary>
     private const int Rim = 2;
 
+    /// <summary>A larger part is searched the slow way, or its frequencies would take hundreds of MB.</summary>
+    private const int MostPrepared = 1 << 20;
+
     /// <summary>The least agreement of the edges.</summary>
     private const float Agrees = 0.5f;
 
@@ -43,7 +48,12 @@ internal static class WatermarkSizes
         }
 
         var (grey, mean) = Half(page, left, top, width, height);
-        var there = WatermarkEdges.Of(grey, 0, 0, width, height);
+        using var there = WatermarkEdges.Of(grey, 0, 0, width, height);
+        if (width * height <= MostPrepared)
+        {
+            there.Prepare(ArrayPool<float>.Shared);
+        }
+
         var best = (Score: 0f, Scale: 1f, X: 0f, Y: 0f);
         for (var scale = Smallest; scale <= Largest; scale *= Step)
         {
@@ -87,7 +97,7 @@ internal static class WatermarkSizes
 
         void Try(float scale)
         {
-            var stamp = Stamp(mark.Resize(scale / 2), mean);
+            using var stamp = Stamp(mark.Resize(scale / 2), mean);
             var (acrossX, acrossY) = (width - stamp.Width, height - stamp.Height);
             // Where the box touches the page's edge, the edge may cut the mark.
             var (x0, x1) = (Math.Min(0, acrossX) - (box.X == 0 ? stamp.Width / 3 : 0), Math.Max(0, acrossX) + (box.Right >= page.Width ? stamp.Width / 3 : 0));

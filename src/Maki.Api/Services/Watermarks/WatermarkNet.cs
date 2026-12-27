@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Core.Images;
 using Maki.Core.Images.Watermarks;
 using Maki.Metadata.Embedding;
@@ -34,6 +35,9 @@ public interface IWatermarkNet
 
     /// <summary>Takes the marks out of an RGB image, in place. False when nothing was changed.</summary>
     bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots);
+
+    /// <summary>Unloads each network nothing has used for <paramref name="idleFor"/>, and the memory of the search. True when something went.</summary>
+    bool ReleaseIfIdle(TimeSpan idleFor);
 }
 
 /// <summary>
@@ -76,12 +80,12 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int Cell = 4;
 
     /// <summary>
-    /// Input sides are multiples of these. The detector halves its input five times and the restorer four,
-    /// and a size a network has seen before runs in half the time (<see cref="Model"/>), so the restorer's
-    /// are rounded further.
+    /// Input sides are multiples of these. The detector halves its input five times and the restorer four, but a
+    /// size a network has seen before runs in half the time (<see cref="Model"/>), so the restorer's are rounded
+    /// further than it needs.
     /// </summary>
     private const int DetectorStep = 32;
-    private const int RestorerStep = 64;
+    private const int RestorerStep = 32;
 
     /// <summary>
     /// The learner takes a mark in pieces of at most this side, which share this many pixels: it holds every
@@ -98,14 +102,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int LearnerRounds = 10;
     private const float Settled = 2;
 
+    /// <summary>A round that moves it by more than this share of what the round before did brings it no closer: it goes back and forth.</summary>
+    private const float Closing = 0.7f;
+
+    /// <summary>Page pixels round a mark the restorer sees while the mark is learned, <see cref="Context"/> after that.</summary>
+    private const int LearnerContext = 40;
+
     /// <summary>Page pixels round a mark's box the restorer may also change, since a box can cut a mark's rim.</summary>
     private const int Margin = 8;
 
     /// <summary>Page pixels round a mark the restorer sees, to carry the art on from.</summary>
     internal const int Context = 72;
 
-    /// <summary>The filler takes a square of exactly this side.</summary>
+    /// <summary>The filler sees a hole with <see cref="Context"/> round it, its sides multiples of the step and at most this long.</summary>
     private const int FillerSide = 512;
+    private const int FillerStep = 32;
 
     /// <summary>Hidden pixels grow by this before they are painted: a mark's edge is mixed with the art beside it.</summary>
     private const int Grow = 3;
@@ -145,8 +156,24 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private const int Flat = 10;
     private const int Reach = 9;
 
+    // One page at a time each, so the next one can be decoded meanwhile without more than that in memory.
     private readonly SemaphoreSlim _finding = new(1, 1);
-    private readonly Model _detector = new(Path.Combine(folder, DetectorFile), threads: 1, logger);
+    private readonly SemaphoreSlim _looking = new(1, 1);
+
+    /// <summary>
+    /// Most of a scan's time goes here, and it holds while someone reads. Two threads need 5% more processor time than
+    /// one, four need 14% more and end a scan hardly sooner, since pages are not decoded that fast.
+    /// </summary>
+    private readonly Model _detector = new(Path.Combine(folder, DetectorFile), Math.Clamp(Environment.ProcessorCount / 2, 1, 2), logger);
+
+    /// <summary>What the search of a page leaves for the next one. The shared pool would keep a set for every thread a page happened to run on.</summary>
+    private ArrayPool<float> _room = NewRoom();
+
+    /// <summary>The detector's input and the searched page in grey, used again for every page: as garbage they pile up faster than they are collected.</summary>
+    private byte[] _input = [];
+    private byte[] _grey = [];
+    private long? _looked;
+    private WatermarkCopies? _copies;
 
     private readonly Model _judge = new(Path.Combine(folder, JudgeFile), Math.Min(4, Environment.ProcessorCount), logger);
     private readonly Model _learner = new(Path.Combine(folder, LearnerFile), Math.Min(4, Environment.ProcessorCount), logger);
@@ -164,6 +191,12 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     public async Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct)
     {
+        if (_detector.Failed)
+        {
+            return [];
+        }
+
+        using var scaled = await ScaledAsync(page, width, height, ct);
         await _finding.WaitAsync(ct);
         try
         {
@@ -173,9 +206,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 return [];
             }
 
-            using var scaled = await ScaledAsync(page, width, height, ct);
             var scale = WatermarkCopies.Scale(width, height);
-            return Find(use.Session, scaled, scale, width, height, ct)
+            return Find(use.Session, scaled, scale, width, height, ref _input, ct)
                 .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
         }
         finally
@@ -187,7 +219,20 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     public async Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct)
     {
         using var scaled = await ScaledAsync(page, width, height, ct);
-        copies.Look(index, WatermarkPatch.Shades(scaled, 0, 0, scaled.Width, scaled.Height), scaled.Width, scaled.Height, width, height);
+        await _looking.WaitAsync(ct);
+        try
+        {
+            var (w, h) = (scaled.Width, scaled.Height);
+            WatermarkPatch.Shades(scaled, 0, 0, w, h, Sized(ref _grey, w * h));
+            scaled.Dispose();
+            _copies = copies;
+            copies.Look(index, _grey, w, h, width, height, _room);
+        }
+        finally
+        {
+            _looked = Environment.TickCount64;
+            _looking.Release();
+        }
     }
 
     public float Sure(NativeRaster page, WatermarkBox find)
@@ -248,6 +293,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         int On(int pixel, int limit) => Math.Clamp((int)Math.Round(pixel * scale), 0, limit);
     }
 
+    private static byte[] Sized(ref byte[] buffer, int size) => buffer.Length >= size ? buffer : buffer = new byte[size];
+
     /// <summary>The page at the detector's working size.</summary>
     private static Task<NativeRaster> ScaledAsync(byte[] page, int width, int height, CancellationToken ct)
     {
@@ -258,21 +305,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), ImageWorkGate.Weigh(width, height), ct);
     }
 
-    private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, CancellationToken ct)
+    private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, ref byte[] input, CancellationToken ct)
     {
-        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ct);
+        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ref input, ct);
         return WatermarkMap.Finds(map, ink, mapWidth, mapHeight, Floor, Cell / scale, width, height);
     }
 
     /// <summary>The detector's two maps of a page at its working size: how likely each cell is part of a mark, and of its ink.</summary>
-    private static (float[] Map, float[] Ink, int Width, int Height) Maps(InferenceSession session, NativeRaster page, CancellationToken ct)
+    private static (float[] Map, float[] Ink, int Width, int Height) Maps(InferenceSession session, NativeRaster page, ref byte[] input, CancellationToken ct)
     {
         var padded = RoundUp(page.Width, DetectorStep);
         var rows = RoundUp(page.Height, DetectorStep);
         var (mapWidth, mapHeight) = (padded / Cell, rows / Cell);
         var map = new float[mapWidth * mapHeight];
         var ink = new float[map.Length];
-        var input = new byte[3 * padded * Math.Min(TileHeight, rows)];
+        Sized(ref input, 3 * padded * Math.Min(TileHeight, rows));
         for (var top = 0; ; top += TileHeight - TileOverlap)
         {
             ct.ThrowIfCancellationRequested();
@@ -347,9 +394,10 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         while ((++turn < LearnerTurns && cutouts.Refine(whole)) || cutouts.Grow(whole));
 
         // The network's answer is a little soft. With it the restorer brings the art back on every copy, and that gives the mark exactly.
-        // The whole cut-out may change, since the estimate can lack a part of the mark.
         var first = whole;
         var blind = Restored((x, y) => new WatermarkSpot(cutouts.Found(x, y)));
+        WatermarkBox? reached = null;
+        var off = float.MaxValue;
         for (var round = 1; round <= LearnerRounds; round++)
         {
             if (whole.Trim() is not { } mark)
@@ -357,12 +405,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 return null;
             }
 
-            var restored = Restored((x, y) => new WatermarkSpot(new WatermarkBox(x, y, cutouts.Width, cutouts.Height), mark.Ink, x + mark.X, y + mark.Y));
+            var seen = Around(reached, mark);
+            reached = seen;
+            var restored = Restored((x, y) => new WatermarkSpot(seen with { X = x + seen.X, Y = y + seen.Y }, mark.Ink, x + mark.X, y + mark.Y));
             var fit = cutouts.Fit(whole, restored, first, blind);
             var last = whole;
             whole = cutouts.Only(fit.Colour, fit.Opacity);
             var moved = cutouts.Refine(whole);
-            if (round > 1 && !moved && whole.Off(last) <= Settled && whole.Trim() is { } now && !Grew(mark, now))
+            var before = off;
+            off = whole.Off(last);
+            if (round > 1 && !moved && (off <= Settled || off > Closing * before) && whole.Trim() is { } now && Around(seen, now) == seen)
             {
                 break;
             }
@@ -376,16 +428,21 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             foreach (var (rgb, width, height, x, y) in cutouts.Copies())
             {
                 ct.ThrowIfCancellationRequested();
-                Restore(restorer, rgb, width, new Region(0, 0, width, height, [spot(x, y)]));
+                Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0]);
                 restored.Add(rgb);
             }
 
             return restored;
         }
 
-        // A part the first estimate lacked comes out a little further each round.
-        static bool Grew((WatermarkInk Ink, int X, int Y) before, (WatermarkInk Ink, int X, int Y) now) =>
-            now.X < before.X || now.Y < before.Y || now.X + now.Ink.Width > before.X + before.Ink.Width || now.Y + now.Ink.Height > before.Y + before.Ink.Height;
+        // A part the first estimate lacked comes out a little further each round. Its rim also comes and goes by a pixel, which is no growth.
+        static WatermarkBox Around(WatermarkBox? before, (WatermarkInk Ink, int X, int Y) mark)
+        {
+            var now = new WatermarkBox(mark.X, mark.Y, mark.Ink.Width, mark.Ink.Height);
+            var box = before ?? now;
+            var (left, top) = (Math.Min(box.X, now.X), Math.Min(box.Y, now.Y));
+            return new WatermarkBox(left, top, Math.Max(box.Right, now.Right) - left, Math.Max(box.Bottom, now.Bottom) - top);
+        }
     }
 
     private static (byte[] Colour, byte[] Opacity) Estimate(InferenceSession session, WatermarkCutouts cutouts, CancellationToken ct)
@@ -596,7 +653,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         using var scaled = Raster.CutScaledNative(
             rgb, width, region.Left, region.Top, region.Right, region.Bottom,
             Math.Max(DetectorStep, (int)Math.Round(w * scale)), Math.Max(DetectorStep, (int)Math.Round(h * scale)));
-        var finds = Find(use.Session, scaled, scale, w, h, CancellationToken.None);
+        byte[] input = [];
+        var finds = Find(use.Session, scaled, scale, w, h, ref input, CancellationToken.None);
         return region.Spots.Select(s => s.Box).Where(b => finds.Exists(f => Inside(f.Box, b)));
 
         // Half of the find on the mark: art beside it can look like one too.
@@ -610,7 +668,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     internal sealed record Region(int Left, int Top, int Right, int Bottom, List<WatermarkSpot> Spots);
 
     /// <summary>What the restorer looks at: each mark with its surroundings, marks that lie close together in one look.</summary>
-    internal static List<Region> Regions(IReadOnlyList<WatermarkSpot> spots, int width, int height)
+    internal static List<Region> Regions(IReadOnlyList<WatermarkSpot> spots, int width, int height, int context = Context)
     {
         var regions = new List<Region>();
         foreach (var spot in spots)
@@ -622,8 +680,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
 
             var region = new Region(
-                Math.Max(0, box.X - Context), Math.Max(0, box.Y - Context),
-                Math.Min(width, box.Right + Context), Math.Min(height, box.Bottom + Context), [spot]);
+                Math.Max(0, box.X - context), Math.Max(0, box.Y - context),
+                Math.Min(width, box.Right + context), Math.Min(height, box.Bottom + context), [spot]);
             while (regions.Find(r => r.Spots.Exists(b => region.Spots.Exists(c => Near(b.Box, c.Box)))) is { } other)
             {
                 regions.Remove(other);
@@ -930,15 +988,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             return;
         }
 
-        // A mark too large for the filler's square is shown to it smaller.
+        // A mark too large for the filler is shown to it smaller: this many page pixels as FillerSide of its own.
         var side = Math.Max(FillerSide, Math.Max(hole.Width, hole.Height) + 2 * Context);
-        var (left, top) = (Start(hole.X, hole.Width, width), Start(hole.Y, hole.Height, height));
-        var image = new float[3 * FillerSide * FillerSide];
-        var mask = new float[FillerSide * FillerSide];
-        for (var y = 0; y < FillerSide; y++)
+        var (across, down) = (Seen(hole.Width), Seen(hole.Height));
+        var (left, top) = (Start(hole.X, hole.Width, across, width), Start(hole.Y, hole.Height, down, height));
+        var image = new float[3 * across * down];
+        var mask = new float[across * down];
+        for (var y = 0; y < down; y++)
         {
             var (y0, y1) = (y * side / FillerSide, (y + 1) * side / FillerSide);
-            for (var x = 0; x < FillerSide; x++)
+            for (var x = 0; x < across; x++)
             {
                 var (x0, x1) = (x * side / FillerSide, (x + 1) * side / FillerSide);
                 var (r, g, b, any) = (0, 0, 0, false);
@@ -955,7 +1014,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                     }
                 }
 
-                var at = y * FillerSide + x;
+                var at = y * across + x;
                 var full = 255f * (y1 - y0) * (x1 - x0);
                 image[at] = r / full;
                 image[mask.Length + at] = g / full;
@@ -964,8 +1023,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
         }
 
-        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, FillerSide, FillerSide]);
-        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, FillerSide, FillerSide]);
+        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, down, across]);
+        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, down, across]);
         using var run = new RunOptions();
         using var result = use.Session.Run(run, ["img", "hole_mask"], [pixels, where], use.Session.OutputNames);
         var painted = result[0].GetTensorDataAsSpan<float>();
@@ -996,17 +1055,22 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
         }
 
-        // The square round the mark, moved to stay on the page where the page is large enough.
-        int Start(int from, int length, int limit) =>
-            limit <= side ? 0 : Math.Clamp(from + (length - side) / 2, 0, limit - side);
+        int Seen(int length) => Math.Min(FillerSide, RoundUp((int)Math.Ceiling((length + 2 * Context) * (double)FillerSide / side), FillerStep));
 
-        static float Sample(ReadOnlySpan<float> plane, float x, float y)
+        // What it sees lies round the hole, moved to stay on the page where the page is large enough.
+        int Start(int from, int length, int seen, int limit)
         {
-            var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, FillerSide - 1), Math.Clamp((int)MathF.Floor(y), 0, FillerSide - 1));
-            var (x1, y1) = (Math.Min(x0 + 1, FillerSide - 1), Math.Min(y0 + 1, FillerSide - 1));
+            var span = seen * side / FillerSide;
+            return limit <= span ? 0 : Math.Clamp(from + (length - span) / 2, 0, limit - span);
+        }
+
+        float Sample(ReadOnlySpan<float> plane, float x, float y)
+        {
+            var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, across - 1), Math.Clamp((int)MathF.Floor(y), 0, down - 1));
+            var (x1, y1) = (Math.Min(x0 + 1, across - 1), Math.Min(y0 + 1, down - 1));
             var (dx, dy) = (Math.Clamp(x - x0, 0, 1), Math.Clamp(y - y0, 0, 1));
-            var above = plane[y0 * FillerSide + x0] * (1 - dx) + plane[y0 * FillerSide + x1] * dx;
-            var below = plane[y1 * FillerSide + x0] * (1 - dx) + plane[y1 * FillerSide + x1] * dx;
+            var above = plane[y0 * across + x0] * (1 - dx) + plane[y0 * across + x1] * dx;
+            var below = plane[y1 * across + x0] * (1 - dx) + plane[y1 * across + x1] * dx;
             return above * (1 - dy) + below * dy;
         }
     }
@@ -1104,9 +1168,35 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     private static int RoundUp(int value, int step) => (value + step - 1) / step * step;
 
-    /// <summary>Unloads each network nothing has used for <paramref name="idleFor"/>. True when one went.</summary>
-    public bool ReleaseIfIdle(TimeSpan idleFor) =>
-        _detector.ReleaseIfIdle(idleFor) | _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+    public bool ReleaseIfIdle(TimeSpan idleFor)
+    {
+        var released = false;
+        if (_looking.Wait(0))
+        {
+            if (_looked is { } at && Environment.TickCount64 - at >= idleFor.TotalMilliseconds)
+            {
+                // A paused search holds on to the old room by what it keeps.
+                _copies?.Release();
+                (_room, _grey, _looked, _copies, released) = (NewRoom(), [], null, null, true);
+            }
+
+            _looking.Release();
+        }
+
+        if (_finding.Wait(0))
+        {
+            if (_detector.ReleaseIfIdle(idleFor))
+            {
+                (_input, released) = ([], true);
+            }
+
+            _finding.Release();
+        }
+
+        return released | _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+    }
+
+    private static ArrayPool<float> NewRoom() => ArrayPool<float>.Create(1 << 23, 24);
 
     public void Dispose()
     {

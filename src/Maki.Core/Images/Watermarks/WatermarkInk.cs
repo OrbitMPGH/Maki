@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Maki.Core.Images.Watermarks;
 
@@ -102,17 +105,12 @@ public sealed class WatermarkInk
     public (int X, int Y, float Clear) Place(ReadOnlySpan<byte> rgb, int width, int height, int x, int y, int reach)
     {
         var side = 2 * reach + 1;
-        var left = new float[side * side];
         if (_edges.Count < FewestEdges)
         {
             return (x, y, 0);
         }
 
-        for (var i = 0; i < left.Length; i++)
-        {
-            left[i] = Left(rgb, width, height, x - reach + i % side, y - reach + i / side);
-        }
-
+        var left = Left(rgb, width, height, x - reach, y - reach, side, side);
         var best = Array.IndexOf(left, left.Min());
         var next = float.MaxValue;
         for (var i = 0; i < left.Length; i++)
@@ -131,17 +129,15 @@ public sealed class WatermarkInk
     /// <summary>The place within <paramref name="reach"/> pixels that leaves the fewest edges of the mark, and how strong those are. The most there is for hardly any mark.</summary>
     internal (int X, int Y, float Left) Least(ReadOnlySpan<byte> rgb, int width, int height, int x, int y, int reach)
     {
-        var least = (X: x, Y: y, Left: float.MaxValue);
-        for (var atY = y - reach; atY <= y + reach && _edges.Count >= FewestEdges; atY++)
+        if (_edges.Count < FewestEdges)
         {
-            for (var atX = x - reach; atX <= x + reach; atX++)
-            {
-                var left = Left(rgb, width, height, atX, atY);
-                least = left < least.Left ? (atX, atY, left) : least;
-            }
+            return (x, y, float.MaxValue);
         }
 
-        return least;
+        var side = 2 * reach + 1;
+        var left = Left(rgb, width, height, x - reach, y - reach, side, side);
+        var best = Array.IndexOf(left, left.Min());
+        return left[best] == float.MaxValue ? (x, y, float.MaxValue) : (x - reach + best % side, y - reach + best / side, left[best]);
     }
 
     /// <summary>
@@ -151,51 +147,110 @@ public sealed class WatermarkInk
     /// </summary>
     public (int X, int Y, float Clear) Find(ReadOnlySpan<byte> rgb, int width, int height, int left, int top, int right, int bottom, int reach)
     {
-        var (least, x, y) = (float.MaxValue, left, top);
-        var step = Math.Max(1, _edges.Count / SearchEdges);
-        for (var atY = top; atY <= bottom; atY++)
+        if (right < left || bottom < top)
         {
-            for (var atX = left; atX <= right; atX++)
+            return Place(rgb, width, height, left, top, reach);
+        }
+
+        // Some rows of places at a time, or a box as large as a page would take hundreds of MB.
+        const int band = 256;
+        var columns = right - left + 1;
+        var (least, x, y) = (float.PositiveInfinity, left, top);
+        for (var from = top; from <= bottom; from += band)
+        {
+            var rest = Left(rgb, width, height, left, from, columns, Math.Min(band, bottom - from + 1), Math.Max(1, _edges.Count / SearchEdges));
+            if (rest.Min() is var best && best < least)
             {
-                var rest = Left(rgb, width, height, atX, atY, step);
-                if (rest < least)
-                {
-                    (least, x, y) = (rest, atX, atY);
-                }
+                var (row, column) = Math.DivRem(Array.IndexOf(rest, best), columns);
+                (least, x, y) = (best, left + column, from + row);
             }
         }
 
         return Place(rgb, width, height, x, y, reach);
     }
 
-    /// <summary>The mean strength of the edges left with the mark taken off at a place; the most there is where hardly any of it is on the page.</summary>
-    private float Left(ReadOnlySpan<byte> rgb, int width, int height, int left, int top, int every = 1)
+    /// <summary>
+    /// The mean strength of the edges left with the mark taken off at each place of a grid whose first is
+    /// (<paramref name="left"/>, <paramref name="top"/>); the most there is where hardly any of it is on the page.
+    /// </summary>
+    private float[] Left(ReadOnlySpan<byte> rgb, int width, int height, int left, int top, int columns, int rows, int every = 1)
     {
-        var (sum, n) = (0f, 0);
-        for (var i = 0; i < _edges.Count; i += every)
+        // The part of the page all places cover as three planes, and a fourth that is 1 on the page when some of it lies past it.
+        var lanes = (columns + Vector<float>.Count - 1) / Vector<float>.Count * Vector<float>.Count;
+        var (stride, tall) = (Width + lanes, Height + rows - 1);
+        var size = stride * tall;
+        var inside = left >= 0 && top >= 0 && left + stride <= width && top + tall <= height;
+        var room = ArrayPool<float>.Shared.Rent(4 * size);
+        var red = room.AsSpan(0, size);
+        var green = room.AsSpan(size, size);
+        var blue = room.AsSpan(2 * size, size);
+        var on = room.AsSpan(3 * size, size);
+        if (!inside)
         {
-            var (first, second) = _edges[i];
-            var (y0, x0) = Math.DivRem(first, Width);
-            var (y1, x1) = Math.DivRem(second, Width);
-            (x0, y0, x1, y1) = (x0 + left, y0 + top, x1 + left, y1 + top);
-            if (x0 < 0 || y0 < 0 || x1 >= width || y1 >= height)
-            {
-                continue;
-            }
-
-            var (one, other) = (Shown(first), Shown(second));
-            var (a, b) = ((y0 * width + x0) * 3, (y1 * width + x1) * 3);
-            var step = 0f;
-            for (var band = 0; band < 3; band++)
-            {
-                step += Math.Abs((rgb[a + band] - Colour[first * 3 + band]) / one - (rgb[b + band] - Colour[second * 3 + band]) / other);
-            }
-
-            sum += Math.Min(step / 3 * Math.Min(one, other), MostLeft);
-            n++;
+            room.AsSpan(0, 4 * size).Clear();
         }
 
-        return n < FewestEdges / 2 / every ? float.MaxValue : sum / n;
+        var (from, to) = (Math.Max(0, -left), Math.Min(stride, width - left));
+        for (var y = Math.Max(0, -top); y < Math.Min(tall, height - top); y++)
+        {
+            var at = 3 * ((top + y) * width + left + from);
+            for (var i = y * stride + from; i < y * stride + to; i++, at += 3)
+            {
+                (red[i], green[i], blue[i]) = (rgb[at], rgb[at + 1], rgb[at + 2]);
+            }
+
+            if (!inside && to > from)
+            {
+                on.Slice(y * stride + from, to - from).Fill(1);
+            }
+        }
+
+        var (sums, counts) = (new float[lanes * rows], new float[lanes * rows]);
+        ref var reds = ref MemoryMarshal.GetReference(red);
+        ref var greens = ref MemoryMarshal.GetReference(green);
+        ref var blues = ref MemoryMarshal.GetReference(blue);
+        var n = 0;
+        for (var i = 0; i < _edges.Count; i += every, n++)
+        {
+            var (first, second) = _edges[i];
+            var (one, other) = (Shown(first), Shown(second));
+            var (byOne, byOther) = (new Vector<float>(1 / one), new Vector<float>(1 / other));
+            var offRed = new Vector<float>(Colour[first * 3] / one - Colour[second * 3] / other);
+            var offGreen = new Vector<float>(Colour[first * 3 + 1] / one - Colour[second * 3 + 1] / other);
+            var offBlue = new Vector<float>(Colour[first * 3 + 2] / one - Colour[second * 3 + 2] / other);
+            var weight = new Vector<float>(Math.Min(one, other) / 3);
+            var (a, b) = (first / Width * stride + first % Width, second / Width * stride + second % Width);
+            for (var row = 0; row < rows; row++, a += stride, b += stride)
+            {
+                for (var column = 0; column < lanes; column += Vector<float>.Count)
+                {
+                    var (p, q, into) = ((nuint)(a + column), (nuint)(b + column), row * lanes + column);
+                    var step = Vector.Abs(Vector.LoadUnsafe(ref reds, p) * byOne - Vector.LoadUnsafe(ref reds, q) * byOther - offRed)
+                        + Vector.Abs(Vector.LoadUnsafe(ref greens, p) * byOne - Vector.LoadUnsafe(ref greens, q) * byOther - offGreen)
+                        + Vector.Abs(Vector.LoadUnsafe(ref blues, p) * byOne - Vector.LoadUnsafe(ref blues, q) * byOther - offBlue);
+                    var rest = Vector.Min(step * weight, new Vector<float>(MostLeft));
+                    if (!inside)
+                    {
+                        var both = new Vector<float>(on[(int)p..]) * new Vector<float>(on[(int)q..]);
+                        rest *= both;
+                        (new Vector<float>(counts, into) + both).CopyTo(counts, into);
+                    }
+
+                    (new Vector<float>(sums, into) + rest).CopyTo(sums, into);
+                }
+            }
+        }
+
+        ArrayPool<float>.Shared.Return(room);
+        var means = new float[columns * rows];
+        for (var i = 0; i < means.Length; i++)
+        {
+            var at = i / columns * lanes + i % columns;
+            var count = inside ? n : (int)counts[at];
+            means[i] = count < FewestEdges / 2 / every ? float.MaxValue : sums[at] / count;
+        }
+
+        return means;
     }
 
     /// <summary>The mark as large as a copy of another size (<see cref="WatermarkSizes"/>).</summary>
