@@ -53,6 +53,25 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Book_search_ignores_case_outside_plain_latin_too()
+    {
+        var bySeries = SeedSeries("Берсерк", 1m);
+        var byChapter = SeedSeries("Vinland Saga", 1m, 2m);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == byChapter.Chapters[1]).Title = "Про берсерка";
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        var found = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).BooksList(
+            Body("""{"fullTextSearch":"БЕРСЕРК"}"""), null, unpaged: true)));
+
+        Assert.Equal(new[] { bySeries.Chapters[0].ToString(), byChapter.Chapters[1].ToString() }.Order(),
+            found.Content.Select(b => b.Id).Order());
+    }
+
+    [Fact]
     public async Task An_upgraded_or_converted_file_tells_reading_apps_the_book_changed()
     {
         var seeded = SeedSeries("Berserk", 1, 2, 3);

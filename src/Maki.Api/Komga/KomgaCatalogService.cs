@@ -539,9 +539,22 @@ public class KomgaCatalogService(
 
         if (query.Search is { Length: > 0 } search)
         {
-            var pattern = "%" + search.Trim().Replace("%", @"\%").Replace("_", @"\_") + "%";
-            source = source.Where(c =>
-                EF.Functions.Like(c.Series!.Title, pattern, @"\") || EF.Functions.Like(c.Title, pattern, @"\"));
+            var needle = search.Trim();
+            if (OpdsCatalogService.SqlPrefilterable(needle))
+            {
+                var pattern = "%" + needle.Replace("%", @"\%").Replace("_", @"\_") + "%";
+                source = source.Where(c =>
+                    EF.Functions.Like(c.Series!.Title, pattern, @"\") || EF.Functions.Like(c.Title, pattern, @"\"));
+            }
+            else
+            {
+                // SQLite's LIKE only ignores case for plain Latin letters.
+                var named = await db.Series.AsNoTracking().Select(s => new { s.Id, s.Title }).ToListAsync(ct);
+                var inSeries = named.Where(s => s.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id).ToList();
+                var titled = await source.Where(c => c.Title != null).Select(c => new { c.Id, c.Title }).ToListAsync(ct);
+                var chapters = titled.Where(c => c.Title!.Contains(needle, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id).ToList();
+                source = source.Where(c => inSeries.Contains(c.SeriesId) || chapters.Contains(c.Id));
+            }
         }
 
         if (query.ReadStatus is { Count: > 0 } readStatus)
