@@ -541,11 +541,16 @@ public class AniListTracker(
     /// <summary>AniList knows the MAL id for most entries — free cross-mapping.</summary>
     public async Task<string?> GetMalIdAsync(string anilistId, CancellationToken ct = default)
     {
+        if (!int.TryParse(anilistId, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return null;
+        }
+
         try
         {
             // Unauthenticated, so it needs no user: any token would do and none is required.
             var data = await QueryAsync(userId: 0, "query($id:Int){ Media(id:$id, type:MANGA){ idMal } }",
-                new { id = int.Parse(anilistId) }, auth: false, ct);
+                new { id }, auth: false, ct);
             return data.TryGetProperty("Media", out var media) && media.ValueKind == JsonValueKind.Object
                 ? GetInt(media, "idMal")?.ToString(CultureInfo.InvariantCulture)
                 : null;

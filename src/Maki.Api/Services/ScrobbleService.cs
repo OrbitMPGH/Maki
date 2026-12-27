@@ -1397,10 +1397,19 @@ public class ScrobbleService(
                 return;
             }
 
+            // Two series on one entry both read it before either was written, so the one further along decides.
+            // Sent apart, the lower one could land last.
+            var writes = batch.GroupBy(b => b.Write.RemoteId)
+                .Select(g => g.Select(b => b.Write).OrderByDescending(w => w.Status == ScrobbleStatus.Completed).ThenByDescending(w => w.Chapter).First()
+                    with { Chapter = g.Max(b => b.Write.Chapter), Volume = g.Max(b => b.Write.Volume) })
+                .ToList();
+
             IReadOnlyList<Exception?> results;
             try
             {
-                results = await tracker.UpdateManyAsync(userId, batch.Select(b => b.Write).ToList(), ct);
+                var sent = await tracker.UpdateManyAsync(userId, writes, ct);
+                var byId = writes.Select((w, i) => (w.RemoteId, Result: sent[i])).ToDictionary(x => x.RemoteId, x => x.Result);
+                results = batch.Select(b => byId[b.Write.RemoteId]).ToList();
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -2124,17 +2133,17 @@ public class ScrobbleService(
 
             if (s.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object)
             {
-                if (SourceId(source, "anilist") is { } anilistId)
+                if (NumericId(source, "anilist") is { } anilistId)
                 {
                     ids.TryAdd("anilist", anilistId);
                 }
 
-                if (SourceId(source, "my_anime_list") is { } malId)
+                if (NumericId(source, "my_anime_list") is { } malId)
                 {
                     ids.TryAdd("mal", malId);
                 }
 
-                if (SourceId(source, "kitsu") is { } kitsuId)
+                if (NumericId(source, "kitsu") is { } kitsuId)
                 {
                     ids.TryAdd("kitsu", kitsuId);
                 }
@@ -2155,6 +2164,11 @@ public class ScrobbleService(
                 ids["mal"] = malId;
             }
         }
+
+        static string? NumericId(JsonElement source, string service) =>
+            long.TryParse(SourceId(source, service), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+                ? id.ToString(CultureInfo.InvariantCulture)
+                : null;
 
         static string? SourceId(JsonElement source, string service)
         {

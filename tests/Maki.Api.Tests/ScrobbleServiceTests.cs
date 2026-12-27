@@ -446,6 +446,23 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
+    public async Task NativePassAsync_SendsTwoSeriesOnOneEntryAsTheOneFurtherAlong()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        foreach (var (title, chapter) in new[] { ("A", 9), ("B", 2) })
+        {
+            SeedReading(db, user, db.SeedSeries(title, configure: s => s.MangaUpdatesId = "pb8uwds"), chapter);
+        }
+
+        var tracker = new FakeBatchTracker();
+        await BuildService(db, new FakeUserSettingsStore(db))
+            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(9, Assert.Single(Assert.Single(tracker.Batches)).Chapter);
+    }
+
+    [Fact]
     public async Task NativePassAsync_FlushesABatchTrackerWhoseOldestWriteHasWaitedTooLong()
     {
         using var db = new TestDb();
