@@ -19,7 +19,7 @@ reverse proxy with a certificate, as in [Exposing Maki to the internet](exposing
   again. Reading time lands on the day you actually read.
 - **iPhone and iPad.** Safari clears site data after seven days without use unless Maki is added
   to the home screen, and only delivers push to the installed app. Install it before saving
-  chapters.
+  chapters. Maki needs iOS or iPadOS 16.4 or later.
 - **Push.** Turn it on per device under **Settings → Preferences → Push to this device**, where
   **Send test** checks it works. **Events** above it opens a table with a Push column next to
   Bell; new chapters and finished downloads push by default. Up to 20 devices per
