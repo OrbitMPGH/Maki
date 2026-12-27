@@ -122,7 +122,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                     $"manga/{sourceSeriesId}/feed?limit={FeedPageSize}&offset={offset}" +
                     languageQuery +
                     $"&order[chapter]={order}&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic" +
-                    "&includes[]=scanlation_group",
+                    "&includes[]=scanlation_group&includes[]=user",
                     ct);
 
                 if (response is null)
@@ -395,7 +395,8 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
 
     /// <summary>
     /// Scanlation group name(s) of the upload, joined with ", " when a chapter carries more than
-    /// one (a joint release). Null when the chapter carries no scanlation_group relationship at all.
+    /// one (a joint release). An upload without a group is known by its uploader's name, or every such
+    /// upload would look the same. Null when it names neither.
     /// </summary>
     private static string? GroupFor(MdChapter chapter)
     {
@@ -405,7 +406,9 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             .Where(n => !string.IsNullOrEmpty(n))
             .ToList();
 
-        return names.Count > 0 ? string.Join(", ", names) : null;
+        return names.Count > 0
+            ? string.Join(", ", names)
+            : chapter.Relationships.FirstOrDefault(r => r.Type == "user")?.Attributes?.Username;
     }
 
     private static readonly (string Code, string Service)[] MdLinkServices =
