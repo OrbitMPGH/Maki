@@ -498,16 +498,27 @@ public sealed class WatermarkScanWorker(
     /// </summary>
     private async Task<(List<WatermarkHit> Marks, List<WatermarkInk> Inks)> LearnAsync(ReaderService.ChapterSlice slice, List<WatermarkHit> marks, CancellationToken ct)
     {
-        var cutouts = WatermarkCopies.Repeats(marks).ConvertAll(r => new WatermarkCutouts(r));
-        if (cutouts.Count > 0)
+        var votes = new WatermarkVotes();
+        var repeats = WatermarkCopies.Repeats(marks).ConvertAll(r => (r.Mark, Cut: new WatermarkCutouts(r)));
+        if (repeats.Count > 0)
         {
-            await EachPageAsync(slice, (page, bytes, width, height) => ImageWorkGate.RunAsync(() =>
+            await EachPageAsync(slice, async (page, bytes, width, height) =>
             {
-                using var raster = Raster.DecodeNative(bytes);
-                cutouts.ForEach(c => c.Add(page, raster));
-                return Task.FromResult(true);
-            }, ImageWorkGate.Weigh(width, height), ct), ct, cutouts.SelectMany(c => c.Pages).ToHashSet());
+                using var raster = await ImageWorkGate.RunAsync(
+                    () => Task.FromResult(Raster.DecodeNative(bytes)), ImageWorkGate.Weigh(width, height), ct);
+                var here = repeats.FindAll(r => r.Cut.Pages.Contains(page));
+                here.ForEach(r => r.Cut.Add(page, raster));
+                foreach (var hit in marks.Where(m => m.Page == page && here.Exists(r => r.Mark == m.Mark)))
+                {
+                    votes.Add(hit, net.Sure(raster, hit.Box));
+                }
+            }, ct, repeats.SelectMany(r => r.Cut.Pages).ToHashSet());
         }
+
+        // What the comic itself repeats is not worth learning, and backs up nothing else.
+        var art = votes.Art();
+        marks = marks.FindAll(m => !art.Contains(m.Mark));
+        var cutouts = repeats.FindAll(r => !art.Contains(r.Mark)).ConvertAll(r => r.Cut);
 
         // From here a hit's number is its place among the marks that could be worked out.
         var named = marks.ConvertAll(m => m with { Mark = -1 });
@@ -541,12 +552,20 @@ public sealed class WatermarkScanWorker(
                     () => Task.FromResult(Raster.DecodeNative(bytes)), ImageWorkGate.Weigh(width, height), ct);
                 WatermarkCutouts.Recognise(named, page, raster, known, inks);
                 WatermarkPlaces.Look(named, page, raster, inks, slice.Pages.Count);
-                named.RemoveAll(m => m.Page == page && m.Mark < 0 && !WatermarkFilter.IsInPlace(m, marks) && net.Sure(raster, m.Box) < WatermarkFilter.Sure);
+                foreach (var hit in named.FindAll(m => m.Page == page && m.Mark < 0))
+                {
+                    var sure = net.Sure(raster, hit.Box);
+                    votes.Add(hit, sure);
+                    if (sure < WatermarkFilter.Sure && !WatermarkFilter.IsInPlace(hit, marks))
+                    {
+                        named.Remove(hit);
+                    }
+                }
             }, ct, pages);
             pages = WatermarkPlaces.Pages(named, inks, slice.Pages.Count, onlyCut: true);
         }
 
-        return (named, inks);
+        return (named.FindAll(m => m.Mark >= 0 || !votes.IsArt(m, named)), inks);
     }
 
     private async Task EachPageAsync(ReaderService.ChapterSlice slice, Func<int, byte[], int, int, Task> look, CancellationToken ct, HashSet<int>? only = null)

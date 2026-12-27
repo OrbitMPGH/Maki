@@ -17,8 +17,8 @@ public static class WatermarkFilter
     public const float Sure = 0.7f;
 
     /// <summary>
-    /// A find that is in the same place on this many other pages is a mark, whatever the judge says of it: a site's
-    /// small address at the page's foot has too few edges to be known by its copies. Of 1,375 pieces of art that passed for marks none was.
+    /// A find that is in the same place on this many other pages does not have to convince the judge by itself: a site's
+    /// small address at the page's foot has too few edges to be known by its copies. All of them together have to (<see cref="WatermarkVotes"/>).
     /// </summary>
     private const int InPlacePages = 3;
 
@@ -52,13 +52,16 @@ public static class WatermarkFilter
     }
 
     /// <summary>Whether a hit has others in its place, at its size, on enough pages of its width.</summary>
-    public static bool IsInPlace(WatermarkHit hit, IEnumerable<WatermarkHit> hits)
+    public static bool IsInPlace(WatermarkHit hit, IEnumerable<WatermarkHit> hits) =>
+        InPlaceOf(hit, hits).Select(h => h.Page).Distinct().Count() >= InPlacePages;
+
+    /// <summary>The hits on other pages in the same place, at the same size.</summary>
+    public static IEnumerable<WatermarkHit> InPlaceOf(WatermarkHit hit, IEnumerable<WatermarkHit> hits)
     {
         var near = hit.PageWidth / 50;
         return hits.Where(h => h.Page != hit.Page && Math.Abs(h.PageWidth - hit.PageWidth) <= hit.PageWidth / 100
-                && Math.Abs(h.Box.X - hit.Box.X) <= near && Math.Abs(h.Box.Y - hit.Box.Y) <= near
-                && Math.Abs(h.Box.Right - hit.Box.Right) <= 2 * near && Math.Abs(h.Box.Bottom - hit.Box.Bottom) <= near)
-            .Select(h => h.Page).Distinct().Count() >= InPlacePages;
+            && Math.Abs(h.Box.X - hit.Box.X) <= near && Math.Abs(h.Box.Y - hit.Box.Y) <= near
+            && Math.Abs(h.Box.Right - hit.Box.Right) <= 2 * near && Math.Abs(h.Box.Bottom - hit.Box.Bottom) <= near);
     }
 
     /// <summary>The best support each other page has for this find, summed.</summary>

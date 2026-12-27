@@ -52,7 +52,10 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct) => Task.CompletedTask;
 
-    public float Sure(NativeRaster page, WatermarkBox find) => 1;
+    /// <summary>What the judge says of every find.</summary>
+    public float Judged { get; set; } = 1;
+
+    public float Sure(NativeRaster page, WatermarkBox find) => Judged;
 
     public bool ReleaseIfIdle(TimeSpan idleFor) => false;
 
@@ -392,9 +395,26 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
         }
     }
 
-    /// <summary>The shipped networks on the invented chapter, from the archive to a served page.</summary>
-    [Fact]
-    public async Task A_pass_learns_the_mark_a_chapter_repeats_and_pages_are_cleaned_with_it()
+    /// <summary>The shipped networks, except for the judge.</summary>
+    private sealed class Judging(WatermarkNet net, float judged) : IWatermarkNet
+    {
+        public bool Available => net.Available;
+        public Task<List<WatermarkFind>> FindAsync(byte[] page, int width, int height, CancellationToken ct) => net.FindAsync(page, width, height, ct);
+        public Task LookAgainAsync(WatermarkCopies copies, int index, byte[] page, int width, int height, CancellationToken ct) => net.LookAgainAsync(copies, index, page, width, height, ct);
+        public float Sure(NativeRaster page, WatermarkBox find) => judged;
+        public (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct) => net.Learn(cutouts, ct);
+        public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots, int? pageHeight = null) => net.Restore(rgb, width, height, spots, pageHeight);
+        public bool ReleaseIfIdle(TimeSpan idleFor) => net.ReleaseIfIdle(idleFor);
+    }
+
+    /// <summary>
+    /// The shipped networks on the invented chapter, from the archive to a served page. The same four copies are a
+    /// logo of the comic's own when the judge says so of them.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.1f)]
+    public async Task A_pass_learns_the_mark_a_chapter_repeats_and_pages_are_cleaned_with_it(float? judged)
     {
         var (seriesId, root, files) = Library(chapters: 1, pagesEach: 0);
         try
@@ -410,12 +430,19 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
             }
 
             using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
-            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), net: net);
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), net: judged is { } sure ? new Judging(net, sure) : net);
             await worker.SetEnabledAsync(true, default);
             await worker.ScanSeriesAsync(seriesId, default);
 
             using var db = _db.NewContext();
             var scan = db.WatermarkScans.Single(r => r.SeriesId == seriesId);
+            if (judged is not null)
+            {
+                Assert.Equal("", scan.Hits);
+                Assert.Null(scan.Inks);
+                return;
+            }
+
             Assert.NotNull(scan.Inks);
             var ink = Assert.Single(WatermarkInk.Unpack(scan.Inks));
             Assert.InRange(ink.Width, 200, 260);
@@ -451,6 +478,29 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
 
             await worker.ScanSeriesAsync(seriesId, default);
             Assert.Equal(12, _net.Pages);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>Finds in one place on four pages stay though the judge is not sure of them, unless it is sure that they are art.</summary>
+    [Theory]
+    [InlineData(0.4f, 4)]
+    [InlineData(0.1f, 0)]
+    public async Task What_a_comic_repeats_in_one_place_is_not_a_mark(float judged, int kept)
+    {
+        var (seriesId, root, _) = Library(chapters: 1, pagesEach: 6);
+        try
+        {
+            _net.Judged = judged;
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            Assert.Equal(kept, db.WatermarkScans.Single(r => r.SeriesId == seriesId).Hits.Split(';', StringSplitOptions.RemoveEmptyEntries).Length);
         }
         finally
         {

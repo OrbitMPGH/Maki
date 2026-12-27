@@ -103,6 +103,31 @@ public class WatermarkFilterTests
     }
 
     [Fact]
+    public void The_middle_copy_decides_whether_what_repeats_is_the_comics_own()
+    {
+        WatermarkHit At(int page, int mark, int x = 800) => new(page, new WatermarkBox(x, 1400, 100, 30), mark, PageWidth: 1000, PageHeight: 1500);
+        WatermarkVotes Votes(int mark, params float[] sure)
+        {
+            var votes = new WatermarkVotes();
+            for (var i = 0; i < sure.Length; i++)
+            {
+                votes.Add(At(i, mark), sure[i]);
+            }
+
+            return votes;
+        }
+
+        Assert.Equal([2], Votes(2, 0.05f, 0.7f, 0.1f).Art());
+        Assert.Empty(Votes(2, 0.05f, 0.7f, 0.4f).Art());
+
+        List<WatermarkHit> named = [At(0, -1), At(1, -1), At(2, -1), At(3, -1, x: 100)];
+        Assert.True(Votes(-1, 0.05f, 0.7f, 0.1f).IsArt(named[0], named));
+        Assert.False(Votes(-1, 0.05f, 0.7f, 0.4f).IsArt(named[0], named));
+        Assert.False(Votes(-1, 0.05f, 0.7f, 0.1f).IsArt(named[0], [.. named, At(4, 0)]));
+        Assert.False(Votes(-1, 0.05f, 0.7f, 0.1f).IsArt(named[3], named));
+    }
+
+    [Fact]
     public void A_find_nothing_backs_up_has_to_be_sure_by_itself()
     {
         var kept = WatermarkFilter.Keep([Seen(0, 0.95f, Name), Seen(1, 0.7f, Other, x: 500)]);
