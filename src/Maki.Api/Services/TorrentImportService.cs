@@ -713,6 +713,33 @@ public class TorrentImportService(
         // imported it already decided about its ComicInfo.
         var writeComicInfo = writeComicInfoSetting && freshCopies == imported.Count;
         int linked, unrecognized;
+        var deleted = 0;
+        Guid? groupId = null;
+
+        // Before any archive is rewritten: only backedBefore knows which files were replaced, and once the
+        // links are saved a second try can't work it out again.
+        async Task SettleReplacedAsync()
+        {
+            var importedRows = await ImportedRowsAsync(series, imported, CancellationToken.None);
+            var hash = ReleaseInfoOf(item)?.TorrentHash;
+            foreach (var row in importedRows)
+            {
+                if (hash is not null)
+                {
+                    row.ReleaseHash = hash;
+                }
+
+                archives.Invalidate(row.Id);
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (mode == TorrentImportMode.Replace)
+            {
+                (deleted, groupId) = await TrashSupersededAsync(series, rootFolder.Path, backedBefore, item,
+                    importedRows.Select(r => r.Id).ToHashSet(), CancellationToken.None);
+            }
+        }
+
         try
         {
             (linked, unrecognized) = await cbzLinkService.LinkFilesAsync(
@@ -728,32 +755,14 @@ public class TorrentImportService(
                 language: LanguageOf(item, upgrade),
                 // The catalogue names a direct release's language, so a series with no rows in it can get them.
                 buildChapters: direct is not null,
-                leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null);
+                leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null,
+                afterLinks: SettleReplacedAsync);
         }
         catch (Exception) when (direct is not null)
         {
             await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
             throw;
         }
-
-        var importedRows = await ImportedRowsAsync(series, imported, ct);
-        var hash = ReleaseInfoOf(item)?.TorrentHash;
-        foreach (var row in importedRows)
-        {
-            if (hash is not null)
-            {
-                row.ReleaseHash = hash;
-            }
-
-            archives.Invalidate(row.Id);
-        }
-
-        await db.SaveChangesAsync(ct);
-
-        var (deleted, groupId) = mode == TorrentImportMode.Replace
-            ? await TrashSupersededAsync(series, rootFolder.Path, backedBefore, item,
-                importedRows.Select(r => r.Id).ToHashSet(), ct)
-            : (0, null);
 
         // An auto-grab is blocked only while its row is live, so one that left a chapter on a file it was
         // grabbed to replace (a name that parses to nothing, a volume the linker cannot place) was the
@@ -763,7 +772,7 @@ public class TorrentImportService(
         {
             var replaced = upgrade.ReplacedFileIds;
             if (await db.Chapters.AnyAsync(c => c.SeriesId == series.Id && c.ChapterFileId != null &&
-                                                replaced.Contains(c.ChapterFileId.Value), ct))
+                                                replaced.Contains(c.ChapterFileId.Value), CancellationToken.None))
             {
                 await TorrentUpgradeService.DeclineAsync(db, series.Id, item.ReleaseInfoJson, null,
                     DateTime.UtcNow, CancellationToken.None);

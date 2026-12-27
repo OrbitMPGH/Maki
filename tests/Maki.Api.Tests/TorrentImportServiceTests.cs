@@ -45,7 +45,7 @@ public class TorrentImportServiceTests : IDisposable
         }
     }
 
-    private TorrentImportService Service()
+    private TorrentImportService Service(CancellationToken stopping = default)
     {
         var db = _db.NewContext();
         var scans = new KavitaScanService(
@@ -64,7 +64,8 @@ public class TorrentImportServiceTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            NullLogger<CbzLinkService>.Instance);
+            NullLogger<CbzLinkService>.Instance,
+            lifetime: new StoppingLifetime(stopping));
         var rename = new SeriesRenameService(
             db, new NamingService(_settings), scans, new TestLocalizer(), NullLogger<SeriesRenameService>.Instance);
 
@@ -180,6 +181,23 @@ public class TorrentImportServiceTests : IDisposable
         var file = Assert.Single(db.ChapterFiles);
         using var zip = ZipFile.OpenRead(Path.Combine(_root, file.RelativePath));
         Assert.Equal(3, zip.Entries.Count(e => e.Name.EndsWith(".png")));
+    }
+
+    [Fact]
+    public async Task A_replace_import_stopped_before_its_rewrites_has_already_put_the_replaced_files_aside()
+    {
+        var (series, item) = SeedLibrary();
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        await _settings.SetAsync(SettingKeys.DownloadUseHardlinks, "false");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(new CancellationToken(true)).ImportAsync(
+            item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None));
+
+        using var db = _db.NewContext();
+        var file = Assert.Single(db.ChapterFiles);
+        Assert.All(db.Chapters.ToList(), c => Assert.Equal(file.Id, c.ChapterFileId));
+        Assert.Equal(6, db.UpgradeHistory.Count());
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "Berserk"), "*.cbz"));
     }
 
     [Fact]
