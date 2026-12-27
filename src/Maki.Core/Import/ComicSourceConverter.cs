@@ -193,8 +193,7 @@ public static class ComicSourceConverter
     private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
     {
         var partialPath = FileNameSanitizer.PartialPath(targetPath);
-        string? scratch = null;
-        ExtractedEntryWorkspace? scratchWorkspace = null;
+        IDisposable? scratchWorkspace = null;
 
         try
         {
@@ -227,8 +226,10 @@ public static class ComicSourceConverter
                     }
                     else
                     {
-                        RunOnRepackLane(() => scratch = ExtractToTemp(source.Path, source.Entry));
-                        readFrom = scratch!;
+                        ExtractedEntryWorkspace? staged = null;
+                        RunOnRepackLane(() => staged = ExtractEntry(source.Path, source.Entry, targetPath));
+                        scratchWorkspace = staged;
+                        readFrom = staged!.ExtractedFilePath;
                     }
                 }
 
@@ -266,11 +267,6 @@ public static class ComicSourceConverter
         }
         finally
         {
-            if (scratch is not null && File.Exists(scratch))
-            {
-                File.Delete(scratch);
-            }
-
             scratchWorkspace?.Dispose();
         }
     }
@@ -364,16 +360,20 @@ public static class ComicSourceConverter
     private static Stream Entry(ZipArchive target, string key) =>
         target.CreateEntry(key.Replace(Backslash, '/'), CompressionLevel.NoCompression).Open();
 
-    private static string ExtractToTemp(string archivePath, string entryName)
+    /// <summary>
+    /// The nested archive on its own, in the temp folder or, when that is memory or too small, beside the
+    /// library: one volume pack can hold several gigabytes.
+    /// </summary>
+    internal static ExtractedEntryWorkspace ExtractEntry(string archivePath, string entryName, string targetPath)
     {
-        var scratch = Path.Combine(
-            Path.GetTempPath(), $"maki-import-{Guid.NewGuid():N}{Path.GetExtension(entryName)}");
-
         using var source = ArchiveFactory.OpenArchive(archivePath);
         var entry = source.Entries.FirstOrDefault(
             e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
             ?? throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
 
+        var workspace = StagingWorkspace.TryCreate(targetPath, Math.Max(0, entry.Size))
+            ?? throw new IOException($"Not enough free disk space to unpack '{entryName}'");
+        var scratch = Path.Combine(workspace.Directory, $"nested{Path.GetExtension(entryName)}");
         try
         {
             long expanded = 0;
@@ -383,10 +383,10 @@ public static class ComicSourceConverter
         }
         catch
         {
-            File.Delete(scratch);
+            workspace.Dispose();
             throw;
         }
 
-        return scratch;
+        return new ExtractedEntryWorkspace(workspace, scratch);
     }
 }

@@ -148,6 +148,12 @@ public class AppPaths
     /// and settings. Throwaway: HousekeepingJob drops anything written over a day ago.
     /// </summary>
     public string ConversionPreviewDir => Path.Combine(CacheDir, "conversion-preview");
+
+    /// <summary>
+    /// A chapter's pages while they are hashed, one folder per chapter. Not the system temp folder, which is
+    /// often memory in a container. HousekeepingJob drops what a killed run leaves.
+    /// </summary>
+    public string PageHashDir => Path.Combine(CacheDir, "page-hashes");
     public string MediaCoverDir => Path.Combine(ConfigDir, "MediaCover");
     public string BackupDir => Path.Combine(ConfigDir, "backups");
 

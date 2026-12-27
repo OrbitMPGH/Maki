@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Maki.Api.Configuration;
 using Maki.Core.ComicInfo;
 using Maki.Core.Download;
 using Maki.Core.Entities;
@@ -25,6 +26,7 @@ public sealed class ChapterPartJoiner(
     NamingService naming,
     ChapterFileQualityService quality,
     SourceRegistry sources,
+    AppPaths paths,
     ILogger<ChapterPartJoiner> logger)
 {
     /// <summary>
@@ -151,7 +153,7 @@ public sealed class ChapterPartJoiner(
             return false;
         }
 
-        var dir = Path.Combine(Path.GetTempPath(), ChapterPageHasher.TempFolder, Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(paths.PageHashDir, Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(dir);
