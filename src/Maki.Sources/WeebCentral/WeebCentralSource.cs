@@ -32,10 +32,19 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     [GeneratedRegex(@"\s(\d+(?:\.\d+)?)\s*$")]
     private static partial Regex TrailingNumberRegex();
 
+    [GeneratedRegex(@"^\s*(?:prologue|epilogue|extra|special|bonus|side\s*story|omake|afterword|notice|hiatus)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SideLabelRegex();
+
     internal static ParsedChapter ParseLabel(string label)
     {
         var parsed = ChapterNumberParser.Parse(label);
         if (parsed.Number is not null || parsed.Volume is not null)
+        {
+            return parsed;
+        }
+
+        // "Prologue 1" is not chapter 1. It stays unnumbered, under its label.
+        if (SideLabelRegex().IsMatch(label))
         {
             return parsed;
         }

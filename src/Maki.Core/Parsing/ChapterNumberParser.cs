@@ -92,6 +92,10 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"\bvol(?:ume)?\b\.?\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VolumePattern();
 
+    // "S2 - Chapter 5", "[Season 3] Ep. 1": numbering starts over with every season.
+    [GeneratedRegex(@"^\s*[\[(]?(?:season\s*|s)([0-9]{1,2})[\])]?[\s:.,–-]*(?=(?:ch(?:apter)?|ep(?:isode)?)[.\s]*[0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonPattern();
+
     [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OneShotPattern();
 
@@ -134,6 +138,11 @@ public static partial class ChapterNumberParser
                 int.TryParse(tankobon.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tankobonVolume))
             {
                 volume = tankobonVolume;
+            }
+            else if (SeasonPattern().Match(text) is { Success: true } season)
+            {
+                // Without it the seasons' chapters 1 read as one chapter and all but one were dropped.
+                volume = int.Parse(season.Groups[1].Value, CultureInfo.InvariantCulture);
             }
         }
 
