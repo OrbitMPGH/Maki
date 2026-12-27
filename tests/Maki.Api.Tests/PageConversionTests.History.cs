@@ -441,7 +441,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
         var before = Row(fileId);
         await ConvertAsync(fileId, null);
         var converted = Row(fileId);
-        await _world.Archives.GetAsync(fileId, converted.Size, path);
+        await _world.Archives.GetAsync(fileId, converted.Size, 0, path);
         var loads = _world.Archives.Loads;
         using (var seed = _world.Db.NewContext())
         {
@@ -470,7 +470,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
         Assert.Empty(TrashedOriginals());
         Assert.DoesNotContain(TmpFiles(), f => Path.GetFileName(f).StartsWith(PageConversionUndoService.AsidePrefix));
         Assert.Contains(Path.Combine(_world.Library, "Series"), kavita.PendingScans);
-        await _world.Archives.GetAsync(fileId, converted.Size, path);
+        await _world.Archives.GetAsync(fileId, converted.Size, 0, path);
         Assert.Equal(loads + 1, _world.Archives.Loads);
 
         using var status = _world.Db.NewContext();

@@ -118,7 +118,7 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, absolute, ct);
+        var info = await archives.GetAsync(file.Id, file.Size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -209,7 +209,7 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, file.Size, absolute, ct);
+        var info = await archives.GetAsync(file.Id, file.Size, stamp, absolute, ct);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -276,7 +276,7 @@ public class ReaderService(
                 continue;
             }
 
-            var info = await archives.GetAsync(row.File.Id, row.File.Size, absolute, ct);
+            var info = await archives.GetAsync(row.File.Id, row.File.Size, stamp, absolute, ct);
             if (info.Pages.Count == 0)
             {
                 continue;
@@ -385,7 +385,7 @@ public class ReaderService(
             new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
             async (miss, token) =>
             {
-                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Path, token);
+                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token);
                 if (info.Pages.Count > 0)
                 {
                     var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);

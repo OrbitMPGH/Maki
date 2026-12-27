@@ -398,6 +398,20 @@ public class CbzLinkService(
             }
         }
 
+        // A known file replaced outside Maki: what was measured and recorded about it was the old one's.
+        foreach (var file in onDisk)
+        {
+            if (knownByKey.GetValueOrDefault(LibraryPaths.ComparisonKey(file.RelativePath)) is { } known &&
+                SizeOf(file.AbsolutePath) is { } size && size != known.Size)
+            {
+                known.Size = size;
+                known.MeasuredAtUtc = null;
+                known.ResetConversion();
+                known.ForgetUpscaleCheck();
+                archives.Invalidate(known.Id);
+            }
+        }
+
         var diskRelPaths = onDisk
             .Select(f => LibraryPaths.ComparisonKey(f.RelativePath))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -773,6 +787,18 @@ public class CbzLinkService(
             {
                 chapter.ChapterFileId = file.Id;
             }
+        }
+    }
+
+    private static long? SizeOf(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

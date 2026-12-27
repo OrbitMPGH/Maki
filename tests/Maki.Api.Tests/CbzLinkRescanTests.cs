@@ -103,6 +103,26 @@ public class CbzLinkRescanTests : IDisposable
         return path;
     }
 
+    [Fact]
+    public async Task AFileReplacedOutsideMaki_IsMeasuredAgain()
+    {
+        var seriesId = SeedSeries((1, "en"));
+        var path = WriteVolume("Berserk c001.cbz", 1);
+        var id = Register(seriesId, "Berserk c001.cbz", f =>
+        {
+            f.Size = 5;
+            f.PageCount = 40;
+            f.MeasuredAtUtc = DateTime.UtcNow.AddDays(1);
+            f.OriginalImageFormat = "jpg";
+        });
+
+        await RescanAsync(seriesId);
+
+        using var db = _db.NewContext();
+        var row = db.ChapterFiles.Single(f => f.Id == id);
+        Assert.Equal((new FileInfo(path).Length, null, null), (row.Size, row.MeasuredAtUtc, row.OriginalImageFormat));
+    }
+
     private int Register(int seriesId, string name, Action<ChapterFile>? configure = null)
     {
         using var db = _db.NewContext();
