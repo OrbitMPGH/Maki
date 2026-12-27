@@ -274,7 +274,7 @@ public static class ComicSourceScanner
         }
         catch
         {
-            return [];
+            return isZip ? [] : SevenZipExtractor.TryList(path) ?? [];
         }
     }
 

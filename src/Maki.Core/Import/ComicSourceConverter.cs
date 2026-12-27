@@ -234,11 +234,22 @@ public static class ComicSourceConverter
 
                 // Prefer native 7-Zip for large compressed 7z and RAR archives; small archives,
                 // stored RARs, plain zip slices and tars stay in-process, and any archive native
-                // 7-Zip cannot handle falls back to SharpCompress.
+                // 7-Zip cannot handle falls back to SharpCompress. One SharpCompress cannot read goes
+                // to 7-Zip whatever its size.
                 if (!SevenZipExtractor.TryRepackImages(readFrom, partialPath, source.Slice, targetPath, ct))
                 {
-                    using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
-                    RunOnRepackLane(() => CopyImages(readFrom, archive, source.Slice, ct));
+                    try
+                    {
+                        using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
+                        RunOnRepackLane(() => CopyImages(readFrom, archive, source.Slice, ct));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !EncryptedArchive.Is(ex))
+                    {
+                        if (!SevenZipExtractor.TryRepackImages(readFrom, partialPath, source.Slice, targetPath, ct, anySize: true))
+                        {
+                            throw;
+                        }
+                    }
                 }
             }
 
