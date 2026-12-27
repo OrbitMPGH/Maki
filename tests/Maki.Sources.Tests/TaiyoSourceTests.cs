@@ -5,204 +5,125 @@ namespace Maki.Sources.Tests;
 
 public class TaiyoSourceTests
 {
+    private const string OnePiece = "3cec0768-c247-468c-97fe-76e9a556d6ee";
+
     private static TaiyoSource SourceFor(Dictionary<string, string> responses, out FakeHttpClientFactory factory)
     {
         factory = new FakeHttpClientFactory(responses);
         return new TaiyoSource(factory);
     }
 
+    private static SourceChapter ChapterOf(string id) => new("taiyo", OnePiece, id, "1140", 1140m, null, null, "pt-br", null);
+
     [Fact]
-    public async Task Search_discovers_the_meilisearch_key_and_picks_the_english_main_title()
+    public async Task Search_reads_ids_main_titles_covers_and_synopses()
     {
-        // Order matters: "app/layout-" only appears in the script URL, but the exact home URL is a
-        // prefix of it too, so the more specific key must be checked first.
-        var source = SourceFor(new()
-        {
-            ["app/layout-"] = FakeHttpClientFactory.Fixture("taiyo-layout.js"),
-            ["multi-search"] = FakeHttpClientFactory.Fixture("taiyo-search.json"),
-            ["https://taiyo.moe/"] = FakeHttpClientFactory.Fixture("taiyo-home.html"),
-        }, out var factory);
+        var source = SourceFor(new() { ["medias/search"] = FakeHttpClientFactory.Fixture("taiyo-search.json") }, out var factory);
 
-        var results = await source.SearchAsync("one piece");
+        var results = await source.SearchAsync("Blue Lock");
 
-        Assert.Equal(21, results.Count);
-        var onePiece = results[0];
-        Assert.Equal("3cec0768-c247-468c-97fe-76e9a556d6ee", onePiece.SourceSeriesId);
-        Assert.Equal("One Piece", onePiece.Title);
-        Assert.Equal(
-            "https://cdn.taiyo.moe/medias/3cec0768-c247-468c-97fe-76e9a556d6ee/covers/ce486545-1165-4054-97b8-d004f7aea01b.jpg",
-            onePiece.CoverUrl);
-
-        // The key was sent as a Bearer token on the search POST.
-        Assert.Contains(factory.Requests, u => u.Contains("multi-search"));
+        Assert.Equal("https://api.taiyo.moe/medias/search", Assert.Single(factory.Requests));
+        Assert.Equal(["Blue Lock: Episode Nagi", "Blue Lock"], results.Select(r => r.Title));
+        var blueLock = results[1];
+        Assert.Equal("72662e4f-e90b-4e75-be1c-dcb78a33660f", blueLock.SourceSeriesId);
+        Assert.Equal("https://taiyo.moe/media/72662e4f-e90b-4e75-be1c-dcb78a33660f", blueLock.Url);
+        Assert.StartsWith("https://cdn.taiyo.moe/medias/72662e4f-e90b-4e75-be1c-dcb78a33660f/covers/", blueLock.CoverUrl);
+        Assert.False(string.IsNullOrWhiteSpace(blueLock.Description));
     }
 
     [Fact]
-    public async Task A_meilisearch_url_outside_taiyo_moe_in_the_bundle_is_ignored()
+    public async Task GetSeries_parses_title_main_cover_and_status()
     {
-        var layout = FakeHttpClientFactory.Fixture("taiyo-layout.js")
-            .Replace("https://meilisearch.taiyo.moe", "http://169.254.169.254");
-        var source = SourceFor(new()
-        {
-            ["app/layout-"] = layout,
-            ["multi-search"] = FakeHttpClientFactory.Fixture("taiyo-search.json"),
-            ["https://taiyo.moe/"] = FakeHttpClientFactory.Fixture("taiyo-home.html"),
-        }, out var factory);
+        var source = SourceFor(new() { [$"medias/{OnePiece}"] = FakeHttpClientFactory.Fixture("taiyo-series.json") }, out _);
 
-        await source.SearchAsync("one piece");
-
-        var search = Assert.Single(factory.Requests, u => u.Contains("multi-search"));
-        Assert.StartsWith("https://meilisearch.taiyo.moe/", search);
-    }
-
-    [Fact]
-    public async Task Search_reuses_the_cached_key_on_a_second_call()
-    {
-        var source = SourceFor(new()
-        {
-            ["app/layout-"] = FakeHttpClientFactory.Fixture("taiyo-layout.js"),
-            ["multi-search"] = FakeHttpClientFactory.Fixture("taiyo-search.json"),
-            ["https://taiyo.moe/"] = FakeHttpClientFactory.Fixture("taiyo-home.html"),
-        }, out var factory);
-
-        await source.SearchAsync("one piece");
-        await source.SearchAsync("one piece");
-
-        // Only the first search should need the home page and the bundle to find the key.
-        Assert.Equal(1, factory.Requests.Count(u => u == "https://taiyo.moe/"));
-        Assert.Equal(1, factory.Requests.Count(u => u.Contains("app/layout-")));
-        Assert.Equal(2, factory.Requests.Count(u => u.Contains("multi-search")));
-    }
-
-    [Fact]
-    public async Task Failed_key_discovery_is_remembered_for_a_while_and_scans_a_bounded_number_of_chunks()
-    {
-        // Only the home page answers: every script 404s, so no key is ever found.
-        var time = new SteppedTime();
-        var factory = new FakeHttpClientFactory(new()
-        {
-            ["https://taiyo.moe/"] = FakeHttpClientFactory.Fixture("taiyo-home.html"),
-        });
-        var source = new TaiyoSource(factory, time);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("one piece"));
-        var firstWalk = factory.Requests.Count;
-        Assert.Equal(1 + TaiyoSource.MaxScannedScripts, firstWalk);
-
-        time.Advance(TaiyoSource.DiscoveryFailureTtl - TimeSpan.FromSeconds(1));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("one piece"));
-        Assert.Equal(firstWalk, factory.Requests.Count);
-
-        time.Advance(TimeSpan.FromSeconds(2));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("one piece"));
-        Assert.Equal(2 * firstWalk, factory.Requests.Count);
-    }
-
-    private sealed class SteppedTime : TimeProvider
-    {
-        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan by) => _now += by;
-    }
-
-    [Fact]
-    public async Task GetSeries_parses_title_cover_and_status()
-    {
-        var source = SourceFor(new()
-        {
-            ["medias.getById?"] = FakeHttpClientFactory.Fixture("taiyo-series.json"),
-        }, out _);
-
-        var detail = await source.GetSeriesAsync("3cec0768-c247-468c-97fe-76e9a556d6ee");
+        var detail = await source.GetSeriesAsync(OnePiece);
 
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Equal(
-            "https://cdn.taiyo.moe/medias/3cec0768-c247-468c-97fe-76e9a556d6ee/covers/ce486545-1165-4054-97b8-d004f7aea01b.jpg",
+            $"https://cdn.taiyo.moe/medias/{OnePiece}/covers/ce486545-1165-4054-97b8-d004f7aea01b.jpg",
             detail.CoverUrl);
+        Assert.StartsWith("One Piece começa", detail.Description);
     }
 
     [Fact]
-    public async Task GetExternalIds_maps_anilist_and_myanimelist()
+    public async Task GetExternalIds_reads_bare_ids_and_links()
     {
-        var source = SourceFor(new()
-        {
-            ["medias.getById?"] = FakeHttpClientFactory.Fixture("taiyo-series.json"),
-        }, out _);
+        var source = SourceFor(new() { [$"medias/{OnePiece}"] = FakeHttpClientFactory.Fixture("taiyo-series.json") }, out _);
 
-        var ids = await source.GetExternalIdsAsync("3cec0768-c247-468c-97fe-76e9a556d6ee");
+        var ids = await source.GetExternalIdsAsync(OnePiece);
 
         Assert.NotNull(ids);
         Assert.Equal("30013", ids[ExternalIdService.AniList]);
         Assert.Equal("13", ids[ExternalIdService.Mal]);
-        Assert.Equal(2, ids.Count);
+        Assert.Equal("pb8uwds", ids[ExternalIdService.MangaUpdates]);
+        Assert.Equal("a1c7c817-4e59-43b7-9365-09675a149a6f", ids[ExternalIdService.MangaDex]);
+        // Its Kitsu link names the slug, which cannot be compared.
+        Assert.Equal(4, ids.Count);
     }
 
     [Fact]
-    public async Task ListChapters_walks_every_page_up_to_totalPages()
+    public async Task ListChapters_leaves_out_external_and_foreign_chapters_and_names_groups()
+    {
+        var source = SourceFor(new() { ["/chapters?"] = FakeHttpClientFactory.Fixture("taiyo-chapters.json") }, out var factory);
+
+        var chapters = await source.ListChaptersAsync(OnePiece);
+
+        Assert.Equal(
+            $"https://api.taiyo.moe/medias/{OnePiece}/chapters?page=1&perPage=100&contentRating=NORMAL,SUGGESTIVE,NSFW,NSFL",
+            Assert.Single(factory.Requests));
+        Assert.Equal([290m, 291m], chapters.Select(c => c.Number!.Value));
+        var first = chapters[0];
+        Assert.Equal("3e592066-d706-4433-b0e9-28e6d4b98a54", first.SourceChapterId);
+        Assert.Equal((33, "Blue Bad Boy", "Kakusei Project", "pt-BR"), (first.Volume, first.Title, first.Group, first.Language));
+        Assert.Equal(DateTimeKind.Utc, first.ReleaseDate!.Value.Kind);
+        Assert.Null(chapters[1].Volume);
+    }
+
+    [Fact]
+    public async Task ListChapters_walks_every_page()
     {
         var source = SourceFor(new()
         {
-            ["chapters.getByMediaId?"] = FakeHttpClientFactory.Fixture("taiyo-chapters-1.json"),
+            ["page=3&"] = Rows(3, 201), ["page=2&"] = Rows(2, 201), ["page=1&"] = Rows(1, 201)
         }, out var factory);
 
-        var chapters = await source.ListChaptersAsync("3cec0768-c247-468c-97fe-76e9a556d6ee");
+        var chapters = await source.ListChaptersAsync(OnePiece);
 
-        // taiyo-chapters-1.json reports totalPages: 24 on every page, so the walk makes 24 requests.
-        Assert.Equal(24, factory.Requests.Count(u => u.Contains("chapters.getByMediaId?")));
-        Assert.NotEmpty(chapters);
-        Assert.All(chapters, c => Assert.Equal("pt-BR", c.Language));
-        var ch1140 = chapters.FirstOrDefault(c => c.Number == 1140m);
-        Assert.NotNull(ch1140);
-        Assert.Equal("a28e4286-b9b8-42b1-8264-76506e0c4349", ch1140.SourceChapterId);
-        Assert.Equal("scopper gaban", ch1140.Title);
+        Assert.Equal([1m, 2m, 3m], chapters.Select(c => c.Number!.Value));
+        Assert.Equal(3, factory.Requests.Count);
     }
 
     [Fact]
-    public async Task ListChapters_caps_the_walk_when_totalPages_is_implausible()
+    public async Task ListChapters_that_still_has_pages_at_the_cap_throws()
     {
-        var source = SourceFor(new()
-        {
-            ["chapters.getByMediaId?"] = FakeHttpClientFactory.Fixture("taiyo-chapters-1.json")
-                .Replace("\"totalPages\":24", "\"totalPages\":1000000"),
-        }, out var factory);
+        var source = SourceFor(new() { ["/chapters?"] = Rows(1, 1_000_000) }, out var factory);
 
-        await source.ListChaptersAsync("3cec0768-c247-468c-97fe-76e9a556d6ee");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync(OnePiece));
+        Assert.Equal(TaiyoSource.MaxChapterPages, factory.Requests.Count);
+    }
 
-        Assert.Equal(TaiyoSource.MaxChapterPages, factory.Requests.Count(u => u.Contains("chapters.getByMediaId?")));
+    [Theory]
+    [InlineData("""{"success":false,"code":"MEDIA_NOT_FOUND"}""")]
+    [InlineData("""{"success":true,"data":[]}""")]
+    public async Task ListChapters_throws_on_an_answer_that_is_not_a_listing(string body)
+    {
+        var source = SourceFor(new() { ["/chapters?"] = body }, out _);
+
+        await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync(OnePiece));
     }
 
     [Fact]
-    public async Task ListChapters_stops_after_one_page_when_totalPages_is_one()
+    public async Task GetPages_reads_the_page_urls_of_a_chapter_id_stored_before_the_move()
     {
         var source = SourceFor(new()
         {
-            ["chapters.getByMediaId?"] = FakeHttpClientFactory.Fixture("taiyo-chapters-oneshot.json"),
-        }, out var factory);
-
-        var chapters = await source.ListChaptersAsync("22222222-2222-2222-2222-222222222222");
-
-        Assert.Equal(1, factory.Requests.Count(u => u.Contains("chapters.getByMediaId?")));
-        Assert.NotEmpty(chapters);
-    }
-
-    [Fact]
-    public async Task GetPages_uses_extension_and_referer()
-    {
-        var source = SourceFor(new()
-        {
-            ["chapters.getById?"] = FakeHttpClientFactory.Fixture("taiyo-pages.json"),
+            ["https://api.taiyo.moe/chapters/a28e4286-b9b8-42b1-8264-76506e0c4349"] = FakeHttpClientFactory.Fixture("taiyo-pages.json"),
         }, out _);
 
-        var chapter = new SourceChapter(
-            "taiyo", "3cec0768-c247-468c-97fe-76e9a556d6ee", "a28e4286-b9b8-42b1-8264-76506e0c4349",
-            "1140", 1140m, null, "scopper gaban", "pt-br", null);
+        var pages = await source.GetPagesAsync(ChapterOf("a28e4286-b9b8-42b1-8264-76506e0c4349"));
 
-        var pages = await source.GetPagesAsync(chapter);
-
-        Assert.Equal(17, pages.Pages.Count);
+        Assert.Equal(3, pages.Pages.Count);
         var first = pages.Pages[0];
         Assert.Equal(
             "https://cdn.taiyo.moe/medias/3cec0768-c247-468c-97fe-76e9a556d6ee/chapters/a28e4286-b9b8-42b1-8264-76506e0c4349/beb54fd5-3534-4a3c-b0a3-4002441898e5.jpg",
@@ -213,14 +134,9 @@ public class TaiyoSourceTests
     [Fact]
     public async Task GetPages_throws_ChapterLockedException_when_there_are_no_pages()
     {
-        var source = SourceFor(new()
-        {
-            ["chapters.getById?"] = "[{\"result\":{\"data\":{\"json\":{\"id\":\"x\",\"pages\":[]}}}}]",
-        }, out _);
+        var source = SourceFor(new() { ["/chapters/x"] = """{"success":true,"data":{"id":"x","pages":[]}}""" }, out _);
 
-        var chapter = new SourceChapter("taiyo", "series", "x", "1", 1m, null, null, "pt-br", null);
-
-        await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(chapter));
+        await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(ChapterOf("x")));
     }
 
     [Fact]
@@ -228,11 +144,12 @@ public class TaiyoSourceTests
     {
         ISource source = SourceFor(new(), out _);
 
-        Assert.Equal(
-            "3cec0768-c247-468c-97fe-76e9a556d6ee",
-            source.ResolveSeriesIdFromUrl(new Uri("https://taiyo.moe/media/3cec0768-c247-468c-97fe-76e9a556d6ee")));
+        Assert.Equal(OnePiece, source.ResolveSeriesIdFromUrl(new Uri($"https://taiyo.moe/media/{OnePiece}")));
         Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://taiyo.moe/chapter/a28e4286-b9b8-42b1-8264-76506e0c4349/1")));
-        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://cdn.taiyo.moe/medias/3cec0768-c247-468c-97fe-76e9a556d6ee")));
-        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri("https://example.com/media/3cec0768-c247-468c-97fe-76e9a556d6ee")));
+        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri($"https://cdn.taiyo.moe/medias/{OnePiece}")));
+        Assert.Null(source.ResolveSeriesIdFromUrl(new Uri($"https://example.com/media/{OnePiece}")));
     }
+
+    private static string Rows(int number, int total) =>
+        $$$"""{"success":true,"data":[{"id":"c{{{number}}}","title":"","number":{{{number}}},"volume":null,"language":"pt_br","isExternal":false,"groups":[]}],"meta":{"page":{{{number}}},"perPage":100,"total":{{{total}}}}}""";
 }

@@ -766,8 +766,7 @@ try
     builder.Services.AddSourceImageClient(CuuTruyenSource.HttpClientName, "cuutruyen",
         RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4), timeoutSeconds: 60);
 
-    // Taiyo: no BaseAddress, since the source calls three hosts with absolute URLs
-    // (taiyo.moe for tRPC, meilisearch.taiyo.moe for search, cdn.taiyo.moe for images).
+    // Taiyo: only its JSON API at api.taiyo.moe, called with absolute URLs.
     builder.Services.AddSourceImageClient(TaiyoSource.HttpClientName, "taiyo",
         RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
 
