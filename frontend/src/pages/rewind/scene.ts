@@ -151,6 +151,8 @@ export interface StopDef {
   /** How much of the depth follows the pointer, and how far the scene turns with it. */
   depth?: number
   tilt?: number
+  /** What a screen reader hears on arrival when the words are not in front of the picture. */
+  says?(): string
   put?(pen: Pen, q: Slots): void
   /** Replaces the arrangement when it is not made with a pen. */
   shot?(): Shot

@@ -39,15 +39,22 @@ export const Default: Story = {
   },
 }
 
-/** Goes on with the arrow key until `last`, and says which pages it came past. Each is reached once. */
+/** What a screen reader was told last. */
+const said = (dialog: HTMLElement) => dialog.ownerDocument.querySelector('.rw-live')?.textContent ?? ''
+
+/** Goes on with the arrow key until `last`, and says which pages it came past. Each is reached once, and says something. */
 async function walk(dialog: HTMLElement, last: string, press: (keys: string) => Promise<void>) {
   const seen = [dialog.dataset.page]
   while (dialog.dataset.page !== last && seen.length < 25) {
+    const before = said(dialog)
+    await expect(before).not.toBe('')
     await press('{ArrowRight}')
     await waitFor(() => expect(dialog.dataset.page).not.toBe(seen[seen.length - 1]), SLOW)
+    await waitFor(() => expect(said(dialog)).not.toBe(before), SLOW)
     seen.push(dialog.dataset.page)
   }
   await expect(new Set(seen).size).toBe(seen.length)
+  await expect(said(dialog)).not.toBe('')
   return seen
 }
 

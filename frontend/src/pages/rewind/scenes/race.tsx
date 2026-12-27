@@ -245,6 +245,10 @@ export function raceStop(sc: Scene): StopDef {
     lead: 0,
     depth: 0.5,
     under: <RaceWords sc={sc} ms={ms} />,
+    says: () => {
+      const five = race.final.filter((r) => r.inn).sort((a, b) => a.rank - b.rank)
+      return [t`Month by month`, ...five.map((r) => `${year.series[r.s].title}: ${formatNumber(r.chapters)}`)].join('. ')
+    },
     put: (pen, q) => {
       const f = layout(q)
       for (let i = 0; i < all; i++) pen.c(i, seat(i, f, race.final, race.finalTop, 1e9, year.days))

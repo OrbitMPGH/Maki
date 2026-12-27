@@ -351,9 +351,9 @@ export class Player {
     this.again = null
     this.drag = null
     if (cut) {
-      // Its words can only be read out once they show.
-      this.render()
       this.arrive()
+      this.render()
+      this.settle()
     }
     this.wake()
   }
@@ -739,9 +739,11 @@ export class Player {
       const leg = this.legs[clamp(Math.floor(Math.min(this.p, before) + 1e-6), 0, this.legs.length - 1)]
       this.speed = clamp(mix(this.speed, ((this.p - before) * leg.ms) / dt, 0.4), -8, 8)
     }
+    let arrived = false
     if (this.p !== this.to && !drag) {
       this.travel(dt)
-      if (this.p === this.to) this.arrive()
+      arrived = this.p === this.to
+      if (arrived) this.arrive()
     }
     for (const j of [0, 1] as const) eased[j] += (pointer[j] - eased[j]) * (1 - Math.exp(-dt / 230))
     let more = this.p !== this.to || Math.abs(pointer[0] - eased[0]) + Math.abs(pointer[1] - eased[1]) > 0.002
@@ -768,6 +770,7 @@ export class Player {
     this.parts.stage.toggleAttribute('data-back', this.again !== null && this.p > 1.35)
     this.back = this.p === this.to ? 0 : this.back + ((this.speed < 0 ? 1 : 0) - this.back) * (1 - Math.exp(-dt / 60))
     const cur = this.render()
+    if (arrived) this.settle()
     if (more || (cur.live && !still && !document.hidden)) this.wake()
   }
 
@@ -805,15 +808,14 @@ export class Player {
     this.speed = 0
     this.again = null
     this.parts.stage.removeAttribute('data-mute')
-    this.settle()
   }
 
-  /** Arrived. A screen reader hears what the page says. */
+  /** Arrived and drawn: a screen reader hears what the page says, and words can only be read out once they show. */
   private settle(): void {
     const s = this.stops[this.at]
     this.on.settled(s)
-    const words = [...s.el.querySelectorAll<HTMLElement>('.rw-w')].map((n) => n.innerText)
-    this.parts.live.textContent = words.join(' ').replace(/\s+/g, ' ').trim()
+    const words = [...s.el.querySelectorAll<HTMLElement>('.rw-w, .rw-fig:not(.rw-w *)')].map((n) => n.innerText)
+    this.parts.live.textContent = s.says?.() ?? words.join(' ').replace(/\s+/g, ' ').trim()
   }
 
   /** On its way out, or gone. */
@@ -1017,8 +1019,9 @@ export class Player {
       () => {
         this.show(null)
         stage.setAttribute('data-open', '')
-        if (k > 1) this.jump(k)
-        else this.settle()
+        if (k > 1) return this.jump(k)
+        this.render()
+        this.settle()
       },
     )
   }
