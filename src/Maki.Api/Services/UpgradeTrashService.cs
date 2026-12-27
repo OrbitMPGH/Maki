@@ -211,6 +211,10 @@ public static class UpgradeTrash
         return new SwapHandle(key);
     }
 
+    /// <summary>Whether two paths name one file, in whichever Unicode form a filesystem handed them back.</summary>
+    public static bool SameFile(string a, string b) => string.Equals(SwapKey(a), SwapKey(b),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
     public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
 
@@ -226,6 +230,13 @@ public static class UpgradeTrash
     /// <see cref="IOException"/> when it did not happen.
     /// </summary>
     public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
+
+    /// <summary>
+    /// <see cref="ReplaceFile(string, string)"/> for a path nothing should be at: a file that is there after all, which a
+    /// share that did not answer can hide from the check before, stays and the move throws.
+    /// </summary>
+    public static void PlaceFile(string from, string to) =>
+        ReplaceFile(from, to, (source, target) => SameVolumeMove.Move(source, target, allowLinkFallback: false));
 
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
     {
@@ -575,7 +586,8 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // the whole path, which a filesystem may hand back in another Unicode form.
                     var named = inBin
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
-                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full);
+                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
+                          (paths is not null && SwapJournal.Names(paths, full));
                     if (!named)
                     {
                         File.Delete(file);

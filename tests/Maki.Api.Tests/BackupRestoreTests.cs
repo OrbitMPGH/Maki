@@ -241,6 +241,69 @@ public class BackupRestoreTests : IDisposable
         Assert.False(Directory.Exists(_paths.RestorePendingDir));
     }
 
+    /// <summary>A start ended right after the staged database took the live one's place.</summary>
+    private byte[] CutOffAfterMoveIn(byte[] restored)
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        File.Move(_paths.DatabasePath, _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix, overwrite: true);
+        File.Delete(_paths.DatabasePath + "-wal");
+        File.WriteAllText(_paths.DatabasePath + "-wal" + RestoreBootstrap.PreRestoreSuffix, "its wal");
+        File.WriteAllBytes(_paths.DatabasePath, restored);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+        return original;
+    }
+
+    [Fact]
+    public void Apply_finishes_a_restore_cut_off_after_the_database_was_moved_in()
+    {
+        var restored = ValidDatabase(_configDir, LastKnownMigration);
+        var original = CutOffAfterMoveIn(restored);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(restored, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+        Assert.Contains("Debug", File.ReadAllText(_paths.ConfigFile));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_and_its_wal_back_when_the_one_moved_in_does_not_open()
+    {
+        var original = CutOffAfterMoveIn(new byte[1024]);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal("its wal", File.ReadAllText(_paths.DatabasePath + "-wal"));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+        File.Delete(_paths.DatabasePath + "-wal");
+    }
+
+    [Fact]
+    public void Apply_stops_with_the_database_aside_when_its_wal_cannot_be_put_back()
+    {
+        var original = CutOffAfterMoveIn(new byte[1024]);
+        File.Delete(_paths.DatabasePath);
+        // A folder in the way fails the move on every system.
+        Directory.CreateDirectory(Path.Combine(_paths.DatabasePath + "-wal", "x"));
+
+        Assert.Throws<IOException>(() => RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance));
+
+        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.True(Directory.Exists(_paths.RestorePendingDir));
+        Directory.Delete(_paths.DatabasePath + "-wal", recursive: true);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal("its wal", File.ReadAllText(_paths.DatabasePath + "-wal"));
+        File.Delete(_paths.DatabasePath + "-wal");
+    }
+
     [Fact]
     public void Apply_goes_on_when_the_copy_put_aside_cannot_be_dated()
     {

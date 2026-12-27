@@ -301,7 +301,8 @@ public class PageConversionService(
             var swap = keepOriginal
                 ? Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
                 : Replace(path, tmp) ? SwapResult.Swapped : SwapResult.LeftAsItWas;
-            if (swap is SwapResult.LeftAsItWas or SwapResult.BeingRead or SwapResult.OriginalGone)
+            // Not for OriginalGone: a share that went away also answers that the trash copy is gone.
+            if (swap is SwapResult.LeftAsItWas or SwapResult.BeingRead)
             {
                 note?.Settled();
             }
@@ -397,7 +398,7 @@ public class PageConversionService(
             catch when (trashRelative is not null)
             {
                 var back = PutOriginalBack(row.Root, trashRelative, path);
-                if (back != SwapResult.OriginalInTrash)
+                if (back == SwapResult.LeftAsItWas)
                 {
                     note?.Settled();
                 }

@@ -521,13 +521,8 @@ public class ChapterDownloadProcessor(
             {
                 UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
                 if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, keptPath, kept,
-                        new FileInfo(finalPath).Length, tmpCbz, chapter, series.Id) is { } swapFailure)
+                        new FileInfo(finalPath).Length, tmpCbz, chapter, series.Id, note) is { } swapFailure)
                 {
-                    if (!File.Exists(keptPath))
-                    {
-                        note?.Settled();
-                    }
-
                     await FailAsync(item, swapFailure, ct);
                     return DownloadOutcome.Settled;
                 }
@@ -1175,13 +1170,8 @@ public class ChapterDownloadProcessor(
         // Until the history row below names the trash copy, the purge's orphan sweep must not read it as old.
         using var note = begun;
         if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashRelative, trashBytes, tmpCbz,
-                chapter, series.Id) is { } failure)
+                chapter, series.Id, note) is { } failure)
         {
-            if (!File.Exists(trashPath))
-            {
-                note?.Settled();
-            }
-
             TryDeleteFile(tmpCbz);
             await FailAsync(item, failure, ct);
             return DownloadOutcome.Settled;
@@ -1326,13 +1316,15 @@ public class ChapterDownloadProcessor(
     /// out first left it only in the trash, with no history row, whenever the move in and the move back
     /// both failed. Null when the swap is done; otherwise the failure key. On failure the trash copy goes only
     /// when the library file is verifiably the original still; otherwise it is put back from the trash, and
-    /// when that fails too it stays there and an admin is told where.
+    /// when that fails too it stays there and an admin is told where. A failure settles <paramref name="note"/> only
+    /// where the library is known to hold the original: a share that went away also answers that the trash copy is gone.
     /// </summary>
     private async Task<string?> SwapUpgradeAsync(int itemId, string rootPath, string finalPath, string trashPath,
-        string trashRelative, long bytes, string tmpCbz, Chapter chapter, int seriesId)
+        string trashRelative, long bytes, string tmpCbz, Chapter chapter, int seriesId, SwapJournal.Swap? note)
     {
         if (StampOf(tmpCbz) is not { } packaged)
         {
+            note?.Settled();
             logger.LogWarning("Could not upgrade queue item {Id}: the packaged copy {Path} is gone", itemId, tmpCbz);
             return "error.download.upgradeMoveFailed";
         }
@@ -1343,6 +1335,7 @@ public class ChapterDownloadProcessor(
             logger.LogWarning(
                 "Could not upgrade queue item {Id}: {Root} has no working hardlinks, so the original is copied into the trash, which needs {Needed} bytes free and {Free} are",
                 itemId, rootPath, bytes + PageConversionWorker.DiskReserveBytes, free);
+            note?.Settled();
             return DownloadFailureReason.Disk;
         }
 
@@ -1361,6 +1354,7 @@ public class ChapterDownloadProcessor(
         {
             logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", finalPath);
             TryDeleteFile(trashPath);
+            note?.Settled();
             return "error.download.upgradeMoveFailed";
         }
 
@@ -1387,13 +1381,18 @@ public class ChapterDownloadProcessor(
         {
             logger.LogWarning("Could not place upgraded {Path}; the original stays", finalPath);
             TryDeleteFile(trashPath);
+            note?.Settled();
             return "error.download.upgradeMoveFailed";
         }
 
         // Changed or gone, though the copy did not land: put the original back from the trash.
         logger.LogError("Placing upgraded {Path} failed and left it changed; putting the original back from {Trash}",
             finalPath, trashPath);
-        await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, seriesId);
+        if (await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, seriesId))
+        {
+            note?.Settled();
+        }
+
         return "error.download.upgradeMoveFailed";
     }
 
@@ -1447,13 +1446,16 @@ public class ChapterDownloadProcessor(
         return false;
     }
 
-    /// <summary>Puts a packaged archive where no file is, whole or not at all even when the two are on different volumes.</summary>
+    /// <summary>
+    /// Puts a packaged archive where no file is, whole or not at all even when the two are on different volumes. Throws
+    /// when a file is there after all.
+    /// </summary>
     private void Place(string packaged, string finalPath)
     {
         var stamp = StampOf(packaged);
         try
         {
-            MoveOver(packaged, finalPath);
+            UpgradeTrash.PlaceFile(packaged, finalPath);
         }
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && stamp is { } placed &&
                                    UpgradeTrash.LandedAs(packaged, finalPath, placed))

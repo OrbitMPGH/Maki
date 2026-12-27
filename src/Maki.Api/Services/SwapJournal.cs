@@ -10,8 +10,8 @@ namespace Maki.Api.Services;
 /// <summary>
 /// A note on disk about a library file being replaced, written before the original goes into
 /// <c>.maki-trash</c> and removed once the rows are saved or the original is back. When the process ends in
-/// between, or anything throws there, nothing else says that the trash holds the only copy of the original: no history row names it, and
-/// a hardlinked copy keeps its old write time, so the purge would take it for expired trash.
+/// between, or anything throws there, nothing else says that the trash holds the only copy of the original: no history
+/// row names it, and a hardlinked copy keeps its old write time, so the purge would take it for expired trash.
 /// <see cref="RecoverAsync"/> puts such an original back. Kept in the config folder, so a start with nothing to
 /// recover never touches a library share.
 /// </summary>
@@ -33,11 +33,14 @@ public static class SwapJournal
             UpgradeTrash.StampOf(path) is { } stamp ? new Stamp(stamp.Length, stamp.Written.Ticks) : null;
     }
 
+    private const string DraftSuffix = ".tmp";
+
     private static string Folder(AppPaths paths) => Path.Combine(paths.ConfigDir, "swaps");
 
     /// <summary>
     /// Records the swap and holds its trash path against a purge (<see cref="UpgradeTrash.KeepWhileSwapping"/>) until
-    /// the returned swap is disposed, which keeps the note unless <see cref="Swap.Settled"/> was called. Null when either file cannot be read, which the swap then reports itself.
+    /// the returned swap is disposed, which keeps the note unless <see cref="Swap.Settled"/> was called. Null when
+    /// either file cannot be read, which the swap then reports itself.
     /// Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the note cannot be written;
     /// the swap must not start then.
     /// </summary>
@@ -54,18 +57,24 @@ public static class SwapJournal
         var folder = Folder(paths);
         Directory.CreateDirectory(folder);
         var note = Path.Combine(folder, $"{Guid.NewGuid():N}.json");
+        // Renamed to its name once whole, or a recovery running now could take a half-written note for a torn one.
+        var draft = note + DraftSuffix;
         var held = UpgradeTrash.KeepWhileSwapping(trashPath);
         try
         {
-            using var stream = new FileStream(note, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-            JsonSerializer.Serialize(stream, new Entry(root, seriesId, library, trash, chapterFileId, replacedAt,
-                dropOriginal, original, replacement));
-            stream.Flush(flushToDisk: true);
+            using (var stream = new FileStream(draft, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                JsonSerializer.Serialize(stream, new Entry(root, seriesId, library, trash, chapterFileId, replacedAt,
+                    dropOriginal, original, replacement));
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(draft, note);
         }
         catch
         {
             held.Dispose();
-            TryDelete(note, logger);
+            TryDelete(draft, logger);
             throw;
         }
 
@@ -92,6 +101,46 @@ public static class SwapJournal
     }
 
     /// <summary>
+    /// Whether a note still names this trash file, asked by a purge right before it deletes one: a swap that gave up
+    /// since <see cref="RecoverAsync"/> ran has let go of the path and may not have been able to stamp the file. A note
+    /// that cannot be read counts.
+    /// </summary>
+    public static bool Names(AppPaths paths, string trashPath)
+    {
+        var folder = Folder(paths);
+        if (!Directory.Exists(folder))
+        {
+            return false;
+        }
+
+        foreach (var note in Directory.GetFiles(folder, "*.json"))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<Entry>(File.ReadAllText(note)) is { } entry &&
+                    LibraryPaths.Resolve(entry.Root, entry.Trash) is { } trash &&
+                    UpgradeTrash.SameFile(trash, trashPath))
+                {
+                    return true;
+                }
+            }
+            catch (FileNotFoundException)
+            {
+                // Settled just now, by saved rows or a returned original.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Settles every swap the process ended in the middle of. An original whose replacement was never saved goes back
     /// to the library, so the file matches its row again. A root folder that does not answer keeps its notes for the
     /// next run. Returns the trash paths still waiting, which a purge must leave alone.
@@ -103,6 +152,12 @@ public static class SwapJournal
         if (!Directory.Exists(folder))
         {
             return waiting;
+        }
+
+        foreach (var draft in Directory.GetFiles(folder, "*" + DraftSuffix)
+                     .Where(d => File.GetLastWriteTimeUtc(d) < DateTime.UtcNow.AddDays(-1)))
+        {
+            TryDelete(draft, logger);
         }
 
         foreach (var note in Directory.GetFiles(folder, "*.json"))
@@ -119,7 +174,7 @@ public static class SwapJournal
             }
             catch (JsonException)
             {
-                // Cut off while it was written, so the swap it was for never began.
+                // Torn by a power cut before it was on disk, so the swap it was for never began.
                 entry = null;
             }
 
@@ -153,7 +208,7 @@ public static class SwapJournal
                 }
 
                 using var seriesLock = await SeriesLocks.SeriesAsync(entry.SeriesId, ct);
-                await SettleAsync(db, entry, library, trash, logger);
+                await SettleAsync(db, entry, library, trash, logger, ct);
                 TryDelete(note, logger);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -166,11 +221,18 @@ public static class SwapJournal
         return waiting;
     }
 
-    private static async Task SettleAsync(MakiDbContext db, Entry entry, string library, string trash, ILogger logger)
+    /// <summary>Throws <see cref="IOException"/> when the root folder went away, which keeps the note.</summary>
+    private static async Task SettleAsync(MakiDbContext db, Entry entry, string library, string trash, ILogger logger, CancellationToken ct)
     {
         if (Stamp.Of(trash) is null)
         {
-            return;
+            // A share that has just gone answers like a file that is not there.
+            if (await RootAvailability.IsOnlineAsync(entry.Root, holdsFiles: true, ct) && Stamp.Of(trash) is null)
+            {
+                return;
+            }
+
+            throw new IOException($"{entry.Root} went away");
         }
 
         var named = await db.UpgradeHistory.IgnoreQueryFilters().AnyAsync(h => h.TrashPath == entry.Trash) ||
@@ -180,6 +242,17 @@ public static class SwapJournal
             return;
         }
 
+        var row = await db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
+            .Where(f => entry.ChapterFileId == null ? f.SeriesId == entry.SeriesId && f.RelativePath == entry.Library : f.Id == entry.ChapterFileId)
+            .Select(f => new { f.ReplacedAtUtc, f.RelativePath })
+            .FirstOrDefaultAsync(ct);
+        // A note can wait for its share for days, and the file may have been renamed or deleted in the meantime.
+        var deleted = row is null && entry.ChapterFileId is not null;
+        if (row is not null && LibraryPaths.Resolve(entry.Root, row.RelativePath) is { } now)
+        {
+            library = now;
+        }
+
         var current = Stamp.Of(library);
         if (current == entry.Original)
         {
@@ -187,19 +260,17 @@ public static class SwapJournal
             return;
         }
 
-        var row = await db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
-            .Where(f => entry.ChapterFileId == null ? f.SeriesId == entry.SeriesId && f.RelativePath == entry.Library : f.Id == entry.ChapterFileId)
-            .Select(f => new { f.ReplacedAtUtc })
-            .FirstOrDefaultAsync();
         var saved = row is not null && (entry.ChapterFileId is null || row.ReplacedAtUtc != entry.ReplacedAt);
-        if (saved && entry.DropOriginal)
+        // A library scan that met the new file first changes the row as a save does, so the file itself has to be whole.
+        if (saved && entry.DropOriginal && current == entry.Packaged)
         {
             File.Delete(trash);
             return;
         }
 
         // Only over the copy the swap brought in, or where the swap left nothing.
-        if (!saved && (current == entry.Packaged || (current is null && Directory.Exists(Path.GetDirectoryName(library)))))
+        if (!saved && !deleted &&
+            (current == entry.Packaged || (current is null && Directory.Exists(Path.GetDirectoryName(library)))))
         {
             UpgradeTrash.ReplaceFile(trash, library);
             logger.LogWarning("Maki stopped while replacing {Path}; put the original back", library);

@@ -221,6 +221,99 @@ public class SwapJournalTests : IDisposable
         AssertOriginalBack();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_share_that_goes_away_during_the_swap_keeps_the_note(bool upgrade)
+    {
+        var itemId = upgrade ? _world.QueueUpgrade(_chapterId, _fileId) : QueuePlain();
+        var away = _world.Library + "-away";
+        _world.MoveOver = (from, to) =>
+        {
+            if (Directory.Exists(_world.Library))
+            {
+                UpgradeTrash.ReplaceFile(from, to);
+                Directory.Move(_world.Library, away);
+            }
+
+            throw new IOException("the share went away");
+        };
+        await _world.ProcessAsync(itemId);
+        _world.MoveOver = UpgradeTrash.ReplaceFile;
+        Assert.Single(NotesLeft());
+        if (Directory.Exists(_world.Library))
+        {
+            Directory.Delete(_world.Library, recursive: true);
+        }
+
+        Directory.Move(away, _world.Library);
+
+        await PurgeAsync();
+
+        AssertOriginalBack();
+    }
+
+    [Fact]
+    public async Task The_purge_leaves_an_original_whose_swap_gave_up_while_it_ran()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        var trashed = Assert.Single(Trashed());
+
+        Assert.True(SwapJournal.Names(_world.Paths, trashed));
+        Assert.False(SwapJournal.Names(_world.Paths, trashed + ".other"));
+    }
+
+    [Fact]
+    public async Task A_file_renamed_since_the_cut_off_gets_its_original_under_the_new_name()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        var renamed = Path.Combine(Path.GetDirectoryName(_path)!, "Renamed.cbz");
+        File.Move(_path, renamed);
+        using (var db = _world.Db.NewContext())
+        {
+            db.ChapterFiles.Single().RelativePath = "Series/Renamed.cbz";
+            db.SaveChanges();
+        }
+
+        await PurgeAsync();
+
+        Assert.False(File.Exists(_path));
+        Assert.Equal(_original, File.ReadAllBytes(renamed));
+        Assert.Empty(Trashed());
+        Assert.Empty(NotesLeft());
+    }
+
+    [Fact]
+    public async Task A_file_deleted_since_the_cut_off_does_not_come_back()
+    {
+        await KillAsync(QueuePlain(), afterRename: true);
+        File.Delete(_path);
+        using (var db = _world.Db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == _chapterId).ChapterFileId = null;
+            db.ChapterFiles.Remove(db.ChapterFiles.Single());
+            db.SaveChanges();
+        }
+
+        await PurgeAsync();
+
+        Assert.False(File.Exists(_path));
+        Assert.Single(Trashed());
+        Assert.Empty(NotesLeft());
+    }
+
+    [Fact]
+    public void A_file_that_was_there_after_all_is_not_replaced()
+    {
+        var packaged = Path.Combine(_world.Library, "new.cbz");
+        File.WriteAllBytes(packaged, [1, 2, 3]);
+
+        Assert.Throws<IOException>(() => UpgradeTrash.PlaceFile(packaged, _path));
+
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        Assert.True(File.Exists(packaged));
+    }
+
     /// <summary>Fails the save that completes the queue row, once.</summary>
     private sealed class FailCompletion : SaveChangesInterceptor
     {
